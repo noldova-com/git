@@ -138,6 +138,21 @@ describe("GitHubPullRequests", () => {
     expect(host.pullRequests.listFor(FOLDER, remote)).toBe(list);
   });
 
+  it("keys a GitHub Enterprise server's rows by the server and the reference, apart from github.com's rows of the same reference shown at once", async () => {
+    const host = new Host();
+    const enterprise = new GitRemote("origin", "ghe.example.com", "octocat/site", RemoteTransport.Https);
+    const enterpriseUrl = "https://ghe.example.com/octocat/site/pull/752";
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("mona", null, null, ["repo"])), "ghe.example.com")]));
+    host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson(), new HostPullRequestList([new HostPullRequestRow(
+      new HostReference("git-github", "octocat", "site", 752, undefined, "ghe.example.com"), "Export notes as Markdown files", enterpriseUrl, true, 1, 2, 0, 1,
+      "export-notes", "main")], false).toJson());
+
+    const lists = [await host.readAsync(remote, GitPullRequestsState.Ready), await host.readAsync(enterprise, GitPullRequestsState.Ready)];
+
+    expect(lists.map(t => t()?.rows.map(r => [r.key, r.url]))).toEqual([[["octocat/site#752", URL]], [["ghe.example.com/octocat/site#752", enterpriseUrl]]]);
+  });
+
   it("keeps the rows it showed while it reads again, and gives another remote its own list", async () => {
     const host = new Host();
     host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
