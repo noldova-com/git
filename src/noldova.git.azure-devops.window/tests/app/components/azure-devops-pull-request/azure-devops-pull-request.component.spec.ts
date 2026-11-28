@@ -910,11 +910,11 @@ describe("AzureDevOpsPullRequestComponent", () => {
       const hubot = new HostAccount("hubot@fabrikam.test", null, null, []);
       const listOf = (second: HostSignIn): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test",
         null, null, []))), new HostAccountEntry(2, second)]);
-      const reviewers = [new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), -5, "Waiting for the author", false)];
+      const reviewers = [new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), -0.5, "Waiting for the author", false)];
       const read: JsonValue = new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson();
       page.requests.answer(AzureDevOpsNames.readPullRequestMethod, read, read);
       page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(HostSignIn.signedIn(hubot)).toJson());
-      page.requests.answer(AzureDevOpsNames.voteMethod, new HostReviewer(new HostPerson("hubot@fabrikam.test", null, null), 1, "Approved", false).toJson());
+      page.requests.answer(AzureDevOpsNames.voteMethod, new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), 1, "Approved", false).toJson());
       await page.openAsync(`${INSTANCE}/hubot@fabrikam.test`);
       const before: string[] = page.texts(".vote-note");
 
