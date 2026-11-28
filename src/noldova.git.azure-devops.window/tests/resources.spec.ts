@@ -21,9 +21,14 @@ describe("The Azure DevOps window part's Resources", () => {
         "The Azure DevOps module couldn't open https://dev.azure.com/_usersSettings/tokens: Error: No."]);
   });
 
-  it("says the account is signed in on this computer, with its name when it has one, and names the account for the Settings search", () => {
-    expect([Resources.formatSignedIn("Mona Lisa"), Resources.formatSignedIn(null), Resources.formatAccountNote("monalisa@example.com")])
-      .toEqual(["Mona Lisa · signed in on this computer", "Signed in on this computer", "Signed in on this computer as monalisa@example.com"]);
+  it("says the account is signed in on this computer, with its login when its name heads it and its organization when it has one, and names the account and its organization for the Settings search", () => {
+    expect([Resources.formatAccountDetail("monalisa@example.com", "Mona Lisa", null), Resources.formatAccountDetail("monalisa@example.com", null, null),
+      Resources.formatAccountDetail("monalisa@example.com", "Mona Lisa", "dev.azure.com/fabrikam"),
+      Resources.formatAccountDetail("monalisa@example.com", null, "dev.azure.com/fabrikam"), Resources.formatAccountNote("monalisa@example.com", null),
+      Resources.formatAccountNote("monalisa@example.com", "dev.azure.com/fabrikam")])
+      .toEqual(["monalisa@example.com · signed in on this computer", "Signed in on this computer",
+        "monalisa@example.com · dev.azure.com/fabrikam · signed in on this computer", "dev.azure.com/fabrikam · signed in on this computer",
+        "Signed in on this computer as monalisa@example.com", "Signed in on this computer as monalisa@example.com in dev.azure.com/fabrikam"]);
   });
 
   it("names a person by the name they show, or without one by their login, a group's by its name alone", () => {
