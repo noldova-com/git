@@ -31,13 +31,18 @@ import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts"
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
-describe("GitRepositoryComponent in the kit's look", () => {
-  const screenshots: string = "../../../../../../_build/window/screenshots";
-  const head: string = "a".repeat(40);
-  const rem = (pixels: number): number => Math.round(pixels / parseFloat(getComputedStyle(document.documentElement).fontSize) * 1000) / 1000 + 0;
-  const box = (element: Element | null): DOMRect => element?.getBoundingClientRect() ?? new DOMRect();
+class RepositoryLook {
+  private static readonly HEAD: string = "a".repeat(40);
 
-  const untilAsync = (done: () => boolean): Promise<void> => {
+  public static rem(pixels: number): number {
+    return Math.round(pixels / parseFloat(getComputedStyle(document.documentElement).fontSize) * 1000) / 1000 + 0;
+  }
+
+  public static box(element: Element | null): DOMRect {
+    return element?.getBoundingClientRect() ?? new DOMRect();
+  }
+
+  public static untilAsync(done: () => boolean): Promise<void> {
     if (done())
       return Promise.resolve();
     return new Promise(resolve => {
@@ -49,14 +54,14 @@ describe("GitRepositoryComponent in the kit's look", () => {
       });
       observer.observe(document.body, { attributes: true, characterData: true, childList: true, subtree: true });
     });
-  };
+  }
 
-  async function renderAsync(extra: Readonly<Record<string, JsonValue>> = {}): Promise<HTMLElement> {
+  public static async renderAsync(extra: Readonly<Record<string, JsonValue>> = {}): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const answers: Readonly<Record<string, JsonValue>> = {
       ...GitFixtures.watching,
-      "git.status": GitFixtures.status([], null, { head, remote: new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https) }).toJson(),
-      "git.graph": new GitGraph([new GitGraphCommit(new GitCommit(head, [], "Sample Author", "2026-11-06T17:30:00Z", "Start"), "author@example.com",
+      "git.status": GitFixtures.status([], null, { head: RepositoryLook.HEAD, remote: new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https) }).toJson(),
+      "git.graph": new GitGraph([new GitGraphCommit(new GitCommit(RepositoryLook.HEAD, [], "Sample Author", "2026-11-06T17:30:00Z", "Start"), "author@example.com",
         [new GitRef(RefKind.Head, "main"), new GitRef(RefKind.Branch, "main")])], false).toJson(),
       "git.branches": GitFixtures.branches("main", ["feature", "main"]).toJson(),
       "git.worktrees": new GitWorktrees([]).toJson(),
@@ -78,9 +83,13 @@ describe("GitRepositoryComponent in the kit's look", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     element.style.width = "20rem";
-    await untilAsync(() => !Object.isNull(element.querySelector(".pull-request")) && !Object.isNull(element.querySelector("button[title=feature]")));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".pull-request")) && !Object.isNull(element.querySelector("button[title=feature]")));
     return element;
   }
+}
+
+describe("GitRepositoryComponent in the kit's look", () => {
+  const screenshots: string = "../../../../../../_build/window/screenshots";
 
   afterEach(() => {
     AppearanceFixture.reset();
@@ -103,46 +112,46 @@ describe("GitRepositoryComponent in the kit's look", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     element.style.width = "20rem";
-    await untilAsync(() => !Object.isNull(element.querySelector(".row.reading nol-spinner:not(.nol-reveal-pending)")));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".row.reading nol-spinner:not(.nol-reveal-pending)")));
     await page.screenshot({ element, path: `${screenshots}/git-repository-reading-${mode}.png` });
-    const header = (): DOMRect => box([...element.querySelectorAll(".toggle")].find(t => t.textContent?.includes("Branches") === true)?.closest(".row") ?? null);
-    const reading: DOMRect = box(element.querySelector(".row.reading"));
-    const spinner: DOMRect = box(element.querySelector(".row.reading nol-spinner"));
+    const header = (): DOMRect => RepositoryLook.box([...element.querySelectorAll(".toggle")].find(t => t.textContent?.includes("Branches") === true)?.closest(".row") ?? null);
+    const reading: DOMRect = RepositoryLook.box(element.querySelector(".row.reading"));
+    const spinner: DOMRect = RepositoryLook.box(element.querySelector(".row.reading nol-spinner"));
     const below: number = reading.top - header().bottom;
 
     await held.answerAsync("git.branches", answers["git.branches"] ?? null);
-    await untilAsync(() => !Object.isNull(element.querySelector("button[title=feature] .octicon")));
-    const row: DOMRect = box(element.querySelector("button[title=feature]"));
-    const icon: DOMRect = box(element.querySelector("button[title=feature] .octicon"));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("button[title=feature] .octicon")));
+    const row: DOMRect = RepositoryLook.box(element.querySelector("button[title=feature]"));
+    const icon: DOMRect = RepositoryLook.box(element.querySelector("button[title=feature] .octicon"));
 
-    expect([rem(below - (row.top - header().bottom)), rem(reading.height - row.height), rem(spinner.left - icon.left), rem(spinner.width - icon.width),
-      rem(spinner.top + spinner.height / 2 - reading.top - reading.height / 2)]).toEqual([0, 0, 0, 0, 0]);
+    expect([RepositoryLook.rem(below - (row.top - header().bottom)), RepositoryLook.rem(reading.height - row.height), RepositoryLook.rem(spinner.left - icon.left), RepositoryLook.rem(spinner.width - icon.width),
+      RepositoryLook.rem(spinner.top + spinner.height / 2 - reading.top - reading.height / 2)]).toEqual([0, 0, 0, 0, 0]);
   });
 
   it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch all's at the same edge, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync();
-    const glyph = (selector: string): DOMRect => box(element.querySelector(`${selector} .nol-icon-button-glyph`));
-    const host: DOMRect = box(element.querySelector("nol-git-pull-requests .host"));
+    const element: HTMLElement = await RepositoryLook.renderAsync();
+    const glyph = (selector: string): DOMRect => RepositoryLook.box(element.querySelector(`${selector} .nol-icon-button-glyph`));
+    const host: DOMRect = RepositoryLook.box(element.querySelector("nol-git-pull-requests .host"));
     const probe: HTMLElement = document.body.appendChild(document.createElement("div"));
     probe.style.width = "var(--nol-icon)";
-    const icon: number = rem(box(probe).width);
+    const icon: number = RepositoryLook.rem(RepositoryLook.box(probe).width);
     probe.remove();
 
-    expect([rem(glyph(".new-branch").width), rem(glyph(".fetch-all").width)]).toEqual([icon, icon]);
-    expect([rem(glyph(".new-branch").right - host.right), rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
+    expect([RepositoryLook.rem(glyph(".new-branch").width), RepositoryLook.rem(glyph(".fetch-all").width)]).toEqual([icon, icon]);
+    expect([RepositoryLook.rem(glyph(".new-branch").right - host.right), RepositoryLook.rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
   });
 
   it.each(AppearanceFixture.modes)("draws Fetch all and New branch as the kit's icon buttons, ending at one edge, and leaves a section's title unlit under the pointer, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
-      const element: HTMLElement = await renderAsync();
+      const element: HTMLElement = await RepositoryLook.renderAsync();
       const fetchAll: HTMLElement | null = element.querySelector(".fetch-all");
       const newBranch: HTMLElement | null = element.querySelector(".new-branch");
       const headings: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".row.heading")];
       const probe: HTMLElement = document.body.appendChild(document.createElement("div"));
       probe.style.width = "var(--nol-icon-button-target)";
-      const kit: number = rem(box(probe).width);
+      const kit: number = RepositoryLook.rem(RepositoryLook.box(probe).width);
       probe.remove();
       const fills: string[] = [];
       for (const heading of headings) {
@@ -152,40 +161,40 @@ describe("GitRepositoryComponent in the kit's look", () => {
       await userEvent.unhover(document.body);
 
       expect([fetchAll?.hasAttribute("nol-icon-button"), newBranch?.hasAttribute("nol-icon-button")]).toEqual([true, true]);
-      expect([rem(box(fetchAll).width), rem(box(fetchAll).height), rem(box(newBranch).width), rem(box(newBranch).height)]).toEqual([kit, kit, kit, kit]);
-      expect(rem(box(newBranch).right - box(fetchAll).right)).toBe(0);
+      expect([RepositoryLook.rem(RepositoryLook.box(fetchAll).width), RepositoryLook.rem(RepositoryLook.box(fetchAll).height), RepositoryLook.rem(RepositoryLook.box(newBranch).width), RepositoryLook.rem(RepositoryLook.box(newBranch).height)]).toEqual([kit, kit, kit, kit]);
+      expect(RepositoryLook.rem(RepositoryLook.box(newBranch).right - RepositoryLook.box(fetchAll).right)).toBe(0);
       expect([headings.length, new Set(fills)]).toEqual([6, new Set(["rgba(0, 0, 0, 0)"])]);
     });
 
   it.each(AppearanceFixture.modes)("indents a pull request's dot and title as a branch row's icon and name, under its section title's text, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync();
+    const element: HTMLElement = await RepositoryLook.renderAsync();
     const branch: HTMLElement | null = element.querySelector("button[title=feature]");
     const pullRequest: HTMLElement | null = element.querySelector(".pull-request");
     const title: HTMLElement | undefined = [...element.querySelectorAll<HTMLElement>("nol-git-pull-requests .caps")].find(t => t.textContent?.trim() === "Pull requests");
 
-    expect(rem(box(pullRequest?.querySelector(".dot") ?? null).left - box(branch?.querySelector(".octicon") ?? null).left)).toBe(0);
-    expect(rem(box(pullRequest?.querySelector(".title") ?? null).left - box(branch?.querySelector(".grow") ?? null).left)).toBe(0);
-    expect(rem(box(pullRequest?.querySelector(".dot") ?? null).left - box(title ?? null).left)).toBe(0);
-    expect(rem(box(pullRequest).left - box(branch).left)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(pullRequest?.querySelector(".dot") ?? null).left - RepositoryLook.box(branch?.querySelector(".octicon") ?? null).left)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(pullRequest?.querySelector(".title") ?? null).left - RepositoryLook.box(branch?.querySelector(".grow") ?? null).left)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(pullRequest?.querySelector(".dot") ?? null).left - RepositoryLook.box(title ?? null).left)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(pullRequest).left - RepositoryLook.box(branch).left)).toBe(0);
   });
 
   it.each(AppearanceFixture.modes)("spaces each section after Branches the panel's gap from the one before, its pull requests' last row included, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync();
+    const element: HTMLElement = await RepositoryLook.renderAsync();
     const headers = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".caps")].map(t => t.closest<HTMLElement>(".row") ?? t);
     const headerOf = (name: string): HTMLElement | undefined => headers().find(t => t.querySelector(".caps")?.textContent?.trim() === name);
     const names = (): string[] => headers().map(t => t.querySelector(".caps")?.textContent?.trim() ?? "");
     headerOf("Branches")?.querySelector<HTMLElement>(".toggle")?.click();
     headerOf("Pull requests")?.querySelector<HTMLElement>(".toggle")?.click();
-    await untilAsync(() => Object.isNull(element.querySelector("button[title=feature]")) && Object.isNull(element.querySelector(".pull-request")));
+    await RepositoryLook.untilAsync(() => Object.isNull(element.querySelector("button[title=feature]")) && Object.isNull(element.querySelector(".pull-request")));
     const shown: HTMLElement[] = headers().slice(names().indexOf("Branches"));
-    const collapsed: number[] = shown.slice(1).map((t, i) => rem(box(t).top - box(shown[i] ?? t).bottom));
+    const collapsed: number[] = shown.slice(1).map((t, i) => RepositoryLook.rem(RepositoryLook.box(t).top - RepositoryLook.box(shown[i] ?? t).bottom));
 
     headerOf("Pull requests")?.querySelector<HTMLElement>(".toggle")?.click();
-    await untilAsync(() => !Object.isNull(element.querySelector(".pull-request")));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".pull-request")));
     const rows: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".pull-request")];
-    const expanded: number = rem(box(headerOf("Remotes") ?? null).top - box(rows.at(-1) ?? null).bottom);
+    const expanded: number = RepositoryLook.rem(RepositoryLook.box(headerOf("Remotes") ?? null).top - RepositoryLook.box(rows.at(-1) ?? null).bottom);
 
     expect(shown.map(t => t.querySelector(".caps")?.textContent?.trim())).toEqual(["Branches", "Pull requests", "Remotes", "Tags", "Stashes", "Worktrees", "Submodules"]);
     expect([...collapsed, expanded]).toEqual(Array.from({ length: 7 }, () => 0.125));
@@ -193,53 +202,53 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("lays a host's row out as History: the same height, icon and text edges, under it by the gap History keeps under Changes, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync();
-    await untilAsync(() => !Object.isNull(element.querySelector(".row.link")));
+    const element: HTMLElement = await RepositoryLook.renderAsync();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".row.link")));
     const history: HTMLElement | null = element.querySelector(".row.history");
     const link: HTMLElement | null = element.querySelector(".row.link");
     const changes: HTMLElement | null = element.querySelector(".row.changes");
 
-    expect([rem(box(link).height - box(history).height), rem(box(link).top - box(history).bottom) - rem(box(history).top - box(changes).bottom), rem(box(link).left - box(history).left),
-      rem(box(link).right - box(history).right), rem(box(link?.querySelector(".ms") ?? null).left - box(history?.querySelector(".ms") ?? null).left),
-      rem(box(link?.querySelector(".grow") ?? null).left - box(history?.querySelector(".grow") ?? null).left)]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([RepositoryLook.rem(RepositoryLook.box(link).height - RepositoryLook.box(history).height), RepositoryLook.rem(RepositoryLook.box(link).top - RepositoryLook.box(history).bottom) - RepositoryLook.rem(RepositoryLook.box(history).top - RepositoryLook.box(changes).bottom), RepositoryLook.rem(RepositoryLook.box(link).left - RepositoryLook.box(history).left),
+      RepositoryLook.rem(RepositoryLook.box(link).right - RepositoryLook.box(history).right), RepositoryLook.rem(RepositoryLook.box(link?.querySelector(".ms") ?? null).left - RepositoryLook.box(history?.querySelector(".ms") ?? null).left),
+      RepositoryLook.rem(RepositoryLook.box(link?.querySelector(".grow") ?? null).left - RepositoryLook.box(history?.querySelector(".grow") ?? null).left)]).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it.each(AppearanceFixture.modes)("ends a remote branch's counts at a local branch's counts' end, at the same height in its row, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync({
+    const element: HTMLElement = await RepositoryLook.renderAsync({
       "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main"], [new GitBranchTrack("feature", 3, 0)]).toJson(),
       "git.remoteTracks": { tracks: [{ branch: "origin/main", ahead: 2, behind: 0 }] }
     });
     [...element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
-    await untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
     element.querySelector<HTMLElement>("[title='origin/']")?.click();
-    await untilAsync(() => !Object.isNull(element.querySelector("[title='origin/main'] .small")));
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/main'] .small")));
     const localRow: HTMLElement | null = element.querySelector("button[title=feature]");
     const remoteRow: HTMLElement | null = element.querySelector("[title='origin/main']");
     const local: Element | null = localRow?.querySelector(".small") ?? null;
     const remote: Element | null = remoteRow?.querySelector(".small") ?? null;
 
     expect([local?.textContent?.trim(), remote?.textContent?.trim()]).toEqual(["↑3", "↑2"]);
-    expect(rem(box(remote).right - box(local).right)).toBe(0);
-    expect(rem(box(remoteRow).right - box(localRow).right)).toBe(0);
-    expect(rem((box(remote).top - box(remoteRow).top) - (box(local).top - box(localRow).top))).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(remote).right - RepositoryLook.box(local).right)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(remoteRow).right - RepositoryLook.box(localRow).right)).toBe(0);
+    expect(RepositoryLook.rem((RepositoryLook.box(remote).top - RepositoryLook.box(remoteRow).top) - (RepositoryLook.box(local).top - RepositoryLook.box(localRow).top))).toBe(0);
   });
 
   it.each(AppearanceFixture.modes)("draws a remote branch's Switch to branch at its row's end on the row's fill in place of its counts when it is hovered or focused, its glyph where the counts end and the counts keeping their place, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
-      const element: HTMLElement = await renderAsync({
+      const element: HTMLElement = await RepositoryLook.renderAsync({
         "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/next"]).toJson(),
         "git.remoteTracks": { tracks: [{ branch: "origin/next", ahead: 2, behind: 1 }] }
       });
       [...element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
-      await untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+      await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
       element.querySelector<HTMLElement>("[title='origin/']")?.click();
-      await untilAsync(() => !Object.isNull(element.querySelector(".remote .count.behind")));
+      await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".remote .count.behind")));
       const wrap: HTMLElement = element.querySelector<HTMLElement>(".remote") ?? element;
       const row: HTMLElement = wrap.querySelector<HTMLElement>(".row") ?? wrap;
       const actions: HTMLElement = wrap.querySelector<HTMLElement>(".actions") ?? wrap;
-      const ends = (): number[] => [".count.ahead", ".count.behind"].map(t => rem(box(row.querySelector(t)).right));
+      const ends = (): number[] => [".count.ahead", ".count.behind"].map(t => RepositoryLook.rem(RepositoryLook.box(row.querySelector(t)).right));
       const shown = (): readonly string[] => [getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, getComputedStyle(row).backgroundColor,
         getComputedStyle(row.querySelector(".count") ?? row).visibility];
       const rest: number[] = ends();
@@ -254,7 +263,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const missed: readonly string[] = RightEdge.missesOf(wrap, end, [".switch"]);
       await page.screenshot({ element, path: `${screenshots}/git-repository-remote-switch-${mode}.png` });
       row.click();
-      await untilAsync(() => row.classList.contains("sel"));
+      await RepositoryLook.untilAsync(() => row.classList.contains("sel"));
       const selected: readonly string[] = shown();
 
       expect(atRest).toEqual(["none", "visible"]);
@@ -273,7 +282,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
       GitViewing.showChanges(GitFixtures.folder);
     });
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await renderAsync();
+    const element: HTMLElement = await RepositoryLook.renderAsync();
     const history: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
     history.componentRef.setInput("instance", GitFixtures.folder);
     history.autoDetectChanges();
@@ -296,8 +305,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect([getComputedStyle(row ?? element).backgroundColor, getComputedStyle(changes ?? element).backgroundColor === getComputedStyle(row ?? element).backgroundColor])
       .toEqual([getComputedStyle(probe).backgroundColor, false]);
-    expect([rem(box(row).height), rem(box(row).left - box(changes).left), rem(box(row).width - box(changes).width)])
+    expect([RepositoryLook.rem(RepositoryLook.box(row).height), RepositoryLook.rem(RepositoryLook.box(row).left - RepositoryLook.box(changes).left), RepositoryLook.rem(RepositoryLook.box(row).width - RepositoryLook.box(changes).width)])
       .toEqual([1.625, 0, 0]);
-    expect(rem(box(row?.querySelector(".ms") ?? null).left - box(changes?.querySelector(".ms") ?? null).left)).toBe(0);
+    expect(RepositoryLook.rem(RepositoryLook.box(row?.querySelector(".ms") ?? null).left - RepositoryLook.box(changes?.querySelector(".ms") ?? null).left)).toBe(0);
   });
 });
