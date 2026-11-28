@@ -130,6 +130,10 @@ export class GitWorkspaceComponent {
       field?.select();
     });
     effect(() => {
+      if (!Object.isNull(this.chosenView()) && Object.isNull(this.view()))
+        untracked(() => this.chosenView.set(null));
+    });
+    effect(() => {
       const shown: ReadonlySet<string> = new Set(this.rows().map(t => t.folder));
       untracked(() => {
         for (const folder of [...this.watched].filter(t => !shown.has(t)))
