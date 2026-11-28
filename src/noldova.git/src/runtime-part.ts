@@ -96,6 +96,7 @@ import { WatchTable } from "./services/watch-table.ts";
 import { WorktreeTable } from "./services/worktree-table.ts";
 import { WorktreeService } from "./services/worktree.service.ts";
 import { SharedReads } from "./services/shared-reads.ts";
+import { CommitPathReader } from "./services/commit-path.reader.ts";
 import { CommitDetailReader } from "./services/commit-detail.reader.ts";
 import { CommitSignatureReader } from "./services/commit-signature.reader.ts";
 import { CommitSigningReader } from "./services/commit-signing.reader.ts";
@@ -157,6 +158,7 @@ export class RuntimePart implements IRuntimePart {
     const logs = new LogReader(runner);
     const graphs = new GraphReader(runner);
     const messageReferences = new MessageReferenceReader(runner);
+    const commitPaths = new CommitPathReader(runner);
     const worktrees = new WorktreesReader(runner);
     const items = new RepositoryItemsReader(runner);
     const details = new CommitDetailReader(runner);
@@ -203,6 +205,8 @@ export class RuntimePart implements IRuntimePart {
     register(GitNames.graphMethod, t => GitGraphParams.fromJson(t), (folders, params, signal) => graphs.readAsync(folders.top, params.limit, params.skip, signal));
     register(GitNames.messageReferencesMethod, t => GitMessageReferencesParams.fromJson(t),
       (folders, params, signal) => messageReferences.readAsync(folders.top, params.limit, signal));
+    register(GitNames.commitPathsMethod, t => GitGraphParams.fromJson(t),
+      (folders, params, signal) => commitPaths.readAsync(folders.top, params.limit, params.skip, signal));
     register(GitNames.worktreesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => worktrees.readAsync(folders.top, signal));
     register(GitNames.repositoryItemsMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => items.readAsync(folders.top, signal));
     register(GitNames.commitDetailMethod, t => GitCommitDetailParams.fromJson(t), (folders, params, signal) => details.readAsync(folders.top, params.id, signal));
@@ -314,6 +318,7 @@ export class RuntimePart implements IRuntimePart {
       t => new ResolveConflictWriter(runner, hooks, filters, t.path, t.resolution, t.text));
     registerWrite(GitNames.continueOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.continueOperationMethod));
     registerWrite(GitNames.abortOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.abortOperationMethod));
+    registerWrite(GitNames.skipOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.skipOperationMethod));
     const predictions = new PredictionReader(runner, versions, filters);
     register(GitNames.predictMethod, t => GitPredictParams.fromJson(t), (folders, params, signal) => predictions.readAsync(folders.top, params.id, params.action, signal));
     const rebasePlans = new RebasePlanReader(runner);

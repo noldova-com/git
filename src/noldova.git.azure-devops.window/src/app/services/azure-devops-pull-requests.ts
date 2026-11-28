@@ -209,9 +209,9 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReviewRequestsMethod, query.toJson()));
+      const isNamed: boolean = new Set(answer.rows.map(t => t.account)).size > 1;
       if (this.reviewReads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t)), answer.hasMore)
-          : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t, isNamed)), answer.hasMore) : GitPullRequestList.signedOut());
     }
     catch (error) {
       if (!(error instanceof WindowException))
@@ -231,10 +231,11 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     return list;
   }
 
-  private reviewRowOf(request: HostReviewRequest): GitPullRequestRow {
+  private reviewRowOf(request: HostReviewRequest, isNamed: boolean): GitPullRequestRow {
     this.remember(request.url, request.reference);
-    return new GitPullRequestRow(PullRequestDocument.instanceOf(request.reference), Resources.formatPullRequestReference(request.reference.number), request.title,
-      request.url, request.isDraft, 0, 0, 0, 0, "", null, request.account);
+    return new GitPullRequestRow(PullRequestDocument.instanceOf(request.reference, request.account), Resources.formatPullRequestReference(request.reference.number),
+      request.title,
+      request.url, request.isDraft, 0, 0, 0, 0, "", null, isNamed ? request.account : null);
   }
 
   private async readAsync(query: RepositoryQuery): Promise<void> {

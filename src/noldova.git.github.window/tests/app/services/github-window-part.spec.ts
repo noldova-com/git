@@ -130,6 +130,29 @@ describe("GitHubWindowPart", () => {
     expect(provider).toBe(context);
   });
 
+  it("gives a GitHub Enterprise remote its row only while an account on that server is signed in", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const enterprise: GitRemote = new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https);
+    const other: GitRemote = new GitRemote("origin", "github.example.org", "example-owner/example-repository", RemoteTransport.Https);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, signedIn, "ghe.example.com"), new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]).toJson());
+
+    await part.activateAsync(context);
+    try {
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)?.row.component).toBe(GitHubHostRowComponent));
+      const claimed = GitHostRows.rowFor(other);
+      context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+        new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]).toJson());
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)).toBeNull());
+
+      expect(claimed).toBeNull();
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  });
+
   it("gives the Git view its GitHub link source while it is active, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -403,7 +426,7 @@ describe("GitHubWindowPart", () => {
     ]);
   });
 
-  it("gives Accounts and hosts one GitHub Enterprise host while it is active, with the token connect as its dialog and no features yet, and withdraws it once", async () => {
+  it("gives Accounts and hosts one GitHub Enterprise host while it is active, with the token connect as its dialog and its features, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
@@ -414,7 +437,7 @@ describe("GitHubWindowPart", () => {
     await part.deactivateAsync();
 
     expect(provided?.account).toEqual(expect.objectContaining({ host: "GitHub Enterprise", column: "GitHub Enterprise", mark: "GH", markColor: "#24292f",
-      signIn: GitHubEnterpriseComponent, features: [] }));
+      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] }));
     expect([provided?.account.cards(), enterpriseOf()]).toEqual([[new GitHostCard("GitHub Enterprise", enterpriseNote, GitHostCardState.SignedOut, "Connect")], null]);
   });
 

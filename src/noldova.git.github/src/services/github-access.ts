@@ -9,6 +9,7 @@
 import { type HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
 import { GitHubAccessGrant, type GitHubAccessQuery, GitHubAccessRefusal, type IGitHubAccess } from "@noldova/git.github.protocol";
 
+import type { RemoteUser } from "../models/remote-user.ts";
 import { Resources } from "../resources.ts";
 
 interface IAccessSignIn {
@@ -18,12 +19,12 @@ interface IAccessSignIn {
 }
 
 interface IAccessFolders {
-  useAsync(folder: string, remote: string, host: string, path: string, signal: AbortSignal): Promise<void>;
+  userOfAsync(folder: string, remote: string, host: string, path: string, signal: AbortSignal): Promise<RemoteUser | null>;
 }
 
 interface IAccessAccounts {
   readonly first: IAccessSignIn;
-  accountForAsync(host: string, path: string, signal: AbortSignal): Promise<number | null>;
+  accountForAsync(host: string, path: string, signal: AbortSignal, user?: RemoteUser | null): Promise<number | null>;
   signInOf(id: number): IAccessSignIn;
 }
 
@@ -42,9 +43,11 @@ export class GitHubAccess implements IGitHubAccess {
 
   public async accessForAsync(repository: GitHubAccessQuery, signal: AbortSignal): Promise<GitHubAccessGrant | GitHubAccessRefusal> {
     signal.throwIfAborted();
-    if (!Object.isNull(repository.folder))
-      await this.folders.useAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
-    const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal);
+    if (repository.host.toLowerCase() !== Resources.host)
+      return new GitHubAccessRefusal(Resources.accessOtherHostReason);
+    const user: RemoteUser | null = Object.isNull(repository.folder) ? null
+      : await this.folders.userOfAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
+    const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal, user);
     return GitHubAccess.answerOf(id === null ? this.accounts.first : this.accounts.signInOf(id));
   }
 

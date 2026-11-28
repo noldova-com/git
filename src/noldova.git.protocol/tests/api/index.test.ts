@@ -42,6 +42,8 @@ describe("The protocol package's API", () => {
       "GitCommitDetail",
       "GitCommitDetailParams",
       "GitCommitParams",
+      "GitCommitPath",
+      "GitCommitPaths",
       "GitCommitSignature",
       "GitCommitSigning",
       "GitConflict",

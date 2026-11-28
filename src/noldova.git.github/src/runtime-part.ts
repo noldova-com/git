@@ -119,7 +119,7 @@ export class RuntimePart implements IRuntimePart {
         TokenConnect.fromJson), request.signal)).toJson()
     });
     context.publishService(GitHubNames.accessService, new GitHubAccess(accounts,
-      new GitHubFolderUsers(accounts, () => context.getService(GitNames.repositoriesService, GitRepositories))));
+      new GitHubFolderUsers(() => context.getService(GitNames.repositoriesService, GitRepositories))));
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
     this.context = context;
     this.accounts = accounts;

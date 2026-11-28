@@ -15,12 +15,13 @@ import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@nold
 import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import { RemoteUser } from "../../src/models/remote-user.ts";
 import { GitHubAccess } from "../../src/services/github-access.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
 import { GitHubDeviceFlow } from "../../src/services/github-device-flow.ts";
 import { GitHubFolderUsers } from "../../src/services/github-folder-users.ts";
 import { GitHubSignIn } from "../../src/services/github-sign-in.ts";
-import { FakeGitHub, FakeToken, KeptSecrets } from "../fixtures/fake-github.fixture.ts";
+import { FakeGitHub, KeptSecrets } from "../fixtures/fake-github.fixture.ts";
 import { FakeRepositories } from "../fixtures/fake-tools.fixture.ts";
 
 const grant = { device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
@@ -66,8 +67,8 @@ class FakeAccounts {
     this.steps = steps;
   }
 
-  public accountForAsync(host: string, path: string): Promise<number | null> {
-    this.steps.push(`account ${host}/${path}`);
+  public accountForAsync(host: string, path: string, _signal: AbortSignal, user: RemoteUser | null = null): Promise<number | null> {
+    this.steps.push(`account ${host}/${path} ${Object.isNull(user) ? "kept" : String(user.name)}`);
     return Promise.resolve(this.chosen);
   }
 
@@ -83,9 +84,9 @@ class FakeFolders {
     this.steps = steps;
   }
 
-  public useAsync(folder: string, remote: string, host: string, path: string): Promise<void> {
+  public userOfAsync(folder: string, remote: string, host: string, path: string): Promise<RemoteUser | null> {
     this.steps.push(`use ${folder} ${remote} ${host}/${path}`);
-    return Promise.resolve();
+    return Promise.resolve(new RemoteUser(remote === "upstream" ? null : "hubot"));
   }
 }
 
@@ -218,6 +219,17 @@ describe("GitHubAccess", () => {
       new GitHubAccessRefusal("The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.")]);
   });
 
+  it("refuses a repository on a GitHub Enterprise server, in any case, without reading its folder or choosing an account", async () => {
+    const second = new FakeSignIn(HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "ghe_hubot");
+    const steps: string[] = [];
+
+    const answer = await Access.of(second, new Map([[2, second]]), 2, steps)
+      .accessForAsync(new GitHubAccessQuery("GHE.example.com", "octocat/hello-world", "/home/kim/hello-world"), signal);
+
+    assert.deepEqual([answer, steps],
+      [new GitHubAccessRefusal("The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet."), []]);
+  });
+
   it("refuses an aborted call for a repository with the signal's reason", async () => {
     const stop = new AbortController();
     const reason = new Error("The turn was cancelled.");
@@ -226,7 +238,7 @@ describe("GitHubAccess", () => {
     await assert.rejects(Access.of(new FakeSignIn(HostSignIn.signedOut(), null)).accessForAsync(REPOSITORY, stop.signal), t => t === reason);
   });
 
-  it("reads the user name in a given folder's remote, origin unless another is named, before it chooses the account, and reads none without a folder", async () => {
+  it("chooses the account with the user name in a given folder's remote, origin unless another is named, or none, and with the kept name without a folder", async () => {
     const second = new FakeSignIn(HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "gho_hubot");
     const steps: string[] = [];
     const access = Access.of(new FakeSignIn(HostSignIn.signedOut(), null), new Map([[2, second]]), 2, steps);
@@ -236,23 +248,22 @@ describe("GitHubAccess", () => {
       await access.accessForAsync(REPOSITORY, signal)];
 
     assert.deepEqual(answers.map(t => "login" in t ? t.login : null), ["hubot", "hubot", "hubot"]);
-    assert.deepEqual(steps, ["use /home/kim/hello-world origin github.com/octocat/hello-world", "account github.com/octocat/hello-world",
-      "use /home/kim/hello-world upstream github.com/octocat/hello-world", "account github.com/octocat/hello-world", "account github.com/octocat/hello-world"]);
+    assert.deepEqual(steps, ["use /home/kim/hello-world origin github.com/octocat/hello-world", "account github.com/octocat/hello-world hubot",
+      "use /home/kim/hello-world upstream github.com/octocat/hello-world", "account github.com/octocat/hello-world null", "account github.com/octocat/hello-world kept"]);
   });
 
   it("answers for a folder Git can't read as it does without a folder, rather than failing the call", async () => {
     const second = new FakeSignIn(HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "gho_hubot");
     const repositories = new FakeRepositories();
     repositories.answer = new MethodFailureException(new Failure(FailureCode.NotFound, "The folder isn't a Git repository."));
-    const tokens = new FakeToken();
     const steps: string[] = [];
     const access = new GitHubAccess(new FakeAccounts(new FakeSignIn(HostSignIn.signedOut(), null), new Map([[2, second]]), 2, steps),
-      new GitHubFolderUsers(tokens, () => repositories));
+      new GitHubFolderUsers(() => repositories));
 
     const answers = [await access.accessForAsync(new GitHubAccessQuery("github.com", "octocat/hello-world", "/home/kim/missing"), signal),
       await access.accessForAsync(REPOSITORY, signal)];
 
-    assert.deepEqual([answers, tokens.users, steps], [[new GitHubAccessGrant("gho_hubot", "hubot", "github.com"), new GitHubAccessGrant("gho_hubot", "hubot", "github.com")],
-      [], ["account github.com/octocat/hello-world", "account github.com/octocat/hello-world"]]);
+    assert.deepEqual([answers, steps], [[new GitHubAccessGrant("gho_hubot", "hubot", "github.com"), new GitHubAccessGrant("gho_hubot", "hubot", "github.com")],
+      ["account github.com/octocat/hello-world kept", "account github.com/octocat/hello-world kept"]]);
   });
 });

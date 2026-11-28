@@ -116,6 +116,8 @@ export { GitRebaseCheckParams } from "../models/git-rebase-check-params.ts";
 export { GitRebaseStepCheck } from "../models/git-rebase-step-check.ts";
 export { GitRebaseCheck } from "../models/git-rebase-check.ts";
 export { GitMarkerCheck } from "../models/git-marker-check.ts";
+export { GitCommitPath } from "../models/git-commit-path.ts";
+export { GitCommitPaths } from "../models/git-commit-paths.ts";
 export { GitMessageReference } from "../models/git-message-reference.ts";
 export { GitMessageReferences } from "../models/git-message-references.ts";
 export { GitMergedBranches } from "../models/git-merged-branches.ts";

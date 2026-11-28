@@ -25,6 +25,7 @@ import { GitPullRequestState } from "../../../../src/app/enums/git-pull-request-
 import { GitBranchPullRequest } from "../../../../src/app/models/git-branch-pull-request.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import type { GitWorkspace } from "../../../../src/app/models/git-workspace.ts";
+import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
@@ -230,6 +231,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("lays the Workspaces view's views and hosts out as its workspace rows, with 1rem count badges and 0.5rem host dots, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(GitAgents.provide({ listFor: () => signal(null), open: () => undefined }));
     const { side: element } = await renderBothAsync();
     const side: HTMLElement = element.querySelector<HTMLElement>(".side") ?? element;
     const workspace: HTMLElement = side.querySelector<HTMLElement>(".workspace") ?? side;

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
 
 export class GitHubReferenceLink {
@@ -18,6 +19,10 @@ export class GitHubReferenceLink {
   }
 
   public get key(): string {
-    return this.reference.text.toLowerCase();
+    return GitHubReferenceLink.keyOf(this.reference).toLowerCase();
+  }
+
+  public static keyOf(reference: HostReference): string {
+    return Object.isNull(reference.place) ? reference.text : `${reference.place}/${reference.text}`;
   }
 }
