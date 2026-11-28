@@ -97,7 +97,7 @@ export class PackagePacker {
       if (existsSync(path.join(this.root, part.folder, Resources.noticesFile)))
         copies.push([path.posix.join(part.folder, Resources.noticesFile), part.name, Resources.noticesFile]);
       const module = RepositoryModule.all.find(t => t.folder === part.folder);
-      if (module !== undefined)
+      if (!Object.isUndefined(module))
         copies.push(...this.listModuleFiles(module).map(t => [path.posix.join(module.folder, t), part.name, t] as const));
     }
     return copies;
@@ -105,7 +105,7 @@ export class PackagePacker {
 
   private static manifestOf(manifest: JsonObject, file: string): JsonObject {
     const exports: unknown = manifest[Resources.exportsField];
-    if (typeof exports !== "object" || exports === null || Array.isArray(exports))
+    if (typeof exports !== "object" || Object.isNull(exports) || Array.isArray(exports))
       throw new ExportsNotMappedException(file);
     const mapped = Object.entries(exports).map(([subpath, target]) => {
       if (target === Resources.manifestExport)
@@ -214,7 +214,7 @@ export class PackagePacker {
     await copyFile(path.join(this.root, folder, Resources.readmeFile), path.join(output, Resources.readmeFile));
     if (existsSync(path.join(this.root, folder, Resources.noticesFile)))
       await copyFile(path.join(this.root, folder, Resources.noticesFile), path.join(output, Resources.noticesFile));
-    const stamped: JsonObject = commit === null ? manifest : { ...manifest, [Resources.commitField]: commit };
+    const stamped: JsonObject = Object.isNull(commit) ? manifest : { ...manifest, [Resources.commitField]: commit };
     await writeFile(path.join(output, Resources.manifestFile), `${JSON.stringify(stamped, null, Resources.jsonIndent)}${Resources.lineEnd}`);
     const archives = path.join(this.root, Resources.archivesFolder);
     await mkdir(archives, { recursive: true });
@@ -260,7 +260,7 @@ export class PackagePacker {
     const file = path.posix.join(module.folder, Resources.moduleFile);
     const range: unknown = (await this.readJsonAsync(file))[Resources.noldovaDesktopField];
     const parsed = typeof range === "string" ? VersionRange.parse(range) : null;
-    if (parsed === null)
+    if (Object.isNull(parsed))
       throw new NoldovaDesktopMissingException(file);
     return parsed;
   }
@@ -285,7 +285,7 @@ export class PackagePacker {
     const manifest = await this.readJsonAsync(file);
     if (manifest[Resources.versionField] !== version)
       throw new ManifestVersionDiffersException(file, String(manifest[Resources.versionField]), version);
-    if (manifest[Resources.privateField] !== undefined)
+    if (!Object.isUndefined(manifest[Resources.privateField]))
       throw new PrivatePackageException(file);
     return manifest;
   }

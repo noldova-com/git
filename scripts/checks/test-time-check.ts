@@ -19,9 +19,9 @@ class TestTimeCheck {
     const listed = await TestTimes.readListedAsync(root);
     for (const [file, milliseconds] of times) {
       const allowed = listed.get(file);
-      if (allowed === undefined && milliseconds > Resources.fileBudgetMilliseconds)
+      if (Object.isUndefined(allowed) && milliseconds > Resources.fileBudgetMilliseconds)
         output.write(Resources.formatUnlistedSlowFile(file, milliseconds));
-      else if (allowed !== undefined)
+      else if (!Object.isUndefined(allowed))
         output.write(Resources.formatListedSlowFile(file, milliseconds, allowed));
     }
     for (const file of [...listed.keys()].filter(t => !times.has(t)))

@@ -27,9 +27,9 @@ export class OnPushFinder {
     for (const statement of source.statements)
       if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === Resources.angularCore) {
         const bindings = statement.importClause?.namedBindings;
-        if (bindings !== undefined && ts.isNamespaceImport(bindings))
+        if (!Object.isUndefined(bindings) && ts.isNamespaceImport(bindings))
           namespaces.add(bindings.name.text);
-        for (const element of bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements : [])
+        for (const element of !Object.isUndefined(bindings) && ts.isNamedImports(bindings) ? bindings.elements : [])
           if ((element.propertyName ?? element.name).text === Resources.componentDecorator)
             names.add(element.name.text);
       }
@@ -38,7 +38,7 @@ export class OnPushFinder {
     const visit = (node: ts.Node): void => {
       if (ts.isDecorator(node) && ts.isCallExpression(node.expression) && OnPushFinder.isComponent(node.expression.expression, names, namespaces)) {
         const options = node.expression.arguments.at(0);
-        for (const property of options !== undefined && ts.isObjectLiteralExpression(options) ? options.properties : [])
+        for (const property of !Object.isUndefined(options) && ts.isObjectLiteralExpression(options) ? options.properties : [])
           if (ts.isShorthandPropertyAssignment(property) && OnPushFinder.readKey(property.name) === Resources.changeDetectionOption
             || ts.isPropertyAssignment(property) && OnPushFinder.readKey(property.name) === Resources.changeDetectionOption && OnPushFinder.isOnPush(property.initializer))
             found.push(Resources.formatLocation(file, source.getLineAndCharacterOfPosition(property.getStart(source)).line + 1));

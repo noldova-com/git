@@ -63,7 +63,7 @@ export class ArchiveCheck {
     const ranges = new Set<string>();
     for (const [archive, entries] of contents) {
       const content = entries.get(Resources.archiveModuleEntry);
-      if (content === undefined)
+      if (Object.isUndefined(content))
         continue;
       const archiveName = path.basename(archive.filePath);
       let field: unknown;
@@ -77,8 +77,8 @@ export class ArchiveCheck {
         continue;
       }
       const range = typeof field === "string" ? VersionRange.parse(field) : null;
-      if (range === null)
-        findings.push(Resources.formatArchiveNoldovaDesktopUnranged(archiveName, field === undefined ? Resources.nothingNamed : JSON.stringify(field)));
+      if (Object.isNull(range))
+        findings.push(Resources.formatArchiveNoldovaDesktopUnranged(archiveName, Object.isUndefined(field) ? Resources.nothingNamed : JSON.stringify(field)));
       else
         ranges.add(range.toString());
     }
@@ -91,7 +91,7 @@ export class ArchiveCheck {
     noldovaDesktop: string | null): readonly string[] {
     const archiveName = path.basename(archive.filePath);
     const content = entries.get(Resources.archiveManifestEntry);
-    if (content === undefined)
+    if (Object.isUndefined(content))
       return [Resources.formatArchiveManifestMissing(archiveName)];
 
     const context = Resources.formatArchiveManifestContext(archiveName);
@@ -106,13 +106,13 @@ export class ArchiveCheck {
     const foundVersion = JsonValue.text(manifest, Resources.versionField, context);
     if (foundVersion !== version)
       findings.push(Resources.formatArchiveFieldDiffers(archiveName, Resources.versionField, foundVersion, version));
-    if (commit !== null && manifest[Resources.commitField] !== commit)
+    if (!Object.isNull(commit) && manifest[Resources.commitField] !== commit)
       findings.push(Resources.formatArchiveCommitDiffers(archiveName, manifest[Resources.commitField], commit));
     if (manifest[Resources.privateField] === true)
       findings.push(Resources.formatArchiveMarkedPrivate(archiveName));
 
-    const dependencies = manifest[Resources.dependenciesField] === undefined ? null : JsonValue.nullableChild(manifest, Resources.dependenciesField, context);
-    if (dependencies !== null)
+    const dependencies = Object.isUndefined(manifest[Resources.dependenciesField]) ? null : JsonValue.nullableChild(manifest, Resources.dependenciesField, context);
+    if (!Object.isNull(dependencies))
       for (const dependency of Object.keys(dependencies).filter(t => names.includes(t))) {
         const range = JsonValue.text(dependencies, dependency, context);
         if (range !== version)
@@ -147,9 +147,9 @@ export class ArchiveCheck {
     names: readonly string[]): readonly string[] {
     const findings: string[] = [];
     const exports = manifest[Resources.exportsField];
-    const targets = typeof exports === "object" && exports !== null
+    const targets = typeof exports === "object" && !Object.isNull(exports)
       ? Object.entries(exports).flatMap(([subpath, target]: [string, unknown]) =>
-        (typeof target === "object" && target !== null ? Object.values(target) : [target]).map(t => [subpath, String(t)] as const))
+        (typeof target === "object" && !Object.isNull(target) ? Object.values(target) : [target]).map(t => [subpath, String(t)] as const))
       : [];
     if (targets.length === 0)
       findings.push(Resources.formatArchiveExportsNothing(archiveName));
@@ -162,10 +162,10 @@ export class ArchiveCheck {
     const isWindow = typeof packageName === "string" && packageName.endsWith(Resources.windowSuffix);
     for (const field of Resources.pinFields) {
       const pins = manifest[field];
-      for (const [name, pin] of typeof pins === "object" && pins !== null ? Object.entries(pins) : []) {
+      for (const [name, pin] of typeof pins === "object" && !Object.isNull(pins) ? Object.entries(pins) : []) {
         if (field === Resources.peersField && names.includes(name))
           continue;
-        if (noldovaDesktop !== null && field === Resources.peersField && VersionRange.isCore(name)) {
+        if (!Object.isNull(noldovaDesktop) && field === Resources.peersField && VersionRange.isCore(name)) {
           if (pin !== noldovaDesktop)
             findings.push(Resources.formatArchiveCorePeerDiffers(archiveName, name, String(pin), field, noldovaDesktop));
           continue;
@@ -178,7 +178,7 @@ export class ArchiveCheck {
             findings.push(Resources.formatArchiveAngularPeerUnranged(archiveName, name, String(pin), field));
           continue;
         }
-        if (typeof pin !== "string" || !(Resources.exactPinPattern.test(pin) || (isRanged && range !== null)))
+        if (typeof pin !== "string" || !(Resources.exactPinPattern.test(pin) || (isRanged && !Object.isNull(range))))
           findings.push(Resources.formatArchivePinInexact(archiveName, name, String(pin), field, isRanged));
       }
     }

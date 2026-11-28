@@ -52,7 +52,7 @@ class Test {
     const shard: RegExpExecArray | null = shards.length === 0 ? null : Resources.shardPattern.exec(shards[0] ?? "");
     const part: number = Number(shard?.[1] ?? 0);
     const parts: number = Number(shard?.[2] ?? 0);
-    if (shards.length === 1 && (shard === null || part > parts)) {
+    if (shards.length === 1 && (Object.isNull(shard) || part > parts)) {
       console.error(Resources.shardValue);
       return Resources.failureExitCode;
     }
@@ -150,7 +150,7 @@ class Test {
       || await this.runStepsAsync([[browsers, ...Resources.browserInstallArguments]], directory, Resources.browserInstallTimeoutMilliseconds);
     if (prepared !== Resources.successExitCode)
       return prepared;
-    const steps: (readonly string[])[] = specs === null
+    const steps: (readonly string[])[] = Object.isNull(specs)
       ? [[angular, Resources.angularTestCommand]]
       : [[angular, Resources.angularTestCommand, Resources.noCoverage, ...Test.include(specs)]];
     return await this.runStepsAsync(steps, directory);

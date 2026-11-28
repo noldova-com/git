@@ -34,7 +34,7 @@ class DeclarationCheck {
       listed.push(...this.checkModule(module, rootManifest));
       this.problems.splice(found, this.problems.length - found, ...this.problems.slice(found).map(t => Resources.formatModuleProblem(module.folder, t)));
     }
-    if (rootManifest !== null)
+    if (!Object.isNull(rootManifest))
       this.checkRootPins(rootManifest, listed);
     return this.problems;
   }
@@ -44,14 +44,14 @@ class DeclarationCheck {
     const declaration: JsonObject | null = this.readObject(join(packageRoot, Resources.moduleFile));
     const packageManifest: JsonObject | null = this.readObject(join(packageRoot, Resources.manifestFile));
     const windowManifest: JsonObject | null = this.readObject(join(this.root, module.windowFolder, Resources.manifestFile));
-    if (declaration !== null)
+    if (!Object.isNull(declaration))
       this.checkDeclaration(declaration, module);
-    if (declaration !== null && packageManifest !== null)
+    if (!Object.isNull(declaration) && !Object.isNull(packageManifest))
       this.checkPackageManifest(packageManifest, declaration, module.packageName);
-    const noldovaDesktop: VersionRange | null = declaration === null ? null : this.readNoldovaDesktop(declaration);
-    if (noldovaDesktop !== null)
+    const noldovaDesktop: VersionRange | null = Object.isNull(declaration) ? null : this.readNoldovaDesktop(declaration);
+    if (!Object.isNull(noldovaDesktop))
       this.ranges.push(noldovaDesktop);
-    if (packageManifest === null || windowManifest === null || rootManifest === null)
+    if (Object.isNull(packageManifest) || Object.isNull(windowManifest) || Object.isNull(rootManifest))
       return [];
     return this.checkPins(packageManifest, windowManifest, rootManifest, noldovaDesktop);
   }
@@ -75,7 +75,7 @@ class DeclarationCheck {
     }
     for (const part of this.readTexts(declaration, Resources.partsField)) {
       const folder: string | undefined = DeclarationCheck.partFolders(module).get(part);
-      if (folder === undefined)
+      if (Object.isUndefined(folder))
         this.problems.push(Resources.formatDeclarationPartUnknown(part));
       else if (!existsSync(join(this.root, folder)))
         this.problems.push(Resources.formatDeclarationPartMissing(part, folder));
@@ -123,7 +123,7 @@ class DeclarationCheck {
           continue;
         }
         const [owner, local, ...rest] = name.split(Resources.dot);
-        if (owner !== id || local === undefined || !Resources.contributionNamePattern.test(local) || rest.length > 0)
+        if (owner !== id || Object.isUndefined(local) || !Resources.contributionNamePattern.test(local) || rest.length > 0)
           this.problems.push(Resources.formatDeclarationContributionInvalid(kind, name, id));
       }
     }
@@ -140,14 +140,14 @@ class DeclarationCheck {
       this.problems.push(Resources.formatManifestNameDiffers(packageName));
     if (packageManifest[Resources.versionField] !== declaration[Resources.versionField])
       this.problems.push(Resources.manifestVersionDiffers);
-    if (packageManifest[Resources.privateField] !== undefined)
+    if (!Object.isUndefined(packageManifest[Resources.privateField]))
       this.problems.push(Resources.manifestPrivate);
   }
 
   private readNoldovaDesktop(declaration: JsonObject): VersionRange | null {
     const text: unknown = declaration[Resources.noldovaDesktopField];
     const range: VersionRange | null = typeof text === "string" ? VersionRange.parse(text) : null;
-    if (range === null || range.toString() !== VersionRange.from(range.lowest).toString()) {
+    if (Object.isNull(range) || range.toString() !== VersionRange.from(range.lowest).toString()) {
       this.problems.push(Resources.declarationNoldovaDesktopInvalid);
       return null;
     }
@@ -172,7 +172,7 @@ class DeclarationCheck {
       if (windowPins[name] !== rootPins[name])
         this.problems.push(Resources.formatRootPinDiffers(name, Resources.windowManifestName));
     }
-    this.checkBuiltAgainst(windowPins, noldovaDesktop === null ? [] : [noldovaDesktop], Resources.windowManifestDescription);
+    this.checkBuiltAgainst(windowPins, Object.isNull(noldovaDesktop) ? [] : [noldovaDesktop], Resources.windowManifestDescription);
     return [packagePins, windowPins];
   }
 
@@ -185,10 +185,10 @@ class DeclarationCheck {
     for (const [name, needed] of Object.entries(peers)) {
       const text: string = typeof needed === "string" ? needed : "";
       if (VersionRange.isCore(name)) {
-        if (noldovaDesktop !== null && text !== noldovaDesktop.toString())
+        if (!Object.isNull(noldovaDesktop) && text !== noldovaDesktop.toString())
           this.problems.push(Resources.formatCorePeerDiffers(name, noldovaDesktop.toString(), Resources.peersField));
       }
-      else if (!Resources.declarationPinPattern.test(text) && !(VersionRange.isRanged(name) && VersionRange.parse(text) !== null))
+      else if (!Resources.declarationPinPattern.test(text) && !(VersionRange.isRanged(name) && !Object.isNull(VersionRange.parse(text))))
         this.problems.push(Resources.formatPeerInexact(name, VersionRange.isRanged(name), Resources.peersField));
       else if (name.startsWith(Resources.contextPrefix))
         this.checkRootPinInside(name, VersionRange.parse(text), rootManifest, Resources.packageManifestName);
@@ -203,7 +203,7 @@ class DeclarationCheck {
     }
     for (const [name, needed] of Object.entries(peers)) {
       const range: VersionRange | null = typeof needed === "string" && (name.startsWith(Resources.contextPrefix) || name.startsWith(Resources.editorPrefix)) ? VersionRange.parse(needed) : null;
-      if (range === null || !range.isWritten())
+      if (Object.isNull(range) || !range.isWritten())
         this.problems.push(Resources.formatWindowPeerInvalid(name));
       else
         this.checkRootPinInside(name, range, rootManifest, Resources.windowManifestName);
@@ -213,7 +213,7 @@ class DeclarationCheck {
   private checkRootPinInside(name: string, range: VersionRange | null, rootManifest: JsonObject, manifest: string): void {
     const pins: unknown = rootManifest[Resources.devDependenciesField];
     const pin: unknown = DeclarationCheck.isObject(pins) ? pins[name] : undefined;
-    if (range !== null && (typeof pin !== "string" || !range.includes(pin)))
+    if (!Object.isNull(range) && (typeof pin !== "string" || !range.includes(pin)))
       this.problems.push(Resources.formatRootPinOutsidePeer(manifest, name, range.toString()));
   }
 
@@ -287,7 +287,7 @@ class DeclarationCheck {
   }
 
   private static isObject(value: unknown): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value);
   }
 }
 

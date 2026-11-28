@@ -38,7 +38,7 @@ class InstalledPackage {
 
   public async runAsync(): Promise<number> {
     const npmPath: string | undefined = process.env[Resources.npmPathVariable];
-    if (npmPath === undefined || npmPath.length === 0) {
+    if (Object.isUndefined(npmPath) || npmPath.length === 0) {
       console.error(Resources.fixtureNpmMissing);
       return Resources.failureExitCode;
     }
@@ -73,7 +73,7 @@ class InstalledPackage {
     const lowest: string | undefined = typeof peer === "string" ? VersionRange.parse(peer)?.lowest : undefined;
     const pins: unknown = (await InstalledPackage.readFieldsAsync(Resources.manifestFile))[Resources.devDependenciesField];
     const pin: unknown = JsonValue.isObject(pins) ? pins[Resources.contextCoreName] : undefined;
-    if (lowest === undefined || typeof pin !== "string")
+    if (Object.isUndefined(lowest) || typeof pin !== "string")
       return [];
     return lowest === pin ? [pin] : [lowest, pin];
   }

@@ -15,7 +15,7 @@ import { InstalledPackageResources } from "./installed-package-resources.ts";
 
 class PackedPeersCheck {
   public static async runAsync(root: string | undefined): Promise<void> {
-    if (root === undefined)
+    if (Object.isUndefined(root))
       throw new InstalledPackageCheckFailedException(InstalledPackageResources.rootMissing);
     const gitWindow: FixtureManifest = await PackedPeersCheck.readInstalledAsync(InstalledPackageResources.gitWindowName);
     PackedPeersCheck.checkNoContextDependency(InstalledPackageResources.gitWindowName, gitWindow);
@@ -44,23 +44,23 @@ class PackedPeersCheck {
 
   private static checkWindowPeer(name: string, gitWindow: FixtureManifest, hostWindow: FixtureManifest): void {
     const peer: string | undefined = hostWindow.peerDependencies[InstalledPackageResources.gitWindowName];
-    const isDependency: boolean = hostWindow.dependencies[InstalledPackageResources.gitWindowName] !== undefined;
+    const isDependency: boolean = !Object.isUndefined(hostWindow.dependencies[InstalledPackageResources.gitWindowName]);
     if (peer !== VersionRange.sibling(gitWindow.version).toString() || isDependency)
       throw new InstalledPackageCheckFailedException(InstalledPackageResources.formatWindowPeerDiffers(name, gitWindow.version, peer, isDependency));
   }
 
   private static checkNoContextDependency(name: string, packed: FixtureManifest): void {
     const dependency: string | undefined = Object.keys(packed.dependencies).find(t => t.startsWith(InstalledPackageResources.contextPrefix));
-    if (dependency !== undefined)
+    if (!Object.isUndefined(dependency))
       throw new InstalledPackageCheckFailedException(InstalledPackageResources.formatContextDependency(name, dependency));
   }
 
   private static checkAngularPeers(packed: FixtureManifest, project: FixtureManifest, folder: string): void {
     const pins: readonly (readonly [string, string])[] = Object.entries(project.dependencies)
-      .filter(([name]) => name.startsWith(InstalledPackageResources.angularPrefix) && packed.peerDependencies[name] !== undefined);
+      .filter(([name]) => name.startsWith(InstalledPackageResources.angularPrefix) && !Object.isUndefined(packed.peerDependencies[name]));
     const wrong = pins.filter(([name, pin]) =>
       packed.peerDependencies[name] !== InstalledPackageResources.formatAngularPeer(pin, Number(pin.split(InstalledPackageResources.dot)[0])));
-    if (packed.peerDependencies[InstalledPackageResources.angularCoreName] === undefined || wrong.length > 0)
+    if (Object.isUndefined(packed.peerDependencies[InstalledPackageResources.angularCoreName]) || wrong.length > 0)
       throw new InstalledPackageCheckFailedException(InstalledPackageResources.formatAngularPeersDiffer(folder,
         JSON.stringify(Object.fromEntries(pins.map(([name]) => [name, packed.peerDependencies[name]])))));
   }
@@ -77,8 +77,8 @@ class PackedPeersCheck {
   }
 
   private static takesPin(peer: string | undefined, pin: string): boolean {
-    const range: VersionRange | null = peer === undefined ? null : VersionRange.parse(peer);
-    return range !== null && range.isWritten() && range.includes(pin) && range.refused === VersionRange.from(pin).refused;
+    const range: VersionRange | null = Object.isUndefined(peer) ? null : VersionRange.parse(peer);
+    return !Object.isNull(range) && range.isWritten() && range.includes(pin) && range.refused === VersionRange.from(pin).refused;
   }
 }
 

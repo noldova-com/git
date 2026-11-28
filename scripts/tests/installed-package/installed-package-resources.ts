@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 export class InstalledPackageResources {
   public static readonly encoding: BufferEncoding = "utf8";
   public static readonly failureExitCode: number = 1;

@@ -51,7 +51,7 @@ export class PackageInstall {
       if (!existsSync(file))
         continue;
       const archive = archives.get(name);
-      if (archive !== undefined) {
+      if (!Object.isUndefined(archive)) {
         kept.push(archive);
         continue;
       }

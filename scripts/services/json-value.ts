@@ -15,7 +15,7 @@ export type JsonObject = { readonly [key: string]: unknown };
 
 export class JsonValue {
   public static isObject(value: unknown): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value);
   }
 
   public static parseFile(file: string, text: string): unknown {
@@ -40,7 +40,7 @@ export class JsonValue {
   }
 
   public static nullableChild(source: JsonObject, key: string, context: string): JsonObject | null {
-    return source[key] === null ? null : JsonValue.child(source, key, context);
+    return Object.isNull(source[key]) ? null : JsonValue.child(source, key, context);
   }
 
   public static text(source: JsonObject, key: string, context: string): string {

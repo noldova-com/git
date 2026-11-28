@@ -43,6 +43,6 @@ export class PackageBinary {
   }
 
   private static field(value: unknown, key: string): unknown {
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? new Map<string, unknown>(Object.entries(value)).get(key) : undefined;
+    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value) ? new Map<string, unknown>(Object.entries(value)).get(key) : undefined;
   }
 }
