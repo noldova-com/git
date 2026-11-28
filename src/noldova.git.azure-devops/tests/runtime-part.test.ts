@@ -534,7 +534,8 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
-    const badVote = [FailureCode.InvalidParams, "The vote takes { reference, vote }: an Azure DevOps pull request's reference and 10, 5, 0, -5 or -10."];
+    const badVote = [FailureCode.InvalidParams,
+      "The vote takes { reference, vote, login? }: an Azure DevOps pull request's reference, 10, 5, 0, -5 or -10, and the signed-in account to vote as."];
     assert.deepEqual(refusals, [unauthorized, unauthorized, unauthorized, badVote, badVote]);
     assert.deepEqual(answer, { person: { login: "monalisa@fabrikam.test", avatar: null, url: null }, vote: 0.5, voteLabel: "Approved with suggestions", isRequired: false });
     assert.deepEqual(azure.urls().slice(1), ["https://dev.azure.com/fabrikam/_apis/connectionData",
