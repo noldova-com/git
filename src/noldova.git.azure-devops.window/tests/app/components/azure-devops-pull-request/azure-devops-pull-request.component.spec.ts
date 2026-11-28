@@ -910,11 +910,12 @@ describe("AzureDevOpsPullRequestComponent", () => {
       const hubot = new HostAccount("hubot@fabrikam.test", null, null, []);
       const listOf = (second: HostSignIn): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test",
         null, null, []))), new HostAccountEntry(2, second)]);
+      const approved = new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), 1, "Approved", false);
       const reviewers = [new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), -0.5, "Waiting for the author", false)];
-      const read: JsonValue = new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson();
-      page.requests.answer(AzureDevOpsNames.readPullRequestMethod, read, read);
+      page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson(),
+        new HostPullRequest(item, [approved], [], [], false, "", 5, []).toJson());
       page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(HostSignIn.signedIn(hubot)).toJson());
-      page.requests.answer(AzureDevOpsNames.voteMethod, new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), 1, "Approved", false).toJson());
+      page.requests.answer(AzureDevOpsNames.voteMethod, approved.toJson());
       await page.openAsync(`${INSTANCE}/hubot@fabrikam.test`);
       const before: string[] = page.texts(".vote-note");
 
@@ -927,10 +928,10 @@ describe("AzureDevOpsPullRequestComponent", () => {
       page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(HostSignIn.signedOut()).toJson());
       await page.settleAsync();
 
-      expect([before, voted, afterFirst, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod), page.payloadsOf(AzureDevOpsNames.readSignInMethod)])
+      expect([before, voted, afterFirst, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod), page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
         .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved. Votes and comments go to Azure DevOps as you."],
           ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Votes and comments go to Azure DevOps as you."],
-          [{ reference: reference.toJson(), vote: 10, login: "hubot@fabrikam.test" }], []]);
+          [{ reference: reference.toJson(), vote: 10, login: "hubot@fabrikam.test" }], [null]]);
     });
 
   it("logs a failed read of the accounts for a document opened for an account, and shows no vote of its own", async () => {
