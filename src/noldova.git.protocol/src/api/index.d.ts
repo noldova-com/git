@@ -1540,11 +1540,18 @@ export declare class GitOperation {
   public readonly message: string | null;
 
   /**
+   * Whether a rebase stopped at an edit step, with the step's commit already made and HEAD still at it, so there is nothing to skip; `false` for every
+   * other operation.
+   */
+  public readonly editStop: boolean;
+
+  /**
    * Creates the operation.
    * @param kind The operation's kind.
    * @param from What the operation applies, or `null`; not empty.
    * @param message The prepared message, or `null`; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param editStop Whether a rebase stopped at an edit step with HEAD still at its commit; `false` by default.
    * @throws {ProtocolFieldException} When `from` or the message is empty.
    * @example
    * ```ts
@@ -1552,10 +1559,10 @@ export declare class GitOperation {
    * export const operation: GitOperation = new GitOperation(OperationKind.Merge, "feature/view", "Merge branch 'feature/view'");
    * ```
    */
-  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader);
+  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader, editStop?: boolean);
 
   /**
-   * Reads the operation from its JSON form.
+   * Reads the operation from its JSON form; a missing `editStop` reads as `false`.
    * @param value The parsed JSON value, untrusted.
    * @param path The operation's path in error messages; `$` by default.
    * @returns The operation.
@@ -1570,7 +1577,7 @@ export declare class GitOperation {
   public static fromJson(value: unknown, path?: string): GitOperation;
 
   /**
-   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`.
+   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`, and `editStop` only when it is `true`.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -4830,6 +4837,11 @@ export declare class GitNames {
   public static readonly abortOperationMethod: string;
 
   /**
+   * `git.skipOperation`: skips the commit the rebase, cherry-pick or revert in progress stopped at and goes on to the next, with {@link GitOperationParams}; refused for a merge, which git can't skip.
+   */
+  public static readonly skipOperationMethod: string;
+
+  /**
    * `git.predict`: works out what merging a commit into the current branch, or cherry-picking or reverting it there, would do, with {@link GitPredictParams}, answering {@link GitPrediction}; it changes neither the working folder nor the index.
    */
   public static readonly predictMethod: string;
@@ -4863,7 +4875,7 @@ export declare class GitNames {
 
   /**
    * `git.rebase`: rebases the current branch onto a commit with the given steps, with {@link GitRebaseParams}; it stops on a conflict or an Edit step,
-   * which `git.continueOperation` and `git.abortOperation` then finish; for the app's main process only.
+   * which `git.continueOperation`, `git.skipOperation` and `git.abortOperation` then finish; for the app's main process only.
    */
   public static readonly rebaseMethod: string;
 }
@@ -5709,7 +5721,7 @@ export declare class GitResolveParams {
 }
 
 /**
- * The parameters of `git.continueOperation` and `git.abortOperation`: the folder and the status they are based on.
+ * The parameters of `git.continueOperation`, `git.abortOperation` and `git.skipOperation`: the folder and the status they are based on.
  * @example
  * ```ts
  * import { GitOperationParams } from "@noldova/git.protocol";

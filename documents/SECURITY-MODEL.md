@@ -26,7 +26,7 @@ A prediction of a merge, cherry-pick or revert answers `Unavailable` rather than
 
 ## Who may write
 
-The write methods, `git.stage`, `git.unstage`, `git.discard`, `git.createBranch`, `git.switchBranch`, `git.commit`, `git.push`, `git.pull`, `git.cherryPick`, `git.revert`, `git.merge`, `git.createBranchAt`, `git.renameBranch`, `git.deleteBranch`, `git.createTag`, `git.deleteTag`, `git.stageLines`, `git.unstageLines`, `git.amend`, `git.undo`, `git.reset`, `git.undoCommit`, `git.forcePush`, `git.resolveConflict`, `git.continueOperation`, `git.abortOperation`, `git.fetch`, `git.stash` and `git.rebase`, are the person's own clicks in the Git view, and `git.undo` is also the person's own Edit → Undo or Mod+Z in the window, which undoes only the open repository's newest write.
+The write methods, `git.stage`, `git.unstage`, `git.discard`, `git.createBranch`, `git.switchBranch`, `git.commit`, `git.push`, `git.pull`, `git.cherryPick`, `git.revert`, `git.merge`, `git.createBranchAt`, `git.renameBranch`, `git.deleteBranch`, `git.createTag`, `git.deleteTag`, `git.stageLines`, `git.unstageLines`, `git.amend`, `git.undo`, `git.reset`, `git.undoCommit`, `git.forcePush`, `git.resolveConflict`, `git.continueOperation`, `git.abortOperation`, `git.skipOperation`, `git.fetch`, `git.stash` and `git.rebase`, are the person's own clicks in the Git view, and `git.undo` is also the person's own Edit → Undo or Mod+Z in the window, which undoes only the open repository's newest write.
 Each answers `Unauthorized` to any caller but the app's main process acting for a window, before it reads its parameters, so the command line, another client or a client with no window can't write as the person.
 The check rests on the client name the connection's handshake gives, which Noldova Desktop checks for the main process; it keeps out other clients, not other programs that run as the same person.
 A person's own click never asks.
@@ -164,7 +164,7 @@ For that check the module asks `api.github.com` for the repository, by its path,
 A token GitHub refuses as unauthorized is reported to its account; a token refused another way, such as a 403, moves on to the next account, and the choice isn't kept.
 Picks match a repository's host and path without case.
 An added account that signs in as a login another account already holds keeps no token: the module forgets it and ends that account signed out with `AlreadyKept`, so no login is held twice.
-`git-github.access` answers `accessAsync` with the first account's token and login, and `accessForAsync` with the token and login of the account chosen for the repository it names, so another module's runtime part gets only the account the GitHub module would read that repository with.
+`git-github.access` answers `accessAsync` with the first account's token and login, and `accessForAsync` with the token and login of the account chosen for the repository it names, so another module's runtime part gets only the account the GitHub module would read that repository with; a folder it gives lets the module read that checkout's remote user name, which stays in the main process like the window's, and counts only when the remote is the repository named; a folder Git can't read adds nothing.
 The API's answer cache is kept apart for each token, so one account never gets an answer read with another's token, and the cache of a token no account holds any more is let go of.
 
 ## Which Azure DevOps account reads a repository
