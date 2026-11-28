@@ -20,6 +20,7 @@ import { ContinueMarkersLeftException } from "../../src/exceptions/continue-mark
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NoOperationException } from "../../src/exceptions/no-operation.exception.ts";
 import { PickStoppedException } from "../../src/exceptions/pick-stopped.exception.ts";
+import { SkipEditStopException } from "../../src/exceptions/skip-edit-stop.exception.ts";
 import { SkipMergeException } from "../../src/exceptions/skip-merge.exception.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -128,12 +129,14 @@ describe("OperationWriter", () => {
       [false, ["Side 2", "Side 1", "Main"]]);
   });
 
-  test("continues a rebase from an edit stop, committing what was staged into the stopped commit and going on to the next step", async () => {
+  test("refuses to skip at a rebase's edit stop, whose commit is already made, then continues, committing what was staged into the stopped commit and going on", async () => {
     await repository.runGitAsync(["switch", "--quiet", "side"]);
     const steps = [new RebaseStep(await idOf("side~1"), RebaseAction.Edit, null), new RebaseStep(await idOf("side"), RebaseAction.Pick, null)];
     await (await readAsync()).runAsync(new RebaseWriter(runner, hooks, await idOf("side~2"), steps, false));
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.entries.some(t => t.conflict !== null)], [OperationKind.Rebase, false]);
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => t.conflict !== null)], [OperationKind.Rebase, true, false]);
+    assert.throws(() => skipping().refuse(stopped), (error: unknown) => error instanceof SkipEditStopException
+      && error.message === "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.");
     await repository.writeAsync("b.txt", "added at the stop\n");
     await repository.runGitAsync(["add", "b.txt"]);
 
@@ -150,7 +153,7 @@ describe("OperationWriter", () => {
     await writeAsync(skipping());
 
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.entries.find(t => t.path === "a.txt")?.conflict !== null], [OperationKind.Rebase, true]);
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.find(t => t.path === "a.txt")?.conflict !== null], [OperationKind.Rebase, false, true]);
     await writeAsync(skipping());
     assert.deepEqual([await existsAsync("rebase-merge"), await subjectsAsync(), await worktreeAsync()], [false, ["Main", "Base", "Start"], "one\nmain\nthree\n"]);
   });
@@ -258,7 +261,7 @@ describe("OperationWriter", () => {
       title: "Skip this commit of the cherry-pick",
       details: [{ label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
         { label: "Note", kind: PermissionDetailKind.Text,
-          value: "Skipping drops the commit it stopped at, with its changes and any resolution made for it, and goes on to the next." }],
+          value: "Skipping drops the commit it stopped at in conflict, with its changes and any resolution made for it, and goes on to the next." }],
       risk: ToolRisk.High,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     });

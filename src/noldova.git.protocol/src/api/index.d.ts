@@ -1540,10 +1540,17 @@ export declare class GitOperation {
   public readonly message: string | null;
 
   /**
+   * Whether a rebase stopped at an edit step, with the step's commit already made and HEAD still at it, so there is nothing to skip; `false` for every
+   * other operation.
+   */
+  public readonly editStop: boolean;
+
+  /**
    * Creates the operation.
    * @param kind The operation's kind.
    * @param from What the operation applies, or `null`; not empty.
    * @param message The prepared message, or `null`; not empty.
+   * @param editStop Whether a rebase stopped at an edit step with HEAD still at its commit; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When `from` or the message is empty.
    * @example
@@ -1552,7 +1559,7 @@ export declare class GitOperation {
    * export const operation: GitOperation = new GitOperation(OperationKind.Merge, "feature/view", "Merge branch 'feature/view'");
    * ```
    */
-  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader);
+  public constructor(kind: OperationKind, from: string | null, message: string | null, editStop?: boolean, reader?: JsonReader);
 
   /**
    * Reads the operation from its JSON form.
@@ -1564,13 +1571,13 @@ export declare class GitOperation {
    * @example
    * ```ts
    * import { GitOperation } from "@noldova/git.protocol";
-   * export const operation: GitOperation = GitOperation.fromJson({ kind: "Rebase", from: null, message: null });
+   * export const operation: GitOperation = GitOperation.fromJson({ kind: "Rebase", from: null, message: null, editStop: true });
    * ```
    */
   public static fromJson(value: unknown, path?: string): GitOperation;
 
   /**
-   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`.
+   * Writes the operation's JSON form, with the fields `kind`, `from`, `message` and `editStop`.
    * @returns The JSON object.
    * @example
    * ```ts

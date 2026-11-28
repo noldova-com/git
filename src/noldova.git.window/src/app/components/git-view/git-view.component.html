@@ -52,7 +52,7 @@ LICENSE file in the root directory of this source tree.
             }
             <button nol-button type="button" class="banner-action continue-operation" [variant]="firstConflict() ? secondary : primary" [disabled]="state.busy() || state.conflicts() > 0"
               (click)="continueOperation()">{{ resources.continueLabels[operation.kind] }}</button>
-            @if (resources.skipLabels[operation.kind]; as skip) {
+            @if (!operation.editStop && resources.skipLabels[operation.kind]; as skip) {
               <button nol-button type="button" class="banner-action skip-operation" [variant]="secondary" [disabled]="state.busy()" (click)="skipOperation()">{{ skip }}</button>
             }
             <button nol-button type="button" class="banner-action abort-operation" [variant]="secondary" (click)="abortOperation()">{{ resources.abortLabels[operation.kind] }}</button>

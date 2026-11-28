@@ -13,6 +13,7 @@ import { CommitConflictsException } from "../exceptions/commit-conflicts.excepti
 import { ContinueMarkersLeftException } from "../exceptions/continue-markers-left.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { NoOperationException } from "../exceptions/no-operation.exception.ts";
+import { SkipEditStopException } from "../exceptions/skip-edit-stop.exception.ts";
 import { SkipMergeException } from "../exceptions/skip-merge.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -63,6 +64,8 @@ export class OperationWriter implements IGitWrite {
       throw new CommitConflictsException();
     if (this.isSkip && status.operation.kind === OperationKind.Merge)
       throw new SkipMergeException();
+    if (this.isSkip && status.operation.editStop)
+      throw new SkipEditStopException();
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {

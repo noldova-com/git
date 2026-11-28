@@ -495,6 +495,8 @@ export class Resources {
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
+  public static readonly amendFile: string = "amend";
+  public static readonly headFile: string = "HEAD";
   public static readonly mergeMessageFile: string = "MERGE_MSG";
   public static readonly operationHeads: readonly OperationHead[] = [new OperationHead("MERGE_HEAD", OperationKind.Merge), new OperationHead("CHERRY_PICK_HEAD", OperationKind.CherryPick),
     new OperationHead("REVERT_HEAD", OperationKind.Revert)];
@@ -743,6 +745,7 @@ export class Resources {
   public static readonly continueMarkersLeft: string = "A file still has conflict marker lines, staged or not. Fix them before continuing; the files come with the failure as untrusted text.";
   public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, so there is nothing to continue, skip or abort.";
   public static readonly skipMerge: string = "A merge can't be skipped. Continue it once its files are resolved, or abort it.";
+  public static readonly skipEditStop: string = "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.";
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly offeredResolutions: Readonly<Record<ConflictKind, readonly ConflictResolution[]>> = {
     [ConflictKind.BothModified]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
@@ -780,7 +783,7 @@ export class Resources {
   public static readonly wholeFileNote: string = "This takes the whole file from one side and drops every change from the other, not only the conflicting lines.";
   public static readonly abortNote: string = "Aborting puts the branch, the index and the worktree back as they were before it started, and drops every resolution made since.";
   public static readonly continueHooks: readonly string[] = [...Resources.commitHooks, "post-rewrite"];
-  public static readonly skipNote: string = "Skipping drops the commit it stopped at, with its changes and any resolution made for it, and goes on to the next.";
+  public static readonly skipNote: string = "Skipping drops the commit it stopped at in conflict, with its changes and any resolution made for it, and goes on to the next.";
 
   public static formatPointsAt(id: string): string {
     return `--points-at=${id}`;

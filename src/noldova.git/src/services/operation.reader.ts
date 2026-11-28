@@ -17,8 +17,11 @@ export class OperationReader {
   public static async readAsync(gitFolder: string): Promise<GitOperation | null> {
     for (const folder of Resources.rebaseFolders) {
       const headName = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.headNameFile));
-      if (headName !== null)
-        return new GitOperation(OperationKind.Rebase, OperationReader.branchOf(headName), null);
+      if (headName === null)
+        continue;
+      const amend = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.amendFile));
+      const editStop = amend !== null && amend === await OperationReader.readLineAsync(path.join(gitFolder, Resources.headFile));
+      return new GitOperation(OperationKind.Rebase, OperationReader.branchOf(headName), null, editStop);
     }
     for (const head of Resources.operationHeads) {
       const from = await OperationReader.readLineAsync(path.join(gitFolder, head.file));

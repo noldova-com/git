@@ -36,7 +36,7 @@ describe("GitStatus", () => {
       entries: [entry.toJson()],
       truncated: true,
       fingerprint: "f1",
-      operation: { kind: "Rebase", from: "feature/view", message: null },
+      operation: { kind: "Rebase", from: "feature/view", message: null, editStop: false },
       remote: { name: "origin", host: "host.example", path: "team/repo", transport: "Https" },
       uncheckedLfsFiles: 3,
       fetchedAt: "2026-11-22T18:05:00+02:00"

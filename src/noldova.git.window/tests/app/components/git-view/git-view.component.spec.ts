@@ -35,6 +35,11 @@ import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitViewComponent", () => {
+  const clickAsync = async (view: GitViewFixture, button: string): Promise<void> => {
+    await view.untilAsync(() => !view.find<HTMLButtonElement>(`.banner .${button}`).disabled);
+    view.find<HTMLButtonElement>(`.banner .${button}`).click();
+  };
+
   it("says there is no folder until the app gives one", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     view.folder.set(null);
@@ -258,37 +263,40 @@ describe("GitViewComponent", () => {
     expect(view.find<HTMLButtonElement>(".banner .continue-operation").disabled).toBe(false);
   });
 
-  it("offers Continue, Skip and Abort at a rebase's edit stop with nothing in conflict, sends each for the status it shows, and reports one that fails outside Git", async () => {
-    const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), "Add b") });
-    let answer: JsonValue | Error = new Error("continue broke");
-    const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching, "git.status": status.toJson(), "git.continueOperation": () => answer, "git.skipOperation": () => answer
+  it("offers Continue and Abort but no Skip at a rebase's edit stop, whose commit is already made, sends Continue for the status it shows, and reports one that fails outside Git",
+    async () => {
+      const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null, true) });
+      let answer: JsonValue | Error = new Error("continue broke");
+      const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson(), "git.continueOperation": () => answer });
+      const handled: string[] = [];
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+
+      expect(view.texts(".banner .muted, .banner .banner-action")).toEqual(["Nothing is in conflict. Continue the rebase when you're ready.", "Continue the rebase", "Abort rebase"]);
+      expect(view.all(".banner .banner-action").map(t => t instanceof HTMLButtonElement && t.disabled)).toEqual([false, false]);
+      await clickAsync(view, "continue-operation");
+      await Wait.until(() => handled.length === 1);
+      answer = null;
+      await clickAsync(view, "continue-operation");
+      await view.untilAsync(() => view.requested("git.continueOperation").length === 2);
+
+      expect([handled, view.requested("git.continueOperation")]).toEqual([["Error: continue broke"], [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }))]);
     });
+
+  it("offers Skip for a rebase stopped at a commit it hasn't made yet, sends it for the status it shows, and reports one that fails outside Git", async () => {
+    const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null) });
+    let answer: JsonValue | Error = new Error("skip broke");
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson(), "git.skipOperation": () => answer });
     const handled: string[] = [];
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
-    const clickAsync = async (button: string): Promise<void> => {
-      await view.untilAsync(() => !view.find<HTMLButtonElement>(`.banner .${button}`).disabled);
-      view.find<HTMLButtonElement>(`.banner .${button}`).click();
-    };
 
-    expect(view.texts(".banner .muted, .banner .banner-action")).toEqual([
-      "Nothing is in conflict. Continue the rebase when you're ready.", "Continue the rebase", "Skip this commit", "Abort rebase"
-    ]);
-    expect(view.all(".banner .banner-action").map(t => t instanceof HTMLButtonElement && t.disabled)).toEqual([false, false, false]);
-    await clickAsync("continue-operation");
+    expect(view.texts(".banner .banner-action")).toEqual(["Continue the rebase", "Skip this commit", "Abort rebase"]);
+    await clickAsync(view, "skip-operation");
     await Wait.until(() => handled.length === 1);
-    answer = new Error("skip broke");
-    await clickAsync("skip-operation");
-    await Wait.until(() => handled.length === 2);
-    expect(handled).toEqual(["Error: continue broke", "Error: skip broke"]);
-
     answer = null;
-    await clickAsync("continue-operation");
-    await view.untilAsync(() => view.requested("git.continueOperation").length === 2);
-    await clickAsync("skip-operation");
+    await clickAsync(view, "skip-operation");
     await view.untilAsync(() => view.requested("git.skipOperation").length === 2);
-    const sent = [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }));
-    expect([view.requested("git.continueOperation"), view.requested("git.skipOperation")]).toEqual([sent, sent]);
+
+    expect([handled, view.requested("git.skipOperation")]).toEqual([["Error: skip broke"], [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }))]);
   });
 
   it("holds Continue and Skip while a write runs", async () => {
