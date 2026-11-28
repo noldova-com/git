@@ -240,8 +240,8 @@ export class Resources {
     return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${owner}/${repository}`;
   }
 
-  public static formatGitHubTextAddress(reference: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
+  public static formatGitHubTextAddress(reference: string, host: string = Resources.gitHubHost): string {
+    return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
   }
 
   public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
