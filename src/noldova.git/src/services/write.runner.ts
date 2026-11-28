@@ -16,6 +16,7 @@ import { RequestExpiredException } from "../exceptions/request-expired.exception
 import { RequestMovedException } from "../exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../exceptions/request-withdrawn.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
+import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCall } from "../interfaces/i-write-call.ts";
@@ -57,6 +58,8 @@ export class WriteRunner {
       } catch (error) {
         if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
           throw new WriteOutcomeUnknownException(error);
+        if (error instanceof UndoSettingsKeptException)
+          await this.recordAsync(folders, write, before, signal);
         throw error;
       } finally {
         this.onWritten(folders.top);
