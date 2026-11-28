@@ -18,12 +18,15 @@ export class ScriptedRunnerFixture extends ProgramRunner {
   public failingErrors: string = "scripted failure\n";
   public failingTruncated: boolean = false;
   public truncating: string | null = null;
+  public throwing: readonly [string, Error] | null = null;
   public answering: readonly [string, string] | null = null;
   public starting: (command: string) => void = () => {};
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
     const command = run.arguments.join(" ");
     this.starting(command);
+    if (this.throwing !== null && command.includes(this.throwing[0]))
+      throw this.throwing[1];
     if (this.failing !== null && command.includes(this.failing))
       return new ProgramResult(new ProcessExit(this.failingCode, null), Buffer.alloc(0), Buffer.from(this.failingErrors), this.failingTruncated);
     if (this.answering !== null && command.includes(this.answering[0]))

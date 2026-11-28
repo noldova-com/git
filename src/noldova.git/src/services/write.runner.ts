@@ -56,10 +56,12 @@ export class WriteRunner {
         await write.runAsync(folders, status, signal);
         await this.recordAsync(folders, write, before, signal);
       } catch (error) {
+        if (error instanceof UndoSettingsKeptException) {
+          await this.recordAsync(folders, write, before);
+          throw error;
+        }
         if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
           throw new WriteOutcomeUnknownException(error);
-        if (error instanceof UndoSettingsKeptException)
-          await this.recordAsync(folders, write, before, signal);
         throw error;
       } finally {
         this.onWritten(folders.top);

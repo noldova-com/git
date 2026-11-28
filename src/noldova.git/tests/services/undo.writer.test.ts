@@ -16,6 +16,7 @@ import { FailureCode, GitNames, type GitJournalEntry, RebaseAction, RebaseStep, 
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
+import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
 import { UndoDuringOperationException } from "../../src/exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
@@ -225,6 +226,41 @@ describe("UndoWriter", () => {
     assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), journal.find(folders.commonGitFolder, created.id), await settingsOf("feature")],
       ["main", "", null, ["branch.feature.remote=origin"]]);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo]), [[GitNames.undoMethod, UndoMode.None]]);
+  });
+
+  const makeTwoAsync = async (): Promise<GitJournalEntry> => {
+    const made = await writeAsync(new RefWriter(runner, GitNames.fetchMethod, ["fetch", "--quiet", ".", "main:refs/heads/one", "main:refs/heads/two"], "fetch", null));
+    for (const branch of ["one", "two"])
+      await repository.runGitAsync(["config", `branch.${branch}.remote`, "origin"]);
+    return made;
+  };
+  const keptAsync = async (made: GitJournalEntry): Promise<readonly unknown[]> => [
+    (await repository.runGitAsync(["branch", "--list", "one", "two"])).trim(),
+    journal.find(folders.commonGitFolder, made.id),
+    journal.read(folders.commonGitFolder).entries.map(t => t.method),
+    [...await settingsOf("one"), ...await settingsOf("two")]];
+
+  test("finishes an undo cancelled while it removes a made branch's settings, records it, and names every branch whose settings it kept", async () => {
+    const made = await makeTwoAsync();
+    const cancel = new AbortController();
+    runner.starting = command => {
+      if (command.includes("--remove-section"))
+        cancel.abort();
+    };
+
+    await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal),
+      (error: unknown) => error instanceof UndoSettingsKeptException && error.branches.join() === "one,two");
+
+    assert.deepEqual(await keptAsync(made), ["", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]]);
+  });
+
+  test("finishes an undo whose settings removal runs out of time, records it, and names every branch whose settings it kept", async () => {
+    const made = await makeTwoAsync();
+    runner.throwing = ["--remove-section", new ProgramTimedOutException("git", 1_000)];
+
+    await assert.rejects(undoAsync(made), (error: unknown) => error instanceof UndoSettingsKeptException && error.code === FailureCode.Unavailable && error.branches.join() === "one,two");
+
+    assert.deepEqual(await keptAsync(made), ["", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {

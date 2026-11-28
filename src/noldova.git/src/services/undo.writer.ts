@@ -8,9 +8,10 @@
 import path from "node:path";
 
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { UndoBranchCheckedOutException } from "../exceptions/undo-branch-checked-out.exception.ts";
 import { UndoDuringOperationException } from "../exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../exceptions/undo-moved.exception.ts";
@@ -118,14 +119,24 @@ export class UndoWriter implements IGitWrite {
     const kept: string[] = [];
     const errors: string[] = [];
     for (const branch of branches) {
-      const result = await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
-      if (result.exit.code !== 0) {
+      const result = await this.removeSectionAsync(folders, branch, signal);
+      if (result === null || result.exit.code !== 0)
         kept.push(branch);
+      if (result !== null && result.exit.code !== 0)
         errors.push(result.errors.toString(Resources.utf8Encoding));
-      }
     }
     if (kept.length > 0)
       throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
+  }
+
+  private async removeSectionAsync(folders: RepositoryFolders, branch: string, signal?: AbortSignal): Promise<ProgramResult | null> {
+    try {
+      return await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
+    } catch (error) {
+      if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
+        return null;
+      throw error;
+    }
   }
 
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {
