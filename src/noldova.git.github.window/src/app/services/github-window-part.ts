@@ -168,9 +168,8 @@ export class GitHubWindowPart implements IWindowPart {
   private showList(context: IWindowPartContext, list: HostAccountList): void {
     if (this.context !== context)
       return;
-    const gitHub: HostAccountList = GitHubAccountList.gitHubOf(list);
-    GitHubAccountList.show(context, gitHub);
-    this.cards.set(GitHubWindowPart.cardsOf(gitHub));
+    GitHubAccountList.show(context, list);
+    this.cards.set(GitHubWindowPart.cardsOf(GitHubAccountList.gitHubOf(list)));
     this.enterpriseCards.set(GitHubWindowPart.enterpriseCardsOf(GitHubAccountList.enterpriseOf(list)));
   }
 

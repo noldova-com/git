@@ -139,14 +139,18 @@ describe("GitHubWindowPart", () => {
       new HostAccountEntry(2, signedIn, "ghe.example.com"), new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]).toJson());
 
     await part.activateAsync(context);
-    await Wait.until(() => expect(GitHostRows.rowFor(enterprise)?.row.component).toBe(GitHubHostRowComponent));
-    const claimed = [GitHostRows.rowFor(other)];
-    context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
-      new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]).toJson());
-    await Wait.until(() => expect(GitHostRows.rowFor(enterprise)).toBeNull());
-    await part.deactivateAsync();
+    try {
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)?.row.component).toBe(GitHubHostRowComponent));
+      const claimed = GitHostRows.rowFor(other);
+      context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+        new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]).toJson());
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)).toBeNull());
 
-    expect(claimed).toEqual([null]);
+      expect(claimed).toBeNull();
+    }
+    finally {
+      await part.deactivateAsync();
+    }
   });
 
   it("gives the Git view its GitHub link source while it is active, and withdraws it once", async () => {
