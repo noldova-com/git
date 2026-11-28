@@ -26,9 +26,18 @@ describe("PullRequestDocument", () => {
     expect([instance, PullRequestDocument.referenceOf(instance)]).toEqual([`fabrikam/${REPOSITORY}/752`, reference]);
   });
 
+  it("names a document opened for an account with its login after the number, and reads both back, a document without one naming none", () => {
+    const reference: HostReference = new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 752);
+
+    const instance: string = PullRequestDocument.instanceOf(reference, "octocat@fabrikam.test");
+
+    expect([instance, PullRequestDocument.referenceOf(instance), PullRequestDocument.loginOf(instance), PullRequestDocument.loginOf(PullRequestDocument.instanceOf(reference))])
+      .toEqual([`fabrikam/${REPOSITORY}/752/octocat@fabrikam.test`, reference, "octocat@fabrikam.test", null]);
+  });
+
   it("reads no reference from an instance with a missing part, a number that isn't one or more, or a name the protocol refuses", () => {
-    expect(["fabrikam/752", `fabrikam/${REPOSITORY}/0`, `fabrikam/${REPOSITORY}/x`, `fabrikam/${REPOSITORY}/752/1`, `fabrikam/a b/752`, ""]
-      .map(t => PullRequestDocument.referenceOf(t))).toEqual([null, null, null, null, null, null]);
+    expect(["fabrikam/752", `fabrikam/${REPOSITORY}/0`, `fabrikam/${REPOSITORY}/x`, `fabrikam/${REPOSITORY}/752/1`, `fabrikam/${REPOSITORY}/752/a@b/c`,
+      `fabrikam/${REPOSITORY}/752/a b@c`, `fabrikam/a b/752`, ""].map(t => PullRequestDocument.referenceOf(t))).toEqual([null, null, null, null, null, null, null, null]);
   });
 
   it("rethrows a failure that isn't the protocol's while it reads a reference", () => {

@@ -15,18 +15,20 @@ import { HostComment, HostPerson, HostReference, HostReviewer, HostWorkItem, Hos
   WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
+import { AzureCredential } from "../../src/models/azure-credential.ts";
 import { AzureRepository } from "../../src/models/azure-repository.ts";
 import { BranchLink } from "../../src/models/branch-link.ts";
 import { PullRequestAbandonment } from "../../src/models/pull-request-abandonment.ts";
 import { PullRequestCompletion } from "../../src/models/pull-request-completion.ts";
 import { PullRequestVote } from "../../src/models/pull-request-vote.ts";
 import { ReviewerAddition } from "../../src/models/reviewer-addition.ts";
+import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { ThreadChange } from "../../src/models/thread-change.ts";
 import { ThreadReply } from "../../src/models/thread-reply.ts";
 import { AzureApi } from "../../src/services/azure-api.ts";
 import { AzureReads } from "../../src/services/azure-reads.ts";
 import { AzureWrites } from "../../src/services/azure-writes.ts";
-import { FakeAzure, FakeToken } from "../fixtures/fake-azure.fixture.ts";
+import { FakeAzure, FakeToken, SeveralAccounts } from "../fixtures/fake-azure.fixture.ts";
 
 function repositoryOf(path: string): AzureRepository {
   const repository = AzureRepository.parse("dev.azure.com", path);
@@ -36,6 +38,7 @@ function repositoryOf(path: string): AzureRepository {
 }
 
 const signal: AbortSignal = new AbortController().signal;
+const basic = (token: string): string => `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
 const projectId: string = "6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c";
 const repositoryId: string = "3411ebc1-d5aa-464f-9615-0b527bc66719";
 const link: BranchLink = new BranchLink(repositoryOf("fabrikam/Web Site/_git/site"), 42, "42-sign-in/with token");
@@ -209,6 +212,38 @@ describe("AzureWrites", () => {
     const puts = [azure.requests[1], azure.requests[3]].map(t => [t?.init.method, t?.header("Content-Type"), t?.body]);
     assert.deepEqual([azure.urls(), azure.requests.map(t => t.init.method), puts], [[connectionUrl, reviewerUrl, connectionUrl, reviewerUrl],
       [undefined, "PUT", undefined, "PUT"], [["PUT", "application/json", { vote: 10 }], ["PUT", "application/json", { vote: -5 }]]]);
+  });
+
+  it("votes as the signed-in account a vote names, in the pull request's organization, whatever its case, and as the repository's account without one", async () => {
+    const azure = new FakeAzure();
+    azure.answer(connection(), voted(10), connection(), voted(10));
+    const accounts = new SeveralAccounts([new SignedInAccount(1, "monalisa", "fabrikam", AzureCredential.ofToken("monalisa-token")),
+      new SignedInAccount(2, "octocat", "Fabrikam", AzureCredential.ofToken("octocat-token"))]);
+    const api = new AzureApi(azure.fetch);
+    const writes = new AzureWrites(api, accounts, new AzureReads(api, accounts, new FakeModuleLog()));
+
+    await writes.voteAsync(new PullRequestVote(reference, 10, "OctoCat"), signal);
+    await writes.voteAsync(approve, signal);
+
+    assert.deepEqual(azure.requests.map(t => t.header("Authorization")), [...Array(2).fill(basic("octocat-token")), ...Array(2).fill(basic("monalisa-token"))]);
+  });
+
+  it("asks to sign in as the account a vote names when it isn't signed in to the pull request's organization, or can't write code, asking Azure DevOps nothing", async () => {
+    const azure = new FakeAzure();
+    const renewed: AzureCredential = AzureCredential.ofToken("hubot-token");
+    renewed.renew("access-1", false);
+    const accounts = new SeveralAccounts([new SignedInAccount(1, "monalisa", "fabrikam", AzureCredential.ofToken("monalisa-token")),
+      new SignedInAccount(2, "octocat", "contoso", AzureCredential.ofToken("octocat-token")), new SignedInAccount(3, "hubot", "fabrikam", renewed)]);
+    const api = new AzureApi(azure.fetch);
+    const writes = new AzureWrites(api, accounts, new AzureReads(api, accounts, new FakeModuleLog()));
+
+    const failures: (readonly string[] | null)[] = [];
+    for (const login of ["octocat", "mona", "hubot"])
+      failures.push(failureOf(await writes.voteAsync(new PullRequestVote(reference, 10, login), signal).then(() => null, (t: unknown) => t)));
+
+    assert.deepEqual([failures, azure.requests.length], [[[FailureCode.Unauthorized, "Sign in to Azure DevOps as octocat to vote as that account."],
+      [FailureCode.Unauthorized, "Sign in to Azure DevOps as mona to vote as that account."],
+      [FailureCode.Unauthorized, "Sign in to Azure DevOps again to allow replies, thread states and votes; the sign-in from before them can't make them."]], 0]);
   });
 
   it("asks to sign in again before a reply, thread change or vote when the sign-in was renewed without code writes, asking nothing", async () => {

@@ -20,14 +20,13 @@ import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, FileChangeKind
   WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
-import type { IAzureTokens } from "../../src/interfaces/i-azure-tokens.ts";
 import { AzureCredential } from "../../src/models/azure-credential.ts";
 import { FoundPerson } from "../../src/models/found-person.ts";
 import { PeopleQuery } from "../../src/models/people-query.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { AzureApi } from "../../src/services/azure-api.ts";
 import { AzureReads } from "../../src/services/azure-reads.ts";
-import { FakeAzure, FakeToken, linesOf } from "../fixtures/fake-azure.fixture.ts";
+import { FakeAzure, FakeToken, linesOf, SeveralAccounts } from "../fixtures/fake-azure.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
 const repositoryId: string = "3411ebc1-d5aa-464f-9615-0b527bc66719";
@@ -165,40 +164,6 @@ const octocatRequestsUrl: string = "https://dev.azure.com/fabrikam/web/_apis/git
 const octocatConnection = (): Response => FakeAzure.json({ authenticatedUser: { id: octocatId, providerDisplayName: "The Octocat" } });
 const twoInFabrikam: readonly SignedInAccount[] = [new SignedInAccount(1, "monalisa", "fabrikam", monalisaToken),
   new SignedInAccount(2, "octocat", "Fabrikam", octocatToken)];
-
-class SeveralAccounts implements IAzureTokens {
-  public held: readonly AzureCredential[];
-  private readonly accounts: readonly SignedInAccount[];
-
-  public constructor(accounts: readonly SignedInAccount[]) {
-    this.accounts = accounts;
-    this.held = accounts.map(t => t.token);
-  }
-
-  public get isSignedIn(): boolean {
-    return this.held.length > 0;
-  }
-
-  public get signedIn(): readonly SignedInAccount[] {
-    return this.accounts.filter(t => this.held.includes(t.token));
-  }
-
-  public tokenFor(): AzureCredential | null {
-    return this.signedIn[0]?.token ?? null;
-  }
-
-  public holds(token: AzureCredential): boolean {
-    return this.held.includes(token);
-  }
-
-  public refusedAsync(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  public readyAsync(): Promise<void> {
-    return Promise.resolve();
-  }
-}
 
 function failureOf(error: unknown): string | null {
   return error instanceof MethodFailureException ? error.failure.code : null;

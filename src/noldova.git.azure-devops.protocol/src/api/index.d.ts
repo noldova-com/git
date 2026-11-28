@@ -278,10 +278,12 @@ export declare class AzureDevOpsNames {
   public static readonly changeThreadMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "vote": 10 | 5 | 0 | -5 | -10 }` and sets the signed-in person's vote on the pull request
-   * in Azure DevOps, adding them as a reviewer when they aren't one: 10 approves, 5 approves with suggestions, 0 resets the vote, -5 waits for the
-   * author and -10 rejects. It answers the person as `HostReviewer` JSON. It fails as `replyToThreadMethod` does, and with `NotFound` when Azure
-   * DevOps doesn't show the pull request.
+   * The method that takes `{ "reference": HostReference, "vote": 10 | 5 | 0 | -5 | -10, "login"?: string }` and sets the signed-in person's vote on
+   * the pull request in Azure DevOps, adding them as a reviewer when they aren't one: 10 approves, 5 approves with suggestions, 0 resets the vote, -5
+   * waits for the author and -10 rejects. With `login`, it votes as that signed-in account of the pull request's organization, such as the account a
+   * review request was listed for, and fails with `Unauthorized` when no such account is signed in; without it, as the repository's account. It
+   * answers the person as `HostReviewer` JSON. It fails as `replyToThreadMethod` does, and with `NotFound` when Azure DevOps doesn't show the pull
+   * request.
    */
   public static readonly voteMethod: string;
 

@@ -234,3 +234,37 @@ export class FakeToken extends Fake<FakeTokenMembers> implements IAzureTokens {
     return this.callsOf("refusedAsync").map(([token]) => token === this.credential ? String(this.raw) : "another token");
   }
 }
+
+export class SeveralAccounts implements IAzureTokens {
+  public held: readonly AzureCredential[];
+  private readonly accounts: readonly SignedInAccount[];
+
+  public constructor(accounts: readonly SignedInAccount[]) {
+    this.accounts = accounts;
+    this.held = accounts.map(t => t.token);
+  }
+
+  public get isSignedIn(): boolean {
+    return this.held.length > 0;
+  }
+
+  public get signedIn(): readonly SignedInAccount[] {
+    return this.accounts.filter(t => this.held.includes(t.token));
+  }
+
+  public tokenFor(): AzureCredential | null {
+    return this.signedIn[0]?.token ?? null;
+  }
+
+  public holds(token: AzureCredential): boolean {
+    return this.held.includes(token);
+  }
+
+  public refusedAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  public readyAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+}

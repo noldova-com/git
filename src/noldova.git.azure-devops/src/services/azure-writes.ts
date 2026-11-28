@@ -18,6 +18,7 @@ import type { PullRequestAbandonment } from "../models/pull-request-abandonment.
 import type { PullRequestCompletion } from "../models/pull-request-completion.ts";
 import type { PullRequestVote } from "../models/pull-request-vote.ts";
 import type { ReviewerAddition } from "../models/reviewer-addition.ts";
+import type { SignedInAccount } from "../models/signed-in-account.ts";
 import type { ThreadChange } from "../models/thread-change.ts";
 import type { ThreadReply } from "../models/thread-reply.ts";
 import { Resources } from "../resources.ts";
@@ -78,7 +79,7 @@ export class AzureWrites {
 
   public async voteAsync(vote: PullRequestVote, signal: AbortSignal): Promise<HostReviewer> {
     const { owner, repository, number } = vote.reference;
-    const token: AzureCredential = this.codeTokenFor(vote.reference);
+    const token: AzureCredential = vote.login === null ? this.codeTokenFor(vote.reference) : this.loginTokenFor(owner, vote.login);
     const connection: JsonReader = await this.readConnectionAsync(owner, token, signal);
     const reviewer: string = AzureApi.read(() => connection.readObject(Resources.authenticatedUserField).readNonBlankString(Resources.idField));
     const answer: JsonReader = await this.writeAsync(token, () => this.api.putAsync(Resources.formatReviewerUrl(owner, repository, number, reviewer), token,
@@ -178,7 +179,18 @@ export class AzureWrites {
   }
 
   private codeTokenFor(reference: HostReference): AzureCredential {
-    const token: AzureCredential = this.tokenFor(reference.owner, this.reads.repositoryOf(reference));
+    return AzureWrites.writingCode(this.tokenFor(reference.owner, this.reads.repositoryOf(reference)));
+  }
+
+  private loginTokenFor(organization: string, login: string): AzureCredential {
+    const account: SignedInAccount | undefined = this.signIn.signedIn.find(t => Resources.isSameOrganization(t.organization, organization)
+      && t.login.toLowerCase() === login.toLowerCase());
+    if (Object.isUndefined(account))
+      throw AzureApi.failure(FailureCode.Unauthorized, Resources.formatSignedOutAs(login));
+    return AzureWrites.writingCode(account.token);
+  }
+
+  private static writingCode(token: AzureCredential): AzureCredential {
     if (!token.canWriteCode)
       throw AzureApi.failure(FailureCode.Unauthorized, Resources.signInAgainForCodeMessage);
     return token;

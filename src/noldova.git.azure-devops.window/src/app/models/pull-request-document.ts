@@ -13,8 +13,12 @@ import { HostingProtocolException, HostReference } from "@noldova/git.hosting.pr
 import { Resources } from "../../resources.ts";
 
 export class PullRequestDocument {
-  public static instanceOf(reference: HostReference): string {
-    return Resources.formatPullRequestInstance(reference.owner, reference.repository, reference.number);
+  public static instanceOf(reference: HostReference, login: string | null = null): string {
+    return Resources.formatPullRequestInstance(reference.owner, reference.repository, reference.number, login);
+  }
+
+  public static loginOf(instance: string): string | null {
+    return Resources.pullRequestInstancePattern.exec(instance)?.groups?.[Resources.loginGroup] ?? null;
   }
 
   public static referenceOf(instance: string): HostReference | null {

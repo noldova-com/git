@@ -409,16 +409,19 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     expect(host.context.activeCallsOf("onEvent")).toEqual([]);
   });
 
-  it("keeps the account each review request was listed for on its row", async () => {
+  it("keeps the account each review request was listed for on its row, and opens its document for that account", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readReviewRequestsMethod, new HostReviewRequestList([new HostReviewRequest(request.reference, request.title, request.url,
-      request.isDraft, request.createdAt, "octocat")], false).toJson());
+      request.isDraft, request.createdAt, "octocat@fabrikam.test")], false).toJson());
     const reviews = host.pullRequests.reviewsFor(remote);
 
     host.pullRequests.refreshReviews(remote);
     await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+    const row: GitPullRequestRow | undefined = reviews()?.rows[0];
+    const opened: boolean = Object.isUndefined(row) ? false : host.pullRequests.open(FOLDER, row);
 
-    expect([reviews()?.rows.map(t => t.account), asked.account]).toEqual([["octocat"], null]);
+    expect([reviews()?.rows.map(t => [t.key, t.account]), asked.account, opened, host.context.callsOf("openDocument").map(t => t[1])]).toEqual([
+      [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, "octocat@fabrikam.test"]], null, true, [`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`]]);
   });
 
   it("keeps the review requests it showed while it reads again and after a failed read, logging it, and says when nobody is signed in", async () => {
