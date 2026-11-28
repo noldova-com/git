@@ -48,7 +48,7 @@ export class GitHubRepository {
   }
 
   public referenceOf(number: number): HostReference {
-    return new HostReference(GitHubNames.moduleId, this.owner, this.name, number, this.place);
+    return new HostReference(GitHubNames.moduleId, this.owner, this.name, number, undefined, this.place);
   }
 
   public pathOf(rest: string): string {

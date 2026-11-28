@@ -20,7 +20,7 @@ export class HostReference {
   public readonly number: number;
   public readonly place: string | null;
 
-  public constructor(host: string, owner: string, repository: string, number: number, place: string | null = null, reader?: JsonReader) {
+  public constructor(host: string, owner: string, repository: string, number: number, reader?: JsonReader, place: string | null = null) {
     FieldCheck.requireText(host, Resources.hostField, reader);
     FieldCheck.requirePath(owner, Resources.ownerField, reader);
     FieldCheck.requireName(repository, Resources.repositoryField, reader);
@@ -47,8 +47,8 @@ export class HostReference {
       reader.readString(Resources.ownerField),
       reader.readString(Resources.repositoryField),
       reader.readInteger(Resources.numberField),
-      reader.hasField(Resources.placeField) ? reader.readNullableString(Resources.placeField) : null,
-      reader);
+      reader,
+      reader.hasField(Resources.placeField) ? reader.readNullableString(Resources.placeField) : null);
   }
 
   public toJson(): JsonObject {
