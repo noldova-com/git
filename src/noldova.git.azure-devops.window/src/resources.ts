@@ -521,6 +521,10 @@ export class Resources {
     return `Account: ${login}`;
   }
 
+  public static formatHostRowSignedOut(organization: string): string {
+    return `Sign in to ${organization} in Settings → Accounts and hosts to see this branch's pull request and its checks.`;
+  }
+
   public static formatPlace(organization: string): string {
     return `${Resources.azureHost}/${organization.toLowerCase()}`;
   }

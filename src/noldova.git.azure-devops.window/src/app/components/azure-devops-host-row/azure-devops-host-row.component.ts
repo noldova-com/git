@@ -56,8 +56,9 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly reader: WritableSignal<RepositoryAccount | null> = signal<RepositoryAccount | null>(null);
+  private readonly organization: Signal<string | null> = computed(() => AzureDevOpsReferenceLinks.homeOf(this.remote()));
   protected readonly readers: Signal<readonly AccountReader[]> = computed(() => {
-    const organization: string | null = AzureDevOpsReferenceLinks.homeOf(this.remote());
+    const organization: string | null = this.organization();
     const place: string | null = Object.isNull(organization) ? null : Resources.formatPlace(organization);
     return (this.accounts()?.accounts ?? []).flatMap(t => Object.isNull(t.signIn.account) || Object.isNull(place) || t.place !== place ? []
       : [new AccountReader(t.id, t.signIn.account.login)]);
@@ -68,7 +69,12 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     return this.readers().length < 2 || Object.isNull(remote.host) || Object.isNull(path) ? null : new RepositoryQuery(remote.host, path);
   }, { equal: (a, b) => a?.host === b?.host && a?.path === b?.path });
   protected readonly shownReader: Signal<AccountReader | null> = computed(() => this.readers().find(t => t.id === this.reader()?.account) ?? null);
-  protected readonly isSignedIn: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.SignedIn || this.readers().length > 0);
+  protected readonly isSignedIn: Signal<boolean> = computed(() => Object.isNull(this.accounts()) ? this.signIn()?.state === SignInState.SignedIn
+    : this.readers().length > 0);
+  protected readonly signedOutText: Signal<string> = computed(() => {
+    const organization: string | null = this.organization();
+    return Object.isNull(this.accounts()) || Object.isNull(organization) ? Resources.hostRowSignedOut : Resources.formatHostRowSignedOut(organization);
+  });
   protected readonly shown: Signal<ShownPullRequest | null> = computed(() => {
     const answer: BranchPullRequest | null = this.answer();
     const pullRequest = answer?.pullRequest ?? null;

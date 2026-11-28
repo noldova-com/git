@@ -19,6 +19,7 @@ import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
 import { describe, expect, it } from "vitest";
 
+import { AzureDevOpsAccountList } from "../../../src/app/services/azure-devops-account-list.ts";
 import { AzureDevOpsPullRequests } from "../../../src/app/services/azure-devops-pull-requests.ts";
 import { PullRequestPages } from "../../../src/app/services/pull-request-pages.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
@@ -286,6 +287,34 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson());
 
     expect(await branchAsync(host, "export-notes", GitPullRequestsState.SignedOut)).toEqual(GitBranchPullRequest.signedOut());
+  });
+
+  it("reads a fabrikam branch's pull request only while an account is signed in to fabrikam, though the first is signed in to contoso", async () => {
+    const contoso: HostAccountEntry = new HostAccountEntry(1, HostSignIn.fromJson(signedIn), "dev.azure.com/contoso");
+    const lee: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@example.com", null, null, [])), "dev.azure.com/fabrikam");
+    const read: (GitBranchPullRequest | null)[] = [];
+    for (const accounts of [new HostAccountList([contoso]), new HostAccountList([contoso, lee])]) {
+      const host = new Host();
+      AzureDevOpsAccountList.show(host.context, accounts);
+      host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
+      host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson());
+      read.push(await branchAsync(host, "export-notes", accounts.accounts.length === 1 ? GitPullRequestsState.SignedOut : GitPullRequestsState.Ready));
+    }
+
+    expect(read).toEqual([GitBranchPullRequest.signedOut(), GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Open, true, "Active")]);
+  });
+
+  it("says nobody is signed in for a remote whose organization it can't read, while the accounts are known", async () => {
+    const host = new Host();
+    const bare: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/site", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.fromJson(signedIn), "dev.azure.com/fabrikam")]));
+    host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
+    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson());
+    const answer = host.pullRequests.branchFor(FOLDER, bare, "export-notes", HEAD);
+    host.pullRequests.refreshBranch(FOLDER, bare, "export-notes", HEAD);
+    await untilAsync(answer, GitPullRequestsState.SignedOut);
+
+    expect(answer()).toEqual(GitBranchPullRequest.signedOut());
   });
 
   it("keeps the last answer while it reads again, shows the runtime's message or that Azure DevOps didn't answer, and logs each", async () => {

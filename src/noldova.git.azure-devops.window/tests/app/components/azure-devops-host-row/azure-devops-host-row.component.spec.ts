@@ -58,6 +58,7 @@ const looks: readonly IStateLook[] = [
 ];
 const boardsText: string = " My work items";
 const signedOutText: string = "key Sign in in Settings → Accounts and hosts to see this branch's pull request and its checks." + boardsText;
+const fabrikamSignedOutText: string = "key Sign in to fabrikam in Settings → Accounts and hosts to see this branch's pull request and its checks." + boardsText;
 const bareNoneText: string = "merge No pull request for this branch";
 const noneText: string = bareNoneText + boardsText;
 const readingText: string = "Reading this branch's pull request on Azure DevOps." + boardsText;
@@ -597,7 +598,37 @@ describe("AzureDevOpsHostRowComponent", () => {
     await other.openAsync(HostSignIn.signedOut());
 
     expect(read).toEqual([["!7 Sample pull request title"], null]);
-    expect([other.text, other.requests.methods]).toEqual([signedOutText, [AzureDevOpsNames.readSignInMethod]]);
+    expect([other.text, other.requests.methods]).toEqual([fabrikamSignedOutText, [AzureDevOpsNames.readSignInMethod]]);
+  });
+
+  it("stays signed out for a fabrikam remote while the first account is signed in to contoso, naming fabrikam, and reads once an account signs in there", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "contoso"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(signedIn);
+    const before = [page.text, [...page.requests.methods]];
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "contoso"], [lee, "fabrikam"]));
+    await page.settleAsync();
+    await Promise.allSettled(page.requests.answered);
+    await page.settleAsync();
+
+    expect(before).toEqual([fabrikamSignedOutText, [AzureDevOpsNames.readSignInMethod]]);
+    expect([page.texts(".title"), page.element.querySelector(".account"), page.requests.methods])
+      .toEqual([["!7 Sample pull request title"], null, [AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.readBranchPullRequestMethod]]);
+  });
+
+  it("signs a contoso remote's row out once contoso's account signs out, though fabrikam's stays signed in", async () => {
+    const page = new Page();
+    const contoso: GitRemote = new GitRemote("origin", "dev.azure.com", "contoso/web/_git/site", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "contoso"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(signedIn, "feature/readme", contoso);
+    const before = page.texts(".title");
+    AzureDevOpsAccountList.show(page.context, accountsOf([HostSignIn.signedOut(), "contoso"], [lee, "fabrikam"]));
+    await page.settleAsync();
+
+    expect([before, page.text]).toEqual([["!7 Sample pull request title"],
+      "key Sign in to contoso in Settings → Accounts and hosts to see this branch's pull request and its checks." + boardsText]);
   });
 
   it("reads the account again when the accounts change, keeping the pull request when it stays the same, and drops the line once one is left", async () => {
