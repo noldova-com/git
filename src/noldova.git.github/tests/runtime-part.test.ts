@@ -372,13 +372,15 @@ describe("RuntimePart", () => {
     const replacing = await session.callAsync("git_github_pr_checks", {});
     const afterReplace = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
     repositories.users.delete("origin");
-    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }), FakeGitHub.json([]));
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
     const clearing = await session.callAsync("git_github_pr_checks", {});
     const afterClear = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
     await part.deactivateAsync();
 
     assert.deepEqual([replacing, clearing].map(t => t instanceof ToolFailure ? t.moduleCode : null), [null, null]);
-    assert.deepEqual(github.requests.slice(2).map(t => t.header("Authorization")), ["Bearer gho_octocat", "Bearer gho_octocat", "Bearer gho_octocat"]);
+    assert.deepEqual(github.requests.slice(2).map(t => [t.url, t.header("Authorization")]), [
+      ["https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=1", "Bearer gho_octocat"],
+      ["https://api.github.com/repos/octocat/hello-world", "Bearer gho_octocat"]]);
     assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
   });
 
