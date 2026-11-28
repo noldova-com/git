@@ -79,6 +79,7 @@ export class Resources {
   public static readonly gitVersionExpected: string = "a Git version such as 2.34.1, and only when git is too old";
   public static readonly kindField: string = "kind";
   public static readonly fromField: string = "from";
+  public static readonly editStopField: string = "editStop";
   public static readonly toField: string = "to";
   public static readonly oldNumberField: string = "oldNumber";
   public static readonly newNumberField: string = "newNumber";

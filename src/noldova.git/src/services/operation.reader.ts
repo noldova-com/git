@@ -17,8 +17,10 @@ export class OperationReader {
   public static async readAsync(gitFolder: string): Promise<GitOperation | null> {
     for (const folder of Resources.rebaseFolders) {
       const headName = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.headNameFile));
-      if (headName !== null)
-        return new GitOperation(OperationKind.Rebase, OperationReader.branchOf(headName), null);
+      if (headName === null)
+        continue;
+      const editStop = await OperationReader.isEditStopAsync(gitFolder, folder);
+      return new GitOperation(OperationKind.Rebase, OperationReader.branchOf(headName), null, undefined, editStop);
     }
     for (const head of Resources.operationHeads) {
       const from = await OperationReader.readLineAsync(path.join(gitFolder, head.file));
@@ -28,15 +30,28 @@ export class OperationReader {
     return null;
   }
 
-  public static async readLineAsync(file: string): Promise<string | null> {
+  private static async isEditStopAsync(gitFolder: string, folder: string): Promise<boolean> {
+    const done = await OperationReader.readLinesAsync(path.join(gitFolder, folder, Resources.doneFile));
+    const step = done.filter(t => t.length > 0).at(-1)?.split(Resources.wordSeparator)[0] ?? "";
+    if (!Resources.editCommands.includes(step))
+      return false;
+    const amend = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.amendFile));
+    return amend !== null && amend === await OperationReader.readLineAsync(path.join(gitFolder, Resources.headFile));
+  }
+
+  private static async readLinesAsync(file: string): Promise<string[]> {
     try {
-      const [line] = (await readFile(file, Resources.utf8Encoding)).split(Resources.linePattern);
-      return line === undefined || line.trim().length === 0 ? null : line.trim();
+      return (await readFile(file, Resources.utf8Encoding)).split(Resources.linePattern).map(t => t.trim());
     } catch (error) {
       if (FilePresence.isGone(error))
-        return null;
+        return [];
       throw error;
     }
+  }
+
+  public static async readLineAsync(file: string): Promise<string | null> {
+    const [line = ""] = await OperationReader.readLinesAsync(file);
+    return line.length === 0 ? null : line;
   }
 
   private static branchOf(headName: string): string | null {
