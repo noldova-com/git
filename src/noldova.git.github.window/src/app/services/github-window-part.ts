@@ -169,6 +169,7 @@ export class GitHubWindowPart implements IWindowPart {
     if (this.context !== context)
       return;
     GitHubAccountList.show(context, list);
+    GitHubReferenceSource.of(context)?.followAccounts(list);
     this.cards.set(GitHubWindowPart.cardsOf(GitHubAccountList.gitHubOf(list)));
     this.enterpriseCards.set(GitHubWindowPart.enterpriseCardsOf(GitHubAccountList.enterpriseOf(list)));
   }

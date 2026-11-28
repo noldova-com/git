@@ -50,7 +50,7 @@ export class GitHubReferenceLinks {
   }
 
   public static homeOf(remote: GitRemote | null, places: ReadonlySet<string> = new Set()): GitHubHome | null {
-    if (Object.isNull(remote) || Object.isNull(remote.host) || !Resources.gitHubHomePattern.test(remote.path))
+    if (Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path) || !Resources.gitHubHomePattern.test(remote.path))
       return null;
     const place: string | null = GitHubAccountList.placeOf(remote);
     return Object.isNull(place) || places.has(place) ? new GitHubHome(remote.path, place) : null;

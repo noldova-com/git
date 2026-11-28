@@ -15,6 +15,7 @@ import { AuthorQuery, HostAvatar } from "@noldova/git.hosting.protocol";
 import type { IGitAvatars } from "@noldova/git.window";
 
 import { Resources } from "../../resources.ts";
+import type { GitHubHome } from "../models/github-home.ts";
 import type { GitHubReferenceSource } from "./github-reference-source.ts";
 
 export class GitHubAuthorAvatars implements IGitAvatars {
@@ -35,16 +36,18 @@ export class GitHubAuthorAvatars implements IGitAvatars {
 
   public avatarOf(folder: string, email: string, commitId: string): string | null | undefined {
     this.signIns();
-    const home: string | null | undefined = this.references().knownHomeOf(folder);
+    const home: GitHubHome | null | undefined = this.references().knownHomeOf(folder);
     if (Object.isNullOrUndefined(home))
       return home;
-    const key: string = Resources.formatAvatarKey(home, email.trim().toLowerCase());
+    if (!Object.isNull(home.place))
+      return null;
+    const key: string = Resources.formatAvatarKey(home.path, email.trim().toLowerCase());
     let avatar: WritableSignal<string | null | undefined> | undefined = this.kept.get(key);
     if (Object.isUndefined(avatar)) {
       const reading: WritableSignal<string | null | undefined> = signal(undefined);
       avatar = reading;
       this.kept.set(key, reading);
-      this.context.requestAsync(GitHubNames.readAuthorAvatarMethod, new AuthorQuery(Resources.gitHubHost, home, email, commitId).toJson())
+      this.context.requestAsync(GitHubNames.readAuthorAvatarMethod, new AuthorQuery(Resources.gitHubHost, home.path, email, commitId).toJson())
         .then(t => reading.set(HostAvatar.fromJson(t).avatar), () => reading.set(null));
     }
     return avatar();
