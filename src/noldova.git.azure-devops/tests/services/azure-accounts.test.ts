@@ -487,6 +487,18 @@ describe("AzureAccounts", () => {
     assert.deepEqual([before, picked, rig.accounts.accountIn("fabrikam")], [[1, 3, null], [2, 2, 3], 1]);
   });
 
+  it("answers a repository's account by its own pick, never another repository's, and the organization's last pick without a repository", async () => {
+    const rig = new Rig();
+    rig.keep([mona, octo]);
+    await rig.restoreAsync([mona, octo]);
+
+    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", "docs"), 2));
+
+    assert.deepEqual([rig.accounts.accountIn("fabrikam", "dev.azure.com", pathOf("fabrikam", "site")), rig.accounts.accountIn("fabrikam", "dev.azure.com",
+      pathOf("fabrikam", "docs")), rig.accounts.accountIn("fabrikam"), rig.authorizationOf("fabrikam", "dev.azure.com", pathOf("fabrikam", "site"))],
+    [1, 2, 2, basic(`pat-${mona.login}`)]);
+  });
+
   it("passes over a pick whose account is signed out or signed in to another organization, and matches a pick whatever the case", async () => {
     const rig = new Rig();
     rig.keep([mona, octo, hubot], [new AccountPick("DEV.azure.com", pathOf("Fabrikam"), 2), new AccountPick("dev.azure.com", pathOf("fabrikam", "api"), 3)]);
