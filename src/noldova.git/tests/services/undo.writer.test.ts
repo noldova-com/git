@@ -164,8 +164,7 @@ describe("UndoWriter", () => {
   });
 
   const settingsOf = async (branch: string): Promise<readonly string[]> =>
-    (await repository.runGitAsync(["config", "--local", "--list"])).split("
-").filter(t => t.startsWith(`branch.${branch}.`));
+    (await repository.runGitAsync(["config", "--local", "--list"])).split("\n").filter(t => t.startsWith(`branch.${branch}.`));
 
   test("undoes a switch to a branch only on a remote by switching back and deleting the tracking branch it made, its tracking settings and all, keeping the remote's branch", async () => {
     await repository.runGitAsync(["remote", "add", "origin", repository.folder]);
