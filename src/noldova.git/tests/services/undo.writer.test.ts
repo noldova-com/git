@@ -213,7 +213,7 @@ describe("UndoWriter", () => {
     assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "topic"])).trim(), await settingsOf("topic")], ["main", "", ["branch.topic.remote=origin"]]);
   });
 
-  test("finishes an undo whose settings git couldn't remove, branch deleted and entry taken out, and names the branches whose settings it kept", async () => {
+  test("finishes an undo whose settings git couldn't remove, branch deleted, entry taken out and the undo recorded, and names the branches whose settings it kept", async () => {
     const created = await writeAsync(new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), null));
     await repository.runGitAsync(["config", "branch.feature.remote", "origin"]);
     runner.failing = "--remove-section";
@@ -224,6 +224,7 @@ describe("UndoWriter", () => {
 
     assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), journal.find(folders.commonGitFolder, created.id), await settingsOf("feature")],
       ["main", "", null, ["branch.feature.remote=origin"]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo]), [[GitNames.undoMethod, UndoMode.None]]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {
