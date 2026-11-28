@@ -51,8 +51,8 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     this.context = context;
     this.accounts = AzureDevOpsAccountList.of(context)();
     this.stopListening = [
-      AccountEvents.follow(context, t => this.followAccounts(t)),
       context.onEvent(AzureDevOpsNames.signInChangedEvent, t => this.follow(HostSignIn.fromJson(t).state)),
+      AccountEvents.follow(context, t => this.followAccounts(t)),
       context.onDependencyChanged((moduleId, isActive) => {
         if (moduleId === GitNames.moduleId)
           this.followGit(isActive);
