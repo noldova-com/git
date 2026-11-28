@@ -959,8 +959,8 @@ export declare class HostReference {
    * @param owner The owner of the repository on the host: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/` for nested groups, none of them `.` or `..`, `%2e` counting as a dot.
    * @param repository The repository's name on the host: letters, digits, `.`, `_` and `-`, other than `.` and `..`.
    * @param number The issue's or pull request's number in its repository, a whole number above zero.
-   * @param place The server the repository is on, checked as `HostAccountEntry`'s place is, or null, the default, for a host with one place.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param place The server the repository is on, checked as `HostAccountEntry`'s place is, or null, the default, for a host with one place.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `number`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.number`.
    * @example
@@ -968,10 +968,10 @@ export declare class HostReference {
    * import { HostReference } from "@noldova/git.hosting.protocol";
    *
    * const reference = new HostReference("git-github", "team", "repo", 7);
-   * const enterprise = new HostReference("git-github", "team", "repo", 7, "github.example.com");
+   * const enterprise = new HostReference("git-github", "team", "repo", 7, undefined, "github.example.com");
    * ```
    */
-  public constructor(host: string, owner: string, repository: string, number: number, place?: string | null, reader?: JsonReader);
+  public constructor(host: string, owner: string, repository: string, number: number, reader?: JsonReader, place?: string | null);
 
   /**
    * The reference as a person writes it: the owner, a slash, the repository, a number sign and the number.

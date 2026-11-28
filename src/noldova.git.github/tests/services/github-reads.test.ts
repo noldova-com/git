@@ -672,7 +672,7 @@ describe("GitHubReads", () => {
     const mona = new SignedInAccount(3, "mona", "ghe_mona");
     rig.signIn.servers.set("ghe.example.com", [mona]);
     rig.signIn.choose("ghe.example.com", "octocat/hello-world", mona);
-    const enterprise = new HostReference("git-github", "octocat", "hello-world", 2, "ghe.example.com");
+    const enterprise = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
     const marker = { ...issue, number: 2, pull_request: { url: "https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls/2" } };
     rig.github.answer(FakeGitHub.json(marker), FakeGitHub.json(pull), FakeGitHub.json({ ...pull, number: 7 }));
 
@@ -680,7 +680,7 @@ describe("GitHubReads", () => {
     const opened = await rig.reads.createPullRequestAsync(new PullRequestDraft("ghe.example.com", "octocat/hello-world", "fix-bug", "main", "Fix the bug", "", false),
       signal);
 
-    assert.deepEqual([read?.reference, opened.reference], [enterprise, new HostReference("git-github", "octocat", "hello-world", 7, "ghe.example.com")]);
+    assert.deepEqual([read?.reference, opened.reference], [enterprise, new HostReference("git-github", "octocat", "hello-world", 7, undefined, "ghe.example.com")]);
     assert.deepEqual(rig.github.urls(), ["https://ghe.example.com/api/v3/repos/octocat/hello-world/issues/2",
       "https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls/2", "https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls"]);
     assert.deepEqual([[...new Set(rig.signIn.asked)], [...new Set(rig.github.requests.map(t => t.header("Authorization")))]],

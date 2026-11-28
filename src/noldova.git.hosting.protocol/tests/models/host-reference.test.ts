@@ -31,7 +31,7 @@ describe("HostReference", () => {
   });
 
   it("writes its place only when it has one, and reads JSON without it, with null or with a place", () => {
-    const placed: HostReference = new HostReference("git-github", "team", "repo", 7, "github.example.com");
+    const placed: HostReference = new HostReference("git-github", "team", "repo", 7, undefined, "github.example.com");
 
     assert.deepEqual([reference.place, placed.toJson()], [null, { host: "git-github", owner: "team", repository: "repo", number: 7, place: "github.example.com" }]);
     assert.deepEqual([
@@ -43,7 +43,7 @@ describe("HostReference", () => {
 
   it("refuses a place with a scheme, a user name, capitals or a trailing '/', naming the parameter or the field", () => {
     for (const place of ["https://github.example.com", "user@github.example.com", "GitHub.example.com", "github.example.com/", ""])
-      assert.throws(() => new HostReference("git-github", "team", "repo", 7, place), { name: "HostingArgumentException", parameterName: "place" }, place);
+      assert.throws(() => new HostReference("git-github", "team", "repo", 7, undefined, place), { name: "HostingArgumentException", parameterName: "place" }, place);
     assert.throws(() => HostReference.fromJson({ ...reference.toJson(), place: "github.example.com/" }, "$.reference"),
       { name: "HostingFieldException", field: "$.reference.place" });
   });
