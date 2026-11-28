@@ -29,7 +29,7 @@ describe("GitHubPrChecksTool", () => {
     assert.deepEqual(rig.github.urls(), ["https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=1",
       "https://api.github.com/repos/octocat/hello-world/pulls/2", `https://api.github.com/repos/octocat/hello-world/commits/${HEAD}/check-runs?per_page=100`,
       "https://api.github.com/repos/octocat/hello-world/pulls/2/reviews?per_page=100"]);
-    assert.deepEqual([rig.repositories.userReads, rig.token.users], [[[folder, "origin"]], ["github.com octocat/hello-world hubot"]]);
+    assert.deepEqual([rig.repositories.userReads, rig.token.users], [[[folder, "origin"]], ["hubot"]]);
   });
 
   it("is a low-risk read that reaches GitHub", () => {

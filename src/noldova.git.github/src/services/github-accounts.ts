@@ -209,8 +209,8 @@ export class GitHubAccounts implements IGitHubTokens {
     return now.some(t => t.id === id) ? id : now[0]?.id ?? null;
   }
 
-  public async tokenForAsync(host: string, path: string, signal: AbortSignal): Promise<string | null> {
-    const id: number | null = await this.accountForAsync(host, path, signal);
+  public async tokenForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
+    const id: number | null = await this.accountForAsync(host, path, signal, user);
     return id === null ? null : this.signInOf(id).token;
   }
 

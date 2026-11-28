@@ -12,6 +12,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import type { FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
+import type { RemoteUser } from "../../src/models/remote-user.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 
 interface IHeldToken extends IGitHubTokens {
@@ -217,12 +218,9 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
     this.gone.add(token);
   }
 
-  public useUser(host: string, path: string, user: string | null): void {
-    this.users.push(`${host} ${path} ${String(user)}`);
-  }
-
-  public tokenForAsync(host: string, path: string): Promise<string | null> {
+  public tokenForAsync(host: string, path: string, _signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
     this.asked.push(`${host} ${path}`);
+    this.users.push(user === null ? "none" : String(user.name));
     return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? this.token);
   }
 

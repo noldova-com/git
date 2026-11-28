@@ -39,13 +39,13 @@ export class GitHubPrChecksTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
-    const repository: BoundRepository = await BoundRepository.readAsync(call, this.repositories, this.tokens);
+    const repository: BoundRepository = await BoundRepository.readAsync(call, this.repositories);
     if (this.tokens.signedIn.length === 0)
       throw GitHubToolFailures.signedOut();
     let answer: BranchPullRequest;
     try {
       answer = await this.reads.readBranchPullRequestAsync(new BranchQuery(repository.host, repository.path, repository.branch, repository.headCommit),
-        call.signal);
+        call.signal, repository.user);
     } catch (error) {
       throw GitHubToolFailures.fromGitHub(error);
     }
