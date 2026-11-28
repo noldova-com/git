@@ -904,6 +904,18 @@ describe("AzureDevOpsPullRequestComponent", () => {
       [{ reference: reference.toJson(), vote: 10 }]]);
   });
 
+  it("keeps the first account's vote when the accounts change for a document opened for no account, and reads no accounts", async () => {
+    const page = new Page([], HostSignIn.signedIn(new HostAccount("hubot@fabrikam.test", null, null, [])));
+    const reviewers = [new HostReviewer(new HostPerson("hubot@fabrikam.test", null, null), -0.5, "Waiting for the author", false)];
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
+    await page.openAsync();
+    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]).toJson());
+    await page.settleAsync();
+
+    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
+      .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], []]);
+  });
+
   it("votes as the account a review request was opened for, showing its vote while it is signed in and none once it signs out, whatever the first account does",
     async () => {
       const page = new Page();
