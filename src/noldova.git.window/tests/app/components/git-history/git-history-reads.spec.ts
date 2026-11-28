@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCommit, GitCommitPath, GitCommitPaths, GitGraph, GitGraphCommit, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCommit, GitCommitPath, GitCommitPaths, GitGraph, GitGraphCommit, GitGraphParams, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
@@ -193,18 +193,18 @@ describe("GitHistoryComponent reads and writes", () => {
   it("asks once more for a commit an answer left out, and then matches it by its other fields", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let shown: GitGraph = twoCommits;
-    const answers: readonly GitCommitPath[][] = [
-      [new GitCommitPath("a".repeat(40), ["src/history.ts"])], [], [new GitCommitPath("d".repeat(40), ["src/history.ts"])]
-    ];
+    const left: string = "b".repeat(40);
+    const answer: (params: GitGraphParams) => JsonValue = params => new GitCommitPaths(shown.commits.slice(params.skip, params.skip + params.limit)
+      .filter(t => t.commit.id !== left).map(t => new GitCommitPath(t.commit.id, ["src/history.ts"]))).toJson();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson(),
-      "git.commitPaths": () => new GitCommitPaths(answers[HistoryPage.pathCalls(context).length - 1] ?? []).toJson()
+      "git.commitPaths": () => answer(GitGraphParams.fromJson(HistoryPage.pathCalls(context).at(-1) ?? null))
     });
     const { element } = HistoryPage.mount(context);
     await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
 
     HistoryPage.filterBy(element, "history");
-    await GitFixtures.untilAsync(() => HistoryPage.pathCalls(context).length === 2);
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,true");
     shown = new GitGraph([HistoryPage.commitOf("d", ["a"], "Fourth"), ...twoCommits.commits], false);
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,false,true");
