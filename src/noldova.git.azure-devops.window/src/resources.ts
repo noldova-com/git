@@ -96,6 +96,9 @@ export class Resources {
   public static readonly addAccountIcon: IconName = "person_add";
   public static readonly addAccountTitle: string = "Another account";
   public static readonly addAccountUnanswered: string = "Azure DevOps didn't add the account.";
+  public static readonly switchAccount: string = "Switch account";
+  public static readonly accountNotSwitched: string = "Azure DevOps didn't switch the account. Try again.";
+  public static readonly accountIcon: IconName = "account_circle";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
   public static readonly signIn: string = "Sign in";
   public static readonly signInIcon: IconName = "login";
@@ -510,6 +513,14 @@ export class Resources {
 
   public static formatAccountTitle(login: string): string {
     return `${Resources.hostName} · ${login}`;
+  }
+
+  public static formatRepositoryAccount(login: string): string {
+    return `Account: ${login}`;
+  }
+
+  public static formatPlace(organization: string): string {
+    return `${Resources.azureHost}/${organization.toLowerCase()}`;
   }
 
   public static formatAccountNote(login: string, place: string | null): string {

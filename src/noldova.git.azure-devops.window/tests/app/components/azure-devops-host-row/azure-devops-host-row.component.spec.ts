@@ -11,12 +11,13 @@ import "@noldova/context.core";
 import { LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostReference, HostSignIn, ReferenceKind,
-  ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem,
+  HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, RepositoryQuery, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -33,6 +34,9 @@ const OTHER_HEAD: string = "fedcba9876543210fedcba9876543210fedcba98";
 const REPOSITORY: string = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 const remote: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/web/_git/site", RemoteTransport.Https);
 const signedIn: HostSignIn = HostSignIn.signedIn(new HostAccount("monalisa@example.com", "Mona Lisa", null, []));
+const lee: HostSignIn = HostSignIn.signedIn(new HostAccount("lee@example.com", null, null, []));
+const kim: HostSignIn = HostSignIn.signedIn(new HostAccount("kim@example.com", null, null, []));
+const repository: RepositoryQuery = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
 const pullRequest: HostItem = new HostItem(new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 7), ReferenceKind.PullRequest, ReferenceState.Open,
   "Sample pull request title", "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/7", null, 1_800_000_000_000, null, 0,
   HostChanges.uncounted("feature/readme", "main", HEAD));
@@ -57,6 +61,16 @@ const signedOutText: string = "key Sign in in Settings → Accounts and hosts to
 const bareNoneText: string = "merge No pull request for this branch";
 const noneText: string = bareNoneText + boardsText;
 const readingText: string = "Reading this branch's pull request on Azure DevOps." + boardsText;
+
+function accountsOf(...entries: readonly (readonly [HostSignIn, string])[]): HostAccountList {
+  return new HostAccountList(entries.map(([signIn, organization], i) => new HostAccountEntry(i + 1, signIn,
+    signIn.state === SignInState.SignedOut ? null : `dev.azure.com/${organization}`)));
+}
+
+function menuRows(): string[][] {
+  return [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")].map(t => [t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? "",
+    t.getAttribute("aria-checked") ?? ""]);
+}
 
 function wordsOf(node: Node): string {
   const words: string[] = [];
@@ -515,5 +529,191 @@ describe("AzureDevOpsHostRowComponent", () => {
     expect([shown, signedOut, page.context.activeCallsOf("onEvent").filter(t => t[0] === AzureDevOpsNames.signInChangedEvent).length])
       .toEqual([["!7 Sample pull request title"], signedOutText, 0]);
     expect(page.requests.methods).toEqual([AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.readBranchPullRequestMethod]);
+  });
+
+  it("names the account it reads the repository with once several are signed in to its organization, and switches to another from its menu, reading the pull request again",
+    async () => {
+      const page = new Page();
+      AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"], [kim, "contoso"]));
+      page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson(), none.toJson());
+      page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
+      page.requests.answer(AzureDevOpsNames.pickAccountMethod, new RepositoryAccount(1).toJson());
+      await page.openAsync(signedIn);
+      const shown = page.texts(".account .notice-text, .account button");
+
+      await page.clickAsync("Switch account");
+      await page.untilAsync(() => menuRows().length === 2);
+      const menu = menuRows();
+      document.querySelectorAll<HTMLElement>("button[nol-menu-item]")[0]?.click();
+      await page.untilAsync(() => page.texts(".account .notice-text").join() === "Account: monalisa@example.com");
+      await page.untilAsync(() => page.text.startsWith(bareNoneText));
+      const payloadsOf = (method: string): unknown[] => page.requests.payloads.filter((_, i) => page.requests.methods[i] === method);
+
+      expect([shown, menu]).toEqual([["Account: lee@example.com", "Switch account"], [["monalisa@example.com", "false"], ["lee@example.com", "true"]]]);
+      expect([payloadsOf(AzureDevOpsNames.readRepositoryAccountMethod), payloadsOf(AzureDevOpsNames.pickAccountMethod)])
+        .toEqual([[repository.toJson()], [new AccountPick("dev.azure.com", "fabrikam/web/_git/site", 1).toJson()]]);
+      expect(page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod)).toHaveLength(2);
+    });
+
+  it("matches the remote's organization to its accounts whatever the remote's case", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(1).toJson());
+    await page.openAsync(signedIn, "feature/readme", new GitRemote("origin", "dev.azure.com", "Fabrikam/web/_git/site", RemoteTransport.Https));
+    await page.untilAsync(() => page.texts(".account .notice-text").length === 1);
+
+    expect(page.texts(".account .notice-text")).toEqual(["Account: monalisa@example.com"]);
+  });
+
+  it("names no account, and asks for none, while only one is signed in to the remote's organization", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [HostSignIn.signedOut(), "fabrikam"], [kim, "contoso"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(signedIn);
+
+    expect([page.element.querySelector(".account"), page.requests.methods]).toEqual([null,
+      [AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.readBranchPullRequestMethod]]);
+  });
+
+  it("names no account for a remote whose organization it can't read", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(signedIn, "feature/readme", new GitRemote("origin", "dev.azure.com", null, RemoteTransport.Https));
+
+    expect([page.element.querySelector(".account"), page.requests.methods.includes(AzureDevOpsNames.readRepositoryAccountMethod)]).toEqual([null, false]);
+  });
+
+  it("reads the pull request with an added account signed in to the remote's organization while the first is signed out, but not with one in another", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([HostSignIn.signedOut(), "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(HostSignIn.signedOut());
+    const read = [page.texts(".title"), page.element.querySelector(".account")];
+    TestBed.resetTestingModule();
+    const other = new Page();
+    AzureDevOpsAccountList.show(other.context, accountsOf([HostSignIn.signedOut(), "fabrikam"], [kim, "contoso"]));
+    await other.openAsync(HostSignIn.signedOut());
+
+    expect(read).toEqual([["!7 Sample pull request title"], null]);
+    expect([other.text, other.requests.methods]).toEqual([signedOutText, [AzureDevOpsNames.readSignInMethod]]);
+  });
+
+  it("reads the account again when the accounts change, keeping the pull request when it stays the same, and drops the line once one is left", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson(), new RepositoryAccount(2).toJson());
+    await page.openAsync(signedIn);
+
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"], [kim, "fabrikam"]));
+    await page.settleAsync();
+    await Promise.allSettled(page.requests.answered);
+    await page.settleAsync();
+    const withThree = page.texts(".account .notice-text");
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"]));
+    await page.settleAsync();
+
+    expect([withThree, page.element.querySelector(".account"), page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length,
+      page.requests.methods.filter(t => t === AzureDevOpsNames.readRepositoryAccountMethod).length]).toEqual([["Account: lee@example.com"], null, 1, 2]);
+  });
+
+  it("drops an account answer for a repository the row no longer shows", async () => {
+    const page = new Page();
+    const other: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/web/_git/other", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson(), answer.toJson());
+    const release = page.requests.hold(AzureDevOpsNames.readRepositoryAccountMethod);
+    page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(1).toJson());
+    page.create(signedIn);
+    while (!page.requests.methods.includes(AzureDevOpsNames.readRepositoryAccountMethod))
+      await page.requests.askedAsync(page.requests.answered.length + 1);
+
+    page.fixture?.componentRef.setInput("remote", other);
+    while (page.requests.methods.filter(t => t === AzureDevOpsNames.readRepositoryAccountMethod).length < 2)
+      await page.requests.askedAsync(page.requests.answered.length + 1);
+    release(new RepositoryAccount(2).toJson());
+    await Promise.allSettled(page.requests.answered);
+    await page.settleAsync();
+
+    expect([page.texts(".account .notice-text"), page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length])
+      .toEqual([["Account: monalisa@example.com"], 2]);
+  });
+
+  it.each([["answered", false], ["failed", true]] as const)("drops a switch %s for a repository the row no longer shows", async (_, fails) => {
+    const page = new Page();
+    const other: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/web/_git/other", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson(), answer.toJson());
+    page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson(), new RepositoryAccount(2).toJson());
+    const fail = fails ? page.requests.holdFailure(AzureDevOpsNames.pickAccountMethod) : null;
+    const release = fails ? null : page.requests.hold(AzureDevOpsNames.pickAccountMethod);
+    await page.openAsync(signedIn);
+    await page.clickAsync("Switch account");
+    await page.untilAsync(() => menuRows().length === 2);
+    document.querySelectorAll<HTMLElement>("button[nol-menu-item]")[0]?.click();
+    while (!page.requests.methods.includes(AzureDevOpsNames.pickAccountMethod))
+      await page.requests.askedAsync(page.requests.answered.length + 1);
+
+    page.fixture?.componentRef.setInput("remote", other);
+    while (page.requests.methods.filter(t => t === AzureDevOpsNames.readRepositoryAccountMethod).length < 2)
+      await page.requests.askedAsync(page.requests.answered.length + 1);
+    await page.requests.answered[page.requests.methods.lastIndexOf(AzureDevOpsNames.readRepositoryAccountMethod)];
+    fail?.(new WindowFailure("Not connected."));
+    release?.(new RepositoryAccount(1).toJson());
+    await Promise.allSettled(page.requests.answered);
+    await page.settleAsync();
+
+    expect([page.texts(".account .notice-text"), page.element.querySelector("[role=alert]"),
+      page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length]).toEqual([["Account: lee@example.com"], null, 2]);
+  });
+
+  it("logs an account read that fails and names no account, and passes on a failure that isn't the window's", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    page.requests.fail(AzureDevOpsNames.readRepositoryAccountMethod, new WindowFailure("Not connected."));
+    await page.openAsync(signedIn);
+    const failed = [page.element.querySelector(".account"), page.logs];
+    TestBed.resetTestingModule();
+    const unexpected = new TypeError("Unexpected.");
+    const second = new Page();
+    AzureDevOpsAccountList.show(second.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    second.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    second.requests.fail(AzureDevOpsNames.readRepositoryAccountMethod, unexpected);
+    const rejected = UnhandledRejections.nextAsync();
+    await second.openAsync(signedIn);
+
+    expect(failed).toEqual([null, [`The Azure DevOps module's ${AzureDevOpsNames.readRepositoryAccountMethod} request failed: WindowFailure: Not connected.`]]);
+    expect(await rejected).toBe(unexpected);
+  });
+
+  it("says Azure DevOps didn't switch the account, and logs why, when the pick fails, and passes on a failure that isn't the window's", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
+    page.requests.fail(AzureDevOpsNames.pickAccountMethod, new WindowFailure("Not connected."));
+    const unexpected = new TypeError("Unexpected.");
+    page.requests.fail(AzureDevOpsNames.pickAccountMethod, unexpected);
+    await page.openAsync(signedIn);
+    const pick = async (): Promise<void> => {
+      await page.clickAsync("Switch account");
+      await page.untilAsync(() => menuRows().length === 2);
+      document.querySelectorAll<HTMLElement>("button[nol-menu-item]")[0]?.click();
+      await page.settleAsync();
+    };
+
+    await pick();
+    const failed = [page.texts("[role=alert] .notice-text"), page.logs];
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.clickAsync("Try again");
+    const rejected = UnhandledRejections.nextAsync();
+    await pick();
+
+    expect(failed).toEqual([["Azure DevOps didn't switch the account. Try again."],
+      [`The Azure DevOps module's ${AzureDevOpsNames.pickAccountMethod} request failed: WindowFailure: Not connected.`]]);
+    expect(await rejected).toBe(unexpected);
   });
 });
