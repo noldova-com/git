@@ -4923,7 +4923,8 @@ export declare class HostReviewRequest {
   public readonly createdAt: number;
 
   /**
-   * The login of the account the request is for, when the module keeps several accounts and more than one is signed in; null otherwise.
+   * The login of the account the request is for, from a module that keeps several accounts, which may name it only while more than one is signed
+   * in; null otherwise.
    */
   public readonly account: string | null;
 

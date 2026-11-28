@@ -107,7 +107,7 @@ LICENSE file in the root directory of this source tree.
               <p class="muted">{{ resources.noDescription }}</p>
             }
           </section>
-          <nol-git-pull-request-threads [host]="host" [reference]="pullRequest.item.reference" [isAutoComplete]="pullRequest.isAutoComplete"
+          <nol-git-pull-request-threads [host]="host" [reference]="pullRequest.item.reference" [isAutoComplete]="pullRequest.isAutoComplete" [login]="listedFor()"
             [references]="referencesOf(pullRequest)" (linkOpen)="openLink(pullRequest, $event)" (goToLine)="goToLine(pullRequest, $event)" />
         </div>
       </div>
