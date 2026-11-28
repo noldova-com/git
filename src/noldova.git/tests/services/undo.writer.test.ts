@@ -263,6 +263,13 @@ describe("UndoWriter", () => {
     assert.deepEqual(await keptAsync(made), ["", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]]);
   });
 
+  test("passes on a failure of the settings removal that is neither a cancel nor a time limit", async () => {
+    const made = await makeTwoAsync();
+    runner.throwing = ["--remove-section", new Error("broken")];
+
+    await assert.rejects(undoAsync(made), { message: "broken" });
+  });
+
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {
     const first = await idOf("HEAD");
     const pick = await writeAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("side~1")));
