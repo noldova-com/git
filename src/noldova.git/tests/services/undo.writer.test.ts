@@ -21,6 +21,7 @@ import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
 import { UndoBranchCheckedOutException } from "../../src/exceptions/undo-branch-checked-out.exception.ts";
 import { UndoOtherWorktreeException } from "../../src/exceptions/undo-other-worktree.exception.ts";
+import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
 import { UndoUnknownException } from "../../src/exceptions/undo-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { RefSnapshot } from "../../src/models/ref-snapshot.ts";
@@ -39,7 +40,6 @@ import { Journal } from "../../src/services/journal.ts";
 import { PickWriter } from "../../src/services/pick.writer.ts";
 import { RebaseWriter } from "../../src/services/rebase.writer.ts";
 import { RefWriter } from "../../src/services/ref.writer.ts";
-import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { ResetWriter } from "../../src/services/reset.writer.ts";
@@ -52,13 +52,14 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("UndoWriter", () => {
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
-  let runner: ProgramRunner;
+  let runner: ScriptedRunnerFixture;
   let statuses: StatusReader;
   let snapshots: RefSnapshotReader;
   let hooks: HooksReader;
@@ -89,7 +90,7 @@ describe("UndoWriter", () => {
     cleanUps.add(() => repository.disposeAsync());
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
-    runner = new ProgramRunner(supervisor.context);
+    runner = new ScriptedRunnerFixture(supervisor.context);
     statuses = new StatusReader(runner);
     snapshots = new RefSnapshotReader(runner);
     hooks = new HooksReader(runner);
@@ -193,6 +194,30 @@ describe("UndoWriter", () => {
 
     assert.deepEqual(fresh, ["main", "", []]);
     assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "kept"])).trim(), await settingsOf("kept")], ["main", "", ["branch.kept.description=Settings from before"]]);
+  });
+
+  test("keeps a new branch's settings when the write's list of settings before it was cut short, since it can't tell they are new", async () => {
+    runner.truncating = "config --local --name-only";
+    const created = await writeAsync(new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), null));
+    runner.truncating = null;
+    await repository.runGitAsync(["config", "branch.feature.remote", "origin"]);
+
+    await undoAsync(created);
+
+    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), await settingsOf("feature")], ["main", "", ["branch.feature.remote=origin"]]);
+  });
+
+  test("finishes an undo whose settings git couldn't remove, branch deleted and entry taken out, and names the branches whose settings it kept", async () => {
+    const created = await writeAsync(new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), null));
+    await repository.runGitAsync(["config", "branch.feature.remote", "origin"]);
+    runner.failing = "--remove-section";
+    runner.failingErrors = "error: could not lock config file .git/config";
+
+    await assert.rejects(undoAsync(created), (error: unknown) => error instanceof UndoSettingsKeptException && error.code === FailureCode.Unavailable
+      && error.branches.join() === "feature" && error.output?.text === "error: could not lock config file .git/config");
+
+    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), journal.find(folders.commonGitFolder, created.id), await settingsOf("feature")],
+      ["main", "", null, ["branch.feature.remote=origin"]]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {

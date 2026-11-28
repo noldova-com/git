@@ -16,6 +16,7 @@ export class ScriptedRunnerFixture extends ProgramRunner {
   public failing: string | null = null;
   public failingCode: number = 1;
   public failingErrors: string = "scripted failure\n";
+  public failingTruncated: boolean = false;
   public truncating: string | null = null;
   public answering: readonly [string, string] | null = null;
   public starting: (command: string) => void = () => {};
@@ -24,7 +25,7 @@ export class ScriptedRunnerFixture extends ProgramRunner {
     const command = run.arguments.join(" ");
     this.starting(command);
     if (this.failing !== null && command.includes(this.failing))
-      return new ProgramResult(new ProcessExit(this.failingCode, null), Buffer.alloc(0), Buffer.from(this.failingErrors), false);
+      return new ProgramResult(new ProcessExit(this.failingCode, null), Buffer.alloc(0), Buffer.from(this.failingErrors), this.failingTruncated);
     if (this.answering !== null && command.includes(this.answering[0]))
       return new ProgramResult(new ProcessExit(0, null), Buffer.from(this.answering[1]), Buffer.alloc(0), false);
     const result = await super.runAsync(run);

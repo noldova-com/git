@@ -41,14 +41,15 @@ export class RefSnapshotReader {
     RefSnapshotReader.require(refs, 0, RefSnapshotReader.REFS);
     RefSnapshotReader.require(branch, Resources.notSymbolicExitCode, RefSnapshotReader.BRANCH);
     RefSnapshotReader.require(head, Resources.notSymbolicExitCode, RefSnapshotReader.HEAD);
-    RefSnapshotReader.require(settings, Resources.configNotFoundExitCode, RefSnapshotReader.SETTINGS);
+    if (!settings.isTruncated)
+      RefSnapshotReader.require(settings, Resources.configNotFoundExitCode, RefSnapshotReader.SETTINGS);
     const index = withIndex ? await this.readIndexAsync(folders, signal) : null;
     return new RefSnapshot(
       branch.exit.code === 0 ? RefSnapshotReader.lineOf(branch).slice(Resources.branchRefsPrefix.length) : null,
       head.exit.code === 0 ? RefSnapshotReader.lineOf(head) : null,
       RefSnapshotReader.refsOf(refs.output.toString(Resources.utf8Encoding)),
       index,
-      settings.exit.code === 0 ? RefSnapshotReader.settingsOf(settings.output.toString(Resources.utf8Encoding)) : new Set());
+      settings.isTruncated ? null : settings.exit.code === 0 ? RefSnapshotReader.settingsOf(settings.output.toString(Resources.utf8Encoding)) : new Set());
   }
 
   private async readIndexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<string | null> {

@@ -1035,6 +1035,10 @@ export class Resources {
     return `The worktree was removed, but git kept its branch ${branch}; git's output says why.`;
   }
 
+  public static formatUndoSettingsKept(branches: readonly string[]): string {
+    return `The write was undone, but git kept the settings of ${branches.join(Resources.listSeparator)}; git's output says why.`;
+  }
+
   public static formatBranchUnmerged(branch: string): string {
     return `The worktree was removed, but git kept its branch ${branch}, which holds commits that aren't merged.`;
   }

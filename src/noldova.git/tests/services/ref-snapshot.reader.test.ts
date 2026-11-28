@@ -110,7 +110,20 @@ describe("RefSnapshotReader", () => {
 
     const snapshot = await new RefSnapshotReader(runner).readAsync(folders, false);
 
-    assert.deepEqual([[...none.settings], [...snapshot.settings].sort()], [[], ["side", "team.v1.2"]]);
+    assert.deepEqual([none.settings, snapshot.settings], [new Set(), new Set(["side", "team.v1.2"])]);
+  });
+
+  test("reads the branch settings as unknown when their list is cut short, whether git had finished or was stopped", async () => {
+    await repository.runGitAsync(["config", "branch.side.remote", "origin"]);
+    runner.truncating = "config --local --name-only";
+    const finished = await new RefSnapshotReader(runner).readAsync(folders, false);
+    runner.failing = "config --local --name-only";
+    runner.failingCode = 128;
+    runner.failingTruncated = true;
+
+    const stopped = await new RefSnapshotReader(runner).readAsync(folders, false);
+
+    assert.deepEqual([finished.settings, stopped.settings], [null, null]);
   });
 
   test("passes on a failure to list the refs, or to read HEAD, its branch or the branch settings, as git's own failure", async () => {

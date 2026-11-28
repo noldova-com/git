@@ -16,10 +16,12 @@ import { UndoDuringOperationException } from "../exceptions/undo-during-operatio
 import { UndoMovedException } from "../exceptions/undo-moved.exception.ts";
 import { UndoNotPossibleException } from "../exceptions/undo-not-possible.exception.ts";
 import { UndoOtherWorktreeException } from "../exceptions/undo-other-worktree.exception.ts";
+import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { UndoUnknownException } from "../exceptions/undo-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -99,17 +101,31 @@ export class UndoWriter implements IGitWrite {
       await this.runGitAsync(folders, [...Resources.resetArguments, Resources.resetOptionOf(entry.undo), UndoWriter.resetTargetOf(head)], signal);
     else if (entry.undo === UndoMode.Switch)
       await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal);
+    const unsettled = rename === null ? this.unsettledOf(entry, rest, now) : [];
     if (rest.length > 0)
       await this.runGitAsync(folders, Resources.updateRefsArguments, signal, rest.map(t => UndoWriter.commandOf(t)).join(""));
-    if (rename === null)
-      for (const branch of this.unsettledOf(entry, rest, now))
-        await this.runGitAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
     this.journal.remove(folders.commonGitFolder, entry.id);
+    await this.removeSettingsAsync(folders, unsettled, signal);
   }
 
   private unsettledOf(entry: GitJournalEntry, deleted: readonly GitRefMove[], now: RefSnapshot): string[] {
     const settled = this.journal.settledBeforeOf(entry.id);
-    return RefSnapshot.madeBranchesOf(deleted).filter(t => now.settings.has(t) && !settled.includes(t));
+    const has = now.settings;
+    return settled === null || has === null ? [] : RefSnapshot.madeBranchesOf(deleted).filter(t => has.has(t) && !settled.includes(t));
+  }
+
+  private async removeSettingsAsync(folders: RepositoryFolders, branches: readonly string[], signal?: AbortSignal): Promise<void> {
+    const kept: string[] = [];
+    const errors: string[] = [];
+    for (const branch of branches) {
+      const result = await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
+      if (result.exit.code !== 0) {
+        kept.push(branch);
+        errors.push(result.errors.toString(Resources.utf8Encoding));
+      }
+    }
+    if (kept.length > 0)
+      throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
   }
 
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {
@@ -180,11 +196,14 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async runGitAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<void> {
-    const gitArguments = new GitArguments(values);
-    const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
+    const result = await this.runGitResultAsync(folders, values, signal, input);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.formatGitCommand(values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  }
+
+  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<ProgramResult> {
+    const run = ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
+    return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
   }
 
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {

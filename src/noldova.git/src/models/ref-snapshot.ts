@@ -14,9 +14,9 @@ export class RefSnapshot {
   public readonly head: string | null;
   public readonly refs: ReadonlyMap<string, string>;
   public readonly index: string | null;
-  public readonly settings: ReadonlySet<string>;
+  public readonly settings: ReadonlySet<string> | null;
 
-  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null, settings: ReadonlySet<string> = new Set()) {
+  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null, settings: ReadonlySet<string> | null = new Set()) {
     this.branch = branch;
     this.head = head;
     this.refs = refs;
