@@ -35,10 +35,12 @@ describe("AzureDevOpsNames", () => {
         AzureDevOpsNames.addReviewerMethod, AzureDevOpsNames.readReviewRequestsMethod, AzureDevOpsNames.readCommitCommentsMethod,
         AzureDevOpsNames.readPullRequestCommitsMethod, AzureDevOpsNames.readPullRequestUpdatesMethod, AzureDevOpsNames.readPullRequestChangesMethod,
         AzureDevOpsNames.readPullRequestConflictsMethod, AzureDevOpsNames.readAccountsMethod, AzureDevOpsNames.addAccountMethod,
-        AzureDevOpsNames.readRepositoryAccountMethod, AzureDevOpsNames.pickAccountMethod]);
+        AzureDevOpsNames.readRepositoryAccountMethod, AzureDevOpsNames.pickAccountMethod, AzureDevOpsNames.readOrganizationAccountMethod,
+        AzureDevOpsNames.readReferenceAccountMethod]);
     assert.deepEqual([AzureDevOpsNames.readAccountsMethod, AzureDevOpsNames.addAccountMethod, AzureDevOpsNames.readRepositoryAccountMethod,
-      AzureDevOpsNames.pickAccountMethod, AzureDevOpsNames.accountsChangedEvent], ["git-azure-devops.readAccounts", "git-azure-devops.addAccount",
-      "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount", "git-azure-devops.accountsChanged"]);
+      AzureDevOpsNames.pickAccountMethod, AzureDevOpsNames.readOrganizationAccountMethod, AzureDevOpsNames.readReferenceAccountMethod,
+      AzureDevOpsNames.accountsChangedEvent], ["git-azure-devops.readAccounts", "git-azure-devops.addAccount", "git-azure-devops.readRepositoryAccount",
+      "git-azure-devops.pickAccount", "git-azure-devops.readOrganizationAccount", "git-azure-devops.readReferenceAccount", "git-azure-devops.accountsChanged"]);
     assert.deepEqual([AzureDevOpsNames.readPullRequestsMethod, AzureDevOpsNames.readReviewRequestsMethod, AzureDevOpsNames.readCommitCommentsMethod],
       ["git-azure-devops.readPullRequests", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments"]);
     assert.deepEqual([AzureDevOpsNames.readPullRequestThreadsMethod, AzureDevOpsNames.readPullRequestHeadsMethod],

@@ -148,13 +148,17 @@ export class AzureAccounts implements IAzureTokens {
     return pick !== undefined && inOrganization.includes(pick) ? pick : inOrganization[0] ?? null;
   }
 
-  public tokenFor(organization: string, host: string | null = null, path: string | null = null): AzureCredential | null {
+  public accountIn(organization: string, host: string | null = null, path: string | null = null): number | null {
     const inOrganization: readonly number[] = this.signedInTo(organization);
     const picked: number | undefined = host !== null && path !== null && AzureRepository.parse(host, path) !== null
       ? this.picks.find(t => AzureAccounts.isSameRepository(t, host, path))?.account
       : this.picks.findLast(t => Resources.isSameOrganization(AzureRepository.parse(t.host, t.path)?.organization ?? Resources.emptyText, organization))?.account;
-    const id: number | undefined = picked !== undefined && inOrganization.includes(picked) ? picked : inOrganization[0];
-    return id === undefined ? null : this.signInOf(id).token;
+    return picked !== undefined && inOrganization.includes(picked) ? picked : inOrganization[0] ?? null;
+  }
+
+  public tokenFor(organization: string, host: string | null = null, path: string | null = null): AzureCredential | null {
+    const id: number | null = this.accountIn(organization, host, path);
+    return id === null ? null : this.signInOf(id).token;
   }
 
   public holds(token: AzureCredential): boolean {

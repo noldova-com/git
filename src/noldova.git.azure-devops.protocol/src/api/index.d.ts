@@ -71,6 +71,21 @@ export declare class AzureDevOpsNames {
   public static readonly pickAccountMethod: string;
 
   /**
+   * The method that takes `{ organization }` and answers the account the module reads and writes that organization's work items with, as
+   * `RepositoryAccount` JSON: the one last chosen for a repository of the organization while it is signed in there, else the first account signed in
+   * to it, else none; it fails with `InvalidParams` for a name that isn't an organization's.
+   */
+  public static readonly readOrganizationAccountMethod: string;
+
+  /**
+   * The method that takes a `HostReference` as JSON and answers the account the module reads and writes that pull request or work item with, as
+   * `RepositoryAccount` JSON: for a reference whose repository a read has named, the one chosen for that repository, else the one last chosen in its
+   * organization, either while it is signed in there, else the first account signed in to the organization, else none; none for another module's
+   * reference.
+   */
+  public static readonly readReferenceAccountMethod: string;
+
+  /**
    * The method that takes `{ "organization": string }`, starts a sign-in with Microsoft for that organization and answers the sign-in waiting with
    * the https address the window opens in the person's browser; the browser comes back to a listener on this computer, which then asks the
    * organization who signed in, keeps the sign-in on this computer and publishes it signed in.

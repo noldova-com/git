@@ -78,7 +78,7 @@ describe("RuntimePart", () => {
     assert.deepEqual(azure.urls(), ["https://dev.azure.com/fabrikam/_apis/connectionData"]);
     assert.deepEqual([...context.methods.keys()], ["git-azure-devops.readSignIn", "git-azure-devops.startSignIn", "git-azure-devops.cancelSignIn",
       "git-azure-devops.signInWithToken", "git-azure-devops.signOut", "git-azure-devops.readAccounts", "git-azure-devops.addAccount",
-      "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount", "git-azure-devops.readReference", "git-azure-devops.readPullRequest", "git-azure-devops.readBranchPullRequest", "git-azure-devops.readWorkItem",
+      "git-azure-devops.readRepositoryAccount", "git-azure-devops.readOrganizationAccount", "git-azure-devops.readReferenceAccount", "git-azure-devops.pickAccount", "git-azure-devops.readReference", "git-azure-devops.readPullRequest", "git-azure-devops.readBranchPullRequest", "git-azure-devops.readWorkItem",
       "git-azure-devops.readWorkItems", "git-azure-devops.updateWorkItem",
       "git-azure-devops.readAuthorAvatar", "git-azure-devops.readPersonAvatar", "git-azure-devops.readPullRequests", "git-azure-devops.readPullRequestHeads",
       "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments", "git-azure-devops.readPullRequestThreads",
@@ -93,6 +93,55 @@ describe("RuntimePart", () => {
     assert.deepEqual([context.events.get("git-azure-devops.signInChanged"), context.secrets.values.size],
       [[HostSignIn.signedIn(account).toJson(), HostSignIn.signedOut().toJson()], 0]);
     assert.ok(!FakeAzure.linesOf(context.fake.log).some(t => t.includes("azure-token")));
+  });
+
+  it("answers the account it reads each organization with, none for an organization without one, and refuses a name that isn't an organization's", async () => {
+    const azure = new FakeAzure();
+    azure.answer(profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@contoso.test" } } } }));
+    vi.stubGlobal("fetch", azure.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+
+    await part.activateAsync(context.fake);
+    await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "contoso" }, ShellClients.mainProcess, 1);
+    const answers: JsonValue[] = [];
+    for (const organization of ["fabrikam", "Contoso", "northwind"])
+      answers.push(await callAsync(context, "git-azure-devops.readOrganizationAccount", { organization }));
+    const refusals: (readonly string[] | null)[] = [];
+    for (const payload of [null, { organization: 42 }, { organization: "fab/rikam" }])
+      refusals.push(await callAsync(context, "git-azure-devops.readOrganizationAccount", payload).then(() => null, failureOf));
+    await part.deactivateAsync();
+
+    const invalid = [FailureCode.InvalidParams, "The organization's account read takes an organization's name, as { organization }."];
+    assert.deepEqual([answers, refusals], [[{ account: 1 }, { account: 2 }, { account: null }], [invalid, invalid, invalid]]);
+  });
+
+  it("answers a reference's account as its reads take it: the organization's last pick until a read names its repository, then that repository's", async () => {
+    const pull = { pullRequestId: 12, status: "active", isDraft: false, title: "Fold tag case", creationDate: "2027-01-15T09:30:00Z",
+      createdBy: { displayName: "Mona Lisa", uniqueName: "monalisa@fabrikam.test" }, sourceRefName: "refs/heads/main", targetRefName: "refs/heads/release",
+      lastMergeSourceCommit: { commitId: "a".repeat(40) }, reviewers: [],
+      repository: { id: "3411ebc1-d5aa-464f-9615-0b527bc66719", name: "site", project: { id: "6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c", name: "web" } } };
+    const azure = new FakeAzure();
+    azure.answer(profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@fabrikam.test" } } } }),
+      FakeAzure.json({ value: [pull] }), FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] }));
+    vi.stubGlobal("fetch", azure.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+
+    await part.activateAsync(context.fake);
+    await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await callAsync(context, "git-azure-devops.addAccount", { token: "hubot-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "fabrikam/web/_git/docs", 2).toJson());
+    const answers = [await callAsync(context, "git-azure-devops.readReferenceAccount", reference)];
+    await callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson());
+    answers.push(await callAsync(context, "git-azure-devops.readReferenceAccount", reference), await callAsync(context, "git-azure-devops.readOrganizationAccount",
+      { organization: "fabrikam" }), await callAsync(context, "git-azure-devops.readReferenceAccount",
+      new HostReference("git-github", "fabrikam", "site", 12).toJson()));
+    const refused = await callAsync(context, "git-azure-devops.readReferenceAccount", { host: "git-azure-devops" }).then(() => null, failureOf);
+    await part.deactivateAsync();
+
+    assert.deepEqual([answers, refused?.[0]], [[{ account: 2 }, { account: 1 }, { account: 2 }, { account: null }], FailureCode.InvalidParams]);
   });
 
   it("adds an account for another organization, reads and signs in or out each account by its id, and publishes every account on its own event", async () => {

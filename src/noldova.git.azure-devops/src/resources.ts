@@ -156,6 +156,7 @@ export class Resources {
   public static readonly rateLimitedMessage: string = "Azure DevOps is limiting this account's requests; try again later.";
   public static readonly tokenExpectedMessage: string = "The sign-in takes a token that isn't blank and an organization's name, as { token, organization }.";
   public static readonly organizationExpectedMessage: string = "The sign-in with Microsoft takes an organization's name, as { organization }.";
+  public static readonly organizationAccountExpectedMessage: string = "The organization's account read takes an organization's name, as { organization }.";
   public static readonly notFromWindowMessage: string = "Only a person's sign-in in a window signs in to Azure DevOps.";
   public static readonly linkExpectedMessage: string = "The branch link takes { host, path, id, branch }: an Azure DevOps remote's host and path, a work item's id and a branch's name.";
   public static readonly repositoryNotFoundMessage: string = "Azure DevOps doesn't show this repository.";
