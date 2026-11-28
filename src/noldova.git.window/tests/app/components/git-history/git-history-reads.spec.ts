@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCommit, GitGraph, GitGraphCommit, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCommit, GitCommitPath, GitCommitPaths, GitGraph, GitGraphCommit, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
@@ -73,6 +73,13 @@ describe("GitHistoryComponent reads and writes", () => {
   const unavailable = (element: HTMLElement, action: string): boolean => button(element, action).getAttribute("aria-disabled") === "true";
   const alert = (element: HTMLElement): string => element.querySelector("[role=alert]")?.textContent?.trim() ?? "";
   const graphCalls = (context: FakeWindowPartContext): number => context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
+  const pathCalls = (context: FakeWindowPartContext): readonly unknown[] => context.callsOf("requestAsync").filter(t => t[0] === "git.commitPaths").map(t => t[1]);
+  const dims = (element: HTMLElement): boolean[] => [...element.querySelectorAll("[role=option]")].map(t => t.classList.contains("dim"));
+  const filterBy = (element: HTMLElement, text: string): void => {
+    const search: HTMLInputElement = element.querySelector<HTMLInputElement>("input[type=search]") ?? element.ownerDocument.createElement("input");
+    search.value = text;
+    search.dispatchEvent(new Event("input"));
+  };
 
   it("reads again when its own folder changes but not another's, reports a watch that fails outside Git, and stops watching when it closes", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -95,7 +102,9 @@ describe("GitHistoryComponent reads and writes", () => {
   it("moves the selection with the arrow keys and shows the commit, ignores other keys, and dims rows the filter leaves out", async () => {
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": twoCommits.toJson() });
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": twoCommits.toJson(), "git.commitPaths": new GitCommitPaths([]).toJson()
+    });
     const { element } = mount(context);
     await untilAsync(element, () => subjects(element).length === 2);
     const list: HTMLElement = element.querySelector<HTMLElement>("[role=listbox]") ?? element;
@@ -120,6 +129,53 @@ describe("GitHistoryComponent reads and writes", () => {
 
     expect([down.defaultPrevented, shown, other.defaultPrevented, [...element.querySelectorAll("[role=option]")].map(t => t.classList.contains("dim"))])
       .toEqual([true, "First", false, [true, false]]);
+  });
+
+  it("matches a commit by a path it changed, in any case, reading the paths once the filter has text and only for commits it hasn't read", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let shown: GitGraph = twoCommits;
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson(),
+      "git.commitPaths": () => new GitCommitPaths(shown.commits.map(t => new GitCommitPath(t.commit.id, [`src/${t.commit.subject} History.ts`]))).toJson()
+    });
+    const { element } = mount(context);
+    await untilAsync(element, () => subjects(element).length === 2);
+    const before: number = pathCalls(context).length;
+
+    filterBy(element, "second history");
+    await untilAsync(element, () => dims(element).join() === "false,true");
+    filterBy(element, "SRC/FIRST");
+    await untilAsync(element, () => dims(element).join() === "true,false");
+    shown = new GitGraph([...twoCommits.commits.slice(0, 1), commitOf("b", ["c"], "First"), commitOf("c", [], "Third")], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    filterBy(element, "third history");
+    await untilAsync(element, () => dims(element).join() === "true,true,false");
+
+    expect([before, pathCalls(context)]).toEqual([0, [{ folder: GitFixtures.folder, limit: 2, skip: 0 }, { folder: GitFixtures.folder, limit: 1, skip: 2 }]]);
+  });
+
+  it("drops the paths read for a folder it has left, and reports a paths read that fails outside Git", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commitPaths"], {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": twoCommits.toJson()
+    });
+    const matching: GitCommitPaths = new GitCommitPaths(twoCommits.commits.map(t => new GitCommitPath(t.commit.id, ["src/history.ts"])));
+    const { fixture, element, handled } = mount(context);
+    await untilAsync(element, () => subjects(element).length === 2);
+
+    filterBy(element, "history");
+    const left: (answer: JsonValue | Error) => void = await held.nextAsync("git.commitPaths");
+    fixture.componentRef.setInput("instance", "/work/other");
+    await held.answerAsync("git.commitPaths", new GitCommitPaths([]).toJson());
+    left(matching.toJson());
+    await fixture.whenStable();
+    const kept: string = dims(element).join();
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    await held.answerAsync("git.commitPaths", new Error("paths broke"));
+    await GitFixtures.untilAsync(() => handled().length > 0);
+
+    expect([kept, pathCalls(context), handled()]).toEqual(["true,true", [GitFixtures.folder, "/work/other", GitFixtures.folder].map(folder => ({ folder, limit: 2, skip: 0 })),
+      ["Error: paths broke"]]);
   });
 
   it("draws a merge's second parent as a curve into its lane", async () => {

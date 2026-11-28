@@ -488,7 +488,7 @@ export class GitHistoryComponent {
       const read: GitCommitPaths = await this.client.commitPathsAsync(folder, limit, skip);
       if (folder !== this.instance())
         return;
-      this.paths.set(new Map([...this.paths(), ...read.commits.map(t => [t.id, t.paths] as const)]));
+      this.paths.set(new Map([...this.paths(), ...read.commits.map((t): [string, readonly string[]] => [t.id, t.paths])]));
     }
     catch (error) {
       this.report(error);

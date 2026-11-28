@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { GitCommitPath, GitCommitPaths, ProtocolException, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommitPath, GitCommitPaths, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
@@ -72,9 +72,7 @@ export class CommitPathReader {
         commits.push(new GitCommitPath(id, paths.slice(0, Resources.commitPathsLimit)));
       }
       catch (error) {
-        if (error instanceof ProtocolException)
-          throw CommitPathReader.unreadable(error);
-        throw error;
+        throw CommitPathReader.unreadable(error);
       }
     }
     if (index !== fields.length)
