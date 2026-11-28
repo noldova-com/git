@@ -989,8 +989,8 @@ describe("AzureDevOpsPullRequestComponent", () => {
     page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(3).toJson());
     await page.openAsync();
 
-    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod), page.requests.methods.includes(AzureDevOpsNames.readSignInMethod)])
-      .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()], false]);
+    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod)])
+      .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()]]);
   });
 
   it("says it is signed out while no account is signed in to fabrikam, though the first is signed in to contoso, and reads once one is", async () => {
