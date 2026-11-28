@@ -17,6 +17,7 @@ import type { AccountRead } from "../models/account-read.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { KeptAccount } from "../models/kept-account.ts";
 import { KeptAccounts } from "../models/kept-accounts.ts";
+import type { RemoteUser } from "../models/remote-user.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
 import type { TokenConnect } from "../models/token-connect.ts";
 import { Resources } from "../resources.ts";
@@ -183,12 +184,12 @@ export class GitHubAccounts implements IGitHubTokens {
       this.users.delete(old);
   }
 
-  public async accountForAsync(host: string, path: string, signal: AbortSignal): Promise<number | null> {
+  public async accountForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<number | null> {
     const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
     const first: SignedInAccount | undefined = signedIn[0];
     if (first === undefined)
       return null;
-    const named: number | null = this.namedFor(host, path);
+    const named: number | null = Object.isNull(user) ? this.namedFor(host, path) : this.loginOf(host, user.name);
     if (named !== null)
       return named;
     const pick: number | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path))?.account;
@@ -214,8 +215,12 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   private namedFor(host: string, path: string): number | null {
-    const user: string | undefined = this.users.get(GitHubAccounts.keyOf(host, path));
-    return this.signedInOn(host).find(t => t.login.toLowerCase() === user)?.id ?? null;
+    return this.loginOf(host, this.users.get(GitHubAccounts.keyOf(host, path)) ?? null);
+  }
+
+  private loginOf(host: string, user: string | null): number | null {
+    const name: string | undefined = user?.toLowerCase();
+    return this.signedInOn(host).find(t => t.login.toLowerCase() === name)?.id ?? null;
   }
 
   public holds(token: string): boolean {
