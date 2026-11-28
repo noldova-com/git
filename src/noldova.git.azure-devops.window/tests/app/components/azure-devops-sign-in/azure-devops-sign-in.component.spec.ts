@@ -360,7 +360,7 @@ describe("AzureDevOpsSignInComponent", () => {
     await page.settleAsync();
 
     expect([denied, page.texts(".nol-git-azure-devops-strong")]).toEqual([["The sign-in was refused.",
-      "Sign in again, and accept what the sign-in asks to read and write."], ["monalisa@example.com"]]);
+      "Sign in again, and accept what the sign-in asks to read and write."], ["Mona Lisa"]]);
   });
 
   it("says the sign-in didn't answer when the start fails, opening nothing", async () => {
@@ -388,7 +388,7 @@ describe("AzureDevOpsSignInComponent", () => {
     await page.settleAsync();
     await page.clickAsync("Sign in with Microsoft");
 
-    expect(signedIn).toEqual([[], ["monalisa@example.com"]]);
+    expect(signedIn).toEqual([[], ["Mona Lisa"]]);
     expect([page.links, page.texts("[role=alert] .nol-git-azure-devops-strong"), page.labels()]).toEqual([[ADDRESS], ["The page couldn't be opened."],
       ["Open the sign-in again", "Cancel"]]);
   });
@@ -435,8 +435,8 @@ describe("AzureDevOpsSignInComponent", () => {
 
     expect([page.requests.methods, page.requests.payloads]).toEqual([[AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.signInWithTokenMethod],
       [null, { token: TOKEN, organization: "fabrikam" }]]);
-    expect([field.value, page.element.querySelector("input"), page.texts(".nol-git-azure-devops-account-text > span"), page.labels()])
-      .toEqual(["", null, ["monalisa@example.com", "Mona Lisa · signed in on this computer"], ["Sign out"]]);
+    expect([field.value, page.element.querySelector("input"), page.texts(".nol-git-azure-devops-account-text > *"), page.labels()])
+      .toEqual(["", null, ["Mona Lisa", "monalisa@example.com · signed in on this computer"], ["Sign out"]]);
   });
 
   it("signs in on Enter in the field as on Sign in, and sends nothing on Enter while the field is blank", async () => {
@@ -450,7 +450,7 @@ describe("AzureDevOpsSignInComponent", () => {
     await page.pressEnterAsync();
 
     expect(blank).toEqual([AzureDevOpsNames.readSignInMethod]);
-    expect([page.requests.payloads.at(-1), page.texts(".nol-git-azure-devops-strong")]).toEqual([{ token: TOKEN, organization: "fabrikam" }, ["monalisa@example.com"]]);
+    expect([page.requests.payloads.at(-1), page.texts(".nol-git-azure-devops-strong")]).toEqual([{ token: TOKEN, organization: "fabrikam" }, ["Mona Lisa"]]);
   });
 
   it("clears the field and says why when Azure DevOps refuses the token, leaving Sign in held until a new token is typed", async () => {
@@ -542,7 +542,7 @@ describe("AzureDevOpsSignInComponent", () => {
     reject(new WindowFailure("Not connected."));
     await opening;
 
-    expect([page.element.querySelector("[role=alert]"), page.texts(".nol-git-azure-devops-strong")]).toEqual([null, ["monalisa@example.com"]]);
+    expect([page.element.querySelector("[role=alert]"), page.texts(".nol-git-azure-devops-strong")]).toEqual([null, ["Mona Lisa"]]);
     expect(page.logs).toEqual([`The Azure DevOps module's ${AzureDevOpsNames.readSignInMethod} request failed: WindowFailure: Not connected.`]);
   });
 
@@ -609,19 +609,19 @@ describe("AzureDevOpsSignInComponent", () => {
   it("shows the account by its login and name, with its name's initial and no picture, and signs out", async () => {
     const page = await new Page().openAsync(HostSignIn.signedIn(account));
     const avatar = page.element.querySelector("nol-avatar");
-    const shown = [...page.texts(".nol-git-azure-devops-account-text > span"), avatar?.textContent?.trim(), avatar?.querySelector("img") ?? null];
+    const shown = [...page.texts(".nol-git-azure-devops-account-text > *"), avatar?.textContent?.trim(), avatar?.querySelector("img") ?? null];
     page.requests.answer(AzureDevOpsNames.signOutMethod, HostSignIn.signedOut().toJson());
 
     await page.clickAsync("Sign out");
 
-    expect(shown).toEqual(["monalisa@example.com", "Mona Lisa · signed in on this computer", "M", null]);
+    expect(shown).toEqual(["Mona Lisa", "monalisa@example.com · signed in on this computer", "M", null]);
     expect([page.requests.methods.at(-1), page.labels()]).toEqual([AzureDevOpsNames.signOutMethod, ["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"]]);
   });
 
   it("shows an account with no name by its login alone, with the login's initial", async () => {
     const page = await new Page().openAsync(HostSignIn.signedIn(unnamed));
 
-    expect([...page.texts(".nol-git-azure-devops-account-text > span"), page.element.querySelector("nol-avatar")?.textContent?.trim()])
+    expect([...page.texts(".nol-git-azure-devops-account-text > *"), page.element.querySelector("nol-avatar")?.textContent?.trim()])
       .toEqual(["octocat@example.com", "Signed in on this computer", "O"]);
   });
 
@@ -636,7 +636,7 @@ describe("AzureDevOpsSignInComponent", () => {
     release(HostSignIn.signedOut().toJson());
     await opening;
 
-    expect([page.texts(".nol-git-azure-devops-strong"), page.labels()]).toEqual([["monalisa@example.com"], ["Sign out"]]);
+    expect([page.texts(".nol-git-azure-devops-strong"), page.labels()]).toEqual([["Mona Lisa"], ["Sign out"]]);
   });
 
   it("follows the sign-in's changes until it closes", async () => {
@@ -649,7 +649,7 @@ describe("AzureDevOpsSignInComponent", () => {
     page.fixture?.destroy();
 
     expect([shown, following, page.context.activeCallsOf("onEvent").filter(t => t[0] === AzureDevOpsNames.signInChangedEvent).length])
-      .toEqual([["monalisa@example.com"], 1, 0]);
+      .toEqual([["Mona Lisa"], 1, 0]);
   });
 
   it("holds Sign in on a new, empty field once a sign-in elsewhere took the typed one away", async () => {
@@ -721,7 +721,7 @@ describe("AzureDevOpsSignInComponent", () => {
     page.fixture?.destroy();
 
     expect([unchanged, shown, page.context.callsOf("onEvent").map(t => t[0]), page.context.activeCallsOf("onEvent")])
-      .toEqual([["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"], ["monalisa@example.com"], [AzureDevOpsNames.accountsChangedEvent], []]);
+      .toEqual([["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"], ["Mona Lisa"], [AzureDevOpsNames.accountsChangedEvent], []]);
   });
 
   it("opens its sign-in's address in the system's browser once, when the list asks it to and the sign-in waits in the browser, however late the ask comes", async () => {

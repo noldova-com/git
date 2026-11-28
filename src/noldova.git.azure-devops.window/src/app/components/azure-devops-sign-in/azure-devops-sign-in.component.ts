@@ -42,6 +42,7 @@ export class AzureDevOpsSignInComponent implements OnInit {
   private readonly organization: Signal<string> = computed(() => AzureDevOpsReferenceLinks.organizationIn(this.organizationText()) ?? String.empty);
 
   public readonly account: InputSignal<number> = input<number>(Resources.firstAccount);
+  public readonly place: InputSignal<string | null> = input<string | null>(null);
   public readonly adds: InputSignal<boolean> = input<boolean>(false);
   public readonly opensBrowser: InputSignal<boolean> = input<boolean>(false);
   public readonly added: OutputEmitterRef<HostAccountEntry> = output<HostAccountEntry>();
@@ -98,8 +99,8 @@ export class AzureDevOpsSignInComponent implements OnInit {
     return account.name ?? account.login;
   }
 
-  protected signedInOf(account: HostAccount): string {
-    return Resources.formatSignedIn(account.name);
+  protected detailOf(account: HostAccount): string {
+    return Resources.formatAccountDetail(account.login, account.name, this.place());
   }
 
   protected noteOrganization(): void {

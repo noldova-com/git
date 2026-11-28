@@ -60,6 +60,10 @@ export class AzureDevOpsAccountsComponent implements OnInit {
     void this.readAsync();
   }
 
+  protected placeOf(account: number): string | null {
+    return this.list()?.accounts.find(t => t.id === account)?.place ?? null;
+  }
+
   protected noteAdded(entry: HostAccountEntry): void {
     this.added.set(entry.id);
     this.list.update(t => AzureDevOpsAccountsComponent.withEntry(t, entry));

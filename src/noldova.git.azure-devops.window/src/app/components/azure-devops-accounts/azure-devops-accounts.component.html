@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @for (account of shown(); track account) {
-  <nol-git-azure-devops-sign-in [account]="account" [opensBrowser]="account === added()" />
+  <nol-git-azure-devops-sign-in [account]="account" [place]="placeOf(account)" [opensBrowser]="account === added()" />
 }
 @if (isAdding()) {
   <nol-git-azure-devops-sign-in [adds]="true" (added)="noteAdded($event)" (closed)="isAdding.set(false)" />

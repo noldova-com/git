@@ -82,7 +82,9 @@ describe("AzureDevOpsAccountsComponent in the kit's look", () => {
       const boxes = sections.map(t => t.getBoundingClientRect());
 
       expect(all(root, ".nol-git-azure-devops-setting-title").map(t => t.textContent?.trim()))
-        .toEqual(isAdding ? ["Account", "Account", "Another account", "Or sign in with Microsoft"] : ["Account", "Account"]);
+        .toEqual(isAdding ? ["kim@example.com", "Lee", "Another account", "Or sign in with Microsoft"] : ["kim@example.com", "Lee"]);
+      expect(all(root, ".nol-git-azure-devops-account-text > .nol-git-azure-devops-label").map(t => t.textContent?.trim()))
+        .toEqual(["dev.azure.com/fabrikam · signed in on this computer", "lee@example.com · dev.azure.com/contoso · signed in on this computer"]);
       expect(all(root, "button .nol-button-label").map(t => t.textContent?.trim())).toEqual(isAdding
         ? ["Sign out", "Sign out", "Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft", "Cancel"]
         : ["Sign out", "Sign out", "Add another Azure DevOps account"]);

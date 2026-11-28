@@ -516,8 +516,9 @@ export class Resources {
     return Object.isNull(place) ? `${Resources.signedIn} as ${login}` : `${Resources.signedIn} as ${login} in ${place}`;
   }
 
-  public static formatSignedIn(name: string | null): string {
-    return Object.isNull(name) ? Resources.signedIn : `${name} · signed in on this computer`;
+  public static formatAccountDetail(login: string, name: string | null, place: string | null): string {
+    const parts: readonly string[] = [...Object.isNull(name) ? [] : [login], ...Object.isNull(place) ? [] : [place]];
+    return parts.length === 0 ? Resources.signedIn : `${parts.join(" · ")} · signed in on this computer`;
   }
 
   public static formatWorkItemReference(type: string, id: number): string {

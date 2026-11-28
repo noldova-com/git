@@ -46,6 +46,10 @@ class Page {
     return this.context.callsOf("log").map(t => t[0]);
   }
 
+  public get details(): string[] {
+    return this.texts(".nol-git-azure-devops-account-text > .nol-git-azure-devops-label");
+  }
+
   public get logins(): string[] {
     return this.texts(".nol-git-azure-devops-account-text > .nol-git-azure-devops-strong");
   }
@@ -90,15 +94,17 @@ class Page {
 }
 
 describe("AzureDevOpsAccountsComponent", () => {
-  it("shows each account's sign-in, naming the account in each read past the first, and offers another account once one is signed in", async () => {
-    const page = new Page();
-    page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(kim, lee).toJson());
-    page.requests.answer(AzureDevOpsNames.readSignInMethod, kim.toJson(), lee.toJson());
-    await page.openAsync();
+  it("shows each account's sign-in with its organization, naming the account in each read past the first, and offers another account once one is signed in",
+    async () => {
+      const page = new Page();
+      page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(kim, lee).toJson());
+      page.requests.answer(AzureDevOpsNames.readSignInMethod, kim.toJson(), lee.toJson());
+      await page.openAsync();
 
-    expect([page.logins, page.readsOf()]).toEqual([["kim@example.com", "lee@example.com"], [null, new AccountQuery(2).toJson()]]);
-    expect(page.button(ADD).disabled).toBe(false);
-  });
+      expect([page.logins, page.details, page.readsOf()]).toEqual([["kim@example.com", "lee@example.com"],
+        ["dev.azure.com/fabrikam · signed in on this computer", "dev.azure.com/fabrikam · signed in on this computer"], [null, new AccountQuery(2).toJson()]]);
+      expect(page.button(ADD).disabled).toBe(false);
+    });
 
   it("shows only the account its card opened it on, and adds none from there while there are others", async () => {
     const page = new Page();
@@ -152,8 +158,8 @@ describe("AzureDevOpsAccountsComponent", () => {
     const form = [page.texts("h3"), page.offersAdd(), page.element.querySelectorAll(".nol-git-azure-devops-organization").length];
     await page.clickAsync("Cancel");
 
-    expect(form).toEqual([["Account", "Another account"], false, 1]);
-    expect([page.texts("h3"), page.offersAdd(), page.readsOf()]).toEqual([["Account"], true, [null]]);
+    expect(form).toEqual([["kim@example.com", "Another account"], false, 1]);
+    expect([page.texts("h3"), page.offersAdd(), page.readsOf()]).toEqual([["kim@example.com"], true, [null]]);
   });
 
   it("adds an account with Microsoft, shows its sign-in and opens its address once, whether the list's change comes before the add's answer or after", async () => {
@@ -186,7 +192,7 @@ describe("AzureDevOpsAccountsComponent", () => {
       TestBed.resetTestingModule();
     }
 
-    const expected = [["Account", "Account"], false, [[ADDRESS, LinkPlace.System]], [null, new AccountQuery(2).toJson()]];
+    const expected = [["kim@example.com", "Account"], false, [[ADDRESS, LinkPlace.System]], [null, new AccountQuery(2).toJson()]];
     expect(shown).toEqual([expected, expected]);
   });
 
@@ -196,7 +202,7 @@ describe("AzureDevOpsAccountsComponent", () => {
     page.requests.answer(AzureDevOpsNames.readSignInMethod, kim.toJson());
     await page.openAsync();
 
-    expect([page.logins, page.readsOf(), page.offersAdd(), page.logs]).toEqual([["kim@example.com"], [null], false,
+    expect([page.logins, page.details, page.readsOf(), page.offersAdd(), page.logs]).toEqual([["kim@example.com"], ["Signed in on this computer"], [null], false,
       [`The Azure DevOps module's ${AzureDevOpsNames.readAccountsMethod} request failed: WindowFailure: Not connected.`]]);
   });
 

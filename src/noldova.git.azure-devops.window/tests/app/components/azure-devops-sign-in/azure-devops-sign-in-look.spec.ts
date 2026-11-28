@@ -181,7 +181,7 @@ describe("AzureDevOpsSignInComponent in the kit's look", () => {
     const column = find(root, ".column").getBoundingClientRect();
     const heading = find(root, "h2").getBoundingClientRect();
     const section = find(root, "section").getBoundingClientRect();
-    const title = find(root, "h3").getBoundingClientRect();
+    const title = find(root, "section").firstElementChild?.getBoundingClientRect() ?? find(root, "h3").getBoundingClientRect();
     const sectionStyle = getComputedStyle(find(root, "section"));
 
     AppearanceFixture.expectPixels(heading.left - column.left, px(1.5));
@@ -279,14 +279,16 @@ describe("AzureDevOpsSignInComponent in the kit's look", () => {
       expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(right + 1 / 32);
   });
 
-  it.each(AppearanceFixture.modes)("sets the account's avatar beside its login and name, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("heads the account's section by its name beside its avatar, on Sign out's edge, with its login under the name, in %s mode", async mode => {
     const fixture = await openAsync(mode, HostSignIn.signedIn(account));
     const root: HTMLElement = fixture.nativeElement;
     const avatar = find(root, "nol-avatar").getBoundingClientRect();
     const text = find(root, ".nol-git-azure-devops-account-text").getBoundingClientRect();
-    const title = find(root, "h3").getBoundingClientRect();
+    const title = find(root, "h3");
 
-    AppearanceFixture.expectPixels(avatar.left, title.left);
+    expect([...root.querySelectorAll("h3")].map(t => t.textContent?.trim())).toEqual(["Mona Lisa"]);
+    AppearanceFixture.expectPixels(avatar.left, find(root, "button").getBoundingClientRect().left);
+    AppearanceFixture.expectPixels(title.getBoundingClientRect().left, text.left);
     AppearanceFixture.expectPixels(avatar.width, px(1.75));
     AppearanceFixture.expectPixels(avatar.height, px(1.75));
     AppearanceFixture.expectPixels(text.left - avatar.right, px(0.625));
