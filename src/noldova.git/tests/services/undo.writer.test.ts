@@ -196,15 +196,21 @@ describe("UndoWriter", () => {
     assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "kept"])).trim(), await settingsOf("kept")], ["main", "", ["branch.kept.description=Settings from before"]]);
   });
 
-  test("keeps a new branch's settings when the write's list of settings before it was cut short, since it can't tell they are new", async () => {
+  test("keeps a new branch's settings when the list of settings before the write, or the undo's own, was cut short, since it can't tell they are new", async () => {
     runner.truncating = "config --local --name-only";
     const created = await writeAsync(new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), null));
     runner.truncating = null;
     await repository.runGitAsync(["config", "branch.feature.remote", "origin"]);
-
     await undoAsync(created);
+    const before = [await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), await settingsOf("feature")];
 
-    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), await settingsOf("feature")], ["main", "", ["branch.feature.remote=origin"]]);
+    const again = await writeAsync(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null));
+    await repository.runGitAsync(["config", "branch.topic.remote", "origin"]);
+    runner.truncating = "config --local --name-only";
+    await undoAsync(again);
+
+    assert.deepEqual(before, ["main", "", ["branch.feature.remote=origin"]]);
+    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "topic"])).trim(), await settingsOf("topic")], ["main", "", ["branch.topic.remote=origin"]]);
   });
 
   test("finishes an undo whose settings git couldn't remove, branch deleted and entry taken out, and names the branches whose settings it kept", async () => {
