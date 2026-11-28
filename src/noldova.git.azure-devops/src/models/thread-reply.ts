@@ -16,12 +16,14 @@ export class ThreadReply {
   public readonly thread: number;
   public readonly parent: number;
   public readonly body: string;
+  public readonly login: string | null;
 
-  public constructor(reference: HostReference, thread: number, parent: number, body: string) {
+  public constructor(reference: HostReference, thread: number, parent: number, body: string, login: string | null = null) {
     this.reference = reference;
     this.thread = thread;
     this.parent = parent;
     this.body = body;
+    this.login = login;
   }
 
   public static fromJson(value: unknown): ThreadReply | null {
@@ -30,7 +32,8 @@ export class ThreadReply {
     const thread: number = reader.readInteger(Resources.threadField);
     const parent: number = reader.readInteger(Resources.replyParentField);
     const body: string = reader.readNonBlankString(Resources.bodyField);
+    const login: string | null = reader.hasField(Resources.loginField) ? reader.readNonBlankString(Resources.loginField) : null;
     return Resources.isOwnReference(reference) && thread > 0 && parent > 0 && body.length <= Resources.maximumCommentLength
-      ? new ThreadReply(reference, thread, parent, body) : null;
+      ? new ThreadReply(reference, thread, parent, body, login) : null;
   }
 }

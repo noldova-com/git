@@ -24,6 +24,7 @@ export class RefSnapshotReader {
   private static readonly BRANCH: GitArguments = new GitArguments(Resources.snapshotBranchArguments);
   private static readonly HEAD: GitArguments = new GitArguments(Resources.snapshotHeadArguments);
   private static readonly TREE: GitArguments = new GitArguments(Resources.writeTreeArguments);
+  private static readonly SETTINGS: GitArguments = new GitArguments(Resources.snapshotSettingsArguments);
   private readonly runner: ProgramRunner;
 
   public constructor(runner: ProgramRunner) {
@@ -31,20 +32,24 @@ export class RefSnapshotReader {
   }
 
   public async readAsync(folders: RepositoryFolders, withIndex: boolean, signal?: AbortSignal): Promise<RefSnapshot> {
-    const [refs, branch, head] = await Promise.all([
+    const [refs, branch, head, settings] = await Promise.all([
       this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.REFS, folders.top, RefSnapshotReader.LIMITS, signal)),
       this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.BRANCH, folders.top, RefSnapshotReader.LINE_LIMITS, signal)),
-      this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.HEAD, folders.top, RefSnapshotReader.LINE_LIMITS, signal))
+      this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.HEAD, folders.top, RefSnapshotReader.LINE_LIMITS, signal)),
+      this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.SETTINGS, folders.top, RefSnapshotReader.LIMITS, signal))
     ]);
     RefSnapshotReader.require(refs, 0, RefSnapshotReader.REFS);
     RefSnapshotReader.require(branch, Resources.notSymbolicExitCode, RefSnapshotReader.BRANCH);
     RefSnapshotReader.require(head, Resources.notSymbolicExitCode, RefSnapshotReader.HEAD);
+    if (!settings.isTruncated)
+      RefSnapshotReader.require(settings, Resources.configNotFoundExitCode, RefSnapshotReader.SETTINGS);
     const index = withIndex ? await this.readIndexAsync(folders, signal) : null;
     return new RefSnapshot(
       branch.exit.code === 0 ? RefSnapshotReader.lineOf(branch).slice(Resources.branchRefsPrefix.length) : null,
       head.exit.code === 0 ? RefSnapshotReader.lineOf(head) : null,
       RefSnapshotReader.refsOf(refs.output.toString(Resources.utf8Encoding)),
-      index);
+      index,
+      settings.isTruncated ? null : settings.exit.code === 0 ? RefSnapshotReader.settingsOf(settings.output.toString(Resources.utf8Encoding)) : new Set());
   }
 
   private async readIndexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<string | null> {
@@ -60,6 +65,12 @@ export class RefSnapshotReader {
 
   private static lineOf(result: ProgramResult): string {
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
+  }
+
+  private static settingsOf(output: string): Set<string> {
+    return new Set(output.split(Resources.lineEnd)
+      .filter(t => t.startsWith(Resources.branchSettingsPrefix) && t.lastIndexOf(Resources.settingsKeySeparator) > Resources.branchSettingsPrefix.length)
+      .map(t => t.slice(Resources.branchSettingsPrefix.length, t.lastIndexOf(Resources.settingsKeySeparator))));
   }
 
   private static refsOf(output: string): Map<string, string> {

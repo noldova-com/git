@@ -162,9 +162,12 @@ export class Resources {
   public static readonly workItemNotFoundMessage: string = "Azure DevOps doesn't show this work item.";
   public static readonly cannotWriteCodeMessage: string = "The Azure DevOps token can't write code comments; it needs the Code (Read & write) scope.";
   public static readonly threadNotFoundMessage: string = "Azure DevOps doesn't show this comment thread.";
-  public static readonly replyExpectedMessage: string = "The reply takes { reference, thread, parent, body }: an Azure DevOps pull request's reference, a thread's id, the id of the comment it answers and a text that isn't blank, at most 150,000 characters.";
-  public static readonly threadChangeExpectedMessage: string = "The thread change takes { reference, thread, state }: an Azure DevOps pull request's reference, a thread's id and Active or Resolved.";
-  public static readonly voteExpectedMessage: string = "The vote takes { reference, vote }: an Azure DevOps pull request's reference and 10, 5, 0, -5 or -10.";
+  public static readonly replyExpectedMessage: string = "The reply takes { reference, thread, parent, body, login? }: an Azure DevOps pull request's reference, a thread's id, "
+    + "the id of the comment it answers, a text that isn't blank, at most 150,000 characters, and the signed-in account to reply as.";
+  public static readonly threadChangeExpectedMessage: string = "The thread change takes { reference, thread, state, login? }: an Azure DevOps pull request's reference, a thread's id, "
+    + "Active or Resolved, and the signed-in account to change it as.";
+  public static readonly voteExpectedMessage: string = "The vote takes { reference, vote, login? }: an Azure DevOps pull request's reference, 10, 5, 0, -5 or -10, "
+    + "and the signed-in account to vote as.";
   public static readonly peopleQueryExpectedMessage: string = "The search takes { reference, query }: an Azure DevOps pull request's reference and 3 to 100 characters.";
   public static readonly reviewerExpectedMessage: string = "Adding a reviewer takes { reference, descriptor }: an Azure DevOps pull request's reference and a person's or group's descriptor.";
   public static readonly cannotAddReviewerMessage: string = "The Azure DevOps token can't add reviewers; it needs the Code (Read & write) scope.";
@@ -394,6 +397,10 @@ export class Resources {
     [PolicyState.Queued]: CheckState.Queued, [PolicyState.Running]: CheckState.Running, [PolicyState.Approved]: CheckState.Succeeded,
     [PolicyState.Rejected]: CheckState.Failed, [PolicyState.NotApplicable]: CheckState.Neutral
   };
+
+  public static formatSignedOutAs(login: string): string {
+    return `Sign in to Azure DevOps as ${login} to write as that account.`;
+  }
 
   public static formatBasic(token: string): string {
     return `Basic ${Buffer.from(`:${token}`).toString("base64")}`;

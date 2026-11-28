@@ -26,6 +26,7 @@ import { BranchRequest } from "../models/branch-request.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { Resources } from "../../resources.ts";
 import { AccountEvents } from "./account-events.ts";
+import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsAuthorAvatars } from "./azure-devops-author-avatars.ts";
 import { AzureDevOpsCommitPrefixes } from "./azure-devops-commit-prefixes.ts";
 import { AzureDevOpsPages } from "./azure-devops-pages.ts";
@@ -110,7 +111,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       markColor: Resources.hostColor, cards: this.cards.asReadonly(), signIn: AzureDevOpsAccountsComponent, features: AzureDevOpsWindowPart.features });
     this.unfollow = AccountEvents.follow(context, list => {
       this.changes++;
-      this.showCards(context, AzureDevOpsWindowPart.cardsOf(list));
+      this.showList(context, list);
     });
     void this.readCardsAsync(context);
   }
@@ -128,6 +129,8 @@ export class AzureDevOpsWindowPart implements IWindowPart {
     this.withdrawLinks = null;
     this.unfollow?.();
     this.unfollow = null;
+    if (!Object.isNull(this.context))
+      AzureDevOpsAccountList.show(this.context, null);
     this.context = null;
   }
 
@@ -164,7 +167,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
 
   private async readCardsAsync(context: IWindowPartContext): Promise<void> {
     const changes: number = this.changes;
-    let list: HostAccountList;
+    let list: HostAccountList | null;
     try {
       list = HostAccountList.fromJson(await context.requestAsync(AzureDevOpsNames.readAccountsMethod, null));
     }
@@ -172,17 +175,18 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       if (!(error instanceof WindowException))
         throw error;
       context.log(Resources.formatRequestFailed(AzureDevOpsNames.readAccountsMethod, String(error)));
-      if (this.changes === changes)
-        this.showCards(context, AzureDevOpsWindowPart.unreadCards());
-      return;
+      list = null;
     }
     if (this.changes === changes)
-      this.showCards(context, AzureDevOpsWindowPart.cardsOf(list));
+      this.showList(context, list);
   }
 
-  private showCards(context: IWindowPartContext, cards: GitHostCard[]): void {
-    if (this.context === context)
-      this.cards.set(cards);
+  private showList(context: IWindowPartContext, list: HostAccountList | null): void {
+    if (this.context !== context)
+      return;
+    if (!Object.isNull(list))
+      AzureDevOpsAccountList.show(context, list);
+    this.cards.set(Object.isNull(list) ? AzureDevOpsWindowPart.unreadCards() : AzureDevOpsWindowPart.cardsOf(list));
   }
 
   private static openCommand(context: IWindowPartContext, name: string, title: string, icon: string, document: string, documentTitle: string,

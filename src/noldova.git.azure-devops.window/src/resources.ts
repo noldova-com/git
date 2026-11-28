@@ -24,10 +24,12 @@ export class Resources {
   public static readonly branchPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the window takes the focus.";
   public static readonly commitPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the commit opens again.";
   public static readonly pullRequestDocument: string = "git-azure-devops.pullRequest";
-  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})$/;
+  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})(?:\/(?<login>[^/]+))?$/;
+  public static readonly loginEscapes: readonly (readonly [string, string])[] = [["%", "%25"], ["/", "%2F"]];
   public static readonly ownerGroup: string = "owner";
   public static readonly repositoryGroup: string = "repository";
   public static readonly numberGroup: string = "number";
+  public static readonly loginGroup: string = "login";
   public static readonly groupSeparator: string = "\\";
   public static readonly pullRequestUnanswered: string = "Azure DevOps didn't answer. Try again to read this pull request.";
   public static readonly pullRequestMissing: string = "This pull request can't be shown. Sign in to its organization in Settings → Accounts and hosts, or check that it still exists.";
@@ -96,6 +98,9 @@ export class Resources {
   public static readonly addAccountIcon: IconName = "person_add";
   public static readonly addAccountTitle: string = "Another account";
   public static readonly addAccountUnanswered: string = "Azure DevOps didn't add the account.";
+  public static readonly switchAccount: string = "Switch account";
+  public static readonly accountNotSwitched: string = "Azure DevOps didn't switch the account. Try again.";
+  public static readonly accountIcon: IconName = "account_circle";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
   public static readonly signIn: string = "Sign in";
   public static readonly signInIcon: IconName = "login";
@@ -432,8 +437,8 @@ export class Resources {
     return `${isCollapsed ? "Expand" : "Collapse"} ${title}`;
   }
 
-  public static formatPullRequestInstance(organization: string, repository: string, number: number): string {
-    return `${organization}/${repository}/${number}`;
+  public static formatPullRequestInstance(organization: string, repository: string, number: number, login: string | null = null): string {
+    return login === null ? `${organization}/${repository}/${number}` : `${organization}/${repository}/${number}/${login}`;
   }
 
   public static formatCommitPage(pullRequestUrl: string, commitId: string): string {
@@ -510,6 +515,14 @@ export class Resources {
 
   public static formatAccountTitle(login: string): string {
     return `${Resources.hostName} · ${login}`;
+  }
+
+  public static formatRepositoryAccount(login: string): string {
+    return `Account: ${login}`;
+  }
+
+  public static formatPlace(organization: string): string {
+    return `${Resources.azureHost}/${organization.toLowerCase()}`;
   }
 
   public static formatAccountNote(login: string, place: string | null): string {

@@ -23,6 +23,10 @@ describe("ThreadChange", () => {
       [new ThreadChange(reference, 3, ThreadStatus.Resolved), new ThreadChange(reference, 3, ThreadStatus.Active)]);
   });
 
+  it("reads the login to change the thread as, when it names one", () => {
+    assert.deepEqual([ThreadChange.fromJson({ ...change, login: "octocat" })?.login, ThreadChange.fromJson(change)?.login], ["octocat", null]);
+  });
+
   it("answers null for another host's, organization's or repository's reference, or a thread below one", () => {
     const others = [new HostReference("git-github", "octocat", "hello-world", 12), new HostReference("git-azure-devops", "fab_rikam", reference.repository, 12),
       new HostReference("git-azure-devops", "fabrikam", "site", 12)].map(t => t.toJson());
@@ -32,7 +36,7 @@ describe("ThreadChange", () => {
   });
 
   it("refuses a payload without a reference or a whole thread, an invalid reference, or a state it can't write", () => {
-    for (const value of [null, { ...change, reference: null }, { ...change, thread: 1.5 }, { ...change, state: null }])
+    for (const value of [null, { ...change, reference: null }, { ...change, thread: 1.5 }, { ...change, state: null }, { ...change, login: " " }, { ...change, login: 1 }])
       assert.throws(() => ThreadChange.fromJson(value), JsonException);
     assert.throws(() => ThreadChange.fromJson({ ...change, reference: { ...change.reference, number: 0 } }), HostingFieldException);
     for (const state of ["Closed", "WontFix", "fixed", "Pending"])

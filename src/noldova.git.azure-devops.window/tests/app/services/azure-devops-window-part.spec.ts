@@ -35,6 +35,7 @@ import { WorkItemChoice } from "../../../src/app/models/work-item-choice.ts";
 import { WorkItemsPlace } from "../../../src/app/models/work-items-place.ts";
 import { AzureDevOpsCommitPrefixes } from "../../../src/app/services/azure-devops-commit-prefixes.ts";
 import { AzureDevOpsPullRequests } from "../../../src/app/services/azure-devops-pull-requests.ts";
+import { AzureDevOpsAccountList } from "../../../src/app/services/azure-devops-account-list.ts";
 import { AzureDevOpsWindowPart } from "../../../src/app/services/azure-devops-window-part.ts";
 import { PullRequestSelection } from "../../../src/app/services/pull-request-selection.ts";
 import { WorkItemSelection } from "../../../src/app/services/work-item-selection.ts";
@@ -558,6 +559,23 @@ describe("AzureDevOpsWindowPart", () => {
     expect([whileWaiting, afterSignIn, afterRevoke, account?.account.cards()]).toEqual([[signedInCard("monalisa@example.com", 1), waitingCard(2)],
       [signedInCard("monalisa@example.com", 1), signedInCard("octocat@example.com", 2)], [signedOutCard(1), signedInCard("octocat@example.com", 2)],
       [signedOutCard(1), signedInCard("octocat@example.com", 2)]]);
+  });
+
+  it("gives the host rows the account list it reads and each change of it while it is active, and none once it deactivates", async () => {
+    const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: RequestAnswers = new RequestAnswers(context);
+    requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(signedIn).toJson());
+    const list = AzureDevOpsAccountList.of(context);
+
+    await part.activateAsync(context);
+    await Promise.allSettled(requests.answered);
+    const read = list()?.toJson();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn, otherSignedIn).toJson());
+    const changed = list()?.toJson();
+    await part.deactivateAsync();
+
+    expect([read, changed, list()]).toEqual([listOf(signedIn).toJson(), listOf(signedIn, otherSignedIn).toJson(), null]);
   });
 
   it("drops the accounts it read once a change arrived while the read was on its way, so the newer cards stay", async () => {

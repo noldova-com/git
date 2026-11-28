@@ -398,7 +398,7 @@ export class AzureReads {
     if (repository === null || accounts.length === 0)
       return new HostReviewRequestList([], false);
     const settled: readonly PromiseSettledResult<AccountReviewRequests>[] = await AzureReads.inTurnAsync(accounts, async t =>
-      new AccountReviewRequests(t, await this.readAccountReviewsAsync(query, repository, t, signedIn.length > 1, signal)));
+      new AccountReviewRequests(t, await this.readAccountReviewsAsync(query, repository, t, signal)));
     const held: readonly AccountReviewRequests[] = this.heldOf(settled);
     if (held.length === 0)
       return HostReviewRequestList.signedOut();
@@ -461,8 +461,8 @@ export class AzureReads {
     });
   }
 
-  private async readAccountReviewsAsync(query: RepositoryQuery, repository: AzureRepository, account: SignedInAccount, isNamed: boolean,
-    signal: AbortSignal): Promise<HostReviewRequestList> {
+  private async readAccountReviewsAsync(query: RepositoryQuery, repository: AzureRepository, account: SignedInAccount, signal: AbortSignal)
+    : Promise<HostReviewRequestList> {
     const token: AzureCredential = account.token;
     return this.askAsync(token, async () => {
       const reviewer: string = await this.readReviewerAsync(repository.organization, token, signal);
@@ -470,7 +470,7 @@ export class AzureReads {
         reviewer), token, signal);
       const read: readonly JsonReader[] = pulls === null ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
       const asked: readonly HostReviewRequest[] = AzureApi.read(() => read.filter(t => AzureReads.waitsOn(t, reviewer))
-        .map(t => this.noted(query.host, query.path, AzureReads.reviewRequestOf(repository.organization, t, isNamed ? account.login : null))));
+        .map(t => this.noted(query.host, query.path, AzureReads.reviewRequestOf(repository.organization, t, account.login))));
       return new HostReviewRequestList(asked.slice(0, HostReviewRequestList.maximumRows).toSorted((a, b) => b.createdAt - a.createdAt),
         read.length > HostReviewRequestList.maximumRows);
     });
@@ -695,7 +695,7 @@ export class AzureReads {
       && t.readInteger(Resources.voteField) === 0);
   }
 
-  private static reviewRequestOf(organization: string, pull: JsonReader, account: string | null): HostReviewRequest {
+  private static reviewRequestOf(organization: string, pull: JsonReader, account: string): HostReviewRequest {
     const item: HostItem = AzureReads.itemOf(organization, pull);
     return new HostReviewRequest(item.reference, item.title, item.url, item.state === ReferenceState.Draft, item.createdAt, account);
   }

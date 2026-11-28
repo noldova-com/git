@@ -364,6 +364,24 @@ describe("GitPullRequestThreadsComponent", () => {
       ["Resolved", "Active"], ["Reactivate", "Resolve"], null, ["Comments 1 open thread"]]);
   });
 
+  it("replies and changes a thread as the account it's given, sending its login with each", async () => {
+    const threads = await new Threads().answer(onLine).openAsync();
+    threads.fixture?.componentRef.setInput("login", "hubot@fabrikam.test");
+    threads.requests.answer(TestPullRequestHost.replyMethod, new HostComment(3, 1, monalisa, PUBLISHED + 120_000, "Done.").toJson());
+    threads.requests.answer(TestPullRequestHost.changeMethod, null);
+    threads.button(".start-reply").click();
+    await threads.settleAsync();
+    await threads.typeAsync("Done.");
+    threads.button(".send").click();
+    await threads.settleAsync();
+
+    threads.button(".change").click();
+    await threads.settleAsync();
+
+    expect(threads.requests.payloads.slice(1)).toEqual([{ reference: reference.toJson(), thread: 1, parent: 1, body: "Done.", login: "hubot@fabrikam.test" },
+      { reference: reference.toJson(), thread: 1, state: "Resolved", login: "hubot@fabrikam.test" }]);
+  });
+
   it("asks before resolving the last open thread of an auto-completing pull request, and resolves another one or reactivates at once", async () => {
     const threads = await new Threads().answer(onLine, pending, resolved).openAsync();
     threads.fixture?.componentRef.setInput("isAutoComplete", true);

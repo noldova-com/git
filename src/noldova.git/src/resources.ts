@@ -558,6 +558,9 @@ export class Resources {
     "--all", "HEAD", "--format=%H"];
   public static readonly messageReferenceArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8",
     "--no-walk=unsorted", "--stdin", "--extended-regexp", "--grep=AB#[1-9][0-9]{0,9}", "--format=%H%x00%B"];
+  public static readonly commitPathArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--no-walk=unsorted", "--stdin",
+    "--no-renames", "--diff-merges=first-parent", "--name-only", "--format=%H"];
+  public static readonly commitPathsLimit: number = 10000;
   public static readonly azureBoardsReferencePattern: RegExp = /(?<![\w./#&-])AB#([1-9][0-9]{0,9})(?![\w-])/gu;
   public static readonly decorationSeparator: string = ", ";
   public static readonly headPointerPrefix: string = "HEAD -> ";
@@ -685,6 +688,10 @@ export class Resources {
   public static readonly snapshotRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/tags"];
   public static readonly snapshotBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly snapshotHeadArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+  public static readonly snapshotSettingsArguments: readonly string[] = ["config", "--local", "--name-only", "--get-regexp", "^branch\\."];
+  public static readonly branchSettingsPrefix: string = "branch.";
+  public static readonly settingsKeySeparator: string = ".";
+  public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
   public static readonly writeTreeArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "write-tree"];
   public static readonly readTreeArguments: readonly string[] = ["read-tree"];
   public static readonly resetArguments: readonly string[] = ["reset", "--quiet"];
@@ -1043,6 +1050,10 @@ export class Resources {
     return `The worktree was removed, but git kept its branch ${branch}; git's output says why.`;
   }
 
+  public static formatUndoSettingsKept(branches: readonly string[]): string {
+    return `The write was undone, but git kept the settings of ${branches.join(Resources.listSeparator)}; git's output says why.`;
+  }
+
   public static formatBranchUnmerged(branch: string): string {
     return `The worktree was removed, but git kept its branch ${branch}, which holds commits that aren't merged.`;
   }
@@ -1085,6 +1096,10 @@ export class Resources {
 
   public static formatBranchRef(branch: string): string {
     return `${Resources.branchRefsPrefix}${branch}`;
+  }
+
+  public static formatBranchSettings(branch: string): string {
+    return `${Resources.branchSettingsPrefix}${branch}`;
   }
 
   public static formatHookName(name: string, repository: string | null): string {
