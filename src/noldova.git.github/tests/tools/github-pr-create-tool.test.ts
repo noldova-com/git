@@ -167,8 +167,8 @@ describe("GitHubPrCreateTool", () => {
     const outcome = await rig.createAsync();
 
     assert.ok(outcome instanceof ToolResult);
-    assert.deepEqual([rig.answerer.requests[0]?.details[0], rig.token.asked, rig.github.requests.map(t => t.header("Authorization"))],
-      [{ label: "GitHub account", kind: PermissionDetailKind.Text, value: "hubot" }, ["github.com octocat/hello-world"], ["Bearer gho_hubot"]]);
+    assert.deepEqual([rig.answerer.requests[0]?.details[0], rig.token.asked, rig.token.users, rig.github.requests.map(t => t.header("Authorization"))],
+      [{ label: "GitHub account", kind: PermissionDetailKind.Text, value: "hubot" }, ["github.com octocat/hello-world"], ["null"], ["Bearer gho_hubot"]]);
   });
 
   it("opens nothing, failing as signed out, when the account the request named signs out while the person is asked", async () => {

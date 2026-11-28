@@ -57,8 +57,6 @@ class TwoAccounts implements IGitHubTokens {
     return [new SignedInAccount(1, "octocat", "gho_octocat"), new SignedInAccount(2, "hubot", "gho_hubot")].filter(t => this.held.includes(t.token));
   }
 
-  public readonly useUser: () => void = () => undefined;
-
   public signedInOn(host: string): readonly SignedInAccount[] {
     return host === "github.com" ? this.signedIn : [];
   }

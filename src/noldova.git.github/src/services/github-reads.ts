@@ -17,6 +17,7 @@ import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { NewestItems } from "../models/newest-items.ts";
+import type { RemoteUser } from "../models/remote-user.ts";
 import { ReviewSearchAnswer } from "../models/review-search-answer.ts";
 import { ReviewSearch } from "../models/review-search.ts";
 import { ReviewVerdict } from "../models/review-verdict.ts";
@@ -45,9 +46,9 @@ export class GitHubReads {
     return this.readItemAsync(reference, signal, true);
   }
 
-  public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal): Promise<BranchPullRequest> {
+  public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal, user: RemoteUser | null = null): Promise<BranchPullRequest> {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
-    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
+    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal, user);
     const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
     if (!this.tokens.serves(query.host) || token === null || repository === null)
       return none;

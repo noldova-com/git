@@ -348,6 +348,42 @@ describe("RuntimePart", () => {
     assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
   });
 
+  it("keeps the window's remote user name for its reads when an agent tool runs on another checkout whose origin names another login or none", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    context.services.set("git.repositories", repositories);
+    const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 1);
+    const session = context.tools.openSession("chat-1", { "git.folder": "/home/monalisa/other" });
+    repositories.users.set("origin", "octocat");
+    github.answer(FakeGitHub.json([]));
+    const replacing = await session.callAsync("git_github_pr_checks", {});
+    const afterReplace = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    repositories.users.delete("origin");
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    const clearing = await session.callAsync("git_github_pr_checks", {});
+    const afterClear = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    await part.deactivateAsync();
+
+    assert.deepEqual([replacing, clearing].map(t => t instanceof ToolFailure ? t.moduleCode : null), [null, null]);
+    assert.deepEqual(github.requests.slice(2).map(t => [t.url, t.header("Authorization")]), [
+      ["https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=1", "Bearer gho_octocat"],
+      ["https://api.github.com/repos/octocat/hello-world", "Bearer gho_octocat"]]);
+    assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
+  });
+
   it("serves the reads through its methods, signed out as no answer, and refuses a request that isn't the protocol's as InvalidParams", async () => {
     const github = new FakeGitHub();
     vi.stubGlobal("fetch", github.fetch);

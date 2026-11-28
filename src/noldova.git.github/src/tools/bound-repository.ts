@@ -10,8 +10,8 @@ import { JsonException } from "@noldova/context.json";
 import { ServiceAccessException, ToolFailureCode, type ToolCall } from "@noldova/desktop.runtime";
 import { GitFolderBinding, type GitRemote, type GitRepositories, type GitStatus, ProtocolException } from "@noldova/git.protocol";
 
-import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
+import { RemoteUser } from "../models/remote-user.ts";
 import { Resources } from "../resources.ts";
 import { GitHubToolFailures } from "./github-tool-failures.ts";
 
@@ -20,15 +20,17 @@ export class BoundRepository {
   public readonly path: string;
   public readonly branch: string;
   public readonly headCommit: string | null;
+  public readonly user: RemoteUser;
 
-  private constructor(host: string, path: string, branch: string, headCommit: string | null) {
+  private constructor(host: string, path: string, branch: string, headCommit: string | null, user: RemoteUser) {
     this.host = host;
     this.path = path;
     this.branch = branch;
     this.headCommit = headCommit;
+    this.user = user;
   }
 
-  public static async readAsync(call: ToolCall, repositories: () => GitRepositories, tokens: IGitHubTokens): Promise<BoundRepository> {
+  public static async readAsync(call: ToolCall, repositories: () => GitRepositories): Promise<BoundRepository> {
     const folder: string = BoundRepository.folderOf(call);
     let status: GitStatus;
     let origin: GitRemote | null;
@@ -50,8 +52,7 @@ export class BoundRepository {
       throw GitHubToolFailures.fail(ToolFailureCode.Refused, Resources.notGitHubToolMessage, Resources.notGitHubToolCode);
     if (status.branch === null)
       throw GitHubToolFailures.fail(ToolFailureCode.Refused, Resources.detachedHeadToolMessage, Resources.detachedHeadToolCode);
-    tokens.useUser(host, path, user);
-    return new BoundRepository(host, path, status.branch, status.head);
+    return new BoundRepository(host, path, status.branch, status.head, new RemoteUser(user));
   }
 
   private static folderOf(call: ToolCall): string {
