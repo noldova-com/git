@@ -123,6 +123,10 @@ export class AzureDevOpsPullRequestComponent {
       this.loginChanges++;
       this.login.set(AzureDevOpsPullRequestComponent.signedInAs(list, listedFor));
     }));
+    effect(() => {
+      const listedFor: string | null = this.listedFor();
+      untracked(() => void this.readLoginAsync(listedFor));
+    });
     effect(onCleanup => {
       this.attempt();
       const reference: HostReference | null = this.reference();
@@ -154,7 +158,6 @@ export class AzureDevOpsPullRequestComponent {
           void this.readAsync(reference, () => isCurrent);
       });
     });
-    void this.readLoginAsync();
   }
 
   protected retry(): void {
@@ -302,9 +305,8 @@ export class AzureDevOpsPullRequestComponent {
     }
   }
 
-  private async readLoginAsync(): Promise<void> {
+  private async readLoginAsync(listedFor: string | null): Promise<void> {
     const done = this.tasks.add();
-    const listedFor: string | null = this.listedFor();
     const method: string = Object.isNull(listedFor) ? AzureDevOpsNames.readSignInMethod : AzureDevOpsNames.readAccountsMethod;
     try {
       const changes: number = this.loginChanges;
