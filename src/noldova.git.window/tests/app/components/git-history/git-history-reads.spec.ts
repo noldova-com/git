@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCommit, GitGraph, GitGraphCommit, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCommit, GitCommitPath, GitCommitPaths, GitGraph, GitGraphCommit, GitGraphParams, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
@@ -33,17 +33,21 @@ class MountedHistory {
   }
 }
 
-describe("GitHistoryComponent reads and writes", () => {
-  const commitOf = (id: string, parents: readonly string[], subject: string, refs: readonly GitRef[] = []): GitGraphCommit =>
-    new GitGraphCommit(new GitCommit(id.repeat(40), parents.map(t => t.repeat(40)), "Sample Author", "2026-11-06T17:30:00Z", subject), "author@example.com", refs);
-  const head: readonly GitRef[] = [new GitRef(RefKind.Head, "main"), new GitRef(RefKind.Branch, "main")];
-  const twoCommits: GitGraph = new GitGraph([commitOf("a", ["b"], "Second", head), commitOf("b", [], "First")], false);
-  const switchable = (tags: readonly string[] = []): GitGraph => new GitGraph([
-    commitOf("a", ["b"], "Second", [...head, ...tags.map(t => new GitRef(RefKind.Tag, t))]), commitOf("b", [], "First", [new GitRef(RefKind.Branch, "feature")])
-  ], false);
-  const oneCommit: GitGraph = new GitGraph([commitOf("c", [], "Only", head)], false);
+class HistoryPage {
+  public static readonly head: readonly GitRef[] = [new GitRef(RefKind.Head, "main"), new GitRef(RefKind.Branch, "main")];
 
-  const untilAsync = (element: HTMLElement, done: () => boolean): Promise<void> => {
+  public static commitOf(id: string, parents: readonly string[], subject: string, refs: readonly GitRef[] = []): GitGraphCommit {
+    return new GitGraphCommit(new GitCommit(id.repeat(40), parents.map(t => t.repeat(40)), "Sample Author", "2026-11-06T17:30:00Z", subject), "author@example.com", refs);
+  }
+
+  public static switchable(tags: readonly string[] = []): GitGraph {
+    return new GitGraph([
+      HistoryPage.commitOf("a", ["b"], "Second", [...HistoryPage.head, ...tags.map(t => new GitRef(RefKind.Tag, t))]),
+      HistoryPage.commitOf("b", [], "First", [new GitRef(RefKind.Branch, "feature")])
+    ], false);
+  }
+
+  public static untilAsync(element: HTMLElement, done: () => boolean): Promise<void> {
     if (done())
       return Promise.resolve();
     return new Promise<void>(resolve => {
@@ -55,9 +59,9 @@ describe("GitHistoryComponent reads and writes", () => {
       });
       observer.observe(element, { attributes: true, characterData: true, childList: true, subtree: true });
     });
-  };
+  }
 
-  const mount = (context: FakeWindowPartContext): MountedHistory => {
+  public static mount(context: FakeWindowPartContext): MountedHistory {
     GitFixtures.setUp(context);
     const handled: WritableSignal<string[]> = signal<string[]>([]);
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.update(t => [...t, String(error)]));
@@ -65,14 +69,49 @@ describe("GitHistoryComponent reads and writes", () => {
     fixture.componentRef.setInput("instance", GitFixtures.folder);
     fixture.autoDetectChanges();
     return new MountedHistory(fixture, fixture.nativeElement, handled);
-  };
+  }
 
-  const subjects = (element: HTMLElement): string[] => [...element.querySelectorAll("[role=option]")].map(t => (t.textContent ?? "").replace(/\s+/gu, " ").trim());
-  const button = (element: HTMLElement, action: string): HTMLButtonElement =>
-    element.querySelector<HTMLButtonElement>(`.toolbar button[data-action="${action}"]`) ?? element.ownerDocument.createElement("button");
-  const unavailable = (element: HTMLElement, action: string): boolean => button(element, action).getAttribute("aria-disabled") === "true";
-  const alert = (element: HTMLElement): string => element.querySelector("[role=alert]")?.textContent?.trim() ?? "";
-  const graphCalls = (context: FakeWindowPartContext): number => context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
+  public static subjects(element: HTMLElement): string[] {
+    return [...element.querySelectorAll("[role=option]")].map(t => (t.textContent ?? "").replace(/\s+/gu, " ").trim());
+  }
+
+  public static button(element: HTMLElement, action: string): HTMLButtonElement {
+    return element.querySelector<HTMLButtonElement>(`.toolbar button[data-action="${action}"]`) ?? element.ownerDocument.createElement("button");
+  }
+
+  public static unavailable(element: HTMLElement, action: string): boolean {
+    return HistoryPage.button(element, action).getAttribute("aria-disabled") === "true";
+  }
+
+  public static alert(element: HTMLElement): string {
+    return element.querySelector("[role=alert]")?.textContent?.trim() ?? "";
+  }
+
+  public static graphCalls(context: FakeWindowPartContext): number {
+    return context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
+  }
+
+  public static pathCalls(context: FakeWindowPartContext): readonly unknown[] {
+    return context.callsOf("requestAsync").filter(t => t[0] === "git.commitPaths").map(t => t[1]);
+  }
+
+  public static dims(element: HTMLElement): boolean[] {
+    return [...element.querySelectorAll("[role=option]")].map(t => t.classList.contains("dim"));
+  }
+
+  public static filterBy(element: HTMLElement, text: string): void {
+    const search: HTMLInputElement | null = element.querySelector<HTMLInputElement>("input[type=search]");
+    if (Object.isNull(search))
+      throw new Error("History shows no filter box.");
+    search.value = text;
+    search.dispatchEvent(new Event("input"));
+  }
+}
+
+describe("GitHistoryComponent reads and writes", () => {
+  const head: readonly GitRef[] = HistoryPage.head;
+  const twoCommits: GitGraph = new GitGraph([HistoryPage.commitOf("a", ["b"], "Second", head), HistoryPage.commitOf("b", [], "First")], false);
+  const oneCommit: GitGraph = new GitGraph([HistoryPage.commitOf("c", [], "Only", head)], false);
 
   it("reads again when its own folder changes but not another's, reports a watch that fails outside Git, and stops watching when it closes", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -80,24 +119,26 @@ describe("GitHistoryComponent reads and writes", () => {
     GitFixtures.answerWith(context, {
       "git.watch": new Error("watch broke"), "git.unwatch": GitFixtures.failure(FailureCode.Git), "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson()
     });
-    const { fixture, element, handled } = mount(context);
-    await untilAsync(element, () => subjects(element).length === 2);
+    const { fixture, element, handled } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
 
     shown = oneCommit;
     context.raiseEvent("git.changed", { folder: "/work/other" });
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => subjects(element).length === 1);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 1);
     fixture.destroy();
 
-    expect([graphCalls(context), handled(), context.callsOf("requestAsync").filter(t => t[0] === "git.unwatch").length]).toEqual([2, ["Error: watch broke"], 1]);
+    expect([HistoryPage.graphCalls(context), handled(), context.callsOf("requestAsync").filter(t => t[0] === "git.unwatch").length]).toEqual([2, ["Error: watch broke"], 1]);
   });
 
   it("moves the selection with the arrow keys and shows the commit, ignores other keys, and dims rows the filter leaves out", async () => {
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": twoCommits.toJson() });
-    const { element } = mount(context);
-    await untilAsync(element, () => subjects(element).length === 2);
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": twoCommits.toJson(), "git.commitPaths": new GitCommitPaths([]).toJson()
+    });
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
     const list: HTMLElement = element.querySelector<HTMLElement>("[role=listbox]") ?? element;
     const press = (key: string): KeyboardEvent => {
       const event: KeyboardEvent = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true });
@@ -107,29 +148,108 @@ describe("GitHistoryComponent reads and writes", () => {
     const selected = (): string => element.querySelector("[aria-selected=true]")?.textContent ?? "";
 
     const down: KeyboardEvent = press("ArrowDown");
-    await untilAsync(element, () => selected().includes("First"));
+    await HistoryPage.untilAsync(element, () => selected().includes("First"));
     const shown: string | undefined = GitViewing.commitOf(GitFixtures.folder)?.commit.commit.subject;
     press("ArrowDown");
     press("ArrowUp");
-    await untilAsync(element, () => selected().includes("Second"));
+    await HistoryPage.untilAsync(element, () => selected().includes("Second"));
     const other: KeyboardEvent = press("a");
     const search: HTMLInputElement = element.querySelector<HTMLInputElement>("input[type=search]") ?? element.ownerDocument.createElement("input");
     search.value = "First";
     search.dispatchEvent(new Event("input"));
-    await untilAsync(element, () => !Object.isNull(element.querySelector("[role=option].dim")));
+    await HistoryPage.untilAsync(element, () => !Object.isNull(element.querySelector("[role=option].dim")));
 
     expect([down.defaultPrevented, shown, other.defaultPrevented, [...element.querySelectorAll("[role=option]")].map(t => t.classList.contains("dim"))])
       .toEqual([true, "First", false, [true, false]]);
+  });
+
+  it("matches a commit by a path it changed, in any case, reading the paths once the filter has text and only for commits it hasn't read", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let shown: GitGraph = twoCommits;
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson(),
+      "git.commitPaths": () => new GitCommitPaths(shown.commits.map(t => new GitCommitPath(t.commit.id, [`src/${t.commit.subject} History.ts`]))).toJson()
+    });
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
+    const before: number = HistoryPage.pathCalls(context).length;
+
+    HistoryPage.filterBy(element, "second history");
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,true");
+    HistoryPage.filterBy(element, "SRC/FIRST");
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "true,false");
+    shown = new GitGraph([...twoCommits.commits.slice(0, 1), HistoryPage.commitOf("b", ["c"], "First"), HistoryPage.commitOf("c", [], "Third")], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    HistoryPage.filterBy(element, "third history");
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "true,true,false");
+    shown = new GitGraph([HistoryPage.commitOf("d", ["a"], "Fourth"), ...shown.commits], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    HistoryPage.filterBy(element, "fourth history");
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,true,true,true");
+
+    expect([before, HistoryPage.pathCalls(context)]).toEqual([0, [{ limit: 2, skip: 0 }, { limit: 1, skip: 2 }, { limit: 1, skip: 0 }].map(t => ({ folder: GitFixtures.folder, ...t }))]);
+  });
+
+  it("asks once more for a commit an answer left out, and then matches it by its other fields", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let shown: GitGraph = twoCommits;
+    const left: string = "b".repeat(40);
+    const answer: (params: GitGraphParams) => JsonValue = params => new GitCommitPaths(shown.commits.slice(params.skip, params.skip + params.limit)
+      .filter(t => t.commit.id !== left).map(t => new GitCommitPath(t.commit.id, ["src/history.ts"]))).toJson();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson(),
+      "git.commitPaths": () => answer(GitGraphParams.fromJson(HistoryPage.pathCalls(context).at(-1) ?? null))
+    });
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
+
+    HistoryPage.filterBy(element, "history");
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,true");
+    shown = new GitGraph([HistoryPage.commitOf("d", ["a"], "Fourth"), ...twoCommits.commits], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,false,true");
+
+    expect(HistoryPage.pathCalls(context)).toEqual([{ limit: 2, skip: 0 }, { limit: 1, skip: 1 }, { limit: 1, skip: 0 }].map(t => ({ folder: GitFixtures.folder, ...t })));
+  });
+
+  it("drops the paths read for a folder it has left, reports a paths read that fails outside Git, and reads on past it without asking again", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let shown: GitGraph = twoCommits;
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commitPaths"], {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson()
+    });
+    const matching: GitCommitPaths = new GitCommitPaths(twoCommits.commits.map(t => new GitCommitPath(t.commit.id, ["src/history.ts"])));
+    const { fixture, element, handled } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
+
+    HistoryPage.filterBy(element, "history");
+    const left: (answer: JsonValue | Error) => void = await held.nextAsync("git.commitPaths");
+    fixture.componentRef.setInput("instance", "/work/other");
+    await held.answerAsync("git.commitPaths", matching.toJson());
+    left(matching.toJson());
+    await fixture.whenStable();
+    const kept: string = HistoryPage.dims(element).join();
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    await held.answerAsync("git.commitPaths", new Error("paths broke"));
+    await GitFixtures.untilAsync(() => handled().length > 0);
+    shown = new GitGraph([HistoryPage.commitOf("d", ["a"], "Fourth"), ...twoCommits.commits], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    await held.answerAsync("git.commitPaths", new GitCommitPaths([new GitCommitPath("d".repeat(40), ["src/history.ts"])]).toJson());
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,true,true");
+
+    expect([kept, HistoryPage.pathCalls(context), handled()]).toEqual(["true,true", [
+      ...[GitFixtures.folder, "/work/other", GitFixtures.folder].map(folder => ({ folder, limit: 2, skip: 0 })), { folder: GitFixtures.folder, limit: 1, skip: 0 }
+    ], ["Error: paths broke"]]);
   });
 
   it("draws a merge's second parent as a curve into its lane", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(),
-      "git.graph": new GitGraph([commitOf("a", ["b", "c"], "Merge", head), commitOf("b", ["d"], "Main side"), commitOf("c", ["d"], "Side"), commitOf("d", [], "Start")], false).toJson()
+      "git.graph": new GitGraph([HistoryPage.commitOf("a", ["b", "c"], "Merge", head), HistoryPage.commitOf("b", ["d"], "Main side"), HistoryPage.commitOf("c", ["d"], "Side"), HistoryPage.commitOf("d", [], "Start")], false).toJson()
     });
-    const { element } = mount(context);
-    await untilAsync(element, () => subjects(element).length === 4);
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 4);
     const paths: string[] = [...element.querySelectorAll("path")].map(t => t.getAttribute("d") ?? "");
 
     expect([paths.some(t => t.includes("C")), paths.some(t => t.includes("V"))]).toEqual([true, true]);
@@ -140,35 +260,35 @@ describe("GitHistoryComponent reads and writes", () => {
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], {
       ...GitFixtures.watching, "git.fetch": null, "git.pull": null, "git.graph": twoCommits.toJson(), "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
     });
-    const { element, handled } = mount(context);
-    await untilAsync(element, () => !unavailable(element, "Push"));
+    const { element, handled } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Push"));
 
-    button(element, "Push").click();
-    button(element, "Push").click();
+    HistoryPage.button(element, "Push").click();
+    HistoryPage.button(element, "Push").click();
     await held.answerAsync("git.push", GitFixtures.failure(FailureCode.Git, null, "Push refused."));
-    await untilAsync(element, () => alert(element) === "Push refused." && !unavailable(element, "Pull"));
-    button(element, "Pull").click();
-    await untilAsync(element, () => alert(element) === "" && !unavailable(element, "Fetch"));
-    button(element, "Fetch").click();
+    await HistoryPage.untilAsync(element, () => HistoryPage.alert(element) === "Push refused." && !HistoryPage.unavailable(element, "Pull"));
+    HistoryPage.button(element, "Pull").click();
+    await HistoryPage.untilAsync(element, () => HistoryPage.alert(element) === "" && !HistoryPage.unavailable(element, "Fetch"));
+    HistoryPage.button(element, "Fetch").click();
     await GitFixtures.untilAsync(() => context.callsOf("requestAsync").some(t => t[0] === "git.fetch"));
-    await untilAsync(element, () => !unavailable(element, "Push"));
-    button(element, "Push").click();
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Push"));
+    HistoryPage.button(element, "Push").click();
     await held.answerAsync("git.push", new Error("push broke"));
-    await untilAsync(element, () => !unavailable(element, "Push"));
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Push"));
     await GitFixtures.untilAsync(() => handled().length > 0);
     const calls = context.callsOf("requestAsync");
 
-    expect([calls.filter(t => t[0] === "git.push").length, calls.find(t => t[0] === "git.pull")?.[1], calls.find(t => t[0] === "git.fetch")?.[1], handled(), alert(element)])
+    expect([calls.filter(t => t[0] === "git.push").length, calls.find(t => t[0] === "git.pull")?.[1], calls.find(t => t[0] === "git.fetch")?.[1], handled(), HistoryPage.alert(element)])
       .toEqual([2, { folder: GitFixtures.folder, basedOn: "f1" }, { folder: GitFixtures.folder, basedOn: "f1" }, ["Error: push broke"], ""]);
   });
 
   it("undoes the last commit on the status it read", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.undoCommit": null, "git.graph": twoCommits.toJson(), "git.status": GitFixtures.status().toJson() });
-    const { element } = mount(context);
-    await untilAsync(element, () => !unavailable(element, "UndoCommit"));
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "UndoCommit"));
 
-    button(element, "UndoCommit").click();
+    HistoryPage.button(element, "UndoCommit").click();
     await GitFixtures.untilAsync(() => context.callsOf("requestAsync").some(t => t[0] === "git.undoCommit"));
 
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.undoCommit").map(t => t[1])).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
@@ -181,14 +301,14 @@ describe("GitHistoryComponent reads and writes", () => {
       ...GitFixtures.watching, "git.stash": null, "git.graph": twoCommits.toJson(),
       "git.status": () => (changed ? GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]) : GitFixtures.status()).toJson()
     });
-    const { element } = mount(context);
-    await untilAsync(element, () => !unavailable(element, "Fetch"));
-    const clean: boolean = unavailable(element, "Stash");
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Fetch"));
+    const clean: boolean = HistoryPage.unavailable(element, "Stash");
 
     changed = true;
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => !unavailable(element, "Stash"));
-    button(element, "Stash").click();
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Stash"));
+    HistoryPage.button(element, "Stash").click();
     await GitFixtures.untilAsync(() => context.callsOf("requestAsync").some(t => t[0] === "git.stash"));
 
     expect([clean, context.callsOf("requestAsync").filter(t => t[0] === "git.stash").map(t => t[1])])
@@ -202,17 +322,17 @@ describe("GitHistoryComponent reads and writes", () => {
     });
     let refused: boolean = false;
     context.answer("runCommandAsync", () => refused ? Promise.reject(new Error("No terminal module.")) : Promise.resolve(null));
-    const { element, handled } = mount(context);
-    await untilAsync(element, () => !unavailable(element, "Fetch"));
+    const { element, handled } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Fetch"));
 
-    button(element, "Fetch").click();
+    HistoryPage.button(element, "Fetch").click();
     const settle = await held.nextAsync("git.fetch");
-    await untilAsync(element, () => unavailable(element, "Fetch"));
-    const during: boolean = unavailable(element, "Terminal");
-    button(element, "Terminal").click();
+    await HistoryPage.untilAsync(element, () => HistoryPage.unavailable(element, "Fetch"));
+    const during: boolean = HistoryPage.unavailable(element, "Terminal");
+    HistoryPage.button(element, "Terminal").click();
     settle(null);
     refused = true;
-    button(element, "Terminal").click();
+    HistoryPage.button(element, "Terminal").click();
     await GitFixtures.untilAsync(() => handled().length > 0);
 
     expect([during, context.callsOf("runCommandAsync")]).toEqual([false, [["terminal.new", { folder: GitFixtures.folder }], ["terminal.new", { folder: GitFixtures.folder }]]]);
@@ -222,7 +342,7 @@ describe("GitHistoryComponent reads and writes", () => {
   it("asks a new branch's name from Branch, creates it on the status it read, and creates none when cancelled", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.createBranch": null, "git.graph": twoCommits.toJson(), "git.status": GitFixtures.status().toJson() });
-    const { fixture, element } = mount(context);
+    const { fixture, element } = HistoryPage.mount(context);
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-bulk-branch-dialog");
     const part = <T extends HTMLElement>(selector: string): T => {
       const found: T | null | undefined = dialog()?.querySelector<T>(selector);
@@ -231,14 +351,14 @@ describe("GitHistoryComponent reads and writes", () => {
       return found;
     };
     const created = (): readonly unknown[] => context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch").map(t => t[1]);
-    await untilAsync(element, () => !unavailable(element, "Branch"));
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Branch"));
 
-    button(element, "Branch").click();
+    HistoryPage.button(element, "Branch").click();
     await GitFixtures.untilAsync(() => !Object.isNull(dialog()));
     part<HTMLButtonElement>(".cancel").click();
     await GitFixtures.untilAsync(() => Object.isNull(dialog()));
     const cancelled: readonly unknown[] = created();
-    button(element, "Branch").click();
+    HistoryPage.button(element, "Branch").click();
     await GitFixtures.untilAsync(() => !Object.isNull(dialog()));
     await fixture.whenStable();
     const field: HTMLInputElement = part<HTMLInputElement>(".name");
@@ -256,16 +376,16 @@ describe("GitHistoryComponent reads and writes", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let shown: JsonValue | Error = new GitGraph([], false).toJson();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown });
-    const { element } = mount(context);
+    const { element } = HistoryPage.mount(context);
     const note = (): string => element.querySelector(".note")?.textContent?.trim() ?? "";
-    await untilAsync(element, () => note() === "No commits yet.");
+    await HistoryPage.untilAsync(element, () => note() === "No commits yet.");
 
     shown = GitFixtures.failure(FailureCode.Git, null, "Not a repository.");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => note() === "Not a repository.");
+    await HistoryPage.untilAsync(element, () => note() === "Not a repository.");
     shown = GitFixtures.lost("Window closed.");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => note() === "The history couldn't be read.");
+    await HistoryPage.untilAsync(element, () => note() === "The history couldn't be read.");
 
     expect(note()).toBe("The history couldn't be read.");
   });
@@ -273,60 +393,60 @@ describe("GitHistoryComponent reads and writes", () => {
   it("draws the history when the status read fails outside Git, and reports that failure", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": new Error("status broke"), "git.graph": twoCommits.toJson() });
-    const { element, handled } = mount(context);
-    await untilAsync(element, () => subjects(element).length === 2);
+    const { element, handled } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
     await GitFixtures.untilAsync(() => handled().length > 0);
 
-    expect([handled(), alert(element), unavailable(element, "Pull")]).toEqual([["Error: status broke"], "", true]);
+    expect([handled(), HistoryPage.alert(element), HistoryPage.unavailable(element, "Pull")]).toEqual([["Error: status broke"], "", true]);
   });
 
   it("keeps only the newest read's history and status when older reads answer late", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.graph", "git.status"], GitFixtures.watching);
-    const { element } = mount(context);
+    const { element } = HistoryPage.mount(context);
     const status = (ahead: number): JsonValue => GitFixtures.status([], new StatusUpstream("origin/main", ahead, 0, false)).toJson();
     await held.answerAsync("git.graph", twoCommits.toJson());
-    await untilAsync(element, () => subjects(element).length === 2);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
 
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await held.answerAsync("git.status", status(5));
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await held.answerAsync("git.graph", new GitGraph([commitOf("e", [], "Late")], false).toJson());
+    await held.answerAsync("git.graph", new GitGraph([HistoryPage.commitOf("e", [], "Late")], false).toJson());
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await held.answerAsync("git.graph", GitFixtures.failure(FailureCode.Git, null, "Late refusal."));
     await held.answerAsync("git.graph", oneCommit.toJson());
     await held.answerAsync("git.status", status(9));
     await held.answerAsync("git.status", status(9));
     await held.answerAsync("git.status", status(2));
-    await untilAsync(element, () => subjects(element).length === 1 && button(element, "Push").getAttribute("aria-label") === "Push 2");
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 1 && HistoryPage.button(element, "Push").getAttribute("aria-label") === "Push 2");
 
-    expect([subjects(element)[0]?.includes("Only"), alert(element)]).toEqual([true, ""]);
+    expect([HistoryPage.subjects(element)[0]?.includes("Only"), HistoryPage.alert(element)]).toEqual([true, ""]);
   });
 
   it("keeps a branch switch's ring through a read, or a failed read, that began while the switch ran", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    let shown: JsonValue | Error = switchable().toJson();
+    let shown: JsonValue | Error = HistoryPage.switchable().toJson();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown });
-    const { element } = mount(context);
+    const { element } = HistoryPage.mount(context);
     const ring = (): number => [...element.querySelectorAll("[role=option]")].findIndex(t => !Object.isNull(t.querySelector("circle.ring")));
-    await untilAsync(element, () => ring() === 0);
+    await HistoryPage.untilAsync(element, () => ring() === 0);
     let open: () => void = () => undefined;
     const switching: Promise<void> = GitPendingSwitch.runAsync(GitFixtures.folder, "feature", () => new Promise<void>(resolve => {
       open = resolve;
     }));
-    await untilAsync(element, () => ring() === 1);
+    await HistoryPage.untilAsync(element, () => ring() === 1);
 
-    shown = switchable(["v2"]).toJson();
+    shown = HistoryPage.switchable(["v2"]).toJson();
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => !Object.isNull(element.querySelector(".chip.ltag")));
+    await HistoryPage.untilAsync(element, () => !Object.isNull(element.querySelector(".chip.ltag")));
     const kept: number = ring();
     shown = GitFixtures.failure(FailureCode.Git, null, "Busy.");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await untilAsync(element, () => alert(element) === "Busy.");
-    shown = switchable().toJson();
+    await HistoryPage.untilAsync(element, () => HistoryPage.alert(element) === "Busy.");
+    shown = HistoryPage.switchable().toJson();
     open();
     await switching;
-    await untilAsync(element, () => ring() === 0);
+    await HistoryPage.untilAsync(element, () => ring() === 0);
 
     expect(kept).toBe(1);
   });
@@ -335,10 +455,10 @@ describe("GitHistoryComponent reads and writes", () => {
     onTestFinished(() => GitViewing.branch.set(null));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.graph"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
-    const { fixture, element, handled } = mount(context);
+    const { fixture, element, handled } = HistoryPage.mount(context);
     const view = (branch: string): void => GitViewing.branch.set(new GitBranchView(GitFixtures.folder, branch, false));
     (await held.nextAsync("git.graph"))(new GitGraph(twoCommits.commits, true).toJson());
-    await untilAsync(element, () => subjects(element).length === 2);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
     const overtaken: (answer: JsonValue | Error) => void = await held.nextAsync("git.graph");
 
     view("old1");
@@ -346,16 +466,16 @@ describe("GitHistoryComponent reads and writes", () => {
     await fixture.whenStable();
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     const newer: (answer: JsonValue | Error) => void = await held.nextAsync("git.graph");
-    overtaken(new GitGraph([commitOf("f", [], "Dropped")], true).toJson());
-    newer(new GitGraph([...twoCommits.commits, commitOf("8", [], "Newer")], true).toJson());
-    await untilAsync(element, () => subjects(element).length === 3);
+    overtaken(new GitGraph([HistoryPage.commitOf("f", [], "Dropped")], true).toJson());
+    newer(new GitGraph([...twoCommits.commits, HistoryPage.commitOf("8", [], "Newer")], true).toJson());
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 3);
     (await held.nextAsync("git.graph"))(new Error("page broke"));
     await GitFixtures.untilAsync(() => handled().length > 0);
     view("old3");
-    (await held.nextAsync("git.graph"))(new GitGraph([commitOf("9", [], "Last")], false).toJson());
-    await untilAsync(element, () => subjects(element).length === 4);
+    (await held.nextAsync("git.graph"))(new GitGraph([HistoryPage.commitOf("9", [], "Last")], false).toJson());
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 4);
     await fixture.whenStable();
 
-    expect([graphCalls(context), subjects(element).some(t => t.includes("Dropped")), handled()]).toEqual([5, false, ["Error: page broke"]]);
+    expect([HistoryPage.graphCalls(context), HistoryPage.subjects(element).some(t => t.includes("Dropped")), handled()]).toEqual([5, false, ["Error: page broke"]]);
   });
 });

@@ -21,6 +21,7 @@ import {
   GitChanged,
   GitCommandLog,
   GitCommitDetail,
+  GitCommitPaths,
   GitCommitSignature,
   GitCommitSigning,
   GitCommitDetailParams,
@@ -138,6 +139,10 @@ export class GitRuntimeClient {
 
   public async graphAsync(folder: string, limit: number, skip: number): Promise<GitGraph> {
     return GitGraph.fromJson(await this.context.requestAsync(GitNames.graphMethod, new GitGraphParams(folder, limit, skip).toJson()));
+  }
+
+  public async commitPathsAsync(folder: string, limit: number, skip: number): Promise<GitCommitPaths> {
+    return GitCommitPaths.fromJson(await this.context.requestAsync(GitNames.commitPathsMethod, new GitGraphParams(folder, limit, skip).toJson()));
   }
 
   public async avatarAsync(email: string): Promise<GitAvatar> {

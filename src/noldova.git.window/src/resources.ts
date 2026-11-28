@@ -472,6 +472,7 @@ export class Resources {
 
   public static readonly historyDocumentName: string = "git.history";
   public static readonly graphPageSize: number = 2000;
+  public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;
   public static readonly graphLoadAhead: number = 200;
   public static readonly openHistoryCommand: string = "git.openHistory";

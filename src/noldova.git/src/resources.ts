@@ -558,6 +558,9 @@ export class Resources {
     "--all", "HEAD", "--format=%H"];
   public static readonly messageReferenceArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8",
     "--no-walk=unsorted", "--stdin", "--extended-regexp", "--grep=AB#[1-9][0-9]{0,9}", "--format=%H%x00%B"];
+  public static readonly commitPathArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--no-walk=unsorted", "--stdin",
+    "--no-renames", "--diff-merges=first-parent", "--name-only", "--format=%H"];
+  public static readonly commitPathsLimit: number = 10000;
   public static readonly azureBoardsReferencePattern: RegExp = /(?<![\w./#&-])AB#([1-9][0-9]{0,9})(?![\w-])/gu;
   public static readonly decorationSeparator: string = ", ";
   public static readonly headPointerPrefix: string = "HEAD -> ";
