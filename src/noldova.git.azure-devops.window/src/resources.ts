@@ -92,7 +92,6 @@ export class Resources {
   public static readonly waiting: string = "Waiting for the browser";
   public static readonly signInAction: string = "Sign in";
   public static readonly accountTitle: string = "Account";
-  public static readonly firstAccount: number = 1;
   public static readonly addAccount: string = "Add another Azure DevOps account";
   public static readonly addAccountIcon: IconName = "person_add";
   public static readonly addAccountTitle: string = "Another account";
