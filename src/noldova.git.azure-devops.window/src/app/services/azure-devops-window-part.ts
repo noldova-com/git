@@ -167,7 +167,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
 
   private async readCardsAsync(context: IWindowPartContext): Promise<void> {
     const changes: number = this.changes;
-    let list: HostAccountList;
+    let list: HostAccountList | null;
     try {
       list = HostAccountList.fromJson(await context.requestAsync(AzureDevOpsNames.readAccountsMethod, null));
     }
@@ -175,24 +175,18 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       if (!(error instanceof WindowException))
         throw error;
       context.log(Resources.formatRequestFailed(AzureDevOpsNames.readAccountsMethod, String(error)));
-      if (this.changes === changes)
-        this.showCards(context, AzureDevOpsWindowPart.unreadCards());
-      return;
+      list = null;
     }
     if (this.changes === changes)
       this.showList(context, list);
   }
 
-  private showList(context: IWindowPartContext, list: HostAccountList): void {
+  private showList(context: IWindowPartContext, list: HostAccountList | null): void {
     if (this.context !== context)
       return;
-    AzureDevOpsAccountList.show(context, list);
-    this.cards.set(AzureDevOpsWindowPart.cardsOf(list));
-  }
-
-  private showCards(context: IWindowPartContext, cards: GitHostCard[]): void {
-    if (this.context === context)
-      this.cards.set(cards);
+    if (!Object.isNull(list))
+      AzureDevOpsAccountList.show(context, list);
+    this.cards.set(Object.isNull(list) ? AzureDevOpsWindowPart.unreadCards() : AzureDevOpsWindowPart.cardsOf(list));
   }
 
   private static openCommand(context: IWindowPartContext, name: string, title: string, icon: string, document: string, documentTitle: string,
