@@ -14,7 +14,7 @@ import { type CommandContribution, ContentPadding, DockSide, type DocumentContri
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPullRequest, HostPullRequestList, HostPullRequestRow,
-  HostReference, HostSignIn, ReferenceKind, ReferenceState, SignInFailure, SignInState, WorkItemCategory } from "@noldova/git.hosting.protocol";
+  HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, SignInFailure, SignInState, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { GitBranches, GitNames, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitAvatars, GitCommitPrefixes, GitFolder, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests,
   GitPullRequestsState, GitRepositoryLinks, type IProvidedGitHostAccount } from "@noldova/git.window";
@@ -706,7 +706,7 @@ describe("AzureDevOpsWindowPart", () => {
       requests.answer(AzureDevOpsNames.readAccountsMethod, signedOutList.toJson());
       requests.answer(GitNames.statusMethod, new GitStatus("main", "f".repeat(40), null, [], false, "f1", null, null).toJson());
       requests.answer(GitNames.branchesMethod, new GitBranches("main", ["main"], [], [], []).toJson());
-      requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson());
+      requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(null).toJson());
       requests.answer(AzureDevOpsNames.readWorkItemMethod, null);
       const injector = TestBed.inject(Injector);
       const dialog = (): HTMLElement | null => document.querySelector("nol-git-azure-devops-branch");
@@ -733,7 +733,7 @@ describe("AzureDevOpsWindowPart", () => {
 
       expect([others, shownBefore, opened, field.value, title, withdrawn]).toEqual([[false, false, false], null, true, "42-sign-in-with-a-token",
         "Create a branch for 42", false]);
-      expect(requests.payloads.slice(1)).toEqual([{ folder: "/repository" }, { folder: "/repository" }, null,
+      expect(requests.payloads.slice(1)).toEqual([{ folder: "/repository" }, { folder: "/repository" }, { organization: "fabrikam" },
         { host: "git-azure-devops", organization: "fabrikam", id: 42 }]);
     });
 });

@@ -983,14 +983,14 @@ describe("AzureDevOpsPullRequestComponent", () => {
     AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
       "dev.azure.com/contoso"), new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam"),
     new HostAccountEntry(3, HostSignIn.signedIn(kim), "dev.azure.com/fabrikam")]));
-    const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -10, "Rejected", false),
-      new HostReviewer(new HostPerson("Kim@Fabrikam.test", null, null), 5, "Approved with suggestions", false)];
+    const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -1, "Rejected", false),
+      new HostReviewer(new HostPerson("Kim@Fabrikam.test", null, null), 0.5, "Approved with suggestions", false)];
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
-    page.requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(3).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(3).toJson());
     await page.openAsync();
 
-    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readOrganizationAccountMethod), page.requests.methods.includes(AzureDevOpsNames.readSignInMethod)])
-      .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [{ organization: "fabrikam" }], false]);
+    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod), page.requests.methods.includes(AzureDevOpsNames.readSignInMethod)])
+      .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()], false]);
   });
 
   it("says it is signed out while no account is signed in to fabrikam, though the first is signed in to contoso, and reads once one is", async () => {
@@ -998,7 +998,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     const mona = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, []));
     AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso")]));
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
-    page.requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(null).toJson(), new RepositoryAccount(2).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(null).toJson(), new RepositoryAccount(2).toJson());
     await page.openAsync();
     const before: readonly unknown[] = [!Object.isNull(page.query(".signed-out")), page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length];
 
@@ -1016,12 +1016,12 @@ describe("AzureDevOpsPullRequestComponent", () => {
       null, null, [])), "dev.azure.com/fabrikam"), new HostAccountEntry(2, second, Object.isNull(second.account) ? null : "dev.azure.com/fabrikam")]);
     AzureDevOpsAccountList.show(page.context, listOf(HostSignIn.signedOut()));
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson(), pullRequest.toJson());
-    const first = page.requests.hold(AzureDevOpsNames.readOrganizationAccountMethod);
-    page.requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(2).toJson());
+    const first = page.requests.hold(AzureDevOpsNames.readReferenceAccountMethod);
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(2).toJson());
     page.create();
-    await page.untilAskedAsync(AzureDevOpsNames.readOrganizationAccountMethod, 1);
+    await page.untilAskedAsync(AzureDevOpsNames.readReferenceAccountMethod, 1);
     AzureDevOpsAccountList.show(page.context, listOf(HostSignIn.signedOut()));
-    await page.untilAskedAsync(AzureDevOpsNames.readOrganizationAccountMethod, 2);
+    await page.untilAskedAsync(AzureDevOpsNames.readReferenceAccountMethod, 2);
     first(new RepositoryAccount(1).toJson());
     await page.settleAsync();
 
@@ -1036,21 +1036,22 @@ describe("AzureDevOpsPullRequestComponent", () => {
     await page.untilAskedAsync(AzureDevOpsNames.readSignInMethod, 1);
     await page.settleAsync();
 
-    expect(page.payloadsOf(AzureDevOpsNames.readOrganizationAccountMethod)).toEqual([]);
+    expect(page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod)).toEqual([]);
   });
 
-  it("logs a failed read of the organization's account and shows no vote of its own, and passes on a failure that isn't the window's", async () => {
+  it("logs a failed read of the pull request's account and shows no vote of its own, and passes on a failure that isn't the window's", async () => {
     const page = new Page();
     const accounts = new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]);
     AzureDevOpsAccountList.show(page.context, accounts);
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
-    page.requests.fail(AzureDevOpsNames.readOrganizationAccountMethod, new WindowFailure("The runtime stopped."));
+    page.requests.fail(AzureDevOpsNames.readReferenceAccountMethod, new WindowFailure("The runtime stopped."));
     await page.openAsync();
-    const logged: number = page.context.callsOf("log").map(t => String(t[0])).filter(t => t.includes(AzureDevOpsNames.readOrganizationAccountMethod)).length;
+    const logged: number = page.context.callsOf("log").map(t => String(t[0])).filter(t => t.includes(AzureDevOpsNames.readReferenceAccountMethod)).length;
     TestBed.resetTestingModule();
     const other = new Page();
     AzureDevOpsAccountList.show(other.context, accounts);
-    other.requests.fail(AzureDevOpsNames.readOrganizationAccountMethod, new RangeError("Unexpected."));
+    other.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    other.requests.fail(AzureDevOpsNames.readReferenceAccountMethod, new RangeError("Unexpected."));
     const rejection: Promise<unknown> = UnhandledRejections.nextAsync();
     other.create();
 

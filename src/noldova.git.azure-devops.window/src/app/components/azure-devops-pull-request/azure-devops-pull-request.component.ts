@@ -134,13 +134,13 @@ export class AzureDevOpsPullRequestComponent {
     effect(() => {
       const listedFor: string | null = this.listedFor();
       const accounts: HostAccountList | null = Object.isNull(listedFor) ? this.accounts() : null;
-      const organization: string | null = Object.isNull(accounts) ? null : this.reference()?.owner ?? null;
+      const reference: HostReference | null = Object.isNull(accounts) ? null : this.reference();
       untracked(() => {
         this.loginChanges++;
-        if (Object.isNull(accounts) || Object.isNull(organization))
+        if (Object.isNull(accounts) || Object.isNull(reference))
           void this.readLoginAsync(listedFor);
         else
-          void this.readOrganizationLoginAsync(accounts, organization);
+          void this.readReferenceLoginAsync(accounts, reference);
       });
     });
     effect(onCleanup => {
@@ -321,18 +321,18 @@ export class AzureDevOpsPullRequestComponent {
     }
   }
 
-  private async readOrganizationLoginAsync(accounts: HostAccountList, organization: string): Promise<void> {
+  private async readReferenceLoginAsync(accounts: HostAccountList, reference: HostReference): Promise<void> {
     const done = this.tasks.add();
     try {
       const changes: number = this.loginChanges;
-      const login: string | null = await AzureDevOpsAccountList.readLoginAsync(this.context, accounts, organization);
+      const login: string | null = await AzureDevOpsAccountList.readReferenceLoginAsync(this.context, accounts, reference);
       if (this.loginChanges === changes)
         this.login.set(login);
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
-      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readOrganizationAccountMethod, String(error)));
+      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readReferenceAccountMethod, String(error)));
     }
     finally {
       done();
