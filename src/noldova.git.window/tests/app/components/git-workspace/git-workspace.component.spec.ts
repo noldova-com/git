@@ -942,21 +942,26 @@ describe("GitWorkspaceComponent", () => {
     expect([handled.length > 0, new Set(handled), screen.texts(".view .badge")]).toEqual([true, new Set(["RangeError: list broke"]), []]);
   });
 
-  it("lists Agents at work among the views only while an agent provider is given", async () => {
+  it("lists Agents at work among the views only while an agent provider is given, and shows every repository again when the provider goes while it is chosen", async () => {
     const workspace: GitWorkspace = fresh("/work/git");
     const screen: Screen = Screen.render(workspace.id);
     await screen.untilAsync(() => screen.texts(".sync")[0] === "Up to date");
     const views = (): readonly string[] => screen.texts(".side .view").map(t => t.split(" ").slice(1).join(" "));
+    const current = (): readonly (string | null)[] => screen.all(".side .workspace, .side .view").map(t => t.getAttribute("aria-current"));
     const without: readonly string[] = views();
     const remove: () => void = GitAgents.provide({ listFor: () => signal(null), open: () => undefined });
     onTestFinished(remove);
     await screen.untilAsync(() => views().length === 4);
     const given: readonly string[] = views();
+    screen.click(".side .view", 3);
+    await screen.untilAsync(() => screen.rows().length === 0);
+    const chosen: readonly (string | null)[] = current();
     remove();
-    await screen.untilAsync(() => views().length === 3);
+    await screen.untilAsync(() => views().length === 3 && screen.rows().length === 1);
 
     expect([without, given]).toEqual([["Behind their upstream", "With uncommitted changes", "Waiting for review"],
       ["Behind their upstream", "With uncommitted changes", "Waiting for review", "Agents at work"]]);
+    expect([chosen, current()]).toEqual([[null, null, null, null, "page"], ["page", null, null, null]]);
   });
 
   it("gives the Across repositories panel the pull requests asking for a review, and opens one in its host's page, else in the browser", async () => {

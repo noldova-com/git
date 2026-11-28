@@ -83,7 +83,11 @@ export class GitWorkspaceComponent {
   });
   protected readonly chosenRows: Signal<readonly GitWorkspaceRow[]> = computed(() => this.allRows().filter(t => this.chosen().has(t.folder)));
   protected readonly chosenBehind: Signal<readonly GitWorkspaceRow[]> = computed(() => GitWorkspaceOverview.behindOf(this.chosenRows()));
-  protected readonly view: WritableSignal<GitWorkspaceView | null> = signal<GitWorkspaceView | null>(null);
+  private readonly chosenView: WritableSignal<GitWorkspaceView | null> = signal<GitWorkspaceView | null>(null);
+  protected readonly view: Signal<GitWorkspaceView | null> = computed(() => {
+    const view: GitWorkspaceView | null = this.chosenView();
+    return this.views().some(t => t.view === view) ? view : null;
+  });
   protected readonly rows: Signal<readonly GitWorkspaceRow[]> = computed(() => {
     const filter: string = this.filter().trim().toLowerCase();
     const view: GitWorkspaceView | null = this.view();
@@ -280,7 +284,7 @@ export class GitWorkspaceComponent {
   }
 
   protected chooseView(view: GitWorkspaceView | null): void {
-    this.view.set(view);
+    this.chosenView.set(view);
     if (!Object.isNull(view))
       void this.summaries.refreshAllAsync(this.folders());
   }
