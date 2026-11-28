@@ -233,8 +233,8 @@ export declare class AzureDevOpsNames {
   /**
    * `git-azure-devops.readReviewRequests`: takes a `RepositoryQuery` as JSON for a remote on Azure DevOps and answers the repository's active pull
    * requests that list the signed-in person as a reviewer who hasn't voted, as `HostReviewRequestList` JSON, the newest first; a review asked of a
-   * group the person is in isn't among them. The rows merge every account signed in to the remote's organization, each naming its account while
-   * more than one is signed in. Signed out, the signed-out list, and for another organization or host, none.
+   * group the person is in isn't among them. The rows merge every account signed in to the remote's organization, each naming the account it was
+   * listed for, even with one signed in. Signed out, the signed-out list, and for another organization or host, none.
    */
   public static readonly readReviewRequestsMethod: string;
 
@@ -263,17 +263,20 @@ export declare class AzureDevOpsNames {
   public static readonly linkBranchMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "thread": number, "parent": number, "body": string }`, a pull request's reference, one
-   * of its threads, the comment the reply answers and the reply's Markdown, at most 150,000 characters, and posts the reply to the thread,
-   * answering the new `HostComment`. It writes to the person's account, so it fails with `Unauthorized` for any caller but the app's main process
-   * acting for a window, where the person pressed Reply; it fails with `Unauthorized` too when the token can't write code, and with `NotFound`
-   * when Azure DevOps doesn't show the thread.
+   * The method that takes `{ "reference": HostReference, "thread": number, "parent": number, "body": string, "login"?: string }`, a pull
+   * request's reference, one of its threads, the comment the reply answers and the reply's Markdown, at most 150,000 characters, and posts the
+   * reply to the thread, answering the new `HostComment`. With `login`, it replies as that signed-in account of the pull request's organization,
+   * such as the account a review request was listed for, and fails with `Unauthorized` when no such account is signed in; without it, as the
+   * repository's account. It writes to the person's account, so it fails with `Unauthorized` for any caller but the app's main process acting for
+   * a window, where the person pressed Reply; it fails with `Unauthorized` too when the token can't write code, and with `NotFound` when Azure
+   * DevOps doesn't show the thread.
    */
   public static readonly replyToThreadMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "thread": number, "state": "Active" | "Resolved" }` and sets the thread's state in
-   * Azure DevOps, Resolved as fixed, answering null. It fails as `replyToThreadMethod` does.
+   * The method that takes `{ "reference": HostReference, "thread": number, "state": "Active" | "Resolved", "login"?: string }` and sets the
+   * thread's state in Azure DevOps, Resolved as fixed, answering null, as the account `login` names when it has one, as `replyToThreadMethod`
+   * does. It fails as `replyToThreadMethod` does.
    */
   public static readonly changeThreadMethod: string;
 

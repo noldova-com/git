@@ -421,10 +421,10 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
-    const badReply = [FailureCode.InvalidParams, "The reply takes { reference, thread, parent, body }: an Azure DevOps pull request's reference, a thread's id, "
-      + "the id of the comment it answers and a text that isn't blank, at most 150,000 characters."];
-    const badChange = [FailureCode.InvalidParams, "The thread change takes { reference, thread, state }: an Azure DevOps pull request's reference, "
-      + "a thread's id and Active or Resolved."];
+    const badReply = [FailureCode.InvalidParams, "The reply takes { reference, thread, parent, body, login? }: an Azure DevOps pull request's reference, a thread's id, "
+      + "the id of the comment it answers, a text that isn't blank, at most 150,000 characters, and the signed-in account to reply as."];
+    const badChange = [FailureCode.InvalidParams, "The thread change takes { reference, thread, state, login? }: an Azure DevOps pull request's reference, "
+      + "a thread's id, Active or Resolved, and the signed-in account to change it as."];
     assert.deepEqual(refusals, [...Array.from({ length: 6 }, () => unauthorized), badReply, badReply, badReply, badReply, badChange, badChange, badChange]);
     assert.deepEqual(answers, [{ id: 2, parent: 1, author: { login: "monalisa@fabrikam.test", avatar: null, url: null }, publishedAt: Date.parse("2027-05-02T00:00:00Z"),
       body: "Fixed." }, null]);

@@ -63,7 +63,7 @@ export class AzureWrites {
 
   public async replyToThreadAsync(reply: ThreadReply, signal: AbortSignal): Promise<HostComment> {
     const { owner, repository, number } = reply.reference;
-    const token: AzureCredential = this.codeTokenFor(reply.reference);
+    const token: AzureCredential = this.writerFor(reply.reference, reply.login);
     const comment: JsonReader = await this.writeAsync(token, () => this.api.createAsync(Resources.formatThreadCommentsUrl(owner, repository, number, reply.thread),
       token, { [Resources.contentField]: reply.body, [Resources.parentCommentIdField]: reply.parent, [Resources.commentTypeField]: Resources.textCommentKind },
       signal), Resources.cannotWriteCodeMessage, Resources.threadNotFoundMessage);
@@ -72,14 +72,14 @@ export class AzureWrites {
 
   public async changeThreadAsync(change: ThreadChange, signal: AbortSignal): Promise<void> {
     const { owner, repository, number } = change.reference;
-    const token: AzureCredential = this.codeTokenFor(change.reference);
+    const token: AzureCredential = this.writerFor(change.reference, change.login);
     await this.writeAsync(token, () => this.api.updateAsync(Resources.formatThreadUrl(owner, repository, number, change.thread), token,
       { [Resources.statusField]: Resources.threadWrites[change.state] }, signal), Resources.cannotWriteCodeMessage, Resources.threadNotFoundMessage);
   }
 
   public async voteAsync(vote: PullRequestVote, signal: AbortSignal): Promise<HostReviewer> {
     const { owner, repository, number } = vote.reference;
-    const token: AzureCredential = vote.login === null ? this.codeTokenFor(vote.reference) : this.loginTokenFor(owner, vote.login);
+    const token: AzureCredential = this.writerFor(vote.reference, vote.login);
     const connection: JsonReader = await this.readConnectionAsync(owner, token, signal);
     const reviewer: string = AzureApi.read(() => connection.readObject(Resources.authenticatedUserField).readNonBlankString(Resources.idField));
     const answer: JsonReader = await this.writeAsync(token, () => this.api.putAsync(Resources.formatReviewerUrl(owner, repository, number, reviewer), token,
@@ -180,6 +180,10 @@ export class AzureWrites {
 
   private codeTokenFor(reference: HostReference): AzureCredential {
     return AzureWrites.writingCode(this.tokenFor(reference.owner, this.reads.repositoryOf(reference)));
+  }
+
+  private writerFor(reference: HostReference, login: string | null): AzureCredential {
+    return login === null ? this.codeTokenFor(reference) : this.loginTokenFor(reference.owner, login);
   }
 
   private loginTokenFor(organization: string, login: string): AzureCredential {

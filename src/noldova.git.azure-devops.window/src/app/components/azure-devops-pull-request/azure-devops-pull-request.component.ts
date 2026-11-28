@@ -69,7 +69,7 @@ export class AzureDevOpsPullRequestComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly reference: Signal<HostReference | null> = computed(() => PullRequestDocument.referenceOf(this.instance()));
-  private readonly listedFor: Signal<string | null> = computed(() => PullRequestDocument.loginOf(this.instance()));
+  protected readonly listedFor: Signal<string | null> = computed(() => PullRequestDocument.loginOf(this.instance()));
   protected readonly pullRequest: WritableSignal<HostPullRequest | null> = signal<HostPullRequest | null>(null);
   protected readonly isMissing: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
@@ -125,7 +125,10 @@ export class AzureDevOpsPullRequestComponent {
     }));
     effect(() => {
       const listedFor: string | null = this.listedFor();
-      untracked(() => void this.readLoginAsync(listedFor));
+      untracked(() => {
+        this.loginChanges++;
+        void this.readLoginAsync(listedFor);
+      });
     });
     effect(onCleanup => {
       this.attempt();

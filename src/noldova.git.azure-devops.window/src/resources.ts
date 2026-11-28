@@ -24,7 +24,8 @@ export class Resources {
   public static readonly branchPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the window takes the focus.";
   public static readonly commitPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the commit opens again.";
   public static readonly pullRequestDocument: string = "git-azure-devops.pullRequest";
-  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})(?:\/(?<login>[^/@\s]+@[^/@\s]+))?$/;
+  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})(?:\/(?<login>[^/]+))?$/;
+  public static readonly loginEscapes: readonly (readonly [string, string])[] = [["%", "%25"], ["/", "%2F"]];
   public static readonly ownerGroup: string = "owner";
   public static readonly repositoryGroup: string = "repository";
   public static readonly numberGroup: string = "number";

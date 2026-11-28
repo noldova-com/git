@@ -22,7 +22,7 @@ import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountL
 import { DiffFile, DiffHunk, DiffLine, DiffTotals, FileChange, GitDiff, GitNames, GitPullParams, GitRemote,
   GitStatus, LineKind, RemoteTransport, StatusUpstream }
   from "@noldova/git.protocol";
-import { GitFileLine, GitFolder, GitPullRequestFilesComponent } from "@noldova/git.window";
+import { GitFileLine, GitFolder, GitPullRequestFilesComponent, GitPullRequestThreadsComponent } from "@noldova/git.window";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -929,6 +929,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
       page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(HostSignIn.signedIn(hubot)).toJson());
       page.requests.answer(AzureDevOpsNames.voteMethod, approved.toJson());
       await page.openAsync(`${INSTANCE}/hubot@fabrikam.test`);
+      const threads: GitPullRequestThreadsComponent | undefined = page.fixture?.debugElement.query(By.directive(GitPullRequestThreadsComponent))?.componentInstance;
       const before: string[] = page.texts(".vote-note");
 
       await page.clickAsync("Approve");
@@ -940,11 +941,30 @@ describe("AzureDevOpsPullRequestComponent", () => {
       page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(HostSignIn.signedOut()).toJson());
       await page.settleAsync();
 
-      expect([before, voted, afterFirst, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod), page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
-        .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved. Votes and comments go to Azure DevOps as you."],
-          ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Votes and comments go to Azure DevOps as you."],
+      expect([threads?.login(), before, voted, afterFirst, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod),
+        page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
+        .toEqual(["hubot@fabrikam.test", ["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."],
+          ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Votes and comments go to Azure DevOps as you."],
           [{ reference: reference.toJson(), vote: 10, login: "hubot@fabrikam.test" }], [null]]);
     });
+
+  it("drops the accounts read of a document opened for an account once it shows a document for no account, and shows the first account's vote", async () => {
+    const page = new Page();
+    const reviewers = [new HostReviewer(new HostPerson("monalisa@fabrikam.test", null, null), -0.5, "Waiting for the author", false),
+      new HostReviewer(new HostPerson("hubot@fabrikam.test", null, null), 1, "Approved", false)];
+    const read: JsonValue = new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson();
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, read, read);
+    const accounts = page.requests.hold(AzureDevOpsNames.readAccountsMethod);
+    page.create(`${INSTANCE}/hubot@fabrikam.test`);
+    await page.untilAskedAsync(AzureDevOpsNames.readAccountsMethod, 1);
+    page.fixture?.componentRef.setInput("instance", INSTANCE);
+    await page.untilAskedAsync(AzureDevOpsNames.readSignInMethod, 1);
+    accounts(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, []))),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("hubot@fabrikam.test", null, null, [])))]).toJson());
+    await page.settleAsync();
+
+    expect(page.texts(".vote-note")).toEqual(["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."]);
+  });
 
   it("logs a failed read of the accounts for a document opened for an account, and shows no vote of its own", async () => {
     const page = new Page();

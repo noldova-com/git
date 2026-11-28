@@ -411,20 +411,29 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     expect(host.context.activeCallsOf("onEvent")).toEqual([]);
   });
 
-  it("keeps the account each review request was listed for on its row, and opens its document for that account", async () => {
-    const host = new Host();
-    host.requests.answer(AzureDevOpsNames.readReviewRequestsMethod, new HostReviewRequestList([new HostReviewRequest(request.reference, request.title, request.url,
-      request.isDraft, request.createdAt, "octocat@fabrikam.test")], false).toJson());
-    const reviews = host.pullRequests.reviewsFor(remote);
+  it("keeps the account each review request was listed for on its row, and opens its document for that account, naming the account only beside another's",
+    async () => {
+      const host = new Host();
+      const octocat = new HostReviewRequest(request.reference, request.title, request.url, request.isDraft, request.createdAt, "octocat@fabrikam.test");
+      const hubot = new HostReviewRequest(new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 534), request.title, request.url, request.isDraft,
+        request.createdAt, "hubot@fabrikam.test");
+      host.requests.answer(AzureDevOpsNames.readReviewRequestsMethod, new HostReviewRequestList([octocat], false).toJson(),
+        new HostReviewRequestList([octocat, hubot], false).toJson());
+      const reviews = host.pullRequests.reviewsFor(remote);
 
-    host.pullRequests.refreshReviews(remote);
-    await Host.untilAsync(reviews, GitPullRequestsState.Ready);
-    const row: GitPullRequestRow | undefined = reviews()?.rows[0];
-    const opened: boolean = Object.isUndefined(row) ? false : host.pullRequests.open(FOLDER, row);
+      host.pullRequests.refreshReviews(remote);
+      await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+      const alone = reviews()?.rows.map(t => [t.key, t.account]);
+      const row: GitPullRequestRow | undefined = reviews()?.rows[0];
+      const opened: boolean = Object.isUndefined(row) ? false : host.pullRequests.open(FOLDER, row);
+      host.pullRequests.refreshReviews(remote);
+      await Host.untilAsync(reviews, GitPullRequestsState.Ready);
 
-    expect([reviews()?.rows.map(t => [t.key, t.account]), asked.account, opened, host.context.callsOf("openDocument").map(t => t[1])]).toEqual([
-      [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, "octocat@fabrikam.test"]], null, true, [`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`]]);
-  });
+      expect([alone, reviews()?.rows.map(t => [t.key, t.account]), opened, host.context.callsOf("openDocument").map(t => t[1])]).toEqual([
+        [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, null]],
+        [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, "octocat@fabrikam.test"], [`fabrikam/${REPOSITORY}/534/hubot@fabrikam.test`, "hubot@fabrikam.test"]],
+        true, [`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`]]);
+    });
 
   it("keeps the review requests it showed while it reads again and after a failed read, logging it, and says when nobody is signed in", async () => {
     const host = new Host();

@@ -14,11 +14,13 @@ import { Resources } from "../../resources.ts";
 
 export class PullRequestDocument {
   public static instanceOf(reference: HostReference, login: string | null = null): string {
-    return Resources.formatPullRequestInstance(reference.owner, reference.repository, reference.number, login);
+    const escaped: string | null = login === null ? null : Resources.loginEscapes.reduce((text, [plain, escape]) => text.replaceAll(plain, escape), login);
+    return Resources.formatPullRequestInstance(reference.owner, reference.repository, reference.number, escaped);
   }
 
   public static loginOf(instance: string): string | null {
-    return Resources.pullRequestInstancePattern.exec(instance)?.groups?.[Resources.loginGroup] ?? null;
+    const escaped: string | undefined = Resources.pullRequestInstancePattern.exec(instance)?.groups?.[Resources.loginGroup];
+    return Object.isUndefined(escaped) ? null : Resources.loginEscapes.toReversed().reduce((text, [plain, escape]) => text.replaceAll(escape, plain), escaped);
   }
 
   public static referenceOf(instance: string): HostReference | null {

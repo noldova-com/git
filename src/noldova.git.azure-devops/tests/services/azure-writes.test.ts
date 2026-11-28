@@ -228,6 +228,26 @@ describe("AzureWrites", () => {
     assert.deepEqual(azure.requests.map(t => t.header("Authorization")), [...Array(2).fill(basic("octocat-token")), ...Array(2).fill(basic("monalisa-token"))]);
   });
 
+  it("replies and changes a thread as the signed-in account they name, whatever its case, and as the repository's account without one, or asks to sign in as it",
+    async () => {
+      const azure = new FakeAzure();
+      azure.answer(posted(), FakeAzure.json({ id: 3, status: "fixed" }), posted(), FakeAzure.json({ id: 3, status: "fixed" }));
+      const accounts = new SeveralAccounts([new SignedInAccount(1, "monalisa", "fabrikam", AzureCredential.ofToken("monalisa-token")),
+        new SignedInAccount(2, "octocat", "Fabrikam", AzureCredential.ofToken("octocat-token"))]);
+      const api = new AzureApi(azure.fetch);
+      const writes = new AzureWrites(api, accounts, new AzureReads(api, accounts, new FakeModuleLog()));
+
+      await writes.replyToThreadAsync(new ThreadReply(reference, 3, 1, reply.body, "OctoCat"), signal);
+      await writes.changeThreadAsync(new ThreadChange(reference, 3, ThreadStatus.Resolved, "OctoCat"), signal);
+      await writes.replyToThreadAsync(reply, signal);
+      await writes.changeThreadAsync(resolve, signal);
+      const failures = [failureOf(await writes.replyToThreadAsync(new ThreadReply(reference, 3, 1, reply.body, "hubot"), signal).then(() => null, (t: unknown) => t)),
+        failureOf(await writes.changeThreadAsync(new ThreadChange(reference, 3, ThreadStatus.Resolved, "hubot"), signal).then(() => null, (t: unknown) => t))];
+
+      assert.deepEqual([azure.requests.map(t => t.header("Authorization")), failures], [[...Array(2).fill(basic("octocat-token")), ...Array(2).fill(basic("monalisa-token"))],
+        Array(2).fill([FailureCode.Unauthorized, "Sign in to Azure DevOps as hubot to write as that account."])]);
+    });
+
   it("asks to sign in as the account a vote names when it isn't signed in to the pull request's organization, or can't write code, asking Azure DevOps nothing", async () => {
     const azure = new FakeAzure();
     const renewed: AzureCredential = AzureCredential.ofToken("hubot-token");
@@ -241,8 +261,8 @@ describe("AzureWrites", () => {
     for (const login of ["octocat", "mona", "hubot"])
       failures.push(failureOf(await writes.voteAsync(new PullRequestVote(reference, 10, login), signal).then(() => null, (t: unknown) => t)));
 
-    assert.deepEqual([failures, azure.requests.length], [[[FailureCode.Unauthorized, "Sign in to Azure DevOps as octocat to vote as that account."],
-      [FailureCode.Unauthorized, "Sign in to Azure DevOps as mona to vote as that account."],
+    assert.deepEqual([failures, azure.requests.length], [[[FailureCode.Unauthorized, "Sign in to Azure DevOps as octocat to write as that account."],
+      [FailureCode.Unauthorized, "Sign in to Azure DevOps as mona to write as that account."],
       [FailureCode.Unauthorized, "Sign in to Azure DevOps again to allow replies, thread states and votes; the sign-in from before them can't make them."]], 0]);
   });
 

@@ -1220,8 +1220,8 @@ describe("AzureReads", () => {
     const lists = [await reads.readReviewRequestsAsync(query, signal), await reads.readReviewRequestsAsync(query, signal)];
 
     assert.deepEqual(lists, [new HostReviewRequestList([new HostReviewRequest(new HostReference("git-azure-devops", "fabrikam", repositoryId, 14), "Try the new layout",
-      "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/14", true, Date.parse("2027-01-16T08:00:00Z")),
-    new HostReviewRequest(reference, "Add the sign-in page", page, false, Date.parse("2027-01-15T09:30:00Z"))], false), new HostReviewRequestList([], false)]);
+      "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/14", true, Date.parse("2027-01-16T08:00:00Z"), "monalisa"),
+    new HostReviewRequest(reference, "Add the sign-in page", page, false, Date.parse("2027-01-15T09:30:00Z"), "monalisa")], false), new HostReviewRequestList([], false)]);
     assert.deepEqual(azure.urls(), [connectionUrl, reviewRequestsUrl, reviewRequestsUrl]);
   });
 
@@ -1300,7 +1300,7 @@ describe("AzureReads", () => {
     assert.deepEqual(merged, new HostReviewRequestList([thirteen,
       new HostReviewRequest(reference, "Add the sign-in page", page, false, Date.parse("2027-01-15T09:30:00Z"), "monalisa")], false));
     assert.deepEqual([duringSignOut.rows.map(t => [t.reference.number, t.account]), duringSignOut.hasMore, oneLeft.rows.map(t => [t.reference.number, t.account])],
-      [[[12, "monalisa"]], false, [[12, null]]]);
+      [[[12, "monalisa"]], false, [[12, "monalisa"]]]);
     assert.deepEqual(azure.urls(), [connectionUrl, reviewRequestsUrl, connectionUrl, octocatRequestsUrl, reviewRequestsUrl, octocatRequestsUrl, reviewRequestsUrl]);
     assert.deepEqual(azure.requests.map(t => t.header("Authorization")), [monalisaToken, monalisaToken, octocatToken, octocatToken, monalisaToken, octocatToken,
       monalisaToken].map(t => t.authorization));
