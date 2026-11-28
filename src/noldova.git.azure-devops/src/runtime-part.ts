@@ -78,6 +78,10 @@ export class RuntimePart implements IRuntimePart {
         return Promise.resolve(new RepositoryAccount(accounts.accountFor(query.host, query.path)).toJson());
       }
     });
+    context.registerMethod(AzureDevOpsNames.readOrganizationAccountMethod, {
+      handleAsync: request => Promise.resolve(new RepositoryAccount(accounts.accountIn(RuntimePart.organizationOf(request,
+        Resources.organizationAccountExpectedMessage))).toJson())
+    });
     context.registerMethod(AzureDevOpsNames.pickAccountMethod, {
       handleAsync: request => Promise.resolve(new RepositoryAccount(accounts.pick(RuntimePart.read(request, AccountPick.fromJson))).toJson())
     });
@@ -215,7 +219,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static startOn(signIn: AzureSignIn, request: RequestContext): Promise<HostSignIn> {
-    return signIn.startSignInAsync(RuntimePart.organizationOf(request));
+    return signIn.startSignInAsync(RuntimePart.organizationOf(request, Resources.organizationExpectedMessage));
   }
 
   private static signInWithTokenOn(signIn: AzureSignIn, request: RequestContext): Promise<HostSignIn> {
@@ -250,16 +254,16 @@ export class RuntimePart implements IRuntimePart {
     return token;
   }
 
-  private static organizationOf(request: RequestContext): string {
+  private static organizationOf(request: RequestContext, expected: string): string {
     let organization: string;
     try {
       organization = JsonReader.fromValue(request.payload).readString(Resources.organizationField);
     }
     catch {
-      throw AzureApi.failure(FailureCode.InvalidParams, Resources.organizationExpectedMessage);
+      throw AzureApi.failure(FailureCode.InvalidParams, expected);
     }
     if (!Resources.organizationPattern.test(organization))
-      throw AzureApi.failure(FailureCode.InvalidParams, Resources.organizationExpectedMessage);
+      throw AzureApi.failure(FailureCode.InvalidParams, expected);
     return organization;
   }
 

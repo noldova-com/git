@@ -476,6 +476,7 @@ A sign-in kept before the kind is a token sign-in.
 | `git-azure-devops.addAccount` | Takes `{ token, organization }` or `{ organization }`, signs a new account in under the next id with the token or with Microsoft, and answers it as a `HostAccountEntry`; an account that ends signed out, or as an account already kept, leaves the list. |
 | `git-azure-devops.readRepositoryAccount` | Takes a `RepositoryQuery` and answers the account the module reads that repository with, as a `RepositoryAccount`, none while no account is signed in to its organization. |
 | `git-azure-devops.pickAccount` | Takes an `AccountPick`, remembers it, and answers the account the repository is now read with. |
+| `git-azure-devops.readOrganizationAccount` | Takes `{ organization }` and answers the account a read through a reference in that organization takes, as a `RepositoryAccount`: the one last picked for a repository there while it is signed in there, else the first account signed in to the organization, else none; `InvalidParams` for a name that isn't an organization's. |
 | `git-azure-devops.accountsChanged` | The event that carries every account each time one is added, changes state or leaves. |
 
 The sign-in methods take the account's id as `account` beside their payload, the first account when there is none, and refuse an account the module doesn't keep as `NotFound`.

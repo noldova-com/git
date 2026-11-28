@@ -148,12 +148,14 @@ export class AzureAccounts implements IAzureTokens {
     return pick !== undefined && inOrganization.includes(pick) ? pick : inOrganization[0] ?? null;
   }
 
+  public accountIn(organization: string): number | null {
+    return this.chosenIn(organization, this.lastPickIn(organization)) ?? null;
+  }
+
   public tokenFor(organization: string, host: string | null = null, path: string | null = null): AzureCredential | null {
-    const inOrganization: readonly number[] = this.signedInTo(organization);
-    const picked: number | undefined = host !== null && path !== null && AzureRepository.parse(host, path) !== null
-      ? this.picks.find(t => AzureAccounts.isSameRepository(t, host, path))?.account
-      : this.picks.findLast(t => Resources.isSameOrganization(AzureRepository.parse(t.host, t.path)?.organization ?? Resources.emptyText, organization))?.account;
-    const id: number | undefined = picked !== undefined && inOrganization.includes(picked) ? picked : inOrganization[0];
+    const id: number | undefined = host !== null && path !== null && AzureRepository.parse(host, path) !== null
+      ? this.chosenIn(organization, this.picks.find(t => AzureAccounts.isSameRepository(t, host, path))?.account)
+      : this.chosenIn(organization, this.lastPickIn(organization));
     return id === undefined ? null : this.signInOf(id).token;
   }
 
@@ -175,6 +177,15 @@ export class AzureAccounts implements IAzureTokens {
     this.unfollowWindows = null;
     for (const signIn of this.entries.values())
       signIn.dispose();
+  }
+
+  private lastPickIn(organization: string): number | undefined {
+    return this.picks.findLast(t => Resources.isSameOrganization(AzureRepository.parse(t.host, t.path)?.organization ?? Resources.emptyText, organization))?.account;
+  }
+
+  private chosenIn(organization: string, picked: number | undefined): number | undefined {
+    const inOrganization: readonly number[] = this.signedInTo(organization);
+    return picked !== undefined && inOrganization.includes(picked) ? picked : inOrganization[0];
   }
 
   private signedInTo(organization: string): readonly number[] {

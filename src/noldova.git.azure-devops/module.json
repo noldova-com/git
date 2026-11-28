@@ -19,7 +19,7 @@
       "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments",
       "git-azure-devops.readPullRequestCommits", "git-azure-devops.readPullRequestUpdates", "git-azure-devops.readPullRequestChanges",
       "git-azure-devops.readPullRequestConflicts", "git-azure-devops.readAccounts", "git-azure-devops.addAccount",
-      "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount"],
+      "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount", "git-azure-devops.readOrganizationAccount"],
     "notifications": ["git-azure-devops.noProject"],
     "events": ["git-azure-devops.signInChanged", "git-azure-devops.accountsChanged"],
     "views": ["git-azure-devops.workItemDetail", "git-azure-devops.pullRequestDetail"],

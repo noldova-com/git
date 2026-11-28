@@ -474,6 +474,19 @@ describe("AzureAccounts", () => {
       basic(`pat-${hubot.login}`)]);
   });
 
+  it("answers an organization's account as a read through a reference takes it: the last pick there, else its first, else none", async () => {
+    const rig = new Rig();
+    rig.keep([mona, octo, hubot]);
+    await rig.restoreAsync([mona, octo, hubot]);
+    const before = [rig.accounts.accountIn("fabrikam"), rig.accounts.accountIn("contoso"), rig.accounts.accountIn("northwind")];
+
+    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
+    const picked = [rig.accounts.accountIn("fabrikam"), rig.accounts.accountIn("FABRIKAM"), rig.accounts.accountIn("contoso")];
+    await rig.accounts.signOutAsync(2);
+
+    assert.deepEqual([before, picked, rig.accounts.accountIn("fabrikam")], [[1, 3, null], [2, 2, 3], 1]);
+  });
+
   it("passes over a pick whose account is signed out or signed in to another organization, and matches a pick whatever the case", async () => {
     const rig = new Rig();
     rig.keep([mona, octo, hubot], [new AccountPick("DEV.azure.com", pathOf("Fabrikam"), 2), new AccountPick("dev.azure.com", pathOf("fabrikam", "api"), 3)]);

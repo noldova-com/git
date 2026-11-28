@@ -49,6 +49,7 @@ export class AzureDevOpsNames {
   public static readonly addAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.addAccountMethod);
   public static readonly readRepositoryAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readRepositoryAccountMethod);
   public static readonly pickAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.pickAccountMethod);
+  public static readonly readOrganizationAccountMethod: string = "git-azure-devops.readOrganizationAccount";
   public static readonly signInChangedEvent: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.signInChangedEvent);
   public static readonly accountsChangedEvent: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.accountsChangedEvent);
   public static readonly capabilities: HostCapabilities = new HostCapabilities([HostCapability.SignIn, HostCapability.ReadItem,
