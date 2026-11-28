@@ -11,7 +11,7 @@ import { type Signal, type WritableSignal, signal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostAvatar, HostChanges, type HostPerson, type HostReference, HostItem, HostPullRequestFiles, HostSignIn, HostWorkItem, PersonQuery, SignInState, WorkItemQuery }
+import { type HostAccountList, HostAvatar, HostChanges, type HostPerson, type HostReference, HostItem, HostPullRequestFiles, HostSignIn, HostWorkItem, PersonQuery, SignInState, WorkItemQuery }
   from "@noldova/git.hosting.protocol";
 import { DiffScope, DiffScopeKind, DiffTotals, GitDiffParams, GitFolderParams, GitNames, type GitRemote, GitStatus } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkReference, LinkReferenceMatch } from "@noldova/ui.components.angular";
@@ -20,6 +20,8 @@ import { Resources } from "../../resources.ts";
 import type { AzureDevOpsReferenceLink } from "../models/azure-devops-reference-link.ts";
 import { AzureDevOpsReferenceRead } from "../models/azure-devops-reference-read.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
+import { AccountEvents } from "./account-events.ts";
+import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsHomeReferences } from "./azure-devops-home-references.ts";
 import { AzureDevOpsLocalFolder } from "./azure-devops-local-folder.ts";
 import { AzureDevOpsReferenceLinks } from "./azure-devops-reference-links.ts";
@@ -40,18 +42,23 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private readonly stopListening: readonly (() => void)[];
   private running: number = 0;
   private signedIn: boolean = false;
+  private accounts: HostAccountList | null;
+  private isOff: boolean = false;
   private heard: number = 0;
   private homeRead: number = 0;
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
+    this.accounts = AzureDevOpsAccountList.of(context)();
     this.stopListening = [
+      AccountEvents.follow(context, t => this.followAccounts(t)),
       context.onEvent(AzureDevOpsNames.signInChangedEvent, t => this.follow(HostSignIn.fromJson(t).state)),
       context.onDependencyChanged((moduleId, isActive) => {
         if (moduleId === GitNames.moduleId)
           this.followGit(isActive);
         if (moduleId !== AzureDevOpsNames.moduleId)
           return;
+        this.isOff = !isActive;
         if (isActive)
           void this.readSignInAsync();
         else
@@ -94,7 +101,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     const read = new AzureDevOpsReferenceRead(link, AzureDevOpsReferenceLooks.pendingOf(link));
     this.reads.set(link.key, read);
     AzureDevOpsReferenceSource.forgetOldest(this.reads);
-    if (this.signedIn)
+    if (this.isSignedInTo(link.organization))
       this.queue(read);
     return read.item;
   }
@@ -135,13 +142,28 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
       return;
     this.heard++;
     this.signedIn = state === SignInState.SignedIn;
+    this.readAgain();
+  }
+
+  private followAccounts(accounts: HostAccountList): void {
+    const before: string | null = Object.isNull(this.accounts) ? null : AzureDevOpsReferenceSource.placesOf(this.accounts);
+    this.accounts = accounts;
+    if (before !== AzureDevOpsReferenceSource.placesOf(accounts))
+      this.readAgain();
+  }
+
+  private readAgain(): void {
     this.waiting.length = 0;
     for (const read of this.reads.values()) {
-      if (state === SignInState.SignedIn)
+      if (this.isSignedInTo(read.link.organization))
         this.queue(read);
       else
         read.stop();
     }
+  }
+
+  private isSignedInTo(organization: string): boolean {
+    return !this.isOff && (Object.isNull(this.accounts) ? this.signedIn : AzureDevOpsAccountList.isSignedInTo(this.accounts, organization));
   }
 
   private followGit(isActive: boolean): void {
@@ -181,8 +203,13 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private stop(): void {
     for (const unfollow of this.stopListening)
       unfollow();
+    this.isOff = true;
     this.follow(SignInState.SignedOut);
     this.reads.clear();
+  }
+
+  private static placesOf(accounts: HostAccountList): string {
+    return JSON.stringify(accounts.accounts.filter(t => t.signIn.state === SignInState.SignedIn).map(t => t.place).sort());
   }
 
   private static forgetOldest(entries: Map<string, unknown>): void {

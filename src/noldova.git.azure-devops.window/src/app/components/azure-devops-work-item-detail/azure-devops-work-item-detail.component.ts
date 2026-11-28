@@ -24,6 +24,7 @@ import type { SubjectPart } from "../../models/subject-part.ts";
 import type { WorkItemChoice } from "../../models/work-item-choice.ts";
 import type { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { Resources } from "../../../resources.ts";
+import { AccountEvents } from "../../services/account-events.ts";
 import { AzureDevOpsChipItems } from "../../services/azure-devops-chip-items.ts";
 import { AzureDevOpsLinkedCommits } from "../../services/azure-devops-linked-commits.ts";
 import { BranchDialog } from "../../services/branch-dialog.ts";
@@ -66,6 +67,9 @@ export class AzureDevOpsWorkItemDetailComponent {
     inject(DestroyRef).onDestroy(SignInEvents.follow(this.context, signIn => {
       if (signIn.state !== SignInState.Waiting)
         this.chipItems = new AzureDevOpsChipItems(this.context);
+    }));
+    inject(DestroyRef).onDestroy(AccountEvents.followOthers(this.context, () => {
+      this.chipItems = new AzureDevOpsChipItems(this.context);
     }));
     effect(() => {
       const id: number | undefined = this.selected()?.item.id;
