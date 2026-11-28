@@ -67,8 +67,10 @@ export class AzureDevOpsReferenceLinks {
     if (Object.isNull(remote))
       return null;
     const { host, path } = remote;
-    if (Object.isNull(host) || Object.isNull(path))
-      return null;
+    return Object.isNull(host) || Object.isNull(path) ? null : AzureDevOpsReferenceLinks.homeAt(host, path);
+  }
+
+  public static homeAt(host: string, path: string): string | null {
     const organization = AzureDevOpsReferenceLinks.organizationOf(host, path);
     return Object.isNull(organization) || !Resources.organizationPattern.test(organization) ? null : organization;
   }
