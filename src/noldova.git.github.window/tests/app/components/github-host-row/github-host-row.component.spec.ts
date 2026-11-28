@@ -639,8 +639,11 @@ describe("GitHubHostRowComponent", () => {
 
     await page.clickAsync("Switch account");
     await page.untilAsync(() => menuRows().length === 2);
+    const menu = menuRows();
+    page.fixture?.componentRef.setInput("remote", remote);
+    await page.settleAsync();
 
-    expect([shown, menuRows()]).toEqual([["Account: lee Switch account"], [["mona", "false"], ["lee", "true"]]]);
+    expect([shown, menu, page.texts(".account")]).toEqual([["Account: lee Switch account"], [["mona", "false"], ["lee", "true"]], []]);
   });
 
   it("says the remote's address picks the account its user name names, offering no switch that couldn't take effect", async () => {
