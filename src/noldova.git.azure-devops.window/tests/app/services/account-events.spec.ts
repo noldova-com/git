@@ -21,7 +21,7 @@ describe("AccountEvents", () => {
   it("passes each account list the event carries on until it is stopped", () => {
     const context = new FakeWindowPartContext();
     const shown: HostAccountList[] = [];
-    const list = new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@example.com", "Mona Lisa", null, [])), "dev.azure.com/fabrikam"),
+    const list = new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa", null, null, []))),
       new HostAccountEntry(2, HostSignIn.signedOut())]);
 
     const stop = AccountEvents.follow(context, t => void shown.push(t));
@@ -40,7 +40,8 @@ describe("AccountEvents", () => {
     context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, { accounts: [{ id: 1, signIn: { state: "Unknown" } }] });
 
     expect(shown).toEqual([]);
-    expect(context.callsOf("log").map(t => String(t[0]).startsWith("The Azure DevOps module's git-azure-devops.accountsChanged event couldn't be read: "))).toEqual([true]);
+    expect(context.callsOf("log").map(t => String(t[0]).startsWith(`The Azure DevOps module's ${AzureDevOpsNames.accountsChangedEvent} event couldn't be read: `)))
+      .toEqual([true]);
   });
 
   it("rethrows an error other than a malformed payload while it reads the event, rather than logging it", () => {

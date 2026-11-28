@@ -553,8 +553,8 @@ describe("AzureDevOpsWindowPart", () => {
     await part.deactivateAsync();
     context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
 
-    expect(context.activeCallsOf("onEvent")).toEqual([]);
-    expect(context.callsOf("onEvent").map(t => t[0]).filter(t => t === AzureDevOpsNames.accountsChangedEvent)).toEqual([AzureDevOpsNames.accountsChangedEvent]);
+    expect([context.callsOf("onEvent").map(t => t[0]), context.activeCallsOf("onEvent")]).toEqual([[AzureDevOpsNames.signInChangedEvent, AzureDevOpsNames.signInChangedEvent,
+      AzureDevOpsNames.signInChangedEvent, AzureDevOpsNames.accountsChangedEvent, GitNames.changedEvent, AzureDevOpsNames.accountsChangedEvent], []]);
     expect([whileWaiting, afterSignIn, afterRevoke, account?.account.cards()]).toEqual([[signedInCard("monalisa@example.com", 1), waitingCard(2)],
       [signedInCard("monalisa@example.com", 1), signedInCard("octocat@example.com", 2)], [signedOutCard(1), signedInCard("octocat@example.com", 2)],
       [signedOutCard(1), signedInCard("octocat@example.com", 2)]]);

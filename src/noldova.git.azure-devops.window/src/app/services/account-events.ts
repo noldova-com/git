@@ -9,7 +9,7 @@
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostAccountList, HostingProtocolException } from "@noldova/git.hosting.protocol";
+import { HostAccountList, HostingProtocolException, SignInState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources.ts";
 
@@ -27,6 +27,18 @@ export class AccountEvents {
         return;
       }
       changed(accounts);
+    });
+  }
+
+  public static followOthers(context: IWindowPartContext, changed: () => void): () => void {
+    let before: ReadonlyMap<number, SignInState> = new Map();
+    return AccountEvents.follow(context, list => {
+      const states: ReadonlyMap<number, SignInState> = new Map(list.accounts.map(t => [t.id, t.signIn.state]));
+      const ids: ReadonlySet<number> = new Set([...states.keys(), ...before.keys()]);
+      const isChanged: boolean = [...ids].some(t => t !== Resources.firstAccount && states.get(t) !== before.get(t) && states.get(t) !== SignInState.Waiting);
+      before = states;
+      if (isChanged)
+        changed();
     });
   }
 }
