@@ -163,18 +163,37 @@ describe("UndoWriter", () => {
     assert.equal(await repository.runGitAsync(["branch", "--list", "at-side"]), "");
   });
 
-  test("undoes a switch to a branch only on a remote by switching back and deleting the tracking branch it made, keeping the remote's branch", async () => {
+  const settingsOf = async (branch: string): Promise<readonly string[]> =>
+    (await repository.runGitAsync(["config", "--local", "--list"])).split("
+").filter(t => t.startsWith(`branch.${branch}.`));
+
+  test("undoes a switch to a branch only on a remote by switching back and deleting the tracking branch it made, its tracking settings and all, keeping the remote's branch", async () => {
     await repository.runGitAsync(["remote", "add", "origin", repository.folder]);
     const tip = await idOf("side");
     await repository.runGitAsync(["update-ref", "refs/remotes/origin/colleague", tip]);
     const switched = await writeAsync(new BranchSwitchWriter(runner, new CheckoutRisksReader(hooks, filters), "colleague"));
-    const made = [await branchOf(), (await repository.runGitAsync(["rev-parse", "--abbrev-ref", "colleague@{upstream}"])).trim(), await idOf("colleague")];
+    const made = [await branchOf(), (await repository.runGitAsync(["rev-parse", "--abbrev-ref", "colleague@{upstream}"])).trim(), await idOf("colleague"), (await settingsOf("colleague")).length];
 
     await undoAsync(switched);
 
-    assert.deepEqual(made, ["colleague", "origin/colleague", tip]);
-    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "colleague"])).trim(), await idOf("refs/remotes/origin/colleague"), await statusOf()],
-      ["main", "", tip, ""]);
+    assert.deepEqual(made, ["colleague", "origin/colleague", tip, 2]);
+    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "colleague"])).trim(), await idOf("refs/remotes/origin/colleague"), await settingsOf("colleague"), await statusOf()],
+      ["main", "", tip, [], ""]);
+  });
+
+  test("undoes a new branch given an upstream after it by deleting the branch with its settings, and keeps the settings a branch had before the write made it", async () => {
+    const created = await writeAsync(new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), null));
+    await repository.runGitAsync(["config", "branch.feature.remote", "origin"]);
+    await repository.runGitAsync(["config", "branch.feature.merge", "refs/heads/feature"]);
+    await undoAsync(created);
+    const fresh = [await branchOf(), (await repository.runGitAsync(["branch", "--list", "feature"])).trim(), await settingsOf("feature")];
+
+    await repository.runGitAsync(["config", "branch.kept.description", "Settings from before"]);
+    const again = await writeAsync(new BranchCreateWriter(runner, hooks, "kept", new SessionBranches(), null));
+    await undoAsync(again);
+
+    assert.deepEqual(fresh, ["main", "", []]);
+    assert.deepEqual([await branchOf(), (await repository.runGitAsync(["branch", "--list", "kept"])).trim(), await settingsOf("kept")], ["main", "", ["branch.kept.description=Settings from before"]]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {

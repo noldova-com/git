@@ -15,6 +15,7 @@ import { Resources } from "../resources.ts";
 export class Journal {
   private readonly entries: Map<string, GitJournalEntry[]> = new Map();
   private readonly worktrees: Map<string, string> = new Map();
+  private readonly settled: Map<string, readonly string[]> = new Map();
   private readonly now: () => Date;
   private readonly limit: () => JsonValue;
   private next: number = 1;
@@ -47,8 +48,13 @@ export class Journal {
     const list = this.entries.get(commonGitFolder) ?? [];
     list.push(entry);
     this.worktrees.set(entry.id, gitFolder);
-    for (const dropped of list.splice(0, Math.max(0, list.length - Journal.limitOf(this.limit()))))
+    const settled = RefSnapshot.madeBranchesOf(entry.moves).filter(t => before.settings.has(t));
+    if (settled.length > 0)
+      this.settled.set(entry.id, settled);
+    for (const dropped of list.splice(0, Math.max(0, list.length - Journal.limitOf(this.limit())))) {
       this.worktrees.delete(dropped.id);
+      this.settled.delete(dropped.id);
+    }
     this.entries.set(commonGitFolder, list);
     return entry;
   }
@@ -65,9 +71,14 @@ export class Journal {
     return this.worktrees.get(id) ?? null;
   }
 
+  public settledBeforeOf(id: string): readonly string[] {
+    return this.settled.get(id) ?? [];
+  }
+
   public remove(commonGitFolder: string, id: string): void {
     const list = this.entries.get(commonGitFolder) ?? [];
     this.entries.set(commonGitFolder, list.filter(t => t.id !== id));
     this.worktrees.delete(id);
+    this.settled.delete(id);
   }
 }

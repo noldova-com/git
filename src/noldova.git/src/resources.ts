@@ -680,6 +680,10 @@ export class Resources {
   public static readonly snapshotRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/tags"];
   public static readonly snapshotBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly snapshotHeadArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+  public static readonly snapshotSettingsArguments: readonly string[] = ["config", "--local", "--name-only", "--get-regexp", "^branch\\."];
+  public static readonly branchSettingsPrefix: string = "branch.";
+  public static readonly settingsKeySeparator: string = ".";
+  public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
   public static readonly writeTreeArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "write-tree"];
   public static readonly readTreeArguments: readonly string[] = ["read-tree"];
   public static readonly resetArguments: readonly string[] = ["reset", "--quiet"];
@@ -1073,6 +1077,10 @@ export class Resources {
 
   public static formatBranchRef(branch: string): string {
     return `${Resources.branchRefsPrefix}${branch}`;
+  }
+
+  public static formatBranchSettings(branch: string): string {
+    return `${Resources.branchSettingsPrefix}${branch}`;
   }
 
   public static formatHookName(name: string, repository: string | null): string {

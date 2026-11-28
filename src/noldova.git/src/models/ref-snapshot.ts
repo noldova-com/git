@@ -14,16 +14,22 @@ export class RefSnapshot {
   public readonly head: string | null;
   public readonly refs: ReadonlyMap<string, string>;
   public readonly index: string | null;
+  public readonly settings: ReadonlySet<string>;
 
-  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null) {
+  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null, settings: ReadonlySet<string> = new Set()) {
     this.branch = branch;
     this.head = head;
     this.refs = refs;
     this.index = index;
+    this.settings = settings;
   }
 
   public valueOf(name: string): string | null {
     return name === Resources.headRevision ? this.head : this.refs.get(name) ?? null;
+  }
+
+  public static madeBranchesOf(moves: readonly GitRefMove[]): string[] {
+    return moves.filter(t => t.before === null && t.name.startsWith(Resources.branchRefsPrefix)).map(t => t.name.slice(Resources.branchRefsPrefix.length));
   }
 
   public static movesBetween(before: RefSnapshot, after: RefSnapshot): GitRefMove[] {

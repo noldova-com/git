@@ -21,7 +21,7 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
-import type { RefSnapshot } from "../models/ref-snapshot.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
@@ -101,7 +101,15 @@ export class UndoWriter implements IGitWrite {
       await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal);
     if (rest.length > 0)
       await this.runGitAsync(folders, Resources.updateRefsArguments, signal, rest.map(t => UndoWriter.commandOf(t)).join(""));
+    if (rename === null)
+      for (const branch of this.unsettledOf(entry, rest, now))
+        await this.runGitAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
     this.journal.remove(folders.commonGitFolder, entry.id);
+  }
+
+  private unsettledOf(entry: GitJournalEntry, deleted: readonly GitRefMove[], now: RefSnapshot): string[] {
+    const settled = this.journal.settledBeforeOf(entry.id);
+    return RefSnapshot.madeBranchesOf(deleted).filter(t => now.settings.has(t) && !settled.includes(t));
   }
 
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {
