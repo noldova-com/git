@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
+  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
   PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -36,6 +36,15 @@ describe("GitRuntimeClient", () => {
 
     expect(await new GitRuntimeClient(context).remoteTracksAsync(folder)).toEqual(tracks);
     expect(context.callsOf("requestAsync")).toEqual([["git.remoteTracks", { folder }]]);
+  });
+
+  it("reads the paths each commit of a page of the graph changed, and parses the answer", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const paths: GitCommitPaths = new GitCommitPaths([new GitCommitPath("0123456789abcdef0123456789abcdef01234567", ["src/a.ts"])]);
+    GitFixtures.answerWith(context, { "git.commitPaths": paths.toJson() });
+
+    expect(await new GitRuntimeClient(context).commitPathsAsync(folder, 200, 400)).toEqual(paths);
+    expect(context.callsOf("requestAsync")).toEqual([["git.commitPaths", { folder, limit: 200, skip: 400 }]]);
   });
 
   it("reads how the folder's repository signs commits, and parses the answer", async () => {

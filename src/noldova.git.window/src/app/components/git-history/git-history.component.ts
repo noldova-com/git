@@ -13,7 +13,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
-import { type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
+import { type GitCommitPaths, type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
 import {
   DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
@@ -80,6 +80,8 @@ export class GitHistoryComponent {
   protected readonly hasMore: WritableSignal<boolean> = signal(false);
   private readonly status: WritableSignal<GitStatus | null> = signal<GitStatus | null>(null);
   private readonly held: WritableSignal<string | null> = signal<string | null>(null);
+  private readonly paths: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal<ReadonlyMap<string, readonly string[]>>(new Map());
+  private pathsAsked: string | null = null;
   private readonly viewport: Signal<CdkVirtualScrollViewport> = viewChild.required(CdkVirtualScrollViewport);
   private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("row");
   private readonly actions: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("actions");
@@ -117,7 +119,7 @@ export class GitHistoryComponent {
   protected readonly hiddenToolbars: Signal<typeof Resources.historyToolbars> = computed(() => this.toolbars().slice(this.fitting()));
   protected readonly rows: Signal<readonly GitHistoryRow[]> = computed(() =>
     GitHistoryRows.rowsOf(GitHistoryRows.switchedTo(this.commits(), this.held()),
-      this.status()?.entries.length ?? 0, this.filter(), new Date(), this.dates));
+      this.status()?.entries.length ?? 0, this.filter(), this.paths(), new Date(), this.dates));
   protected readonly lanes: Signal<number> = computed(() => Math.min(Resources.graphMaximumLanes, Math.max(1, ...this.rows().map(t => t.graph.width))));
   protected readonly graphPixels: Signal<number> = computed(() =>
     Math.max(Resources.graphMinimumPixels, Resources.graphLaneOffsetPixels * 2 + (this.lanes() - 1) * Resources.graphLanePixels));
@@ -133,6 +135,8 @@ export class GitHistoryComponent {
       const folder: string = this.instance();
       untracked(() => {
         this.remembered = false;
+        this.paths.set(new Map());
+        this.pathsAsked = null;
         this.leaveLook();
         void this.readAsync(folder);
         void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
@@ -148,6 +152,16 @@ export class GitHistoryComponent {
         else if (!Object.isNull(this.held()))
           void this.readAsync(folder);
       });
+    });
+    effect(() => {
+      const folder: string = this.instance();
+      const commits: readonly GitGraphCommit[] = this.commits();
+      const known: ReadonlyMap<string, readonly string[]> = this.paths();
+      if (this.filter().trim().length === 0)
+        return;
+      const first: GitGraphCommit | undefined = commits.find(t => !known.has(t.commit.id));
+      if (!Object.isUndefined(first))
+        untracked(() => void this.readPathsAsync(folder, first.commit.id, commits.indexOf(first), commits.length));
     });
     effect(() => {
       const view: GitBranchView | null = GitViewing.branchOf(this.instance());
@@ -414,7 +428,7 @@ export class GitHistoryComponent {
   private async readAsync(folder: string): Promise<void> {
     const reading: number = ++this.reading;
     const switched: boolean = Object.isNull(GitPendingSwitch.branchOf(folder));
-    const limit: number = Math.min(Math.max(Resources.graphPageSize, this.commits().length), 5000);
+    const limit: number = Math.min(Math.max(Resources.graphPageSize, this.commits().length), Resources.graphReadLimit);
     const status: Promise<GitStatus> = this.client.statusAsync(folder);
     void status.catch(() => undefined);
     try {
@@ -462,6 +476,23 @@ export class GitHistoryComponent {
     if (!Object.isNull(look))
       GitFolderLooks.leave(look, this.offer);
     this.notRepository.set(null);
+  }
+
+  private async readPathsAsync(folder: string, id: string, skip: number, count: number): Promise<void> {
+    const limit: number = Math.min(count - skip, Resources.graphReadLimit);
+    const asked: string = JSON.stringify([folder, id, skip, limit]);
+    if (asked === this.pathsAsked)
+      return;
+    this.pathsAsked = asked;
+    try {
+      const read: GitCommitPaths = await this.client.commitPathsAsync(folder, limit, skip);
+      if (folder !== this.instance())
+        return;
+      this.paths.set(new Map([...this.paths(), ...read.commits.map(t => [t.id, t.paths] as const)]));
+    }
+    catch (error) {
+      this.report(error);
+    }
   }
 
   private async pageAsync(folder: string): Promise<void> {

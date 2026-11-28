@@ -18,7 +18,7 @@ import { FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.proto
 import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -201,6 +201,7 @@ describe("RuntimePart", () => {
       GitNames.logMethod,
       GitNames.graphMethod,
       GitNames.messageReferencesMethod,
+      GitNames.commitPathsMethod,
       GitNames.worktreesMethod,
       GitNames.repositoryItemsMethod,
       GitNames.commitDetailMethod,
@@ -322,6 +323,17 @@ describe("RuntimePart", () => {
     const answer = GitMessageReferences.fromJson(await callAsync(GitNames.messageReferencesMethod, { folder: repository.folder, kind: "AzureBoards", limit: 10 }));
 
     assert.deepEqual(answer, new GitMessageReferences([new GitMessageReference(id, [7531])], false));
+  });
+
+  it("registers git.commitPaths, which answers the paths each commit of a page of the graph changed", async () => {
+    await repository.writeAsync("b.txt", "b\n");
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Add b"]);
+    const id = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+
+    const answer = GitCommitPaths.fromJson(await callAsync(GitNames.commitPathsMethod, { folder: repository.folder, limit: 1, skip: 0 }));
+
+    assert.deepEqual(answer, new GitCommitPaths([new GitCommitPath(id, ["b.txt"])]));
   });
 
   it("registers git.repositoryItems, which answers the repository's tags, stashes and submodules", async () => {

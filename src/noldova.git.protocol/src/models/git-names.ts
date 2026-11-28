@@ -15,6 +15,7 @@ export class GitNames {
   public static readonly logMethod: string = "git.log";
   public static readonly graphMethod: string = "git.graph";
   public static readonly messageReferencesMethod: string = "git.messageReferences";
+  public static readonly commitPathsMethod: string = "git.commitPaths";
   public static readonly mergedBranchesMethod: string = "git.mergedBranches";
   public static readonly remoteTracksMethod: string = "git.remoteTracks";
   public static readonly worktreesMethod: string = "git.worktrees";

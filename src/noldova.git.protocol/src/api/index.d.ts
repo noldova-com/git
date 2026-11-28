@@ -3553,7 +3553,8 @@ export declare class GitGraph {
 }
 
 /**
- * The parameters of `git.graph`: the folder whose repository to read, how many commits, and how many of the newest to skip, so a long history comes in pages.
+ * The parameters of `git.graph` and `git.commitPaths`: the folder whose repository to read, how many commits, and how many of the newest to skip, so a long history
+ * comes in pages.
  * @example
  * ```ts
  * import { GitGraphParams } from "@noldova/git.protocol";
@@ -4536,6 +4537,12 @@ export declare class GitNames {
    * as {@link GitMessageReferences}, with {@link GitMessageReferencesParams}.
    */
   public static readonly messageReferencesMethod: string;
+
+  /**
+   * `git.commitPaths`: reads the paths each commit of a page of `git.graph` changed, in the graph's order, as {@link GitCommitPaths}, with {@link GitGraphParams}.
+   * A merge's paths are the ones it changed from its first parent.
+   */
+  public static readonly commitPathsMethod: string;
 
   /**
    * `git.mergedBranches`: reads which local branches the branch a remote's HEAD names already holds, as {@link GitMergedBranches}, with
@@ -6581,6 +6588,92 @@ export declare class GitMarkerCheck {
 
   /**
    * Writes the check as JSON.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A commit in the answer of `git.commitPaths`: its id and the paths it changed, a rename as both its old and its new path.
+ * @example
+ * ```ts
+ * import { GitCommitPath } from "@noldova/git.protocol";
+ * export const commit: GitCommitPath = new GitCommitPath("0123456789abcdef0123456789abcdef01234567", ["src/index.ts"]);
+ * ```
+ */
+export declare class GitCommitPath {
+  /**
+   * The commit's full object id.
+   */
+  public readonly id: string;
+
+  /**
+   * The paths the commit changed, relative to the repository's top folder, at most 10000; none for a commit that changed nothing.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * Creates the commit's paths, keeping its own copy of the paths.
+   * @param id The commit's full object id.
+   * @param paths The paths; at most 10000, each relative to the repository's top folder.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id isn't an object id, there are more than 10000 paths, or a path isn't relative to the top folder.
+   */
+  public constructor(id: string, paths: readonly string[], reader?: JsonReader);
+
+  /**
+   * Reads the commit's paths from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The value's path in error messages; `$` by default.
+   * @returns The commit's paths.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommitPath;
+
+  /**
+   * Writes the JSON form, with the fields `id` and `paths`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The answer of `git.commitPaths`: each commit of the asked page of `git.graph`, in the graph's order, with the paths it changed.
+ * @example
+ * ```ts
+ * import type { GitCommitPaths } from "@noldova/git.protocol";
+ * export function touches(answer: GitCommitPaths, id: string, text: string): boolean {
+ *   return answer.commits.some(t => t.id === id && t.paths.some(path => path.includes(text)));
+ * }
+ * ```
+ */
+export declare class GitCommitPaths {
+  /**
+   * The page's commits, at most 5000; none before the first commit.
+   */
+  public readonly commits: readonly GitCommitPath[];
+
+  /**
+   * Creates the answer, keeping its own copy of the commits.
+   * @param commits The commits; at most 5000.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When it holds more than 5000 commits.
+   */
+  public constructor(commits: readonly GitCommitPath[], reader?: JsonReader);
+
+  /**
+   * Reads the answer from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The answer's path in error messages; `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, too many commits, or a commit the protocol refuses.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommitPaths;
+
+  /**
+   * Writes the answer's JSON form, with the field `commits`.
+   * @returns The JSON object.
    */
   public toJson(): JsonObject;
 }

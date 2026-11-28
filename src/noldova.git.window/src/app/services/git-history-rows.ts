@@ -30,7 +30,8 @@ export class GitHistoryRows {
     });
   }
 
-  public static rowsOf(commits: readonly GitGraphCommit[], changedFiles: number, filter: string, now: Date, dates: TimeFormatService): GitHistoryRow[] {
+  public static rowsOf(commits: readonly GitGraphCommit[], changedFiles: number, filter: string, paths: ReadonlyMap<string, readonly string[]>, now: Date,
+    dates: TimeFormatService): GitHistoryRow[] {
     const headCommit: GitCommit | null = commits.find(t => t.refs.some(r => r.kind === RefKind.Head))?.commit ?? null;
     const head: string | null = headCommit?.id ?? null;
     const changes: GitGraphCommit | null = changedFiles > 0 && !Object.isNull(headCommit)
@@ -44,8 +45,9 @@ export class GitHistoryRows {
         return new GitHistoryRow(row, [], true, false, row.commit.subject, "", "", "", Resources.ageNow, query.length === 0);
       const { refs, email } = row.shown;
       const author: string = row.commit.author;
-      const matches: boolean = query.length === 0 || [row.commit.subject, author, email, row.commit.id, ...refs.map(t => t.name)]
-        .some(t => t.toLocaleLowerCase(Resources.dateLocale).includes(query));
+      const matches: boolean = query.length === 0
+        || [row.commit.subject, author, email, row.commit.id, ...refs.map(t => t.name), ...paths.get(row.commit.id) ?? []]
+          .some(t => t.toLocaleLowerCase(Resources.dateLocale).includes(query));
       return new GitHistoryRow(row, GitRefChip.remotesApart(GitRefChip.chipsOf(refs)), false, row.commit.id === head, row.commit.subject, author, CommitLabels.initialsOf(author),
         CommitLabels.avatarOf(email), CommitLabels.ageOf(row.commit.authoredAt, now, dates), matches);
     });
