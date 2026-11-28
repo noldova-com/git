@@ -627,6 +627,22 @@ describe("GitHubHostRowComponent", () => {
     expect(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod)).toHaveLength(2);
   });
 
+  it("offers a GitHub Enterprise remote only the accounts on its server, and github.com's remote none of them", async () => {
+    const page = new Page();
+    const mona: HostSignIn = HostSignIn.signedIn(new HostAccount("mona", null, null, ["repo"]));
+    GitHubAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, signedIn), new HostAccountEntry(2, mona, "ghe.example.com"),
+      new HostAccountEntry(3, lee, "ghe.example.com"), new HostAccountEntry(4, lee, "github.example.org")]));
+    page.requests.always(GitHubNames.readBranchPullRequestMethod, none.toJson());
+    page.requests.answer(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(3).toJson());
+    await page.openAsync(signedIn, "feature/readme", new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https));
+    const shown = page.texts(".account");
+
+    await page.clickAsync("Switch account");
+    await page.untilAsync(() => menuRows().length === 2);
+
+    expect([shown, menuRows()]).toEqual([["Account: lee Switch account"], [["mona", "false"], ["lee", "true"]]]);
+  });
+
   it("says the remote's address picks the account its user name names, offering no switch that couldn't take effect", async () => {
     const page = new Page();
     GitHubAccountList.show(page.context, accountsOf(signedIn, lee));

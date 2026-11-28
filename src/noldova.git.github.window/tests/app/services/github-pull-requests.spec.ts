@@ -19,6 +19,7 @@ import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
 import { describe, expect, it } from "vitest";
 
+import { GitHubAccountList } from "../../../src/app/services/github-account-list.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
@@ -102,6 +103,19 @@ describe("GitHubPullRequests", () => {
 
     expect([claimed, host.pullRequests.hostName, host.pullRequests.signInPage, host.pullRequests.listFor(FOLDER, remote)(), "open" in host.pullRequests])
       .toEqual([[true, false, false, false], "GitHub", "git.accounts", null, false]);
+  });
+
+  it("claims a GitHub Enterprise remote, in any case, only while an account on its server is signed in, and opens its new pull request there", () => {
+    const host = new Host();
+    const enterprise = new GitRemote("origin", "GHE.example.com", "octocat/site", RemoteTransport.Https);
+    const other = new GitRemote("origin", "github.example.org", "octocat/site", RemoteTransport.Https);
+    const before = host.pullRequests.claims(enterprise);
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("mona", null, null, ["repo"])), "ghe.example.com"),
+      new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]));
+
+    expect([before, host.pullRequests.claims(enterprise), host.pullRequests.claims(other), host.pullRequests.newPullRequestUrl(enterprise, "feature", "main")])
+      .toEqual([false, true, false, "https://ghe.example.com/octocat/site/compare/main...feature?expand=1"]);
   });
 
   it("opens a new pull request on the repository's compare page, each branch's segments escaped, and has none for a remote without a path", () => {
