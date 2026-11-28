@@ -26,6 +26,7 @@ import { BranchRequest } from "../models/branch-request.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { Resources } from "../../resources.ts";
 import { AccountEvents } from "./account-events.ts";
+import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsAuthorAvatars } from "./azure-devops-author-avatars.ts";
 import { AzureDevOpsCommitPrefixes } from "./azure-devops-commit-prefixes.ts";
 import { AzureDevOpsPages } from "./azure-devops-pages.ts";
@@ -110,7 +111,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       markColor: Resources.hostColor, cards: this.cards.asReadonly(), signIn: AzureDevOpsAccountsComponent, features: AzureDevOpsWindowPart.features });
     this.unfollow = AccountEvents.follow(context, list => {
       this.changes++;
-      this.showCards(context, AzureDevOpsWindowPart.cardsOf(list));
+      this.showList(context, list);
     });
     void this.readCardsAsync(context);
   }
@@ -128,6 +129,8 @@ export class AzureDevOpsWindowPart implements IWindowPart {
     this.withdrawLinks = null;
     this.unfollow?.();
     this.unfollow = null;
+    if (!Object.isNull(this.context))
+      AzureDevOpsAccountList.show(this.context, null);
     this.context = null;
   }
 
@@ -177,7 +180,14 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       return;
     }
     if (this.changes === changes)
-      this.showCards(context, AzureDevOpsWindowPart.cardsOf(list));
+      this.showList(context, list);
+  }
+
+  private showList(context: IWindowPartContext, list: HostAccountList): void {
+    if (this.context !== context)
+      return;
+    AzureDevOpsAccountList.show(context, list);
+    this.cards.set(AzureDevOpsWindowPart.cardsOf(list));
   }
 
   private showCards(context: IWindowPartContext, cards: GitHostCard[]): void {
