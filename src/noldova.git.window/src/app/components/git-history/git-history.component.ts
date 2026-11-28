@@ -82,6 +82,7 @@ export class GitHistoryComponent {
   private readonly held: WritableSignal<string | null> = signal<string | null>(null);
   private readonly paths: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal<ReadonlyMap<string, readonly string[]>>(new Map());
   private pathsAsked: Set<string> = new Set();
+  private pathsMissed: Set<string> = new Set();
   private readonly viewport: Signal<CdkVirtualScrollViewport> = viewChild.required(CdkVirtualScrollViewport);
   private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("row");
   private readonly actions: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("actions");
@@ -137,6 +138,7 @@ export class GitHistoryComponent {
         this.remembered = false;
         this.paths.set(new Map());
         this.pathsAsked = new Set();
+        this.pathsMissed = new Set();
         this.leaveLook();
         void this.readAsync(folder);
         void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
@@ -495,11 +497,20 @@ export class GitHistoryComponent {
     if (folder !== this.instance())
       return;
     const known: Map<string, readonly string[]> = new Map(this.paths());
-    for (const id of ids)
-      known.set(id, []);
     for (const commit of read?.commits ?? [])
       known.set(commit.id, commit.paths);
+    for (const id of ids.filter(t => !known.has(t)))
+      this.markMissed(known, id, Object.isNull(read));
     this.paths.set(known);
+  }
+
+  private markMissed(known: Map<string, readonly string[]>, id: string, failed: boolean): void {
+    if (failed || this.pathsMissed.has(id))
+      known.set(id, []);
+    else {
+      this.pathsMissed.add(id);
+      this.pathsAsked.delete(id);
+    }
   }
 
   private async pageAsync(folder: string): Promise<void> {

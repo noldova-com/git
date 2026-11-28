@@ -190,6 +190,28 @@ describe("GitHistoryComponent reads and writes", () => {
     expect([before, HistoryPage.pathCalls(context)]).toEqual([0, [{ limit: 2, skip: 0 }, { limit: 1, skip: 2 }, { limit: 1, skip: 0 }].map(t => ({ folder: GitFixtures.folder, ...t }))]);
   });
 
+  it("asks once more for a commit an answer left out, and then matches it by its other fields", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let shown: GitGraph = twoCommits;
+    const answers: readonly GitCommitPath[][] = [
+      [new GitCommitPath("a".repeat(40), ["src/history.ts"])], [], [new GitCommitPath("d".repeat(40), ["src/history.ts"])]
+    ];
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": () => shown.toJson(),
+      "git.commitPaths": () => new GitCommitPaths(answers[HistoryPage.pathCalls(context).length - 1] ?? []).toJson()
+    });
+    const { element } = HistoryPage.mount(context);
+    await HistoryPage.untilAsync(element, () => HistoryPage.subjects(element).length === 2);
+
+    HistoryPage.filterBy(element, "history");
+    await GitFixtures.untilAsync(() => HistoryPage.pathCalls(context).length === 2);
+    shown = new GitGraph([HistoryPage.commitOf("d", ["a"], "Fourth"), ...twoCommits.commits], false);
+    context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    await HistoryPage.untilAsync(element, () => HistoryPage.dims(element).join() === "false,false,true");
+
+    expect(HistoryPage.pathCalls(context)).toEqual([{ limit: 2, skip: 0 }, { limit: 1, skip: 1 }, { limit: 1, skip: 0 }].map(t => ({ folder: GitFixtures.folder, ...t })));
+  });
+
   it("drops the paths read for a folder it has left, reports a paths read that fails outside Git, and reads on past it without asking again", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let shown: GitGraph = twoCommits;
@@ -203,7 +225,7 @@ describe("GitHistoryComponent reads and writes", () => {
     HistoryPage.filterBy(element, "history");
     const left: (answer: JsonValue | Error) => void = await held.nextAsync("git.commitPaths");
     fixture.componentRef.setInput("instance", "/work/other");
-    await held.answerAsync("git.commitPaths", new GitCommitPaths([]).toJson());
+    await held.answerAsync("git.commitPaths", matching.toJson());
     left(matching.toJson());
     await fixture.whenStable();
     const kept: string = HistoryPage.dims(element).join();
