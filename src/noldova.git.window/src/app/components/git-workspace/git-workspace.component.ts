@@ -90,7 +90,8 @@ export class GitWorkspaceComponent {
     return this.allRows().filter(t => (filter.length === 0 || t.folder.toLowerCase().includes(filter)) && (Object.isNull(view) || t.views().has(view)));
   });
   protected readonly views: Signal<readonly GitWorkspaceViewCount[]> = computed(() =>
-    Object.values(GitWorkspaceView).map(view => new GitWorkspaceViewCount(view, this.allRows().filter(t => t.views().has(view)).length)));
+    Object.values(GitWorkspaceView).filter(view => view !== GitWorkspaceView.AgentsAtWork || GitAgents.all().length > 0)
+      .map(view => new GitWorkspaceViewCount(view, this.allRows().filter(t => t.views().has(view)).length)));
   protected readonly hosts: Signal<readonly GitWorkspaceHost[]> = computed(() => GitWorkspaceHost.listOf(this.allRows(), t => GitPullRequests.of(t)));
   protected readonly side: Signal<GitWorkspaceSide> = computed(() => new GitWorkspaceSide(this.workspace()?.id ?? null, this.view, this.views, this.hosts,
     view => this.chooseView(view)));
