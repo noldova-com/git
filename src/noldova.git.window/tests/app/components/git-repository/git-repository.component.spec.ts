@@ -26,6 +26,7 @@ import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-r
 import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRepositoryLinks } from "../../../../src/app/services/git-repository-links.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
@@ -52,6 +53,31 @@ class RenderedPanel {
     this.element = element;
     this.context = context;
   }
+
+  public static untilAsync(done: () => boolean): Promise<void> {
+    if (done())
+      return Promise.resolve();
+    return new Promise(resolve => {
+      const observer: MutationObserver = new MutationObserver(() => {
+        if (!done())
+          return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(document.body, { attributes: true, characterData: true, childList: true, subtree: true });
+    });
+  }
+
+  public async openRemoteAsync(rows: number): Promise<void> {
+    [...this.element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    await RenderedPanel.untilAsync(() => !Object.isNull(this.element.querySelector("[title='origin/']")));
+    this.element.querySelector<HTMLElement>("[title='origin/']")?.click();
+    await RenderedPanel.untilAsync(() => this.element.querySelectorAll(".remote").length === rows);
+  }
+
+  public remoteRowOf(branch: string): HTMLElement {
+    return this.element.querySelector<HTMLElement>(`.remote:has(> [title='${branch}'])`) ?? this.element;
+  }
 }
 
 describe("GitRepositoryComponent", () => {
@@ -64,19 +90,7 @@ describe("GitRepositoryComponent", () => {
     "git.remoteTracks": { tracks: [] }
   };
 
-  const domAsync = (done: () => boolean): Promise<void> => {
-    if (done())
-      return Promise.resolve();
-    return new Promise(resolve => {
-      const observer: MutationObserver = new MutationObserver(() => {
-        if (!done())
-          return;
-        observer.disconnect();
-        resolve();
-      });
-      observer.observe(document.body, { attributes: true, characterData: true, childList: true, subtree: true });
-    });
-  };
+  const domAsync = (done: () => boolean): Promise<void> => RenderedPanel.untilAsync(done);
 
   const renderAsync = async (held: readonly string[], refusal: Error, remoteBranches: readonly string[] = [], localBranches: readonly string[] = ["feature", "main"]):
     Promise<RenderedRepository> => {
@@ -538,6 +552,60 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
       expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint }]]);
+    });
+
+    it.each([[true, "action"], [false, "action"], [true, "double-click"], [false, "double-click"]])(
+      "switches to a branch only on the remote by its local name, with the branch card shown %s, from its Remotes row's %s", async (shown, way) => {
+        GitViewOptions.showsBranch.set(shown);
+        onTestFinished(() => GitViewOptions.showsBranch.set(true));
+        const panel: RenderedPanel = await renderWithAsync({ "git.switchBranch": null, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/team/colleague"]).toJson() });
+        const { element, context } = panel;
+        await panel.openRemoteAsync(1);
+        element.querySelector<HTMLElement>("[title='origin/team/']")?.click();
+        await domAsync(() => element.querySelectorAll(".remote").length === 2);
+        const row: HTMLElement = panel.remoteRowOf("origin/team/colleague");
+        const action: HTMLButtonElement | null = row.querySelector<HTMLButtonElement>(".switch");
+        const named: readonly unknown[] = [action?.getAttribute("aria-label"), action?.disabled];
+
+        if (way === "action")
+          action?.click();
+        else
+          row.querySelector("[title='origin/team/colleague']")?.dispatchEvent(new MouseEvent("dblclick"));
+        await domAsync(() => requested(context, "git.switchBranch").length === 1);
+
+        expect([named, requested(context, "git.switchBranch")])
+          .toEqual([["Switch to branch team/colleague", false], [{ folder: GitFixtures.folder, name: "team/colleague", basedOn: GitFixtures.status().fingerprint }]]);
+      });
+
+    it("offers Switch to branch in a remote branch's menu, and neither in the menu nor at the row's end for the current branch's own", async () => {
+      const panel: RenderedPanel = await renderWithAsync({ "git.switchBranch": null, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/next"]).toJson() });
+      const { element, context } = panel;
+      await panel.openRemoteAsync(2);
+      const forCurrent: readonly boolean[] = (await menuOf(element.querySelector<HTMLElement>("[title='origin/main']") ?? element)).map(isOff);
+      document.querySelector("[nol-menu-item]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      await domAsync(() => Object.isNull(document.querySelector("[nol-menu-item]")));
+      const actionForCurrent: boolean | undefined = panel.remoteRowOf("origin/main").querySelector<HTMLButtonElement>(".switch")?.disabled;
+
+      await choose(element.querySelector<HTMLElement>("[title='origin/next']") ?? element, "Switch to branch");
+      await domAsync(() => requested(context, "git.switchBranch").length === 1);
+
+      expect([forCurrent, actionForCurrent, requested(context, "git.switchBranch")])
+        .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint }]]);
+    });
+
+    it("keeps the current branch and says why when Git refuses a remote branch's switch", async () => {
+      const panel: RenderedPanel = await renderWithAsync({
+        "git.switchBranch": GitFixtures.failure(FailureCode.Git, GitCode.ChangesInTheWay, "Your local changes to package-lock.json would be overwritten by checkout."),
+        "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/next"]).toJson()
+      });
+      const { element } = panel;
+      await panel.openRemoteAsync(2);
+
+      panel.remoteRowOf("origin/next").querySelector<HTMLButtonElement>(".switch")?.click();
+      await domAsync(() => !Object.isNull(element.querySelector("[role=alert]")) && Object.isNull(element.querySelector(".spin")));
+
+      expect(currentOf(element)).toEqual(["check", "main"]);
+      expect((element.querySelector("[role=alert]")?.textContent ?? "").trim()).toBe("Your local changes to package-lock.json would be overwritten by checkout.");
     });
   });
 
