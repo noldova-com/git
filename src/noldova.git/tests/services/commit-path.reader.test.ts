@@ -108,7 +108,7 @@ describe("CommitPathReader", () => {
     await assert.rejects(scripted.readAsync(repository.folder, 10, 0), isFailure);
   });
 
-  test("refuses cut or unreadable output, and reads no paths when git lists no commits", async () => {
+  test("refuses cut or unreadable output and a listed id that isn't one, and reads no paths when git lists no commits", async () => {
     const runner = new ScriptedRunnerFixture(supervisor.context);
     const scripted = new CommitPathReader(runner);
     const started: string[] = [];
@@ -121,13 +121,29 @@ describe("CommitPathReader", () => {
     runner.truncating = "--stdin";
     await assert.rejects(scripted.readAsync(repository.folder, 1, 0), UnreadableOutputException);
     runner.truncating = null;
-    for (const output of [`${id}`, `${other}\0`, `${id}\0extra\0`, `${id}\0\n/etc/passwd\0`]) {
+    for (const output of [`${id}`, `${other}\0`, `${id}\0extra\0`]) {
       runner.answering = ["--stdin", output];
       await assert.rejects(scripted.readAsync(repository.folder, 1, 0), UnreadableOutputException);
     }
+    runner.answering = ["--date-order", "abc\n"];
+    await assert.rejects(scripted.readAsync(repository.folder, 10, 0), UnreadableOutputException);
     runner.answering = ["--date-order", "\n"];
     started.length = 0;
     assert.deepEqual([await scripted.readAsync(repository.folder, 10, 0), started.length], [new GitCommitPaths([]), 1]);
+  });
+
+  test("leaves out only the paths the protocol refuses, keeping the rest exactly as git wrote them, in a commit made from a tree git can't check out everywhere", async () => {
+    const blob = (await repository.runGitAsync(["hash-object", "-w", "--stdin"], "odd" + "\n")).trim();
+    const odd = `quote" tab\t new\nline.txt`;
+    const names = ["a\\..", "c:notes.txt", ":memo", odd];
+    const tree = (await repository.runGitAsync(["mktree", "-z"], names.map(t => `100644 blob ${blob}\t${t}\0`).join(""))).trim();
+    const id = (await repository.runGitAsync(["commit-tree", "-m", "Odd paths", tree])).trim();
+    await repository.runGitAsync(["update-ref", "refs/heads/odd", id]);
+
+    const answer = await reader.readAsync(repository.folder, 10, 0);
+
+    assert.deepEqual(answer.commits.find(t => t.id === id), new GitCommitPath(id, [odd]));
+    assert.equal(answer.commits.length, 7);
   });
 
   test("keeps a commit's first 10000 paths, and none when git lists none for the last commit", async () => {

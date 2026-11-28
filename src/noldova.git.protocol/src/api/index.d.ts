@@ -4540,7 +4540,7 @@ export declare class GitNames {
 
   /**
    * `git.commitPaths`: reads the paths each commit of a page of `git.graph` changed, in the graph's order, as {@link GitCommitPaths}, with {@link GitGraphParams}.
-   * A merge's paths are the ones it changed from its first parent.
+   * A merge's paths are the ones it changed from its first parent; a path {@link GitCommitPath} refuses is left out, and a commit keeps its first 10000.
    */
   public static readonly commitPathsMethod: string;
 

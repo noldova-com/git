@@ -37,6 +37,8 @@ export class CommitPathReader {
     if (listed.isTruncated)
       throw CommitPathReader.unreadable();
     const ids = listed.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).filter(t => t.length > 0);
+    if (!ids.every(t => Resources.objectIdPattern.test(t)))
+      throw CommitPathReader.unreadable();
     if (ids.length === 0)
       return new GitCommitPaths([]);
     const run = ProgramRun.readGit(CommitPathReader.PATHS, top, CommitPathReader.LIMITS, signal)
@@ -68,23 +70,27 @@ export class CommitPathReader {
         for (let field = fields[index]; field !== undefined && field !== next; field = fields[++index])
           paths.push(field);
       }
-      try {
-        commits.push(new GitCommitPath(id, paths.slice(0, Resources.commitPathsLimit)));
-      }
-      catch (error) {
-        throw CommitPathReader.unreadable(error);
-      }
+      commits.push(new GitCommitPath(id, paths.filter(t => CommitPathReader.isAccepted(id, t)).slice(0, Resources.commitPathsLimit)));
     }
     if (index !== fields.length)
       throw CommitPathReader.unreadable();
     return commits;
   }
 
+  private static isAccepted(id: string, path: string): boolean {
+    try {
+      return new GitCommitPath(id, [path]).paths.length === 1;
+    }
+    catch {
+      return false;
+    }
+  }
+
   private static failed(errors: Buffer): GitFailedException {
     return new GitFailedException(Resources.logCommand, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private static unreadable(cause?: unknown): UnreadableOutputException {
-    return new UnreadableOutputException(Resources.logCommand, Resources.commitsPart, cause);
+  private static unreadable(): UnreadableOutputException {
+    return new UnreadableOutputException(Resources.logCommand, Resources.commitsPart);
   }
 }

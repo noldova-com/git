@@ -81,7 +81,7 @@ export class GitHistoryComponent {
   private readonly status: WritableSignal<GitStatus | null> = signal<GitStatus | null>(null);
   private readonly held: WritableSignal<string | null> = signal<string | null>(null);
   private readonly paths: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal<ReadonlyMap<string, readonly string[]>>(new Map());
-  private pathsAsked: string | null = null;
+  private pathsAsked: Set<string> = new Set();
   private readonly viewport: Signal<CdkVirtualScrollViewport> = viewChild.required(CdkVirtualScrollViewport);
   private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("row");
   private readonly actions: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("actions");
@@ -136,7 +136,7 @@ export class GitHistoryComponent {
       untracked(() => {
         this.remembered = false;
         this.paths.set(new Map());
-        this.pathsAsked = null;
+        this.pathsAsked = new Set();
         this.leaveLook();
         void this.readAsync(folder);
         void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
@@ -159,9 +159,12 @@ export class GitHistoryComponent {
       const known: ReadonlyMap<string, readonly string[]> = this.paths();
       if (this.filter().trim().length === 0)
         return;
-      const first: GitGraphCommit | undefined = commits.find(t => !known.has(t.commit.id));
-      if (!Object.isUndefined(first))
-        untracked(() => void this.readPathsAsync(folder, first.commit.id, commits.indexOf(first), commits.length));
+      const skip: number = commits.findIndex(t => this.isUnread(known, t));
+      if (skip < 0)
+        return;
+      const run: number = commits.slice(skip).findIndex(t => !this.isUnread(known, t));
+      const ids: readonly string[] = commits.slice(skip, run < 0 ? undefined : skip + run).slice(0, Resources.graphReadLimit).map(t => t.commit.id);
+      untracked(() => void this.readPathsAsync(folder, skip, ids));
     });
     effect(() => {
       const view: GitBranchView | null = GitViewing.branchOf(this.instance());
@@ -478,21 +481,25 @@ export class GitHistoryComponent {
     this.notRepository.set(null);
   }
 
-  private async readPathsAsync(folder: string, id: string, skip: number, count: number): Promise<void> {
-    const limit: number = Math.min(count - skip, Resources.graphReadLimit);
-    const asked: string = JSON.stringify([folder, id, skip, limit]);
-    if (asked === this.pathsAsked)
-      return;
-    this.pathsAsked = asked;
-    try {
-      const read: GitCommitPaths = await this.client.commitPathsAsync(folder, limit, skip);
-      if (folder !== this.instance())
-        return;
-      this.paths.set(new Map([...this.paths(), ...read.commits.map((t): [string, readonly string[]] => [t.id, t.paths])]));
-    }
-    catch (error) {
+  private isUnread(known: ReadonlyMap<string, readonly string[]>, commit: GitGraphCommit): boolean {
+    return !known.has(commit.commit.id) && !this.pathsAsked.has(commit.commit.id);
+  }
+
+  private async readPathsAsync(folder: string, skip: number, ids: readonly string[]): Promise<void> {
+    for (const id of ids)
+      this.pathsAsked.add(id);
+    const read: GitCommitPaths | null = await this.client.commitPathsAsync(folder, ids.length, skip).catch((error: unknown) => {
       this.report(error);
-    }
+      return null;
+    });
+    if (folder !== this.instance())
+      return;
+    const known: Map<string, readonly string[]> = new Map(this.paths());
+    for (const id of ids)
+      known.set(id, []);
+    for (const commit of read?.commits ?? [])
+      known.set(commit.id, commit.paths);
+    this.paths.set(known);
   }
 
   private async pageAsync(folder: string): Promise<void> {
