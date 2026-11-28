@@ -42,6 +42,8 @@ export class GitHubAccess implements IGitHubAccess {
 
   public async accessForAsync(repository: GitHubAccessQuery, signal: AbortSignal): Promise<GitHubAccessGrant | GitHubAccessRefusal> {
     signal.throwIfAborted();
+    if (repository.host.toLowerCase() !== Resources.host)
+      return new GitHubAccessRefusal(Resources.accessOtherHostReason);
     if (!Object.isNull(repository.folder))
       await this.folders.useAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
     const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal);

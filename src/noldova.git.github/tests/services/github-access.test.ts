@@ -218,6 +218,17 @@ describe("GitHubAccess", () => {
       new GitHubAccessRefusal("The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.")]);
   });
 
+  it("refuses a repository on a GitHub Enterprise server, in any case, without reading its folder or choosing an account", async () => {
+    const second = new FakeSignIn(HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "ghe_hubot");
+    const steps: string[] = [];
+
+    const answer = await Access.of(second, new Map([[2, second]]), 2, steps)
+      .accessForAsync(new GitHubAccessQuery("GHE.example.com", "octocat/hello-world", "/home/kim/hello-world"), signal);
+
+    assert.deepEqual([answer, steps],
+      [new GitHubAccessRefusal("The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet."), []]);
+  });
+
   it("refuses an aborted call for a repository with the signal's reason", async () => {
     const stop = new AbortController();
     const reason = new Error("The turn was cancelled.");

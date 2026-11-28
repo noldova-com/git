@@ -419,6 +419,8 @@ export interface IGitHubAccess {
    * that can read it, else the first signed-in account. With none signed in, it answers why, as `accessAsync` does for the first account.
    * Given the folder of a checkout, it first reads the user name in that folder's remote, so the name counts on the first call; without one, the name
    * counts only once the module's window or tools read that repository's remote.
+   * A repository on any host but github.com, such as a GitHub Enterprise server, is refused with why, since other modules aren't given such a
+   * server's tokens yet.
    *
    * @param repository The repository, as a `GitHubAccessQuery`: its host and path, and, optionally, the absolute folder of a checkout of it and the
    * name of its remote, `origin` by default. A folder whose remote isn't on that host and path, that has no remote of that name, or that Git can't
