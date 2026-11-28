@@ -13,9 +13,9 @@ import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop
 import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
 import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostComment, HostCommitComments, HostItem, HostPerson, HostPullRequestList,
-  HostPullRequestThreads, HostReference, HostReviewRequestList, HostSignIn, HostThread, PullRequestDraft, RepositoryQuery, SignInFailure,
-  ThreadStatus } from "@noldova/git.hosting.protocol";
+import { AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
+  HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostReviewRequestList, HostSignIn, HostThread, PullRequestDraft,
+  RepositoryAccount, RepositoryQuery, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -311,6 +311,41 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     assert.deepEqual([answer, repositories.userReads], [new GitHubAccessGrant("gho_hubot", "hubot"), [["/home/monalisa/hello-world", "origin"]]]);
+  });
+
+  it("keeps the window's remote user name for its reads when another module's call names another checkout whose remote names another login or none", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    repositories.users.set("upstream", "octocat");
+    repositories.remotes.set("upstream", new GitRemote("upstream", "github.com", "octocat/hello-world.git", RemoteTransport.Https));
+    context.services.set("git.repositories", repositories);
+    const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
+    const other = new GitHubAccessQuery("github.com", "octocat/hello-world", "/home/monalisa/other", "upstream");
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    const access = context.published("git-github.access");
+    assert.ok(access instanceof GitHubAccess);
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 1);
+    const replacing = await access.accessForAsync(other, new AbortController().signal);
+    const afterReplace = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    repositories.users.delete("upstream");
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    const clearing = await access.accessForAsync(other, new AbortController().signal);
+    const afterClear = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    await part.deactivateAsync();
+
+    assert.deepEqual([replacing, clearing], [new GitHubAccessGrant("gho_octocat", "octocat"), new GitHubAccessGrant("gho_octocat", "octocat")]);
+    assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
   });
 
   it("serves the reads through its methods, signed out as no answer, and refuses a request that isn't the protocol's as InvalidParams", async () => {
