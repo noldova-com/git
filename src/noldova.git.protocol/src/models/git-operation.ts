@@ -20,7 +20,7 @@ export class GitOperation {
   public readonly message: string | null;
   public readonly editStop: boolean;
 
-  public constructor(kind: OperationKind, from: string | null, message: string | null, editStop: boolean = false, reader?: JsonReader) {
+  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader, editStop: boolean = false) {
     for (const [value, field] of [[from, Resources.fromField], [message, Resources.messageField]] as const)
       if (value !== null)
         FieldCheck.requireText(value, field, reader);
@@ -38,8 +38,8 @@ export class GitOperation {
       reader.readOneOf(Resources.kindField, Object.values(OperationKind)),
       reader.readNullableString(Resources.fromField),
       reader.readNullableString(Resources.messageField),
-      reader.readBoolean(Resources.editStopField),
-      reader);
+      reader,
+      reader.hasField(Resources.editStopField) ? reader.readBoolean(Resources.editStopField) : false);
   }
 
   public toJson(): JsonObject {
@@ -47,7 +47,7 @@ export class GitOperation {
       [Resources.kindField]: this.kind,
       [Resources.fromField]: this.from,
       [Resources.messageField]: this.message,
-      [Resources.editStopField]: this.editStop
+      ...this.editStop ? { [Resources.editStopField]: true } : {}
     };
   }
 }

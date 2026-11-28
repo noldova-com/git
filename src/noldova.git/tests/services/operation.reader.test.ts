@@ -67,9 +67,9 @@ describe("OperationReader", () => {
     await repository.runGitAsync(["revert", "--abort"]);
 
     assert.deepEqual([merge, pick, revert, await read()], [
-      { kind: OperationKind.Merge, from: other, message: "Merge branch 'other'", editStop: false },
-      { kind: OperationKind.CherryPick, from: other, message: "Other change", editStop: false },
-      { kind: OperationKind.Revert, from: other, message: `Revert "Other change"`, editStop: false },
+      { kind: OperationKind.Merge, from: other, message: "Merge branch 'other'" },
+      { kind: OperationKind.CherryPick, from: other, message: "Other change" },
+      { kind: OperationKind.Revert, from: other, message: `Revert "Other change"` },
       null
     ]);
   });
@@ -83,7 +83,7 @@ describe("OperationReader", () => {
 
     await conflictAsync(["cherry-pick", empty]);
 
-    assert.deepEqual(await read(), { kind: OperationKind.CherryPick, from: empty, message: null, editStop: false });
+    assert.deepEqual(await read(), { kind: OperationKind.CherryPick, from: empty, message: null });
   });
 
   test("reads a rebase that git stops in, with the branch it rebases or none when HEAD is detached, by either backend", async () => {
@@ -100,24 +100,33 @@ describe("OperationReader", () => {
     await repository.runGitAsync(["rebase", "--abort"]);
 
     assert.deepEqual([merging, applying, detached], [
-      { kind: OperationKind.Rebase, from: "other", message: null, editStop: false },
-      { kind: OperationKind.Rebase, from: "other", message: null, editStop: false },
-      { kind: OperationKind.Rebase, from: null, message: null, editStop: false }
+      { kind: OperationKind.Rebase, from: "other", message: null },
+      { kind: OperationKind.Rebase, from: "other", message: null },
+      { kind: OperationKind.Rebase, from: null, message: null }
     ]);
   });
 
-  test("says a rebase stopped at an edit step while its amend file names HEAD's commit, and not once HEAD moves on, by written files as git writes them", async () => {
+  test("says a rebase stopped at an edit step while its last done step is an edit and its amend file names HEAD's commit, by written files as git writes them", async () => {
     await repository.runGitAsync(["switch", "--quiet", "--detach", "other"]);
-    await mkdir(path.join(repository.gitFolder, "rebase-merge"));
-    await writeFile(path.join(repository.gitFolder, "rebase-merge", "head-name"), "refs/heads/other\n");
-    await writeFile(path.join(repository.gitFolder, "rebase-merge", "amend"), `${other}\n`);
-    const stopped = await read();
-    await repository.runGitAsync(["update-ref", "--no-deref", "HEAD", "main"]);
+    const folder = path.join(repository.gitFolder, "rebase-merge");
+    await mkdir(folder);
+    await writeFile(path.join(folder, "head-name"), "refs/heads/other\n");
+    const stopAsync = async (done: string, amend: string): Promise<boolean | undefined> => {
+      await writeFile(path.join(folder, "done"), done);
+      await writeFile(path.join(folder, "amend"), amend);
+      return (await OperationReader.readAsync(repository.gitFolder))?.editStop;
+    };
 
-    assert.deepEqual([stopped, await read()], [
-      { kind: OperationKind.Rebase, from: "other", message: null, editStop: true },
-      { kind: OperationKind.Rebase, from: "other", message: null, editStop: false }
-    ]);
+    const stops = [
+      await stopAsync(`pick ${other} Other\nedit ${other} Other change\n\n`, `${other}\n`),
+      await stopAsync(`e ${other} Other change\n`, `${other}\n`),
+      await stopAsync(`fixup ${other} Other change\n`, `${other}\n`),
+      await stopAsync(`edit ${other} Other change\n`, "")
+    ];
+    await repository.runGitAsync(["update-ref", "--no-deref", "HEAD", "main"]);
+    const moved = await stopAsync(`edit ${other} Other change\n`, `${other}\n`);
+
+    assert.deepEqual([...stops, moved], [true, true, false, false, false]);
   });
 
   test("reads a rebase ahead of a cherry-pick that stopped inside it", async () => {
@@ -128,7 +137,7 @@ describe("OperationReader", () => {
 
     await conflictAsync(["rebase", "--exec", `git cherry-pick ${other}`, "main~1"]);
 
-    assert.deepEqual(await read(), { kind: OperationKind.Rebase, from: "feature", message: null, editStop: false });
+    assert.deepEqual(await read(), { kind: OperationKind.Rebase, from: "feature", message: null });
   });
 
   test("reads no operation for a mailbox apply that git stops in", async () => {
@@ -143,7 +152,7 @@ describe("OperationReader", () => {
     await mkdir(path.join(repository.gitFolder, "rebase-merge"));
     await writeFile(path.join(repository.gitFolder, "rebase-merge", "head-name"), "refs/heads/\n");
 
-    assert.deepEqual(await read(), { kind: OperationKind.Rebase, from: null, message: null, editStop: false });
+    assert.deepEqual(await read(), { kind: OperationKind.Rebase, from: null, message: null });
   });
 
   test("fails when git's file can't be read for another reason than being gone, by a folder in its place, since git never makes one", async () => {

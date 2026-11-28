@@ -265,7 +265,7 @@ describe("GitViewComponent", () => {
 
   it("offers Continue and Abort but no Skip at a rebase's edit stop, whose commit is already made, sends Continue for the status it shows, and reports one that fails outside Git",
     async () => {
-      const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null, true) });
+      const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null, undefined, true) });
       let answer: JsonValue | Error = new Error("continue broke");
       const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson(), "git.continueOperation": () => answer });
       const handled: string[] = [];

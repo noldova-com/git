@@ -497,6 +497,8 @@ export class Resources {
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
   public static readonly headFile: string = "HEAD";
+  public static readonly doneFile: string = "done";
+  public static readonly editCommands: readonly string[] = ["edit", "e"];
   public static readonly mergeMessageFile: string = "MERGE_MSG";
   public static readonly operationHeads: readonly OperationHead[] = [new OperationHead("MERGE_HEAD", OperationKind.Merge), new OperationHead("CHERRY_PICK_HEAD", OperationKind.CherryPick),
     new OperationHead("REVERT_HEAD", OperationKind.Revert)];

@@ -190,8 +190,7 @@ describe("StatusReader", () => {
     assert.deepEqual(status.operation?.toJson(), {
       kind: OperationKind.Merge,
       from: (await repository.runGitAsync(["rev-parse", "other"])).trim(),
-      message: "Merge branch 'other'",
-      editStop: false
+      message: "Merge branch 'other'"
     });
   });
 

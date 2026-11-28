@@ -20,6 +20,7 @@ import { ContinueMarkersLeftException } from "../../src/exceptions/continue-mark
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NoOperationException } from "../../src/exceptions/no-operation.exception.ts";
 import { PickStoppedException } from "../../src/exceptions/pick-stopped.exception.ts";
+import { RebaseStoppedException } from "../../src/exceptions/rebase-stopped.exception.ts";
 import { SkipEditStopException } from "../../src/exceptions/skip-edit-stop.exception.ts";
 import { SkipMergeException } from "../../src/exceptions/skip-merge.exception.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
@@ -144,6 +145,27 @@ describe("OperationWriter", () => {
 
     assert.deepEqual([await existsAsync("rebase-merge"), await subjectsAsync(), (await repository.runGitAsync(["show", "--name-only", "--format=", "HEAD~1"])).trim().split("\n").sort()],
       [false, ["Side 2", "Side 1", "Base", "Start"], ["a.txt", "b.txt"]]);
+  });
+
+  test("calls a fixup step that stops in conflict no edit stop, though git names HEAD to amend there, and skips it, dropping the fixup and going on", async () => {
+    await repository.runGitAsync(["switch", "--quiet", "--create", "fixups", "main~1"]);
+    const commitAsync = async (text: string, subject: string): Promise<string> => {
+      await repository.writeAsync("a.txt", text);
+      await repository.runGitAsync(["commit", "--quiet", "-am", subject]);
+      return idOf("HEAD");
+    };
+    const kept = await commitAsync("ONE\ntwo\nthree\n", "Kept");
+    const dropped = await commitAsync("ONE\nfirst\nthree\n", "Dropped");
+    const folded = await commitAsync("ONE\nsecond\nthree\n", "Folded");
+    const steps = [new RebaseStep(kept, RebaseAction.Pick, null), new RebaseStep(folded, RebaseAction.Fixup, null), new RebaseStep(dropped, RebaseAction.Drop, null)];
+    await assert.rejects((await readAsync()).runAsync(new RebaseWriter(runner, hooks, await idOf("main~1"), steps, false)), RebaseStoppedException);
+    const { status: stopped } = await readAsync();
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => t.conflict !== null)], [OperationKind.Rebase, false, true]);
+    assert.doesNotThrow(() => skipping().refuse(stopped));
+
+    await writeAsync(skipping());
+
+    assert.deepEqual([await existsAsync("rebase-merge"), await subjectsAsync()], [false, ["Kept", "Base", "Start"]]);
   });
 
   test("skips the commit a rebase stopped at, answering normally at the next conflict and finishing on the last skip", async () => {

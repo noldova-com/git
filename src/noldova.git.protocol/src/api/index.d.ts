@@ -1550,8 +1550,8 @@ export declare class GitOperation {
    * @param kind The operation's kind.
    * @param from What the operation applies, or `null`; not empty.
    * @param message The prepared message, or `null`; not empty.
-   * @param editStop Whether a rebase stopped at an edit step with HEAD still at its commit; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param editStop Whether a rebase stopped at an edit step with HEAD still at its commit; `false` by default.
    * @throws {ProtocolFieldException} When `from` or the message is empty.
    * @example
    * ```ts
@@ -1559,10 +1559,10 @@ export declare class GitOperation {
    * export const operation: GitOperation = new GitOperation(OperationKind.Merge, "feature/view", "Merge branch 'feature/view'");
    * ```
    */
-  public constructor(kind: OperationKind, from: string | null, message: string | null, editStop?: boolean, reader?: JsonReader);
+  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader, editStop?: boolean);
 
   /**
-   * Reads the operation from its JSON form.
+   * Reads the operation from its JSON form; a missing `editStop` reads as `false`.
    * @param value The parsed JSON value, untrusted.
    * @param path The operation's path in error messages; `$` by default.
    * @returns The operation.
@@ -1571,13 +1571,13 @@ export declare class GitOperation {
    * @example
    * ```ts
    * import { GitOperation } from "@noldova/git.protocol";
-   * export const operation: GitOperation = GitOperation.fromJson({ kind: "Rebase", from: null, message: null, editStop: true });
+   * export const operation: GitOperation = GitOperation.fromJson({ kind: "Rebase", from: null, message: null });
    * ```
    */
   public static fromJson(value: unknown, path?: string): GitOperation;
 
   /**
-   * Writes the operation's JSON form, with the fields `kind`, `from`, `message` and `editStop`.
+   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`, and `editStop` only when it is `true`.
    * @returns The JSON object.
    * @example
    * ```ts
