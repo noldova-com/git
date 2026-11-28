@@ -82,6 +82,13 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: request => Promise.resolve(new RepositoryAccount(accounts.accountIn(RuntimePart.organizationOf(request,
         Resources.organizationAccountExpectedMessage))).toJson())
     });
+    context.registerMethod(AzureDevOpsNames.readReferenceAccountMethod, {
+      handleAsync: request => {
+        const reference: HostReference = RuntimePart.read(request, HostReference.fromJson);
+        const [host, path] = reads.repositoryOf(reference) ?? [null, null];
+        return Promise.resolve(new RepositoryAccount(Resources.isOwnReference(reference) ? accounts.accountIn(reference.owner, host, path) : null).toJson());
+      }
+    });
     context.registerMethod(AzureDevOpsNames.pickAccountMethod, {
       handleAsync: request => Promise.resolve(new RepositoryAccount(accounts.pick(RuntimePart.read(request, AccountPick.fromJson))).toJson())
     });
