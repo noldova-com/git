@@ -12,6 +12,7 @@ import type { SignedInAccount } from "../models/signed-in-account.ts";
 export interface IGitHubTokens {
   readonly signedIn: readonly SignedInAccount[];
   signedInOn(host: string): readonly SignedInAccount[];
+  hostOf(account: number): string | null;
   serves(host: string): boolean;
   tokenForAsync(host: string, path: string, signal: AbortSignal, user?: RemoteUser | null): Promise<string | null>;
   holds(token: string): boolean;

@@ -59,6 +59,8 @@ export { HostPullRequestThreads } from "../models/host-pull-request-threads.ts";
 export { HostPullRequestUpdate } from "../models/host-pull-request-update.ts";
 export { HostPullRequestUpdates } from "../models/host-pull-request-updates.ts";
 export { HostReference } from "../models/host-reference.ts";
+export { HostRepository } from "../models/host-repository.ts";
+export { HostRepositoryList } from "../models/host-repository-list.ts";
 export { HostReviewRequest } from "../models/host-review-request.ts";
 export { HostReviewRequestList } from "../models/host-review-request-list.ts";
 export { HostReviewer } from "../models/host-reviewer.ts";

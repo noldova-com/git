@@ -53,6 +53,8 @@ describe("The hosting protocol package's API", () => {
       "HostPullRequestUpdate",
       "HostPullRequestUpdates",
       "HostReference",
+      "HostRepository",
+      "HostRepositoryList",
       "HostReviewRequest",
       "HostReviewRequestList",
       "HostReviewer",

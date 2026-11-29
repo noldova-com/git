@@ -82,6 +82,10 @@ export class GitHubAccounts implements IGitHubTokens {
     return accounts;
   }
 
+  public hostOf(account: number): string | null {
+    return this.entries.get(account)?.host ?? null;
+  }
+
   public serves(host: string): boolean {
     const server: string = host.toLowerCase();
     return server === Resources.host || [...this.entries.values()].some(t => t.host === server);

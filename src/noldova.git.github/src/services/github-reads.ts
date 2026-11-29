@@ -9,8 +9,8 @@
 import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
-  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
+import { type AccountQuery, type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
+  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
   type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryQuery, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
@@ -93,6 +93,25 @@ export class GitHubReads {
       return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);
     });
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
+  }
+
+  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    const host: string | null = this.tokens.hostOf(query.account);
+    const account: SignedInAccount | undefined = host === null ? undefined : this.tokens.signedInOn(host).find(t => t.id === query.account);
+    if (host === null || account === undefined)
+      return HostRepositoryList.signedOut();
+    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
+      const rows: HostRepository[] = [];
+      for (let page = 1; page <= Resources.repositoryPages; page++) {
+        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal);
+        const read: readonly JsonReader[] = answer === null ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+        rows.push(...read.map(t => GitHubReads.repositoryOf(t)));
+        if (read.length < Resources.repositoriesPageSize)
+          return new HostRepositoryList(rows, false);
+      }
+      return new HostRepositoryList(rows, true);
+    });
+    return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
   }
 
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
@@ -350,6 +369,14 @@ export class GitHubReads {
         await this.tokens.refusedAsync(token);
       throw error;
     }
+  }
+
+  private static repositoryOf(item: JsonReader): HostRepository {
+    return GitHubApi.read(() => {
+      const pushedAt: string | null = item.readNullableString(Resources.pushedAtField);
+      return new HostRepository(item.readString(Resources.fullNameField), item.readString(Resources.cloneUrlField), item.readBoolean(Resources.privateField),
+        pushedAt === null ? null : Date.parse(pushedAt));
+    });
   }
 
   private static reviewSearchOf(host: string, found: JsonReader): ReviewSearchAnswer {
