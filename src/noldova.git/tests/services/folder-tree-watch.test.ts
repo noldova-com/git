@@ -91,6 +91,19 @@ class WatchedTree {
 
   public readonly failure = (code: string): Error => Object.assign(new Error(code), { code });
 
+  public readonly mocking = (set: () => void): void => {
+    this.ending.signal.throwIfAborted();
+    set();
+  };
+
+  public readonly failNextStat = (code: string): void => {
+    this.mocking(() => vi.mocked(stat).mockRejectedValueOnce(this.failure(code)));
+  };
+
+  public readonly failNextRead = (code: string): void => {
+    this.mocking(() => vi.mocked(readdir).mockRejectedValueOnce(this.failure(code)));
+  };
+
   public readonly untilAsync = (isDone: () => boolean): Promise<void> => this.waitingAsync(String(isDone), () => new Promise((resolve, reject) => {
     const { signal } = this.ending;
     const look = (): boolean => {
@@ -146,14 +159,14 @@ class WatchedTree {
     const answers: Promise<unknown>[] = [];
     const original = IgnoredPaths.prototype.ignoredFoldersAsync;
     const hear = this.hear;
-    vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(function (this: IgnoredPaths, top: string, asked: readonly string[], signal?: AbortSignal) {
+    this.mocking(() => vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(function (this: IgnoredPaths, top: string, asked: readonly string[], signal?: AbortSignal) {
       const answer = original.call(this, top, asked, signal);
       answers.push(answer.finally(() => {
         folders.push([...asked]);
         hear();
       }));
       return answer;
-    });
+    }));
     return { folders, answers };
   };
 
@@ -205,7 +218,7 @@ class WatchedTree {
 
   public async endAsync(): Promise<void> {
     this.ended = this.report();
-    this.ending.abort(new Error("The test ended before this wait."));
+    this.ending.abort(new Error("The test ended before this step."));
     this.hear();
     await this.cleanUps.runAsync();
   }
@@ -330,10 +343,39 @@ describe("FolderTreeWatch", () => {
     const asked = vi.spyOn(next.paths, "ignoredFoldersAsync");
     resume();
 
-    await assert.rejects(body, (error: unknown) => error instanceof Error && error.message === "The test ended before this wait.");
+    await assert.rejects(body, (error: unknown) => error instanceof Error && error.message === "The test ended before this step.");
     const watched = next.live();
     await next.endAsync();
     assert.deepEqual([asked.mock.calls.length, watched, next.failures], [0, ["", "src", "src/deep"], []]);
+  });
+
+  test("lets a body that resumes after its test ended, past a step that isn't a wait, set no mock the next test would take", async () => {
+    const late = new WatchedTree(template, realWatch);
+    await late.setUpAsync();
+    const next = new WatchedTree(template, realWatch);
+    await next.setUpAsync();
+    let resume: () => void = () => undefined;
+    const step = new Promise<void>(resolve => {
+      resume = resolve;
+    });
+    const { failNextStat, failNextRead, askedOf } = late;
+    const body = (async () => {
+      await step;
+      failNextStat("ENOENT");
+    })();
+    await late.endAsync();
+    resume();
+    const ended = (error: unknown): boolean => error instanceof Error && error.message === "The test ended before this step.";
+
+    await assert.rejects(body, ended);
+    assert.throws(() => failNextRead("ENOENT"), ended);
+    assert.throws(() => askedOf(), ended);
+    const looked = (await stat(next.repository.folder)).isDirectory();
+    const read = (await readdir(next.repository.folder)).includes("src");
+    await next.tree.startAsync();
+    const watched = next.live();
+    await next.endAsync();
+    assert.deepEqual([looked, read, watched, next.failures], [true, true, ["", "src", "src/deep"], []]);
   });
 
   test("watches the worktree and each folder in it git doesn't ignore, never the git folder or an ignored one, and names a changed file by its path, looking at what a name is only once it is renamed, never for the git folder, and keeping one watch of a folder renamed in place", async () => {
@@ -387,13 +429,13 @@ describe("FolderTreeWatch", () => {
   });
 
   test("walks the tree once at a time, so a folder heard made while a walk runs keeps one watch", async () => {
-    const { tree, failures, opened, live, openedOf, untilAsync } = state;
+    const { tree, failures, opened, live, openedOf, untilAsync, mocking } = state;
     await tree.startAsync();
     const checked = vi.mocked(stat).mock.results.length;
     const answers: Promise<unknown>[] = [];
     const original = IgnoredPaths.prototype.ignoredFoldersAsync;
     let earlier: Promise<unknown> = Promise.resolve();
-    vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(async function (this: IgnoredPaths, top: string, asked: readonly string[],
+    mocking(() => vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(async function (this: IgnoredPaths, top: string, asked: readonly string[],
       signal?: AbortSignal) {
       const checks = vi.mocked(stat).mock.results.slice(checked).map(t => t.value);
       const answer = original.call(this, top, asked, signal);
@@ -402,7 +444,7 @@ describe("FolderTreeWatch", () => {
       answers.push(answer);
       await Promise.allSettled(checks);
       return inOrder;
-    });
+    }));
     const top = openedOf("").watcher;
     top.emit("change", "change", ".gitignore");
     top.emit("change", "rename", "src");
@@ -430,11 +472,11 @@ describe("FolderTreeWatch", () => {
   });
 
   test("ends the whole watch when a folder still there fails, but drops only the watch of a folder gone, and hears nothing once closed", async () => {
-    const { tree, names, failures, live, openedOf, heardAsync, untilAsync, failure } = state;
+    const { tree, names, failures, live, openedOf, heardAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
     await heardAsync("src/deep/ready.txt");
     const deep = openedOf("src/deep");
-    vi.mocked(stat).mockRejectedValueOnce(failure("ENOENT"));
+    failNextStat("ENOENT");
     deep.watcher.emit("error", new Error("The folder went away."));
     await untilAsync(() => deep.isClosed);
     const afterGone = live();
@@ -549,23 +591,23 @@ describe("FolderTreeWatch", () => {
   });
 
   test("skips a folder gone before it is read, and fails the start on any other error reading one", async () => {
-    const { tree, create, live, untilAsync, failure } = state;
-    vi.mocked(readdir).mockRejectedValueOnce(failure("ENOENT"));
+    const { tree, create, live, untilAsync, failNextRead } = state;
+    failNextRead("ENOENT");
     await tree.startAsync();
     const gone = live();
     tree.close();
     await untilAsync(() => live().length === 0);
-    vi.mocked(readdir).mockRejectedValueOnce(failure("EACCES"));
+    failNextRead("EACCES");
 
     await assert.rejects(create().startAsync(), (error: unknown) => error instanceof Error && error.message === "EACCES");
     assert.deepEqual(gone, [""]);
   });
 
   test("ends the watch when it can't tell whether a changed name is a folder", async () => {
-    const { tree, repository, failures, live, heardAsync, untilAsync, failure } = state;
+    const { tree, repository, failures, live, heardAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
     await heardAsync("src/ready.txt");
-    vi.mocked(stat).mockRejectedValueOnce(failure("EACCES"));
+    failNextStat("EACCES");
     await repository.writeAsync("src/b.txt", "b\n");
     await untilAsync(() => failures.length > 0 && live().length === 0);
 
@@ -573,9 +615,9 @@ describe("FolderTreeWatch", () => {
   });
 
   test("drops the watches of a folder and those in it once the folder above says it went", async () => {
-    const { tree, failures, live, openedOf, checkedAsync, untilAsync, failure } = state;
+    const { tree, failures, live, openedOf, checkedAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
-    vi.mocked(stat).mockRejectedValueOnce(failure("ENOENT"));
+    failNextStat("ENOENT");
     openedOf("").watcher.emit("change", "rename", "src");
     await untilAsync(() => openedOf("src").isClosed && openedOf("src/deep").isClosed);
     await checkedAsync();
@@ -620,9 +662,9 @@ describe("FolderTreeWatch", () => {
   });
 
   test("forgets every folder it watched once the worktree itself is gone", async () => {
-    const { tree, repository, failures, live, openedOf, checkedAsync, untilAsync, failure } = state;
+    const { tree, repository, failures, live, openedOf, checkedAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
-    vi.mocked(stat).mockRejectedValueOnce(failure("ENOENT"));
+    failNextStat("ENOENT");
     openedOf("").watcher.emit("change", "rename", repository.folder);
     await untilAsync(() => live().length === 0);
     await checkedAsync();
