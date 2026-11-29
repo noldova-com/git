@@ -22,6 +22,7 @@ import { GitHostFeature } from "../../../../src/app/enums/git-host-feature.ts";
 import { GitHostCard } from "../../../../src/app/models/git-host-card.ts";
 import { GitHostAccounts } from "../../../../src/app/services/git-host-accounts.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 @Component({ selector: "nol-git-test-sign-in", template: "" })
 class TestSignInComponent {
@@ -86,7 +87,6 @@ describe("GitAccountsComponent in the kit's look", () => {
     const logo: HTMLElement = cards[1]?.querySelector<HTMLElement>(".mark") ?? element;
     const logoBox: DOMRect = box(logo);
     const text: DOMRect = box(card.querySelector(".text"));
-    const end: DOMRect = box(card.querySelector(".end"));
     const rows: DOMRect[] = [...element.querySelectorAll("[role=row]")].map(t => box(t));
     const cells: DOMRect[] = [...element.querySelectorAll("[role=row]:nth-child(2) > *")].map(t => box(t));
     const yes: Element | null = element.querySelector(".answer.yes");
@@ -96,8 +96,8 @@ describe("GitAccountsComponent in the kit's look", () => {
     expect([rem(accounts.left - frame.left), rem(features.width), rem(features.left - accounts.right), rem(frame.right - features.right)]).toEqual([0, 26, 1, 0]);
     expect([rem(markBox.left - cardBox.left - card.clientLeft), rem((markBox.top + markBox.bottom - cardBox.top - cardBox.bottom) / 2), rem(markBox.width), rem(markBox.height)])
       .toEqual([0.75, 0, 2, 2]);
-    expect([rem(text.left - markBox.right), rem(cardBox.right - card.clientLeft - end.right), rem(text.top - cardBox.top - card.clientTop),
-      rem(cardBox.bottom - card.clientTop - text.bottom)]).toEqual([0.75, 0.75, 0.75, 0.75]);
+    expect([rem(text.left - markBox.right), rem(text.top - cardBox.top - card.clientTop), rem(cardBox.bottom - card.clientTop - text.bottom)]).toEqual([0.75, 0.75, 0.75]);
+    expect(RightEdge.missesOf(card, RightEdge.contentOf(card), [".end [nol-icon-button]"])).toEqual([]);
     expect(cards.slice(1).map((t, i) => rem(box(t).top - box(cards[i] ?? t).bottom))).toEqual([0.75]);
     expect([style.borderTopLeftRadius, style.borderTopColor, style.backgroundColor]).toEqual(["8px", resolve("var(--nol-card-border)"), resolve("var(--nol-panel)")]);
     expect([rem(avatar.width), rem(avatar.height), rem((avatar.left + avatar.right - markBox.left - markBox.right) / 2), rem((avatar.top + avatar.bottom - markBox.top - markBox.bottom) / 2),
