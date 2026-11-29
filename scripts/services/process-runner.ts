@@ -33,7 +33,7 @@ export class ProcessRunner {
           clearTimeout(timer);
         child.stdout.destroy();
         child.stderr.destroy();
-        if (Object.isNull(failure))
+        if (failure === null)
           resolve(new ProcessResult(exitCode, Buffer.concat(output).toString(Resources.encoding), Buffer.concat(errorOutput).toString(Resources.encoding)));
         else
           reject(failure);
@@ -42,7 +42,7 @@ export class ProcessRunner {
         timers.push(setTimeout(() => settle(exitCode), Resources.streamWaitMilliseconds));
       };
       const stop = (t: ProcessException): void => {
-        if (!Object.isNull(failure))
+        if (failure !== null)
           return;
         failure = t;
         timers.push(ProcessRunner.stopTree(child.pid, () => waitForStreams(null)));
@@ -75,12 +75,12 @@ export class ProcessRunner {
         isSettled = true;
         for (const timer of timers)
           clearTimeout(timer);
-        if (Object.isNull(failure))
+        if (failure === null)
           resolve(exitCode);
         else
           reject(failure);
       };
-      if (!Object.isUndefined(timeout))
+      if (timeout !== undefined)
         timers.push(setTimeout(() => {
           failure = new ProcessTimeoutException(Resources.formatCommand(program, parameters), timeout);
           timers.push(ProcessRunner.stopTree(child.pid, () => settle(Resources.failureExitCode)));
@@ -89,12 +89,12 @@ export class ProcessRunner {
         failure ??= new ProcessStartFailedException(program, t);
         settle(Resources.failureExitCode);
       });
-      child.once("exit", (code, signal) => settle(code ?? (Object.isNull(signal) ? Resources.failureExitCode : Resources.signalExitCode)));
+      child.once("exit", (code, signal) => settle(code ?? (signal === null ? Resources.failureExitCode : Resources.signalExitCode)));
     });
   }
 
   private static stopTree(pid: number | undefined, forced: () => void): NodeJS.Timeout {
-    const tree: readonly number[] = Object.isUndefined(pid) ? [] : ProcessRunner.listTree(pid);
+    const tree: readonly number[] = pid === undefined ? [] : ProcessRunner.listTree(pid);
     ProcessRunner.signalTree(tree, false);
     return setTimeout(() => {
       ProcessRunner.signalTree(tree, true);
@@ -107,9 +107,9 @@ export class ProcessRunner {
       return [pid];
     const listed = spawnSync(Resources.processListCommand, Resources.processListArguments, { encoding: Resources.encoding, timeout: Resources.processListTimeoutMilliseconds });
     const children = new Map<number, number[]>();
-    for (const line of Object.isUndefined(listed.error) ? listed.stdout.split(Resources.lineEnd) : []) {
+    for (const line of listed.error === undefined ? listed.stdout.split(Resources.lineEnd) : []) {
       const [id, parent] = line.trim().split(Resources.processListSeparator).map(Number);
-      if (!Object.isUndefined(id) && !Object.isUndefined(parent) && Number.isInteger(id) && Number.isInteger(parent))
+      if (id !== undefined && parent !== undefined && Number.isInteger(id) && Number.isInteger(parent))
         children.set(parent, [...(children.get(parent) ?? []), id]);
     }
     const tree: number[] = [pid];

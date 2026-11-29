@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 import type { IVitestPluginContext } from "./interfaces/i-vitest-plugin-context.ts";
 import type { IVitestPlugin } from "./interfaces/i-vitest-plugin.ts";

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 

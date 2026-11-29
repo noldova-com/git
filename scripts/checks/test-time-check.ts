@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { Writable } from "node:stream";
 
 import { ScriptException } from "../exceptions/script.exception.ts";

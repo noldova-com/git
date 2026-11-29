@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

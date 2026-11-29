@@ -84,7 +84,7 @@ class Build {
     if (Build.isInstalled())
       return Resources.successExitCode;
     const npmPath = process.env[Resources.npmPathVariable];
-    if (Object.isUndefined(npmPath) || npmPath.length === 0) {
+    if (npmPath === undefined || npmPath.length === 0) {
       Build.report(Resources.buildNeedsNpm);
       return Resources.failureExitCode;
     }

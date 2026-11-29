@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 export class Resources {
   public static readonly lineEnd: string = "\n";
   public static readonly encoding: BufferEncoding = "utf8";
@@ -556,7 +554,7 @@ export class Resources {
   }
 
   public static formatArchiveCommitDiffers(archiveName: string, found: unknown, commit: string): string {
-    return `${archiveName}: its ${Resources.commitField} is ${Object.isUndefined(found) ? Resources.missingValue : JSON.stringify(found)}, not "${commit}"; a release builds its archives `
+    return `${archiveName}: its ${Resources.commitField} is ${found === undefined ? Resources.missingValue : JSON.stringify(found)}, not "${commit}"; a release builds its archives `
       + `from a clean clone of the commit, which each records as its ${Resources.commitField}.`;
   }
 

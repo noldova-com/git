@@ -44,7 +44,7 @@ export class PackageCopyCheck {
     }
     const failure = PackageCopyCheck.field(tree, Resources.npmListErrorField);
     const code = PackageCopyCheck.field(failure, Resources.npmListCodeField);
-    if (!Object.isUndefined(failure) && code !== Resources.npmListProblemsCode)
+    if (failure !== undefined && code !== Resources.npmListProblemsCode)
       throw new NpmListFailedException(this.arguments, this.place, String(code), String(PackageCopyCheck.field(failure, Resources.npmListSummaryField)));
     const copies = new Map<string, string>();
     PackageCopyCheck.collect(tree, this.single.name, copies);
@@ -65,7 +65,7 @@ export class PackageCopyCheck {
 
   private static collect(node: unknown, name: string, copies: Map<string, string>): void {
     const dependencies = PackageCopyCheck.field(node, Resources.dependenciesField);
-    if (typeof dependencies !== "object" || Object.isNull(dependencies))
+    if (typeof dependencies !== "object" || dependencies === null)
       return;
     for (const [dependency, child] of Object.entries(dependencies)) {
       const folder = PackageCopyCheck.field(child, Resources.npmListPathField);

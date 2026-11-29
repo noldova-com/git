@@ -22,7 +22,7 @@ class TestMerge {
 
   public async runAsync(values: readonly string[]): Promise<number> {
     const [folder, count] = values;
-    if (values.length !== 2 || Object.isUndefined(folder) || Object.isUndefined(count) || !Resources.wholeNumberPattern.test(count)) {
+    if (values.length !== 2 || folder === undefined || count === undefined || !Resources.wholeNumberPattern.test(count)) {
       console.error(Resources.mergeUsage);
       return Resources.failureExitCode;
     }
@@ -50,7 +50,7 @@ class TestMerge {
     const found: number[] = [];
     for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) {
       const blob: RegExpExecArray | null = entry.isFile() ? Resources.blobFilePattern.exec(entry.name) : null;
-      if (Object.isNull(blob))
+      if (blob === null)
         continue;
       const part: string = blob[1] ?? "";
       const rootFile: string = path.join(entry.parentPath, Resources.formatPartRootFile(Number(part)));
@@ -76,7 +76,7 @@ class TestMerge {
 
   private async installAsync(): Promise<number> {
     const npm: string | undefined = process.env[Resources.npmPathVariable];
-    if (Object.isUndefined(npm) || npm.length === 0)
+    if (npm === undefined || npm.length === 0)
       throw new NpmUnavailableException();
     return await this.runner.runAsync(process.execPath, [npm, ...Resources.mergeInstall], TestMerge.root);
   }

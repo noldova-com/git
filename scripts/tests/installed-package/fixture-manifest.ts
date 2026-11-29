@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { readFile } from "node:fs/promises";
 
 import { InstalledPackageCheckFailedException } from "../../exceptions/installed-package-check-failed.exception.ts";

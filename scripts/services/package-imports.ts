@@ -24,12 +24,12 @@ export class PackageImports {
     const peers = new Map<string, string>();
     for (const name of await PackageImports.listAsync(folder)) {
       const pin = name.startsWith(`${PackageImports.ownScope}${Resources.dot}`) ? version : pins.get(name);
-      if (Object.isUndefined(pin))
+      if (pin === undefined)
         throw new ImportUnpinnedException(name, file);
       (PackageImports.isPeer(name) || ownPeers.includes(name) ? peers : dependencies).set(name, pin);
     }
     const angular = pins.get(Resources.angularCore);
-    if (Object.isUndefined(angular))
+    if (angular === undefined)
       throw new AngularCoreUnpinnedException(file);
     peers.set(Resources.angularCore, angular);
     return new PackagePins(dependencies, peers);
@@ -54,7 +54,7 @@ export class PackageImports {
     for (let index = 0; index < text.length; index++) {
       const character: string = text.charAt(index);
       const next: string = text.charAt(index + 1);
-      if (!Object.isNull(quote)) {
+      if (quote !== null) {
         code += character;
         if (character === Resources.escapeCharacter) {
           code += next;
