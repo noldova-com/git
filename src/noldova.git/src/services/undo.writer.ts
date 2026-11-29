@@ -116,17 +116,29 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async removeSettingsAsync(folders: RepositoryFolders, branches: readonly string[], signal?: AbortSignal): Promise<void> {
-    const kept: string[] = [];
+    const refused: string[] = [];
     const errors: string[] = [];
-    for (const branch of branches) {
+    let stopped: number | null = null;
+    for (const [index, branch] of branches.entries()) {
       const result = await this.removeSectionAsync(folders, branch, signal);
-      if (result === null || result.exit.code !== 0)
-        kept.push(branch);
-      if (result !== null && result.exit.code !== 0)
+      if (result === null) {
+        stopped = index;
+        break;
+      }
+      if (result.exit.code !== 0) {
+        refused.push(branch);
         errors.push(result.errors.toString(Resources.utf8Encoding));
+      }
     }
+    const left = stopped === null ? [] : await this.stillSetOfAsync(folders, branches.slice(stopped));
+    const kept = branches.filter(t => refused.includes(t) || left.includes(t));
     if (kept.length > 0)
       throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
+  }
+
+  private async stillSetOfAsync(folders: RepositoryFolders, branches: readonly string[]): Promise<readonly string[]> {
+    const settings = (await this.snapshots.readAsync(folders, false)).settings;
+    return settings === null ? branches : branches.filter(t => settings.has(t));
   }
 
   private async removeSectionAsync(folders: RepositoryFolders, branch: string, signal?: AbortSignal): Promise<ProgramResult | null> {

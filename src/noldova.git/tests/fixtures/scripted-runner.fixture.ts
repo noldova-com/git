@@ -21,6 +21,7 @@ export class ScriptedRunnerFixture extends ProgramRunner {
   public throwing: readonly [string, Error] | null = null;
   public answering: readonly [string, string] | null = null;
   public starting: (command: string) => void = () => {};
+  public finishing: (command: string) => void = () => {};
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
     const command = run.arguments.join(" ");
@@ -32,6 +33,7 @@ export class ScriptedRunnerFixture extends ProgramRunner {
     if (this.answering !== null && command.includes(this.answering[0]))
       return new ProgramResult(new ProcessExit(0, null), Buffer.from(this.answering[1]), Buffer.alloc(0), false);
     const result = await super.runAsync(run);
+    this.finishing(command);
     if (this.truncating !== null && command.includes(this.truncating))
       return new ProgramResult(result.exit, result.output, result.errors, true);
     return result;

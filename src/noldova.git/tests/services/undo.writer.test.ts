@@ -270,6 +270,43 @@ describe("UndoWriter", () => {
     await assert.rejects(undoAsync(made), { message: "broken" });
   });
 
+  const cancelAfterRemovalAsync = async (made: GitJournalEntry, cutting: boolean): Promise<readonly string[]> => {
+    const cancel = new AbortController();
+    const removals: string[] = [];
+    runner.starting = command => {
+      if (command.includes("--remove-section"))
+        removals.push(command);
+    };
+    runner.finishing = command => {
+      if (!command.includes("--remove-section"))
+        return;
+      cancel.abort();
+      runner.truncating = cutting ? "config --local --name-only" : null;
+      throw cancel.signal.reason;
+    };
+    const error: unknown = await writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal)
+      .then(() => null, (thrown: unknown) => thrown);
+    assert.ok(error instanceof UndoSettingsKeptException);
+    assert.equal(removals.length, 1);
+    return error.branches;
+  };
+
+  test("names only the branches whose settings stay when a cancel lands after git removed one, and starts no removal after the cancel", async () => {
+    const made = await makeTwoAsync();
+
+    const kept = await cancelAfterRemovalAsync(made, false);
+
+    assert.deepEqual([kept, ...await keptAsync(made)], [["two"], "", null, [GitNames.undoMethod], ["branch.two.remote=origin"]]);
+  });
+
+  test("names every branch from the cancel on when the settings it reads again are cut short", async () => {
+    const made = await makeTwoAsync();
+
+    const kept = await cancelAfterRemovalAsync(made, true);
+
+    assert.deepEqual([kept, await settingsOf("one"), await settingsOf("two")], [["one", "two"], [], ["branch.two.remote=origin"]]);
+  });
+
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {
     const first = await idOf("HEAD");
     const pick = await writeAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("side~1")));
