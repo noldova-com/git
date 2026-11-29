@@ -541,7 +541,6 @@ describe("AzureDevOpsHostRowComponent", () => {
       page.requests.answer(AzureDevOpsNames.pickAccountMethod, new RepositoryAccount(1).toJson());
       await page.openAsync(signedIn);
       const shown = page.texts(".account .notice-text, .account button");
-      const picksBefore: number = AzureDevOpsAccountList.picksOf(page.context)();
 
       await page.clickAsync("Switch account");
       await page.untilAsync(() => menuRows().length === 2);
@@ -552,7 +551,6 @@ describe("AzureDevOpsHostRowComponent", () => {
       const payloadsOf = (method: string): unknown[] => page.requests.payloads.filter((_, i) => page.requests.methods[i] === method);
 
       expect([shown, menu]).toEqual([["Account: lee@example.com", "Switch account"], [["monalisa@example.com", "false"], ["lee@example.com", "true"]]]);
-      expect([picksBefore, AzureDevOpsAccountList.picksOf(page.context)()]).toEqual([0, 1]);
       expect([payloadsOf(AzureDevOpsNames.readRepositoryAccountMethod), payloadsOf(AzureDevOpsNames.pickAccountMethod)])
         .toEqual([[repository.toJson()], [new AccountPick("dev.azure.com", "fabrikam/web/_git/site", 1).toJson()]]);
       expect(page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod)).toHaveLength(2);

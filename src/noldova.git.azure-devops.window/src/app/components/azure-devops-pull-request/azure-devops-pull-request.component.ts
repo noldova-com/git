@@ -77,7 +77,6 @@ export class AzureDevOpsPullRequestComponent {
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(true);
   private readonly isFirstSignedOut: WritableSignal<boolean> = signal<boolean>(false);
   private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
-  private readonly picks: Signal<number> = AzureDevOpsAccountList.picksOf(this.context);
   protected readonly isSignedOut: Signal<boolean> = computed(() => {
     const accounts: HostAccountList | null = this.accounts();
     const organization: string | undefined = this.reference()?.owner;
@@ -133,7 +132,6 @@ export class AzureDevOpsPullRequestComponent {
       this.login.set(AzureDevOpsPullRequestComponent.signedInAs(list, listedFor));
     }));
     effect(() => {
-      this.picks();
       const listedFor: string | null = this.listedFor();
       const accounts: HostAccountList | null = Object.isNull(listedFor) ? this.accounts() : null;
       const reference: HostReference | null = Object.isNull(accounts) ? null : this.reference();

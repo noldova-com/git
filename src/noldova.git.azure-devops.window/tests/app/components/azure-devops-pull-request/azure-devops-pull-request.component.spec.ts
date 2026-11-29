@@ -993,11 +993,12 @@ describe("AzureDevOpsPullRequestComponent", () => {
       .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()]]);
   });
 
-  it("names the vote of the account it is read with again once Switch account picks another, while it is open", async () => {
+  it("names the vote of the account it is read with again once the accounts change while it is open, as a pick or a read naming its repository does", async () => {
     const page = new Page();
-    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
+    const accounts = (): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
       "dev.azure.com/contoso"), new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam"),
-    new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("kim@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]));
+    new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("kim@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]);
+    AzureDevOpsAccountList.show(page.context, accounts());
     const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -1, "Rejected", false),
       new HostReviewer(new HostPerson("kim@fabrikam.test", null, null), 0.5, "Approved with suggestions", false)];
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
@@ -1005,7 +1006,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     await page.openAsync();
     const before: readonly string[] = page.texts(".vote-note");
 
-    AzureDevOpsAccountList.notePick(page.context);
+    AzureDevOpsAccountList.show(page.context, accounts());
     await page.untilAsync(() => page.texts(".vote-note")[0]?.startsWith("Your vote: Approved") === true);
 
     expect([before, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod).length, page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length])

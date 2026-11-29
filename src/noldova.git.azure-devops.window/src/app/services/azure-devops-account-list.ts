@@ -15,7 +15,6 @@ import { Resources } from "../../resources.ts";
 
 export class AzureDevOpsAccountList {
   private static readonly lists: WeakMap<IWindowPartContext, WritableSignal<HostAccountList | null>> = new WeakMap();
-  private static readonly picks: WeakMap<IWindowPartContext, WritableSignal<number>> = new WeakMap();
 
   public static of(context: IWindowPartContext): Signal<HostAccountList | null> {
     return AzureDevOpsAccountList.listOf(context).asReadonly();
@@ -23,14 +22,6 @@ export class AzureDevOpsAccountList {
 
   public static show(context: IWindowPartContext, list: HostAccountList | null): void {
     AzureDevOpsAccountList.listOf(context).set(list);
-  }
-
-  public static picksOf(context: IWindowPartContext): Signal<number> {
-    return AzureDevOpsAccountList.pickCountOf(context).asReadonly();
-  }
-
-  public static notePick(context: IWindowPartContext): void {
-    AzureDevOpsAccountList.pickCountOf(context).update(t => t + 1);
   }
 
   public static isSignedInTo(list: HostAccountList, organization: string): boolean {
@@ -50,15 +41,6 @@ export class AzureDevOpsAccountList {
 
   private static loginOf(list: HostAccountList, id: number | null): string | null {
     return list.accounts.find(t => t.id === id)?.signIn.account?.login ?? null;
-  }
-
-  private static pickCountOf(context: IWindowPartContext): WritableSignal<number> {
-    const known: WritableSignal<number> | undefined = AzureDevOpsAccountList.picks.get(context);
-    if (!Object.isUndefined(known))
-      return known;
-    const picks: WritableSignal<number> = signal(0);
-    AzureDevOpsAccountList.picks.set(context, picks);
-    return picks;
   }
 
   private static listOf(context: IWindowPartContext): WritableSignal<HostAccountList | null> {
