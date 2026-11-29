@@ -33,7 +33,12 @@ export const GitCode = {
   GhSignInUnconfirmed: "GhSignInUnconfirmed",
   GhSignInNeeded: "GhSignInNeeded",
   PushBehind: "PushBehind",
-  NothingToStash: "NothingToStash"
+  NothingToStash: "NothingToStash",
+  UrlRefused: "UrlRefused",
+  HostUnreachable: "HostUnreachable",
+  RepositoryNotFound: "RepositoryNotFound",
+  FolderNotEmpty: "FolderNotEmpty",
+  AlreadyRepository: "AlreadyRepository"
 } as const;
 
 export type GitCode = (typeof GitCode)[keyof typeof GitCode];

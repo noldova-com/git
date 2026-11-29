@@ -232,6 +232,26 @@ export declare const GitCode: {
    * The folder has no changes a stash would take: none at all, or only untracked files while the stash leaves them out.
    */
   readonly NothingToStash: "NothingToStash";
+  /**
+   * A clone's address is refused before git runs: it starts with `-`, names a remote helper with `::`, or isn't an https, http, ssh or local address.
+   */
+  readonly UrlRefused: "UrlRefused";
+  /**
+   * A clone couldn't reach the host: its name didn't resolve, or the connection was refused or timed out.
+   */
+  readonly HostUnreachable: "HostUnreachable";
+  /**
+   * A clone's host answered that the repository doesn't exist, which is also how hosts answer a private repository the credentials can't read.
+   */
+  readonly RepositoryNotFound: "RepositoryNotFound";
+  /**
+   * A clone's folder already exists and isn't empty.
+   */
+  readonly FolderNotEmpty: "FolderNotEmpty";
+  /**
+   * An init's folder is already inside a Git repository.
+   */
+  readonly AlreadyRepository: "AlreadyRepository";
 };
 
 /**
@@ -3346,6 +3366,36 @@ export declare const RefKind: {
 export type RefKind = (typeof RefKind)[keyof typeof RefKind];
 
 /**
+ * The phase of a running clone that git reports with a percent.
+ * @example
+ * ```ts
+ * import { ClonePhase } from "@noldova/git.protocol";
+ * export function isLast(phase: ClonePhase): boolean {
+ *   return phase === ClonePhase.CheckingOut;
+ * }
+ * ```
+ */
+export declare const ClonePhase: {
+  /**
+   * The objects are being received from the host.
+   */
+  readonly Receiving: "Receiving";
+  /**
+   * The received deltas are being resolved.
+   */
+  readonly Resolving: "Resolving";
+  /**
+   * The files are being written to the folder.
+   */
+  readonly CheckingOut: "CheckingOut";
+};
+
+/**
+ * One of {@link ClonePhase}'s wire values.
+ */
+export type ClonePhase = (typeof ClonePhase)[keyof typeof ClonePhase];
+
+/**
  * How a write recorded in the journal is undone.
  * @example
  * ```ts
@@ -4863,6 +4913,24 @@ export declare class GitNames {
   public static readonly stashMethod: string;
 
   /**
+   * `git.clone`: clones a repository into a new or empty folder, with {@link GitCloneParams}, publishing {@link GitCloneProgress} as `git.cloneProgress` while it
+   * runs; a cancelled or failed clone removes what it made. Refused as `UrlRefused` or `FolderNotEmpty`, and fails as `HostUnreachable`, `RepositoryNotFound` or
+   * a credentials code; for the app's main process only.
+   */
+  public static readonly cloneMethod: string;
+
+  /**
+   * `git.init`: starts a repository in a folder, with {@link GitFolderParams}, refused as `AlreadyRepository` when the folder is already inside one; for the
+   * app's main process only.
+   */
+  public static readonly initMethod: string;
+
+  /**
+   * `git.cloneProgress`: the event that carries a running clone's {@link GitCloneProgress}, at most ten times a second.
+   */
+  public static readonly cloneProgressEvent: string;
+
+  /**
    * `git.rebasePlan`: reads what rebasing the current branch onto a commit would replay, with {@link GitRebasePlanParams}, answering {@link GitRebasePlan}; it changes nothing.
    */
   public static readonly rebasePlanMethod: string;
@@ -6148,6 +6216,109 @@ export declare class GitStashParams {
 
   /**
    * Writes the parameters' JSON form, with the fields `folder`, `message`, `includeUntracked` and `basedOn`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.clone`: the repository's address, the folder to clone into, and the id its progress events carry, or none.
+ * @example
+ * ```ts
+ * import { GitCloneParams } from "@noldova/git.protocol";
+ * export const params: GitCloneParams = new GitCloneParams("https://host.example/team/repo.git", "/home/a/repo", "c1");
+ * ```
+ */
+export declare class GitCloneParams {
+  /**
+   * The repository's address: an https, http or ssh URL, an scp-style `user@host:path`, or a local path; one line of at most 1000 characters; untrusted.
+   */
+  public readonly url: string;
+
+  /**
+   * The folder to clone into, which must not exist or be empty, an absolute POSIX, drive or UNC path of at most 4096 characters; untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The id each `git.cloneProgress` event of this clone carries, one line, or null to publish none.
+   */
+  public readonly progress: string | null;
+
+  /**
+   * Creates the parameters.
+   * @param url The address; one line, not empty.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param progress The progress id, one line and not empty, or null; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the address is empty or not one line, the folder isn't absolute or is too long, or the id is empty or not one line.
+   */
+  public constructor(url: string, folder: string, progress?: string | null, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCloneParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `url`, `folder` and, when there is one, `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How far a running clone is: its phase and that phase's percent, with the id its `git.clone` call gave.
+ * @example
+ * ```ts
+ * import { ClonePhase, GitCloneProgress } from "@noldova/git.protocol";
+ * export const progress: GitCloneProgress = new GitCloneProgress("c1", ClonePhase.Receiving, 45);
+ * ```
+ */
+export declare class GitCloneProgress {
+  /**
+   * The id the clone's parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * The phase git reports.
+   */
+  public readonly phase: ClonePhase;
+
+  /**
+   * The phase's percent, a whole number from 0 to 100.
+   */
+  public readonly percent: number;
+
+  /**
+   * Creates the progress.
+   * @param progress The id; one line, not empty.
+   * @param phase The phase.
+   * @param percent The percent; a whole number from 0 to 100.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line, or the percent isn't a whole number from 0 to 100.
+   */
+  public constructor(progress: string, phase: ClonePhase, percent: number, reader?: JsonReader);
+
+  /**
+   * Reads the progress from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The progress's path in error messages; `$` by default.
+   * @returns The progress.
+   * @throws {JsonException} When the value isn't an object, a field is missing or of the wrong type, or the phase isn't one of {@link ClonePhase}'s; it comes
+   * from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCloneProgress;
+
+  /**
+   * Writes the progress's JSON form, with the fields `progress`, `phase` and `percent`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

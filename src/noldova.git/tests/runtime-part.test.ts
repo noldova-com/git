@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi } from "vitest";
 
@@ -19,7 +20,7 @@ import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -37,6 +38,16 @@ import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 interface IWriteCase {
   readonly name: string;
   readonly payload: (basedOn: string) => JsonValue;
+}
+
+class NewWriteCase {
+  public readonly name: string;
+  public readonly payload: JsonValue;
+
+  public constructor(name: string, payload: JsonValue) {
+    this.name = name;
+    this.payload = payload;
+  }
 }
 
 describe("RuntimePart", () => {
@@ -248,7 +259,9 @@ describe("RuntimePart", () => {
       GitNames.mergeMethod,
       GitNames.rebaseMethod,
       GitNames.fetchMethod,
-      GitNames.stashMethod
+      GitNames.stashMethod,
+      GitNames.cloneMethod,
+      GitNames.initMethod
     ]);
     assert.equal(status.branch, "main");
     assert.deepEqual(status.entries.map(t => t.path), ["a.txt"]);
@@ -428,7 +441,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.cloneProgressEvent]);
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
     assert.deepEqual(order, [WatchStart.Seen, "answered"]);
@@ -577,6 +590,49 @@ describe("RuntimePart", () => {
         assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
+
+    it("refuses git.clone and git.init from any caller but the app's main process acting for a window, before reading their request", async () => {
+      const copy = path.join(repository.root, "copy");
+      const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy })];
+
+      for (const { name, payload } of cases) {
+        await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
+        await assert.rejects(writeAsync(name, payload, ShellClients.commandLine), unauthorized);
+        await assert.rejects(writeAsync(name, payload, ShellClients.mainProcess, null), unauthorized);
+        await assert.rejects(writeAsync(name, { refused: true }, "test"), unauthorized);
+      }
+
+      await assert.rejects(stat(copy), { code: "ENOENT" });
+    });
+
+    it("clones for a person's click, publishing its progress to the window that asked and none for a call without a progress id, journals it as not undoable, and refuses a folder that isn't empty", async () => {
+      const copy = path.join(repository.root, "copy");
+
+      assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: copy, progress: "c1" }), null);
+
+      const progress = supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent);
+      assert.ok(progress.length > 0);
+      assert.ok(progress.every(t => t[1] === 1 && t[2] === 2 && GitCloneProgress.fromJson(t[3]).progress === "c1"));
+      assert.equal((await repository.runGitAsync(["-C", copy, "rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
+      const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: copy }));
+      assert.deepEqual(journal.entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves.length]), [[GitNames.cloneMethod, UndoMode.None, null, "main", 0]]);
+      await assert.rejects(writeAsync(GitNames.cloneMethod, { url: repository.folder, folder: copy }), failure(DesktopCode.Internal, FailureCode.Git));
+      assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: path.join(repository.root, "quiet") }), null);
+      assert.equal(supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent).length, progress.length);
+    });
+
+    it("starts a repository for a person's click, journals it as not undoable, and refuses a folder already inside one", async () => {
+      const folder = path.join(repository.root, "fresh");
+      await mkdir(folder);
+
+      assert.equal(await writeAsync(GitNames.initMethod, { folder }), null);
+
+      assert.equal((await repository.runGitAsync(["-C", folder, "rev-parse", "--show-toplevel"])).trim(), (await realpath(folder)).replaceAll("\\", "/"));
+      const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder }));
+      assert.deepEqual(journal.entries.map(t => [t.method, t.undo, t.moves.length]), [[GitNames.initMethod, UndoMode.None, 0]]);
+      await assert.rejects(writeAsync(GitNames.initMethod, { folder }), failure(DesktopCode.Internal, FailureCode.Git));
+      await assert.rejects(writeAsync(GitNames.initMethod, { folder: repository.folder }), failure(DesktopCode.Internal, FailureCode.Git));
+    });
 
     it("fetches and pulls for a person's click and answers null, refusing a moved status as Stale and a branch without an upstream before git runs", async () => {
       const remote = path.join(repository.root, "remote.git");

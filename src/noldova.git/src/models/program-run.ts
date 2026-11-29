@@ -26,6 +26,7 @@ export class ProgramRun {
   public readonly signal: AbortSignal | undefined;
   public readonly input: Buffer;
   public readonly isLogged: boolean;
+  public readonly onErrors: ((chunk: Buffer) => void) | null;
 
   private constructor(
     program: Program,
@@ -37,7 +38,8 @@ export class ProgramRun {
     limits: ProgramLimits,
     signal?: AbortSignal,
     input: Buffer = Buffer.alloc(0),
-    isLogged: boolean = true) {
+    isLogged: boolean = true,
+    onErrors: ((chunk: Buffer) => void) | null = null) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -52,6 +54,7 @@ export class ProgramRun {
       this.signal = signal;
     this.input = input;
     this.isLogged = isLogged;
+    this.onErrors = onErrors;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
@@ -60,12 +63,16 @@ export class ProgramRun {
 
   public withInput(input: Buffer): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
-      this.isLogged);
+      this.isLogged, this.onErrors);
   }
 
   public unlogged(): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      false);
+      false, this.onErrors);
+  }
+
+  public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {
+    return new ProgramRun(Program.Git, Access.Write, gitArguments.values, workingFolder, null, null, limits, signal, Buffer.alloc(0), false, onErrors);
   }
 
   public static writeGit(

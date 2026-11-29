@@ -50,6 +50,11 @@ export class FieldCheck {
       FieldCheck.fail(field, Resources.countExpected, reader);
   }
 
+  public static requirePercent(value: number, field: string, reader?: JsonReader): void {
+    if (!Number.isSafeInteger(value) || value < 0 || value > Resources.maximumPercent)
+      FieldCheck.fail(field, Resources.percentExpected, reader);
+  }
+
   public static requirePositive(value: number | null, field: string, reader?: JsonReader): void {
     if (value === null || !Number.isSafeInteger(value) || value < 1)
       FieldCheck.fail(field, Resources.positiveExpected, reader);
