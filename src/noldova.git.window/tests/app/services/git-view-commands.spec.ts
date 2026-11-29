@@ -34,12 +34,12 @@ describe("GitViewCommands", () => {
 
   it("names each of the Git view's actions as a command with its button's words, icon and, where a Git client's convention names one, its key", () => {
     expect(GitViewCommands.contributions().map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
-      ["git.fetch", "Git: Fetch", "download", null],
-      ["git.pull", "Git: Pull", "arrow_downward", null],
-      ["git.push", "Git: Push", "arrow_upward", "Mod+P"],
-      ["git.stash", "Git: Stash", "inventory_2", "Mod+Shift+S"],
+      ["git.fetchChanges", "Git: Fetch", "download", null],
+      ["git.pullChanges", "Git: Pull", "arrow_downward", null],
+      ["git.pushChanges", "Git: Push", "arrow_upward", "Mod+P"],
+      ["git.stashChanges", "Git: Stash", "inventory_2", "Mod+Shift+S"],
       ["git.stageAll", "Git: Stage all", "add", null],
-      ["git.commit", "Git: Commit", "check", null],
+      ["git.commitChanges", "Git: Commit", "check", null],
       ["git.newBranch", "Git: New branch", "call_split", "Mod+Shift+N"]
     ]);
   });
@@ -56,7 +56,7 @@ describe("GitViewCommands", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.status": changed.toJson() });
     view.state.message.set("Fix the view");
 
-    for (const name of ["git.fetch", "git.pull", "git.push", "git.stash", "git.stageAll", "git.commit"])
+    for (const name of ["git.fetchChanges", "git.pullChanges", "git.pushChanges", "git.stashChanges", "git.stageAll", "git.commitChanges"])
       await commandOf(name).runAsync(null);
 
     expect(["git.fetch", "git.pull", "git.push", "git.stash", "git.stage", "git.commit"].map(t => view.requested(t).length)).toEqual([1, 1, 1, 1, 1, 1]);
@@ -92,16 +92,16 @@ describe("GitViewCommands", () => {
   });
 
   it.each([
-    ["changes on a branch ahead and behind its upstream", changed, ["git.fetch", "git.pull", "git.push", "git.stash", "git.stageAll", "git.newBranch"]],
-    ["a clean branch with no upstream", GitFixtures.status(), ["git.fetch", "git.push", "git.newBranch"]],
-    ["a clean branch level with its upstream", GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, false)), ["git.fetch", "git.pull", "git.newBranch"]],
-    ["a branch whose upstream is gone", GitFixtures.status([], new StatusUpstream("origin/old", 2, 0, true)), ["git.fetch", "git.push", "git.newBranch"]],
-    ["a detached head", GitFixtures.status([], null, { branch: null }), ["git.fetch", "git.newBranch"]]
+    ["changes on a branch ahead and behind its upstream", changed, ["git.fetchChanges", "git.pullChanges", "git.pushChanges", "git.stashChanges", "git.stageAll", "git.newBranch"]],
+    ["a clean branch with no upstream", GitFixtures.status(), ["git.fetchChanges", "git.pushChanges", "git.newBranch"]],
+    ["a clean branch level with its upstream", GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, false)), ["git.fetchChanges", "git.pullChanges", "git.newBranch"]],
+    ["a branch whose upstream is gone", GitFixtures.status([], new StatusUpstream("origin/old", 0, 0, true)), ["git.fetchChanges", "git.newBranch"]],
+    ["a detached head", GitFixtures.status([], null, { branch: null }), ["git.fetchChanges", "git.newBranch"]]
   ])("turns each command on exactly while its button is enabled, for %s", async (_, status, names) => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
 
     expect(enabled()).toEqual(names);
-    const buttons: Readonly<Record<string, string>> = { "git.pull": ".pull", "git.push": ".push", "git.stageAll": "nol-git-file-group:last-of-type .move-all", "git.commit": ".commit" };
+    const buttons: Readonly<Record<string, string>> = { "git.pullChanges": ".pull", "git.pushChanges": ".push", "git.stageAll": "nol-git-file-group:last-of-type .move-all", "git.commitChanges": ".commit" };
     expect(Object.entries(buttons).flatMap(([name, selector]) => {
       const button: boolean | null = disabled(view, selector);
       return Object.isNull(button) || button === !commandOf(name).isEnabled(null) ? [] : [name];
@@ -110,10 +110,10 @@ describe("GitViewCommands", () => {
 
   it("turns Commit on once a message is typed with files staged, as the Commit button, and every command off while a write runs", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": changed.toJson() });
-    const before: boolean = commandOf("git.commit").isEnabled(null);
+    const before: boolean = commandOf("git.commitChanges").isEnabled(null);
     view.state.message.set("Fix the view");
     await view.fixture.whenStable();
-    const typed: readonly boolean[] = [commandOf("git.commit").isEnabled(null), disabled(view, ".commit") === false];
+    const typed: readonly boolean[] = [commandOf("git.commitChanges").isEnabled(null), disabled(view, ".commit") === false];
     view.state.busy.set(true);
 
     expect([before, typed, enabled()]).toEqual([false, [true, true], []]);
@@ -124,10 +124,10 @@ describe("GitViewCommands", () => {
     const other: GitViewStateService = TestBed.runInInjectionContext(() => new GitViewStateService());
     const detach: () => void = GitViewCommands.attach(other);
     view.fixture.destroy();
-    await Wait.until(() => commandOf("git.fetch").isEnabled(null));
+    await Wait.until(() => commandOf("git.fetchChanges").isEnabled(null));
     detach();
 
-    await commandOf("git.fetch").runAsync(null);
+    await commandOf("git.fetchChanges").runAsync(null);
 
     expect([enabled(), view.requested("git.fetch")]).toEqual([[], []]);
   });
