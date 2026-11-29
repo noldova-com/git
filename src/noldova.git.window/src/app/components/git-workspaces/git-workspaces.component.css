@@ -18,6 +18,8 @@
 }
 
 .panel {
+  --nol-section-header-space-above: 0.5rem;
+
   display: flex;
   flex-direction: column;
   gap: 0.125rem;

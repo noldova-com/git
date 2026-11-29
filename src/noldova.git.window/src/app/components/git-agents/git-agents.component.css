@@ -72,10 +72,6 @@ button.row {
   color: var(--nol-text-muted);
 }
 
-nol-section-header {
-  margin-block-start: var(--nol-section-header-space-above);
-}
-
 .agent {
   color: var(--nol-author-8);
 }

@@ -18,10 +18,17 @@
 }
 
 .panel {
+  --nol-section-header-space-above: 0;
+  --nol-section-header-caret: calc(var(--nol-icon) + 0.125rem);
+
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
   padding: 0.5rem 0.25rem;
+}
+
+.branches {
+  --nol-section-header-space-above: 0.5rem;
 }
 
 .ms {

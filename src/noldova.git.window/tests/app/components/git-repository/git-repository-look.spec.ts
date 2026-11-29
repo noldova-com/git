@@ -171,28 +171,25 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest).left - RepositoryLook.box(branch).left)).toBe(0);
   });
 
-  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.75rem high, its caret where a top-level row's icon starts, its label 0.25rem after it, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.75rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>("nol-section-header")];
     const icon: DOMRect = RepositoryLook.box(element.querySelector(".row.changes .ms"));
+    const name: DOMRect = RepositoryLook.box(element.querySelector(".row.changes .grow"));
     const part = (header: HTMLElement, selector: string): DOMRect => RepositoryLook.box(header.querySelector(selector));
 
     expect(headers.map(t => t.querySelector(".nol-section-header-label")?.textContent?.trim())).toEqual(["Branches", "Pull requests", "Remotes", "Tags", "Stashes", "Worktrees", "Submodules"]);
     expect(headers.map(t => [RepositoryLook.rem(RepositoryLook.box(t).height), RepositoryLook.rem(part(t, ".nol-section-header-caret").left - icon.left),
-      RepositoryLook.rem(part(t, ".nol-section-header-label").left - part(t, ".nol-section-header-caret").right)])).toEqual(headers.map(() => [1.75, 0, 0.25]));
+      RepositoryLook.rem(part(t, ".nol-section-header-label").left - name.left)])).toEqual(headers.map(() => [1.75, 0, 0]));
   });
 
-  it.each(AppearanceFixture.modes)("spaces each section after Branches the kit's space above a header and the panel's gap from the one before, its pull requests' last row included, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("spaces Branches 0.625rem below the links and each section after it the panel's gap from the one before, its pull requests' last row included, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const headers = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("nol-section-header")];
     const headerOf = (name: string): HTMLElement | undefined => headers().find(t => t.querySelector(".nol-section-header-label")?.textContent?.trim() === name);
     const names = (): string[] => headers().map(t => t.querySelector(".nol-section-header-label")?.textContent?.trim() ?? "");
-    const probe: HTMLElement = element.appendChild(document.createElement("div"));
-    probe.style.height = "calc(var(--nol-section-header-space-above) + 0.125rem)";
-    const space: number = RepositoryLook.rem(RepositoryLook.box(probe).height);
-    probe.remove();
     headerOf("Branches")?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
     headerOf("Pull requests")?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
     await RepositoryLook.untilAsync(() => Object.isNull(element.querySelector("button[title=feature]")) && Object.isNull(element.querySelector(".pull-request")));
@@ -203,9 +200,11 @@ describe("GitRepositoryComponent in the kit's look", () => {
     await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(".pull-request")));
     const rows: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".pull-request")];
     const expanded: number = RepositoryLook.rem(RepositoryLook.box(headerOf("Remotes") ?? null).top - RepositoryLook.box(rows.at(-1) ?? null).bottom);
+    const branches: HTMLElement | undefined = headerOf("Branches");
+    const above: number = RepositoryLook.rem(RepositoryLook.box(branches ?? null).top - RepositoryLook.box(branches?.previousElementSibling ?? null).bottom);
 
     expect(shown.map(t => t.querySelector(".nol-section-header-label")?.textContent?.trim())).toEqual(["Branches", "Pull requests", "Remotes", "Tags", "Stashes", "Worktrees", "Submodules"]);
-    expect([space, ...collapsed, expanded]).toEqual([0.875, ...Array.from({ length: 7 }, () => space)]);
+    expect([above, ...collapsed, expanded]).toEqual([0.625, ...Array.from({ length: 7 }, () => 0.125)]);
   });
 
   it.each(AppearanceFixture.modes)("lays a host's row out as History: the same height, icon and text edges, under it by the gap History keeps under Changes, in %s mode", async mode => {

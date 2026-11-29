@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
         </button>
       }
 
-      <nol-section-header [label]="resources.branchesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.branchesLabel)"
+      <nol-section-header class="branches" [label]="resources.branchesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.branchesLabel)"
         (expandedChange)="toggle(resources.branchesLabel)" [actionsShown]="true">
         <button nolSectionHeaderAction type="button" nol-icon-button class="new-branch" [icon]="resources.createBranchIcon" [label]="resources.newBranchLabel"
           [nolTooltip]="resources.newBranchLabel" [disabled]="writableStatus === null" (click)="writableStatus !== null && newBranchAsync(path, writableStatus)"></button>

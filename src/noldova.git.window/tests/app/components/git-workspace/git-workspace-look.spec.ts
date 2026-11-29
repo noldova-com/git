@@ -252,7 +252,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       rem((box(t).top + box(t).bottom - box(t.parentElement ?? t).top - box(t.parentElement ?? t).bottom) / 2), getComputedStyle(t).backgroundColor, getComputedStyle(t).color,
       getComputedStyle(t).fontSize])).toEqual(badges.map(() => [1, true, 0.5, 0, resolve("var(--nol-badge)"), resolve("var(--nol-badge-text)"), "11px"]));
     expect(sections.map(t => [(t.querySelector<HTMLElement>("[role=heading]") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
-      .toEqual([["WORKSPACES", 0.875, 1.75], ["VIEWS", 0.875, 1.75], ["HOSTS", 0.875, 1.75]]);
+      .toEqual([["WORKSPACES", 0.625, 1.75], ["VIEWS", 0.625, 1.75], ["HOSTS", 0.625, 1.75]]);
     expect([host.innerText.replace(/\s+/gu, " ").trim(), rem(box(dot).width), rem(box(dot).height), rem(box(dot).left - box(host).left), getComputedStyle(dot).backgroundColor,
       getComputedStyle(detail).color, getComputedStyle(detail).fontSize, rem(box(host).right - box(detail).right)])
       .toEqual(["GitHub signed in", 0.5, 0.5, 0.5, resolve("var(--nol-status-ok)"), resolve("var(--nol-text-muted)"), "12px", 0.5]);
