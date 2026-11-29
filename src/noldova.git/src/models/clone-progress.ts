@@ -9,6 +9,7 @@
 import { ClonePhase } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
+import { PhaseStep } from "./phase-step.ts";
 
 export class CloneProgress {
   private static readonly PHASES: ReadonlyMap<string, ClonePhase> = new Map([
@@ -21,7 +22,7 @@ export class CloneProgress {
   private readonly decoder: TextDecoder = new TextDecoder();
   private pending: string = "";
   private kept: string = "";
-  private last: { phase: ClonePhase; percent: number; at: number } | null = null;
+  private last: PhaseStep | null = null;
 
   public constructor(publish: (phase: ClonePhase, percent: number) => void, now: () => number = () => Date.now()) {
     this.publish = publish;
@@ -53,7 +54,7 @@ export class CloneProgress {
     const last = this.last;
     if (last !== null && last.phase === phase && (last.percent === percent || (percent < Resources.wholePercent && at - last.at < Resources.progressMilliseconds)))
       return;
-    this.last = { phase, percent, at };
+    this.last = new PhaseStep(phase, percent, at);
     this.publish(phase, percent);
   }
 

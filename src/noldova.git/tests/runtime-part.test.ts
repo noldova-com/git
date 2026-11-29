@@ -40,6 +40,16 @@ interface IWriteCase {
   readonly payload: (basedOn: string) => JsonValue;
 }
 
+class NewWriteCase {
+  public readonly name: string;
+  public readonly payload: JsonValue;
+
+  public constructor(name: string, payload: JsonValue) {
+    this.name = name;
+    this.payload = payload;
+  }
+}
+
 describe("RuntimePart", () => {
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
@@ -584,10 +594,10 @@ describe("RuntimePart", () => {
 
     it("refuses git.clone, git.init and git.cancelClone from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
-      const cases: readonly [string, JsonValue][] = [[GitNames.cloneMethod, { url: repository.folder, folder: copy }], [GitNames.initMethod, { folder: copy }],
-        [GitNames.cancelCloneMethod, { progress: "c1" }]];
+      const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
+        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" })];
 
-      for (const [name, payload] of cases) {
+      for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
         await assert.rejects(writeAsync(name, payload, ShellClients.commandLine), unauthorized);
         await assert.rejects(writeAsync(name, payload, ShellClients.mainProcess, null), unauthorized);

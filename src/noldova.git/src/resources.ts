@@ -471,6 +471,9 @@ export class Resources {
   public static readonly optionPrefix: string = "-";
   public static readonly remoteHelperSeparator: string = "::";
   public static readonly missingFileCode: string = "ENOENT";
+  public static readonly existingFileCode: string = "EEXIST";
+  public static readonly removeRetries: number = 5;
+  public static readonly removeRetryMilliseconds: number = 200;
   public static readonly initCommand: string = "init";
   public static readonly initArguments: readonly string[] = ["init", "--quiet"];
   public static readonly repositoryNotFoundPattern: RegExp = /repository '[^']*' not found|does not appear to be a git repository|Repository not found/v;
@@ -1114,6 +1117,10 @@ export class Resources {
 
   public static formatNotOurs(folder: string): string {
     return `Left alone the worktree at ${folder}, which the module didn't make.`;
+  }
+
+  public static formatCloneCleanupFailed(folder: string, failure: string): string {
+    return `Couldn't remove what a failed or cancelled clone left in ${folder}: ${failure}`;
   }
 
   public static formatReconcileFailed(target: string, failure: string): string {
