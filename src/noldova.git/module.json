@@ -1,6 +1,6 @@
 {
   "id": "git",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "displayName": "Git",
   "description": "Shows a folder's Git state, stages, commits, switches branches, pushes, pulls, cherry-picks and reverts, and lets AI agents stage, commit, branch, push and pull through permission requests.",
   "parts": ["runtime", "window"],
@@ -72,7 +72,20 @@
     "events": ["git.changed", "git.cloneProgress"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
-    "commands": ["git.openHistory", "git.openCommandLog", "git.openConflicts", "git.openWorkspace", "git.openAcross"],
+    "commands": [
+      "git.openHistory",
+      "git.openCommandLog",
+      "git.openConflicts",
+      "git.openWorkspace",
+      "git.openAcross",
+      "git.fetchChanges",
+      "git.pullChanges",
+      "git.pushChanges",
+      "git.stashChanges",
+      "git.stageAll",
+      "git.commitChanges",
+      "git.newBranch"
+    ],
     "statusBarItems": ["git.branch", "git.fetched", "git.lastCommand"],
     "tools": [
       "git_status",

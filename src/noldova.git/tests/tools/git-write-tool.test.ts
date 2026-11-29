@@ -97,4 +97,27 @@ describe("GitWriteTool", () => {
     assert.deepEqual([bug.code, bug.moduleCode], [ToolFailureCode.OutcomeUncertain, "git.internal"]);
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "c.txt\nd.txt\n");
   });
+
+  it("tells the agent a write cancelled after it finished is done and recorded, with the status read after it, in Desktop's uncertain failure", async () => {
+    await repository.writeAsync("c.txt", "new\n");
+    const processes = supervisor.createContext();
+    const cancel = new AbortController();
+    let isWritten = false;
+    supervisor.context.answer("startProcessAsync", request => {
+      if (isWritten && request.arguments.includes("status"))
+        cancel.abort();
+      isWritten ||= request.arguments.includes("add");
+      return processes.startProcessAsync(request);
+    });
+    answerer.answerNext(PermissionDecision.AllowedOnce);
+
+    const outcome = await session.callAsync("git_stage", { paths: ["c.txt"] }, { signal: cancel.signal });
+
+    assert.ok(outcome instanceof ToolFailure, "a ToolFailure");
+    assert.deepEqual([outcome.code, outcome.moduleCode, outcome.message], [ToolFailureCode.OutcomeUncertain, "git.writeDone",
+      "The call was cancelled after the write finished: the write is done and recorded in the journal, and the status after it follows."]);
+    assert.deepEqual(outcome.content.map(t => [t.origin, t.isUntrusted]), [["git:repository", true]]);
+    assert.match(outcome.content[0]?.value ?? "", /"c\.txt"/v);
+    assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "c.txt\n");
+  });
 });

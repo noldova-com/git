@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ErrorHandler, inject } from "@angular/core";
+import { afterRenderEffect, Component, DOCUMENT, ErrorHandler, inject, type Signal, viewChild } from "@angular/core";
 import { TimeFormatService } from "@noldova/desktop.window";
 import { type GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
@@ -22,9 +22,20 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 export class GitUndoMenuComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
+  private readonly document: Document = inject(DOCUMENT);
+  private readonly trigger: Signal<MenuTriggerDirective> = viewChild.required(MenuTriggerDirective);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
+
+  public constructor() {
+    afterRenderEffect({
+      write: () => {
+        this.state.recentActions();
+        this.keepFocus();
+      }
+    });
+  }
 
   protected read(): void {
     this.state.readRecentActionsAsync().catch((error: unknown) => this.errors.handleError(error));
@@ -44,5 +55,11 @@ export class GitUndoMenuComponent {
 
   protected undo(entry: GitJournalEntry): void {
     void this.state.undoEntryAsync(entry);
+  }
+
+  private keepFocus(): void {
+    const trigger: MenuTriggerDirective = this.trigger();
+    if (trigger.isOpen() && this.document.activeElement === this.document.body)
+      trigger.openFocusing("mouse");
   }
 }

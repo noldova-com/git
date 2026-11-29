@@ -13,6 +13,7 @@ import {
   type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
   type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitStatus, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
+import { DialogService } from "@noldova/ui.components.angular";
 
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileLayout } from "../enums/git-file-layout.ts";
@@ -23,6 +24,7 @@ import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { Resources } from "../../resources.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
 import { GitFolder } from "./git-folder.ts";
+import { GitNewBranch } from "./git-new-branch.ts";
 import { GitPendingSwitch } from "./git-pending-switch.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitSigningRead } from "../models/git-signing-read.ts";
@@ -32,6 +34,7 @@ export class GitViewStateService {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly dialogs: DialogService = inject(DialogService);
   private readonly diffs: Map<string, Promise<GitDiff>> = new Map();
   private reads: number = 0;
   private opened: number = 0;
@@ -70,6 +73,34 @@ export class GitViewStateService {
     const folder: string | null = this.folder();
     const branch: string | null = this.status()?.branch ?? null;
     return Object.isNull(folder) || Object.isNull(branch) ? null : GitCommitPrefixes.prefixFor(folder, branch);
+  });
+  public readonly canWrite: Signal<boolean> = computed(() => !this.busy() && !Object.isNull(this.status()));
+  public readonly canPull: Signal<boolean> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return this.canWrite() && !Object.isNull(status) && !Object.isNull(status.branch) && !Object.isNull(status.upstream) && !status.upstream.gone;
+  });
+  public readonly canPush: Signal<boolean> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return this.canWrite() && !Object.isNull(status) && !Object.isNull(status.branch) && (Object.isNull(status.upstream) || status.upstream.ahead > 0);
+  });
+  public readonly canStash: Signal<boolean> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return this.canWrite() && !Object.isNull(status) && status.entries.length > 0;
+  });
+  public readonly canStageAll: Signal<boolean> = computed(() => this.canWrite() && this.countOf(GitFileGroupKind.Changes) > 0);
+  public readonly canAmend: Signal<boolean> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return !Object.isNull(status) && !Object.isNull(status.head) && Object.isNull(status.operation)
+      && !(!Object.isNull(status.upstream) && !status.upstream.gone && status.upstream.ahead === 0);
+  });
+  public readonly commitMessage: Signal<string> = computed(() => {
+    const typed: string = this.message().trim();
+    return typed.length > 0 ? typed : this.status()?.operation?.message ?? "";
+  });
+  public readonly canCommit: Signal<boolean> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return this.canWrite() && !Object.isNull(status) && this.conflicts() === 0 && this.commitMessage().length > 0
+      && (this.amending() ? this.canAmend() : this.staged() > 0 || !Object.isNull(status.operation));
   });
 
   public constructor() {
@@ -293,6 +324,20 @@ export class GitViewStateService {
 
   public fetchAsync(): Promise<void> {
     return this.writeAsync((folder, basedOn) => this.client.fetchAsync(folder, basedOn));
+  }
+
+  public stashAsync(): Promise<void> {
+    return this.writeAsync((folder, basedOn) => this.client.stashAsync(folder, null, true, basedOn));
+  }
+
+  public stageAllAsync(): Promise<void> {
+    return this.stageAsync(this.groups().filter(t => t.kind === GitFileGroupKind.Changes).flatMap(t => t.rows.map(row => row.path)));
+  }
+
+  public async newBranchAsync(): Promise<void> {
+    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(this.readFolder()));
+    if (!Object.isNull(name))
+      await this.createBranchAsync(name);
   }
 
   public forcePushAsync(offer: GitForcePushOffer): Promise<void> {

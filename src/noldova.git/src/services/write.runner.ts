@@ -55,12 +55,14 @@ export class WriteRunner {
       this.onWriting(folders.top);
       try {
         await write.runAsync(folders, status, signal);
-        await this.recordAsync(folders, write, before, signal);
+        await this.recordAsync(folders, write, before);
       } catch (error) {
+        if (error instanceof UndoSettingsKeptException) {
+          await this.recordAsync(folders, write, before);
+          throw error;
+        }
         if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
           throw new WriteOutcomeUnknownException(error);
-        if (error instanceof UndoSettingsKeptException)
-          await this.recordAsync(folders, write, before, signal);
         throw error;
       } finally {
         this.onWritten(folders.top);
@@ -76,7 +78,7 @@ export class WriteRunner {
         const folders = await read(write.folder);
         let after: RefSnapshot;
         try {
-          after = await this.snapshots.readAsync(folders, false, signal);
+          after = await this.snapshots.readAsync(folders, false);
         } catch (error) {
           if (!(error instanceof GitFailureException))
             throw error;
@@ -89,10 +91,10 @@ export class WriteRunner {
     });
   }
 
-  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot, signal?: AbortSignal): Promise<void> {
+  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot): Promise<void> {
     let after: RefSnapshot;
     try {
-      after = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index, signal);
+      after = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index);
     } catch (error) {
       if (!(error instanceof GitFailureException))
         throw error;

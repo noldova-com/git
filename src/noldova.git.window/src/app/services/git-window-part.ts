@@ -27,6 +27,7 @@ import { GitRecentRepositories } from "./git-recent-repositories.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitStatusBar } from "./git-status-bar.ts";
 import { GitStatusFollower } from "./git-status-follower.ts";
+import { GitViewCommands } from "./git-view-commands.ts";
 import { GitWindowContext } from "./git-window-context.ts";
 import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
@@ -121,6 +122,8 @@ export class GitWindowPart implements IWindowPart {
       GitWorkspaceAcrossViews.open(context);
       return null;
     }));
+    for (const command of GitViewCommands.contributions())
+      context.registerCommand(command);
     context.registerSettingsPage(new SettingsPageContribution(Resources.accountsPage,
       () => import("../components/git-accounts/git-accounts.component.ts").then(t => t.GitAccountsComponent)));
     this.unfollowAccounts = GitHostAccounts.follow(accounts => {
