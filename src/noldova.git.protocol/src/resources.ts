@@ -17,6 +17,8 @@ export class Resources {
   public static readonly baseField: string = "base";
   public static readonly objectIdPattern: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   public static readonly countExpected: string = "a whole number of zero or more";
+  public static readonly percentExpected: string = "a whole number from 0 to 100";
+  public static readonly maximumPercent: number = 100;
   public static readonly avatarImageExpected: string = "a PNG, JPEG, GIF or WebP image as a base64 data address of at most 90000 characters, or null";
   public static readonly positiveExpected: string = "a whole number above zero";
   public static readonly pathBytesExpected: string = "the path's bytes in base64";
@@ -249,6 +251,10 @@ export class Resources {
   public static readonly updateRefsField: string = "updateRefs";
   public static readonly allRemotesField: string = "allRemotes";
   public static readonly includeUntrackedField: string = "includeUntracked";
+  public static readonly urlField: string = "url";
+  public static readonly progressField: string = "progress";
+  public static readonly phaseField: string = "phase";
+  public static readonly percentField: string = "percent";
   public static readonly newline: string = "\n";
   public static readonly maximumRebaseSteps: number = 500;
   public static readonly rebaseMessageExpected: string = "a message exactly when the action is Reword or Squash";

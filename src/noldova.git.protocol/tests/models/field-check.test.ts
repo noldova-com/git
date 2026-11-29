@@ -41,6 +41,13 @@ describe("FieldCheck", () => {
       assert.throws(() => FieldCheck.requireCount(value, "ahead"), refusal("ahead", "a whole number of zero or more"));
   });
 
+  it("requires a percent, a whole number from 0 to 100", () => {
+    assert.doesNotThrow(() => FieldCheck.requirePercent(0, "percent"));
+    assert.doesNotThrow(() => FieldCheck.requirePercent(100, "percent"));
+    for (const value of [-1, 101, 0.5, Number.NaN])
+      assert.throws(() => FieldCheck.requirePercent(value, "percent"), refusal("percent", "a whole number from 0 to 100"));
+  });
+
   it("requires a whole number above zero", () => {
     assert.doesNotThrow(() => FieldCheck.requirePositive(1, "oldNumber"));
     for (const value of [null, 0, 1.5, 2 ** 53])
