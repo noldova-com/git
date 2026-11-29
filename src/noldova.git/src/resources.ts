@@ -475,6 +475,7 @@ export class Resources {
   public static readonly repositoryNotFoundPattern: RegExp = /repository '[^']*' not found|does not appear to be a git repository|Repository not found/v;
   public static readonly hostUnreachablePattern: RegExp = /Could not resolve host|Could not resolve hostname|Failed to connect to|Connection refused|Connection timed out|Network is unreachable/v;
   public static readonly folderNotEmptyPattern: RegExp = /already exists and is not an empty directory/v;
+  public static readonly carriageReturn: string = "\r";
   public static readonly progressLineEndPattern: RegExp = /[\r\n]/v;
   public static readonly progressPattern: RegExp = /^(?<phase>Receiving objects|Resolving deltas|Updating files):\s+(?<percent>\d{1,3})%/v;
   public static readonly phaseGroup: string = "phase";

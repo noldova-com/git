@@ -33,9 +33,10 @@ export class CloneProgress {
   }
 
   public write(chunk: Buffer): void {
-    const lines = (this.pending + this.decoder.decode(chunk, { stream: true })).split(Resources.progressLineEndPattern);
-    this.pending = lines.pop() ?? "";
-    for (const line of lines)
+    const text = this.pending + this.decoder.decode(chunk, { stream: true });
+    const end = Math.max(text.lastIndexOf(Resources.carriageReturn), text.lastIndexOf(Resources.lineEnd)) + 1;
+    this.pending = text.slice(end);
+    for (const line of text.slice(0, end).split(Resources.progressLineEndPattern))
       this.read(line);
   }
 
