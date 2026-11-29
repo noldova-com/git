@@ -85,6 +85,7 @@ export class Resources {
   public static readonly initAlreadyRepository: string = "This folder is already inside a Git repository, so nothing ran.";
   public static readonly cloneHostUnreachable: string = "Git couldn't reach the repository's host. Check the address and your connection.";
   public static readonly cloneRepositoryNotFound: string = "The host answered that the repository doesn't exist, which is also its answer when your Git credentials can't read it. Check the address and your access.";
+  public static readonly cloneSecretDropped: string = "Clone doesn't use or keep a password or token typed into the address, and the host asked Git to sign in. Sign in to the host through a Git credential helper, such as Git Credential Manager, then clone again.";
   public static readonly pickDuringOperation: string = "A merge, rebase, cherry-pick or revert is in progress, or a file has conflicts, so the module doesn't start another. Finish or abort it first.";
   public static readonly pickStopped: string = "Git stopped on conflicts. Resolve them, stage the files and commit, or abort.";
   public static readonly pickEmpty: string = "That commit's change is already here, so there is nothing to apply. Nothing changed.";
@@ -467,6 +468,12 @@ export class Resources {
   public static readonly cloneRemoteName: string = "origin";
   public static readonly clonedTransports: readonly RemoteTransport[] = [RemoteTransport.Https, RemoteTransport.Ssh, RemoteTransport.File];
   public static readonly cloneMilliseconds: number = 4 * 60 * 60 * 1000;
+  public static readonly cloneUserinfoPattern: RegExp = /^(https?://)([^/?#]*)@/iv;
+  public static readonly clonePasswordSeparator: string = ":";
+  public static readonly cloneTokenUserPattern: RegExp = /^(?:gh[pousr]_|github_pat_|glpat-)/v;
+  public static readonly cloneSafeGitVersion: string = "2.45.1";
+  public static readonly cloneVersionPattern: RegExp = /^git version 2.(d+)(?:.(d+))?/v;
+  public static readonly cloneUnsafePatches: ReadonlyMap<number, number> = new Map([[39, 4], [40, 2], [41, 1], [42, 2], [43, 4], [44, 1], [45, 1]]);
   public static readonly optionPrefix: string = "-";
   public static readonly remoteHelperSeparator: string = "::";
   public static readonly missingFileCode: string = "ENOENT";
@@ -1117,6 +1124,10 @@ export class Resources {
 
   public static formatNotOurs(folder: string): string {
     return `Left alone the worktree at ${folder}, which the module didn't make.`;
+  }
+
+  public static formatCloneGitUnsafe(version: string | null): string {
+    return `${version === null ? "This Git" : `Git ${version}`} can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git ${Resources.cloneSafeGitVersion} or later, then clone again.`;
   }
 
   public static formatCloneCleanupFailed(folder: string, failure: string): string {

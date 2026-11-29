@@ -33,6 +33,17 @@ export class GitVersionReader {
       throw new GitTooOldException(GitVersionReader.versionOf(output));
   }
 
+  public async requireCloneSafeAsync(folder: string): Promise<void> {
+    await this.requireAsync(folder);
+    const output = await this.readAsync(folder);
+    const match = Resources.cloneVersionPattern.exec(output);
+    const fixed = match === null ? undefined : Resources.cloneUnsafePatches.get(Number(match[1]));
+    if (match !== null && fixed !== undefined && Number(match[2] ?? 0) < fixed) {
+      const version = GitVersionReader.versionOf(output);
+      throw new GitTooOldException(version, Resources.formatCloneGitUnsafe(version));
+    }
+  }
+
   public async atLeastAsync(folder: string, version: GitVersion): Promise<boolean> {
     return GitVersionReader.isAtLeast(await this.readAsync(folder), version);
   }

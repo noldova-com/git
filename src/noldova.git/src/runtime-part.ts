@@ -345,7 +345,7 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
-    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), (t, connection, window) => new CloneWriter(runner, context.log, t.url, t.folder, (phase, percent) => {
+    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), (t, connection, window) => new CloneWriter(runner, context.log, versions, t.url, t.folder, (phase, percent) => {
       if (t.progress !== null)
         cloneProgress.publishTo(connection, window, new GitCloneProgress(t.progress, phase, percent).toJson());
     }));

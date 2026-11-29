@@ -73,6 +73,56 @@ describe("GitVersionReader", () => {
     assert.deepEqual(answers, cases.map(([, version]) => version));
   });
 
+  test("refuses a clone on each git CVE-2024-32004 affects, naming its version and the version to install, and accepts each fixed release", async () => {
+    const cases = [
+      ["git version 2.39.0\n", "2.39.0"],
+      ["git version 2.39.3 (Apple Git-146)", "2.39.3"],
+      ["git version 2.40.1", "2.40.1"],
+      ["git version 2.41.0.windows.1", "2.41.0.windows.1"],
+      ["git version 2.42.1", "2.42.1"],
+      ["git version 2.43.3", "2.43.3"],
+      ["git version 2.44.0", "2.44.0"],
+      ["git version 2.45.0.rc1", "2.45.0.rc1"],
+      ["git version 2.45", "2.45"],
+      ["git version 2.39.4", undefined],
+      ["git version 2.39.5 (Apple Git-154)", undefined],
+      ["git version 2.40.2", undefined],
+      ["git version 2.41.1", undefined],
+      ["git version 2.42.2", undefined],
+      ["git version 2.43.4", undefined],
+      ["git version 2.44.1", undefined],
+      ["git version 2.45.1", undefined],
+      ["git version 2.46.0.windows.1", undefined],
+      ["git version 3.0.0", undefined]
+    ] as const;
+    const answers: (string | null | undefined)[] = [];
+
+    for (const [output] of cases) {
+      runner.answering = ["version", output];
+      answers.push(await new GitVersionReader(runner).requireCloneSafeAsync(repository.folder).then(() => undefined, (error: unknown) => {
+        assert.ok(error instanceof GitTooOldException);
+        assert.deepEqual([error.code, error.gitCode], [FailureCode.Git, GitCode.GitTooOld]);
+        assert.equal(error.message, `Git ${String(error.gitVersion)} can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git 2.45.1 or later, then clone again.`);
+        return error.gitVersion;
+      }));
+    }
+
+    assert.deepEqual(answers, cases.map(([, version]) => version));
+  });
+
+  test("refuses a clone on a git older than the module takes as too old, and says so when an affected git names no version it can read", async () => {
+    runner.answering = ["version", "git version 2.38.5\n"];
+    await assert.rejects(new GitVersionReader(runner).requireCloneSafeAsync(repository.folder), {
+      name: "GitTooOldException", gitCode: GitCode.GitTooOld, gitVersion: "2.38.5", message: "The Git module needs git 2.39 or later."
+    });
+
+    runner.answering = ["version", "git version 2.39.1.a.b.c.d\n"];
+    await assert.rejects(new GitVersionReader(runner).requireCloneSafeAsync(repository.folder), {
+      name: "GitTooOldException", gitCode: GitCode.GitTooOld, gitVersion: null,
+      message: "This Git can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git 2.45.1 or later, then clone again."
+    });
+  });
+
   test("says whether git is at least a given version, reading it once for every question", async () => {
     const commands: string[] = [];
     runner.starting = command => commands.push(command);

@@ -18,8 +18,8 @@ export class GitTooOldException extends GitFailureException {
   public override readonly output: IUntrustedText | null = null;
   public readonly gitVersion: string | null;
 
-  public constructor(gitVersion: string | null) {
-    super(Resources.gitTooOld);
+  public constructor(gitVersion: string | null, message: string = Resources.gitTooOld) {
+    super(message);
 
     this.gitVersion = gitVersion;
   }
