@@ -32,6 +32,7 @@ class Menu {
   public readonly handled: unknown[] = [];
   public reads: number = 0;
   public failure: Error | null = null;
+  public journal: Promise<readonly GitJournalEntry[]> | null = null;
   public readonly fixture: ComponentFixture<GitUndoMenuComponent>;
 
   public constructor() {
@@ -39,6 +40,8 @@ class Menu {
       this.reads++;
       if (!Object.isNull(this.failure))
         throw this.failure;
+      if (!Object.isNull(this.journal))
+        this.recentActions.set(await this.journal);
     }, undoEntryAsync: async (entry: GitJournalEntry): Promise<void> => {
       this.undone.push(entry);
     } };
@@ -82,6 +85,19 @@ describe("GitUndoMenuComponent", () => {
     await menu.openAsync();
 
     expect([menu.reads, menu.rows()]).toEqual([1, [["No actions yet", true]]]);
+  });
+
+  it("lists the actions the journal answers after the menu opens, the first time it opens", async () => {
+    const menu: Menu = new Menu();
+    const { promise, resolve } = Promise.withResolvers<readonly GitJournalEntry[]>();
+    menu.journal = promise;
+    await menu.openAsync();
+    const before: readonly (readonly unknown[])[] = menu.rows();
+
+    resolve([entryOf("7", "git.commit", "main", UndoMode.Refs), entryOf("6", "git.stage", "main", UndoMode.Index)]);
+    await menu.settleAsync();
+
+    expect([before, menu.rows()]).toEqual([[["No actions yet", true]], [[`Commit on main|${time}|Undo`, false], [`Stage on main|${time}|Undo`, false]]]);
   });
 
   it("lists each action on its branch with its time, offering Undo only for one Git can undo", async () => {
