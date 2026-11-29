@@ -89,8 +89,10 @@ describe("GitUndoMenuComponent", () => {
 
   it("lists the actions the journal answers after the menu opens, the first time it opens", async () => {
     const menu: Menu = new Menu();
-    const { promise, resolve } = Promise.withResolvers<readonly GitJournalEntry[]>();
-    menu.journal = promise;
+    let resolve: (entries: readonly GitJournalEntry[]) => void = () => undefined;
+    menu.journal = new Promise(t => {
+      resolve = t;
+    });
     await menu.openAsync();
     const before: readonly (readonly unknown[])[] = menu.rows();
 
