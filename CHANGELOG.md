@@ -9,6 +9,7 @@ Each version's section is written by the pull request that changes the version, 
 - A write cancelled, or out of time, after its git work finished is recorded in the journal and reported as done, rather than as an outcome that isn't known. An undo of a made branch that is cancelled or runs out of time while it removes the branch's settings stops there, still shows in the journal and the Undo menu, and names each branch whose settings it kept. An agent's write tool cancelled after its point of no return answers `OutcomeUncertain` with the detail `git.writeDone`, that the write is done and recorded, and the status read after it (#142).
 - Recent actions lists the journal's actions the first time it opens in a session, by click or by ArrowDown or ArrowUp, rather than "No actions yet" (#157).
 - The Git view's actions are commands that Search and Show all commands find, and that take a key in Settings › Keyboard shortcuts: `git.fetchChanges`, `git.pullChanges`, `git.pushChanges` (Mod+P), `git.stashChanges` (Mod+Shift+S), `git.stageAll`, `git.commitChanges` and `git.newBranch` (Mod+Shift+N). Each runs on the open Git view, on when its button is, and none is on while no Git view is open (#159).
+- Every panel's rows end on one right edge, 0.75rem inside the panel, where the dock header's last action ends, and inside a bordered card on the card's own content edge; History's date column is right-aligned, and its rows, header and toolbar field keep that edge while the list scrolls (#153).
 
 ## 0.0.9
 
