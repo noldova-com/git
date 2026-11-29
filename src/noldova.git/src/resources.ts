@@ -130,6 +130,8 @@ export class Resources {
   public static readonly noFolderToolCode: string = "git.noFolder";
   public static readonly invalidArgumentToolCode: string = "git.invalidArgument";
   public static readonly tooLargeToolCode: string = "git.tooLarge";
+  public static readonly writeDoneToolCode: string = "git.writeDone";
+  public static readonly writeDoneCancelled: string = "The call was cancelled after the write finished: the write is done and recorded in the journal, and the status after it follows.";
   public static readonly resultTooLarge: string = "The result is larger than a tool result holds even after cutting it.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
   public static readonly latin1Encoding: BufferEncoding = "latin1";
