@@ -604,7 +604,8 @@ describe("GitHistoryComponent", () => {
     const notRepository = GitFixtures.failure(FailureCode.NotRepository, null, "This folder isn't inside a git repository with a working tree.");
     const renderAsync = async (scan: JsonValue | Error): Promise<RenderedHistory> => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
-      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan });
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan,
+        "git.branches": GitFixtures.branches("main", ["main"]).toJson() });
       GitFixtures.setUp(context);
       const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
       fixture.componentRef.setInput("instance", "/work/group");
@@ -648,6 +649,25 @@ describe("GitHistoryComponent", () => {
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
 
       expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]])]).toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]]]);
+    });
+
+    it("offers nothing again once every repository it found is gone, and says none is under the folder", async () => {
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
+      history.context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches")
+          throw GitFixtures.failure(FailureCode.NotRepository);
+        return GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository }, method);
+      });
+      history.element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
+
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length]).toEqual([1, 0,
+        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0]);
     });
 
     it.each([

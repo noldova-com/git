@@ -100,15 +100,21 @@ describe("GitViewComponent", () => {
         [[Resources.historyDocumentName, "/work/project/api"]]]);
   });
 
-  it("offers the repositories found again from the empty state once the dialog was cancelled, with no second look", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
-      "git.scanRepositories": new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/project/api", "/work/project/site"]).toJson() }, ".empty");
+  it("offers the repositories found again from the empty state once the dialog was cancelled, with no second look, less one removed since", async () => {
+    const answers = { ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository), "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/project/api", "/work/project/site"]).toJson() };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
     const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
     await Wait.until(() => dialogs().length === 1);
     TestBed.inject(ApplicationRef).tick();
     dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
     await Wait.until(() => dialogs().length === 0);
     await view.untilAsync(() => view.all(".open-found").length === 1);
+    view.context.answer("requestAsync", async (method: string, params: unknown) => {
+      if (method === "git.branches" && Object.isObject(params) && "folder" in params && params.folder === "/work/project/api")
+        throw GitFixtures.failure(FailureCode.NotRepository);
+      return GitFixtures.answerFor(answers, method);
+    });
     view.find(".open-found").click();
     await Wait.until(() => dialogs().length === 1);
     TestBed.inject(ApplicationRef).tick();
@@ -117,7 +123,7 @@ describe("GitViewComponent", () => {
     await Wait.until(() => dialogs().length === 0);
     const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
 
-    expect([view.texts(".open-found"), listed, scans, view.context.callsOf("openDocument").length]).toEqual([["Open the repositories found…"], ["api", "site"], 1, 0]);
+    expect([view.texts(".open-found"), listed, scans, view.context.callsOf("openDocument").length]).toEqual([["Open the repositories found…"], ["site"], 1, 0]);
   });
 
   it("offers nothing from the empty state of a folder with no repository under it", async () => {

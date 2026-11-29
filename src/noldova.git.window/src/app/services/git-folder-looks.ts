@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { GitRepositoryScan } from "@noldova/git.protocol";
+import { GitRepositoryScan } from "@noldova/git.protocol";
 
 import { Resources } from "../../resources.ts";
 import { GitFolderLook } from "../models/git-folder-look.ts";
 import { GitRepositoryScans } from "./git-repository-scans.ts";
-import type { GitRuntimeClient } from "./git-runtime-client.ts";
+import { GitRuntimeClient } from "./git-runtime-client.ts";
 
 export class GitFolderLooks {
   private static readonly looks: Map<string, GitFolderLook> = new Map();
@@ -31,6 +31,16 @@ export class GitFolderLooks {
     look.offers.delete(offer);
     if (look.offers.size === 0)
       GitFolderLooks.looks.delete(look.folder);
+  }
+
+  public static async offerKeptAsync(look: GitFolderLook, scan: GitRepositoryScan, client: GitRuntimeClient, offer: (scan: GitRepositoryScan) => void): Promise<void> {
+    const present: readonly boolean[] = await Promise.all(scan.repositories.map(async folder =>
+      await client.branchesAsync(folder).then(() => true, (error: unknown) => !GitRuntimeClient.isNotRepository(error))));
+    const kept: GitRepositoryScan = new GitRepositoryScan(scan.end, scan.repositories.filter((_, index) => present[index] === true));
+    look.scan.set(kept);
+    look.text.set(GitRepositoryScans.belowTextOf(look.folder, kept));
+    if (kept.repositories.length > 0)
+      offer(kept);
   }
 
   private static async lookAsync(look: GitFolderLook, client: GitRuntimeClient, report: (error: unknown) => void): Promise<void> {

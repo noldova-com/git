@@ -232,8 +232,8 @@ export class GitHistoryComponent {
     return GitAvatars.imageOf(this.instance(), row.graph.shown.email, row.graph.commit.id);
   }
 
-  protected openFound(scan: GitRepositoryScan): void {
-    this.offer(scan);
+  protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
+    void GitFolderLooks.offerKeptAsync(look, scan, this.client, this.offer);
   }
 
   protected select(row: GitHistoryRow): void {

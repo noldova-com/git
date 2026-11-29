@@ -58,13 +58,10 @@ export class GitViewComponent {
   protected readonly linkFailed: WritableSignal<boolean> = signal(false);
   protected readonly firstConflict: Signal<string | null> = computed(() =>
     this.state.groups().filter(t => t.kind === GitFileGroupKind.Conflicts).flatMap(t => t.rows)[0]?.path ?? null);
-  protected readonly found: Signal<GitRepositoryScan | null> = computed(() => {
-    const look: GitFolderLook | null = this.look();
-    return Object.isNull(look) ? null : GitRepositoryScans.foundIn(look);
-  });
+  protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly offersGit: Signal<boolean> = computed(() => this.state.phase() === GitViewPhase.GitMissing || this.state.phase() === GitViewPhase.GitTooOld);
+  protected readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
 
-  private readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   private readonly lookFolder: Signal<string | null> = computed(() => this.state.phase() === GitViewPhase.NotRepository ? this.state.readFolder() : null);
   private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.state.readFolder(), scan);
 
@@ -139,8 +136,8 @@ export class GitViewComponent {
     void this.state.continueOperationAsync().catch((error: unknown) => this.errors.handleError(error));
   }
 
-  protected openFound(scan: GitRepositoryScan): void {
-    this.offer(scan);
+  protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
+    void GitFolderLooks.offerKeptAsync(look, scan, new GitRuntimeClient(this.context), this.offer);
   }
 
   protected skipOperation(): void {

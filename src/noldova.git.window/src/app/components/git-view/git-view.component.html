@@ -23,10 +23,12 @@ LICENSE file in the root directory of this source tree.
         </div>
       }
     }
-    @if (found(); as scan) {
-      <span class="actions">
-        <button nol-button type="button" class="open-found" (click)="openFound(scan)">{{ resources.openFoundLabel }}</button>
-      </span>
+    @if (look(); as folderLook) {
+      @if (foundIn(folderLook); as scan) {
+        <span class="actions">
+          <button nol-button type="button" class="open-found" (click)="openFound(folderLook, scan)">{{ resources.openFoundLabel }}</button>
+        </span>
+      }
     }
   </div>
 } @else if (state.status(); as status) {

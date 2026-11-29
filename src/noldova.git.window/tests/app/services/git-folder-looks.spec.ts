@@ -11,7 +11,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
-import type { GitFolderLook } from "../../../src/app/models/git-folder-look.ts";
+import { GitFolderLook } from "../../../src/app/models/git-folder-look.ts";
 import { GitFolderLooks } from "../../../src/app/services/git-folder-looks.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
@@ -90,5 +90,38 @@ describe("GitFolderLooks", () => {
     expect(look.scan()).toBeNull();
     expect([look.text(), looking.reported.length, looking.offered]).toEqual([
       "This folder, /work/group, isn't inside a Git repository. Open a folder inside a repository, or use Add repository on the Dashboard to look for the ones under it.", 1, []]);
+  });
+
+  describe("offering a kept answer again", () => {
+    const keepingAsync = async (gone: readonly string[], broken: readonly string[]): Promise<{ look: GitFolderLook; offered: string[]; asked: number }> => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const named = (params: unknown, folders: readonly string[]): boolean => Object.isObject(params) && "folder" in params && folders.some(t => t === params.folder);
+      context.answer("requestAsync", async (method: string, params: unknown) => {
+        if (named(params, gone))
+          throw GitFixtures.failure(FailureCode.NotRepository);
+        if (named(params, broken))
+          throw GitFixtures.failure(FailureCode.Git, null, "It broke.");
+        return GitFixtures.answerFor({ "git.branches": GitFixtures.branches("main", ["main"]).toJson() }, method);
+      });
+      const look: GitFolderLook = new GitFolderLook(folder);
+      const offered: string[] = [];
+      await GitFolderLooks.offerKeptAsync(look, new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/group/api", "/work/group/site", "/work/group/lib"]), new GitRuntimeClient(context),
+        scan => offered.push(scan.repositories.join(",")));
+      return { look, offered, asked: context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length };
+    };
+
+    it("drops each repository that's gone since the look, keeping one whose check failed for another reason, and offers the rest", async () => {
+      const { look, offered, asked } = await keepingAsync(["/work/group/api"], ["/work/group/lib"]);
+
+      expect([asked, offered, look.scan()?.end, look.scan()?.repositories, look.text()]).toEqual([3, ["/work/group/site,/work/group/lib"], ScanEnd.FolderLimit,
+        ["/work/group/site", "/work/group/lib"], "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it."]);
+    });
+
+    it("offers nothing once every repository is gone, keeping no repository and saying none was found", async () => {
+      const { look, offered } = await keepingAsync(["/work/group/api", "/work/group/site", "/work/group/lib"], []);
+
+      expect([offered, look.scan()?.repositories, look.text()]).toEqual([[], [],
+        "This folder, /work/group, isn't inside a Git repository, and none of the first 10,000 folders under it holds one. Open a folder further down, or one inside a repository."]);
+    });
   });
 });
