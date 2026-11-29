@@ -333,13 +333,14 @@ describe("FolderTreeWatch", () => {
     refusing = folder => (folder === "src/deep" ? "EPERM" : null);
     await tree.startAsync();
     await heardAsync("ready.txt");
-    for (let count = -1; count !== asked.answers.length;) {
-      count = asked.answers.length;
-      await Promise.allSettled(asked.answers);
+    muted = true;
+    const pending = (): unknown[] => [...asked.answers, ...vi.mocked(stat).mock.results.map(t => t.value), ...vi.mocked(readdir).mock.results.map(t => t.value)];
+    for (let count = -1; count !== pending().length;) {
+      count = pending().length;
+      await Promise.allSettled(pending());
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     const started = asked.folders.length;
-    muted = true;
     await rm(path.join(repository.folder, "bin"), { recursive: true });
     await rm(path.join(repository.folder, "src", "deep"), { recursive: true });
     tree.recheck();
