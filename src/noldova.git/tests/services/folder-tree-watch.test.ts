@@ -29,135 +29,70 @@ interface IAskedFolders {
   readonly answers: Promise<unknown>[];
 }
 
-describe("FolderTreeWatch", () => {
-  interface IOpened { readonly folder: string; readonly watcher: FSWatcher; isClosed: boolean }
 
-  let template: RepositoryFixture;
-  let repository: RepositoryFixture;
-  const cleanUps: CleanUps = new CleanUps();
-  let realWatch: typeof watch;
-  let tree: FolderTreeWatch;
-  let create: () => FolderTreeWatch;
-  let names: (string | null)[];
-  let failures: unknown[];
-  let refusals: string[];
-  let opened: IOpened[];
-  let listeners: (() => boolean)[];
-  let refusing: (folder: string) => string | null;
-  let paths: IgnoredPaths;
-  let ending: AbortController;
-  let waits: string[];
-  let ended: string | null;
+interface IOpened { readonly folder: string; readonly watcher: FSWatcher; isClosed: boolean }
 
-  beforeAll(async () => {
-    template = await RepositoryFixture.createAsync();
-    ({ watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs"));
-  });
+interface IMadeTree {
+  readonly repository: RepositoryFixture;
+  readonly create: () => FolderTreeWatch;
+  readonly tree: FolderTreeWatch;
+}
 
-  afterAll(async () => {
-    await template.disposeAsync();
-  });
+class WatchedTree {
+  public readonly cleanUps: CleanUps = new CleanUps();
+  public readonly names: (string | null)[] = [];
+  public readonly failures: unknown[] = [];
+  public readonly refusals: string[] = [];
+  public readonly opened: IOpened[] = [];
+  public refusing: (folder: string) => string | null = () => null;
+  private readonly template: RepositoryFixture;
+  private readonly realWatch: typeof watch;
+  private readonly ending: AbortController = new AbortController();
+  private readonly waits: string[] = [];
+  private listeners: (() => boolean)[] = [];
+  private made: IMadeTree | null = null;
+  private lastPaths: IgnoredPaths | null = null;
+  private ended: string | null = null;
 
-  beforeEach(async () => {
-    ending = new AbortController();
-    waits = [];
-    ended = null;
-    onTestFailed(() => {
-      console.log(ended ?? stateOf());
-    });
-    repository = await RepositoryFixture.createAsync(template);
-    cleanUps.add(() => repository.disposeAsync());
-    const supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
-    cleanUps.add(() => supervisor.disposeAsync());
-    cleanUps.add(() => {
-      vi.restoreAllMocks();
-    });
-    names = [];
-    failures = [];
-    refusals = [];
-    opened = [];
-    listeners = [];
-    await repository.writeAsync(".gitignore", "bin/\n");
-    await mkdir(path.join(repository.folder, "src", "deep"), { recursive: true });
-    await mkdir(path.join(repository.folder, "bin", "obj"), { recursive: true });
-    await settledAsync();
-    refusing = () => null;
-    vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
-      const relative = path.relative(repository.folder, String(folder)).replaceAll("\\", "/");
-      const code = refusing(relative);
-      if (code !== null)
-        throw failure(code);
-      const watcher = realWatch(folder, { persistent: false }, listener);
-      const entry: IOpened = { folder: relative, watcher, isClosed: false };
-      watcher.on("close", () => {
-        entry.isClosed = true;
-        hear();
-      });
-      opened.push(entry);
-      hear();
-      return watcher;
-    });
-    create = () => {
-      paths = new IgnoredPaths(new ProgramRunner(supervisor.context));
-      const created = new FolderTreeWatch(repository.folder, repository.folder, paths, name => {
-        names.push(name);
-        hear();
-      }, error => {
-        failures.push(error);
-        hear();
-      }, folder => {
-        refusals.push(path.relative(repository.folder, folder).replaceAll("\\", "/"));
-        hear();
-      });
-      cleanUps.add(() => created.close());
-      return created;
-    };
-    tree = create();
-  });
+  public constructor(template: RepositoryFixture, realWatch: typeof watch) {
+    this.template = template;
+    this.realWatch = realWatch;
+  }
 
-  afterEach(async () => {
-    ended = stateOf();
-    ending.abort(new Error("The test ended before this wait."));
-    hear();
-    await cleanUps.runAsync();
-  });
+  public get repository(): RepositoryFixture {
+    return this.part().repository;
+  }
 
-  const stateOf = (): string => [`FolderTreeWatch's test was waiting on: ${waits.join(" | ") || "nothing"}`, `live watches: ${live().join(", ")}`,
-    `names heard: ${names.slice(-20).map(String).join(", ")}`, `refused: ${refusals.join(", ")}`, `failures: ${failures.map(String).join(", ")}`].join("\n  ");
-  const waitingAsync = async (label: string, wait: () => Promise<void>): Promise<void> => {
-    const own = waits;
-    own.push(label);
-    try {
-      await wait();
-    } finally {
-      own.splice(own.indexOf(label), 1);
-    }
+  public get tree(): FolderTreeWatch {
+    return this.part().tree;
+  }
+
+  public get create(): () => FolderTreeWatch {
+    return this.part().create;
+  }
+
+  public get paths(): IgnoredPaths {
+    if (this.lastPaths === null)
+      throw new Error("The test's tree isn't made yet.");
+    return this.lastPaths;
+  }
+
+  public readonly hear = (): void => {
+    this.listeners = this.listeners.filter(t => !t());
   };
-  const settledAsync = (): Promise<void> => waitingAsync("the worktree's settled file", async () => {
-    const { signal } = ending;
-    let isHeard = false;
-    let heard: () => void = () => undefined;
-    const settled = new Promise<void>(resolve => {
-      heard = resolve;
-    });
-    const probe = realWatch(repository.folder, { persistent: false }, (_event, name) => {
-      if (name === "settled.txt") {
-        isHeard = true;
-        heard();
-      }
-    });
-    for (let round = 0; !isHeard; round++) {
-      signal.throwIfAborted();
-      await repository.writeAsync("settled.txt", `settled ${String(round)}\n`);
-      await Promise.race([settled, new Promise<void>(resolve => setImmediate(resolve))]);
-    }
-    probe.close();
-  });
-  const hear = (): void => {
-    listeners = listeners.filter(t => !t());
+
+  public readonly live = (): string[] => this.opened.filter(t => !t.isClosed).map(t => t.folder).sort();
+
+  public readonly openedOf = (folder: string): IOpened => {
+    const found = this.opened.findLast(t => t.folder === folder);
+    assert.ok(found !== undefined);
+    return found;
   };
-  const untilAsync = (isDone: () => boolean): Promise<void> => waitingAsync(String(isDone), () => new Promise((resolve, reject) => {
-    const { signal } = ending;
+
+  public readonly failure = (code: string): Error => Object.assign(new Error(code), { code });
+
+  public readonly untilAsync = (isDone: () => boolean): Promise<void> => this.waitingAsync(String(isDone), () => new Promise((resolve, reject) => {
+    const { signal } = this.ending;
     const look = (): boolean => {
       if (signal.aborted)
         reject(signal.reason);
@@ -166,27 +101,22 @@ describe("FolderTreeWatch", () => {
       return signal.aborted || isDone();
     };
     if (!look())
-      listeners.push(look);
+      this.listeners.push(look);
   }));
-  const live = (): string[] => opened.filter(t => !t.isClosed).map(t => t.folder).sort();
-  const openedOf = (folder: string): IOpened => {
-    const found = opened.findLast(t => t.folder === folder);
-    assert.ok(found !== undefined);
-    return found;
-  };
-  const failure = (code: string): Error => Object.assign(new Error(code), { code });
-  const heardAsync = (file: string): Promise<void> => waitingAsync(`hearing ${file}`, async () => {
-    const { signal } = ending;
-    const heard = untilAsync(() => names.includes(file));
-    for (let round = 0; !names.includes(file); round++) {
+
+  public readonly heardAsync = (file: string): Promise<void> => this.waitingAsync(`hearing ${file}`, async () => {
+    const { signal } = this.ending;
+    const heard = this.untilAsync(() => this.names.includes(file));
+    for (let round = 0; !this.names.includes(file); round++) {
       signal.throwIfAborted();
-      await repository.writeAsync(file, `ready ${String(round)}\n`);
+      await this.repository.writeAsync(file, `ready ${String(round)}\n`);
       await Promise.race([heard, new Promise<void>(resolve => setImmediate(resolve))]);
     }
-    await checkedAsync();
+    await this.checkedAsync();
   });
-  const checkedAsync = async (): Promise<void> => {
-    const { signal } = ending;
+
+  public readonly checkedAsync = async (): Promise<void> => {
+    const { signal } = this.ending;
     for (let count = -1; count !== vi.mocked(stat).mock.results.length;) {
       signal.throwIfAborted();
       count = vi.mocked(stat).mock.results.length;
@@ -194,25 +124,28 @@ describe("FolderTreeWatch", () => {
       await new Promise<void>(resolve => setImmediate(resolve));
     }
   };
-  const removedAsync = (folder: string): Promise<void> => waitingAsync(`the watches in ${folder} closing once it is removed`, async () => {
-    const { signal } = ending;
-    const isWatched = (): boolean => live().some(t => t === folder || t.startsWith(`${folder}/`));
+
+  public readonly removedAsync = (folder: string): Promise<void> => this.waitingAsync(`the watches in ${folder} closing once it is removed`, async () => {
+    const { signal } = this.ending;
+    const isWatched = (): boolean => this.live().some(t => t === folder || t.startsWith(`${folder}/`));
     const isLossy = process.platform === "darwin";
     for (let round = 0; round === 0 || isWatched(); round++) {
       signal.throwIfAborted();
       if (round === 0 || isLossy) {
         if (round > 0)
-          await mkdir(path.join(repository.folder, folder), { recursive: true });
-        await rm(path.join(repository.folder, folder), { recursive: true, force: true });
+          await mkdir(path.join(this.repository.folder, folder), { recursive: true });
+        await rm(path.join(this.repository.folder, folder), { recursive: true, force: true });
       }
       await new Promise<void>(resolve => setImmediate(resolve));
-      await checkedAsync();
+      await this.checkedAsync();
     }
   });
-  const askedOf = (): IAskedFolders => {
+
+  public readonly askedOf = (): IAskedFolders => {
     const folders: string[][] = [];
     const answers: Promise<unknown>[] = [];
     const original = IgnoredPaths.prototype.ignoredFoldersAsync;
+    const hear = this.hear;
     vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(function (this: IgnoredPaths, top: string, asked: readonly string[], signal?: AbortSignal) {
       const answer = original.call(this, top, asked, signal);
       answers.push(answer.finally(() => {
@@ -224,7 +157,187 @@ describe("FolderTreeWatch", () => {
     return { folders, answers };
   };
 
+  public async setUpAsync(): Promise<void> {
+    const repository = await RepositoryFixture.createAsync(this.template);
+    this.cleanUps.add(() => repository.disposeAsync());
+    const supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    this.cleanUps.add(() => supervisor.disposeAsync());
+    this.cleanUps.add(() => {
+      vi.restoreAllMocks();
+    });
+    await repository.writeAsync(".gitignore", "bin/\n");
+    await mkdir(path.join(repository.folder, "src", "deep"), { recursive: true });
+    await mkdir(path.join(repository.folder, "bin", "obj"), { recursive: true });
+    await this.settledAsync(repository);
+    vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
+      const relative = path.relative(repository.folder, String(folder)).replaceAll("\\", "/");
+      const code = this.refusing(relative);
+      if (code !== null)
+        throw this.failure(code);
+      const watcher = this.realWatch(folder, { persistent: false }, listener);
+      const entry: IOpened = { folder: relative, watcher, isClosed: false };
+      watcher.on("close", () => {
+        entry.isClosed = true;
+        this.hear();
+      });
+      this.opened.push(entry);
+      this.hear();
+      return watcher;
+    });
+    const create = (): FolderTreeWatch => {
+      const paths = new IgnoredPaths(new ProgramRunner(supervisor.context));
+      this.lastPaths = paths;
+      const created = new FolderTreeWatch(repository.folder, repository.folder, paths, name => {
+        this.names.push(name);
+        this.hear();
+      }, error => {
+        this.failures.push(error);
+        this.hear();
+      }, folder => {
+        this.refusals.push(path.relative(repository.folder, folder).replaceAll("\\", "/"));
+        this.hear();
+      });
+      this.cleanUps.add(() => created.close());
+      return created;
+    };
+    this.made = { repository, create, tree: create() };
+  }
+
+  public async endAsync(): Promise<void> {
+    this.ended = this.report();
+    this.ending.abort(new Error("The test ended before this wait."));
+    this.hear();
+    await this.cleanUps.runAsync();
+  }
+
+  public failureReport(): string {
+    return this.ended ?? this.report();
+  }
+
+  private report(): string {
+    return [`FolderTreeWatch's test was waiting on: ${this.waits.join(" | ") || "nothing"}`, `live watches: ${this.live().join(", ")}`,
+      `names heard: ${this.names.slice(-20).map(String).join(", ")}`, `refused: ${this.refusals.join(", ")}`, `failures: ${this.failures.map(String).join(", ")}`]
+      .join("\n  ");
+  }
+
+  private part(): IMadeTree {
+    if (this.made === null)
+      throw new Error("The test's tree isn't made yet.");
+    return this.made;
+  }
+
+  private async waitingAsync(label: string, wait: () => Promise<void>): Promise<void> {
+    this.waits.push(label);
+    try {
+      await wait();
+    } finally {
+      this.waits.splice(this.waits.indexOf(label), 1);
+    }
+  }
+
+  private async settledAsync(repository: RepositoryFixture): Promise<void> {
+    await this.waitingAsync("the worktree's settled file", async () => {
+      const { signal } = this.ending;
+      let isHeard = false;
+      let heard: () => void = () => undefined;
+      const settled = new Promise<void>(resolve => {
+        heard = resolve;
+      });
+      const probe = this.realWatch(repository.folder, { persistent: false }, (_event, name) => {
+        if (name === "settled.txt") {
+          isHeard = true;
+          heard();
+        }
+      });
+      try {
+        for (let round = 0; !isHeard; round++) {
+          signal.throwIfAborted();
+          await repository.writeAsync("settled.txt", `settled ${String(round)}\n`);
+          await Promise.race([settled, new Promise<void>(resolve => setImmediate(resolve))]);
+        }
+      } finally {
+        probe.close();
+      }
+    });
+  }
+}
+
+describe("FolderTreeWatch", () => {
+  let template: RepositoryFixture;
+  let realWatch: typeof watch;
+  let state: WatchedTree;
+
+  beforeAll(async () => {
+    template = await RepositoryFixture.createAsync();
+    ({ watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs"));
+  });
+
+  afterAll(async () => {
+    await template.disposeAsync();
+  });
+
+  beforeEach(async () => {
+    const own = new WatchedTree(template, realWatch);
+    state = own;
+    onTestFailed(() => {
+      console.log(own.failureReport());
+    });
+    await own.setUpAsync();
+  });
+
+  afterEach(async () => {
+    await state.endAsync();
+  });
+
+  test("ends a test whose set-up failed partway, removing what it made, and reports it without its tree", async () => {
+    const made: RepositoryFixture[] = [];
+    const original = RepositoryFixture.createAsync;
+    vi.spyOn(RepositoryFixture, "createAsync").mockImplementationOnce(async from => {
+      const repository = await original.call(RepositoryFixture, from);
+      made.push(repository);
+      return repository;
+    });
+    vi.spyOn(DesktopFixture, "createAsync").mockRejectedValueOnce(new Error("No supervisor."));
+    const failed = new WatchedTree(template, realWatch);
+
+    await assert.rejects(failed.setUpAsync(), (error: unknown) => error instanceof Error && error.message === "No supervisor.");
+    await failed.endAsync();
+    const left = await stat(made[0]?.folder ?? "").then(() => "there", (error: unknown) => (error instanceof Error && "code" in error ? String(error.code) : "unknown"));
+    assert.throws(() => failed.tree, (error: unknown) => error instanceof Error && error.message === "The test's tree isn't made yet.");
+    assert.deepEqual([made.length, left, failed.failureReport()],
+      [1, "ENOENT", "FolderTreeWatch's test was waiting on: nothing\n  live watches: \n  names heard: \n  refused: \n  failures: "]);
+  });
+
+  test("lets a body that resumes after its test ended, past a step that isn't a wait, touch only its own tree, failing at its next wait", async () => {
+    const late = new WatchedTree(template, realWatch);
+    await late.setUpAsync();
+    await late.tree.startAsync();
+    const next = new WatchedTree(template, realWatch);
+    await next.setUpAsync();
+    await next.tree.startAsync();
+    let resume: () => void = () => undefined;
+    const step = new Promise<void>(resolve => {
+      resume = resolve;
+    });
+    const body = (async () => {
+      const { tree, paths, repository, untilAsync, live } = late;
+      await step;
+      paths.forgetIndex(repository.folder);
+      tree.recheck();
+      await untilAsync(() => live().includes("bin"));
+    })();
+    await late.endAsync();
+    const asked = vi.spyOn(next.paths, "ignoredFoldersAsync");
+    resume();
+
+    await assert.rejects(body, (error: unknown) => error instanceof Error && error.message === "The test ended before this wait.");
+    const watched = next.live();
+    await next.endAsync();
+    assert.deepEqual([asked.mock.calls.length, watched, next.failures], [0, ["", "src", "src/deep"], []]);
+  });
+
   test("watches the worktree and each folder in it git doesn't ignore, never the git folder or an ignored one, and names a changed file by its path, looking at what a name is only once it is renamed, never for the git folder, and keeping one watch of a folder renamed in place", async () => {
+    const { tree, names, failures, live, openedOf, heardAsync, checkedAsync } = state;
     await tree.startAsync();
     const watched = live();
     await heardAsync("src/deep/a.txt");
@@ -242,6 +355,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("watches a folder made later unless git ignores it, and drops the watches of a folder removed", async () => {
+    const { tree, repository, failures, live, heardAsync, removedAsync, untilAsync, askedOf } = state;
     await rm(path.join(repository.folder, "bin"), { recursive: true });
     const asked = askedOf();
     await tree.startAsync();
@@ -256,6 +370,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("walks the tree again when an ignore file changes, forgetting what git ignored, so a folder a new rule ignores loses its watch", async () => {
+    const { tree, repository, failures, live, heardAsync, untilAsync, askedOf } = state;
     await tree.startAsync();
     await heardAsync("ready.txt");
     const before = live();
@@ -272,6 +387,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("walks the tree once at a time, so a folder heard made while a walk runs keeps one watch", async () => {
+    const { tree, failures, opened, live, openedOf, untilAsync } = state;
     await tree.startAsync();
     const checked = vi.mocked(stat).mock.results.length;
     const answers: Promise<unknown>[] = [];
@@ -301,6 +417,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("fails past the folders it watches in one worktree, leaving nothing watched", async () => {
+    const { tree, repository, live, untilAsync, cleanUps } = state;
     const limit = Resources.treeFoldersLimit;
     Object.defineProperty(Resources, "treeFoldersLimit", { value: 2, configurable: true, writable: true });
     cleanUps.add(() => {
@@ -313,6 +430,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("ends the whole watch when a folder still there fails, but drops only the watch of a folder gone, and hears nothing once closed", async () => {
+    const { tree, names, failures, live, openedOf, heardAsync, untilAsync, failure } = state;
     await tree.startAsync();
     await heardAsync("src/deep/ready.txt");
     const deep = openedOf("src/deep");
@@ -331,6 +449,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("asks git again about the folders it skipped once told the index changed, watching one that holds a tracked file with its own tree, and forgets those in a folder removed", async () => {
+    const { tree, repository, failures, paths, live, heardAsync, removedAsync, untilAsync, askedOf } = state;
     const asked = askedOf();
     await tree.startAsync();
     const before = live();
@@ -356,8 +475,10 @@ describe("FolderTreeWatch", () => {
   });
 
   test("skips a folder gone before its watch starts, and fails the start on any other error watching one", async () => {
+    const watched = state;
+    const { tree, create, failures, live, untilAsync } = watched;
     let code = "ENOENT";
-    refusing = folder => (folder === "src/deep" ? code : null);
+    watched.refusing = folder => (folder === "src/deep" ? code : null);
     await tree.startAsync();
     const gone = live();
     tree.close();
@@ -369,9 +490,11 @@ describe("FolderTreeWatch", () => {
   });
 
   test("waits on a folder Windows refuses to watch while its removal is pending, though stat still finds it, reading nothing in it, and forgets it once the folder above says it went", async () => {
+    const watched = state;
+    const { tree, repository, failures, refusals, live, openedOf, checkedAsync, untilAsync, askedOf } = watched;
     const asked = askedOf();
     const deep = path.join(repository.folder, "src", "deep");
-    refusing = folder => (folder === "src/deep" ? "EPERM" : null);
+    watched.refusing = folder => (folder === "src/deep" ? "EPERM" : null);
     await tree.startAsync();
     const pending = [live(), (await stat(deep)).isDirectory(), vi.mocked(readdir).mock.calls.some(t => String(t[0]) === deep)];
     await rm(deep, { recursive: true });
@@ -385,9 +508,11 @@ describe("FolderTreeWatch", () => {
   });
 
   test("logs a folder whose watch is refused once until it is watched again, watches it once a recheck or the folder above finds it no longer refused, and fails the start when the top folder is refused", async () => {
+    const watched = state;
+    const { tree, repository, create, failures, refusals, live, openedOf, untilAsync, hear } = watched;
     let code: string | null = "EPERM";
     let attempts = 0;
-    refusing = folder => {
+    watched.refusing = folder => {
       if (folder !== "src/deep" || code === null)
         return null;
       attempts++;
@@ -409,21 +534,22 @@ describe("FolderTreeWatch", () => {
     tree.close();
     await untilAsync(() => live().length === 0);
     code = "EPERM";
-    tree = create();
-    await tree.startAsync();
+    const recreated = create();
+    await recreated.startAsync();
     code = null;
     openedOf("src").watcher.emit("change", "rename", "deep");
     await untilAsync(() => live().includes("src/deep"));
     const settled = live();
-    tree.close();
+    recreated.close();
     await untilAsync(() => live().length === 0);
-    refusing = folder => (folder === "" ? "EPERM" : null);
+    watched.refusing = folder => (folder === "" ? "EPERM" : null);
 
     await assert.rejects(create().startAsync(), (error: unknown) => error instanceof Error && error.message === "EPERM");
     assert.deepEqual([refused, stillRefused, rechecked, settled, refusals.length, failures], [["", "src"], [["", "src"], 1, 0], ["", "src", "src/deep"], ["", "src", "src/deep"], 3, []]);
   });
 
   test("skips a folder gone before it is read, and fails the start on any other error reading one", async () => {
+    const { tree, create, live, untilAsync, failure } = state;
     vi.mocked(readdir).mockRejectedValueOnce(failure("ENOENT"));
     await tree.startAsync();
     const gone = live();
@@ -436,6 +562,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("ends the watch when it can't tell whether a changed name is a folder", async () => {
+    const { tree, repository, failures, live, heardAsync, untilAsync, failure } = state;
     await tree.startAsync();
     await heardAsync("src/ready.txt");
     vi.mocked(stat).mockRejectedValueOnce(failure("EACCES"));
@@ -446,6 +573,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("drops the watches of a folder and those in it once the folder above says it went", async () => {
+    const { tree, failures, live, openedOf, checkedAsync, untilAsync, failure } = state;
     await tree.startAsync();
     vi.mocked(stat).mockRejectedValueOnce(failure("ENOENT"));
     openedOf("").watcher.emit("change", "rename", "src");
@@ -456,6 +584,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("drops the watch of a folder removed whose own watch names its full path, as Windows does, hearing no such name", async () => {
+    const { tree, repository, names, failures, live, openedOf, checkedAsync, untilAsync } = state;
     await tree.startAsync();
     const deep = openedOf("src/deep");
     const full = path.join(repository.folder, "src", "deep");
@@ -469,6 +598,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("watches again a folder removed and made again before it is looked at, whose own watch names its full path", async () => {
+    const { tree, repository, failures, live, openedOf, checkedAsync, untilAsync } = state;
     await tree.startAsync();
     const deep = openedOf("src/deep");
     deep.watcher.emit("change", "rename", path.join(repository.folder, "src", "deep"));
@@ -479,6 +609,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("walks the whole tree again when the worktree's own watch names its full path while the worktree is still there", async () => {
+    const { tree, repository, names, failures, live, openedOf, checkedAsync, untilAsync } = state;
     await tree.startAsync();
     const top = openedOf("");
     top.watcher.emit("change", "rename", repository.folder);
@@ -489,6 +620,7 @@ describe("FolderTreeWatch", () => {
   });
 
   test("forgets every folder it watched once the worktree itself is gone", async () => {
+    const { tree, repository, failures, live, openedOf, checkedAsync, untilAsync, failure } = state;
     await tree.startAsync();
     vi.mocked(stat).mockRejectedValueOnce(failure("ENOENT"));
     openedOf("").watcher.emit("change", "rename", repository.folder);
