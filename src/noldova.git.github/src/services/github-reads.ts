@@ -102,10 +102,16 @@ export class GitHubReads {
       return HostRepositoryList.signedOut();
     const list: HostRepositoryList = await this.askAsync(account.token, async () => {
       const rows: HostRepository[] = [];
+      const names: Set<string> = new Set();
       for (let page = 1; page <= Resources.repositoryPages; page++) {
         const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal);
         const read: readonly JsonReader[] = answer === null ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
-        rows.push(...read.map(t => GitHubReads.repositoryOf(t)));
+        for (const row of read.map(t => GitHubReads.repositoryOf(t))) {
+          if (names.has(row.name))
+            continue;
+          names.add(row.name);
+          rows.push(row);
+        }
         if (read.length < Resources.repositoriesPageSize)
           return new HostRepositoryList(rows, false);
       }
