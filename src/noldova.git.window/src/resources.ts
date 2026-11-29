@@ -1310,7 +1310,7 @@ export class Resources {
   public static readonly initCommand: string = "git.initRepository";
   public static readonly initCommandTitle: string = "Git: Initialize repository…";
   public static readonly cloneTitle: string = "Clone a repository";
-  public static readonly cloneSourceLabel: string = "Clone from";
+  public static readonly cloneSourceLabel: string = "Clone source";
   public static readonly cloneUrlSource: string = "url";
   public static readonly cloneUrlTitle: string = "URL";
   public static readonly cloneSourceSeparator: string = " ";
