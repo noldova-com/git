@@ -471,6 +471,9 @@ export class Resources {
   }
 
   public static readonly historyDocumentName: string = "git.history";
+  public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly driveOnlyPattern: RegExp = /^[A-Za-z]:$/u;
+  public static readonly caseInsensitivePlatformPattern: RegExp = /Windows|Macintosh/u;
   public static readonly graphPageSize: number = 2000;
   public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;

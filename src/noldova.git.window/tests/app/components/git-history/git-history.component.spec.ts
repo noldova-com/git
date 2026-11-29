@@ -626,6 +626,7 @@ describe("GitHistoryComponent", () => {
       const reads = (): number => history.context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
       history.context.raiseEvent(GitNames.changedEvent, new GitChanged("/work/group").toJson());
       await untilAsync(document.body, () => reads() === 2);
+      await Wait.until(() => history.context.callsOf("openDocument").length === 2);
       TestBed.inject(ApplicationRef).tick();
       const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => [t[0], t[1]]);
 
@@ -648,7 +649,7 @@ describe("GitHistoryComponent", () => {
       TestBed.inject(ApplicationRef).tick();
       dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
       await untilAsync(document.body, () => dialogs().length === 0);
-      await Wait.until(() => document.activeElement === button);
+      await Wait.until(() => document.activeElement === button && history.context.callsOf("openDocument").length === 1);
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
 
       expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]]), button?.isConnected, document.activeElement === button])

@@ -404,6 +404,7 @@ describe("GitWindowPart", () => {
       commands.push(t);
     });
     context.allow("openDocument");
+    GitFixtures.answerOpenDocuments(context);
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
@@ -438,7 +439,7 @@ describe("GitWindowPart", () => {
     expect(await command?.runAsync({ folder: "/home/kim/site" })).toBeNull();
     expect(context.callsOf("openDocument")).toEqual([
       ["git.conflicts", "/home/kim/site/", "Conflicts: site"],
-      ["git.history", "C:\\Repos\\commitline\\", "commitline"],
+      ["git.history", "C:\\Repos\\commitline", "commitline"],
       ["git.history", "/home/kim/site", "site"]
     ]);
     expect(GitRecentRepositories.recent()).toEqual(["/work/project"]);
