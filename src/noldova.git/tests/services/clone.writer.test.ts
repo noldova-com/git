@@ -47,6 +47,18 @@ class FailureCase {
   }
 }
 
+class SentAddress {
+  public readonly withUser: boolean;
+  public readonly bare: boolean;
+  public readonly holdsSecret: boolean;
+
+  public constructor(withUser: boolean, bare: boolean, holdsSecret: boolean) {
+    this.withUser = withUser;
+    this.bare = bare;
+    this.holdsSecret = holdsSecret;
+  }
+}
+
 describe("CloneWriter", () => {
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
@@ -296,7 +308,7 @@ describe("CloneWriter", () => {
       authorizations.push(request.headers.authorization);
       response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"repo\"" }).end();
     });
-    const typed = [url.replace("http://", "http://person:s3cret@"), url.replace("http://", "http://ghp_t0ken@")];
+    const typed = [url.replace("http://", "http://person:s3cret@"), url.replace("http://", "http://ghp_t0ken@"), ` \t${url.replace("http://", "http://person:s3cret@")} `];
 
     for (const address of typed)
       await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, address, copy, unheard).runAsync(), (error: unknown) =>
@@ -305,10 +317,10 @@ describe("CloneWriter", () => {
 
     const clones = commands.filter(t => t.includes(" clone "));
     assert.deepEqual([
-      clones.map(t => [t.includes(` -- ${url.replace("http://", "http://person@")} `), t.includes(` -- ${url} `), t.includes("s3cret") || t.includes("t0ken")]),
+      clones.map(t => new SentAddress(t.includes(` -- ${url.replace("http://", "http://person@")} `), t.includes(` -- ${url} `), t.includes("s3cret") || t.includes("t0ken"))),
       authorizations.filter(t => t !== undefined && /s3cret|t0ken/v.test(Buffer.from(t.replace(/^Basic /v, ""), "base64").toString("utf8"))),
       await isMissingAsync(copy)
-    ], [[[true, false, false], [false, true, false]], [], true]);
+    ], [[new SentAddress(true, false, false), new SentAddress(false, true, false), new SentAddress(true, false, false)], [], true]);
   });
 
   test("refuses to clone on a git CVE-2024-32004 affects before it makes a folder or runs the clone, saying which git to install, and clones on its fixed release", async () => {
@@ -320,8 +332,8 @@ describe("CloneWriter", () => {
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
 
     runner.answering = ["version", "git version 2.39.4.windows.1\n"];
-    await new CloneWriter(runner, supervisor.context.log, new GitVersionReader(runner), repository.folder, copy, unheard).runAsync();
-    assert.equal(await headAsync(copy), await headAsync(repository.folder));
+    await new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync();
+    assert.deepEqual([await headAsync(copy), commands.filter(t => t === "version").length], [await headAsync(repository.folder), 2]);
   });
 
   test("tells an unknown host key, a refused SSH key, a folder that filled meanwhile and any other failure from git's own output, scripted", async () => {

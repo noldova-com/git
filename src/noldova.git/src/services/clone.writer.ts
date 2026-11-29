@@ -50,7 +50,7 @@ export class CloneWriter implements INewRepositoryWrite {
     this.runner = runner;
     this.log = log;
     this.versions = versions;
-    this.url = url;
+    this.url = url.trim();
     this.folder = path.resolve(folder);
     this.onProgress = onProgress;
   }

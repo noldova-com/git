@@ -34,8 +34,10 @@ export class GitVersionReader {
   }
 
   public async requireCloneSafeAsync(folder: string): Promise<void> {
-    await this.requireAsync(folder);
+    this.output = null;
     const output = await this.readAsync(folder);
+    if (!GitVersionReader.isAtLeast(output, Resources.oldestGitVersion))
+      throw new GitTooOldException(GitVersionReader.versionOf(output));
     const match = Resources.cloneVersionPattern.exec(output);
     const fixed = match === null ? undefined : Resources.cloneUnsafePatches.get(Number(match[1]));
     if (match !== null && fixed !== undefined && Number(match[2] ?? 0) < fixed) {
