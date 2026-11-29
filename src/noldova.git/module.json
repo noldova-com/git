@@ -70,7 +70,20 @@
     "events": ["git.changed"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
-    "commands": ["git.openHistory", "git.openCommandLog", "git.openConflicts", "git.openWorkspace", "git.openAcross"],
+    "commands": [
+      "git.openHistory",
+      "git.openCommandLog",
+      "git.openConflicts",
+      "git.openWorkspace",
+      "git.openAcross",
+      "git.fetch",
+      "git.pull",
+      "git.push",
+      "git.stash",
+      "git.stageAll",
+      "git.commit",
+      "git.newBranch"
+    ],
     "statusBarItems": ["git.branch", "git.fetched", "git.lastCommand"],
     "tools": [
       "git_status",
