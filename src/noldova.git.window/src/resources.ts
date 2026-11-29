@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
+import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
   RemoteTransport, SignatureState, type SigningFormat } from "@noldova/git.protocol";
 import { FileChangeKind, ThreadStatus } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
@@ -59,7 +59,8 @@ export class Resources {
     [GitHostFeature.BuildsOnCommits]: "Builds on commits",
     [GitHostFeature.WorkItems]: "Work items",
     [GitHostFeature.BranchFromItem]: "Branch from item",
-    [GitHostFeature.AutoComplete]: "Auto-complete"
+    [GitHostFeature.AutoComplete]: "Auto-complete",
+    [GitHostFeature.CloneList]: "Clone from a list"
   };
   public static readonly getGitAddress: string = "https://git-scm.com/downloads";
   public static readonly focusableSelector: string = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -196,6 +197,10 @@ export class Resources {
 
   public static formatFolderTooLong(maximum: number): string {
     return `the folder has more than ${maximum} characters`;
+  }
+
+  public static formatCloneProgressRefused(reason: string): string {
+    return `The Clone dialog ignored a progress event it could not read: ${reason}`;
   }
 
   public static formatChangedRefused(reason: string): string {
@@ -1294,7 +1299,63 @@ export class Resources {
   public static readonly removeWorkspaceTitle: string = "Remove workspace";
   public static readonly workspaceNameLabel: string = "Workspace name";
   public static readonly fetchAllTitle: string = "Fetch all";
-  public static readonly addRepositoryTitle: string = "Add repository…";
+  public static readonly addMenuTitle: string = "Add repository";
+  public static readonly addLocalTitle: string = "Add a local repository…";
+  public static readonly cloneRepositoryTitle: string = "Clone a repository…";
+  public static readonly initRepositoryTitle: string = "Initialize a repository…";
+  public static readonly cloneIcon: IconName = "download";
+  public static readonly initIcon: IconName = "create_new_folder";
+  public static readonly cloneCommand: string = "git.cloneRepository";
+  public static readonly cloneCommandTitle: string = "Git: Clone repository…";
+  public static readonly initCommand: string = "git.initRepository";
+  public static readonly initCommandTitle: string = "Git: Initialize repository…";
+  public static readonly cloneTitle: string = "Clone a repository";
+  public static readonly cloneSourceLabel: string = "Clone from";
+  public static readonly cloneUrlSource: string = "url";
+  public static readonly cloneUrlTitle: string = "URL";
+  public static readonly cloneSourceSeparator: string = " ";
+  public static readonly hostIdSeparator: string = ".";
+  public static readonly cloneUrlLabel: string = "Repository URL";
+  public static readonly cloneUrlHint: string = "An https or ssh address, such as https://github.com/team/repository.git.";
+  public static readonly cloneListReading: string = "Reading the repositories…";
+  public static readonly cloneListSignedOut: string = "Sign in to this account again to list its repositories.";
+  public static readonly cloneListEmpty: string = "This account has no repositories.";
+  public static readonly cloneListNoMatches: string = "No repository matches.";
+  public static readonly cloneListFailed: string = "The repositories couldn't be read.";
+  public static readonly privateLabel: string = "Private";
+  public static readonly cloneParentLabel: string = "In";
+  public static readonly cloneParentNone: string = "Choose a folder";
+  public static readonly chooseLabel: string = "Choose…";
+  public static readonly cloneNameLabel: string = "Name";
+  public static readonly cloneNameRefused: string = "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..";
+  public static readonly cloneLabel: string = "Clone";
+  public static readonly cloneStarting: string = "Starting the clone…";
+  public static readonly cloneUrlEndPattern: RegExp = /[\\/]+$/u;
+  public static readonly cloneUrlSeparators: readonly string[] = ["/", "\\", ":"];
+  public static readonly cloneGitSuffixPattern: RegExp = /\.git$/iu;
+  public static readonly cloneNameRefusedPattern: RegExp = /[\\/:*?"<>|\p{Cc}]/u;
+  private static readonly clonePhases: Readonly<Record<ClonePhase, string>> = {
+    [ClonePhase.Receiving]: "Receiving objects",
+    [ClonePhase.Resolving]: "Resolving deltas",
+    [ClonePhase.CheckingOut]: "Checking out files"
+  };
+
+  public static formatCloneSource(login: string, host: string): string {
+    return `${login} · ${host}`;
+  }
+
+  public static formatCloneListMore(count: number): string {
+    return `Showing the first ${count}; to clone another, enter its URL.`;
+  }
+
+  public static formatClonePhase(phase: ClonePhase, percent: number): string {
+    return `${Resources.clonePhases[phase]} ${percent}%`;
+  }
+
+  public static formatCloneCancelFailed(reason: string): string {
+    return `The Clone dialog couldn't cancel the clone: ${reason}`;
+  }
+
   public static readonly moveUpTitle: string = "Move up";
   public static readonly moveDownTitle: string = "Move down";
   public static readonly filterRepositoriesLabel: string = "Filter repositories";

@@ -638,7 +638,12 @@ export declare enum GitHostFeature {
   /** Creating a branch from a work item. */
   BranchFromItem = "BranchFromItem",
   /** Completing a pull request by itself once its policies pass. */
-  AutoComplete = "AutoComplete"
+  AutoComplete = "AutoComplete",
+  /**
+   * Listing a signed-in account's repositories in the Clone dialog: the host's module, the part of its {@link IGitHostAccount.id} before the dot, answers
+   * `<module id>.readRepositories` from the hosting protocol for an account id its cards name.
+   */
+  CloneList = "CloneList"
 }
 
 /**

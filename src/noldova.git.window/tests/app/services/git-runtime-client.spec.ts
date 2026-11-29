@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
+  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
   PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -91,6 +91,50 @@ describe("GitRuntimeClient", () => {
 
     expect(await new GitRuntimeClient(context).scanRepositoriesAsync("/work")).toEqual(new GitRepositoryScan(ScanEnd.Complete, ["/work/site"]));
     expect(context.callsOf("requestAsync")).toEqual([["git.scanRepositories", { folder: "/work" }]]);
+  });
+
+  it("clones with the dialog's progress id, cancels that clone, and starts a repository in a folder", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.clone": null, "git.cancelClone": null, "git.init": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    await client.cloneAsync("https://github.com/team/site.git", "/work/site", "c1");
+    await client.cancelCloneAsync("c1");
+    await client.initAsync("/work/fresh");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.clone", { url: "https://github.com/team/site.git", folder: "/work/site", progress: "c1" }],
+      ["git.cancelClone", { progress: "c1" }],
+      ["git.init", { folder: "/work/fresh" }]
+    ]);
+  });
+
+  it("passes each clone's progress to the listener until it stops listening, and logs a payload it can't read", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const heard: GitCloneProgress[] = [];
+    const stop: () => void = new GitRuntimeClient(context).onCloneProgress(t => heard.push(t));
+
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Receiving", percent: 45 });
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Receiving", percent: 101 });
+    stop();
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Resolving", percent: 10 });
+
+    expect([heard, context.activeCallsOf("onEvent")]).toEqual([[new GitCloneProgress("c1", ClonePhase.Receiving, 45)], []]);
+    expect(context.callsOf("log")).toHaveLength(1);
+    expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Clone dialog ignored a progress event it could not read: ProtocolFieldException: The field \$\.percent /u);
+  });
+
+  it("lets an error other than an unreadable payload through a progress event", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new GitRuntimeClient(context).onCloneProgress(() => undefined);
+    const payload: JsonValue = {
+      get progress(): string {
+        throw new RangeError("broken double");
+      }
+    };
+
+    expect(() => context.raiseEvent("git.cloneProgress", payload)).toThrow(RangeError);
+    expect(context.callsOf("log")).toEqual([]);
   });
 
   it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on", async () => {

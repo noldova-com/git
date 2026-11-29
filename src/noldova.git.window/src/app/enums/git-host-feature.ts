@@ -12,5 +12,6 @@ export enum GitHostFeature {
   BuildsOnCommits = "BuildsOnCommits",
   WorkItems = "WorkItems",
   BranchFromItem = "BranchFromItem",
-  AutoComplete = "AutoComplete"
+  AutoComplete = "AutoComplete",
+  CloneList = "CloneList"
 }

@@ -79,6 +79,8 @@
       "git.openConflicts",
       "git.openWorkspace",
       "git.openAcross",
+      "git.cloneRepository",
+      "git.initRepository",
       "git.fetchChanges",
       "git.pullChanges",
       "git.pushChanges",

@@ -288,7 +288,7 @@ describe("AzureDevOpsWindowPart", () => {
     expect(provided?.context).toBe(context);
     expect(provided?.account).toEqual(expect.objectContaining({ host: "Azure DevOps", column: "Azure", mark: "Az", markColor: "#0067b8", signIn: AzureDevOpsAccountsComponent,
       features: [GitHostFeature.PullRequests, GitHostFeature.VotesAndPolicies, GitHostFeature.BuildsOnCommits, GitHostFeature.WorkItems,
-        GitHostFeature.BranchFromItem, GitHostFeature.AutoComplete] }));
+        GitHostFeature.BranchFromItem, GitHostFeature.AutoComplete, GitHostFeature.CloneList] }));
     expect([accountOf(), context.callsOf("registerSettingsPage"), context.callsOf("setSettingsRows")]).toEqual([null, [], []]);
   });
 

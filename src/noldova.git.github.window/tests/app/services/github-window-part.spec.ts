@@ -226,7 +226,7 @@ describe("GitHubWindowPart", () => {
     expect(before).toBeNull();
     expect(provided?.context).toBe(context);
     expect(provided?.account).toEqual(expect.objectContaining({ host: "GitHub", column: "GitHub", mark: "GH", markColor: "#24292f", signIn: GitHubAccountsComponent,
-      features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] }));
+      features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] }));
     expect([accountOf(), context.callsOf("registerSettingsPage"), context.callsOf("setSettingsRows")]).toEqual([null, [], []]);
   });
 
@@ -460,7 +460,7 @@ describe("GitHubWindowPart", () => {
     await part.deactivateAsync();
 
     expect(provided?.account).toEqual(expect.objectContaining({ host: "GitHub Enterprise", column: "GitHub Enterprise", mark: "GH", markColor: "#24292f",
-      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] }));
+      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] }));
     expect([provided?.account.cards(), enterpriseOf()]).toEqual([[new GitHostCard("GitHub Enterprise", enterpriseNote, GitHostCardState.SignedOut, "Connect")], null]);
   });
 

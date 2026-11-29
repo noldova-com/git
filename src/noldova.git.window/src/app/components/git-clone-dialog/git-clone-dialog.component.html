@@ -1,0 +1,56 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="resources.cloneTitle" [size]="size" (dismissed)="dismiss()">
+  @if (options().length > 1) {
+    <nol-choice-pills class="sources" [options]="options()" [value]="source()?.key ?? resources.cloneUrlSource" [label]="resources.cloneSourceLabel"
+      (valueChange)="choose($event)" />
+  }
+  @if (source(); as current) {
+    <input nol-text-field class="filter" type="search" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
+      [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
+    <div class="repositories" role="listbox" [attr.aria-label]="current.label">
+      @for (repository of rows(); track repository.url) {
+        <button type="button" role="option" class="repository" [class.picked]="picked() === repository" [attr.aria-selected]="picked() === repository"
+          [disabled]="cloning() !== null" [title]="repository.url" (click)="pick(repository)">
+          <span class="name">{{ repository.name }}</span>
+          @if (repository.isPrivate) {
+            <span class="small muted private">{{ resources.privateLabel }}</span>
+          }
+        </button>
+      }
+    </div>
+    @if (status(); as text) {
+      <p class="small muted status">{{ text }}</p>
+    }
+  } @else {
+    <input nol-text-field class="url" type="text" name="url" [attr.aria-label]="resources.cloneUrlLabel" [placeholder]="resources.cloneUrlLabel"
+      [disabled]="cloning() !== null" [ngModel]="typed()" (ngModelChange)="typed.set($event); failure.set(null)" (keydown.enter)="cloneAsync()" />
+    <p class="small muted hint">{{ resources.cloneUrlHint }}</p>
+  }
+  <div class="destination">
+    <span class="small label">{{ resources.cloneParentLabel }}</span>
+    <span class="parent" [class.muted]="parent() === null" [title]="parent() ?? ''">{{ parent() ?? resources.cloneParentNone }}</span>
+    <button nol-button type="button" class="choose" [variant]="secondary" [disabled]="cloning() !== null" (click)="chooseParentAsync()">{{ resources.chooseLabel }}</button>
+    <label class="small label" for="git-clone-name">{{ resources.cloneNameLabel }}</label>
+    <input nol-text-field id="git-clone-name" class="name-field" type="text" name="name" [attr.aria-invalid]="!isName()" [disabled]="cloning() !== null"
+      [ngModel]="name()" (ngModelChange)="name.set($event)" (keydown.enter)="cloneAsync()" />
+  </div>
+  @if (!isName()) {
+    <p class="small refused" role="alert">{{ resources.cloneNameRefused }}</p>
+  }
+  @if (cloning() !== null) {
+    <nol-progress class="progress" [label]="progressText()" [value]="progress() === null ? null : (progress()?.percent ?? 0) / 100" />
+    <p class="small muted progress-text" aria-live="polite">{{ progressText() }}</p>
+  }
+  @if (failure(); as text) {
+    <p class="small refused failure" role="alert">{{ text }}</p>
+  }
+  <button nol-button nolDialogAction type="button" class="clone" [disabled]="!canClone()" (click)="cloneAsync()">{{ resources.cloneLabel }}</button>
+  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="cancel()">{{ resources.cancelLabel }}</button>
+</nol-dialog>

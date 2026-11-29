@@ -1,0 +1,97 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.sources {
+  margin-bottom: 0.75rem;
+}
+
+.filter,
+.url {
+  width: 100%;
+}
+
+.repositories {
+  --rows: 8;
+  display: grid;
+  align-content: start;
+  height: calc(var(--rows) * 1.75rem);
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  border: var(--nol-border-width) solid var(--nol-widget-border);
+  border-radius: var(--nol-radius-medium);
+}
+
+.repository {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.repository:hover:not(:disabled) {
+  background: var(--nol-hover);
+}
+
+.repository.picked {
+  background: var(--nol-selected);
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.private {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.status,
+.hint {
+  margin: 0.25rem 0 0;
+}
+
+.destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.parent {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name-field {
+  grid-column: 2 / -1;
+}
+
+.refused {
+  margin: 0.25rem 0 0;
+  color: var(--nol-error);
+}
+
+.progress {
+  margin-top: 0.75rem;
+}
+
+.progress-text {
+  margin: 0.25rem 0 0;
+}
