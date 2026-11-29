@@ -98,7 +98,10 @@ describe("GitWorkspaceComponent", () => {
           throw answer;
         return answer;
       });
-      context.answer("chooseFolderAsync", async () => null);
+      context.answer("chooseFolderAsync", async () => {
+        queueMicrotask(() => Screen.checks.forEach(check => check()));
+        return null;
+      });
       context.allow("openDocument");
       context.allow("updateDocument");
       context.allow("closeDocument");
