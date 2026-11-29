@@ -103,7 +103,7 @@
   align-items: center;
   box-sizing: border-box;
   height: 1.75rem;
-  padding: 0 calc(var(--nol-content-padding-inline) - var(--nol-scrollbar-size)) 0 0.5rem;
+  padding: 0 var(--nol-content-padding-inline) 0 0.5rem;
   white-space: nowrap;
 }
 
@@ -111,14 +111,9 @@
   justify-content: flex-end;
 }
 
-.header,
-.list {
-  scrollbar-gutter: stable;
-}
-
 .header {
   flex: none;
-  overflow: hidden;
+  padding-right: calc(var(--nol-content-padding-inline) + var(--git-history-scrollbar));
   color: var(--nol-text-muted);
   font-size: 0.75rem;
 }

@@ -13,6 +13,7 @@ import {
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { page } from "vitest/browser";
 
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -191,6 +192,7 @@ describe("GitCommitCardComponent", () => {
 
     expect([off, view.texts(".suggest"), suggest.disabled, suggest.title]).toEqual([[0, 1], ["stars_2Suggest"], true, "Not built yet"]);
     expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75), [".suggest"])).toEqual([]);
+    await page.screenshot({ element: view.element, path: "../../../../../../_build/window/screenshots/git-commit-card-suggest.png" });
   });
   it.each([
     [SigningFormat.Ssh, "Signed with SSH key"],

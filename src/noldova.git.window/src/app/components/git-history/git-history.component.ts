@@ -66,7 +66,7 @@ interface DroppedBranch {
     GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
     ToolbarItemDirective, TooltipDirective
   ],
-  host: { "[style.--graph-width]": "graphWidth()" },
+  host: { "[style.--graph-width]": "graphWidth()", "[style.--git-history-scrollbar]": "scrollbarWidth()" },
   templateUrl: "./git-history.component.html",
   styleUrl: "./git-history.component.css"
 })
@@ -84,6 +84,8 @@ export class GitHistoryComponent {
   private pathsAsked: Set<string> = new Set();
   private pathsMissed: Set<string> = new Set();
   private readonly viewport: Signal<CdkVirtualScrollViewport> = viewChild.required(CdkVirtualScrollViewport);
+  private readonly scrollbar: WritableSignal<number> = signal(0);
+  protected readonly scrollbarWidth: Signal<string> = computed(() => `${String(this.scrollbar())}px`);
   private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("row");
   private readonly actions: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("actions");
   private readonly field: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("field");
@@ -209,6 +211,10 @@ export class GitHistoryComponent {
       const observer: ResizeObserver = new ResizeObserver(() => this.fit(row));
       observer.observe(row);
       destroyed.onDestroy(() => observer.disconnect());
+      const list: HTMLElement = this.viewport().elementRef.nativeElement;
+      const scrollbar: ResizeObserver = new ResizeObserver(() => this.scrollbar.set(list.offsetWidth - list.clientWidth));
+      scrollbar.observe(list);
+      destroyed.onDestroy(() => scrollbar.disconnect());
     });
   }
 
