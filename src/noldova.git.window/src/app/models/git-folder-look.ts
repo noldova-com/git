@@ -14,6 +14,7 @@ import { Resources } from "../../resources.ts";
 export class GitFolderLook {
   public readonly folder: string;
   public readonly text: WritableSignal<string>;
+  public readonly scan: WritableSignal<GitRepositoryScan | null> = signal<GitRepositoryScan | null>(null);
   public readonly offers: Set<(scan: GitRepositoryScan) => void> = new Set();
 
   public constructor(folder: string) {

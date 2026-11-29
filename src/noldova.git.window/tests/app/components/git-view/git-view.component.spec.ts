@@ -82,7 +82,7 @@ describe("GitViewComponent", () => {
     expect([element.querySelectorAll(".actions").length, context.callsOf("requestAsync")]).toEqual([0, []]);
   });
 
-  it("says the folder isn't a repository, looks once under it and offers what it finds, keeping the ticked ones on the Dashboard and never the folder", async () => {
+  it("says the folder isn't a repository, looks once under it and offers what it finds, opening each ticked one in a tab of its own and never the folder", async () => {
     onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/project", "/work/project/api"])));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
       "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api"]).toJson() }, ".empty");
@@ -95,9 +95,37 @@ describe("GitViewComponent", () => {
     view.fixture.detectChanges();
     const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
 
-    expect([view.texts(".heading, .text"), scans, GitRecentRepositories.recent().filter(t => t.startsWith("/work/project")), view.context.callsOf("openDocument").map(t => t[0])])
+    expect([view.texts(".heading, .text"), scans, GitRecentRepositories.recent().filter(t => t.startsWith("/work/project")), view.context.callsOf("openDocument").map(t => [t[0], t[1]])])
       .toEqual([["Not a Git repository", "This folder, /work/project, isn't inside a Git repository. Choose from the repositories under it."], 1, ["/work/project/api"],
-        [Resources.workspaceDocumentName]]);
+        [[Resources.historyDocumentName, "/work/project/api"]]]);
+  });
+
+  it("offers the repositories found again from the empty state once the dialog was cancelled, with no second look", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/project/api", "/work/project/site"]).toJson() }, ".empty");
+    const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+    await Wait.until(() => dialogs().length === 1);
+    TestBed.inject(ApplicationRef).tick();
+    dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await Wait.until(() => dialogs().length === 0);
+    await view.untilAsync(() => view.all(".open-found").length === 1);
+    view.find(".open-found").click();
+    await Wait.until(() => dialogs().length === 1);
+    TestBed.inject(ApplicationRef).tick();
+    const listed: readonly string[] = [...(dialogs()[0]?.querySelectorAll(".repositories .name") ?? [])].map(t => (t.textContent ?? "").trim());
+    dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await Wait.until(() => dialogs().length === 0);
+    const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
+
+    expect([view.texts(".open-found"), listed, scans, view.context.callsOf("openDocument").length]).toEqual([["Open the repositories found…"], ["api", "site"], 1, 0]);
+  });
+
+  it("offers nothing from the empty state of a folder with no repository under it", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson() }, ".empty");
+    await view.untilAsync(() => view.texts(".text")[0]?.includes("no folder under it holds one") === true);
+
+    expect([view.all(".open-found, .actions").length, document.querySelectorAll("nol-git-repository-scan-dialog").length]).toEqual([0, 0]);
   });
 
   it.each([

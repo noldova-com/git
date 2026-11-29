@@ -42,18 +42,20 @@ describe("GitFolderLooks", () => {
     }
   }
 
-  it("looks once for a folder however many join, and offers the answer only to the one that joined last", async () => {
+  it("looks once for a folder however many join, offers the answer only to the one that joined last, and keeps it on the look", async () => {
     const looking: Looking = new Looking();
     const first = looking.offerAs("first");
     const second = looking.offerAs("second");
     const look: GitFolderLook = looking.join(first);
     const again: GitFolderLook = looking.join(second);
     const before: string = look.text();
+    const scanBefore: unknown = look.scan();
     await looking.held.answerAsync("git.scanRepositories", found);
     await Wait.until(() => look.text() !== before);
     GitFolderLooks.leave(look, first);
     GitFolderLooks.leave(again, second);
 
+    expect([scanBefore, look.scan()?.repositories]).toEqual([null, ["/work/group/api"]]);
     expect([look === again, looking.scans, looking.offered, before, look.text()]).toEqual([true, 1, ["second /work/group/api"],
       "This folder, /work/group, isn't inside a Git repository. Looking for repositories under it…",
       "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it."]);
@@ -85,6 +87,7 @@ describe("GitFolderLooks", () => {
     await Wait.until(() => !look.text().endsWith("…"));
     GitFolderLooks.leave(look, offer);
 
+    expect(look.scan()).toBeNull();
     expect([look.text(), looking.reported.length, looking.offered]).toEqual([
       "This folder, /work/group, isn't inside a Git repository. Open a folder inside a repository, or use Add repository on the Dashboard to look for the ones under it.", 1, []]);
   });

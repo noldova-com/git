@@ -1407,6 +1407,7 @@ export class Resources {
   public static readonly newBranchText: string = "Each repository gets the branch at its current commit and switches to it:";
   public static readonly branchNameRefused: string = "Git doesn't take this as a branch name.";
   public static readonly scanText: string = "The ticked ones open:";
+  public static readonly openFoundLabel: string = "Open the repositories found…";
   public static readonly scanSuffixPattern: RegExp = /[\\/]+$/u;
   public static readonly tickAllLabel: string = "All";
   public static readonly scanRepositoryLimitText: string = "The list stops at the first 1000 repositories by name. Choose a folder further down to find the rest.";

@@ -98,7 +98,7 @@ export class GitHistoryComponent {
   private static lists = 0;
   private reading = 0;
   private remembered = false;
-  private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerToDashboard(this.dialogs, this.context, this.instance(), scan);
+  private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.instance(), scan);
   protected readonly list: number = ++GitHistoryComponent.lists;
   protected readonly activeOption: Signal<string | null> = computed(() => {
     const at: number = this.rows().findIndex(t => t.id === this.selectedId());
@@ -109,6 +109,7 @@ export class GitHistoryComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
+  protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly actionFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notLoaded: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
@@ -229,6 +230,10 @@ export class GitHistoryComponent {
 
   protected imageOf(row: GitHistoryRow): string | null {
     return GitAvatars.imageOf(this.instance(), row.graph.shown.email, row.graph.commit.id);
+  }
+
+  protected openFound(scan: GitRepositoryScan): void {
+    this.offer(scan);
   }
 
   protected select(row: GitHistoryRow): void {

@@ -44,6 +44,7 @@ export class GitFolderLooks {
       return;
     }
     look.text.set(GitRepositoryScans.belowTextOf(look.folder, scan));
+    look.scan.set(scan);
     const offer: ((scan: GitRepositoryScan) => void) | undefined = [...look.offers].at(-1);
     if (scan.repositories.length > 0 && !Object.isUndefined(offer))
       offer(scan);
