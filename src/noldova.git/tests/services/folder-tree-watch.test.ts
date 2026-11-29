@@ -44,7 +44,7 @@ describe("FolderTreeWatch", () => {
   let opened: IOpened[];
   let listeners: (() => boolean)[];
   let refusing: (folder: string) => string | null;
-  let muting: (folder: string, name: string | null) => boolean;
+  let muted: boolean;
   let paths: IgnoredPaths;
 
   beforeAll(async () => {
@@ -74,14 +74,14 @@ describe("FolderTreeWatch", () => {
     await mkdir(path.join(repository.folder, "bin", "obj"), { recursive: true });
     await settledAsync();
     refusing = () => null;
-    muting = () => false;
+    muted = false;
     vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
       const relative = path.relative(repository.folder, String(folder)).replaceAll("\\", "/");
       const code = refusing(relative);
       if (code !== null)
         throw failure(code);
       const watcher = realWatch(folder, { persistent: false }, listener === undefined ? undefined : (event, name) => {
-        if (!muting(relative, name))
+        if (!muted)
           listener(event, name);
       });
       const entry: IOpened = { folder: relative, watcher, isClosed: false };
@@ -331,7 +331,6 @@ describe("FolderTreeWatch", () => {
     await repository.writeAsync(".gitignore", "bin/\nout/\n");
     await mkdir(path.join(repository.folder, "out"));
     refusing = folder => (folder === "src/deep" ? "EPERM" : null);
-    muting = (folder, name) => (folder === "" && name === "bin") || (folder === "src" && name === "deep");
     await tree.startAsync();
     await heardAsync("ready.txt");
     for (let count = -1; count !== asked.answers.length;) {
@@ -340,6 +339,7 @@ describe("FolderTreeWatch", () => {
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     const started = asked.folders.length;
+    muted = true;
     await rm(path.join(repository.folder, "bin"), { recursive: true });
     await rm(path.join(repository.folder, "src", "deep"), { recursive: true });
     tree.recheck();
