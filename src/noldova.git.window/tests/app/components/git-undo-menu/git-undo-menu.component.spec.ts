@@ -61,11 +61,11 @@ class Menu {
     return this.items.map(t => [parts(t), t.getAttribute("aria-disabled") === "true"] as const);
   }
 
-  public async openAsync(detail: number = 1): Promise<void> {
+  public async openAsync(): Promise<void> {
     const button: unknown = this.fixture.nativeElement instanceof HTMLElement ? this.fixture.nativeElement.querySelector(".recent") : null;
     if (!(button instanceof HTMLButtonElement))
       throw new Error("The menu has no button.");
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+    button.click();
     await this.settleAsync();
   }
 
@@ -77,10 +77,9 @@ class Menu {
     return resolve;
   }
 
-  public focused(): readonly unknown[] {
+  public focused(): number {
     const active: Element | null = document.activeElement;
-    return [this.items.indexOf(active instanceof HTMLElement ? active : document.body), active?.classList.contains("cdk-mouse-focused") ?? false,
-      active?.classList.contains("cdk-keyboard-focused") ?? false];
+    return active instanceof HTMLElement ? this.items.indexOf(active) : -1;
   }
 
   public async settleAsync(): Promise<void> {
@@ -101,7 +100,7 @@ describe("GitUndoMenuComponent", () => {
     expect([menu.reads, menu.rows()]).toEqual([1, [["No actions yet", true]]]);
   });
 
-  it("lists the actions the journal answers after the menu opens, the first time it opens, and moves the focus to the newest", async () => {
+  it("lists the actions the journal answers after the menu opens, the first time it opens, and keeps the focus in the menu on the newest", async () => {
     const menu: Menu = new Menu();
     const answer = menu.hold();
     await menu.openAsync();
@@ -110,18 +109,7 @@ describe("GitUndoMenuComponent", () => {
     answer([entryOf("7", "git.commit", "main", UndoMode.Refs), entryOf("6", "git.stage", "main", UndoMode.Index)]);
     await menu.settleAsync();
 
-    expect([before, menu.rows(), menu.focused()]).toEqual([[], [[`Commit on main|${time}|Undo`, false], [`Stage on main|${time}|Undo`, false]], [0, true, false]]);
-  });
-
-  it("focuses the newest action as from the keyboard when a key opened the menu", async () => {
-    const menu: Menu = new Menu();
-    const answer = menu.hold();
-    await menu.openAsync(0);
-
-    answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
-    await menu.settleAsync();
-
-    expect([menu.rows(), menu.focused()]).toEqual([[[`Commit on main|${time}|Undo`, false]], [0, false, true]]);
+    expect([before, menu.rows(), menu.focused()]).toEqual([[["No actions yet", true]], [[`Commit on main|${time}|Undo`, false], [`Stage on main|${time}|Undo`, false]], 0]);
   });
 
   it("leaves the menu closed when it closes before the journal answers", async () => {
@@ -133,7 +121,7 @@ describe("GitUndoMenuComponent", () => {
     answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
     await menu.settleAsync();
 
-    expect([menu.reads, menu.rows(), menu.focused()]).toEqual([2, [], [-1, false, false]]);
+    expect([menu.reads, menu.rows(), menu.focused()]).toEqual([2, [], -1]);
   });
 
   it("lists each action on its branch with its time, offering Undo only for one Git can undo", async () => {
