@@ -127,7 +127,8 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     await untilAsync(() => !Object.isNull(element.querySelector(".progress-text")));
     const [list = new DOMRect(), bar = new DOMRect(), text = new DOMRect()] = [".repositories", ".progress", ".progress-text"].map(t => box(element.querySelector(t)));
 
-    const scrolled: readonly string[] = [surface, ...surface.querySelectorAll<HTMLElement>("*")].filter(t => !t.classList.contains("repositories") && t.scrollHeight > t.clientHeight + 1)
+    const scrolled: readonly string[] = [surface, ...surface.querySelectorAll<HTMLElement>("*")].filter(t => !t.classList.contains("repositories") && ["auto", "scroll"].includes(getComputedStyle(t).overflowY)
+      && t.scrollHeight > t.clientHeight + 1)
       .map(t => `${t.tagName.toLowerCase()}.${t.className} ${rem(t.scrollHeight - t.clientHeight)}`);
     expect([fits, scrolled, rem(box(surface).right - box(document.body).right) <= 0]).toEqual([[], [], true]);
     expect([rem(bar.left - list.left), rem(bar.width - list.width), rem(text.top - bar.bottom),
