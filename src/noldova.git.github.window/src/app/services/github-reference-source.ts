@@ -77,7 +77,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
   }
 
   public find(url: string): Signal<LinkReference | null> | null {
-    const link = GitHubReferenceLinks.of(url, new Set(this.places.keys()));
+    const link = GitHubReferenceLinks.ofAnyServer(url);
     const look = Object.isNull(link) ? null : GitHubLooks.of(link.kind, ReferenceState.Open);
     if (Object.isNull(link) || Object.isNull(look))
       return null;

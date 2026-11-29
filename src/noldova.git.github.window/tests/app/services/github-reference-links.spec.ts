@@ -104,6 +104,16 @@ describe("GitHubReferenceLinks", () => {
     ].map(read)).toEqual(new Array(15).fill(null));
   });
 
+  it("reads an address on any server as that server's, a github.com address with no place, and none on a host that can't be a server", () => {
+    expect([
+      "https://other.example.org:8443/example-owner/example-repository/issues/3",
+      "https://GitHub.com/octocat/hello-world/pull/4",
+      "https://[::1]/octocat/hello-world/issues/1",
+      "https://a_b.example.com/octocat/hello-world/issues/1",
+      "docs/readme.md"
+    ].map(t => GitHubReferenceLinks.ofAnyServer(t)?.reference.place)).toEqual(["other.example.org:8443", null, undefined, undefined, undefined]);
+  });
+
   describe("in a reply's text", () => {
     const home = new GitHubHome("noldova-com/teamrun");
     const found = (text: string, repository: GitHubHome | null = null): readonly string[][] =>

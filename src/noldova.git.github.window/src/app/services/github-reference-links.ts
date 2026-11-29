@@ -41,6 +41,11 @@ export class GitHubReferenceLinks {
     return new GitHubReferenceLink(new HostReference(GitHubNames.moduleId, owner, repository, Number(number), undefined, place), kind);
   }
 
+  public static ofAnyServer(url: string): GitHubReferenceLink | null {
+    const host: string = URL.parse(url)?.host.toLowerCase() ?? String.empty;
+    return GitHubReferenceLinks.of(url, Resources.gitHubServerPattern.test(host) ? new Set([host]) : new Set());
+  }
+
   public static inText(text: string, home: GitHubHome | null = null): readonly LinkReferenceMatch[] {
     const host: string = home?.place ?? Resources.gitHubHost;
     return [...text.matchAll(Resources.gitHubTextReferencePattern)].flatMap(t => {

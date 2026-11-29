@@ -89,10 +89,12 @@ describe("GitHubReferenceSource", () => {
     await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#1", "Open", "Fix the greeting"]));
   });
 
-  it("knows no link but a GitHub issue's or pull request's, and asks GitHub nothing about the others", () => {
-    expect(["https://example.com/octocat/hello-world/issues/1", "https://github.com/octocat/hello-world", "chat://c1", "docs/readme.md"]
-      .map(t => source().find(t))).toEqual([null, null, null, null]);
-    expect(context.methods).toEqual([signInMethod]);
+  it("knows no link but an issue's or pull request's, keeps one on a server no account is on plain, and asks GitHub nothing about them", () => {
+    const elsewhere = find("https://example.com/octocat/hello-world/issues/1");
+
+    expect(["https://github.com/octocat/hello-world", "https://[::1]/octocat/hello-world/issues/1", "https://a_b.example.com/octocat/hello-world/issues/1",
+      "chat://c1", "docs/readme.md"].map(t => source().find(t))).toEqual([null, null, null, null, null]);
+    expect([elsewhere(), context.methods]).toEqual([null, [signInMethod]]);
   });
 
   it("turns the reference into a plain link when no one is signed in to GitHub, and asks no one to sign in", async () => {
@@ -280,11 +282,24 @@ describe("GitHubReferenceSource", () => {
       const item = find(serverUrl(3));
 
       await Wait.until(() => expect(reads()).toEqual([3]));
-      expect([context.requests.find(t => t.method === readMethod)?.parameters, shown(item), source().find("https://other.example.org/example-owner/example-repository/issues/4")])
+      expect([context.requests.find(t => t.method === readMethod)?.parameters, shown(item), find("https://other.example.org/example-owner/example-repository/issues/4")()])
         .toEqual([{ host: "git-github", owner: "example-owner", repository: "example-repository", number: 3, place: server },
           ["example-owner/example-repository#3", null, null], null]);
       held.get(3)?.resolve(itemOf(3));
       await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#3", "Open", "Fix the greeting"]));
+    });
+
+    it("shows a link drawn before the account list arrives once it names an account signed in to that server, and reads it then", async () => {
+      const item = find(serverUrl(3));
+      const before = [item(), reads()];
+
+      source().followAccounts(accounts(enterpriseSignedIn));
+      await Wait.until(() => expect(reads()).toEqual([3]));
+      const pending = shown(item);
+      held.get(3)?.resolve(itemOf(3));
+
+      await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#3", "Open", "Fix the greeting"]));
+      expect([before, pending, find(serverUrl(3)) === item]).toEqual([[null, []], ["example-owner/example-repository#3", null, null], true]);
     });
 
     it("reads a server's links once an account there signs in, keeps them while a sign-in waits, and turns them plain when it signs out", async () => {

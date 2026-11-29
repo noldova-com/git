@@ -388,7 +388,8 @@ For the history's branch drop it has `newPullRequestUrl`, the repository's compa
 Each row is labelled `#N` and keyed by its reference's text, and a click opens its page in the browser.
 It also gives the Git view its link source through `GitLinkReferences.provide`, made the first time the view asks: `GitHubReferenceSource` knows github.com issue and pull request addresses and `owner/repo#N` in text, and a bare `#N` in a repository whose remote is on github.com.
 It knows the same on a GitHub Enterprise server an account's `place` names, as references with that `place`; the window part gives it the account list when it reads it and on each change.
-In a server's repository, `#N` and `owner/repo#N` link to that server, and a change to the servers reads every chat's repository again; an address on a server no account is on stays plain.
+In a server's repository, `#N` and `owner/repo#N` link to that server, and a change to the servers reads every chat's repository again.
+An issue's or pull request's address on any other server is kept as that server's reference, plain until an account there signs in, so a link drawn before the account list arrives, or before its server's account is added, is read then.
 Signed in, it reads each item once through `git-github.readReference`, at most four at a time, and keeps the last 500; a server's reference is read only while an account there is signed in.
 A server's references are read again when an account there signs in and turn plain when none is, and nothing changes while a sign-in there waits.
 Signed out, or when a read fails, the link stays plain.
