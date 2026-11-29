@@ -480,7 +480,7 @@ describe("GitHistoryComponent", () => {
     probe.remove();
   });
 
-  it.each(AppearanceFixture.modes)("ends the header's date and every row's 0.75rem inside the list's scrollbar while the list scrolls, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the header's date and every row's 0.75rem inside the list's scrollbar while the list scrolls, with a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const idOf = (index: number): string => index.toString(16).padStart(40, "0");
@@ -497,12 +497,13 @@ describe("GitHistoryComponent", () => {
     element.style.height = "15rem";
     await untilAsync(element, () => element.querySelectorAll("[role=option]").length > 4);
     const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    list.style.borderRight = "0.375rem solid transparent";
     const edge: number = RightEdge.insideOf(list, 0.75);
     await Wait.until(() => RightEdge.missesOf(element, edge, [".header > .cell:last-child"]).length === 0);
     const rows: readonly string[] = [...element.querySelectorAll("[role=option]")].flatMap((_, index) =>
       RightEdge.missesOf(element, edge, [`[role=option]:nth-child(${String(index + 1)}) > .cell:last-child`]));
 
-    expect([list.scrollHeight > list.clientHeight, list.offsetWidth > list.clientWidth, rows]).toEqual([true, true, []]);
+    expect([list.scrollHeight > list.clientHeight, list.offsetWidth - list.clientWidth, rows]).toEqual([true, 6, []]);
   });
 
   it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's 0.75rem inside it, in %s mode", async mode => {
