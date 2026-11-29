@@ -8,10 +8,11 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { AuthorQuery, HostAccount, HostAvatar, HostSignIn } from "@noldova/git.hosting.protocol";
+import { AuthorQuery, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostSignIn } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { GitHubHome } from "../../../src/app/models/github-home.ts";
 import { GitHubAuthorAvatars } from "../../../src/app/services/github-author-avatars.ts";
 import { GitHubReferenceSource } from "../../../src/app/services/github-reference-source.ts";
 import { ReferenceContext } from "../../fixtures/reference-context.fixture.ts";
@@ -64,6 +65,15 @@ describe("GitHubAuthorAvatars", () => {
     await Wait.until(() => expect([avatars.avatarOf("/work/plain", "kim@example.com", commit), avatars.avatarOf("/work/teamrun", "none@example.com", commit),
       avatars.avatarOf("/work/teamrun", "down@example.com", commit)]).toEqual([null, null, null]));
     expect(asked().length).toBe(2);
+  });
+
+  it("has none yet for a GitHub Enterprise folder, and asks for none", async () => {
+    context.answerModule("git.status", () => statusOf(new GitRemote("origin", "ghe.example.com", "example-owner/example-repository", RemoteTransport.Https)));
+    source.followAccounts(new HostAccountList([new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]));
+    avatars.avatarOf("/work/enterprise", "kim@example.com", commit);
+
+    await Wait.until(() => expect(avatars.avatarOf("/work/enterprise", "kim@example.com", commit)).toBeNull());
+    expect([source.knownHomeOf("/work/enterprise"), asked()]).toEqual([new GitHubHome("example-owner/example-repository", "ghe.example.com"), []]);
   });
 
   it("reads each picture again once the sign-in changes, and no longer follows it once stopped", async () => {

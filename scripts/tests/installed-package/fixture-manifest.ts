@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { readFile } from "node:fs/promises";
 
 import { InstalledPackageCheckFailedException } from "../../exceptions/installed-package-check-failed.exception.ts";
@@ -44,7 +46,7 @@ export class FixtureManifest {
   }
 
   private static isFields(value: unknown): value is Readonly<Record<string, unknown>> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+    return typeof value === "object" && !Object.isNull(value) && !Array.isArray(value);
   }
 
   private static isPins(value: unknown): value is Readonly<Record<string, string>> {

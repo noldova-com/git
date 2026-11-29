@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,7 +21,7 @@ import { InstalledPackageResources } from "./installed-package-resources.ts";
 
 class OpenModule {
   public static async runAsync(name: string | undefined): Promise<void> {
-    if (name === undefined)
+    if (Object.isUndefined(name))
       throw new InstalledPackageCheckFailedException(InstalledPackageResources.runtimeMissing);
     const runtime: { readonly RuntimePart: new () => IInstalledRuntimePart } = await import(name);
     const part: IInstalledRuntimePart = new runtime.RuntimePart();
@@ -75,7 +77,7 @@ class OpenModule {
   }
 
   private static nameOf(value: unknown): string {
-    return typeof value === "object" && value !== null && "name" in value ? String(value.name) : String(value);
+    return typeof value === "object" && !Object.isNull(value) && "name" in value ? String(value.name) : String(value);
   }
 }
 

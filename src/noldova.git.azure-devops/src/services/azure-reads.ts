@@ -44,6 +44,7 @@ export class AzureReads {
   private readonly types: Map<AzureCredential, Map<string, Promise<WorkItemTypeStates>>> = new Map();
   private reviewers: readonly KnownReviewer[] = [];
   private readonly repositories: Map<string, readonly [string, string]> = new Map();
+  private named: (reference: HostReference, host: string, path: string) => void = () => undefined;
 
   public constructor(api: AzureApi, signIn: IAzureTokens, log: IModuleLog) {
     this.api = api;
@@ -700,6 +701,10 @@ export class AzureReads {
     return new HostReviewRequest(item.reference, item.title, item.url, item.state === ReferenceState.Draft, item.createdAt, account);
   }
 
+  public followNames(named: (reference: HostReference, host: string, path: string) => void): void {
+    this.named = named;
+  }
+
   public repositoryOf(reference: HostReference): readonly [string, string] | null {
     return this.repositories.get(AzureReads.keyOf(reference)) ?? null;
   }
@@ -710,7 +715,11 @@ export class AzureReads {
   }
 
   private noted<T extends { readonly reference: HostReference }>(host: string, path: string, read: T): T {
-    this.repositories.set(AzureReads.keyOf(read.reference), [host, path]);
+    const key: string = AzureReads.keyOf(read.reference);
+    const isNew: boolean = !this.repositories.has(key);
+    this.repositories.set(key, [host, path]);
+    if (isNew)
+      this.named(read.reference, host, path);
     return read;
   }
 

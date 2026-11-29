@@ -14,6 +14,7 @@ import { GitFolderParams, GitGraph, GitNames, GitStatus } from "@noldova/git.pro
 import { GitFolder } from "@noldova/git.window";
 import { describe, expect, it, onTestFinished } from "vitest";
 
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { WorkItemsPages } from "../../../../src/app/services/work-items-pages.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -344,6 +345,21 @@ describe("AzureDevOpsWorkItemComponent", () => {
         ["key You signed out of Azure DevOps, so your work items aren't shown. Sign in to read them again. Sign in", [], [], ["Select a work item to see it here."]],
         [["desktop.openSettings", { page: "git.accounts" }]], 6, 2]);
     });
+
+  it("shows a fabrikam instance signed out while only contoso has an account, though the first is signed in there, and reads once fabrikam has one", async () => {
+    const page = new Page().answerMine();
+    const mona = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, []));
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso")]));
+    await page.openAsync();
+    await Wait.until(() => page.find(".signed-out"));
+    const before: readonly unknown[] = [page.ids, page.requests.payloads.some(t => JSON.stringify(t) === JSON.stringify(mineQuery().toJson()))];
+
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso"),
+      new HostAccountEntry(2, mona, "dev.azure.com/fabrikam")]));
+    await Wait.until(() => page.find(".detail"));
+
+    expect([before, page.ids.length]).toEqual([[[], false], 6]);
+  });
 
   it("reads the work items again when an added account signs in or out, but not when only the first account's entry changes", async () => {
     const page = new Page().answerMine();
