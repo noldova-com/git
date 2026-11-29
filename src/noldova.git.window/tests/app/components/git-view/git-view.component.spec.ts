@@ -166,21 +166,24 @@ describe("GitViewComponent", () => {
       }
     }
 
-    it("shows the button busy and opens one dialog however often it's clicked", async () => {
+    it("shows the button busy, keeping the focus on it, opens one dialog however often it's clicked, and gives the focus back to it", async () => {
       const checking: CheckingView = await CheckingView.renderAsync();
       const view: GitViewFixture = checking.view;
-      view.find(".open-found").click();
-      view.find(".open-found").click();
-      await view.untilAsync(() => view.find(".open-found").getAttribute("aria-busy") === "true");
-      const busy: readonly unknown[] = [view.find<HTMLButtonElement>(".open-found").disabled, view.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length];
+      const button = (): HTMLButtonElement => view.find<HTMLButtonElement>(".open-found");
+      button().focus();
+      button().click();
+      button().click();
+      await view.untilAsync(() => button().getAttribute("aria-busy") === "true");
+      const busy: readonly unknown[] = [button().getAttribute("aria-disabled"), button().disabled, document.activeElement === button(),
+        view.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length];
       await checking.releaseAsync();
       await Wait.until(() => dialogs().length === 1);
-      await view.untilAsync(() => view.find(".open-found").getAttribute("aria-busy") === "false");
+      await view.untilAsync(() => button().getAttribute("aria-busy") === "false");
       TestBed.inject(ApplicationRef).tick();
       dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
-      await Wait.until(() => dialogs().length === 0);
+      await Wait.until(() => dialogs().length === 0 && document.activeElement === button());
 
-      expect([...busy, view.find<HTMLButtonElement>(".open-found").disabled]).toEqual([true, 2, false]);
+      expect([...busy, button().getAttribute("aria-disabled"), document.activeElement === button()]).toEqual(["true", false, true, 2, "false", true]);
     });
 
     it("opens no dialog once the view moved off the folder before the check answered", async () => {

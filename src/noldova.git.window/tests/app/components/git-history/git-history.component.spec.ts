@@ -641,14 +641,18 @@ describe("GitHistoryComponent", () => {
       TestBed.inject(ApplicationRef).tick();
       dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
       await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
-      history.element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
       await untilAsync(document.body, () => dialogs().length === 1);
       TestBed.inject(ApplicationRef).tick();
       dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
       await untilAsync(document.body, () => dialogs().length === 0);
+      await Wait.until(() => document.activeElement === button);
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
 
-      expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]])]).toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]]]);
+      expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]]), button?.isConnected, document.activeElement === button])
+        .toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]], true, true]);
     });
 
     it("opens no dialog once its tab closed before the check of the repositories found answered", async () => {
@@ -685,7 +689,7 @@ describe("GitHistoryComponent", () => {
       expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
     });
 
-    it("offers nothing again once every repository it found is gone, and says none is under the folder", async () => {
+    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Terminal", async () => {
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
       await untilAsync(document.body, () => dialogs().length === 1);
@@ -697,11 +701,15 @@ describe("GitHistoryComponent", () => {
           throw GitFixtures.failure(FailureCode.NotRepository);
         return GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository }, method);
       });
-      history.element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
       await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
+      const terminal: HTMLElement | null = history.element.querySelector<HTMLElement>("[data-action=Terminal]");
+      await Wait.until(() => document.activeElement === terminal);
 
-      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length]).toEqual([1, 0,
-        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0]);
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === terminal]).toEqual([1, 0,
+        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0, true]);
     });
 
     it.each([

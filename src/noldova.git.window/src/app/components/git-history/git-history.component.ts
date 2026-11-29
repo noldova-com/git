@@ -8,7 +8,7 @@
 
 import { CdkVirtualScrollViewport, ScrollingModule } from "@angular/cdk/scrolling";
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, type ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked,
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked,
   viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -37,6 +37,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
+import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitHistoryRows } from "../../services/git-history-rows.ts";
@@ -190,6 +191,7 @@ export class GitHistoryComponent {
       });
     });
     const destroyed: DestroyRef = inject(DestroyRef);
+    destroyed.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
     destroyed.onDestroy(() => this.leaveLook());
     destroyed.onDestroy(this.client.onChanged(folder => {
       if (folder === this.instance())
