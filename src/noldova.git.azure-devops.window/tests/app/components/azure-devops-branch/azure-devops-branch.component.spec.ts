@@ -9,11 +9,12 @@
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { WorkItemCategory } from "@noldova/git.hosting.protocol";
+import { HostAccount, HostAccountEntry, HostAccountList, HostSignIn, RepositoryAccount, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { GitNames, GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BranchRequest } from "../../../../src/app/models/branch-request.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { AzureDevOpsCommitPrefixes } from "../../../../src/app/services/azure-devops-commit-prefixes.ts";
 import { BranchDialog, BranchDialogData, BranchDialogReads } from "../../../fixtures/branch-dialog.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
@@ -64,6 +65,19 @@ describe("AzureDevOpsBranchComponent", () => {
     expect([dialog.requests.methods, dialog.requests.payloads]).toEqual([reads, [{ folder: "/repository" }, { folder: "/repository" }, null,
       { host: "git-azure-devops", organization: "fabrikam", id: 7532 },
       { host: "git-azure-devops", organization: "fabrikam", project: "Sample Project", scope: "Ids", ids: [7521] }]]);
+  });
+
+  it("suggests a name from the account fabrikam is read with, a switched pick there, though the first account is signed in to contoso", async () => {
+    const dialog = new BranchDialog();
+    const signedIn = (login: string): HostSignIn => HostSignIn.signedIn(new HostAccount(login, null, null, []));
+    AzureDevOpsAccountList.show(dialog.context, new HostAccountList([new HostAccountEntry(1, signedIn("Mona.Lisa@fabrikam.test"), "dev.azure.com/contoso"),
+      new HostAccountEntry(2, signedIn("lee@fabrikam.test"), "dev.azure.com/fabrikam"), new HostAccountEntry(3, signedIn("kim@fabrikam.test"), "dev.azure.com/fabrikam")]));
+    dialog.requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(3).toJson());
+    await dialog.openAsync();
+
+    const asked = dialog.requests.payloads.filter((_, i) => dialog.requests.methods[i] === AzureDevOpsNames.readOrganizationAccountMethod);
+    expect([dialog.field.value, asked, dialog.requests.methods.includes(AzureDevOpsNames.readSignInMethod)])
+      .toEqual(["users/kim/7532-tag-filter-ignores-case-in-note-titles", [{ organization: "fabrikam" }], false]);
   });
 
   it("names the work item's type alone when it has no parent, and reads no parent", async () => {

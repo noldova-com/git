@@ -8,7 +8,10 @@
 
 import { type Signal, signal, type WritableSignal } from "@angular/core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import type { HostAccountList } from "@noldova/git.hosting.protocol";
+import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
+import { type HostAccountList, type HostReference, RepositoryAccount, SignInState } from "@noldova/git.hosting.protocol";
+
+import { Resources } from "../../resources.ts";
 
 export class AzureDevOpsAccountList {
   private static readonly lists: WeakMap<IWindowPartContext, WritableSignal<HostAccountList | null>> = new WeakMap();
@@ -19,6 +22,25 @@ export class AzureDevOpsAccountList {
 
   public static show(context: IWindowPartContext, list: HostAccountList | null): void {
     AzureDevOpsAccountList.listOf(context).set(list);
+  }
+
+  public static isSignedInTo(list: HostAccountList, organization: string): boolean {
+    const place: string = Resources.formatPlace(organization);
+    return list.accounts.some(t => t.signIn.state === SignInState.SignedIn && t.place === place);
+  }
+
+  public static async readLoginAsync(context: IWindowPartContext, list: HostAccountList, organization: string): Promise<string | null> {
+    const id: number | null = RepositoryAccount.fromJson(await context.requestAsync(AzureDevOpsNames.readOrganizationAccountMethod, { organization })).account;
+    return AzureDevOpsAccountList.loginOf(list, id);
+  }
+
+  public static async readReferenceLoginAsync(context: IWindowPartContext, list: HostAccountList, reference: HostReference): Promise<string | null> {
+    const id: number | null = RepositoryAccount.fromJson(await context.requestAsync(AzureDevOpsNames.readReferenceAccountMethod, reference.toJson())).account;
+    return AzureDevOpsAccountList.loginOf(list, id);
+  }
+
+  private static loginOf(list: HostAccountList, id: number | null): string | null {
+    return list.accounts.find(t => t.id === id)?.signIn.account?.login ?? null;
   }
 
   private static listOf(context: IWindowPartContext): WritableSignal<HostAccountList | null> {

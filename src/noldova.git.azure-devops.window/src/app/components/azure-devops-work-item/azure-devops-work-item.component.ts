@@ -11,7 +11,7 @@ import { Component, computed, DestroyRef, effect, inject, Injector, input, type 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { type HostWorkItemDetail, HostWorkItemList, SignInState, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
+import { type HostAccountList, type HostWorkItemDetail, HostWorkItemList, SignInState, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
 import { type GitDetailView, GitFolder } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent } from "@noldova/ui.components.angular";
@@ -25,6 +25,7 @@ import { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { Resources } from "../../../resources.ts";
 import { AccountEvents } from "../../services/account-events.ts";
 import { AccountSettings } from "../../services/account-settings.ts";
+import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
 import { SignInEvents } from "../../services/sign-in-events.ts";
 import { WorkItemSelection } from "../../services/work-item-selection.ts";
 import { WorkItemsPages } from "../../services/work-items-pages.ts";
@@ -63,7 +64,14 @@ export class AzureDevOpsWorkItemComponent {
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(true);
   protected readonly isTruncated: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly isSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly isFirstSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
+  protected readonly isSignedOut: Signal<boolean> = computed(() => {
+    const accounts: HostAccountList | null = this.accounts();
+    const organization: string | undefined = WorkItemsPlace.ofInstance(this.instance())?.organization;
+    return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
+      : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
+  });
 
   public readonly instance: InputSignal<string> = input.required<string>();
 
@@ -74,7 +82,7 @@ export class AzureDevOpsWorkItemComponent {
     inject(DestroyRef).onDestroy(SignInEvents.follow(this.context, signIn => {
       if (signIn.state === SignInState.Waiting)
         return;
-      this.isSignedOut.set(signIn.state === SignInState.SignedOut);
+      this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
     inject(DestroyRef).onDestroy(AccountEvents.followOthers(this.context, () => this.retry()));

@@ -12,7 +12,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { DeviceCode, HostAccount, HostAvatar, HostChanges, HostItem, HostPerson, HostPullRequestFiles, HostReference, HostSignIn, HostWorkItem, HostWorkItemType,
+import { DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPerson, HostPullRequestFiles, HostReference, HostSignIn, HostWorkItem, HostWorkItemType,
   ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
 import { DiffScope, DiffScopeKind, DiffTotals, GitDiffParams, GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
@@ -32,6 +32,8 @@ describe("AzureDevOpsReferenceSource", () => {
   const avatarMethod = "git-azure-devops.readPersonAvatar";
   const signInEvent = "git-azure-devops.signInChanged";
   const signInMethod = "git-azure-devops.readSignIn";
+  const accountsOf = (...organizations: readonly (string | null)[]): HostAccountList => new HostAccountList(organizations.map((t, i) => new HostAccountEntry(i + 1,
+    Object.isNull(t) ? HostSignIn.signedOut() : HostSignIn.fromJson(signedIn), Object.isNull(t) ? null : `dev.azure.com/${t}`)));
   const statusMethod = "git.status";
   const repository = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
   const pullRequestUrl = `https://dev.azure.com/fabrikam/web/_git/${repository}/pullrequest/7`;
@@ -328,6 +330,34 @@ describe("AzureDevOpsReferenceSource", () => {
     expect(context.lines).toEqual([]);
   });
 
+  it("reads a fabrikam chip only while an account is signed in to fabrikam once the accounts are known, though the first is signed in to contoso", async () => {
+    source.followAccounts(accountsOf("contoso"));
+    const fabrikam = find(urlOf(1));
+    const contoso = find(urlOf(2, "contoso"));
+    await Wait.until(() => expect(reads()).toEqual([2]));
+
+    source.followAccounts(accountsOf("contoso", "fabrikam"));
+    await Wait.until(() => expect(reads()).toEqual([2, 1, 2]));
+    held.get(1)?.resolve(itemOf(1));
+    await Wait.until(() => expect(shown(fabrikam)?.[1]).toBe("Bug"));
+    source.followAccounts(accountsOf("contoso", "fabrikam"));
+    source.followAccounts(accountsOf(null, "fabrikam"));
+
+    expect([shown(fabrikam), shown(contoso), reads()]).toEqual([["Bug 1", "Bug", "The greeting is cut short"], ["Work item 2", null, null], [2, 1, 2, 1]]);
+  });
+
+  it("keeps every chip bare while the Azure DevOps module is off, though the accounts are known", async () => {
+    source.followAccounts(accountsOf("fabrikam"));
+    const item = find(urlOf(1));
+    await Wait.until(() => expect(reads()).toEqual([1]));
+
+    context.changeDependency("git-azure-devops", false);
+    source.followAccounts(accountsOf("fabrikam", "contoso"));
+    const later = find(urlOf(3));
+
+    expect([shown(item), shown(later), reads()]).toEqual([["Work item 1", null, null], ["Work item 3", null, null], [1]]);
+  });
+
   it("changes nothing for a sign-in that waits", async () => {
     const item = find(urlOf(1));
     await Wait.until(() => expect(reads()).toEqual([1]));
@@ -433,10 +463,12 @@ describe("AzureDevOpsReferenceSource", () => {
   it("gives a context the source it registered, following Azure DevOps once, until it's released, and a new source after", () => {
     const again = AzureDevOpsReferenceSource.register(context);
     const heard = [...context.heardEvents];
+    const known = AzureDevOpsReferenceSource.of(context);
     AzureDevOpsReferenceSource.release(context);
+    const gone = AzureDevOpsReferenceSource.of(context);
     const next = AzureDevOpsReferenceSource.register(context);
 
-    expect([again === source, heard, next === source, context.heardEvents]).toEqual([true, [signInEvent], false, [signInEvent]]);
+    expect([again === source, heard, known === source, gone, next === source, context.heardEvents]).toEqual([true, [signInEvent], true, null, false, [signInEvent]]);
   });
 
   it("stops following Azure DevOps and shows its chips as their type and number when released, and releases a context it doesn't know without failing", async () => {

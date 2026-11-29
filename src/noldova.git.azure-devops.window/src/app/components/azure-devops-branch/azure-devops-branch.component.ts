@@ -12,13 +12,14 @@ import { Component, computed, ElementRef, inject, input, type InputSignal, type 
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostSignIn, HostWorkItem, type HostWorkItemDetail, HostWorkItemList, WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
+import { type HostAccountList, HostSignIn, HostWorkItem, type HostWorkItemDetail, HostWorkItemList, WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { GitBranchAtParams, GitBranches, GitBranchParams, type GitBranchTip, GitFolderParams, GitNames, GitPushParams, type GitRemote, GitStatus } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, SelectComponent, SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { AzureDevOpsRemote } from "../../models/azure-devops-remote.ts";
 import { BranchRequest } from "../../models/branch-request.ts";
 import { Resources } from "../../../resources.ts";
+import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
 import { AzureDevOpsCommitPrefixes } from "../../services/azure-devops-commit-prefixes.ts";
 import { AzureDevOpsReferenceLinks } from "../../services/azure-devops-reference-links.ts";
 
@@ -100,9 +101,12 @@ export class AzureDevOpsBranchComponent implements OnInit {
       this.branches.set(branches.branches);
       this.tips.set(branches.tips);
     }, null);
-    void this.readAsync(AzureDevOpsNames.readSignInMethod, async () => {
-      const account = HostSignIn.fromJson(await this.context().requestAsync(AzureDevOpsNames.readSignInMethod, null)).account;
-      const owner = Object.isNull(account) ? null : BranchRequest.ownerOf(account.login);
+    const accounts: HostAccountList | null = AzureDevOpsAccountList.of(this.context())();
+    void this.readAsync(Object.isNull(accounts) ? AzureDevOpsNames.readSignInMethod : AzureDevOpsNames.readOrganizationAccountMethod, async () => {
+      const login: string | null = Object.isNull(accounts)
+        ? HostSignIn.fromJson(await this.context().requestAsync(AzureDevOpsNames.readSignInMethod, null)).account?.login ?? null
+        : await AzureDevOpsAccountList.readLoginAsync(this.context(), accounts, this.request().organization);
+      const owner = Object.isNull(login) ? null : BranchRequest.ownerOf(login);
       this.owner.set(owner);
       if (!this.isNamed())
         this.name.set(this.request().nameFor(owner));
