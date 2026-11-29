@@ -28,10 +28,7 @@ export class GitCommitCardComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly placeholder: Signal<string> = computed(() => this.status().operation?.message ?? Resources.messagePlaceholder);
-  protected readonly canAmend: Signal<boolean> = computed(() => {
-    const status: GitStatus = this.status();
-    return !Object.isNull(status.head) && Object.isNull(status.operation) && !(!Object.isNull(status.upstream) && !status.upstream.gone && status.upstream.ahead === 0);
-  });
+  protected readonly canAmend: Signal<boolean> = this.state.canAmend;
   protected readonly amendTitle: Signal<string> = computed(() => this.canAmend() || this.state.amending() ? Resources.amendTitle : Resources.amendPushedTitle);
   protected readonly label: Signal<string> = computed(() => {
     const operation: GitOperation | null = this.status().operation;
@@ -45,13 +42,8 @@ export class GitCommitCardComponent {
     const operation: GitOperation | null = this.status().operation;
     return !Object.isNull(operation) && this.state.conflicts() > 0 ? Resources.formatConflictHint(this.state.conflicts(), operation.kind) : null;
   });
-  protected readonly message: Signal<string> = computed(() => {
-    const typed: string = this.state.message().trim();
-    return typed.length > 0 ? typed : this.status().operation?.message ?? "";
-  });
-  protected readonly canCommit: Signal<boolean> = computed(() =>
-    !this.state.busy() && this.state.conflicts() === 0 && this.message().length > 0
-    && (this.state.amending() ? this.canAmend() : this.state.staged() > 0 || !Object.isNull(this.status().operation)));
+  protected readonly message: Signal<string> = this.state.commitMessage;
+  protected readonly canCommit: Signal<boolean> = this.state.canCommit;
 
   protected readonly canPush: Signal<boolean> = computed(() => !this.state.amending() && Object.isNull(this.status().operation) && !Object.isNull(this.status().upstream));
 
