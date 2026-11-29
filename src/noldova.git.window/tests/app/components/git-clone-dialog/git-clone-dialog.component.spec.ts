@@ -243,23 +243,26 @@ describe("GitCloneDialogComponent", () => {
     expect([dialog.cloneCalls().map(t => Object.isObject(t) && "folder" in t ? t.folder : null), dialog.answers]).toEqual([["C:\\work\\my site"], ["C:\\work\\my site"]]);
   });
 
-  it("keeps the dialog open with git's reason or the call's when the clone fails, clearing it once the address changes", async () => {
+  it("keeps the dialog open with git's reason or the call's when the clone fails, a git too old and a sign-in each its own, clearing it once the address changes", async () => {
     GitCloneFolders.remember("/work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository."), new Error("The runtime went away.")];
+    const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository."),
+      GitFixtures.failure(FailureCode.Git, GitCode.GitTooOld, "Git 2.39.3 has a flaw that lets a cloned repository run code. Install Git 2.45.1 or later.", "2.39.3"),
+      GitFixtures.failure(FailureCode.Git, GitCode.CredentialsNeeded, "Sign in to the host to clone this repository."), new Error("The runtime went away.")];
     new Requests(context, { "git.clone": () => failures.shift() ?? null });
     const dialog: Opened = open(context);
     dialog.type(".url", "https://github.com/team/gone.git");
 
     const failAsync = async (): Promise<string | null> => {
       dialog.click(".clone");
-      await untilAsync(() => dialog.has(".failure") && !dialog.isOff(".clone") && dialog.cloneCalls().length === 2 - failures.length);
+      await untilAsync(() => dialog.has(".failure") && !dialog.isOff(".clone") && dialog.cloneCalls().length === 4 - failures.length);
       return dialog.text(".failure");
     };
-    const texts: readonly (string | null)[] = [await failAsync(), await failAsync()];
+    const texts: readonly (string | null)[] = [await failAsync(), await failAsync(), await failAsync(), await failAsync()];
     dialog.type(".url", "https://github.com/team/site.git");
 
-    expect([texts, dialog.has(".failure"), dialog.has("nol-progress"), dialog.answers]).toEqual([["The host says there is no such repository.", "The runtime went away."],
+    expect([texts, dialog.has(".failure"), dialog.has("nol-progress"), dialog.answers]).toEqual([["The host says there is no such repository.",
+      "Git 2.39.3 has a flaw that lets a cloned repository run code. Install Git 2.45.1 or later.", "Sign in to the host to clone this repository.", "The runtime went away."],
       false, false, []]);
   });
 
