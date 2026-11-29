@@ -12,7 +12,9 @@ import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitCommand, GitCommandLog } from "@noldova/git.protocol";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitCommandLogComponent } from "../../../../src/app/components/git-command-log/git-command-log.component.ts";
@@ -58,7 +60,12 @@ describe("GitCommandLogComponent", () => {
   const requests = (context: FakeWindowPartContext): readonly (readonly unknown[])[] => context.callsOf("requestAsync").filter(t => t[0] !== "git.status");
   const rem = (pixels: number): number => pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-  afterEach(() => TimeFormatsFixture.reset());
+  beforeEach(() => AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light));
+
+  afterEach(() => {
+    TimeFormatsFixture.reset();
+    AppearanceFixture.reset();
+  });
 
   it("lists the commands oldest first, the newest at the end, with when each started, its line, how it ended and how long it took, cutting a long line in its column", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();

@@ -466,8 +466,7 @@ describe("GitHistoryComponent", () => {
     };
     const misses = (width: string): readonly string[] => {
       element.style.width = width;
-      return [...RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".header > .cell:last-child"]),
-        ...RightEdge.missesOf(element, RightEdge.insideOf(element.querySelector("cdk-virtual-scroll-viewport") ?? element, 0.75), ["[role=option] > .cell:last-child"])];
+      return RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child"]);
     };
 
     expect([measure("80rem"), measure("50rem"), measure("30rem")]).toEqual([[5, true], [5, true], [3, true]]);
@@ -479,6 +478,30 @@ describe("GitHistoryComponent", () => {
     expect([getComputedStyle(toolbar).borderBottomWidth, getComputedStyle(toolbar).borderBottomColor, toolbar.getBoundingClientRect().height
       / parseFloat(getComputedStyle(document.documentElement).fontSize)]).toEqual(["1px", getComputedStyle(probe).color, 2.25]);
     probe.remove();
+  });
+
+  it.each(AppearanceFixture.modes)("keeps the header's date and every row's on the panel's edge, 0.75rem inside it, while the list scrolls, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const idOf = (index: number): string => index.toString(16).padStart(40, "0");
+    const long: GitGraph = new GitGraph(Array.from({ length: 60 }, (_, index) => new GitGraphCommit(
+      new GitCommit(idOf(index), index < 59 ? [idOf(index + 1)] : [], "Sample Author", "2026-11-06T17:30:00Z", `Change ${String(index)}`), "author@example.com", [])), false);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": long.toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "15rem";
+    await untilAsync(element, () => element.querySelectorAll("[role=option]").length > 4);
+    const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    const edge: number = RightEdge.insideOf(element, 0.75);
+    const rows: readonly string[] = [...element.querySelectorAll("[role=option]")].flatMap((_, index) =>
+      RightEdge.missesOf(element, edge, [`[role=option]:nth-child(${String(index + 1)}) > .cell:last-child`]));
+
+    expect([list.scrollHeight > list.clientHeight, RightEdge.missesOf(element, edge, [".toolbar .field", ".header > .cell:last-child"]), rows]).toEqual([true, [], []]);
   });
 
   it("draws its toolbars as one kit toolbar, labeled while wide, moving toolbars that don't fit into a More menu that runs them, nothing overlapping", async () => {
