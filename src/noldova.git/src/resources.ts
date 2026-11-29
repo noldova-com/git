@@ -468,11 +468,11 @@ export class Resources {
   public static readonly cloneRemoteName: string = "origin";
   public static readonly clonedTransports: readonly RemoteTransport[] = [RemoteTransport.Https, RemoteTransport.Ssh, RemoteTransport.File];
   public static readonly cloneMilliseconds: number = 4 * 60 * 60 * 1000;
-  public static readonly cloneUserinfoPattern: RegExp = /^(https?://)([^/?#]*)@/iv;
+  public static readonly cloneUserinfoPattern: RegExp = /^(https?:\/\/)([^\/?#]*)@/iv;
   public static readonly clonePasswordSeparator: string = ":";
   public static readonly cloneTokenUserPattern: RegExp = /^(?:gh[pousr]_|github_pat_|glpat-)/v;
   public static readonly cloneSafeGitVersion: string = "2.45.1";
-  public static readonly cloneVersionPattern: RegExp = /^git version 2.(d+)(?:.(d+))?/v;
+  public static readonly cloneVersionPattern: RegExp = /^git version 2\.(\d+)(?:\.(\d+))?/v;
   public static readonly cloneUnsafePatches: ReadonlyMap<number, number> = new Map([[39, 4], [40, 2], [41, 1], [42, 2], [43, 4], [44, 1], [45, 1]]);
   public static readonly optionPrefix: string = "-";
   public static readonly remoteHelperSeparator: string = "::";
