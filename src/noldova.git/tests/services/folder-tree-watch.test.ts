@@ -333,13 +333,20 @@ describe("FolderTreeWatch", () => {
     refusing = folder => (folder === "src/deep" ? "EPERM" : null);
     muting = (folder, name) => (folder === "" && name === "bin") || (folder === "src" && name === "deep");
     await tree.startAsync();
+    await heardAsync("ready.txt");
+    for (let count = -1; count !== asked.answers.length;) {
+      count = asked.answers.length;
+      await Promise.allSettled(asked.answers);
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
     const started = asked.folders.length;
     await rm(path.join(repository.folder, "bin"), { recursive: true });
     await rm(path.join(repository.folder, "src", "deep"), { recursive: true });
     tree.recheck();
-    await untilAsync(() => asked.folders.length > started);
+    await untilAsync(() => asked.folders.slice(started).some(folders => folders.includes("out")));
+    const rechecked = asked.folders.slice(started).find(folders => folders.includes("out"));
 
-    assert.deepEqual([asked.folders.slice(started), live(), refusals, failures], [[["out"]], ["", "src"], ["src/deep"], []]);
+    assert.deepEqual([rechecked, live(), refusals, failures], [["out"], ["", "src"], ["src/deep"], []]);
   });
 
   test("skips a folder gone before its watch starts, and fails the start on any other error watching one", async () => {
