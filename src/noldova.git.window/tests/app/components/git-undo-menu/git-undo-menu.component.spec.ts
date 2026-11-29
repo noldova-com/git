@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { GitUndoMenuComponent } from "../../../../src/app/components/git-undo-menu/git-undo-menu.component.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
@@ -62,11 +63,21 @@ class Menu {
   }
 
   public async openAsync(): Promise<void> {
+    this.button().click();
+    await this.settleAsync();
+  }
+
+  public async openByKeyAsync(): Promise<void> {
+    this.button().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await this.settleAsync();
+  }
+
+  private button(): HTMLButtonElement {
     const button: unknown = this.fixture.nativeElement instanceof HTMLElement ? this.fixture.nativeElement.querySelector(".recent") : null;
     if (!(button instanceof HTMLButtonElement))
       throw new Error("The menu has no button.");
-    button.click();
-    await this.settleAsync();
+    return button;
   }
 
   public hold(): (entries: readonly GitJournalEntry[]) => void {
@@ -112,7 +123,19 @@ describe("GitUndoMenuComponent", () => {
     expect([before, menu.rows(), menu.focused()]).toEqual([[["No actions yet", true]], [[`Commit on main|${time}|Undo`, false], [`Stage on main|${time}|Undo`, false]], 0]);
   });
 
-  it("leaves the menu closed when it closes before the journal answers", async () => {
+  it("reads the journal when ArrowDown opens the menu, and lists its actions with the focus on the newest", async () => {
+    const menu: Menu = new Menu();
+    const answer = menu.hold();
+    await menu.openByKeyAsync();
+    const before: readonly unknown[] = [menu.reads, menu.rows()];
+
+    answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
+    await menu.settleAsync();
+
+    expect([before, menu.rows(), menu.focused()]).toEqual([[1, [["No actions yet", true]]], [[`Commit on main|${time}|Undo`, false]], 0]);
+  });
+
+  it("leaves the menu closed when it closes before the journal answers, reading only as it opens", async () => {
     const menu: Menu = new Menu();
     const answer = menu.hold();
     await menu.openAsync();
@@ -121,7 +144,7 @@ describe("GitUndoMenuComponent", () => {
     answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
     await menu.settleAsync();
 
-    expect([menu.reads, menu.rows(), menu.focused()]).toEqual([2, [], -1]);
+    expect([menu.reads, menu.rows(), menu.focused()]).toEqual([1, [], -1]);
   });
 
   it("lists each action on its branch with its time, offering Undo only for one Git can undo", async () => {
