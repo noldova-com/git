@@ -231,7 +231,7 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   }
 
   public holds(token: string): boolean {
-    return this.signedIn.some(t => t.token === token);
+    return [...this.signedIn, ...[...this.servers.values()].flat()].some(t => t.token === token && !this.gone.has(t.token));
   }
 
   public get refused(): readonly string[] {
