@@ -24,6 +24,7 @@ import { UndoBranchCheckedOutException } from "../../src/exceptions/undo-branch-
 import { UndoOtherWorktreeException } from "../../src/exceptions/undo-other-worktree.exception.ts";
 import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
 import { UndoUnknownException } from "../../src/exceptions/undo-unknown.exception.ts";
+import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -305,6 +306,24 @@ describe("UndoWriter", () => {
     const kept = await cancelAfterRemovalAsync(made, true);
 
     assert.deepEqual([kept, await settingsOf("one"), await settingsOf("two")], [["one", "two"], [], ["branch.two.remote=origin"]]);
+  });
+
+  test("names no branch when a cancel lands after git removed the last one's settings, leaving the runner to tell the cancelled write's outcome", async () => {
+    const made = await makeTwoAsync();
+    const cancel = new AbortController();
+    let removals = 0;
+    runner.finishing = command => {
+      if (!command.includes("--remove-section") || ++removals < 2)
+        return;
+      cancel.abort();
+      throw cancel.signal.reason;
+    };
+
+    await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal),
+      (error: unknown) => error instanceof WriteOutcomeUnknownException);
+
+    assert.deepEqual([removals, (await repository.runGitAsync(["branch", "--list", "one", "two"])).trim(), journal.find(folders.commonGitFolder, made.id), await settingsOf("one"), await settingsOf("two")],
+      [2, "", null, [], []]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {
