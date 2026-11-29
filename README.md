@@ -108,6 +108,7 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git/tests/services/unstage.writer.test.ts` | 12.0 s | 6 tests unstage real changes, from HEAD and before the first commit, with hooks. |
 | `src/noldova.git/tests/services/line-counts.reader.test.ts` | 9.9 s | 8 tests count the lines of real changes, binary and text. |
 | `src/noldova.git/tests/services/checkout-risks.reader.test.ts` | 9.6 s | 2 tests read the hooks and filters of real submodules at several depths. |
+| `src/noldova.git/tests/services/clone.writer.test.ts` | 9.5 s | 18 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
 | `src/noldova.git/tests/tools/git-write-tool.test.ts` | 9.3 s | 2 tests run a write tool through Noldova Desktop's tool registry and real git, and read the status after it. |
 | `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 7 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
 | `src/noldova.git/tests/services/repository-statuses.test.ts` | 6.6 s | 2 tests read the status and a remote of real repositories, as the runtime part's methods do. |
@@ -124,7 +125,6 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-host-row/azure-devops-host-row-look.spec.ts` | 2.9 s | 15 look tests draw the Azure DevOps pull request row in light, dark and forced colours and measure it in rem. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 2.6 s | 42 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 4 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
-| `src/noldova.git/tests/services/clone.writer.test.ts` | 17.7 s | 18 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
 | `src/noldova.git/tests/services/lfs-pointer.reader.test.ts` | 2.2 s | 5 tests read real LFS pointers and attributes against the files in the worktree and the index. |
 | `src/noldova.git/tests/services/graph.reader.test.ts` | 1.9 s | 5 tests read every branch's real commits with their labels, a page at a time. |
 | `src/noldova.git/tests/services/repository-items.reader.test.ts` | 1.9 s | 5 tests read the real tags, stashes and submodules of repositories, cut at their limits. |
