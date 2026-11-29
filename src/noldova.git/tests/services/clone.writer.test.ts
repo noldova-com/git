@@ -203,16 +203,20 @@ describe("CloneWriter", () => {
     assert.deepEqual([left.length > 0, await readdir(copy)], [true, []]);
   });
 
-  test("removes what a failed clone left in the empty folder it was given, files and folders, scripted", async () => {
-    await mkdir(copy);
+  test("removes what a failed clone left, the folder it made or what it left in the empty folder it was given, scripted", async () => {
+    const given = path.join(repository.root, "given");
+    await mkdir(given);
     runner.failing = "clone --progress";
-    runner.starting = () => {
-      mkdirSync(path.join(copy, ".git", "objects"), { recursive: true });
-      writeFileSync(path.join(copy, "half.txt"), "half\n");
+    runner.starting = command => {
+      const folder = command.endsWith(given) ? given : copy;
+      mkdirSync(path.join(folder, ".git", "objects"), { recursive: true });
+      writeFileSync(path.join(folder, "half.txt"), "half\n");
     };
 
     await assert.rejects(new CloneWriter(runner, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
-    assert.deepEqual(await readdir(copy), []);
+    await assert.rejects(new CloneWriter(runner, repository.folder, given, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+
+    assert.deepEqual([await isMissingAsync(copy), await readdir(given)], [true, []]);
   });
 
   test("passes the failure on when the empty folder it was given is gone by the time it cleans up, scripted", async () => {
