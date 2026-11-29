@@ -468,7 +468,8 @@ export class Resources {
   public static readonly cloneRemoteName: string = "origin";
   public static readonly clonedTransports: readonly RemoteTransport[] = [RemoteTransport.Https, RemoteTransport.Ssh, RemoteTransport.File];
   public static readonly cloneMilliseconds: number = 4 * 60 * 60 * 1000;
-  public static readonly cloneUserinfoPattern: RegExp = /^(https?:\/\/)([^\/?#]*)@/iv;
+  public static readonly cloneUserinfoPattern: RegExp = /^https?:\/\/[^\/?#]*@/iv;
+  public static readonly cloneSchemeEnd: string = "://";
   public static readonly clonePasswordSeparator: string = ":";
   public static readonly cloneTokenUserPattern: RegExp = /^(?:gh[pousr]_|github_pat_|glpat-)/v;
   public static readonly cloneSafeGitVersion: string = "2.45.1";

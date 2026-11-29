@@ -21,13 +21,14 @@ export class CloneAddress {
     const match = Resources.cloneUserinfoPattern.exec(typed);
     if (match === null)
       return new CloneAddress(typed, false);
-    const userinfo = match[2] ?? "";
+    const scheme = match[0].indexOf(Resources.cloneSchemeEnd) + Resources.cloneSchemeEnd.length;
+    const userinfo = match[0].slice(scheme, -1);
     const separator = userinfo.indexOf(Resources.clonePasswordSeparator);
     const user = separator < 0 ? userinfo : userinfo.slice(0, separator);
     const token = Resources.cloneTokenUserPattern.test(user);
     if (separator < 0 && !token)
       return new CloneAddress(typed, false);
     const kept = token || user.length === 0 ? "" : `${user}@`;
-    return new CloneAddress(`${match[1] ?? ""}${kept}${typed.slice(match[0].length)}`, true);
+    return new CloneAddress(`${match[0].slice(0, scheme)}${kept}${typed.slice(match[0].length)}`, true);
   }
 }
