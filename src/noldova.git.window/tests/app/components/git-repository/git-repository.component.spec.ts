@@ -69,7 +69,7 @@ class RenderedPanel {
   }
 
   public async openRemoteAsync(rows: number): Promise<void> {
-    [...this.element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    [...this.element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
     await RenderedPanel.untilAsync(() => !Object.isNull(this.element.querySelector("[title='origin/']")));
     this.element.querySelector<HTMLElement>("[title='origin/']")?.click();
     await RenderedPanel.untilAsync(() => this.element.querySelectorAll(".remote").length === rows);
@@ -147,7 +147,7 @@ describe("GitRepositoryComponent", () => {
     const textOf = (row: HTMLElement): string => [...row.children].map(t => (t.textContent ?? "").trim()).filter(t => t.length > 0).join(" ");
     const rem = (pixels: number): number => pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-    [...element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
     await domAsync(() => remoteRows().length === 1);
     const closed: readonly string[] = remoteRows().map(textOf);
     click("[title='origin/']");
@@ -216,12 +216,12 @@ describe("GitRepositoryComponent", () => {
     const fixture: ComponentFixture<GitRepositoryComponent> = TestBed.createComponent(GitRepositoryComponent);
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    const sections = (): readonly string[] => [...element.querySelectorAll(".row:has(> .toggle)")]
-      .map(t => [...t.querySelectorAll(".caps, .small")].map(u => (u.textContent ?? "").trim()).join(" "));
+    const sections = (): readonly string[] => [...element.querySelectorAll("nol-section-header")]
+      .map(t => [...t.querySelectorAll(".nol-section-header-label, [nolSectionHeaderDetail]")].map(u => (u.textContent ?? "").trim()).join(" "));
     await domAsync(() => sections().includes("Tags 2"));
     const counts: readonly string[] = sections().filter(t => /^(Tags|Stashes|Submodules)/u.test(t));
     for (const label of ["Tags", "Stashes", "Submodules"])
-      [...element.querySelectorAll<HTMLElement>(".toggle")].find(t => (t.textContent ?? "").includes(label))?.click();
+      [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].find(t => (t.textContent ?? "").includes(label))?.click();
     await domAsync(() => element.querySelectorAll(".row.nested[title]").length >= 4);
 
     expect(counts).toEqual(["Tags 2", "Stashes 1", "Submodules 1"]);
@@ -242,8 +242,8 @@ describe("GitRepositoryComponent", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const tags = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".row.nested")].filter(t => ["v2", "v1"].includes(t.getAttribute("title") ?? ""));
-    await domAsync(() => [...element.querySelectorAll<HTMLElement>(".toggle")].some(t => (t.textContent ?? "").includes("Tags")));
-    [...element.querySelectorAll<HTMLElement>(".toggle")].find(t => (t.textContent ?? "").includes("Tags"))?.click();
+    await domAsync(() => [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].some(t => (t.textContent ?? "").includes("Tags")));
+    [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].find(t => (t.textContent ?? "").includes("Tags"))?.click();
     await domAsync(() => tags().length === 2);
     const looks = (): readonly unknown[] => tags().map(t => [t.tagName, t.classList.contains("sel"), t.getAttribute("aria-current")]);
     const before: readonly unknown[] = looks();
@@ -298,7 +298,7 @@ describe("GitRepositoryComponent", () => {
       return resolved;
     };
     const colorOf = (selector: string): string => getComputedStyle(element.querySelector(selector) ?? element).color;
-    [...element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
     await domAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
     element.querySelector<HTMLElement>("[title='origin/']")?.click();
     await domAsync(() => !Object.isNull(element.querySelector("[title='origin/main'] .count.behind")));
@@ -517,7 +517,7 @@ describe("GitRepositoryComponent", () => {
 
     it("deletes a tag from its row's menu", async () => {
       const { element, context } = await renderWithAsync({ "git.deleteTag": null });
-      [...element.querySelectorAll<HTMLElement>(".toggle")].find(t => (t.textContent ?? "").includes("Tags"))?.click();
+      [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].find(t => (t.textContent ?? "").includes("Tags"))?.click();
       await domAsync(() => !Object.isNull(element.querySelector(".row.nested[title=v1]")));
 
       await choose(element.querySelector<HTMLElement>(".row.nested[title=v1]") ?? element, "Delete");
@@ -625,7 +625,7 @@ describe("GitRepositoryComponent", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     await domAsync(() => !Object.isNull(element.querySelector(".pull-request")));
-    const sections: string[] = [...element.querySelectorAll(".caps")].map(t => (t.textContent ?? "").trim());
+    const sections: string[] = [...element.querySelectorAll(".nol-section-header-label")].map(t => (t.textContent ?? "").trim());
 
     hasRemote = false;
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });

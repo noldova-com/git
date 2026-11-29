@@ -38,7 +38,7 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     AppearanceFixture.reset();
   });
 
-  it.each(AppearanceFixture.modes)("ends the header's add glyph, the counts, a view's badge and a host's detail 0.75rem inside the panel, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the header's add glyph, shown at rest, the counts, a view's badge and a host's detail 0.75rem inside the panel, and starts each 1.75rem section header's label where a row's icon starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     localStorage.clear();
     GitWorkspaces.restore();
@@ -64,7 +64,18 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     await fixture.whenStable();
     await page.screenshot({ element, path: `${screenshots}/git-workspaces-${mode}.png` });
     const ends: readonly string[] = [".new", ".open-repositories .count", ".workspace .count", ".view .badge", ".host .small"];
+    const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const icon: number = element.querySelector(".workspace .material-symbols-rounded")?.getBoundingClientRect().left ?? 0;
+    const textLeft = (header: Element): number => {
+      const range: Range = document.createRange();
+      range.selectNodeContents(header.querySelector("[role=heading]") ?? header);
+      return Math.min(...[...range.getClientRects()].map(t => t.left));
+    };
+    const headers: Element[] = [...element.querySelectorAll("nol-section-header")];
 
     expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), ends)).toEqual([]);
+    expect(getComputedStyle(element.querySelector(".nol-section-header-actions") ?? element).opacity).toBe("1");
+    expect(headers.map(t => [(t.querySelector("[role=heading]") ?? t).textContent?.trim(), Math.round(t.getBoundingClientRect().height / rem * 1000) / 1000, Math.round((textLeft(t) - icon) / rem * 1000) / 1000]))
+      .toEqual([["Workspaces", 1.75, 0], ["Views", 1.75, 0], ["Hosts", 1.75, 0]]);
   });
 });

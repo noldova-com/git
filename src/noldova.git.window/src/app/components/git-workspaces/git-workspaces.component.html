@@ -14,10 +14,9 @@ LICENSE file in the root directory of this source tree.
     <span class="grow">{{ resources.dashboardTitle }}</span>
     <span class="count">{{ recentCount() }}</span>
   </button>
-  <div class="row heading section">
-    <span class="caps grow">{{ resources.workspacesHeading }}</span>
-    <button nol-icon-button type="button" class="new" [icon]="resources.addIcon" [label]="resources.newWorkspaceTitle" (click)="newWorkspace()"></button>
-  </div>
+  <nol-section-header [label]="resources.workspacesHeading" [uppercase]="true" [actionsShown]="true">
+    <button nolSectionHeaderAction nol-icon-button type="button" class="new" [icon]="resources.addIcon" [label]="resources.newWorkspaceTitle" (click)="newWorkspace()"></button>
+  </nol-section-header>
   @for (item of workspaces(); track item.id) {
     @let isChosen = item.id === page;
     <button type="button" class="row workspace" [class.selected]="isChosen" [attr.aria-current]="isChosen ? 'page' : null" (click)="openWorkspace(item.id)">
@@ -27,9 +26,7 @@ LICENSE file in the root directory of this source tree.
     </button>
   }
   @if (side(); as front) {
-    <div class="row heading section">
-      <span class="caps grow">{{ resources.workspaceViewsHeading }}</span>
-    </div>
+    <nol-section-header [label]="resources.workspaceViewsHeading" [uppercase]="true" />
     @for (item of front.views(); track item.view) {
       @let isShown = front.view() === item.view;
       <button type="button" class="row view" [class.selected]="isShown" [attr.aria-current]="isShown ? 'page' : null" (click)="chooseView(front, item.view)">
@@ -41,9 +38,7 @@ LICENSE file in the root directory of this source tree.
       </button>
     }
     @if (front.hosts().length > 0) {
-      <div class="row heading section">
-        <span class="caps grow">{{ resources.workspaceHostsHeading }}</span>
-      </div>
+      <nol-section-header [label]="resources.workspaceHostsHeading" [uppercase]="true" />
       @for (item of front.hosts(); track item.key) {
         @if (item.host; as host) {
           <button type="button" class="row host" [title]="resources.formatHostSettings(item.name)" (click)="openHost(host)">

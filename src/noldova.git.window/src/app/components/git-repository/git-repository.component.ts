@@ -9,7 +9,8 @@
 import { Component, computed, DestroyRef, effect, ErrorHandler, inject, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { ContextMenuTriggerDirective, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SpinnerComponent, TextFieldComponent,
+import { ContextMenuTriggerDirective, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SectionHeaderActionDirective,
+  SectionHeaderCaretPosition, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent, TextFieldComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 import { FormsModule } from "@angular/forms";
 import type { GitBranches, GitBranchTrack, GitRemote, GitRemoteTracks, GitRepositoryItems, GitStatus, GitTag, GitWorktrees } from "@noldova/git.protocol";
@@ -35,7 +36,7 @@ import { GitTrackCounts } from "../../models/git-track-counts.ts";
 @Component({
   selector: "nol-git-repository",
   imports: [ContextMenuTriggerDirective, FormsModule, GitAgentsComponent, GitPullRequestsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
-    SpinnerComponent, TextFieldComponent, TooltipDirective],
+    SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent, TextFieldComponent, TooltipDirective],
   templateUrl: "./git-repository.component.html",
   styleUrl: "./git-repository.component.css"
 })
@@ -55,6 +56,7 @@ export class GitRepositoryComponent {
   protected readonly newName: WritableSignal<string> = signal("");
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);

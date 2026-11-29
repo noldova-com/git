@@ -917,7 +917,7 @@ describe("GitWorkspaceComponent", () => {
         "smart_toy Agents at work"]);
       expect(screen.texts(".side .view .badge")).toEqual(["2", "1", "1", "1"]);
       expect([behind, current, changed, review, working, again]).toEqual([["desktop", "site"], [null, "page", null, null, null], ["git"], ["desktop"], ["git"], ["git"]]);
-      expect([screen.rows().length, screen.all(".side .selected").map(t => Screen.textOf(t)), screen.texts(".side .section .caps")])
+      expect([screen.rows().length, screen.all(".side .selected").map(t => Screen.textOf(t)), screen.texts(".side [role=heading]")])
         .toEqual([3, ["workspaces Noldova 3"], ["Workspaces", "Views", "Hosts"]]);
     });
 

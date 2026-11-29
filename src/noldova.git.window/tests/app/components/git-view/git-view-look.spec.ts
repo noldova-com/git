@@ -116,7 +116,8 @@ describe("GitViewComponent in the kit's look", () => {
     expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
     expect(cards.slice(1, -1).map((t, i) => rem(t.top - (cards[i]?.bottom ?? 0)))).toEqual(cards.slice(1, -1).map(() => 0.75));
     expect(cards.map(t => rem(t.width))).toEqual(cards.map(() => 23.5));
-    expect(rem(box(changes.querySelector(".header")).height)).toBe(1.625);
+    const header: DOMRect = box(changes.querySelector("nol-section-header"));
+    expect([rem(header.height), rem(header.left - box(row).left), rem(header.right - box(row).right)]).toEqual([1.75, 0, 0]);
     expect(rem(box(row).height)).toBe(1.625);
     expect([rem(box(row.querySelector("nol-file-badge")).left - changesBox.left), rem(changesBox.left - box(row).left), rem(box(row).right - changesBox.right)]).toEqual([0, 0.5, 0.5]);
     expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75),
@@ -382,7 +383,7 @@ describe("GitViewComponent in the kit's look", () => {
         return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset];
       };
       expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
-      expect([rem(box(changes.querySelector(".header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.625, 1.625, 1.125]);
+      expect([rem(box(changes.querySelector("nol-section-header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.75, 1.625, 1.125]);
       expect(rem(box(row.querySelector("nol-file-badge")).left - box(changes).left)).toBe(0);
       expect([getComputedStyle(view.find("nol-git-branch-card")).borderTopStyle, getComputedStyle(view.find("nol-git-file-group .diff")).borderTopStyle])
         .toEqual(["solid", "solid"]);

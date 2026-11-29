@@ -9,7 +9,7 @@
 import { Component, computed, ErrorHandler, inject, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { IconButtonComponent } from "@noldova/ui.components.angular";
+import { IconButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
 import type { GitWorkspaceView } from "../../enums/git-workspace-view.ts";
@@ -23,7 +23,7 @@ import { GitWorkspaceSides } from "../../services/git-workspace-sides.ts";
 
 @Component({
   selector: "nol-git-workspaces",
-  imports: [IconButtonComponent],
+  imports: [IconButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent],
   templateUrl: "./git-workspaces.component.html",
   styleUrl: "./git-workspaces.component.css"
 })

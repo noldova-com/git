@@ -237,7 +237,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     const workspace: HTMLElement = side.querySelector<HTMLElement>(".workspace") ?? side;
     const views: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".view")];
     const badges: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".view .badge")];
-    const sections: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".section")];
+    const sections: HTMLElement[] = [...side.querySelectorAll<HTMLElement>("nol-section-header")];
     const host: HTMLElement = side.querySelector<HTMLElement>(".host") ?? side;
     const dot: HTMLElement = host.querySelector<HTMLElement>(".dot") ?? host;
     const detail: HTMLElement = host.querySelector<HTMLElement>(".small") ?? host;
@@ -251,8 +251,8 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect(badges.map(t => [rem(box(t).height), rem(box(t).width) >= 1, rem(box(t.parentElement ?? t).right - box(t).right),
       rem((box(t).top + box(t).bottom - box(t.parentElement ?? t).top - box(t.parentElement ?? t).bottom) / 2), getComputedStyle(t).backgroundColor, getComputedStyle(t).color,
       getComputedStyle(t).fontSize])).toEqual(badges.map(() => [1, true, 0.5, 0, resolve("var(--nol-badge)"), resolve("var(--nol-badge-text)"), "11px"]));
-    expect(sections.map(t => [(t.querySelector<HTMLElement>(".caps") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
-      .toEqual([["WORKSPACES", 0.625, 1.625], ["VIEWS", 0.625, 1.625], ["HOSTS", 0.625, 1.625]]);
+    expect(sections.map(t => [(t.querySelector<HTMLElement>("[role=heading]") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
+      .toEqual([["WORKSPACES", 0.875, 1.75], ["VIEWS", 0.875, 1.75], ["HOSTS", 0.875, 1.75]]);
     expect([host.innerText.replace(/\s+/gu, " ").trim(), rem(box(dot).width), rem(box(dot).height), rem(box(dot).left - box(host).left), getComputedStyle(dot).backgroundColor,
       getComputedStyle(detail).color, getComputedStyle(detail).fontSize, rem(box(host).right - box(detail).right)])
       .toEqual(["GitHub signed in", 0.5, 0.5, 0.5, resolve("var(--nol-status-ok)"), resolve("var(--nol-text-muted)"), "12px", 0.5]);
