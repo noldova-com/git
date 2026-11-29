@@ -112,7 +112,7 @@ export class GitFixtures {
 
   public static answerOpenDocuments(context: FakeWindowPartContext): void {
     context.answer("listOpenDocumentsAsync", async name => [...new Set(context.callsOf("openDocument").filter(t => t[0] === name).map(t => t[1]))]
-      .filter((t): t is string => typeof t === "string"));
+      .filter(t => Object.isString(t)));
   }
 
   public static answerWith(context: FakeWindowPartContext, answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>): void {
