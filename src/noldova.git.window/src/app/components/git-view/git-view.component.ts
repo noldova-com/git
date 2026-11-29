@@ -63,7 +63,7 @@ export class GitViewComponent {
   protected readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
 
   private readonly lookFolder: Signal<string | null> = computed(() => this.state.phase() === GitViewPhase.NotRepository ? this.state.readFolder() : null);
-  private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.state.readFolder(), scan);
+  private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, folder, scan);
 
   public constructor() {
     const destroyed: DestroyRef = inject(DestroyRef);

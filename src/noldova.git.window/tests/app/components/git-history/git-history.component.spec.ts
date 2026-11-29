@@ -651,6 +651,40 @@ describe("GitHistoryComponent", () => {
       expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]])]).toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]]]);
     });
 
+    it("opens no dialog once its tab closed before the check of the repositories found answered", async () => {
+      const answers = { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+        "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson() };
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const waiting: (() => void)[] = [];
+      let answered: number = 0;
+      context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches") {
+          await new Promise<void>(resolve => waiting.push(resolve));
+          answered++;
+        }
+        return GitFixtures.answerFor(answers, method);
+      });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+      fixture.componentRef.setInput("instance", "/work/group");
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && element.querySelector(".open-found") !== null);
+      element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      await Wait.until(() => waiting.length === 1);
+      fixture.destroy();
+      for (const open of waiting.splice(0))
+        open();
+      await Wait.until(() => answered === 1);
+      await Wait.drainedAsync();
+
+      expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
+    });
+
     it("offers nothing again once every repository it found is gone, and says none is under the folder", async () => {
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];

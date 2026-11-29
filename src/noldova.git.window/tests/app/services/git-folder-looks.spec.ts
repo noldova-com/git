@@ -29,11 +29,11 @@ describe("GitFolderLooks", () => {
     public readonly offered: string[] = [];
     public readonly reported: unknown[] = [];
 
-    public offerAs(name: string): (scan: GitRepositoryScan) => void {
-      return scan => this.offered.push(`${name} ${scan.repositories.join(",")}`);
+    public offerAs(name: string): (folder: string, scan: GitRepositoryScan) => void {
+      return (_, scan) => this.offered.push(`${name} ${scan.repositories.join(",")}`);
     }
 
-    public join(offer: (scan: GitRepositoryScan) => void): GitFolderLook {
+    public join(offer: (folder: string, scan: GitRepositoryScan) => void): GitFolderLook {
       return GitFolderLooks.join(folder, this.client, offer, error => this.reported.push(error));
     }
 
@@ -93,35 +93,96 @@ describe("GitFolderLooks", () => {
   });
 
   describe("offering a kept answer again", () => {
-    const keepingAsync = async (gone: readonly string[], broken: readonly string[]): Promise<{ look: GitFolderLook; offered: string[]; asked: number }> => {
-      const context: FakeWindowPartContext = new FakeWindowPartContext();
-      const named = (params: unknown, folders: readonly string[]): boolean => Object.isObject(params) && "folder" in params && folders.some(t => t === params.folder);
-      context.answer("requestAsync", async (method: string, params: unknown) => {
-        if (named(params, gone))
-          throw GitFixtures.failure(FailureCode.NotRepository);
-        if (named(params, broken))
-          throw GitFixtures.failure(FailureCode.Git, null, "It broke.");
-        return GitFixtures.answerFor({ "git.branches": GitFixtures.branches("main", ["main"]).toJson() }, method);
-      });
-      const look: GitFolderLook = new GitFolderLook(folder);
-      const offered: string[] = [];
-      await GitFolderLooks.offerKeptAsync(look, new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/group/api", "/work/group/site", "/work/group/lib"]), new GitRuntimeClient(context),
-        scan => offered.push(scan.repositories.join(",")));
-      return { look, offered, asked: context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length };
-    };
+    const repositories: readonly string[] = ["/work/group/api", "/work/group/site", "/work/group/lib"];
 
-    it("drops each repository that's gone since the look, keeping one whose check failed for another reason, and offers the rest", async () => {
-      const { look, offered, asked } = await keepingAsync(["/work/group/api"], ["/work/group/lib"]);
+    class KeptOffer {
+      public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
+      public readonly look: GitFolderLook = new GitFolderLook(folder);
+      public readonly offered: string[] = [];
+      public readonly offer = (shown: string, scan: GitRepositoryScan): void => {
+        this.offered.push(`${shown} ${scan.repositories.join(",")}`);
+      };
 
-      expect([asked, offered, look.scan()?.end, look.scan()?.repositories, look.text()]).toEqual([3, ["/work/group/site,/work/group/lib"], ScanEnd.FolderLimit,
-        ["/work/group/site", "/work/group/lib"], "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it."]);
+      private readonly waiting: (() => void)[] = [];
+
+      public constructor(gone: readonly string[], broken: readonly string[], held: boolean) {
+        const named = (params: unknown, folders: readonly string[]): boolean => Object.isObject(params) && "folder" in params && folders.some(t => t === params.folder);
+        this.context.answer("requestAsync", async (method: string, params: unknown) => {
+          if (held)
+            await new Promise<void>(resolve => this.waiting.push(resolve));
+          if (named(params, gone))
+            throw GitFixtures.failure(FailureCode.NotRepository);
+          if (named(params, broken))
+            throw GitFixtures.failure(FailureCode.Git, null, "It broke.");
+          return GitFixtures.answerFor({ "git.branches": GitFixtures.branches("main", ["main"]).toJson() }, method);
+        });
+        this.look.offers.add(this.offer);
+      }
+
+      public get asked(): number {
+        return this.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length;
+      }
+
+      public offerAsync(found: readonly string[] = repositories): Promise<void> {
+        return GitFolderLooks.offerKeptAsync(this.look, new GitRepositoryScan(ScanEnd.FolderLimit, found), new GitRuntimeClient(this.context), this.offer);
+      }
+
+      public async releaseAsync(count: number): Promise<number> {
+        await Wait.until(() => this.waiting.length >= count);
+        const asked: number = this.asked;
+        for (const open of this.waiting.splice(0))
+          open();
+        return asked;
+      }
+    }
+
+    it("drops each repository that's gone since the look, keeping one whose check failed for another reason, and offers the rest with the look's folder", async () => {
+      const kept: KeptOffer = new KeptOffer(["/work/group/api"], ["/work/group/lib"], false);
+      await kept.offerAsync();
+
+      expect([kept.asked, kept.offered, kept.look.scan()?.end, kept.look.scan()?.repositories, kept.look.text(), kept.look.checking()]).toEqual([3,
+        ["/work/group /work/group/site,/work/group/lib"], ScanEnd.FolderLimit, ["/work/group/site", "/work/group/lib"],
+        "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it.", false]);
     });
 
     it("offers nothing once every repository is gone, keeping no repository and saying none was found", async () => {
-      const { look, offered } = await keepingAsync(["/work/group/api", "/work/group/site", "/work/group/lib"], []);
+      const kept: KeptOffer = new KeptOffer(repositories, [], false);
+      await kept.offerAsync();
 
-      expect([offered, look.scan()?.repositories, look.text()]).toEqual([[], [],
+      expect([kept.offered, kept.look.scan()?.repositories, kept.look.text()]).toEqual([[], [],
         "This folder, /work/group, isn't inside a Git repository, and none of the first 10,000 folders under it holds one. Open a folder further down, or one inside a repository."]);
+    });
+
+    it("checks once however often it's asked while checking, and offers once", async () => {
+      const kept: KeptOffer = new KeptOffer([], [], true);
+      const first: Promise<void> = kept.offerAsync();
+      const checking: boolean = kept.look.checking();
+      const second: Promise<void> = kept.offerAsync();
+      await kept.releaseAsync(3);
+      await Promise.all([first, second]);
+
+      expect([checking, kept.asked, kept.offered, kept.look.checking()]).toEqual([true, 3, ["/work/group /work/group/api,/work/group/site,/work/group/lib"], false]);
+    });
+
+    it("offers nothing to one that left the look while it checked, though it keeps what it found", async () => {
+      const kept: KeptOffer = new KeptOffer(["/work/group/api"], [], true);
+      const offering: Promise<void> = kept.offerAsync();
+      GitFolderLooks.leave(kept.look, kept.offer);
+      await kept.releaseAsync(3);
+      await offering;
+
+      expect([kept.offered, kept.look.scan()?.repositories]).toEqual([[], ["/work/group/site", "/work/group/lib"]]);
+    });
+
+    it("checks at most a few repositories at a time", async () => {
+      const kept: KeptOffer = new KeptOffer([], [], true);
+      const found: readonly string[] = ["a", "b", "c", "d", "e", "f"].map(t => `/work/group/${t}`);
+      const offering: Promise<void> = kept.offerAsync(found);
+      const first: number = await kept.releaseAsync(4);
+      await kept.releaseAsync(2);
+      await offering;
+
+      expect([first, kept.asked, kept.offered.length]).toEqual([4, 6, 1]);
     });
   });
 });

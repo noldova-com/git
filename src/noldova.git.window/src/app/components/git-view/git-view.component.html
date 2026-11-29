@@ -26,7 +26,7 @@ LICENSE file in the root directory of this source tree.
     @if (look(); as folderLook) {
       @if (foundIn(folderLook); as scan) {
         <span class="actions">
-          <button nol-button type="button" class="open-found" (click)="openFound(folderLook, scan)">{{ resources.openFoundLabel }}</button>
+          <button nol-button type="button" class="open-found" [disabled]="folderLook.checking()" [attr.aria-busy]="folderLook.checking()" (click)="openFound(folderLook, scan)">{{ resources.openFoundLabel }}</button>
         </span>
       }
     }
