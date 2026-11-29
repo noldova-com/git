@@ -7,14 +7,16 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <button nol-icon-button type="button" class="recent" [icon]="resources.historyIcon" [label]="resources.recentActionsLabel"
-  [nolTooltip]="resources.recentActionsLabel" [nolMenuTriggerFor]="actions" (click)="read()"></button>
+  [nolTooltip]="resources.recentActionsLabel" [nolMenuTriggerFor]="actions" (click)="read($event)"></button>
 <ng-template #actions>
   <nol-menu>
-    @for (entry of state.recentActions(); track entry.id) {
-      <button nol-menu-item [label]="labelOf(entry)" [description]="timeOf(entry)" [value]="canUndo(entry) ? resources.undoLabel : null"
-        [disabled]="!canUndo(entry) || state.busy()" (triggered)="undo(entry)"></button>
-    } @empty {
-      <button nol-menu-item [label]="resources.noRecentActions" [disabled]="true"></button>
+    @if (!isReading()) {
+      @for (entry of state.recentActions(); track entry.id) {
+        <button nol-menu-item [label]="labelOf(entry)" [description]="timeOf(entry)" [value]="canUndo(entry) ? resources.undoLabel : null"
+          [disabled]="!canUndo(entry) || state.busy()" (triggered)="undo(entry)"></button>
+      } @empty {
+        <button nol-menu-item [label]="resources.noRecentActions" [disabled]="true"></button>
+      }
     }
   </nol-menu>
 </ng-template>
