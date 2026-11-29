@@ -48,6 +48,10 @@
   white-space: nowrap;
 }
 
+.suggest {
+  margin-inline-end: -0.375rem;
+}
+
 .tb:disabled {
   opacity: 0.5;
 }

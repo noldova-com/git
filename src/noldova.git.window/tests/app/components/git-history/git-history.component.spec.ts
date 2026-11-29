@@ -30,6 +30,7 @@ import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class RenderedHistory {
@@ -443,7 +444,7 @@ describe("GitHistoryComponent", () => {
     expect(GitRecentRepositories.recent().slice(0, 2)).toEqual(["/work/restored", "/work/earlier"]);
   });
 
-  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, with a line under the toolbar, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date 0.75rem inside the panel, with a line under the toolbar, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -463,8 +464,14 @@ describe("GitHistoryComponent", () => {
       element.style.width = width;
       return [[...element.querySelectorAll(".header > .cell")].filter(t => t.getBoundingClientRect().width > 0).length, abut(".header > .cell")];
     };
+    const misses = (width: string): readonly string[] => {
+      element.style.width = width;
+      return [...RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".header > .cell:last-child"]),
+        ...RightEdge.missesOf(element, RightEdge.insideOf(element.querySelector("cdk-virtual-scroll-viewport") ?? element, 0.75), ["[role=option] > .cell:last-child"])];
+    };
 
     expect([measure("80rem"), measure("50rem"), measure("30rem")]).toEqual([[5, true], [5, true], [3, true]]);
+    expect([misses("80rem"), misses("50rem")]).toEqual([[], []]);
     const toolbar: HTMLElement = element.querySelector<HTMLElement>(".toolbar") ?? element;
     const probe: HTMLSpanElement = document.createElement("span");
     probe.style.color = "var(--nol-border)";

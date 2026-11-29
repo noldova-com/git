@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
     }
     <div class="body">
       <nav class="files" [attr.aria-label]="resources.conflictFilesLabel">
-        <h2 class="group">{{ resources.groupTitles.Conflicts }} {{ conflicted().length }}</h2>
+        <h2 class="group"><span>{{ resources.groupTitles.Conflicts }}</span> <span class="count">{{ conflicted().length }}</span></h2>
         @for (path of conflicted(); track path) {
           <button type="button" class="file conflicted" [class.selected]="path === current()" [attr.aria-current]="path === current() ? 'true' : null" [title]="path"
             (click)="pick(path)">
@@ -33,7 +33,7 @@ LICENSE file in the root directory of this source tree.
           </button>
         }
         @if (resolved().length > 0) {
-          <h2 class="group">{{ resources.resolvedTitle }} {{ resolved().length }}</h2>
+          <h2 class="group"><span>{{ resources.resolvedTitle }}</span> <span class="count">{{ resolved().length }}</span></h2>
           @for (item of resolved(); track item.path) {
             <div class="file resolved" [title]="item.path">
               <span class="file-icon ok material-symbols-rounded" aria-hidden="true">{{ resources.resolvedIcon }}</span><span class="name">{{ nameOf(item.path) }}</span><span
@@ -43,7 +43,7 @@ LICENSE file in the root directory of this source tree.
         }
         @let clean = cleanOf(status);
         @if (clean.length > 0) {
-          <h2 class="group">{{ resources.mergedCleanlyTitle }} {{ clean.length }}</h2>
+          <h2 class="group"><span>{{ resources.mergedCleanlyTitle }}</span> <span class="count">{{ clean.length }}</span></h2>
           @let hidden = hiddenOf(clean);
           @for (path of clean.slice(0, clean.length - hidden); track path) {
             <div class="file clean" [title]="path">

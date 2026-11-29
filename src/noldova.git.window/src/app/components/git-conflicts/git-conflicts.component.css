@@ -99,6 +99,10 @@
   text-transform: uppercase;
 }
 
+.group > .count {
+  margin-inline-start: auto;
+}
+
 .group:not(:first-child) {
   margin-top: 0.5rem;
 }

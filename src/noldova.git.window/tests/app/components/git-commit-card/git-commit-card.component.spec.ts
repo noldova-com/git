@@ -15,6 +15,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 describe("GitCommitCardComponent", () => {
   const typeAsync = async (view: GitViewFixture, text: string): Promise<void> => {
@@ -175,8 +176,9 @@ describe("GitCommitCardComponent", () => {
     expect([view.find<HTMLTextAreaElement>(".field").placeholder, commit(view).disabled]).toEqual(["Message", true]);
   });
 
-  it("offers Suggest, not built yet, beside the message's heading only while the app turns AI features on", async () => {
+  it("offers Suggest, not built yet, beside the message's heading only while the app turns AI features on, its text ending 0.75rem inside the panel", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+    view.element.style.width = "25rem";
     const off: readonly number[] = [view.all(".suggest").length, view.all(".heading > *").length];
     GitViewOptions.showsAiFeatures.set(true);
     onTestFinished(() => GitViewOptions.showsAiFeatures.set(false));
@@ -184,6 +186,7 @@ describe("GitCommitCardComponent", () => {
     const suggest: HTMLButtonElement = view.find<HTMLButtonElement>(".suggest");
 
     expect([off, view.texts(".suggest"), suggest.disabled, suggest.title]).toEqual([[0, 1], ["stars_2Suggest"], true, "Not built yet"]);
+    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75), [".suggest"])).toEqual([]);
   });
   it.each([
     [SigningFormat.Ssh, "Signed with SSH key"],

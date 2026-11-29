@@ -103,8 +103,12 @@
   align-items: center;
   box-sizing: border-box;
   height: 1.75rem;
-  padding: 0 0.5rem;
+  padding: 0 0.75rem 0 0.5rem;
   white-space: nowrap;
+}
+
+.grow-row > .cell:last-child {
+  justify-content: flex-end;
 }
 
 .header {

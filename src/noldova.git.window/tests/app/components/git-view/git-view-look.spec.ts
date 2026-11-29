@@ -271,7 +271,7 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-discarded-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("ends the Changes title row with the Undo menu's button, centred on the row a gap after the branch, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the Changes title row with the Undo menu's button, its glyph 0.75rem inside the panel, centred on the row a gap after the branch, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     GitViewOptions.showsBranch.set(false);
     onTestFinished(() => GitViewOptions.showsBranch.set(true));
@@ -282,7 +282,8 @@ describe("GitViewComponent in the kit's look", () => {
     const title: DOMRect = box(view.find(".title"));
     const branch: DOMRect = box(view.find(".title-branch"));
     const recent: DOMRect = box(view.find(".title-undo .recent"));
-    expect([rem(title.right - recent.right), rem(recent.left - branch.right), rem(recent.top + recent.height / 2 - title.top - title.height / 2)]).toEqual([0, 0.5, 0]);
+    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75), [".title-undo .recent"])).toEqual([]);
+    expect([rem(recent.left - branch.right), rem(recent.top + recent.height / 2 - title.top - title.height / 2)]).toEqual([0.5, 0]);
     expect(rem(title.height)).toBe(rem(recent.height));
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-title-undo-${mode}.png` });

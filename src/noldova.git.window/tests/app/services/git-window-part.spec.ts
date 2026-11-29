@@ -231,7 +231,7 @@ describe("GitWindowPart", () => {
     const view: ViewContribution | undefined = views[3];
 
     expect([view?.name, view?.title, view?.icon, view?.defaultSide, view?.isShownByDefault, view?.padding, view?.hasInstances, view?.defaultGroup, view?.defaultOrder])
-      .toEqual(["git.commands", "Command log", "receipt_long", DockSide.Bottom, false, ContentPadding.Default, true, 0, 20]);
+      .toEqual(["git.commands", "Command log", "receipt_long", DockSide.Bottom, false, ContentPadding.None, true, 0, 20]);
     expect(await view?.loadComponent()).toBe(GitCommandLogComponent);
   });
 
