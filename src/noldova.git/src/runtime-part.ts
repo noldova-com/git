@@ -20,6 +20,8 @@ import {
   GitCommitDetailParams,
   GitFetchParams,
   GitStashParams,
+  GitCloneParams,
+  GitCloneProgress,
   GitFolderParams,
   GitForcePushParams,
   GitHooks,
@@ -51,6 +53,7 @@ import { BranchExistsException } from "./exceptions/branch-exists.exception.ts";
 import { TagExistsException } from "./exceptions/tag-exists.exception.ts";
 import type { IFolderParams } from "./interfaces/i-folder-params.ts";
 import type { IGitWrite } from "./interfaces/i-git-write.ts";
+import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts";
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
@@ -67,6 +70,8 @@ import { CheckpointStore } from "./services/checkpoint-store.ts";
 import { DiscardWriter } from "./services/discard.writer.ts";
 import { FetchWriter } from "./services/fetch.writer.ts";
 import { StashWriter } from "./services/stash.writer.ts";
+import { CloneWriter } from "./services/clone.writer.ts";
+import { InitWriter } from "./services/init.writer.ts";
 import { FilterOptionsReader } from "./services/filter-options.reader.ts";
 import { GitVersionReader } from "./services/git-version.reader.ts";
 import { GravatarReader } from "./services/gravatar.reader.ts";
@@ -329,6 +334,22 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.rebaseMethod, t => GitRebaseParams.fromJson(t), t => new RebaseWriter(runner, hooks, t.onto, t.steps, t.updateRefs));
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
     registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
+    const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
+    const registerNew = <T>(name: string, parse: (payload: unknown) => T, write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
+      context.registerMethod(name, {
+        handleAsync: request => RuntimePart.answerAsync(async () => {
+          const window = request.window;
+          if (request.client !== ShellClients.mainProcess || window === null)
+            throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
+          await writes.runNewAsync(write(parse(request.payload), request.connection, window), t => repositories.readAsync(t), request.signal);
+          return null;
+        })
+      });
+    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), (t, connection, window) => new CloneWriter(runner, t.url, t.folder, (phase, percent) => {
+      if (t.progress !== null)
+        cloneProgress.publishTo(connection, window, new GitCloneProgress(t.progress, phase, percent).toJson());
+    }));
+    registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), t => new InitWriter(runner, repositories, t.folder));
     const tools = new GitTools({
       runner, repositories, statuses, diffs, logs, branchesReader: branches, hooks, filters, reads: this.reads, writes, sessionBranches: this.branches
     });

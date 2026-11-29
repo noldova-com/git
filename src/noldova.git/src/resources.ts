@@ -9,7 +9,7 @@
 import type { BinaryToTextEncoding } from "node:crypto";
 import { constants } from "node:fs";
 
-import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
+import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
 import { TreeWatch } from "./enums/tree-watch.ts";
 import { GitVersion } from "./models/git-version.ts";
@@ -80,6 +80,11 @@ export class Resources {
   public static readonly pullNoUpstream: string = "This branch has no upstream to pull from, or its upstream is gone. Publish it first.";
   public static readonly fetchNoUpstream: string = "This branch has no upstream to fetch, or its upstream is gone. Publish it first.";
   public static readonly nothingToStash: string = "There are no changes to stash.";
+  public static readonly cloneUrlRefused: string = "This address can't be cloned: use an https, http or ssh address, user@host:path, or a local folder.";
+  public static readonly cloneFolderNotEmpty: string = "The folder to clone into already exists and isn't empty. Choose a new folder, or an empty one.";
+  public static readonly initAlreadyRepository: string = "This folder is already inside a Git repository, so nothing ran.";
+  public static readonly cloneHostUnreachable: string = "Git couldn't reach the repository's host. Check the address and your connection.";
+  public static readonly cloneRepositoryNotFound: string = "The host answered that the repository doesn't exist, which is also its answer when your Git credentials can't read it. Check the address and your access.";
   public static readonly pickDuringOperation: string = "A merge, rebase, cherry-pick or revert is in progress, or a file has conflicts, so the module doesn't start another. Finish or abort it first.";
   public static readonly pickStopped: string = "Git stopped on conflicts. Resolve them, stage the files and commit, or abort.";
   public static readonly pickEmpty: string = "That commit's change is already here, so there is nothing to apply. Nothing changed.";
@@ -452,6 +457,31 @@ export class Resources {
   public static readonly fetchCommand: string = "fetch";
   public static readonly fetchArguments: readonly string[] = ["fetch", "--quiet", "--no-recurse-submodules"];
   public static readonly fetchAllArguments: readonly string[] = [...Resources.fetchArguments, "--all"];
+  public static readonly cloneCommand: string = "clone";
+  public static readonly cloneArguments: readonly string[] = [
+    "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.ssh.allow=always",
+    "-c", "protocol.file.allow=always", "clone", "--progress"
+  ];
+  public static readonly cloneRemoteName: string = "origin";
+  public static readonly clonedTransports: readonly RemoteTransport[] = [RemoteTransport.Https, RemoteTransport.Ssh, RemoteTransport.File];
+  public static readonly cloneMilliseconds: number = 4 * 60 * 60 * 1000;
+  public static readonly optionPrefix: string = "-";
+  public static readonly remoteHelperSeparator: string = "::";
+  public static readonly missingFileCode: string = "ENOENT";
+  public static readonly initCommand: string = "init";
+  public static readonly initArguments: readonly string[] = ["init", "--quiet"];
+  public static readonly repositoryNotFoundPattern: RegExp = /repository '[^']*' not found|does not appear to be a git repository|Repository not found/v;
+  public static readonly hostUnreachablePattern: RegExp = /Could not resolve host|Could not resolve hostname|Failed to connect to|Connection refused|Connection timed out|Network is unreachable/v;
+  public static readonly folderNotEmptyPattern: RegExp = /already exists and is not an empty directory/v;
+  public static readonly progressLineEndPattern: RegExp = /[\r\n]/v;
+  public static readonly progressPattern: RegExp = /^(?<phase>Receiving objects|Resolving deltas|Updating files):\s+(?<percent>\d{1,3})%/v;
+  public static readonly phaseGroup: string = "phase";
+  public static readonly percentGroup: string = "percent";
+  public static readonly receivingPhase: string = "Receiving objects";
+  public static readonly resolvingPhase: string = "Resolving deltas";
+  public static readonly checkingOutPhase: string = "Updating files";
+  public static readonly wholePercent: number = 100;
+  public static readonly progressMilliseconds: number = 100;
   public static readonly stashCommand: string = "stash";
   public static readonly stashPushArguments: readonly string[] = ["stash", "push"];
   public static readonly includeUntrackedOption: string = "--include-untracked";

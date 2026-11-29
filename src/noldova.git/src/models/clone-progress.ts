@@ -1,0 +1,62 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { ClonePhase } from "@noldova/git.protocol";
+
+import { Resources } from "../resources.ts";
+
+export class CloneProgress {
+  private static readonly PHASES: ReadonlyMap<string, ClonePhase> = new Map([
+    [Resources.receivingPhase, ClonePhase.Receiving],
+    [Resources.resolvingPhase, ClonePhase.Resolving],
+    [Resources.checkingOutPhase, ClonePhase.CheckingOut]
+  ]);
+  private readonly publish: (phase: ClonePhase, percent: number) => void;
+  private readonly now: () => number;
+  private readonly decoder: TextDecoder = new TextDecoder();
+  private pending: string = "";
+  private kept: string = "";
+  private last: { phase: ClonePhase; percent: number; at: number } | null = null;
+
+  public constructor(publish: (phase: ClonePhase, percent: number) => void, now: () => number = () => Date.now()) {
+    this.publish = publish;
+    this.now = now;
+  }
+
+  public get errors(): string {
+    return this.kept + this.pending;
+  }
+
+  public write(chunk: Buffer): void {
+    const lines = (this.pending + this.decoder.decode(chunk, { stream: true })).split(Resources.progressLineEndPattern);
+    this.pending = lines.pop() ?? "";
+    for (const line of lines)
+      this.read(line);
+  }
+
+  private read(line: string): void {
+    const match = Resources.progressPattern.exec(line);
+    const phase = CloneProgress.PHASES.get(match?.groups?.[Resources.phaseGroup] ?? "");
+    if (match === null || phase === undefined) {
+      if (line.length > 0)
+        this.keep(line);
+      return;
+    }
+    const percent = Math.min(Resources.wholePercent, Number(match.groups?.[Resources.percentGroup]));
+    const at = this.now();
+    const last = this.last;
+    if (last !== null && last.phase === phase && (last.percent === percent || (percent < Resources.wholePercent && at - last.at < Resources.progressMilliseconds)))
+      return;
+    this.last = { phase, percent, at };
+    this.publish(phase, percent);
+  }
+
+  private keep(line: string): void {
+    this.kept = (this.kept + line + Resources.lineEnd).slice(-Resources.errorsOutputBytes);
+  }
+}

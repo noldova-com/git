@@ -35,6 +35,18 @@ describe("ProgramRun", () => {
     assert.equal(run.signal, undefined);
   });
 
+  test("a git write for a repository it makes names no git folder and isn't logged, and keeps the listener of its errors through a copy", () => {
+    const signal = new AbortController().signal;
+    const onErrors = (): void => undefined;
+
+    const run = ProgramRun.newGit(new GitArguments(["clone", "--", "/a", "/b"]), "/", limits, onErrors, signal);
+
+    assert.deepEqual([run.access, run.arguments, run.gitFolder, run.commonGitFolder, run.isLogged, run.onErrors, run.signal],
+      [Access.Write, ["clone", "--", "/a", "/b"], null, null, false, onErrors, signal]);
+    assert.deepEqual([run.withInput(Buffer.from("x")).onErrors, run.unlogged().onErrors, ProgramRun.readGit(new GitArguments(["status"]), "/work", limits).onErrors],
+      [onErrors, onErrors, null]);
+  });
+
   test("a git write names its git folder and its common git folder", () => {
     const signal = new AbortController().signal;
 

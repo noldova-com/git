@@ -65,9 +65,11 @@
       "git.rebase",
       "git.stash",
       "git.merge",
-      "git.fetch"
+      "git.fetch",
+      "git.clone",
+      "git.init"
     ],
-    "events": ["git.changed"],
+    "events": ["git.changed", "git.cloneProgress"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
     "commands": ["git.openHistory", "git.openCommandLog", "git.openConflicts", "git.openWorkspace", "git.openAcross"],

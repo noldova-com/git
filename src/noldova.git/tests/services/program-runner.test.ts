@@ -188,6 +188,16 @@ describe("ProgramRunner", () => {
     assert.equal(result.output.toString(), "printed\n");
   });
 
+  test("hands each chunk of errors to the run's listener as it arrives, the same bytes it keeps", async () => {
+    const chunks: Buffer[] = [];
+
+    const result = await runner.runAsync(ProgramRun.newGit(new GitArguments(["rev-parse", "--verify", "missing"]), repository.folder, limits, t => chunks.push(t)));
+
+    assert.equal(result.exit.code, 128);
+    assert.ok(result.errors.length > 0);
+    assert.deepEqual(Buffer.concat(chunks), result.errors);
+  });
+
   test("errors are drained to their end and kept up to 64 KiB", async () => {
     const result = await runner.runAsync(ProgramRun.runGh(Access.Read, ["errors", "200000"], repository.folder, limits));
 

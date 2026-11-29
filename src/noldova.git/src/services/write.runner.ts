@@ -19,8 +19,9 @@ import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
+import type { INewRepositoryWrite } from "../interfaces/i-new-repository-write.ts";
 import type { IWriteCall } from "../interfaces/i-write-call.ts";
-import type { RefSnapshot } from "../models/ref-snapshot.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
@@ -63,6 +64,27 @@ export class WriteRunner {
         throw error;
       } finally {
         this.onWritten(folders.top);
+      }
+    });
+  }
+
+  public async runNewAsync(write: INewRepositoryWrite, read: (folder: string) => Promise<RepositoryFolders>, signal?: AbortSignal): Promise<void> {
+    await this.queue.runAsync(write.folder, async () => {
+      this.onWriting(write.folder);
+      try {
+        await write.runAsync(signal);
+        const folders = await read(write.folder);
+        let after: RefSnapshot;
+        try {
+          after = await this.snapshots.readAsync(folders, false, signal);
+        } catch (error) {
+          if (!(error instanceof GitFailureException))
+            throw error;
+          return;
+        }
+        this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, UndoMode.None, new RefSnapshot(null, after.head, after.refs, null), after);
+      } finally {
+        this.onWritten(write.folder);
       }
     });
   }

@@ -60,7 +60,7 @@ export class ProgramRunner {
     const request = new ProgramRequest(run, signal);
     try {
       const process = await this.startProcessAsync(run, request, limit.signal);
-      const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal).finally(() => this.throwIfStopped(run, request, limit.signal));
+      const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors).finally(() => this.throwIfStopped(run, request, limit.signal));
       if (ProgramRunner.isIndexLocked(run, result))
         throw new IndexLockedException();
       return result;
@@ -80,7 +80,13 @@ export class ProgramRunner {
     }
   }
 
-  private async collectAsync(process: OwnedProcess, input: Buffer, program: string, outputBytes: number, stop: AbortSignal): Promise<ProgramResult> {
+  private async collectAsync(
+    process: OwnedProcess,
+    input: Buffer,
+    program: string,
+    outputBytes: number,
+    stop: AbortSignal,
+    onErrors: ((chunk: Buffer) => void) | null): Promise<ProgramResult> {
     let stopping: Promise<unknown> = Promise.resolve();
     process.input.on("error", () => undefined);
     process.input.end(input);
@@ -91,7 +97,7 @@ export class ProgramRunner {
     try {
       const [output, errors, exit] = await Promise.all([
         this.readAsync(process.output, program, outputBytes, () => stopping = process.stopAsync()),
-        this.readAsync(process.errors, program, Resources.errorsOutputBytes),
+        this.readAsync(process.errors, program, Resources.errorsOutputBytes, undefined, onErrors),
         process.exited
       ]);
       return new ProgramResult(exit, output.bytes, errors.bytes, output.isTruncated);
@@ -101,14 +107,15 @@ export class ProgramRunner {
     }
   }
 
-  private async readAsync(stream: Readable, program: string, limit: number, onLimit?: () => void): Promise<CapturedOutput> {
+  private async readAsync(stream: Readable, program: string, limit: number, onLimit?: () => void, onChunk: ((chunk: Buffer) => void) | null = null): Promise<CapturedOutput> {
     const chunks: Buffer[] = [];
     let size = 0;
     let isTruncated = false;
     for await (const chunk of stream) {
+      const bytes = Required.bytes(chunk, program, Resources.outputPart);
+      onChunk?.(bytes);
       if (isTruncated)
         continue;
-      const bytes = Required.bytes(chunk, program, Resources.outputPart);
       const room = limit - size;
       if (bytes.length > room) {
         chunks.push(bytes.subarray(0, room));
