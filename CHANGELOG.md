@@ -10,6 +10,7 @@ Each version's section is written by the pull request that changes the version, 
 - Recent actions lists the journal's actions the first time it opens in a session, by click or by ArrowDown or ArrowUp, rather than "No actions yet" (#157).
 - The Git view's actions are commands that Search and Show all commands find, and that take a key in Settings › Keyboard shortcuts: `git.fetchChanges`, `git.pullChanges`, `git.pushChanges` (Mod+P), `git.stashChanges` (Mod+Shift+S), `git.stageAll`, `git.commitChanges` and `git.newBranch` (Mod+Shift+N). Each runs on the open Git view, on when its button is, and none is on while no Git view is open (#159).
 - Every panel's rows end on one right edge, 0.75rem inside the panel, where the dock header's last action ends, and inside a bordered card on the card's own content edge; History's date column is right-aligned, and its rows, header and toolbar field keep that edge while the list scrolls (#153).
+- Every package needs Noldova Desktop 0.0.19 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.19, the window packages pin Noldova Desktop 0.0.19's packages, and both protocols' `@noldova/context.json` peer starts at 0.0.18, as their `@noldova/context.exceptions` peer already does (#166).
 
 ## 0.0.9
 
