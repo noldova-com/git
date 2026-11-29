@@ -31,6 +31,7 @@ export class AzureDevOpsNames {
   public static readonly readPullRequestChangesMethod: string = "git-azure-devops.readPullRequestChanges";
   public static readonly readPullRequestConflictsMethod: string = "git-azure-devops.readPullRequestConflicts";
   public static readonly readReviewRequestsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readReviewRequestsMethod);
+  public static readonly readRepositoriesMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readRepositoriesMethod);
   public static readonly readCommitCommentsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readCommitCommentsMethod);
   public static readonly readPullRequestThreadsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId,
     HostingNames.readPullRequestThreadsMethod);
