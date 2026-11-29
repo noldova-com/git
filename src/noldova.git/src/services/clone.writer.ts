@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, rm } from "node:fs/promises";
+import type { RmOptions } from "node:fs";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
+import type { IModuleLog } from "@noldova/desktop.runtime";
 import { type ClonePhase, GitNames, UntrustedSource } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
@@ -25,6 +27,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { RemoteUrl } from "../models/remote-url.ts";
+import { UntrustedText } from "../models/untrusted-text.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -32,12 +35,17 @@ export class CloneWriter implements INewRepositoryWrite {
   public readonly method: string = GitNames.cloneMethod;
   public readonly folder: string;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.cloneMilliseconds);
+  private static readonly REMOVE: RmOptions = {
+    recursive: true, force: true, maxRetries: Resources.removeRetries, retryDelay: Resources.removeRetryMilliseconds
+  };
   private readonly runner: ProgramRunner;
+  private readonly log: IModuleLog;
   private readonly url: string;
   private readonly onProgress: (phase: ClonePhase, percent: number) => void;
 
-  public constructor(runner: ProgramRunner, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
+  public constructor(runner: ProgramRunner, log: IModuleLog, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
     this.runner = runner;
+    this.log = log;
     this.url = url;
     this.folder = path.resolve(folder);
     this.onProgress = onProgress;
@@ -47,7 +55,7 @@ export class CloneWriter implements INewRepositoryWrite {
     if (this.url.startsWith(Resources.optionPrefix) || this.url.includes(Resources.remoteHelperSeparator)
       || !Resources.clonedTransports.includes(RemoteUrl.toRemote(Resources.cloneRemoteName, this.url).transport))
       throw new UrlRefusedException();
-    const existed = await this.requireEmptyAsync();
+    const made = await this.claimAsync();
     const progress = new CloneProgress(this.onProgress);
     const gitArguments = new GitArguments([...Resources.cloneArguments, Resources.endOfRevisions, this.url, this.folder]);
     try {
@@ -55,13 +63,14 @@ export class CloneWriter implements INewRepositoryWrite {
       if (result.exit.code !== 0)
         CloneWriter.fail(progress.errors.length > 0 ? progress.errors : result.errors.toString(Resources.utf8Encoding));
     } catch (error) {
-      await this.removeAsync(existed);
+      if (!(error instanceof FolderNotEmptyException))
+        await this.removeAsync(made);
       throw error;
     }
   }
 
   private static fail(errors: string): never {
-    const output = { text: errors, source: UntrustedSource.Repository };
+    const output = new UntrustedText(errors, UntrustedSource.Repository);
     if (Resources.hostKeyFailedPattern.test(errors))
       throw new HostKeyUnknownException(output);
     if (Resources.keyRefusedPattern.test(errors))
@@ -77,27 +86,46 @@ export class CloneWriter implements INewRepositoryWrite {
     throw new GitFailedException(Resources.cloneCommand, output);
   }
 
-  private async requireEmptyAsync(): Promise<boolean> {
+  private async claimAsync(): Promise<string | null> {
     let entries: string[];
     try {
       entries = await readdir(this.folder);
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === Resources.missingFileCode)
-        return false;
+      if (CloneWriter.isCode(error, Resources.missingFileCode))
+        return await this.makeAsync();
       throw new FolderNotEmptyException();
     }
     if (entries.length > 0)
       throw new FolderNotEmptyException();
-    return true;
+    return null;
   }
 
-  private async removeAsync(existed: boolean): Promise<void> {
-    if (!existed) {
-      await rm(this.folder, { recursive: true, force: true });
-      return;
+  private async makeAsync(): Promise<string> {
+    const top = await mkdir(path.dirname(this.folder), { recursive: true });
+    try {
+      await mkdir(this.folder);
+    } catch (error) {
+      if (CloneWriter.isCode(error, Resources.existingFileCode))
+        throw new FolderNotEmptyException();
+      throw error;
     }
-    const entries = await readdir(this.folder).catch((): string[] => []);
-    for (const entry of entries)
-      await rm(path.join(this.folder, entry), { recursive: true, force: true });
+    return top ?? this.folder;
+  }
+
+  private async removeAsync(made: string | null): Promise<void> {
+    try {
+      if (made !== null) {
+        await rm(made, CloneWriter.REMOVE);
+        return;
+      }
+      for (const entry of await readdir(this.folder))
+        await rm(path.join(this.folder, entry), CloneWriter.REMOVE);
+    } catch (error) {
+      this.log.write(Resources.formatCloneCleanupFailed(made ?? this.folder, String(error)));
+    }
+  }
+
+  private static isCode(error: unknown, code: string): boolean {
+    return error instanceof Error && "code" in error && error.code === code;
   }
 }

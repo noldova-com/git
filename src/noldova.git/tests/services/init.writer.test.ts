@@ -16,6 +16,7 @@ import { FailureCode, GitCode, GitNames, UntrustedSource } from "@noldova/git.pr
 
 import { AlreadyRepositoryException } from "../../src/exceptions/already-repository.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { UntrustedText } from "../../src/models/untrusted-text.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { InitWriter } from "../../src/services/init.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -89,7 +90,7 @@ describe("InitWriter", () => {
 
     await assert.rejects(new InitWriter(runner, repositories, folder).runAsync(), (error: unknown): boolean => {
       assert.ok(error instanceof GitFailedException);
-      assert.deepEqual([error.code, error.command, error.output], [FailureCode.Unavailable, "init", { text: "fatal: cannot mkdir\n", source: UntrustedSource.Repository }]);
+      assert.deepEqual([error.code, error.command, error.output], [FailureCode.Unavailable, "init", new UntrustedText("fatal: cannot mkdir\n", UntrustedSource.Repository)]);
       return true;
     });
   });
