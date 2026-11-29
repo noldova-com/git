@@ -72,6 +72,16 @@ describe("GitHubReads repositories", () => {
     assert.deepEqual([list.rows.length, list.hasMore, rig.github.requests.length], [300, true, 3]);
   });
 
+  it("skips a repository a later page repeats, as one pushed between two page reads moves every row after it down one", async () => {
+    const rig = new Rig();
+    rig.github.answer(pageOf(1, 100), pageOf(100, 3));
+
+    const list = await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal);
+
+    assert.deepEqual([list.rows.length, list.hasMore, list.rows.filter(t => t.name === "octocat/repository-100").length, list.rows.at(-1)?.name],
+      [102, false, 1, "octocat/repository-102"]);
+  });
+
   it("reads an account on a GitHub Enterprise server from that server's API with that account's token, and none from an answer GitHub doesn't find", async () => {
     const rig = new Rig();
     rig.signIn.servers.set("github.example.com", [new SignedInAccount(4, "mona", "ghe_mona")]);
