@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.10
+
+- A write cancelled, or out of time, after its git work finished is recorded in the journal and reported as done, rather than as an outcome that isn't known. An undo of a made branch that is cancelled or runs out of time while it removes the branch's settings stops there, still shows in the journal and the Undo menu, and names each branch whose settings it kept. An agent's write tool cancelled after its point of no return answers `OutcomeUncertain` with the detail `git.writeDone`, that the write is done and recorded, and the status read after it (#142).
+- Recent actions lists the journal's actions the first time it opens in a session, by click or by ArrowDown or ArrowUp, rather than "No actions yet" (#157).
+- The Git view's actions are commands that Search and Show all commands find, and that take a key in Settings › Keyboard shortcuts: `git.fetchChanges`, `git.pullChanges`, `git.pushChanges` (Mod+P), `git.stashChanges` (Mod+Shift+S), `git.stageAll`, `git.commitChanges` and `git.newBranch` (Mod+Shift+N). Each runs on the open Git view, on when its button is, and none is on while no Git view is open (#159).
+- Every panel's rows end on one right edge, 0.75rem inside the panel, where the dock header's last action ends, and inside a bordered card on the card's own content edge; History's date column is right-aligned, and its rows, header and toolbar field keep that edge while the list scrolls (#153).
+- Every package needs Noldova Desktop 0.0.19 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.19, the window packages pin Noldova Desktop 0.0.19's packages, and both protocols' `@noldova/context.json` peer starts at 0.0.18, as their `@noldova/context.exceptions` peer already does (#166).
+
 ## 0.0.9
 
 - Add repository on a folder that isn't in a repository looks through its subfolders, four levels down, and offers the repositories it finds in a dialog, all ticked, adding the ones still ticked. It says when it stops at 1,000 repositories or 10,000 folders, or can't read the folder. The runtime's new `git.scanRepositories` method answers a `GitRepositoryScan` with a `ScanEnd`, both new in `@noldova/git.protocol` (#56).

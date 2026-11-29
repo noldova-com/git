@@ -88,7 +88,7 @@ describe("GitRepositoryComponent reads and writes", () => {
     return found;
   };
   const toggle = (element: HTMLElement, label: string): void =>
-    [...element.querySelectorAll<HTMLElement>("button.toggle")].find(t => t.textContent?.includes(label))?.click();
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes(label))?.click();
   const dblclick = (target: HTMLElement): void => {
     target.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   };

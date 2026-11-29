@@ -7,7 +7,7 @@
  */
 
 import type { RmOptions } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { IModuleLog } from "@noldova/desktop.runtime";
@@ -55,7 +55,7 @@ export class CloneWriter implements INewRepositoryWrite {
     if (this.url.startsWith(Resources.optionPrefix) || this.url.includes(Resources.remoteHelperSeparator)
       || !Resources.clonedTransports.includes(RemoteUrl.toRemote(Resources.cloneRemoteName, this.url).transport))
       throw new UrlRefusedException();
-    const made = await this.claimAsync();
+    const parents = await this.claimAsync();
     const progress = new CloneProgress(this.onProgress);
     const gitArguments = new GitArguments([...Resources.cloneArguments, Resources.endOfRevisions, this.url, this.folder]);
     try {
@@ -64,7 +64,7 @@ export class CloneWriter implements INewRepositoryWrite {
         CloneWriter.fail(progress.errors.length > 0 ? progress.errors : result.errors.toString(Resources.utf8Encoding));
     } catch (error) {
       if (!(error instanceof FolderNotEmptyException))
-        await this.removeAsync(made);
+        await this.removeAsync(parents);
       throw error;
     }
   }
@@ -86,7 +86,7 @@ export class CloneWriter implements INewRepositoryWrite {
     throw new GitFailedException(Resources.cloneCommand, output);
   }
 
-  private async claimAsync(): Promise<string | null> {
+  private async claimAsync(): Promise<number | null> {
     let entries: string[];
     try {
       entries = await readdir(this.folder);
@@ -100,28 +100,46 @@ export class CloneWriter implements INewRepositoryWrite {
     return null;
   }
 
-  private async makeAsync(): Promise<string> {
-    const top = await mkdir(path.dirname(this.folder), { recursive: true });
-    try {
-      await mkdir(this.folder);
-    } catch (error) {
-      if (CloneWriter.isCode(error, Resources.existingFileCode))
-        throw new FolderNotEmptyException();
-      throw error;
+  private async makeAsync(): Promise<number> {
+    let parents = 0;
+    for (let folder = path.dirname(this.folder); folder !== path.dirname(folder) && await CloneWriter.isMissingAsync(folder); folder = path.dirname(folder))
+      parents++;
+    for (let tries = 1; ; tries++) {
+      await mkdir(path.dirname(this.folder), { recursive: true });
+      try {
+        await mkdir(this.folder);
+        return parents;
+      } catch (error) {
+        if (CloneWriter.isCode(error, Resources.existingFileCode))
+          throw new FolderNotEmptyException();
+        if (tries === Resources.makeFolderTries || !CloneWriter.isCode(error, Resources.missingFileCode))
+          throw error;
+      }
     }
-    return top ?? this.folder;
   }
 
-  private async removeAsync(made: string | null): Promise<void> {
+  private static async isMissingAsync(folder: string): Promise<boolean> {
     try {
-      if (made !== null) {
-        await rm(made, CloneWriter.REMOVE);
+      await lstat(folder);
+      return false;
+    } catch (error) {
+      return CloneWriter.isCode(error, Resources.missingFileCode);
+    }
+  }
+
+  private async removeAsync(parents: number | null): Promise<void> {
+    try {
+      if (parents !== null) {
+        await rm(this.folder, CloneWriter.REMOVE);
+        let folder = path.dirname(this.folder);
+        for (let left = parents; left > 0 && await rmdir(folder).then(() => true, () => false); left--)
+          folder = path.dirname(folder);
         return;
       }
       for (const entry of await readdir(this.folder))
         await rm(path.join(this.folder, entry), CloneWriter.REMOVE);
     } catch (error) {
-      this.log.write(Resources.formatCloneCleanupFailed(made ?? this.folder, String(error)));
+      this.log.write(Resources.formatCloneCleanupFailed(this.folder, String(error)));
     }
   }
 

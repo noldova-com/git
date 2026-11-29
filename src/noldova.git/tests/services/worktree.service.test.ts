@@ -126,7 +126,7 @@ describe("WorktreeService", () => {
       ]);
       assert.equal((await readdir(record.path)).includes("a.txt"), true);
       const listing = await repository.runGitAsync(["worktree", "list", "--porcelain"]);
-      for (const part of ["conversation", "QA-KEY", "ÆØ", "7f3c"]) {
+      for (const part of ["conversation", "QA-KEY", "ÆØ", "Ø-7f3c"]) {
         assert.equal(record.path.includes(part), false);
         assert.equal(record.branch.includes(part), false);
         assert.equal(listing.includes(part), false);

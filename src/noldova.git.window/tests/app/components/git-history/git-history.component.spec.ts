@@ -604,7 +604,8 @@ describe("GitHistoryComponent", () => {
     const notRepository = GitFixtures.failure(FailureCode.NotRepository, null, "This folder isn't inside a git repository with a working tree.");
     const renderAsync = async (scan: JsonValue | Error): Promise<RenderedHistory> => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
-      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan });
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan,
+        "git.branches": GitFixtures.branches("main", ["main"]).toJson() });
       GitFixtures.setUp(context);
       const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
       fixture.componentRef.setInput("instance", "/work/group");
@@ -614,7 +615,7 @@ describe("GitHistoryComponent", () => {
     const scansOf = (history: RenderedHistory): number => history.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
     const textOf = (history: RenderedHistory): string => history.element.querySelector(".empty .text")?.textContent?.trim() ?? "";
 
-    it("looks once for the repositories under it, offers them, keeps the ticked ones among the repositories opened lately and opens the Dashboard, never keeping the folder", async () => {
+    it("looks once for the repositories under it, offers them, keeps the ticked ones among the repositories opened lately and opens each in a tab of its own, never keeping the folder", async () => {
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group", "/work/group/api", "/work/group/site"])));
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/site"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
@@ -626,10 +627,89 @@ describe("GitHistoryComponent", () => {
       history.context.raiseEvent(GitNames.changedEvent, new GitChanged("/work/group").toJson());
       await untilAsync(document.body, () => reads() === 2);
       TestBed.inject(ApplicationRef).tick();
-      const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => t[0]);
+      const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => [t[0], t[1]]);
 
-      expect([scansOf(history), dialogs().length, textOf(history), GitRecentRepositories.recent().filter(t => t.startsWith("/work/group")), opened.includes(Resources.workspaceDocumentName)])
-        .toEqual([1, 0, "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it.", ["/work/group/site", "/work/group/api"], true]);
+      expect([scansOf(history), dialogs().length, textOf(history), GitRecentRepositories.recent().filter(t => t.startsWith("/work/group")), opened])
+        .toEqual([1, 0, "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it.", ["/work/group/site", "/work/group/api"],
+          [[Resources.historyDocumentName, "/work/group/api"], [Resources.historyDocumentName, "/work/group/site"]]]);
+    });
+
+    it("offers the repositories found again from its empty state once the dialog was cancelled, with no second look", async () => {
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0);
+      await Wait.until(() => document.activeElement === button);
+      onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
+
+      expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]]), button?.isConnected, document.activeElement === button])
+        .toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]], true, true]);
+    });
+
+    it("opens no dialog once its tab closed before the check of the repositories found answered", async () => {
+      const answers = { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+        "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson() };
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const waiting: (() => void)[] = [];
+      let answered: number = 0;
+      context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches") {
+          await new Promise<void>(resolve => waiting.push(resolve));
+          answered++;
+        }
+        return GitFixtures.answerFor(answers, method);
+      });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+      fixture.componentRef.setInput("instance", "/work/group");
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && element.querySelector(".open-found") !== null);
+      element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      await Wait.until(() => waiting.length === 1);
+      fixture.destroy();
+      for (const open of waiting.splice(0))
+        open();
+      await Wait.until(() => answered === 1);
+      await Wait.drainedAsync();
+
+      expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
+    });
+
+    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Terminal", async () => {
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
+      history.context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches")
+          throw GitFixtures.failure(FailureCode.NotRepository);
+        return GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository }, method);
+      });
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
+      await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
+      const terminal: HTMLElement | null = history.element.querySelector<HTMLElement>("[data-action=Terminal]");
+      await Wait.until(() => document.activeElement === terminal);
+
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === terminal]).toEqual([1, 0,
+        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0, true]);
     });
 
     it.each([
@@ -641,7 +721,8 @@ describe("GitHistoryComponent", () => {
       const history: RenderedHistory = await renderAsync(scan);
       await untilAsync(history.element, () => scansOf(history) === 1 && textOf(history) === text);
 
-      expect([document.querySelectorAll("nol-git-repository-scan-dialog").length, GitRecentRepositories.recent().includes("/work/group")]).toEqual([0, false]);
+      expect([document.querySelectorAll("nol-git-repository-scan-dialog").length, history.element.querySelectorAll(".open-found").length, GitRecentRepositories.recent().includes("/work/group")])
+        .toEqual([0, 0, false]);
     });
 
     it("drops a look's answer for a folder it no longer shows, so a page moved to another folder or closed mid-look opens no dialog", async () => {
@@ -664,6 +745,25 @@ describe("GitHistoryComponent", () => {
       await Wait.drainedAsync();
 
       expect([moved, dialogs()]).toEqual([["This folder, /work/other, isn't inside a Git repository. Looking for repositories under it…", 0], 0]);
+    });
+
+    it.each(AppearanceFixture.modes)("draws Open the repositories found… under the message's text, on its edge, one row gap below it, in %s mode", async mode => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const element: HTMLElement = history.element;
+      element.style.width = "60rem";
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && element.querySelector(".open-found") !== null);
+      const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (selector: string): DOMRect => (element.querySelector(selector) ?? element).getBoundingClientRect();
+      const gap: number = parseFloat(getComputedStyle(element.querySelector(".empty") ?? element).rowGap);
+
+      expect([(box(".open-found").left - box(".empty .text").left) / rem, Math.round(box(".open-found").top - box(".empty .text").bottom) === Math.round(gap), gap > 0,
+        element.querySelectorAll(".empty button").length]).toEqual([0, true, true, 1]);
     });
 
     it.each(AppearanceFixture.modes)("shows one calm message, no columns, no filter and Terminal as its only action, the message starting under the toolbar at its inset, in %s mode",

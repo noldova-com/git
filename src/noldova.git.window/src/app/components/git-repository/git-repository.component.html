@@ -39,14 +39,11 @@ LICENSE file in the root directory of this source tree.
         </button>
       }
 
-      <div class="row heading section">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.branchesLabel)" (click)="toggle(resources.branchesLabel)">
-          <span class="ms">{{ isOpen(resources.branchesLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.branchesLabel }}</span>
-        </button>
-        <button type="button" nol-icon-button class="new-branch" [icon]="resources.createBranchIcon" [label]="resources.newBranchLabel" [nolTooltip]="resources.newBranchLabel"
-          [disabled]="writableStatus === null" (click)="writableStatus !== null && newBranchAsync(path, writableStatus)"></button>
-      </div>
+      <nol-section-header class="branches" [label]="resources.branchesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.branchesLabel)"
+        (expandedChange)="toggle(resources.branchesLabel)" [actionsShown]="true">
+        <button nolSectionHeaderAction type="button" nol-icon-button class="new-branch" [icon]="resources.createBranchIcon" [label]="resources.newBranchLabel"
+          [nolTooltip]="resources.newBranchLabel" [disabled]="writableStatus === null" (click)="writableStatus !== null && newBranchAsync(path, writableStatus)"></button>
+      </nol-section-header>
       @if (isOpen(resources.branchesLabel)) {
         @if (isReading()) {
           <div class="row reading" [style.padding-left.rem]="readingIndent"><nol-spinner [label]="resources.readingBranches" [isDelayed]="true" /></div>
@@ -106,13 +103,10 @@ LICENSE file in the root directory of this source tree.
         <nol-git-pull-requests [folder]="path" [remote]="remote" [current]="current()" [canSwitch]="switchable() !== null" (switchTo)="switchTo(path, $event)" />
       }
 
-      <div class="row heading">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.remotesLabel)" (click)="toggle(resources.remotesLabel)">
-          <span class="ms">{{ isOpen(resources.remotesLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.remotesLabel }}</span>
-        </button>
-        <span class="small muted">{{ remotes().join(", ") }}</span>
-      </div>
+      <nol-section-header [label]="resources.remotesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.remotesLabel)"
+        (expandedChange)="toggle(resources.remotesLabel)">
+        <span nolSectionHeaderDetail>{{ remotes().join(", ") }}</span>
+      </nol-section-header>
       @if (isOpen(resources.remotesLabel)) {
         @for (row of remoteRows(); track row.key) {
           @if (row.isFolder) {
@@ -152,15 +146,12 @@ LICENSE file in the root directory of this source tree.
         }
       }
 
-      <div class="row heading">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.tagsLabel)" (click)="toggle(resources.tagsLabel)">
-          <span class="ms">{{ isOpen(resources.tagsLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.tagsLabel }}</span>
-        </button>
+      <nol-section-header [label]="resources.tagsLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.tagsLabel)"
+        (expandedChange)="toggle(resources.tagsLabel)">
         @if ((items()?.tags ?? []).length > 0) {
-          <span class="small muted">{{ (items()?.tags ?? []).length }}</span>
+          <span nolSectionHeaderDetail>{{ (items()?.tags ?? []).length }}</span>
         }
-      </div>
+      </nol-section-header>
       @if (isOpen(resources.tagsLabel)) {
         @for (tag of items()?.tags ?? []; track tag.name) {
           <button type="button" class="row nested" [class.sel]="isTagViewed(tag)" [attr.aria-current]="isTagViewed(tag) ? 'true' : null" [title]="tag.name"
@@ -175,30 +166,24 @@ LICENSE file in the root directory of this source tree.
         }
       }
 
-      <div class="row heading">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.stashesLabel)" (click)="toggle(resources.stashesLabel)">
-          <span class="ms">{{ isOpen(resources.stashesLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.stashesLabel }}</span>
-        </button>
+      <nol-section-header [label]="resources.stashesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.stashesLabel)"
+        (expandedChange)="toggle(resources.stashesLabel)">
         @if ((items()?.stashes ?? []).length > 0) {
-          <span class="small muted">{{ (items()?.stashes ?? []).length }}</span>
+          <span nolSectionHeaderDetail>{{ (items()?.stashes ?? []).length }}</span>
         }
-      </div>
+      </nol-section-header>
       @if (isOpen(resources.stashesLabel)) {
         @for (stash of items()?.stashes ?? []; track stash.id) {
           <div class="row nested" [title]="stash.message"><span class="ms">{{ resources.stashIcon }}</span><span class="grow">{{ stash.message }}</span></div>
         }
       }
 
-      <div class="row heading">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.worktreesLabel)" (click)="toggle(resources.worktreesLabel)">
-          <span class="ms">{{ isOpen(resources.worktreesLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.worktreesLabel }}</span>
-        </button>
+      <nol-section-header [label]="resources.worktreesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.worktreesLabel)"
+        (expandedChange)="toggle(resources.worktreesLabel)">
         @if (worktreeFolders().length > 0) {
-          <span class="small muted">{{ worktreeFolders().length }}</span>
+          <span nolSectionHeaderDetail>{{ worktreeFolders().length }}</span>
         }
-      </div>
+      </nol-section-header>
       @if (isOpen(resources.worktreesLabel)) {
         @for (worktree of worktreeFolders(); track worktree) {
           <div class="row nested" [title]="worktree"><span class="ms">{{ resources.worktreeIcon }}</span><span class="grow">{{ worktree }}</span></div>
@@ -206,15 +191,12 @@ LICENSE file in the root directory of this source tree.
       }
 
 
-      <div class="row heading">
-        <button type="button" class="toggle" [attr.aria-expanded]="isOpen(resources.submodulesLabel)" (click)="toggle(resources.submodulesLabel)">
-          <span class="ms">{{ isOpen(resources.submodulesLabel) ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-          <span class="caps grow">{{ resources.submodulesLabel }}</span>
-        </button>
+      <nol-section-header [label]="resources.submodulesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.submodulesLabel)"
+        (expandedChange)="toggle(resources.submodulesLabel)">
         @if ((items()?.submodules ?? []).length > 0) {
-          <span class="small muted">{{ (items()?.submodules ?? []).length }}</span>
+          <span nolSectionHeaderDetail>{{ (items()?.submodules ?? []).length }}</span>
         }
-      </div>
+      </nol-section-header>
       @if (isOpen(resources.submodulesLabel)) {
         @for (submodule of items()?.submodules ?? []; track submodule.path) {
           <div class="row nested" [title]="submodule.path"><span class="ms">{{ resources.submoduleIcon }}</span><span class="grow">{{ submodule.path }}</span></div>

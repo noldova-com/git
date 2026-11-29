@@ -10,7 +10,7 @@ import {
   ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitCommitSigning, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, LineCounts, LineKind, OperationKind, RemoteTransport,
   ScanEnd, SigningFormat, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
-import { computed } from "@angular/core";
+import { ApplicationRef, computed } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
@@ -31,6 +31,7 @@ import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts"
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitViewComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
@@ -116,7 +117,8 @@ describe("GitViewComponent in the kit's look", () => {
     expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
     expect(cards.slice(1, -1).map((t, i) => rem(t.top - (cards[i]?.bottom ?? 0)))).toEqual(cards.slice(1, -1).map(() => 0.75));
     expect(cards.map(t => rem(t.width))).toEqual(cards.map(() => 23.5));
-    expect(rem(box(changes.querySelector(".header")).height)).toBe(1.625);
+    const header: DOMRect = box(changes.querySelector("nol-section-header"));
+    expect([rem(header.height), rem(header.left - box(row).left), rem(header.right - box(row).right)]).toEqual([1.75, 0, 0]);
     expect(rem(box(row).height)).toBe(1.625);
     expect([rem(box(row.querySelector("nol-file-badge")).left - changesBox.left), rem(changesBox.left - box(row).left), rem(box(row).right - changesBox.right)]).toEqual([0, 0.5, 0.5]);
     expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75),
@@ -382,7 +384,7 @@ describe("GitViewComponent in the kit's look", () => {
         return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset];
       };
       expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
-      expect([rem(box(changes.querySelector(".header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.625, 1.625, 1.125]);
+      expect([rem(box(changes.querySelector("nol-section-header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.75, 1.625, 1.125]);
       expect(rem(box(row.querySelector("nol-file-badge")).left - box(changes).left)).toBe(0);
       expect([getComputedStyle(view.find("nol-git-branch-card")).borderTopStyle, getComputedStyle(view.find("nol-git-file-group .diff")).borderTopStyle])
         .toEqual(["solid", "solid"]);
@@ -453,6 +455,29 @@ describe("GitViewComponent in the kit's look", () => {
       .toEqual([1.25, 1, "13px", "13px"]);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-${name}-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("draws the not-repository state's Open the repositories found… under its text, on the text's edge, one row gap below it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api"]).toJson() }, ".empty");
+    view.element.style.width = "25rem";
+    view.element.style.height = "40rem";
+    const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+    await Wait.until(() => dialogs().length === 1);
+    TestBed.inject(ApplicationRef).tick();
+    dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await Wait.until(() => dialogs().length === 0);
+    await view.untilAsync(() => view.all(".open-found").length === 1);
+    await view.fixture.whenStable();
+
+    const text: DOMRect = box(view.find(".text"));
+    const button: DOMRect = box(view.find(".open-found"));
+    const gap: number = parseFloat(getComputedStyle(view.find(".empty")).rowGap);
+    expect([rem(button.left - text.left), rem(button.top - text.bottom) === rem(gap), rem(gap) > 0, button.right <= box(view.find(".empty")).right])
+      .toEqual([0, true, true, true]);
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-not-repository-found-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("draws the folder-failed state's icon, heading and text on one edge, in that order, with no action, in %s mode", async mode => {

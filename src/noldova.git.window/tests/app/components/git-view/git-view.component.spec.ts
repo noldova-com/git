@@ -82,7 +82,7 @@ describe("GitViewComponent", () => {
     expect([element.querySelectorAll(".actions").length, context.callsOf("requestAsync")]).toEqual([0, []]);
   });
 
-  it("says the folder isn't a repository, looks once under it and offers what it finds, keeping the ticked ones on the Dashboard and never the folder", async () => {
+  it("says the folder isn't a repository, looks once under it and offers what it finds, opening each ticked one in a tab of its own and never the folder", async () => {
     onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/project", "/work/project/api"])));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
       "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api"]).toJson() }, ".empty");
@@ -95,9 +95,116 @@ describe("GitViewComponent", () => {
     view.fixture.detectChanges();
     const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
 
-    expect([view.texts(".heading, .text"), scans, GitRecentRepositories.recent().filter(t => t.startsWith("/work/project")), view.context.callsOf("openDocument").map(t => t[0])])
+    expect([view.texts(".heading, .text"), scans, GitRecentRepositories.recent().filter(t => t.startsWith("/work/project")), view.context.callsOf("openDocument").map(t => [t[0], t[1]])])
       .toEqual([["Not a Git repository", "This folder, /work/project, isn't inside a Git repository. Choose from the repositories under it."], 1, ["/work/project/api"],
-        [Resources.workspaceDocumentName]]);
+        [[Resources.historyDocumentName, "/work/project/api"]]]);
+  });
+
+  it("offers the repositories found again from the empty state once the dialog was cancelled, with no second look, less one removed since", async () => {
+    const answers = { ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository), "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/project/api", "/work/project/site"]).toJson() };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
+    const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+    await Wait.until(() => dialogs().length === 1);
+    TestBed.inject(ApplicationRef).tick();
+    dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await Wait.until(() => dialogs().length === 0);
+    await view.untilAsync(() => view.all(".open-found").length === 1);
+    view.context.answer("requestAsync", async (method: string, params: unknown) => {
+      if (method === "git.branches" && Object.isObject(params) && "folder" in params && params.folder === "/work/project/api")
+        throw GitFixtures.failure(FailureCode.NotRepository);
+      return GitFixtures.answerFor(answers, method);
+    });
+    view.find(".open-found").click();
+    await Wait.until(() => dialogs().length === 1);
+    TestBed.inject(ApplicationRef).tick();
+    const listed: readonly string[] = [...(dialogs()[0]?.querySelectorAll(".repositories .name") ?? [])].map(t => (t.textContent ?? "").trim());
+    dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await Wait.until(() => dialogs().length === 0);
+    const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
+
+    expect([view.texts(".open-found"), listed, scans, view.context.callsOf("openDocument").length]).toEqual([["Open the repositories found…"], ["site"], 1, 0]);
+  });
+
+  describe("while it checks the repositories found again", () => {
+    const answers = { ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository), "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api", "/work/project/site"]).toJson() };
+    const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+
+    class CheckingView {
+      public readonly view: GitViewFixture;
+      public answered: number = 0;
+
+      private readonly waiting: (() => void)[] = [];
+
+      private constructor(view: GitViewFixture) {
+        this.view = view;
+        view.context.answer("requestAsync", async (method: string) => {
+          if (method === "git.branches") {
+            await new Promise<void>(resolve => this.waiting.push(resolve));
+            this.answered++;
+          }
+          return GitFixtures.answerFor(answers, method);
+        });
+      }
+
+      public static async renderAsync(): Promise<CheckingView> {
+        const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
+        await Wait.until(() => dialogs().length === 1);
+        TestBed.inject(ApplicationRef).tick();
+        dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+        await Wait.until(() => dialogs().length === 0);
+        await view.untilAsync(() => view.all(".open-found").length === 1);
+        return new CheckingView(view);
+      }
+
+      public async releaseAsync(): Promise<void> {
+        for (const open of this.waiting.splice(0))
+          open();
+        await Wait.until(() => this.answered === 2);
+        await Wait.drainedAsync();
+      }
+    }
+
+    it("shows the button busy, keeping the focus on it, opens one dialog however often it's clicked, and gives the focus back to it", async () => {
+      const checking: CheckingView = await CheckingView.renderAsync();
+      const view: GitViewFixture = checking.view;
+      const button = (): HTMLButtonElement => view.find<HTMLButtonElement>(".open-found");
+      button().focus();
+      button().click();
+      button().click();
+      await view.untilAsync(() => button().getAttribute("aria-busy") === "true");
+      const busy: readonly unknown[] = [button().getAttribute("aria-disabled"), button().disabled, document.activeElement === button(),
+        view.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length];
+      await checking.releaseAsync();
+      await Wait.until(() => dialogs().length === 1);
+      await view.untilAsync(() => button().getAttribute("aria-busy") === "false");
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await Wait.until(() => dialogs().length === 0 && document.activeElement === button());
+
+      expect([...busy, button().getAttribute("aria-disabled"), document.activeElement === button()]).toEqual(["true", false, true, 2, "false", true]);
+    });
+
+    it("opens no dialog once the view moved off the folder before the check answered", async () => {
+      const checking: CheckingView = await CheckingView.renderAsync();
+      const view: GitViewFixture = checking.view;
+      view.find(".open-found").click();
+      await view.untilAsync(() => view.find(".open-found").getAttribute("aria-busy") === "true");
+      view.folder.set(null);
+      await view.untilAsync(() => view.all(".open-found").length === 0);
+      await checking.releaseAsync();
+
+      expect([dialogs().length, view.context.callsOf("openDocument").length]).toEqual([0, 0]);
+    });
+  });
+
+  it("offers nothing from the empty state of a folder with no repository under it", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson() }, ".empty");
+    await view.untilAsync(() => view.texts(".text")[0]?.includes("no folder under it holds one") === true);
+
+    expect([view.all(".open-found, .actions").length, document.querySelectorAll("nol-git-repository-scan-dialog").length]).toEqual([0, 0]);
   });
 
   it.each([

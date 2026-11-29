@@ -7,6 +7,7 @@
  */
 
 import { Component, computed, ErrorHandler, inject, input, type InputSignal, signal, type Signal, type WritableSignal } from "@angular/core";
+import { SectionHeaderCaretPosition, SectionHeaderComponent, SectionHeaderDetailDirective } from "@noldova/ui.components.angular";
 
 import { GitAgentState } from "../../enums/git-agent-state.ts";
 import type { IGitAgents } from "../../interfaces/i-git-agents.ts";
@@ -21,6 +22,7 @@ interface IListedRun {
 
 @Component({
   selector: "nol-git-agents",
+  imports: [SectionHeaderComponent, SectionHeaderDetailDirective],
   templateUrl: "./git-agents.component.html",
   styleUrl: "./git-agents.component.css"
 })
@@ -31,14 +33,11 @@ export class GitAgentsComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly isOpen: WritableSignal<boolean> = signal(true);
+  protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   protected readonly hasProvider: Signal<boolean> = computed(() => GitAgents.all().length > 0);
   protected readonly runs: Signal<readonly IListedRun[]> = computed(() => GitAgents.all().flatMap(provider =>
     this.attempt(() => provider.listFor(this.folder())() ?? [], []).map(row => ({ provider, row }))));
   protected readonly worktrees: Signal<number> = computed(() => new Set(this.runs().map(t => t.row.worktree)).size);
-
-  protected toggle(): void {
-    this.isOpen.update(t => !t);
-  }
 
   protected iconOf(state: GitAgentState): string {
     return Resources.agentStateIcons[state];
