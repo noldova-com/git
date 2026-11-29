@@ -148,6 +148,9 @@ export class FolderTreeWatch {
   }
 
   private async recheckAsync(): Promise<void> {
+    for (const folder of [...this.skipped])
+      if (!(await this.isThereAsync(folder)))
+        this.forget(folder);
     const skipped = [...this.skipped];
     if (skipped.length === 0)
       return;

@@ -45,6 +45,7 @@ class WatchedTree {
   public readonly refusals: string[] = [];
   public readonly opened: IOpened[] = [];
   public refusing: (folder: string) => string | null = () => null;
+  public muted = false;
   private readonly template: RepositoryFixture;
   private readonly realWatch: typeof watch;
   private readonly ending: AbortController = new AbortController();
@@ -187,7 +188,10 @@ class WatchedTree {
       const code = this.refusing(relative);
       if (code !== null)
         throw this.failure(code);
-      const watcher = this.realWatch(folder, { persistent: false }, listener);
+      const watcher = this.realWatch(folder, { persistent: false }, listener === undefined ? undefined : (event, name) => {
+        if (!this.muted)
+          listener(event, name);
+      });
       const entry: IOpened = { folder: relative, watcher, isClosed: false };
       watcher.on("close", () => {
         entry.isClosed = true;
@@ -514,6 +518,32 @@ describe("FolderTreeWatch", () => {
 
     assert.deepEqual([before, added, asked.folders.some(t => t.includes("bin/obj")), afterRemoved, failures],
       [["", "src", "src/deep"], ["", "bin", "src", "src/deep"], true, ["src"], []]);
+  });
+
+  test("forgets a folder it skips, or one Windows refused to watch, once it's gone, though the folder above never says so, as on a Windows Dev Drive", async () => {
+    const watched = state;
+    const { tree, repository, refusals, failures, live, askedOf, heardAsync, untilAsync } = watched;
+    const asked = askedOf();
+    await repository.writeAsync(".gitignore", "bin/\nout/\n");
+    await mkdir(path.join(repository.folder, "out"));
+    watched.refusing = folder => (folder === "src/deep" ? "EPERM" : null);
+    await tree.startAsync();
+    await heardAsync("ready.txt");
+    watched.muted = true;
+    const pending = (): unknown[] => [...asked.answers, ...vi.mocked(stat).mock.results.map(t => t.value), ...vi.mocked(readdir).mock.results.map(t => t.value)];
+    for (let count = -1; count !== pending().length;) {
+      count = pending().length;
+      await Promise.allSettled(pending());
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    const started = asked.folders.length;
+    await rm(path.join(repository.folder, "bin"), { recursive: true });
+    await rm(path.join(repository.folder, "src", "deep"), { recursive: true });
+    tree.recheck();
+    await untilAsync(() => asked.folders.slice(started).some(folders => folders.includes("out")));
+    const rechecked = asked.folders.slice(started).find(folders => folders.includes("out"));
+
+    assert.deepEqual([rechecked, live(), refusals, failures], [["out"], ["", "src"], ["src/deep"], []]);
   });
 
   test("skips a folder gone before its watch starts, and fails the start on any other error watching one", async () => {
