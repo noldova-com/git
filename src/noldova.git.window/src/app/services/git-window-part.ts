@@ -91,7 +91,7 @@ export class GitWindowPart implements IWindowPart {
     };
     context.registerCommand(new CommandContribution(Resources.openHistoryCommand, Resources.openHistoryTitle, Resources.historyIcon, null,
       async (commandArguments: JsonValue) => {
-        GitWorkspacePages.openRepository(context, GitFolderParams.fromJson(commandArguments).folder);
+        await GitWorkspacePages.openRepositoryAsync(context, GitFolderParams.fromJson(commandArguments).folder);
         return null;
       }));
     context.registerCommand(new CommandContribution(Resources.openCommandLogCommand, Resources.openCommandLogTitle, Resources.commandLogIcon, null,

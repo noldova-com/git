@@ -11,9 +11,12 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import type { GitWorkspace } from "../models/git-workspace.ts";
+import { GitFolderKeys } from "./git-folder-keys.ts";
 import { GitWorkspaces } from "./git-workspaces.ts";
 
 export class GitWorkspacePages {
+  private static opening: Promise<void> = Promise.resolve();
+
   public static open(context: IWindowPartContext, id: string | null): void {
     const workspace: GitWorkspace | null = Object.isNull(id) ? null : GitWorkspaces.find(id);
     if (Object.isNull(workspace))
@@ -22,7 +25,15 @@ export class GitWorkspacePages {
       context.openDocument(Resources.workspaceDocumentName, workspace.id, workspace.name);
   }
 
-  public static openRepository(context: IWindowPartContext, folder: string): void {
-    context.openDocument(Resources.historyDocumentName, folder, Resources.formatHistoryTitle(folder));
+  public static openRepositoryAsync(context: IWindowPartContext, folder: string): Promise<void> {
+    const opened: Promise<void> = GitWorkspacePages.opening.then(async () => await GitWorkspacePages.openNowAsync(context, folder));
+    GitWorkspacePages.opening = opened.then(() => undefined, () => undefined);
+    return opened;
+  }
+
+  private static async openNowAsync(context: IWindowPartContext, folder: string): Promise<void> {
+    const open: readonly string[] | null = await context.listOpenDocumentsAsync(Resources.historyDocumentName);
+    const instance: string = open?.find(t => GitFolderKeys.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
+    context.openDocument(Resources.historyDocumentName, instance, Resources.formatHistoryTitle(instance));
   }
 }

@@ -116,6 +116,7 @@ describe("GitRepositoryComponent reads and writes", () => {
     await domAsync(element, () => find(element, "[title='origin/main']").classList.contains("sel"));
     [...element.querySelectorAll<HTMLElement>("button.row")].find(t => t.textContent?.includes("History"))?.click();
     const history: readonly unknown[] = ["git.history", GitFixtures.folder, "project"];
+    await Wait.until(() => context.callsOf("openDocument").length === 3);
 
     expect([local, GitViewing.branch(), find(element, "button[title=feature]").classList.contains("sel")])
       .toEqual([new GitBranchView(GitFixtures.folder, "feature", false), new GitBranchView(GitFixtures.folder, "origin/main", true), false]);
