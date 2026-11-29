@@ -131,6 +131,9 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(AzureDevOpsNames.readPullRequestHeadsMethod, {
       handleAsync: async request => (await reads.readPullRequestHeadsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
     });
+    context.registerMethod(AzureDevOpsNames.readRepositoriesMethod, {
+      handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, AccountQuery.fromJson), request.signal)).toJson()
+    });
     context.registerMethod(AzureDevOpsNames.readReviewRequestsMethod, {
       handleAsync: async request => (await reads.readReviewRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
     });

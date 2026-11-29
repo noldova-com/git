@@ -877,6 +877,13 @@ export declare class HostingNames {
   public static readonly readReviewRequestsMethod: string;
 
   /**
+   * The method that takes an `AccountQuery` as JSON and answers the repositories that account can clone as `HostRepositoryList` JSON, the most
+   * recently pushed first where the host tells when; for an account that isn't signed in, `HostRepositoryList.signedOut()`, having asked the host
+   * nothing.
+   */
+  public static readonly readRepositoriesMethod: string;
+
+  /**
    * The method that takes a `CommitQuery` as JSON and answers the review comments on that commit as `HostCommitComments` JSON: their count, whether
    * a page of the host's answer was full, and the page that shows them; `HostCommitComments.none()` when signed out, for another host, or when the host
    * has nothing that counts them.
@@ -5154,6 +5161,181 @@ export declare class HostReviewRequestList {
    * import { HostReviewRequestList } from "@noldova/git.hosting.protocol";
    *
    * console.log(HostReviewRequestList.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A repository an account can clone: its name on the host, its https clone address, whether it is private, and when it was last pushed to.
+ *
+ * @example
+ * ```ts
+ * import type { HostRepository } from "@noldova/git.hosting.protocol";
+ *
+ * const describe = (repository: HostRepository): string => `${repository.name} at ${repository.url}`;
+ * ```
+ */
+export declare class HostRepository {
+  /**
+   * The repository's name as the host shows it, such as `octocat/hello-world` or `Fabrikam/Website`.
+   */
+  public readonly name: string;
+
+  /**
+   * The repository's https clone address.
+   */
+  public readonly url: string;
+
+  /**
+   * Whether only those the host lets in can see the repository.
+   */
+  public readonly isPrivate: boolean;
+
+  /**
+   * When the repository was last pushed to, in milliseconds since 1970; null when the host doesn't tell.
+   */
+  public readonly pushedAt: number | null;
+
+  /**
+   * Makes a repository from its parts.
+   *
+   * @param name The name, not empty.
+   * @param url The https clone address.
+   * @param isPrivate Whether it is private.
+   * @param pushedAt When it was last pushed to, a positive number of milliseconds since 1970, or null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `url`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.url`.
+   * @example
+   * ```ts
+   * import { HostRepository } from "@noldova/git.hosting.protocol";
+   *
+   * const repository = new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, 1_700_000_000_000);
+   * ```
+   */
+  public constructor(name: string, url: string, isPrivate: boolean, pushedAt: number | null, reader?: JsonReader);
+
+  /**
+   * Reads a repository from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The repository.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRepository } from "@noldova/git.hosting.protocol";
+   *
+   * const repository = HostRepository.fromJson({ name: "octocat/hello-world", url: "https://github.com/octocat/hello-world.git", isPrivate: false,
+   *   pushedAt: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRepository;
+
+  /**
+   * Writes the repository as JSON: `name`, `url`, `isPrivate` and `pushedAt`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostRepository } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, null).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The repositories an account can clone, at most 300, with whether the host has more past them and whether the account was signed in.
+ *
+ * @example
+ * ```ts
+ * import type { HostRepositoryList } from "@noldova/git.hosting.protocol";
+ *
+ * const names = (list: HostRepositoryList): string[] => list.rows.map(t => t.name);
+ * ```
+ */
+export declare class HostRepositoryList {
+  /**
+   * The most rows a list holds: 300.
+   */
+  public static readonly maximumRows: number;
+
+  /**
+   * The repositories, the most recently pushed first where the host tells when; none while signed out.
+   */
+  public readonly rows: readonly HostRepository[];
+
+  /**
+   * Whether the host has more repositories past these rows.
+   */
+  public readonly hasMore: boolean;
+
+  /**
+   * Whether the account was signed in to read them.
+   */
+  public readonly isSignedIn: boolean;
+
+  /**
+   * Makes a list from its parts.
+   *
+   * @param rows The rows, at most 300, and none while signed out.
+   * @param hasMore Whether the host has more, only while signed in.
+   * @param isSignedIn Whether the account was signed in; true by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `rows`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.rows`.
+   * @example
+   * ```ts
+   * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
+   *
+   * const empty = new HostRepositoryList([], false);
+   * ```
+   */
+  public constructor(rows: readonly HostRepository[], hasMore: boolean, isSignedIn?: boolean, reader?: JsonReader);
+
+  /**
+   * The list a host answers for an account that isn't signed in: no rows, and not signed in.
+   *
+   * @returns The list.
+   * @example
+   * ```ts
+   * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostRepositoryList.signedOut().toJson();
+   * ```
+   */
+  public static signedOut(): HostRepositoryList;
+
+  /**
+   * Reads a list from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The list.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
+   *
+   * const list = HostRepositoryList.fromJson({ rows: [], hasMore: false, isSignedIn: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRepositoryList;
+
+  /**
+   * Writes the list as JSON: `rows`, `hasMore` and `isSignedIn`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(HostRepositoryList.signedOut().toJson());
    * ```
    */
   public toJson(): JsonObject;

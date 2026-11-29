@@ -59,6 +59,7 @@
 .title-undo {
   display: flex;
   flex: none;
+  margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
 }
 
 .banner {

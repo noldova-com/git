@@ -207,6 +207,12 @@ export class Resources {
   public static readonly propertyValueField: string = "$value";
   public static readonly displayNameField: string = "displayName";
   public static readonly valueField: string = "value";
+  public static readonly webUrlField: string = "webUrl";
+  public static readonly isDisabledField: string = "isDisabled";
+  public static readonly visibilityField: string = "visibility";
+  public static readonly publicVisibility: string = "public";
+  public static readonly repositoryNameSeparator: string = "/";
+  public static readonly sortLocale: string = "en";
   public static readonly repositoryField: string = "repository";
   public static readonly projectField: string = "project";
   public static readonly idField: string = "id";
@@ -449,6 +455,10 @@ export class Resources {
 
   public static formatConnectionDataUrl(organization: string): string {
     return `https://dev.azure.com/${organization}/_apis/connectionData`;
+  }
+
+  public static formatRepositoriesUrl(organization: string): string {
+    return `https://dev.azure.com/${organization}/_apis/git/repositories?api-version=7.1`;
   }
 
   public static formatRepositoryUrl(organization: string, project: string, name: string): string {

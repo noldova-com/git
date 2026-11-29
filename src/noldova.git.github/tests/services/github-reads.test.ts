@@ -61,6 +61,10 @@ class TwoAccounts implements IGitHubTokens {
     return host === "github.com" ? this.signedIn : [];
   }
 
+  public hostOf(): string | null {
+    return "github.com";
+  }
+
   public serves(host: string): boolean {
     return host === "github.com";
   }

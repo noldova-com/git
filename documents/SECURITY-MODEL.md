@@ -208,6 +208,15 @@ The workspace page's Needs you reads, for each listed repository on a host that 
 | `git-github.readReviewRequests` | One search of each signed-in account's open review requests, `review-requested:@me`, with that account's token, at most once a minute whatever the number of repositories or focuses: each account's answer, or its failure, is held apart for that minute and shared out by repository in the runtime, the rows of the accounts that answered are merged and labelled with their account's login, and the list says there is more when one search failed, and the window keeps the rows it showed after a failure. It names no repository to GitHub, and a repository off github.com, or signed out, asks nothing. |
 | `git-azure-devops.readReviewRequests` | Only for a repository in the organization of the sign-in: that organization's `connectionData`, once for each token, for the person's id, then the repository's active pull requests with that id as `reviewerId`, with the sign-in. It keeps only the id, while the token stays the same, and asks nothing signed out or for another organization or host. |
 
+## What reaches the hosts for repository lists
+
+The Clone dialog lists the repositories of one account the person picks, for them to pick an address; both reads only read, never ask the person, and answer the signed-out list without asking the host for an account that isn't signed in.
+
+| Read | What it sends and keeps |
+|---|---|
+| `git-github.readRepositories` | Up to three pages of `/user/repos` with that account's token, to the host that account signed in to, never another account's token; the answers are kept for a short while by the same cache as the module's other reads, per token. Only each repository's name, clone address, privacy and last push reach the window. |
+| `git-azure-devops.readRepositories` | One read of the account's organization's `_apis/git/repositories` with that account's token; nothing is kept. Only each repository's project and name, web address, and whether its project is public reach the window. |
+
 ## What reaches Azure DevOps for stacks
 
 The workspace page reads, once for each Azure DevOps remote it shows, the heads and bases of the repository's open pull requests to find stacks; the read only reads and doesn't ask the person.

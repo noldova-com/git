@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
-import { AccountPick, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
-  HostAccountEntry, HostAccountList, HostReference, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryQuery, SignInFailure,
+import { AccountPick, AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
+  HostAccountEntry, HostAccountList, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryQuery, SignInFailure,
   WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -81,7 +81,7 @@ describe("RuntimePart", () => {
       "git-azure-devops.readRepositoryAccount", "git-azure-devops.readOrganizationAccount", "git-azure-devops.readReferenceAccount", "git-azure-devops.pickAccount", "git-azure-devops.readReference", "git-azure-devops.readPullRequest", "git-azure-devops.readBranchPullRequest", "git-azure-devops.readWorkItem",
       "git-azure-devops.readWorkItems", "git-azure-devops.updateWorkItem",
       "git-azure-devops.readAuthorAvatar", "git-azure-devops.readPersonAvatar", "git-azure-devops.readPullRequests", "git-azure-devops.readPullRequestHeads",
-      "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments", "git-azure-devops.readPullRequestThreads",
+      "git-azure-devops.readRepositories", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments", "git-azure-devops.readPullRequestThreads",
       "git-azure-devops.readPullRequestCommits", "git-azure-devops.readPullRequestUpdates", "git-azure-devops.readPullRequestChanges",
       "git-azure-devops.readPullRequestConflicts", "git-azure-devops.linkBranch",
       "git-azure-devops.replyToThread", "git-azure-devops.changeThread",
@@ -287,6 +287,7 @@ describe("RuntimePart", () => {
       await callAsync(context, "git-azure-devops.readPersonAvatar", new PersonQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test").toJson()),
       await callAsync(context, "git-azure-devops.readPullRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
       await callAsync(context, "git-azure-devops.readPullRequestHeads", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
+      await callAsync(context, "git-azure-devops.readRepositories", new AccountQuery(1).toJson()),
       await callAsync(context, "git-azure-devops.readReviewRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
       await callAsync(context, "git-azure-devops.readCommitComments", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson()),
       await callAsync(context, "git-azure-devops.readPullRequestThreads", reference),
@@ -301,6 +302,7 @@ describe("RuntimePart", () => {
       await callAsync(context, "git-azure-devops.readPersonAvatar", { host: "dev.azure.com", path: "fabrikam", login: " " }).then(() => null, failureOf),
       await callAsync(context, "git-azure-devops.readPullRequests", { host: "dev.azure.com" }).then(() => null, failureOf),
       await callAsync(context, "git-azure-devops.readPullRequestHeads", { host: "dev.azure.com" }).then(() => null, failureOf),
+      await callAsync(context, "git-azure-devops.readRepositories", { account: "1" }).then(() => null, failureOf),
       await callAsync(context, "git-azure-devops.readReviewRequests", { host: "dev.azure.com" }).then(() => null, failureOf),
       await callAsync(context, "git-azure-devops.readCommitComments", { host: "dev.azure.com", path: "fabrikam/web/_git/site", commit: "a" }).then(() => null, failureOf),
       await callAsync(context, "git-azure-devops.readPullRequestThreads", { host: "git-azure-devops" }).then(() => null, failureOf),
@@ -313,11 +315,12 @@ describe("RuntimePart", () => {
 
     assert.deepEqual([answers, azure.requests.length], [[null, null, new BranchPullRequest(null, []).toJson(), null,
       new HostAvatar(null).toJson(), new HostAvatar(null).toJson(),
-      HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(), HostCommitComments.none().toJson(),
+      HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(),
+      HostCommitComments.none().toJson(),
       { threads: [], hasMore: false },
       { commits: [], hasMore: false }, { updates: [], hasMore: false }, { sourceCommit: null, commonCommit: null, files: [], hasMore: false },
       { paths: [], hasMore: false }, new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 16 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 17 }, () => FailureCode.InvalidParams));
   });
 
   it("serves a signed-in pull request's threads as their JSON, with no more", async () => {

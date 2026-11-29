@@ -30,6 +30,7 @@ import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class RenderedHistory {
@@ -443,7 +444,7 @@ describe("GitHistoryComponent", () => {
     expect(GitRecentRepositories.recent().slice(0, 2)).toEqual(["/work/restored", "/work/earlier"]);
   });
 
-  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, with a line under the toolbar, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date 0.75rem inside the panel, with a line under the toolbar, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -463,8 +464,13 @@ describe("GitHistoryComponent", () => {
       element.style.width = width;
       return [[...element.querySelectorAll(".header > .cell")].filter(t => t.getBoundingClientRect().width > 0).length, abut(".header > .cell")];
     };
+    const misses = (width: string): readonly string[] => {
+      element.style.width = width;
+      return RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child"]);
+    };
 
     expect([measure("80rem"), measure("50rem"), measure("30rem")]).toEqual([[5, true], [5, true], [3, true]]);
+    expect([misses("80rem"), misses("50rem")]).toEqual([[], []]);
     const toolbar: HTMLElement = element.querySelector<HTMLElement>(".toolbar") ?? element;
     const probe: HTMLSpanElement = document.createElement("span");
     probe.style.color = "var(--nol-border)";
@@ -472,6 +478,53 @@ describe("GitHistoryComponent", () => {
     expect([getComputedStyle(toolbar).borderBottomWidth, getComputedStyle(toolbar).borderBottomColor, toolbar.getBoundingClientRect().height
       / parseFloat(getComputedStyle(document.documentElement).fontSize)]).toEqual(["1px", getComputedStyle(probe).color, 2.25]);
     probe.remove();
+  });
+
+  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge 0.75rem inside the panel while the list scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const idOf = (index: number): string => index.toString(16).padStart(40, "0");
+    const long: GitGraph = new GitGraph(Array.from({ length: 60 }, (_, index) => new GitGraphCommit(
+      new GitCommit(idOf(index), index < 59 ? [idOf(index + 1)] : [], "Sample Author", "2026-11-06T17:30:00Z", `Change ${String(index)}`), "author@example.com", [])), false);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": long.toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "15rem";
+    await untilAsync(element, () => element.querySelectorAll("[role=option]").length > 4);
+    const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    const edge: number = RightEdge.insideOf(element, 0.75);
+    const missesOf = (): readonly string[] => [...RightEdge.missesOf(element, edge, [".toolbar .field", ".header > .cell:last-child"]),
+      ...[...element.querySelectorAll("[role=option]")].flatMap((_, index) => RightEdge.missesOf(element, edge, [`[role=option]:nth-child(${String(index + 1)}) > .cell:last-child`]))];
+    const without: readonly unknown[] = [list.offsetWidth - list.clientWidth, missesOf()];
+    list.style.borderRight = "0.375rem solid transparent";
+    await Wait.until(() => missesOf().length === 0);
+
+    expect([list.scrollHeight > list.clientHeight, without, list.offsetWidth - list.clientWidth, missesOf()]).toEqual([true, [0, []], 6, []]);
+  });
+
+  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's 0.75rem inside it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": graph.toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "20rem";
+    await untilAsync(element, () => element.querySelectorAll("[role=option]").length === 2);
+    const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    const fills: readonly number[] = [...element.querySelectorAll("[role=option]")].map(t => Math.abs(t.getBoundingClientRect().right - RightEdge.insideOf(element, 0)));
+
+    expect([list.offsetWidth - list.clientWidth, fills.every(t => t < 0.5), RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75),
+      [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child", "[role=option]:nth-child(2) > .cell:last-child"])]).toEqual([0, true, []]);
   });
 
   it("draws its toolbars as one kit toolbar, labeled while wide, moving toolbars that don't fit into a More menu that runs them, nothing overlapping", async () => {

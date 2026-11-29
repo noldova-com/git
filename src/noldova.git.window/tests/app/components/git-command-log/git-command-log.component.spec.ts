@@ -12,7 +12,9 @@ import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitCommand, GitCommandLog } from "@noldova/git.protocol";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitCommandLogComponent } from "../../../../src/app/components/git-command-log/git-command-log.component.ts";
@@ -58,7 +60,12 @@ describe("GitCommandLogComponent", () => {
   const requests = (context: FakeWindowPartContext): readonly (readonly unknown[])[] => context.callsOf("requestAsync").filter(t => t[0] !== "git.status");
   const rem = (pixels: number): number => pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-  afterEach(() => TimeFormatsFixture.reset());
+  beforeEach(() => AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light));
+
+  afterEach(() => {
+    TimeFormatsFixture.reset();
+    AppearanceFixture.reset();
+  });
 
   it("lists the commands oldest first, the newest at the end, with when each started, its line, how it ended and how long it took, cutting a long line in its column", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -75,8 +82,8 @@ describe("GitCommandLogComponent", () => {
       [time, "git fetch --quiet", "do_not_disturb_on Didn't finish", "30.0 s"]
     ]);
     expect([...element.querySelectorAll(".exit")].map(t => t.className)).toEqual(["exit ok", "exit failure", "exit muted"]);
-    expect([line?.title, (line?.scrollWidth ?? 0) > (line?.clientWidth ?? 0), rem(row.height), rem(row.left - list.left), rem(row.width) === rem(list.width)]).toEqual([
-      push.line, true, 1.75, 0, true
+    expect([line?.title, (line?.scrollWidth ?? 0) > (line?.clientWidth ?? 0), rem(row.height), rem(row.left - list.left), rem(list.right - row.right)]).toEqual([
+      push.line, true, 1.75, 0.75, 0.75
     ]);
   });
 
@@ -94,19 +101,20 @@ describe("GitCommandLogComponent", () => {
       .toEqual([[time, time, time], [after, after, after]]);
   });
 
-  it("ends every row's duration, whatever its length, on the list's right edge", async () => {
+  it("ends every row's duration, whatever its length, 0.75rem inside the panel, with no gutter kept for a scrollbar the list doesn't show", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": commands.toJson() });
     const { element } = mount(context);
     await until(() => element.querySelectorAll(".command").length === 3);
     const list: Element | null = element.querySelector(".commands");
-    const edge: number = Object.isNull(list) ? 0 : RightEdge.contentOf(list);
+    const edge: number = RightEdge.insideOf(element, 0.75);
 
+    expect([Object.isNull(list) ? null : RightEdge.insideOf(list, 0), getComputedStyle(element).scrollbarGutter]).toEqual([RightEdge.insideOf(element, 0), "auto"]);
     expect([1, 2, 3].flatMap(t => RightEdge.missesOf(element, edge, [`.command:nth-child(${String(t)}) .duration`]))).toEqual([]);
     await page.screenshot({ element, path: "../../../../../../_build/window/screenshots/git-command-log.png" });
   });
 
-  it("draws no card, heading, help text or line between rows, the first row at its top and each row's time at its edge", async () => {
+  it("draws no card, heading, help text or line between rows, the first row at its top and each row's time 0.75rem inside the panel", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": commands.toJson() });
     const { element } = mount(context);
@@ -114,11 +122,12 @@ describe("GitCommandLogComponent", () => {
     const panel: HTMLElement = element.querySelector<HTMLElement>(".panel") ?? element;
     const leftOf = (selector: string): number => rem((element.querySelector(selector)?.getBoundingClientRect().left ?? 0) - element.getBoundingClientRect().left);
 
-    expect([getComputedStyle(element).padding, getComputedStyle(panel).backgroundColor, getComputedStyle(panel).borderTopWidth]).toEqual(["0px", "rgba(0, 0, 0, 0)", "0px"]);
-    const top: number = rem((element.querySelector(".command")?.getBoundingClientRect().top ?? -1) - element.getBoundingClientRect().top);
+    const style: CSSStyleDeclaration = getComputedStyle(element);
+    expect([style.paddingLeft, style.paddingRight, getComputedStyle(panel).backgroundColor, getComputedStyle(panel).borderTopWidth]).toEqual(["0px", "0px", "rgba(0, 0, 0, 0)", "0px"]);
+    const top: number = rem((element.querySelector(".command")?.getBoundingClientRect().top ?? -1) - element.getBoundingClientRect().top - parseFloat(style.paddingTop));
     const lines: readonly string[] = [...element.querySelectorAll(".command")].flatMap(t => [getComputedStyle(t).borderTopWidth, getComputedStyle(t).borderBottomWidth]);
 
-    expect([element.querySelectorAll("h1, h2, header, .hint, hr").length, top, leftOf(".command .time"), new Set(lines)]).toEqual([0, 0, 0, new Set(["0px"])]);
+    expect([element.querySelectorAll("h1, h2, header, .hint, hr").length, top, leftOf(".command .time"), new Set(lines)]).toEqual([0, 0, 0.75, new Set(["0px"])]);
   });
 
   it("keeps the newest row in sight as commands arrive, and leaves the list where it is once the person has scrolled up, before any scroll event", async () => {

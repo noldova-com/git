@@ -13,9 +13,9 @@ import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop
 import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
 import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
-  HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostReviewRequestList, HostSignIn, HostThread, PullRequestDraft,
-  RepositoryAccount, RepositoryQuery, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
+  HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostThread,
+  PullRequestDraft, RepositoryAccount, RepositoryQuery, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -116,8 +116,8 @@ describe("RuntimePart", () => {
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
-      "git-github.readReference", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readReviewRequests",
-      "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
+      "git-github.readReference", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readRepositories",
+      "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson()]);
@@ -396,6 +396,8 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
+      await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(1).toJson()),
+      await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(9).toJson()),
       await Calls.callAsync(context, "git-github.readCommitComments", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequest", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
@@ -405,6 +407,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readAuthorAvatar", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readReviewRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readRepositories", { account: 0 }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readCommitComments", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequest", null).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestThreads", { number: 1 }).then(() => null, Calls.failureOf),
@@ -414,8 +417,8 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     assert.deepEqual([answers, github.requests.length], [[null, new BranchPullRequest(null, []).toJson(), { avatar: null },
-      HostPullRequestList.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 10 }, () => FailureCode.InvalidParams));
+      HostPullRequestList.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 11 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {

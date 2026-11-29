@@ -205,6 +205,12 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
     return server === "github.com" ? this.signedIn : (this.servers.get(server) ?? []).filter(t => !this.gone.has(t.token));
   }
 
+  public hostOf(account: number): string | null {
+    if (this.signedIn.some(t => t.id === account))
+      return "github.com";
+    return [...this.servers].find(([, accounts]) => accounts.some(t => t.id === account))?.[0] ?? null;
+  }
+
   public serves(host: string): boolean {
     const server: string = host.toLowerCase();
     return server === "github.com" || this.servers.has(server);
@@ -225,7 +231,7 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   }
 
   public holds(token: string): boolean {
-    return this.signedIn.some(t => t.token === token);
+    return [...this.signedIn, ...[...this.servers.values()].flat()].some(t => t.token === token && !this.gone.has(t.token));
   }
 
   public get refused(): readonly string[] {

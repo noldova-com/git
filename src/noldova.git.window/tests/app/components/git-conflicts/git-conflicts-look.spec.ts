@@ -61,7 +61,8 @@ describe("GitConflictsComponent in the kit's look", () => {
     }
   });
 
-  it.each(AppearanceFixture.modes)("rounds its cards as the kit's large cards, draws a clean file's icon in the icon colour, takes a side with a toolbar button, and marks abort and commit with icons, in %s mode",
+  it.each(AppearanceFixture.modes)("rounds its cards as the kit's large cards, draws a clean file's icon in the icon colour, takes a side with a toolbar button, marks abort and commit with icons,"
+    + " and ends the files card's counts 0.75rem inside it, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -90,6 +91,7 @@ describe("GitConflictsComponent in the kit's look", () => {
         .toEqual([0.5, 0.5, 0.5, 0.5]);
       expect([getComputedStyle(find(".file.clean .file-icon")).color, getComputedStyle(find(".file.conflicted .file-icon")).color])
         .toEqual([resolve("var(--nol-icon-color)"), resolve("var(--nol-warning)")]);
+      expect(RightEdge.missesOf(find(".files"), RightEdge.insideOf(find(".files"), 0.75), [".group:first-child .count", ".group:not(:first-child) .count"])).toEqual([]);
 
       const marks = (button: HTMLElement): readonly (string | number | boolean | null | undefined)[] => {
         const icon: Element | null = button.querySelector("[nolButtonIcon]");

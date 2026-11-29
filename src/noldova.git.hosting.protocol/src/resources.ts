@@ -57,6 +57,9 @@ export class Resources {
   public static readonly maximumReviewRequestRows: number = 100;
   public static readonly reviewRequestRowsExpected: string = "at most 100 review requests, and none while signed out";
   public static readonly reviewRequestsMoreExpected: string = "more only while signed in";
+  public static readonly maximumRepositoryRows: number = 300;
+  public static readonly repositoryRowsExpected: string = "at most 300 repositories, and none while signed out";
+  public static readonly repositoriesMoreExpected: string = "more only while signed in";
   public static readonly maximumPullRequestCommits: number = 250;
   public static readonly pullRequestCommitsExpected: string = "at most 250 commits";
   public static readonly pullRequestCommitsMoreExpected: string = "more only after 250 commits";
@@ -135,6 +138,8 @@ export class Resources {
   public static readonly reviewDecisionField: string = "reviewDecision";
   public static readonly bodyField: string = "body";
   public static readonly isDraftField: string = "isDraft";
+  public static readonly isPrivateField: string = "isPrivate";
+  public static readonly pushedAtField: string = "pushedAt";
   public static readonly capabilitiesField: string = "capabilities";
   public static readonly personField: string = "person";
   public static readonly voteField: string = "vote";
