@@ -11,7 +11,7 @@ import { type FSWatcher, type PathLike, type WatchListener, watch } from "node:f
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFailed, test, vi } from "vitest";
 
 import { Resources } from "../../src/resources.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
@@ -45,6 +45,9 @@ describe("FolderTreeWatch", () => {
   let listeners: (() => boolean)[];
   let refusing: (folder: string) => string | null;
   let paths: IgnoredPaths;
+  let ending: AbortController;
+  let waits: string[];
+  let ended: string | null;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -56,6 +59,12 @@ describe("FolderTreeWatch", () => {
   });
 
   beforeEach(async () => {
+    ending = new AbortController();
+    waits = [];
+    ended = null;
+    onTestFailed(() => {
+      console.log(ended ?? stateOf());
+    });
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
     const supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
@@ -107,10 +116,25 @@ describe("FolderTreeWatch", () => {
   });
 
   afterEach(async () => {
+    ended = stateOf();
+    ending.abort(new Error("The test ended before this wait."));
+    hear();
     await cleanUps.runAsync();
   });
 
-  const settledAsync = async (): Promise<void> => {
+  const stateOf = (): string => [`FolderTreeWatch's test was waiting on: ${waits.join(" | ") || "nothing"}`, `live watches: ${live().join(", ")}`,
+    `names heard: ${names.slice(-20).map(String).join(", ")}`, `refused: ${refusals.join(", ")}`, `failures: ${failures.map(String).join(", ")}`].join("\n  ");
+  const waitingAsync = async (label: string, wait: () => Promise<void>): Promise<void> => {
+    const own = waits;
+    own.push(label);
+    try {
+      await wait();
+    } finally {
+      own.splice(own.indexOf(label), 1);
+    }
+  };
+  const settledAsync = (): Promise<void> => waitingAsync("the worktree's settled file", async () => {
+    const { signal } = ending;
     let isHeard = false;
     let heard: () => void = () => undefined;
     const settled = new Promise<void>(resolve => {
@@ -123,23 +147,27 @@ describe("FolderTreeWatch", () => {
       }
     });
     for (let round = 0; !isHeard; round++) {
+      signal.throwIfAborted();
       await repository.writeAsync("settled.txt", `settled ${String(round)}\n`);
       await Promise.race([settled, new Promise<void>(resolve => setImmediate(resolve))]);
     }
     probe.close();
-  };
+  });
   const hear = (): void => {
     listeners = listeners.filter(t => !t());
   };
-  const untilAsync = (isDone: () => boolean): Promise<void> => new Promise(resolve => {
+  const untilAsync = (isDone: () => boolean): Promise<void> => waitingAsync(String(isDone), () => new Promise((resolve, reject) => {
+    const { signal } = ending;
     const look = (): boolean => {
-      if (isDone())
+      if (signal.aborted)
+        reject(signal.reason);
+      else if (isDone())
         resolve();
-      return isDone();
+      return signal.aborted || isDone();
     };
     if (!look())
       listeners.push(look);
-  });
+  }));
   const live = (): string[] => opened.filter(t => !t.isClosed).map(t => t.folder).sort();
   const openedOf = (folder: string): IOpened => {
     const found = opened.findLast(t => t.folder === folder);
@@ -147,25 +175,31 @@ describe("FolderTreeWatch", () => {
     return found;
   };
   const failure = (code: string): Error => Object.assign(new Error(code), { code });
-  const heardAsync = async (file: string): Promise<void> => {
+  const heardAsync = (file: string): Promise<void> => waitingAsync(`hearing ${file}`, async () => {
+    const { signal } = ending;
     const heard = untilAsync(() => names.includes(file));
     for (let round = 0; !names.includes(file); round++) {
+      signal.throwIfAborted();
       await repository.writeAsync(file, `ready ${String(round)}\n`);
       await Promise.race([heard, new Promise<void>(resolve => setImmediate(resolve))]);
     }
     await checkedAsync();
-  };
+  });
   const checkedAsync = async (): Promise<void> => {
+    const { signal } = ending;
     for (let count = -1; count !== vi.mocked(stat).mock.results.length;) {
+      signal.throwIfAborted();
       count = vi.mocked(stat).mock.results.length;
       await Promise.allSettled(vi.mocked(stat).mock.results.map(t => t.value));
       await new Promise<void>(resolve => setImmediate(resolve));
     }
   };
-  const removedAsync = async (folder: string): Promise<void> => {
+  const removedAsync = (folder: string): Promise<void> => waitingAsync(`the watches in ${folder} closing once it is removed`, async () => {
+    const { signal } = ending;
     const isWatched = (): boolean => live().some(t => t === folder || t.startsWith(`${folder}/`));
     const isLossy = process.platform === "darwin";
     for (let round = 0; round === 0 || isWatched(); round++) {
+      signal.throwIfAborted();
       if (round === 0 || isLossy) {
         if (round > 0)
           await mkdir(path.join(repository.folder, folder), { recursive: true });
@@ -174,7 +208,7 @@ describe("FolderTreeWatch", () => {
       await new Promise<void>(resolve => setImmediate(resolve));
       await checkedAsync();
     }
-  };
+  });
   const askedOf = (): IAskedFolders => {
     const folders: string[][] = [];
     const answers: Promise<unknown>[] = [];
