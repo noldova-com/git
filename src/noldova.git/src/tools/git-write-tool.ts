@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import type { IToolDescriptor, IToolHandler, ToolCall, ToolResult } from "@noldova/desktop.runtime";
+import { type IToolDescriptor, type IToolHandler, type ToolCall, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
 import type { GitStatus } from "@noldova/git.protocol";
 
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
@@ -46,20 +46,24 @@ export class GitWriteTool implements IToolHandler {
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const folder = BoundFolder.of(call);
+    let result: ToolResult;
     try {
       const folders = await this.repositories.readAsync(folder);
       const before = await this.reads.runAsync(folders.top, () => this.statuses.readAsync(folders, call.signal));
       await this.writes.runAsync(folders, before.fingerprint, this.create(folders.top, before.fingerprint, call), call, call.signal);
-      return await this.afterAsync(folders, call);
+      result = await this.afterAsync(folders);
     } catch (error) {
       throw GitToolFailures.fromError(error, call.hasMarkedSending, call.signal.aborted);
     }
+    if (call.signal.aborted)
+      throw GitToolFailures.fail(ToolFailureCode.OutcomeUncertain, Resources.writeDoneCancelled, Resources.writeDoneToolCode, result.content);
+    return result;
   }
 
-  private async afterAsync(folders: RepositoryFolders, call: ToolCall): Promise<ToolResult> {
+  private async afterAsync(folders: RepositoryFolders): Promise<ToolResult> {
     let after: GitStatus;
     try {
-      after = await this.reads.runAsync(folders.top, () => this.statuses.readAsync(folders, call.signal));
+      after = await this.reads.runAsync(folders.top, () => this.statuses.readAsync(folders));
     } catch (error) {
       if (!(error instanceof GitFailureException))
         throw error;
