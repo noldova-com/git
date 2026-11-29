@@ -103,7 +103,7 @@
   align-items: center;
   box-sizing: border-box;
   height: 1.75rem;
-  padding: 0 var(--nol-content-padding-inline) 0 0.5rem;
+  padding: 0 max(0px, calc(var(--nol-content-padding-inline) - var(--git-history-scrollbar))) 0 0.5rem;
   white-space: nowrap;
 }
 
@@ -113,7 +113,7 @@
 
 .header {
   flex: none;
-  padding-right: calc(var(--nol-content-padding-inline) + var(--git-history-scrollbar));
+  padding-right: var(--nol-content-padding-inline);
   color: var(--nol-text-muted);
   font-size: 0.75rem;
 }
