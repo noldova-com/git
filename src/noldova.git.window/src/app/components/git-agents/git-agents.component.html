@@ -7,15 +7,11 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (hasProvider()) {
-  <div class="row section">
-    <button type="button" class="toggle" [attr.aria-expanded]="isOpen()" (click)="toggle()">
-      <span class="ms">{{ isOpen() ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-      <span class="caps grow">{{ resources.agentsLabel }}</span>
-    </button>
+  <nol-section-header [label]="resources.agentsLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [(expanded)]="isOpen">
     @if (worktrees() > 0) {
-      <span class="small muted worktrees">{{ resources.formatAgentWorktrees(worktrees()) }}</span>
+      <span nolSectionHeaderDetail class="worktrees">{{ resources.formatAgentWorktrees(worktrees()) }}</span>
     }
-  </div>
+  </nol-section-header>
   @if (isOpen()) {
     @for (run of runs(); track run.row.key) {
       <button type="button" class="row run" [title]="run.row.worktree" (click)="open(run)">

@@ -72,7 +72,7 @@ describe("GitWorkspacesComponent", () => {
     click(fixture, ".open-repositories");
     click(fixture, ".workspace");
 
-    expect([texts(fixture, ".row:not(.heading)"), texts(fixture, ".selected"), texts(fixture, ".section .caps"), context.callsOf("openDocument")]).toEqual([
+    expect([texts(fixture, ".row"), texts(fixture, ".selected"), texts(fixture, "[role=heading]"), context.callsOf("openDocument")]).toEqual([
       ["dashboard Dashboard 0", "workspaces Notes 0"], [], ["Workspaces"],
       [["git.workspace", "open", "Dashboard"], ["git.workspace", workspace.id, "Notes"]]
     ]);
@@ -99,7 +99,7 @@ describe("GitWorkspacesComponent", () => {
     click(fixture, ".open-repositories");
     click(fixture, ".workspace");
 
-    expect([before, viewing, texts(fixture, ".selected"), chosen, texts(fixture, ".section .caps")]).toEqual([
+    expect([before, viewing, texts(fixture, ".selected"), chosen, texts(fixture, "[role=heading]")]).toEqual([
       ["workspaces Notes 0"], ["edit_note With uncommitted changes"], ["workspaces Notes 0"], [GitWorkspaceView.Changed, null], ["Workspaces", "Views"]
     ]);
   });

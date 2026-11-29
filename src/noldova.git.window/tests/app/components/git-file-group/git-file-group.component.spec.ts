@@ -37,9 +37,9 @@ describe("GitFileGroupComponent", () => {
     view.state.fileLayout.set(GitFileLayout.List);
     await view.fixture.whenStable();
 
-    expect(view.texts(".header .title, .header .count")).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
-    expect(view.all("nol-git-file-group").map(t => [...t.querySelectorAll(".header > *")].map(u => ["title", "count", "spacer", "layout", "move-all"].find(c => u.classList.contains(c))))).toEqual([
-      ["title", "count", "spacer", "layout"], ["title", "count", "spacer", "layout", "move-all"], ["title", "count", "spacer", "layout", "move-all"]
+    expect(view.texts("nol-section-header [role=heading], nol-section-header .count")).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
+    expect(view.all("nol-git-file-group").map(t => [...t.querySelectorAll("nol-section-header [nolSectionHeaderDetail], nol-section-header [nolSectionHeaderAction]")]
+      .map(u => ["count", "layout", "move-all"].find(c => u.classList.contains(c))))).toEqual([["count", "layout"], ["count", "layout", "move-all"], ["count", "layout", "move-all"]
     ]);
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".state, .path, .kind, .counts")].map(u => u.textContent).join(" "))).toEqual([
       "a.ts Both changed !", "src/b.ts +12−1 M", "docs/c.md +4−1 M", "d.ts +9 U", "e.png U"
@@ -202,7 +202,7 @@ describe("GitFileGroupComponent", () => {
 
     expect(before).toEqual([["a.ts", "b.ts"], ["and two more"]]);
     expect([names(), view.all(".more")]).toEqual([["a.ts", "b.ts", "c.ts", "d.ts"], []]);
-    expect(view.texts(".header .count")).toEqual(["4"]);
+    expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
   it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the header of the group that takes the files, a row's Unstage on the next row's", async () => {
@@ -227,10 +227,10 @@ describe("GitFileGroupComponent", () => {
     await pressAsync(view.find(".more"), () => view.all(".more").length === 0);
     const afterMore: boolean = document.activeElement === rowOf("e.ts")?.querySelector(".name");
     entries = paths.map(staged);
-    await pressAsync(view.find(".move-all"), () => view.texts(".header .title").join() === "Staged");
-    const afterStageAll: boolean = !Object.isNull(document.activeElement?.closest("nol-git-file-group .header"));
+    await pressAsync(view.find(".move-all"), () => view.texts("nol-section-header [role=heading]").join() === "Staged");
+    const afterStageAll: boolean = !Object.isNull(document.activeElement?.closest("nol-git-file-group nol-section-header"));
     entries = [changed("c.ts"), ...paths.slice(1).map(staged)];
-    await pressAsync(rowOf("c.ts")?.querySelector(".move"), () => view.texts(".header .title").join() === "Staged,Changes");
+    await pressAsync(rowOf("c.ts")?.querySelector(".move"), () => view.texts("nol-section-header [role=heading]").join() === "Staged,Changes");
     const afterUnstage: boolean = document.activeElement === rowOf("d.ts")?.querySelector(".move");
 
     expect([afterMore, afterStageAll, afterUnstage]).toEqual([true, true, true]);
