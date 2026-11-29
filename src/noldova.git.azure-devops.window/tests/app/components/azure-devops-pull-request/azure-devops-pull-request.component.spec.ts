@@ -993,6 +993,26 @@ describe("AzureDevOpsPullRequestComponent", () => {
       .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()]]);
   });
 
+  it("names the vote of the account it is read with again once Switch account picks another, while it is open", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
+      "dev.azure.com/contoso"), new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam"),
+    new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("kim@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]));
+    const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -1, "Rejected", false),
+      new HostReviewer(new HostPerson("kim@fabrikam.test", null, null), 0.5, "Approved with suggestions", false)];
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(2).toJson(), new RepositoryAccount(3).toJson());
+    await page.openAsync();
+    const before: readonly string[] = page.texts(".vote-note");
+
+    AzureDevOpsAccountList.notePick(page.context);
+    await page.untilAsync(() => page.texts(".vote-note")[0]?.startsWith("Your vote: Approved") === true);
+
+    expect([before, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod).length, page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length])
+      .toEqual([["Your vote: Rejected. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."],
+        2, 1]);
+  });
+
   it("says it is signed out while no account is signed in to fabrikam, though the first is signed in to contoso, and reads once one is", async () => {
     const page = new Page();
     const mona = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, []));

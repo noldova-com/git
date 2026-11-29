@@ -20,7 +20,6 @@ import { Resources } from "../../resources.ts";
 import type { AzureDevOpsReferenceLink } from "../models/azure-devops-reference-link.ts";
 import { AzureDevOpsReferenceRead } from "../models/azure-devops-reference-read.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
-import { AccountEvents } from "./account-events.ts";
 import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsHomeReferences } from "./azure-devops-home-references.ts";
 import { AzureDevOpsLocalFolder } from "./azure-devops-local-folder.ts";
@@ -52,7 +51,6 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     this.accounts = AzureDevOpsAccountList.of(context)();
     this.stopListening = [
       context.onEvent(AzureDevOpsNames.signInChangedEvent, t => this.follow(HostSignIn.fromJson(t).state)),
-      AccountEvents.follow(context, t => this.followAccounts(t)),
       context.onDependencyChanged((moduleId, isActive) => {
         if (moduleId === GitNames.moduleId)
           this.followGit(isActive);
@@ -75,6 +73,10 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     const source = new AzureDevOpsReferenceSource(context);
     AzureDevOpsReferenceSource.sources.set(context, source);
     return source;
+  }
+
+  public static of(context: IWindowPartContext): AzureDevOpsReferenceSource | null {
+    return AzureDevOpsReferenceSource.sources.get(context) ?? null;
   }
 
   public static release(context: IWindowPartContext): void {
@@ -145,7 +147,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     this.readAgain();
   }
 
-  private followAccounts(accounts: HostAccountList): void {
+  public followAccounts(accounts: HostAccountList): void {
     const before: string | null = Object.isNull(this.accounts) ? null : AzureDevOpsReferenceSource.placesOf(this.accounts);
     this.accounts = accounts;
     if (before !== AzureDevOpsReferenceSource.placesOf(accounts))

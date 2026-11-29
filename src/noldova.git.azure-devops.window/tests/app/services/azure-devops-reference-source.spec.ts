@@ -32,9 +32,8 @@ describe("AzureDevOpsReferenceSource", () => {
   const avatarMethod = "git-azure-devops.readPersonAvatar";
   const signInEvent = "git-azure-devops.signInChanged";
   const signInMethod = "git-azure-devops.readSignIn";
-  const accountsEvent = "git-azure-devops.accountsChanged";
-  const accountsOf = (...organizations: readonly (string | null)[]): JsonValue => new HostAccountList(organizations.map((t, i) => new HostAccountEntry(i + 1,
-    Object.isNull(t) ? HostSignIn.signedOut() : HostSignIn.fromJson(signedIn), Object.isNull(t) ? null : `dev.azure.com/${t}`))).toJson();
+  const accountsOf = (...organizations: readonly (string | null)[]): HostAccountList => new HostAccountList(organizations.map((t, i) => new HostAccountEntry(i + 1,
+    Object.isNull(t) ? HostSignIn.signedOut() : HostSignIn.fromJson(signedIn), Object.isNull(t) ? null : `dev.azure.com/${t}`)));
   const statusMethod = "git.status";
   const repository = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
   const pullRequestUrl = `https://dev.azure.com/fabrikam/web/_git/${repository}/pullrequest/7`;
@@ -332,28 +331,28 @@ describe("AzureDevOpsReferenceSource", () => {
   });
 
   it("reads a fabrikam chip only while an account is signed in to fabrikam once the accounts are known, though the first is signed in to contoso", async () => {
-    context.emitModule(accountsEvent, accountsOf("contoso"));
+    source.followAccounts(accountsOf("contoso"));
     const fabrikam = find(urlOf(1));
     const contoso = find(urlOf(2, "contoso"));
     await Wait.until(() => expect(reads()).toEqual([2]));
 
-    context.emitModule(accountsEvent, accountsOf("contoso", "fabrikam"));
+    source.followAccounts(accountsOf("contoso", "fabrikam"));
     await Wait.until(() => expect(reads()).toEqual([2, 1, 2]));
     held.get(1)?.resolve(itemOf(1));
     await Wait.until(() => expect(shown(fabrikam)?.[1]).toBe("Bug"));
-    context.emitModule(accountsEvent, accountsOf("contoso", "fabrikam"));
-    context.emitModule(accountsEvent, accountsOf(null, "fabrikam"));
+    source.followAccounts(accountsOf("contoso", "fabrikam"));
+    source.followAccounts(accountsOf(null, "fabrikam"));
 
     expect([shown(fabrikam), shown(contoso), reads()]).toEqual([["Bug 1", "Bug", "The greeting is cut short"], ["Work item 2", null, null], [2, 1, 2, 1]]);
   });
 
   it("keeps every chip bare while the Azure DevOps module is off, though the accounts are known", async () => {
-    context.emitModule(accountsEvent, accountsOf("fabrikam"));
+    source.followAccounts(accountsOf("fabrikam"));
     const item = find(urlOf(1));
     await Wait.until(() => expect(reads()).toEqual([1]));
 
     context.changeDependency("git-azure-devops", false);
-    context.emitModule(accountsEvent, accountsOf("fabrikam", "contoso"));
+    source.followAccounts(accountsOf("fabrikam", "contoso"));
     const later = find(urlOf(3));
 
     expect([shown(item), shown(later), reads()]).toEqual([["Work item 1", null, null], ["Work item 3", null, null], [1]]);
@@ -464,16 +463,18 @@ describe("AzureDevOpsReferenceSource", () => {
   it("gives a context the source it registered, following Azure DevOps once, until it's released, and a new source after", () => {
     const again = AzureDevOpsReferenceSource.register(context);
     const heard = [...context.heardEvents];
+    const known = AzureDevOpsReferenceSource.of(context);
     AzureDevOpsReferenceSource.release(context);
+    const gone = AzureDevOpsReferenceSource.of(context);
     const next = AzureDevOpsReferenceSource.register(context);
 
-    expect([again === source, heard, next === source, context.heardEvents]).toEqual([true, [signInEvent, accountsEvent], false, [signInEvent, accountsEvent]]);
+    expect([again === source, heard, known === source, gone, next === source, context.heardEvents]).toEqual([true, [signInEvent], true, null, false, [signInEvent]]);
   });
 
   it("stops following Azure DevOps and shows its chips as their type and number when released, and releases a context it doesn't know without failing", async () => {
     const item = find(urlOf(1));
     await Wait.until(() => expect(reads()).toEqual([1]));
-    expect([context.heardEvents, context.dependencyListeners]).toEqual([[signInEvent, accountsEvent], 1]);
+    expect([context.heardEvents, context.dependencyListeners]).toEqual([[signInEvent], 1]);
 
     AzureDevOpsReferenceSource.release(context);
     AzureDevOpsReferenceSource.release(new ReferenceContext());

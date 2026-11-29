@@ -177,6 +177,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     try {
       const answer = RepositoryAccount.fromJson(await this.context.requestAsync(AzureDevOpsNames.pickAccountMethod,
         new AccountPick(query.host, query.path, account).toJson()));
+      AzureDevOpsAccountList.notePick(this.context);
       if (this.readerQuery() === query)
         this.showReader(answer);
     }
