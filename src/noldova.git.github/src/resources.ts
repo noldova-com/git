@@ -10,15 +10,20 @@ export class Resources {
   public static readonly deviceCodeUrl: string = "https://github.com/login/device/code";
   public static readonly accessTokenUrl: string = "https://github.com/login/oauth/access_token";
   public static readonly userUrl: string = "https://api.github.com/user";
+  public static readonly enterpriseHostMessage: string = "Type the GitHub Enterprise server's name, such as github.example.com; github.com signs in with Sign in to GitHub.";
+  public static readonly tokenNotFromWindowMessage: string = "Only a window can sign in with a token.";
   public static readonly scope: string = "repo";
   public static readonly grantType: string = "urn:ietf:params:oauth:grant-type:device_code";
   public static readonly signInSecret: string = "git-github.signIn";
   public static readonly accountsSecret: string = "git-github.accounts";
   public static readonly picksCap: number = 200;
+  public static readonly usersCap: number = 200;
   public static readonly unknownAccountMessage: string = "This GitHub account isn't kept on this computer any more.";
   public static readonly keptAccountsUnreadable: string = "The GitHub accounts kept on this computer couldn't be read; only the first account was restored.";
   public static readonly accountAlreadyKept: string = "An added GitHub account signed in as an account already kept here, so its token was forgotten and it ended signed out as already kept.";
+  public static readonly accountsUnreadMessage: string = "The GitHub accounts kept on this computer aren't read, so no account can be added until they are; the ones kept stay as they are.";
   public static readonly accountsNotKept: string = "The GitHub accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes.";
+  public static readonly accessOtherHostReason: string = "The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet.";
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
   public static readonly accessWaitingReason: string = "The sign-in to GitHub isn't finished yet: enter its code at GitHub, or sign in again in Settings, GitHub.";
@@ -107,6 +112,7 @@ export class Resources {
   public static readonly authorField: string = "author";
   public static readonly loginField: string = "login";
   public static readonly hostField: string = "host";
+  public static readonly enterpriseHostPattern: RegExp = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::[1-9][0-9]{0,4})?$/;
   public static readonly accountsField: string = "accounts";
   public static readonly picksField: string = "picks";
   public static readonly avatarUrlField: string = "avatar_url";
@@ -140,6 +146,7 @@ export class Resources {
   public static readonly refusedPullRequestMessage: string = "GitHub refused the pull request: the branch may already have one, or have no commits the base lacks.";
   public static readonly otherHostMessage: string = "The repository isn't on github.com.";
   public static readonly notFromWindowMessage: string = "Only a person's click in a window opens a pull request.";
+  public static readonly folderNotFromWindowMessage: string = "Only a window reads a folder's remote.";
   public static readonly readToolTitle: string = "Read a GitHub issue or pull request";
   public static readonly readToolDescription: string = "Reads an issue or pull request on github.com by its owner, repository and number, with the account the person "
     + "signed in to GitHub with: its kind, state, title, address, author, created time and comment count, and for a pull request its branches, "
@@ -195,6 +202,7 @@ export class Resources {
   public static readonly detachedHeadToolCode: string = "git-github.detachedHead";
   public static readonly noFolderToolCode: string = "git-github.noFolder";
   public static readonly gitMissingToolMessage: string = "The Git module isn't active, so the session's repository can't be read.";
+  public static readonly gitMissingMessage: string = "The Git module isn't active, so the folder's remote can't be read.";
   public static readonly notGitHubToolMessage: string = "The session's repository has no origin remote on github.com.";
   public static readonly detachedHeadToolMessage: string = "The session's repository has no branch checked out.";
   public static readonly itemNotFoundMessage: string = "GitHub has no such issue or pull request, or the signed-in account can't see it.";
@@ -253,7 +261,6 @@ export class Resources {
   public static readonly incompleteResultsField: string = "incomplete_results";
   public static readonly repositoryUrlField: string = "repository_url";
   public static readonly reviewRequestsPath: string = "/search/issues?q=is%3Apr+is%3Aopen+review-requested%3A%40me&sort=updated&order=desc&per_page=100";
-  public static readonly repositoryApiPrefix: string = "https://api.github.com/repos/";
   public static readonly reviewRequestsHeldFor: number = 60_000;
   public static readonly objectType: string = "object";
   public static readonly stringType: string = "string";
@@ -432,5 +439,29 @@ export class Resources {
 
   public static formatDraftSubject(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatUserUrl(host: string): string {
+    return host === Resources.host ? Resources.userUrl : `${Resources.formatApiUrl(host)}/user`;
+  }
+
+  public static formatApiUrl(host: string): string {
+    return host === Resources.host ? Resources.apiUrl : `https://${host}/api/v3`;
+  }
+
+  public static formatRepositoryApiPrefix(host: string): string {
+    return `${Resources.formatApiUrl(host)}/repos/`;
+  }
+
+  public static formatTokenRefused(host: string): string {
+    return `${host} didn't accept the token. Check that it was copied whole, hasn't expired and has the ${Resources.scope} scope.`;
+  }
+
+  public static formatScopeMissing(host: string): string {
+    return `The token for ${host} doesn't have the ${Resources.scope} scope, which reading and opening pull requests needs. Create one with ${Resources.scope} ticked.`;
+  }
+
+  public static formatServerUnreachable(host: string): string {
+    return `${host} couldn't be reached. Check the server's name and the network, then connect again.`;
   }
 }

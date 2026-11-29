@@ -106,6 +106,29 @@ describe("OperationReader", () => {
     ]);
   });
 
+  test("says a rebase stopped at an edit step while its last done step is an edit and its amend file names HEAD's commit, by written files as git writes them", async () => {
+    await repository.runGitAsync(["switch", "--quiet", "--detach", "other"]);
+    const folder = path.join(repository.gitFolder, "rebase-merge");
+    await mkdir(folder);
+    await writeFile(path.join(folder, "head-name"), "refs/heads/other\n");
+    const stopAsync = async (done: string, amend: string): Promise<boolean | undefined> => {
+      await writeFile(path.join(folder, "done"), done);
+      await writeFile(path.join(folder, "amend"), amend);
+      return (await OperationReader.readAsync(repository.gitFolder))?.editStop;
+    };
+
+    const stops = [
+      await stopAsync(`pick ${other} Other\nedit ${other} Other change\n\n`, `${other}\n`),
+      await stopAsync(`e ${other} Other change\n`, `${other}\n`),
+      await stopAsync(`fixup ${other} Other change\n`, `${other}\n`),
+      await stopAsync(`edit ${other} Other change\n`, "")
+    ];
+    await repository.runGitAsync(["update-ref", "--no-deref", "HEAD", "main"]);
+    const moved = await stopAsync(`edit ${other} Other change\n`, `${other}\n`);
+
+    assert.deepEqual([...stops, moved], [true, true, false, false, false]);
+  });
+
   test("reads a rebase ahead of a cherry-pick that stopped inside it", async () => {
     await repository.runGitAsync(["switch", "--quiet", "--create", "feature", "main"]);
     await repository.writeAsync("b.txt", "b\n");

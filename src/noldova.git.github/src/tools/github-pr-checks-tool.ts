@@ -45,7 +45,7 @@ export class GitHubPrChecksTool implements IToolHandler {
     let answer: BranchPullRequest;
     try {
       answer = await this.reads.readBranchPullRequestAsync(new BranchQuery(repository.host, repository.path, repository.branch, repository.headCommit),
-        call.signal);
+        call.signal, repository.user);
     } catch (error) {
       throw GitHubToolFailures.fromGitHub(error);
     }

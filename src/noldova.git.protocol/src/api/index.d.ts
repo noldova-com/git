@@ -1540,11 +1540,18 @@ export declare class GitOperation {
   public readonly message: string | null;
 
   /**
+   * Whether a rebase stopped at an edit step, with the step's commit already made and HEAD still at it, so there is nothing to skip; `false` for every
+   * other operation.
+   */
+  public readonly editStop: boolean;
+
+  /**
    * Creates the operation.
    * @param kind The operation's kind.
    * @param from What the operation applies, or `null`; not empty.
    * @param message The prepared message, or `null`; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param editStop Whether a rebase stopped at an edit step with HEAD still at its commit; `false` by default.
    * @throws {ProtocolFieldException} When `from` or the message is empty.
    * @example
    * ```ts
@@ -1552,10 +1559,10 @@ export declare class GitOperation {
    * export const operation: GitOperation = new GitOperation(OperationKind.Merge, "feature/view", "Merge branch 'feature/view'");
    * ```
    */
-  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader);
+  public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader, editStop?: boolean);
 
   /**
-   * Reads the operation from its JSON form.
+   * Reads the operation from its JSON form; a missing `editStop` reads as `false`.
    * @param value The parsed JSON value, untrusted.
    * @param path The operation's path in error messages; `$` by default.
    * @returns The operation.
@@ -1570,7 +1577,7 @@ export declare class GitOperation {
   public static fromJson(value: unknown, path?: string): GitOperation;
 
   /**
-   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`.
+   * Writes the operation's JSON form, with the fields `kind`, `from` and `message`, and `editStop` only when it is `true`.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -1710,6 +1717,28 @@ export declare abstract class GitRepositories {
    * ```
    */
   public abstract readRemoteAsync(folder: string, name: string, signal: AbortSignal): Promise<GitRemote | null>;
+
+  /**
+   * Reads the user name in the address of one remote of the repository that holds a folder, such as `kim` in `https://kim@github.com/octocat/hello-world.git`,
+   * after git's `insteadOf` rules, so a hosting module can pick the account the person's Git already uses there.
+   * It is a person's name on a host: keep it in the main process, never in a window, a model's context, an answer or a log.
+   * @param folder The folder; absolute, at most 4096 characters, untrusted.
+   * @param name The remote's name, matched exactly.
+   * @param signal Stops the read, which then rejects with the signal's reason.
+   * @returns The decoded user name of an `http` or `https` address, or `null` for any other address, an address with no user name or one that isn't a
+   * single line of at most 256 characters without a colon or slash, a repository with no remote of that name, or git's configuration that can't be read
+   * in full; a password in the address is never read.
+   * @throws {MethodFailureException} As {@link readStatusAsync} does.
+   * @example
+   * ```ts
+   * import type { GitRepositories } from "@noldova/git.protocol";
+   *
+   * export function originUserAsync(repositories: GitRepositories, folder: string): Promise<string | null> {
+   *   return repositories.readRemoteUserAsync(folder, "origin", new AbortController().signal);
+   * }
+   * ```
+   */
+  public abstract readRemoteUserAsync(folder: string, name: string, signal: AbortSignal): Promise<string | null>;
 }
 
 /**
@@ -3531,7 +3560,8 @@ export declare class GitGraph {
 }
 
 /**
- * The parameters of `git.graph`: the folder whose repository to read, how many commits, and how many of the newest to skip, so a long history comes in pages.
+ * The parameters of `git.graph` and `git.commitPaths`: the folder whose repository to read, how many commits, and how many of the newest to skip, so a long history
+ * comes in pages.
  * @example
  * ```ts
  * import { GitGraphParams } from "@noldova/git.protocol";
@@ -4516,6 +4546,12 @@ export declare class GitNames {
   public static readonly messageReferencesMethod: string;
 
   /**
+   * `git.commitPaths`: reads the paths each commit of a page of `git.graph` changed, in the graph's order, as {@link GitCommitPaths}, with {@link GitGraphParams}.
+   * A merge's paths are the ones it changed from its first parent; a path {@link GitCommitPath} refuses is left out, and a commit keeps its first 10000.
+   */
+  public static readonly commitPathsMethod: string;
+
+  /**
    * `git.mergedBranches`: reads which local branches the branch a remote's HEAD names already holds, as {@link GitMergedBranches}, with
    * {@link GitFolderParams}; it reads more than `git.branches`, so a view asks for it only when it shows it.
    */
@@ -4801,6 +4837,11 @@ export declare class GitNames {
   public static readonly abortOperationMethod: string;
 
   /**
+   * `git.skipOperation`: skips the commit the rebase, cherry-pick or revert in progress stopped at and goes on to the next, with {@link GitOperationParams}; refused for a merge, which git can't skip.
+   */
+  public static readonly skipOperationMethod: string;
+
+  /**
    * `git.predict`: works out what merging a commit into the current branch, or cherry-picking or reverting it there, would do, with {@link GitPredictParams}, answering {@link GitPrediction}; it changes neither the working folder nor the index.
    */
   public static readonly predictMethod: string;
@@ -4834,7 +4875,7 @@ export declare class GitNames {
 
   /**
    * `git.rebase`: rebases the current branch onto a commit with the given steps, with {@link GitRebaseParams}; it stops on a conflict or an Edit step,
-   * which `git.continueOperation` and `git.abortOperation` then finish; for the app's main process only.
+   * which `git.continueOperation`, `git.skipOperation` and `git.abortOperation` then finish; for the app's main process only.
    */
   public static readonly rebaseMethod: string;
 }
@@ -5680,7 +5721,7 @@ export declare class GitResolveParams {
 }
 
 /**
- * The parameters of `git.continueOperation` and `git.abortOperation`: the folder and the status they are based on.
+ * The parameters of `git.continueOperation`, `git.abortOperation` and `git.skipOperation`: the folder and the status they are based on.
  * @example
  * ```ts
  * import { GitOperationParams } from "@noldova/git.protocol";
@@ -6559,6 +6600,92 @@ export declare class GitMarkerCheck {
 
   /**
    * Writes the check as JSON.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A commit in the answer of `git.commitPaths`: its id and the paths it changed, a rename as both its old and its new path.
+ * @example
+ * ```ts
+ * import { GitCommitPath } from "@noldova/git.protocol";
+ * export const commit: GitCommitPath = new GitCommitPath("0123456789abcdef0123456789abcdef01234567", ["src/index.ts"]);
+ * ```
+ */
+export declare class GitCommitPath {
+  /**
+   * The commit's full object id.
+   */
+  public readonly id: string;
+
+  /**
+   * The paths the commit changed, relative to the repository's top folder, at most 10000; none for a commit that changed nothing.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * Creates the commit's paths, keeping its own copy of the paths.
+   * @param id The commit's full object id.
+   * @param paths The paths; at most 10000, each relative to the repository's top folder.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id isn't an object id, there are more than 10000 paths, or a path isn't relative to the top folder.
+   */
+  public constructor(id: string, paths: readonly string[], reader?: JsonReader);
+
+  /**
+   * Reads the commit's paths from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The value's path in error messages; `$` by default.
+   * @returns The commit's paths.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommitPath;
+
+  /**
+   * Writes the JSON form, with the fields `id` and `paths`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The answer of `git.commitPaths`: each commit of the asked page of `git.graph`, in the graph's order, with the paths it changed.
+ * @example
+ * ```ts
+ * import type { GitCommitPaths } from "@noldova/git.protocol";
+ * export function touches(answer: GitCommitPaths, id: string, text: string): boolean {
+ *   return answer.commits.some(t => t.id === id && t.paths.some(path => path.includes(text)));
+ * }
+ * ```
+ */
+export declare class GitCommitPaths {
+  /**
+   * The page's commits, at most 5000; none before the first commit.
+   */
+  public readonly commits: readonly GitCommitPath[];
+
+  /**
+   * Creates the answer, keeping its own copy of the commits.
+   * @param commits The commits; at most 5000.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When it holds more than 5000 commits.
+   */
+  public constructor(commits: readonly GitCommitPath[], reader?: JsonReader);
+
+  /**
+   * Reads the answer from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The answer's path in error messages; `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, too many commits, or a commit the protocol refuses.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommitPaths;
+
+  /**
+   * Writes the answer's JSON form, with the field `commits`.
+   * @returns The JSON object.
    */
   public toJson(): JsonObject;
 }

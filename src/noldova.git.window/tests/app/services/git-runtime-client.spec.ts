@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
+  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
   PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -36,6 +36,15 @@ describe("GitRuntimeClient", () => {
 
     expect(await new GitRuntimeClient(context).remoteTracksAsync(folder)).toEqual(tracks);
     expect(context.callsOf("requestAsync")).toEqual([["git.remoteTracks", { folder }]]);
+  });
+
+  it("reads the paths each commit of a page of the graph changed, and parses the answer", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const paths: GitCommitPaths = new GitCommitPaths([new GitCommitPath("0123456789abcdef0123456789abcdef01234567", ["src/a.ts"])]);
+    GitFixtures.answerWith(context, { "git.commitPaths": paths.toJson() });
+
+    expect(await new GitRuntimeClient(context).commitPathsAsync(folder, 200, 400)).toEqual(paths);
+    expect(context.callsOf("requestAsync")).toEqual([["git.commitPaths", { folder, limit: 200, skip: 400 }]]);
   });
 
   it("reads how the folder's repository signs commits, and parses the answer", async () => {
@@ -206,7 +215,7 @@ describe("GitRuntimeClient", () => {
   it("reads a conflict and sends its resolution, a continue and an abort with the fingerprint they were based on", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const conflict: GitConflict = new GitConflict("a.txt", ConflictKind.BothModified, OperationKind.Merge, "b\n", "o\n", "t\n", "m\n", "main", "feature", null, null, false, false);
-    GitFixtures.answerWith(context, { "git.conflict": conflict.toJson(), "git.resolveConflict": null, "git.continueOperation": null, "git.abortOperation": null });
+    GitFixtures.answerWith(context, { "git.conflict": conflict.toJson(), "git.resolveConflict": null, "git.continueOperation": null, "git.abortOperation": null, "git.skipOperation": null });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 
     expect(await client.conflictAsync(folder, "a.txt")).toEqual(conflict);
@@ -214,13 +223,15 @@ describe("GitRuntimeClient", () => {
     await client.resolveConflictAsync(folder, "b.txt", ConflictResolution.Delete, null, "f2");
     await client.continueOperationAsync(folder, "f3");
     await client.abortOperationAsync(folder, "f4");
+    await client.skipOperationAsync(folder, "f5");
 
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.conflict", { folder, path: "a.txt" }],
       ["git.resolveConflict", { folder, path: "a.txt", resolution: "Text", text: "r\n", basedOn: "f1" }],
       ["git.resolveConflict", { folder, path: "b.txt", resolution: "Delete", text: null, basedOn: "f2" }],
       ["git.continueOperation", { folder, basedOn: "f3" }],
-      ["git.abortOperation", { folder, basedOn: "f4" }]
+      ["git.abortOperation", { folder, basedOn: "f4" }],
+      ["git.skipOperation", { folder, basedOn: "f5" }]
     ]);
   });
 

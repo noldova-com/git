@@ -49,6 +49,7 @@ export class Resources {
   public static readonly featureYes: string = "Yes";
   public static readonly featureNo: string = "No";
   public static readonly accountInput: string = "account";
+  public static readonly chosenAccountInput: string = "chosen";
   public static readonly dialogTitleInput: string = "title";
   public static readonly accountRowPrefix: string = "git.account.";
   public static readonly hostFeatures: readonly GitHostFeature[] = Object.values(GitHostFeature);
@@ -269,6 +270,10 @@ export class Resources {
     return failing > 0 ? `${count}, ${failing} with failing checks` : count;
   }
 
+  public static formatRateLimited(hostName: string, until: string): string {
+    return `${hostName}'s rate limit for this account is used up until ${until}.`;
+  }
+
   public static formatPullRequestsHost(hostName: string, count: number): string {
     return count > Resources.shownPullRequests ? `${hostName} · ${Resources.shownPullRequests}+` : hostName;
   }
@@ -370,6 +375,10 @@ export class Resources {
 
   public static readonly resolveConflictsLabel: string = "Resolve conflicts";
 
+  public static formatOperationReady(kind: OperationKind): string {
+    return `Nothing is in conflict. ${Resources.continueLabels[kind]} when you're ready.`;
+  }
+
   public static formatConflictText(files: number): string {
     return files === 0
       ? "Every conflict is resolved. Commit to finish."
@@ -463,6 +472,7 @@ export class Resources {
 
   public static readonly historyDocumentName: string = "git.history";
   public static readonly graphPageSize: number = 2000;
+  public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;
   public static readonly graphLoadAhead: number = 200;
   public static readonly openHistoryCommand: string = "git.openHistory";
@@ -594,7 +604,6 @@ export class Resources {
   public static readonly autoCompleteResolveConfirm: string = "This is the last open thread of a pull request that completes by itself, so resolving it may merge it at once.";
   public static readonly resolveAnyway: string = "Resolve anyway";
   public static readonly cancelAction: string = "Cancel";
-  public static readonly commentDateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
   public static readonly openThreadStates: readonly ThreadStatus[] = [ThreadStatus.Active, ThreadStatus.Pending];
   public static readonly doneThreadStates: readonly ThreadStatus[] = [ThreadStatus.Resolved, ThreadStatus.WontFix, ThreadStatus.ByDesign, ThreadStatus.Closed];
   public static readonly threadLabels: Readonly<Record<ThreadStatus, string>> = {
@@ -650,6 +659,7 @@ export class Resources {
   public static readonly statusBarItemName: string = "git.branch";
   public static readonly statusBarBranchIcon: IconName = "call_split";
   public static readonly fetchedItemName: string = "git.fetched";
+  public static readonly timeSettings: readonly string[] = ["desktop.timeFormat", "desktop.dateTimeFormat"];
   public static readonly commandItemName: string = "git.lastCommand";
   public static readonly commandLogViewName: string = "git.commands";
   public static readonly commandLogDefaultGroup: number = 0;
@@ -800,6 +810,7 @@ export class Resources {
   };
   public static readonly fileLayouts: readonly GitFileLayout[] = [GitFileLayout.Tree, GitFileLayout.Folders, GitFileLayout.List];
   public static readonly rowStartRem: number = 0.25;
+  public static readonly filledRowStartRem: number = 0.5;
   public static readonly commitFileStepRem: number = 1.5;
   public static readonly groupFileStepRem: number = 1.375;
   public static readonly commitFilesLoading: string = "Reading the commit's files…";
@@ -819,6 +830,10 @@ export class Resources {
   public static readonly tagHereTitle: string = "Make a tag at this commit";
   public static readonly tagNameLabel: string = "New tag name";
   public static readonly switchLabel: string = "Switch to branch";
+
+  public static formatSwitchToBranch(name: string): string {
+    return `${Resources.switchLabel} ${name}`;
+  }
   public static readonly switchIcon: IconName = "swap_horiz";
   public static readonly openInBrowserLabel: string = "Open in browser";
   public static readonly copyLinkLabel: string = "Copy link";
@@ -829,7 +844,6 @@ export class Resources {
   public static readonly deleteIcon: IconName = "delete";
   public static readonly cherryPickTitle: string = "Apply this commit's change onto the current branch as a new commit";
   public static readonly revertTitle: string = "Make a new commit on the current branch that undoes this commit's change";
-  public static readonly authoredFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
   public static formatFilesChanged(count: number): string {
     return count === 1 ? "1 file changed" : `${count} files changed`;
@@ -916,11 +930,10 @@ export class Resources {
   public static readonly rebasePreviewDefaultGroup: number = 0;
   public static readonly rebasePreviewDefaultOrder: number = 60;
   public static readonly rebasePreviewEmpty: string = "Open an interactive rebase to preview it.";
-  public static readonly workspaceAcrossViewName: string = "git.workspaceAcross";
-  public static readonly workspaceAcrossViewInstance: string = "selected";
+  public static readonly workspaceAcrossDocumentName: string = "git.workspaceAcross";
+  public static readonly workspaceAcrossInstance: string = "selected";
   public static readonly workspaceAcrossIcon: IconName = "hub";
-  public static readonly workspaceAcrossDefaultGroup: number = 0;
-  public static readonly workspaceAcrossDefaultOrder: number = 70;
+  public static readonly openAcrossCommand: string = "git.openAcross";
   public static readonly workspaceAcrossEmpty: string = "Open a workspace to see its repositories together here.";
   public static readonly beforeCommitTitle: string = "Before you commit";
   public static readonly baseTitle: string = "Base";
@@ -953,6 +966,10 @@ export class Resources {
 
   public static readonly abortLabels: Readonly<Record<OperationKind, string>> = {
     Merge: "Abort merge", Rebase: "Abort rebase", CherryPick: "Abort cherry-pick", Revert: "Abort revert"
+  };
+
+  public static readonly skipLabels: Readonly<Record<OperationKind, string | null>> = {
+    Merge: null, Rebase: "Skip this commit", CherryPick: "Skip this commit", Revert: "Skip this commit"
   };
 
   public static readonly operationNouns: Readonly<Record<OperationKind, string>> = {
@@ -1042,7 +1059,7 @@ export class Resources {
     "git.createBranchAt": "Create a branch at a commit", "git.renameBranch": "Rename a branch", "git.deleteBranch": "Delete a branch", "git.createTag": "Tag",
     "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines", "git.undo": "Undo", "git.reset": "Reset",
     "git.undoCommit": "Undo the last commit", "git.forcePush": "Force push", "git.resolveConflict": "Resolve a conflict", "git.continueOperation": "Continue",
-    "git.abortOperation": "Abort", "git.merge": "Merge", "git.stash": "Stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
+    "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
   };
 
   public static readonly fetchOfferLabel: string = "Fetch";
@@ -1408,8 +1425,8 @@ export class Resources {
 
   public static readonly moreReviews: string = "More pull requests ask for your review than the host listed.";
 
-  public static formatReviewRequest(label: string, repository: string): string {
-    return `Review ${label} · ${repository}`;
+  public static formatReviewRequest(label: string, repository: string, account: string | null): string {
+    return Object.isNull(account) ? `Review ${label} · ${repository}` : `Review ${label} · ${repository} · ${account}`;
   }
 
   public static formatAgentWaiting(repository: string, name: string): string {
@@ -1526,7 +1543,6 @@ export class Resources {
   public static readonly pullRequestNoCommits: string = "No commits.";
   public static readonly pullRequestCommitsCapped: string = "Showing the latest 250.";
   public static readonly pullRequestMoreMark: string = "+";
-  public static readonly pullRequestCommitDateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   public static readonly pullRequestFilesLabel: string = "Files";
   public static readonly pullRequestNoFiles: string = "No changed files.";
   public static readonly pullRequestFilesOpenHint: string = "Open this repository in Git to see each file's changes.";

@@ -8,10 +8,10 @@
 
 import { Component, computed, DestroyRef, effect, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import { type IWindowPartContext, RuntimeRequestException, WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, RuntimeRequestException, TimeFormatService, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { HostPullRequest, HostPullRequestFiles, HostPullRequestUpdates, type HostReference, HostReviewer, HostSignIn, ReferenceState, SignInState }
+import { HostAccountList, HostPullRequest, HostPullRequestFiles, HostPullRequestUpdates, type HostReference, HostReviewer, HostSignIn, ReferenceState, SignInState }
   from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitPullParams, GitStatus } from "@noldova/git.protocol";
 import { GitFileLine, GitFolder, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent, GitPullRequestThreadsComponent,
@@ -29,7 +29,9 @@ import { PullRequestClone } from "../../models/pull-request-clone.ts";
 import { PullRequestDocument } from "../../models/pull-request-document.ts";
 import { TabSize } from "../../models/tab-size.ts";
 import { WorkItemsPlace } from "../../models/work-items-place.ts";
+import { AccountEvents } from "../../services/account-events.ts";
 import { AccountSettings } from "../../services/account-settings.ts";
+import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
 import { AzureDevOpsPages } from "../../services/azure-devops-pages.ts";
 import { AzureDevOpsPullRequestHost } from "../../services/azure-devops-pull-request-host.ts";
 import { AzureDevOpsReferenceSource } from "../../services/azure-devops-reference-source.ts";
@@ -54,7 +56,7 @@ export class AzureDevOpsPullRequestComponent {
   private readonly attempt: WritableSignal<number> = signal<number>(0);
 
   protected readonly host: AzureDevOpsPullRequestHost = new AzureDevOpsPullRequestHost(this.context);
-  private readonly dates: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, Resources.openDateFormat);
+  private readonly dates: TimeFormatService = inject(TimeFormatService);
   private readonly votes: WritableSignal<ReadonlyMap<string, HostReviewer>> = signal<ReadonlyMap<string, HostReviewer>>(new Map());
   private readonly login: WritableSignal<string | null> = signal<string | null>(null);
   private loginChanges: number = 0;
@@ -68,11 +70,19 @@ export class AzureDevOpsPullRequestComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly reference: Signal<HostReference | null> = computed(() => PullRequestDocument.referenceOf(this.instance()));
+  protected readonly listedFor: Signal<string | null> = computed(() => PullRequestDocument.loginOf(this.instance()));
   protected readonly pullRequest: WritableSignal<HostPullRequest | null> = signal<HostPullRequest | null>(null);
   protected readonly isMissing: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(true);
-  protected readonly isSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly isFirstSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
+  protected readonly isSignedOut: Signal<boolean> = computed(() => {
+    const accounts: HostAccountList | null = this.accounts();
+    const organization: string | undefined = this.reference()?.owner;
+    return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
+      : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
+  });
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly voteFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
@@ -107,11 +117,32 @@ export class AzureDevOpsPullRequestComponent {
     inject(DestroyRef).onDestroy(SignInEvents.follow(this.context, signIn => {
       if (signIn.state === SignInState.Waiting)
         return;
-      this.loginChanges++;
-      this.login.set(signIn.account?.login ?? null);
-      this.isSignedOut.set(signIn.state === SignInState.SignedOut);
+      if (Object.isNull(this.listedFor()) && Object.isNull(this.accounts())) {
+        this.loginChanges++;
+        this.login.set(signIn.account?.login ?? null);
+      }
+      this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
+    inject(DestroyRef).onDestroy(AccountEvents.follow(this.context, list => {
+      const listedFor: string | null = this.listedFor();
+      if (Object.isNull(listedFor))
+        return;
+      this.loginChanges++;
+      this.login.set(AzureDevOpsPullRequestComponent.signedInAs(list, listedFor));
+    }));
+    effect(() => {
+      const listedFor: string | null = this.listedFor();
+      const accounts: HostAccountList | null = Object.isNull(listedFor) ? this.accounts() : null;
+      const reference: HostReference | null = Object.isNull(accounts) ? null : this.reference();
+      untracked(() => {
+        this.loginChanges++;
+        if (Object.isNull(accounts) || Object.isNull(reference))
+          void this.readLoginAsync(listedFor);
+        else
+          void this.readReferenceLoginAsync(accounts, reference);
+      });
+    });
     effect(onCleanup => {
       this.attempt();
       const reference: HostReference | null = this.reference();
@@ -143,7 +174,6 @@ export class AzureDevOpsPullRequestComponent {
           void this.readAsync(reference, () => isCurrent);
       });
     });
-    void this.readLoginAsync();
   }
 
   protected retry(): void {
@@ -207,7 +237,7 @@ export class AzureDevOpsPullRequestComponent {
   }
 
   protected openedOf(pullRequest: HostPullRequest): string {
-    return Resources.formatOpened(this.dates.format(pullRequest.item.createdAt));
+    return Resources.formatOpened(this.dates.shortDate(pullRequest.item.createdAt));
   }
 
   private reviewersOf(pullRequest: HostPullRequest): readonly HostReviewer[] {
@@ -251,7 +281,8 @@ export class AzureDevOpsPullRequestComponent {
     this.isVoting.set(true);
     this.voteFailure.set(null);
     try {
-      const reviewer: HostReviewer = HostReviewer.fromJson(await this.context.requestAsync(AzureDevOpsNames.voteMethod, { reference: reference.toJson(), vote }));
+      const reviewer: HostReviewer = HostReviewer.fromJson(await this.context.requestAsync(AzureDevOpsNames.voteMethod,
+        AzureDevOpsPullRequestComponent.voteOf(reference, vote, this.listedFor())));
       if (generation === this.generation)
         this.votes.update(t => new Map([...t, [reviewer.person.login, reviewer]]));
     }
@@ -290,18 +321,39 @@ export class AzureDevOpsPullRequestComponent {
     }
   }
 
-  private async readLoginAsync(): Promise<void> {
+  private async readReferenceLoginAsync(accounts: HostAccountList, reference: HostReference): Promise<void> {
     const done = this.tasks.add();
     try {
       const changes: number = this.loginChanges;
-      const login: string | null = HostSignIn.fromJson(await this.context.requestAsync(AzureDevOpsNames.readSignInMethod, null)).account?.login ?? null;
+      const login: string | null = await AzureDevOpsAccountList.readReferenceLoginAsync(this.context, accounts, reference);
       if (this.loginChanges === changes)
         this.login.set(login);
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
-      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readSignInMethod, String(error)));
+      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readReferenceAccountMethod, String(error)));
+    }
+    finally {
+      done();
+    }
+  }
+
+  private async readLoginAsync(listedFor: string | null): Promise<void> {
+    const done = this.tasks.add();
+    const method: string = Object.isNull(listedFor) ? AzureDevOpsNames.readSignInMethod : AzureDevOpsNames.readAccountsMethod;
+    try {
+      const changes: number = this.loginChanges;
+      const answer: JsonValue = await this.context.requestAsync(method, null);
+      const login: string | null = Object.isNull(listedFor) ? HostSignIn.fromJson(answer).account?.login ?? null
+        : AzureDevOpsPullRequestComponent.signedInAs(HostAccountList.fromJson(answer), listedFor);
+      if (this.loginChanges === changes)
+        this.login.set(login);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(method, String(error)));
     }
     finally {
       done();
@@ -410,5 +462,13 @@ export class AzureDevOpsPullRequestComponent {
       this.context.log(Resources.formatRequestFailed(method, String(error)));
       return new PullOutcome(null, error instanceof RuntimeRequestException ? error.message : Resources.formatPullUnanswered(pull.branch));
     }
+  }
+
+  private static signedInAs(list: HostAccountList, login: string): string | null {
+    return list.accounts.some(t => t.signIn.state === SignInState.SignedIn && t.signIn.account?.login.toLowerCase() === login.toLowerCase()) ? login : null;
+  }
+
+  private static voteOf(reference: HostReference, vote: number, login: string | null): JsonValue {
+    return Object.isNull(login) ? { reference: reference.toJson(), vote } : { reference: reference.toJson(), vote, login };
   }
 }

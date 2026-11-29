@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CheckState, type ReferenceKind, type ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
+import { CheckState, type HostAccount, type ReferenceKind, type ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 export class Resources {
@@ -18,10 +18,31 @@ export class Resources {
   public static readonly hostColumn: string = "GitHub";
   public static readonly hostMark: string = "GH";
   public static readonly hostColor: string = "#24292f";
+  public static readonly enterpriseAccountId: string = "git-github.enterprise";
+  public static readonly enterpriseHostName: string = "GitHub Enterprise";
+  public static readonly enterpriseColumn: string = "GitHub Enterprise";
+  public static readonly enterpriseTitle: string = "GitHub Enterprise account";
+  public static readonly enterpriseNote: string = "Connect an account on your company's GitHub Enterprise server with a personal access token.";
+  public static readonly enterpriseCardNote: string = "Connect an account on a GitHub Enterprise server with a personal access token.";
+  public static readonly connectAction: string = "Connect";
+  public static readonly connectIcon: IconName = "link";
+  public static readonly serverLabel: string = "GitHub Enterprise server";
+  public static readonly serverPlaceholder: string = "github.example.com";
+  public static readonly tokenLabel: string = "Personal access token";
+  public static readonly tokenPlaceholder: string = "Paste the personal access token";
+  public static readonly tokenNote: string = "Create the token on the server's page; it opens with the repo scope ticked and the token named for this app.";
+  public static readonly makeToken: string = "Create a token on the server";
+  public static readonly manageTokens: string = "Manage tokens on the server";
+  public static readonly connectUnanswered: string = "The GitHub module didn't answer the connect.";
+  public static readonly tokenDescription: string = "Noldova Git";
   public static readonly signedIn: string = "Signed in";
   public static readonly waiting: string = "Waiting for the code";
   public static readonly signInAction: string = "Sign in";
   public static readonly accountTitle: string = "Account";
+  public static readonly firstAccount: number = 1;
+  public static readonly addAccount: string = "Add another GitHub account";
+  public static readonly addAccountIcon: IconName = "person_add";
+  public static readonly addAccountUnanswered: string = "GitHub didn't add the account.";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks, and issue and pull request links in replies. Git works without it.";
   public static readonly signIn: string = "Sign in to GitHub";
   public static readonly signInIcon: IconName = "login";
@@ -81,6 +102,7 @@ export class Resources {
   public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
+  public static readonly gitHubServerPattern: RegExp = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::[0-9]+)?$/;
   public static readonly gitHubTextReferencePattern: RegExp =
     /(?<![\w./#&-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}#)[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}(?![\w-])/gu;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
@@ -94,6 +116,8 @@ export class Resources {
   public static readonly noPullRequest: string = "No pull request for this branch";
   public static readonly unanswered: string = "GitHub didn't answer. Try again to read this branch's pull request.";
   public static readonly hostRowSignInUnanswered: string = "GitHub's sign-in didn't answer. Try again.";
+  public static readonly accountNotSwitched: string = "GitHub didn't switch the account. Try again.";
+  public static readonly switchAccount: string = "Switch account";
   public static readonly hostRowLinkNotOpened: string = "The page couldn't be opened; the app's log has the details.";
   public static readonly signInUnanswered: string = "GitHub's sign-in didn't answer.";
   public static readonly linkNotOpened: string = "The page couldn't be opened.";
@@ -178,8 +202,17 @@ export class Resources {
     return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
   }
 
-  public static formatAccountTitle(login: string): string {
-    return `${Resources.hostName} · ${login}`;
+  public static formatRepositoryAccount(login: string): string {
+    return `Account: ${login}`;
+  }
+
+  public static formatRemoteAccount(login: string): string {
+    return `Account: ${login}, picked by the remote's address`;
+  }
+
+  public static formatAccountDetail(account: HostAccount): string {
+    const access: string = Resources.formatAccess(account.scopes);
+    return Object.isNull(account.name) ? access : `${account.login} · ${access}`;
   }
 
   public static formatAccess(scopes: readonly string[]): string {
@@ -208,17 +241,17 @@ export class Resources {
     return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${owner}/${repository}`;
   }
 
-  public static formatGitHubTextAddress(reference: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
+  public static formatGitHubTextAddress(reference: string, host: string = Resources.gitHubHost): string {
+    return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
   }
 
   public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
     return `${Resources.formatGitHubRepositoryAddress(owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
   }
 
-  public static formatGitHubNewPullRequestAddress(path: string, source: string, target: string): string {
+  public static formatGitHubNewPullRequestAddress(host: string, path: string, source: string, target: string): string {
     const branch = (name: string): string => name.split(Resources.slash).map(t => encodeURIComponent(t)).join(Resources.slash);
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${path}/${Resources.gitHubCompareSegment}/${branch(target)}...${branch(source)}?expand=1`;
+    return `${Resources.gitHubReferenceProtocol}//${host}/${path}/${Resources.gitHubCompareSegment}/${branch(target)}...${branch(source)}?expand=1`;
   }
 
   public static formatGitHubPersonAddress(login: string): string {
@@ -231,5 +264,17 @@ export class Resources {
 
   public static formatGitHubReferenceReadFailed(error: string): string {
     return `Reading a GitHub reference failed, so it shows as a plain link: ${error}`;
+  }
+
+  public static formatServerDetail(login: string, host: string): string {
+    return `${login} · ${host}`;
+  }
+
+  public static formatTokenPageUrl(host: string): string {
+    return `https://${host}/settings/tokens/new?scopes=${Resources.repositoryScope}&description=${encodeURIComponent(Resources.tokenDescription)}`;
+  }
+
+  public static formatTokensUrl(host: string): string {
+    return `https://${host}/settings/tokens`;
   }
 }

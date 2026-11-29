@@ -22,6 +22,10 @@ describe("PullRequestVote", () => {
     assert.deepEqual([10, 5, 0, -5, -10].map(t => PullRequestVote.fromJson({ ...vote, vote: t })), [10, 5, 0, -5, -10].map(t => new PullRequestVote(reference, t)));
   });
 
+  it("reads the login to vote as, when it names one", () => {
+    assert.deepEqual([PullRequestVote.fromJson({ ...vote, login: "octocat" })?.login, PullRequestVote.fromJson(vote)?.login], ["octocat", null]);
+  });
+
   it("answers null for another vote, or another host's, organization's or repository's reference", () => {
     const others = [new HostReference("git-github", "octocat", "hello-world", 12), new HostReference("git-azure-devops", "fab_rikam", reference.repository, 12),
       new HostReference("git-azure-devops", "fabrikam", "site", 12)].map(t => t.toJson());
@@ -31,7 +35,7 @@ describe("PullRequestVote", () => {
   });
 
   it("refuses a payload without a reference or a whole vote", () => {
-    for (const value of [null, { ...vote, reference: null }, { ...vote, vote: 2.5 }, { ...vote, vote: "10" }, { reference: vote.reference }])
+    for (const value of [null, { ...vote, reference: null }, { ...vote, vote: 2.5 }, { ...vote, vote: "10" }, { reference: vote.reference }, { ...vote, login: " " }, { ...vote, login: 1 }])
       assert.throws(() => PullRequestVote.fromJson(value), JsonException);
   });
 });

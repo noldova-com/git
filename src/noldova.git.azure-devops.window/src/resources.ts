@@ -17,16 +17,19 @@ import { VoteChoice } from "./app/models/vote-choice.ts";
 
 export class Resources {
   public static readonly accountsPage: string = "git.accounts";
+  public static readonly firstAccount: number = 1;
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly pullRequestsUnanswered: string = "Azure DevOps didn't answer. Try again to read this repository's pull requests.";
   public static readonly branchPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the window takes the focus.";
   public static readonly commitPullRequestUnanswered: string = "Azure DevOps didn't answer. Its pull request reads again when the commit opens again.";
   public static readonly pullRequestDocument: string = "git-azure-devops.pullRequest";
-  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})$/;
+  public static readonly pullRequestInstancePattern: RegExp = /^(?<owner>[^/]+)\/(?<repository>[^/]+)\/(?<number>[1-9][0-9]{0,9})(?:\/(?<login>[^/]+))?$/;
+  public static readonly loginEscapes: readonly (readonly [string, string])[] = [["%", "%25"], ["/", "%2F"]];
   public static readonly ownerGroup: string = "owner";
   public static readonly repositoryGroup: string = "repository";
   public static readonly numberGroup: string = "number";
+  public static readonly loginGroup: string = "login";
   public static readonly groupSeparator: string = "\\";
   public static readonly pullRequestUnanswered: string = "Azure DevOps didn't answer. Try again to read this pull request.";
   public static readonly pullRequestMissing: string = "This pull request can't be shown. Sign in to its organization in Settings → Accounts and hosts, or check that it still exists.";
@@ -82,7 +85,6 @@ export class Resources {
   public static readonly approvedVoteIcon: IconName = "check";
   public static readonly waitingVoteIcon: IconName = "schedule";
   public static readonly rejectedVoteIcon: IconName = "close";
-  public static readonly openDateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   public static readonly accountId: string = "git-azure-devops.account";
   public static readonly hostName: string = "Azure DevOps";
   public static readonly hostColumn: string = "Azure";
@@ -92,6 +94,13 @@ export class Resources {
   public static readonly waiting: string = "Waiting for the browser";
   public static readonly signInAction: string = "Sign in";
   public static readonly accountTitle: string = "Account";
+  public static readonly addAccount: string = "Add another Azure DevOps account";
+  public static readonly addAccountIcon: IconName = "person_add";
+  public static readonly addAccountTitle: string = "Another account";
+  public static readonly addAccountUnanswered: string = "Azure DevOps didn't add the account.";
+  public static readonly switchAccount: string = "Switch account";
+  public static readonly accountNotSwitched: string = "Azure DevOps didn't switch the account. Try again.";
+  public static readonly accountIcon: IconName = "account_circle";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
   public static readonly signIn: string = "Sign in";
   public static readonly signInIcon: IconName = "login";
@@ -428,8 +437,8 @@ export class Resources {
     return `${isCollapsed ? "Expand" : "Collapse"} ${title}`;
   }
 
-  public static formatPullRequestInstance(organization: string, repository: string, number: number): string {
-    return `${organization}/${repository}/${number}`;
+  public static formatPullRequestInstance(organization: string, repository: string, number: number, login: string | null = null): string {
+    return login === null ? `${organization}/${repository}/${number}` : `${organization}/${repository}/${number}/${login}`;
   }
 
   public static formatCommitPage(pullRequestUrl: string, commitId: string): string {
@@ -508,12 +517,25 @@ export class Resources {
     return `${Resources.hostName} · ${login}`;
   }
 
-  public static formatAccountNote(login: string): string {
-    return `${Resources.signedIn} as ${login}`;
+  public static formatRepositoryAccount(login: string): string {
+    return `Account: ${login}`;
   }
 
-  public static formatSignedIn(name: string | null): string {
-    return Object.isNull(name) ? Resources.signedIn : `${name} · signed in on this computer`;
+  public static formatHostRowSignedOut(organization: string): string {
+    return `Sign in to ${organization} in Settings → Accounts and hosts to see this branch's pull request and its checks.`;
+  }
+
+  public static formatPlace(organization: string): string {
+    return `${Resources.azureHost}/${organization.toLowerCase()}`;
+  }
+
+  public static formatAccountNote(login: string, place: string | null): string {
+    return Object.isNull(place) ? `${Resources.signedIn} as ${login}` : `${Resources.signedIn} as ${login} in ${place}`;
+  }
+
+  public static formatAccountDetail(login: string, name: string | null, place: string | null): string {
+    const parts: readonly string[] = [...Object.isNull(name) ? [] : [login], ...Object.isNull(place) ? [] : [place]];
+    return parts.length === 0 ? Resources.signedIn : `${parts.join(" · ")} · signed in on this computer`;
   }
 
   public static formatWorkItemReference(type: string, id: number): string {
@@ -698,7 +720,6 @@ export class Resources {
 
   public static readonly linkedHistoryTitle: string = "Linked in your history";
   public static readonly linkedHistoryCap: string = "It covers the repository's last 1,000 commits.";
-  public static readonly linkedCommitDateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
 
   public static formatCommitAge(milliseconds: number): string | null {
     const minutes: number = Math.max(1, Math.floor(milliseconds / 60_000));

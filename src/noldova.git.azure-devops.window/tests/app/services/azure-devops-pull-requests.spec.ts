@@ -12,13 +12,14 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostAccount, HostChanges, HostCheck, HostCommitComments, HostItem,
+import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostCommitComments, HostItem,
   HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference, HostReviewRequest, HostReviewRequestList, HostSignIn,
   ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
 import { describe, expect, it } from "vitest";
 
+import { AzureDevOpsAccountList } from "../../../src/app/services/azure-devops-account-list.ts";
 import { AzureDevOpsPullRequests } from "../../../src/app/services/azure-devops-pull-requests.ts";
 import { PullRequestPages } from "../../../src/app/services/pull-request-pages.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
@@ -288,6 +289,34 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     expect(await branchAsync(host, "export-notes", GitPullRequestsState.SignedOut)).toEqual(GitBranchPullRequest.signedOut());
   });
 
+  it("reads a fabrikam branch's pull request only while an account is signed in to fabrikam, though the first is signed in to contoso", async () => {
+    const contoso: HostAccountEntry = new HostAccountEntry(1, HostSignIn.fromJson(signedIn), "dev.azure.com/contoso");
+    const lee: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@example.com", null, null, [])), "dev.azure.com/fabrikam");
+    const read: (GitBranchPullRequest | null)[] = [];
+    for (const accounts of [new HostAccountList([contoso]), new HostAccountList([contoso, lee])]) {
+      const host = new Host();
+      AzureDevOpsAccountList.show(host.context, accounts);
+      host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
+      host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson());
+      read.push(await branchAsync(host, "export-notes", accounts.accounts.length === 1 ? GitPullRequestsState.SignedOut : GitPullRequestsState.Ready));
+    }
+
+    expect(read).toEqual([GitBranchPullRequest.signedOut(), GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Open, true, "Active")]);
+  });
+
+  it("says nobody is signed in for a remote whose organization it can't read, while the accounts are known", async () => {
+    const host = new Host();
+    const bare: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/site", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.fromJson(signedIn), "dev.azure.com/fabrikam")]));
+    host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
+    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson());
+    const answer = host.pullRequests.branchFor(FOLDER, bare, "export-notes", HEAD);
+    host.pullRequests.refreshBranch(FOLDER, bare, "export-notes", HEAD);
+    await untilAsync(answer, GitPullRequestsState.SignedOut);
+
+    expect(answer()).toEqual(GitBranchPullRequest.signedOut());
+  });
+
   it("keeps the last answer while it reads again, shows the runtime's message or that Azure DevOps didn't answer, and logs each", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn, signedIn, signedIn, signedIn);
@@ -385,6 +414,55 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
       [new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()]]);
     expect(host.pages).toEqual([{ url: request.url, reference: request.reference }]);
   });
+
+  it("reads the review requests again when an added account signs in, out or leaves, but not for the first account, a waiting sign-in or an unchanged list", async () => {
+    const host = new Host();
+    const octocat = HostSignIn.signedIn(new HostAccount("octocat", null, null, []));
+    const waiting = HostSignIn.waitingInBrowser("https://login.microsoftonline.com/example");
+    const first = new HostAccountEntry(1, octocat);
+    host.requests.answer(AzureDevOpsNames.readReviewRequestsMethod, ...Array.from({ length: 4 }, () => new HostReviewRequestList([request], false).toJson()));
+    const reviews = host.pullRequests.reviewsFor(remote);
+    host.pullRequests.refreshReviews(remote);
+    await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+    const counts: number[] = [];
+
+    for (const list of [new HostAccountList([first]), new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]),
+      new HostAccountList([first, new HostAccountEntry(2, waiting)]), new HostAccountList([first, new HostAccountEntry(2, waiting)]),
+      new HostAccountList([first, new HostAccountEntry(2, octocat)]), new HostAccountList([first, new HostAccountEntry(2, octocat)]),
+      new HostAccountList([first, new HostAccountEntry(2, HostSignIn.signedOut())]), new HostAccountList([first])]) {
+      host.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, list.toJson());
+      await Promise.allSettled(host.requests.answered);
+      counts.push(host.requests.methods.length);
+    }
+    host.pullRequests.stop();
+
+    expect([counts, reviews()]).toEqual([[1, 1, 1, 1, 2, 2, 3, 4], GitPullRequestList.ready([asked])]);
+    expect(host.context.activeCallsOf("onEvent")).toEqual([]);
+  });
+
+  it("keeps the account each review request was listed for on its row, and opens its document for that account, naming the account only beside another's",
+    async () => {
+      const host = new Host();
+      const octocat = new HostReviewRequest(request.reference, request.title, request.url, request.isDraft, request.createdAt, "octocat@fabrikam.test");
+      const hubot = new HostReviewRequest(new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 534), request.title, request.url, request.isDraft,
+        request.createdAt, "hubot@fabrikam.test");
+      host.requests.answer(AzureDevOpsNames.readReviewRequestsMethod, new HostReviewRequestList([octocat], false).toJson(),
+        new HostReviewRequestList([octocat, hubot], false).toJson());
+      const reviews = host.pullRequests.reviewsFor(remote);
+
+      host.pullRequests.refreshReviews(remote);
+      await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+      const alone = reviews()?.rows.map(t => [t.key, t.account]);
+      const row: GitPullRequestRow | undefined = reviews()?.rows[0];
+      const opened: boolean = Object.isUndefined(row) ? false : host.pullRequests.open(FOLDER, row);
+      host.pullRequests.refreshReviews(remote);
+      await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+
+      expect([alone, reviews()?.rows.map(t => [t.key, t.account]), opened, host.context.callsOf("openDocument").map(t => t[1])]).toEqual([
+        [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, null]],
+        [[`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`, "octocat@fabrikam.test"], [`fabrikam/${REPOSITORY}/534/hubot@fabrikam.test`, "hubot@fabrikam.test"]],
+        true, [`fabrikam/${REPOSITORY}/533/octocat@fabrikam.test`]]);
+    });
 
   it("keeps the review requests it showed while it reads again and after a failed read, logging it, and says when nobody is signed in", async () => {
     const host = new Host();

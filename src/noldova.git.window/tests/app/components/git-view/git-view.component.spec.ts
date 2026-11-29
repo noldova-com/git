@@ -9,6 +9,7 @@
 import { ApplicationRef, computed, ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
+import { DatePattern } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
@@ -34,6 +35,11 @@ import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitViewComponent", () => {
+  const clickAsync = async (view: GitViewFixture, button: string): Promise<void> => {
+    await view.untilAsync(() => !view.find<HTMLButtonElement>(`.banner .${button}`).disabled);
+    view.find<HTMLButtonElement>(`.banner .${button}`).click();
+  };
+
   it("says there is no folder until the app gives one", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     view.folder.set(null);
@@ -241,7 +247,8 @@ describe("GitViewComponent", () => {
     view.context.allow("openDocument");
     onTestFinished(() => GitResolving.opened.set(new Map()));
 
-    expect(view.texts(".banner .banner-action")).toEqual(["Resolve conflicts", "Abort merge"]);
+    expect(view.texts(".banner .banner-action")).toEqual(["Resolve conflicts", "Commit the merge", "Abort merge"]);
+    expect(view.find<HTMLButtonElement>(".banner .continue-operation").disabled).toBe(true);
     view.find<HTMLButtonElement>(".banner .resolve-conflicts").click();
 
     expect(view.context.callsOf("openDocument")).toEqual([["git.conflicts", GitFixtures.folder, "Conflicts: project"]]);
@@ -252,7 +259,59 @@ describe("GitViewComponent", () => {
     await view.state.refreshAsync();
     await view.untilAsync(() => view.all(".banner .resolve-conflicts").length === 0);
 
-    expect(view.texts(".banner .banner-action")).toEqual(["Abort merge"]);
+    expect(view.texts(".banner .muted, .banner .banner-action")).toEqual(["Nothing is in conflict. Commit the merge when you're ready.", "Commit the merge", "Abort merge"]);
+    expect(view.find<HTMLButtonElement>(".banner .continue-operation").disabled).toBe(false);
+  });
+
+  it("offers Continue and Abort but no Skip at a rebase's edit stop, whose commit is already made, sends Continue for the status it shows, and reports one that fails outside Git",
+    async () => {
+      const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null, undefined, true) });
+      let answer: JsonValue | Error = new Error("continue broke");
+      const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson(), "git.continueOperation": () => answer });
+      const handled: string[] = [];
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+
+      expect(view.texts(".banner .muted, .banner .banner-action")).toEqual(["Nothing is in conflict. Continue the rebase when you're ready.", "Continue the rebase", "Abort rebase"]);
+      expect(view.all(".banner .banner-action").map(t => t instanceof HTMLButtonElement && t.disabled)).toEqual([false, false]);
+      await clickAsync(view, "continue-operation");
+      await Wait.until(() => handled.length === 1);
+      answer = null;
+      await clickAsync(view, "continue-operation");
+      await view.untilAsync(() => view.requested("git.continueOperation").length === 2);
+
+      expect([handled, view.requested("git.continueOperation")]).toEqual([["Error: continue broke"], [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }))]);
+    });
+
+  it("offers Skip for a rebase stopped at a commit it hasn't made yet, sends it for the status it shows, and reports one that fails outside Git", async () => {
+    const status: GitStatus = GitFixtures.status([], null, { operation: new GitOperation(OperationKind.Rebase, "c".repeat(40), null) });
+    let answer: JsonValue | Error = new Error("skip broke");
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson(), "git.skipOperation": () => answer });
+    const handled: string[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+
+    expect(view.texts(".banner .banner-action")).toEqual(["Continue the rebase", "Skip this commit", "Abort rebase"]);
+    await clickAsync(view, "skip-operation");
+    await Wait.until(() => handled.length === 1);
+    answer = null;
+    await clickAsync(view, "skip-operation");
+    await view.untilAsync(() => view.requested("git.skipOperation").length === 2);
+
+    expect([handled, view.requested("git.skipOperation")]).toEqual([["Error: skip broke"], [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }))]);
+  });
+
+  it("holds Continue and Skip while a write runs", async () => {
+    const answers: Readonly<Record<string, JsonValue>> = {
+      ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { operation: new GitOperation(OperationKind.CherryPick, "c".repeat(40), "Pick it") }).toJson()
+    };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
+    const requests: GitHeldRequests = new GitHeldRequests(view.context, ["git.continueOperation"], answers);
+
+    const continuing: Promise<void> = view.state.continueOperationAsync();
+    await view.untilAsync(() => view.find<HTMLButtonElement>(".banner .continue-operation").disabled);
+    expect(view.all(".banner .continue-operation, .banner .skip-operation").map(t => t instanceof HTMLButtonElement && t.disabled)).toEqual([true, true]);
+    await requests.answerAsync("git.continueOperation", null);
+    await continuing;
+    await view.untilAsync(() => !view.find<HTMLButtonElement>(".banner .continue-operation").disabled);
   });
 
   it("says how many Git LFS files the runtime couldn't check, after the files", async () => {
@@ -480,7 +539,7 @@ describe("GitViewComponent", () => {
       "git.status": GitFixtures.status().toJson()
     });
     const rows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
-    const time: string = new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const time: string = DatePattern.format(new Date(at), "MMM d, h:mm a");
     const openAsync = async (count: number): Promise<readonly (readonly unknown[])[]> => {
       await view.clickAsync(".title-undo .recent");
       await view.untilAsync(() => rows().length === count);

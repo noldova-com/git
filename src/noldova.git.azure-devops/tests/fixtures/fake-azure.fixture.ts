@@ -11,8 +11,9 @@ import { Fake, UnansweredCallException } from "@noldova/desktop.protocol/testing
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import type { FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 
-import type { IAzureToken } from "../../src/interfaces/i-azure-token.ts";
+import type { IAzureTokens } from "../../src/interfaces/i-azure-tokens.ts";
 import { AzureCredential } from "../../src/models/azure-credential.ts";
+import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 
 export class FakeRequest {
   public readonly url: string;
@@ -58,6 +59,10 @@ export class FakeAzure {
     });
   };
 
+  public static linesOf(log: FakeModuleLog): readonly string[] {
+    return log.callsOf("write").map(([message]) => String(message));
+  }
+
   public static json(body: unknown, status: number = 200, headers: Readonly<Record<string, string>> = {}): Response {
     return new Response(JSON.stringify(body), { status, headers });
   }
@@ -90,10 +95,6 @@ export class FakeAzure {
   }
 }
 
-export function linesOf(log: FakeModuleLog): readonly string[] {
-  return log.callsOf("write").map(([message]) => String(message));
-}
-
 export class KeptSecrets {
   private readGate: Promise<void> | null = null;
   private saveGate: Promise<void> | null = null;
@@ -102,6 +103,7 @@ export class KeptSecrets {
 
   public readonly values: Map<string, string> = new Map();
   public readFailure: Error | null = null;
+  public readFailureName: string | null = null;
   public saveFailure: Error | null = null;
   public removeFailure: Error | null = null;
   public removeFailureName: string | null = null;
@@ -154,7 +156,7 @@ export class KeptSecrets {
 
   private async readAsync(name: string): Promise<string | null> {
     await this.readGate;
-    if (this.readFailure !== null)
+    if (this.readFailure !== null && (this.readFailureName === null || this.readFailureName === name))
       throw this.readFailure;
     return this.values.get(name) ?? null;
   }
@@ -175,9 +177,17 @@ export class KeptSecrets {
   }
 }
 
-export class FakeToken extends Fake<IAzureToken> implements IAzureToken {
-  public readonly refusedAsync: IAzureToken["refusedAsync"] = (...args) => this.respondAsync("refusedAsync", args, this.answers.refusedAsync);
-  public readonly readyAsync: IAzureToken["readyAsync"] = (...args) => this.respondAsync("readyAsync", args, this.answers.readyAsync);
+interface FakeTokenMembers {
+  readonly token: AzureCredential | null;
+  readonly organization: string | null;
+  refusedAsync(token: AzureCredential): Promise<void>;
+  readyAsync(): Promise<void>;
+}
+
+export class FakeToken extends Fake<FakeTokenMembers> implements IAzureTokens {
+  public readonly refusedAsync: IAzureTokens["refusedAsync"] = (...args) => this.respondAsync("refusedAsync", args, this.answers.refusedAsync);
+  public readonly readyAsync: IAzureTokens["readyAsync"] = (...args) => this.respondAsync("readyAsync", args, this.answers.readyAsync);
+  public readonly asked: (readonly (string | null)[])[] = [];
 
   private readonly credential: AzureCredential | null;
   private readonly raw: string | null;
@@ -200,7 +210,61 @@ export class FakeToken extends Fake<IAzureToken> implements IAzureToken {
     return this.propertyOf("organization", this.answers.organization);
   }
 
+  public get isSignedIn(): boolean {
+    return this.token !== null;
+  }
+
+  public get signedIn(): readonly SignedInAccount[] {
+    const token: AzureCredential | null = this.token;
+    const organization: string | null = this.organization;
+    return token === null || organization === null ? [] : [new SignedInAccount(1, "monalisa", organization, token)];
+  }
+
+  public tokenFor(organization: string, host: string | null = null, path: string | null = null): AzureCredential | null {
+    this.asked.push([organization, host, path]);
+    const signedIn: string | null = this.organization;
+    return signedIn !== null && signedIn.toLowerCase() === organization.toLowerCase() ? this.token : null;
+  }
+
+  public holds(token: AzureCredential): boolean {
+    return this.token === token;
+  }
+
   public get refused(): readonly string[] {
     return this.callsOf("refusedAsync").map(([token]) => token === this.credential ? String(this.raw) : "another token");
+  }
+}
+
+export class SeveralAccounts implements IAzureTokens {
+  public held: readonly AzureCredential[];
+  private readonly accounts: readonly SignedInAccount[];
+
+  public constructor(accounts: readonly SignedInAccount[]) {
+    this.accounts = accounts;
+    this.held = accounts.map(t => t.token);
+  }
+
+  public get isSignedIn(): boolean {
+    return this.held.length > 0;
+  }
+
+  public get signedIn(): readonly SignedInAccount[] {
+    return this.accounts.filter(t => this.held.includes(t.token));
+  }
+
+  public tokenFor(): AzureCredential | null {
+    return this.signedIn[0]?.token ?? null;
+  }
+
+  public holds(token: AzureCredential): boolean {
+    return this.held.includes(token);
+  }
+
+  public refusedAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  public readyAsync(): Promise<void> {
+    return Promise.resolve();
   }
 }

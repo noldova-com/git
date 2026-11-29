@@ -11,15 +11,17 @@ import assert from "node:assert/strict";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
-import { GitHubAccessGrant, GitHubAccessRefusal } from "@noldova/git.github.protocol";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, HostAccount, HostComment, HostCommitComments, HostItem, HostPerson, HostPullRequestList,
-  HostPullRequestThreads, HostReference, HostReviewRequestList, HostSignIn, HostThread, PullRequestDraft, RepositoryQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
+import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
+import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
+import { AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
+  HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostReviewRequestList, HostSignIn, HostThread, PullRequestDraft,
+  RepositoryAccount, RepositoryQuery, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
 import { GitHubAccess } from "../src/services/github-access.ts";
 import { FakeGitHub, KeptSecrets, linesOf } from "./fixtures/fake-github.fixture.ts";
-import { FakeRepositories } from "./fixtures/fake-tools.fixture.ts";
+import { FakeRepositories, statusOf } from "./fixtures/fake-tools.fixture.ts";
 import { MockClock } from "./fixtures/mock-clock.fixture.ts";
 import { RuntimeContext } from "./fixtures/runtime-context.fixture.ts";
 
@@ -27,15 +29,27 @@ const grant = { device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5", user_co
 const account: HostAccount = new HostAccount("octocat", "The Octocat", null, ["repo"]);
 const avatarUrl: string = "https://avatars.githubusercontent.com/u/583231";
 
-async function callAsync(context: RuntimeContext, name: string, payload: JsonValue = null, client: string = "git-github",
-  window: number | null = null): Promise<JsonValue> {
-  const handler = context.methods.get(name);
-  assert.ok(handler !== undefined, `${name} isn't registered.`);
-  return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
+class Caller {
+  public readonly client: string;
+  public readonly window: number | null;
+
+  public constructor(client: string, window: number | null) {
+    this.client = client;
+    this.window = window;
+  }
 }
 
-function failureOf(error: unknown): readonly string[] | null {
-  return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
+class Calls {
+  public static async callAsync(context: RuntimeContext, name: string, payload: JsonValue = null, client: string = "git-github",
+    window: number | null = null): Promise<JsonValue> {
+    const handler = context.methods.get(name);
+    assert.ok(handler !== undefined, `${name} isn't registered.`);
+    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
+  }
+
+  public static failureOf(error: unknown): readonly string[] | null {
+    return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
+  }
 }
 
 describe("RuntimePart", () => {
@@ -96,15 +110,16 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const answers = [await callAsync(context, "git-github.readSignIn"), await callAsync(context, "git-github.startSignIn"),
-      await callAsync(context, "git-github.cancelSignIn"), await callAsync(context, "git-github.signOut")];
+    const answers = [await Calls.callAsync(context, "git-github.readSignIn"), await Calls.callAsync(context, "git-github.startSignIn"),
+      await Calls.callAsync(context, "git-github.cancelSignIn"), await Calls.callAsync(context, "git-github.signOut")];
     await part.deactivateAsync();
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
       "git-github.readReference", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readReviewRequests",
       "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
-      "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount"]);
+      "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
+      "git-github.useFolder", "git-github.signInWithToken"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson()]);
     assert.deepEqual([context.events.get("git-github.signInChanged"), github.urls()], [[waiting, HostSignIn.signedOut().toJson()], ["https://github.com/login/device/code"]]);
   });
@@ -125,24 +140,105 @@ describe("RuntimePart", () => {
     await part.activateAsync(context.fake);
     await github.askedAsync(2);
     github.answer(FakeGitHub.json(grant));
-    const listed = await callAsync(context, "git-github.readAccounts");
-    const second = await callAsync(context, "git-github.readSignIn", { account: 2 });
-    const picked = await callAsync(context, "git-github.pickAccount", { ...repository, account: 2 });
-    const read = await callAsync(context, "git-github.readRepositoryAccount", repository);
-    const added = await callAsync(context, "git-github.addAccount");
-    const cancelled = await callAsync(context, "git-github.cancelSignIn", { account: 3 });
-    const signedOut = await callAsync(context, "git-github.signOut", { account: 2 });
-    const failures = await Promise.all([callAsync(context, "git-github.readSignIn", { account: 9 }), callAsync(context, "git-github.readSignIn", { account: 0 }),
-      callAsync(context, "git-github.readRepositoryAccount", { host: "github.com" })].map(t => t.then(() => null, failureOf)));
+    const listed = await Calls.callAsync(context, "git-github.readAccounts");
+    const second = await Calls.callAsync(context, "git-github.readSignIn", { account: 2 });
+    const picked = await Calls.callAsync(context, "git-github.pickAccount", { ...repository, account: 2 });
+    const read = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    const added = await Calls.callAsync(context, "git-github.addAccount");
+    const cancelled = await Calls.callAsync(context, "git-github.cancelSignIn", { account: 3 });
+    const signedOut = await Calls.callAsync(context, "git-github.signOut", { account: 2 });
+    const failures = await Promise.all([Calls.callAsync(context, "git-github.readSignIn", { account: 9 }), Calls.callAsync(context, "git-github.readSignIn", { account: 0 }),
+      Calls.callAsync(context, "git-github.readRepositoryAccount", { host: "github.com" })].map(t => t.then(() => null, Calls.failureOf)));
     const events = context.events.get("git-github.accountsChanged") ?? [];
     await part.deactivateAsync();
 
-    assert.deepEqual([(listed as { accounts: { id: number }[] }).accounts.map(t => t.id), second, picked, read],
+    assert.deepEqual([HostAccountList.fromJson(listed).accounts.map(t => t.id), second, picked, read],
       [[1, 2], HostSignIn.signedIn(hubot).toJson(), { account: 2 }, { account: 2 }]);
-    assert.deepEqual([(added as { id: number }).id, cancelled, signedOut, failures.map(t => t?.[0])],
+    assert.deepEqual([HostAccountEntry.fromJson(added).id, cancelled, signedOut, failures.map(t => t?.[0])],
       [3, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson(), [FailureCode.NotFound, FailureCode.InvalidParams, FailureCode.InvalidParams]]);
     assert.deepEqual(events.at(-1), { accounts: [{ id: 1, signIn: HostSignIn.signedIn(new HostAccount("octocat", null, null, ["repo"])).toJson() }] });
-    assert.equal(context.events.get("git-github.signInChanged")?.every(t => (t as { account: { login: string } | null }).account?.login !== "hubot"), true);
+    assert.equal(context.events.get("git-github.signInChanged")?.every(t => HostSignIn.fromJson(t).account?.login !== "hubot"), true);
+  });
+
+  it("reads a window's folder's remote, choosing the account its user name names and saying so, and answers no account for a remote off a host and path", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    repositories.remotes.set("local", new GitRemote("local", null, "srv/hello-world.git", RemoteTransport.File));
+    repositories.remotes.set("bare", new GitRemote("bare", "github.com", null, RemoteTransport.Https));
+    const folder = { folder: "/home/monalisa/hello-world", remote: "origin" };
+    const useAsync = (payload: JsonValue, client: string = ShellClients.mainProcess, window: number | null = 1): Promise<JsonValue> =>
+      Calls.callAsync(context, "git-github.useFolder", payload, client, window);
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    const missing = await useAsync(folder).then(() => null, Calls.failureOf);
+    context.services.set("git.repositories", repositories);
+    const refused = await Promise.all([useAsync(folder, "git-github"), useAsync(folder, ShellClients.mainProcess, null), useAsync({ folder: "/home/monalisa/hello-world" })]
+      .map(t => t.then(() => null, Calls.failureOf)));
+    const used = await useAsync(folder);
+    const read = await Calls.callAsync(context, "git-github.readRepositoryAccount", { host: "github.com", path: "octocat/hello-world" });
+    const offHost = await Promise.all([useAsync({ ...folder, remote: "local" }), useAsync({ ...folder, remote: "bare" })]);
+    repositories.users.clear();
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    const forgotten = await useAsync(folder);
+    repositories.answer = statusOf("fix-bug", null, null);
+    offHost.push(await useAsync(folder));
+    await part.deactivateAsync();
+
+    assert.deepEqual([missing, refused.map(t => t?.[0])], [[FailureCode.Unavailable, "The Git module isn't active, so the folder's remote can't be read."],
+      [FailureCode.Unauthorized, FailureCode.Unauthorized, FailureCode.InvalidParams]]);
+    assert.deepEqual([used, read, offHost, forgotten], [{ account: 2, isNamedByRemote: true }, { account: 2, isNamedByRemote: true },
+      [{ account: null }, { account: null }, { account: null }], { account: 1 }]);
+    assert.deepEqual(repositories.userReads, [["/home/monalisa/hello-world", "origin"], ["/home/monalisa/hello-world", "origin"]]);
+  });
+
+  it("connects a GitHub Enterprise account with a window's token, answers a second connect of it as already kept, and refuses a request that isn't "
+    + "a window's or that misses a field", async () => {
+    const github = new FakeGitHub();
+    const mona = (): Response => FakeGitHub.json({ login: "monalisa", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" });
+    github.answer(mona(), mona());
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const connect = { host: "ghe.example.com", token: "ghp_monalisa" };
+
+    await part.activateAsync(context.fake);
+    const refused = await Promise.all([Calls.callAsync(context, "git-github.signInWithToken", connect, "git-github"),
+      Calls.callAsync(context, "git-github.signInWithToken", { host: "ghe.example.com" }, ShellClients.mainProcess, 1)].map(t => t.then(() => null, Calls.failureOf)));
+    const connected = await Calls.callAsync(context, "git-github.signInWithToken", connect, ShellClients.mainProcess, 1);
+    const again = await Calls.callAsync(context, "git-github.signInWithToken", { host: "ghe.example.com", token: "ghp_again" }, ShellClients.mainProcess, 1);
+    await part.deactivateAsync();
+
+    assert.deepEqual(refused.map(t => t?.[0]), [FailureCode.Unauthorized, FailureCode.InvalidParams]);
+    assert.deepEqual([refused[0]?.[1], connected, github.urls().at(-1)], ["Only a window can sign in with a token.",
+      { id: 2, signIn: HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson(), place: "ghe.example.com" },
+      "https://ghe.example.com/api/v3/user"]);
+    assert.deepEqual(again, { id: 3, signIn: HostSignIn.signedOut(SignInFailure.AlreadyKept).toJson(), place: "ghe.example.com" });
+  });
+
+  it("passes on a failure to reach the Git module that isn't its absence", async () => {
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const unexpected = new RangeError("Unexpected.");
+
+    await part.activateAsync(context.fake);
+    context.fake.answer("getService", () => {
+      throw unexpected;
+    });
+    const outcome = await Calls.callAsync(context, "git-github.useFolder", { folder: "/home/monalisa/hello-world", remote: "origin" }, ShellClients.mainProcess, 1)
+      .then(() => null, (error: unknown) => error);
+    await part.deactivateAsync();
+
+    assert.equal(outcome, unexpected);
   });
 
   it("restores the kept sign-in on activation and stops following the app's windows on deactivation", async () => {
@@ -157,7 +253,7 @@ describe("RuntimePart", () => {
     waitingContext.secrets.readFailure = KeptSecrets.failure(SecretFailureReason.NotConnected);
 
     await kept.activateAsync(keptContext.fake);
-    const restored = await callAsync(keptContext, "git-github.readSignIn");
+    const restored = await Calls.callAsync(keptContext, "git-github.readSignIn");
     await kept.deactivateAsync();
     release(FakeGitHub.json({ message: "Bad credentials" }, 401));
     await waiting.activateAsync(waitingContext.fake);
@@ -193,6 +289,101 @@ describe("RuntimePart", () => {
     assert.ok([...linesOf(signedIn.fake.log), ...linesOf(signedOut.fake.log)].every(t => !t.includes("gho_token")));
   });
 
+  it("lets git-github.access read a folder's remote through the Git module, so its user name chooses the account on the first call", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    context.services.set("git.repositories", repositories);
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    const access = context.published("git-github.access");
+    assert.ok(access instanceof GitHubAccess);
+    const answer = await access.accessForAsync(new GitHubAccessQuery("github.com", "octocat/hello-world", "/home/monalisa/hello-world"), new AbortController().signal);
+    await part.deactivateAsync();
+
+    assert.deepEqual([answer, repositories.userReads], [new GitHubAccessGrant("gho_hubot", "hubot"), [["/home/monalisa/hello-world", "origin"]]]);
+  });
+
+  it("keeps the window's remote user name for its reads when another module's call names another checkout whose remote names another login or none", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    repositories.users.set("upstream", "octocat");
+    repositories.remotes.set("upstream", new GitRemote("upstream", "github.com", "octocat/hello-world.git", RemoteTransport.Https));
+    context.services.set("git.repositories", repositories);
+    const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
+    const other = new GitHubAccessQuery("github.com", "octocat/hello-world", "/home/monalisa/other", "upstream");
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    const access = context.published("git-github.access");
+    assert.ok(access instanceof GitHubAccess);
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 1);
+    const replacing = await access.accessForAsync(other, new AbortController().signal);
+    const afterReplace = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    repositories.users.delete("upstream");
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    const clearing = await access.accessForAsync(other, new AbortController().signal);
+    const afterClear = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    await part.deactivateAsync();
+
+    assert.deepEqual([replacing, clearing], [new GitHubAccessGrant("gho_octocat", "octocat"), new GitHubAccessGrant("gho_octocat", "octocat")]);
+    assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
+  });
+
+  it("keeps the window's remote user name for its reads when an agent tool runs on another checkout whose origin names another login or none", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ login: "hubot", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    repositories.users.set("origin", "hubot");
+    context.services.set("git.repositories", repositories);
+    const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
+
+    await part.activateAsync(context.fake);
+    await github.askedAsync(2);
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 1);
+    const session = context.tools.openSession("chat-1", { "git.folder": "/home/monalisa/other" });
+    repositories.users.set("origin", "octocat");
+    github.answer(FakeGitHub.json([]));
+    const replacing = await session.callAsync("git_github_pr_checks", {});
+    const afterReplace = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    repositories.users.delete("origin");
+    github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    const clearing = await session.callAsync("git_github_pr_checks", {});
+    const afterClear = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
+    await part.deactivateAsync();
+
+    assert.deepEqual([replacing, clearing].map(t => t instanceof ToolFailure ? t.moduleCode : null), [null, null]);
+    assert.deepEqual(github.requests.slice(2).map(t => [t.url, t.header("Authorization")]), [
+      ["https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=1", "Bearer gho_octocat"],
+      ["https://api.github.com/repos/octocat/hello-world", "Bearer gho_octocat"]]);
+    assert.deepEqual([afterReplace, afterClear], [new RepositoryAccount(2, undefined, true).toJson(), new RepositoryAccount(2, undefined, true).toJson()]);
+  });
+
   it("serves the reads through its methods, signed out as no answer, and refuses a request that isn't the protocol's as InvalidParams", async () => {
     const github = new FakeGitHub();
     vi.stubGlobal("fetch", github.fetch);
@@ -200,26 +391,26 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const answers = [await callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
-      await callAsync(context, "git-github.readBranchPullRequest", new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null).toJson()),
-      await callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
-      await callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
-      await callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
-      await callAsync(context, "git-github.readCommitComments", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
-      await callAsync(context, "git-github.readPullRequest", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
-      await callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
-      await callAsync(context, "git-github.readCommitPullRequest", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson())];
-    const refusals = [await callAsync(context, "git-github.readReference", null).then(() => null, failureOf),
-      await callAsync(context, "git-github.readBranchPullRequest", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readAuthorAvatar", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readReviewRequests", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readCommitComments", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readPullRequest", null).then(() => null, failureOf),
-      await callAsync(context, "git-github.readPullRequestThreads", { number: 1 }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readCommitPullRequest", { host: "github.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-github.readReference", { ...new HostReference("git-github", "octocat", "hello-world", 1).toJson(), title: "x" })
-        .then(() => null, failureOf)];
+    const answers = [await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readBranchPullRequest", new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null).toJson()),
+      await Calls.callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
+      await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
+      await Calls.callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
+      await Calls.callAsync(context, "git-github.readCommitComments", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
+      await Calls.callAsync(context, "git-github.readPullRequest", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readCommitPullRequest", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson())];
+    const refusals = [await Calls.callAsync(context, "git-github.readReference", null).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readBranchPullRequest", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readAuthorAvatar", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readReviewRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readCommitComments", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readPullRequest", null).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readPullRequestThreads", { number: 1 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readCommitPullRequest", { host: "github.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readReference", { ...new HostReference("git-github", "octocat", "hello-world", 1).toJson(), title: "x" })
+        .then(() => null, Calls.failureOf)];
     await part.deactivateAsync();
 
     assert.deepEqual([answers, github.requests.length], [[null, new BranchPullRequest(null, []).toJson(), { avatar: null },
@@ -237,7 +428,7 @@ describe("RuntimePart", () => {
     });
 
     await part.activateAsync(context.fake);
-    const failure: unknown = await callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson())
+    const failure: unknown = await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson())
       .then(() => null, (error: unknown) => error);
     await part.deactivateAsync();
 
@@ -260,11 +451,11 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     await vi.advanceTimersByTimeAsync(0);
-    await callAsync(context, "git-github.readReference", reference);
-    await callAsync(context, "git-github.signOut");
-    await callAsync(context, "git-github.startSignIn");
+    await Calls.callAsync(context, "git-github.readReference", reference);
+    await Calls.callAsync(context, "git-github.signOut");
+    await Calls.callAsync(context, "git-github.startSignIn");
     await vi.advanceTimersByTimeAsync(5_000);
-    const again = await callAsync(context, "git-github.readReference", reference);
+    const again = await Calls.callAsync(context, "git-github.readReference", reference);
     await part.deactivateAsync();
 
     assert.deepEqual([HostItem.fromJson(again).title, github.urls().at(-1), github.requests.at(-1)?.header("If-None-Match")],
@@ -286,7 +477,7 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     await vi.advanceTimersByTimeAsync(0);
-    const answer = await callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson());
+    const answer = await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson());
     await part.deactivateAsync();
 
     const item = HostItem.fromJson(answer);
@@ -308,7 +499,7 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     await vi.advanceTimersByTimeAsync(0);
-    const answer = await callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 2).toJson());
+    const answer = await Calls.callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 2).toJson());
     await part.deactivateAsync();
 
     assert.deepEqual(answer, new HostPullRequestThreads([new HostThread(14, ThreadStatus.None, null, null, [new HostComment(7, null,
@@ -330,10 +521,10 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-github.createPullRequest", draft, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-github.createPullRequest", draft, caller.client, caller.window).then(() => null, Calls.failureOf));
     const requestsBefore = github.requests.length;
-    const made = await callAsync(context, "git-github.createPullRequest", draft, ShellClients.mainProcess, 1);
+    const made = await Calls.callAsync(context, "git-github.createPullRequest", draft, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     const refusal = [FailureCode.Unauthorized, "Only a person's click in a window opens a pull request."];

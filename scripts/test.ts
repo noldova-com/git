@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -52,7 +54,7 @@ class Test {
     const shard: RegExpExecArray | null = shards.length === 0 ? null : Resources.shardPattern.exec(shards[0] ?? "");
     const part: number = Number(shard?.[1] ?? 0);
     const parts: number = Number(shard?.[2] ?? 0);
-    if (shards.length === 1 && (shard === null || part > parts)) {
+    if (shards.length === 1 && (Object.isNull(shard) || part > parts)) {
       console.error(Resources.shardValue);
       return Resources.failureExitCode;
     }
@@ -88,7 +90,8 @@ class Test {
   private static rootTests(options: readonly string[]): readonly string[] {
     return [
       ...Resources.vitestRun,
-      ...(options.includes(Resources.skipTestDetails) ? [Resources.dotReporter] : []),
+      options.includes(Resources.skipTestDetails) ? Resources.dotReporter : Resources.defaultReporter,
+      Resources.stuckTestReporter,
       ...(options.includes(Resources.skipCoverageDetails) ? [Resources.skipFullCoverage] : [])
     ];
   }
@@ -99,8 +102,7 @@ class Test {
     mkdirSync(blobs, { recursive: true });
     writeFileSync(path.join(blobs, Resources.formatPartRootFile(part)), Test.root.replaceAll(Resources.windowsPathSeparator, Resources.pathSeparator));
     const root: readonly string[] = [
-      ...Test.rootTests(options), ...Test.noGates, Resources.formatShardOption(part, parts),
-      ...(options.includes(Resources.skipTestDetails) ? [] : [Resources.defaultReporter]), Resources.blobReporter, Resources.formatBlobOutput(part)
+      ...Test.rootTests(options), ...Test.noGates, Resources.formatShardOption(part, parts), Resources.blobReporter, Resources.formatBlobOutput(part)
     ];
     const ran: number[] = [await this.runStepsAsync([root], Test.root)];
     for (const [index, folder] of Test.windowFolders.entries())
@@ -120,7 +122,7 @@ class Test {
     if (filters.length > 0 && windowSpecs.length === 0)
       return await this.runStepsAsync([[...rootTests, ...Test.noGates, ...rootFilters]], Test.root);
     if (filters.length === 0) {
-      const timed: readonly string[] = [...rootTests, ...(options.includes(Resources.skipTestDetails) ? [] : [Resources.defaultReporter]), ...Resources.testTimesReporter];
+      const timed: readonly string[] = [...rootTests, ...Resources.testTimesReporter];
       const ran: number[] = [await this.runStepsAsync([timed, [Resources.testTimeCheckScript]], Test.root)];
       for (const folder of Test.windowFolders)
         ran.push(await this.runWindowAsync(folder, null));
@@ -150,7 +152,7 @@ class Test {
       || await this.runStepsAsync([[browsers, ...Resources.browserInstallArguments]], directory, Resources.browserInstallTimeoutMilliseconds);
     if (prepared !== Resources.successExitCode)
       return prepared;
-    const steps: (readonly string[])[] = specs === null
+    const steps: (readonly string[])[] = Object.isNull(specs)
       ? [[angular, Resources.angularTestCommand]]
       : [[angular, Resources.angularTestCommand, Resources.noCoverage, ...Test.include(specs)]];
     return await this.runStepsAsync(steps, directory);

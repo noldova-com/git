@@ -12,6 +12,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import type { FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
+import type { RemoteUser } from "../../src/models/remote-user.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 
 interface IHeldToken extends IGitHubTokens {
@@ -189,11 +190,24 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   private readonly chosen: Map<string, SignedInAccount> = new Map();
   private readonly gone: Set<string> = new Set();
 
+  public readonly servers: Map<string, readonly SignedInAccount[]> = new Map();
+
   public readonly asked: string[] = [];
+  public readonly users: string[] = [];
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;
     return [...token === null ? [] : [new SignedInAccount(1, "octocat", token)], ...new Set(this.chosen.values())].filter(t => !this.gone.has(t.token));
+  }
+
+  public signedInOn(host: string): readonly SignedInAccount[] {
+    const server: string = host.toLowerCase();
+    return server === "github.com" ? this.signedIn : (this.servers.get(server) ?? []).filter(t => !this.gone.has(t.token));
+  }
+
+  public serves(host: string): boolean {
+    const server: string = host.toLowerCase();
+    return server === "github.com" || this.servers.has(server);
   }
 
   public choose(host: string, path: string, account: SignedInAccount): void {
@@ -204,8 +218,9 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
     this.gone.add(token);
   }
 
-  public tokenForAsync(host: string, path: string): Promise<string | null> {
+  public tokenForAsync(host: string, path: string, _signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
     this.asked.push(`${host} ${path}`);
+    this.users.push(user === null ? "none" : String(user.name));
     return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? this.token);
   }
 

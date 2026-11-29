@@ -11,21 +11,26 @@ import { Component, computed, DestroyRef, effect, inject, input, type InputSigna
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, BranchQuery, CheckState, type HostCheck, HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
+  SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, IconButtonComponent, SpinnerComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent, TooltipDirective }
+  from "@noldova/ui.components.angular";
 
+import { AccountReader } from "../../models/account-reader.ts";
 import { AzureDevOpsRemote } from "../../models/azure-devops-remote.ts";
 import { ShownPullRequest } from "../../models/shown-pull-request.ts";
 import { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { Resources } from "../../../resources.ts";
+import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
+import { AzureDevOpsReferenceLinks } from "../../services/azure-devops-reference-links.ts";
 import { SignInEvents } from "../../services/sign-in-events.ts";
 
 @Component({
   selector: "nol-git-azure-devops-host-row",
   templateUrl: "./azure-devops-host-row.component.html",
   styleUrl: "./azure-devops-host-row.component.css",
-  imports: [ButtonComponent, IconButtonComponent, SpinnerComponent, TooltipDirective]
+  imports: [ButtonComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent, TooltipDirective]
 })
 export class AzureDevOpsHostRowComponent implements OnInit {
   private static readonly WORST_FIRST: readonly CheckState[] = [CheckState.Failed, CheckState.Running, CheckState.Queued, CheckState.Succeeded,
@@ -36,6 +41,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
   private readonly query: Signal<BranchQuery | null> = computed(
     () => this.isSignedIn() ? AzureDevOpsHostRowComponent.queryOf(this.remote(), this.branch(), this.head()) : null,
     { equal: AzureDevOpsHostRowComponent.isSameQuery });
@@ -48,7 +54,27 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly failedLink: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly isSignedIn: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.SignedIn);
+  protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly reader: WritableSignal<RepositoryAccount | null> = signal<RepositoryAccount | null>(null);
+  private readonly organization: Signal<string | null> = computed(() => AzureDevOpsReferenceLinks.homeOf(this.remote()));
+  protected readonly readers: Signal<readonly AccountReader[]> = computed(() => {
+    const organization: string | null = this.organization();
+    const place: string | null = Object.isNull(organization) ? null : Resources.formatPlace(organization);
+    return (this.accounts()?.accounts ?? []).flatMap(t => Object.isNull(t.signIn.account) || Object.isNull(place) || t.place !== place ? []
+      : [new AccountReader(t.id, t.signIn.account.login)]);
+  });
+  protected readonly readerQuery: Signal<RepositoryQuery | null> = computed(() => {
+    const remote: GitRemote = this.remote();
+    const path: string | null = AzureDevOpsRemote.pathOf(remote);
+    return this.readers().length < 2 || Object.isNull(remote.host) || Object.isNull(path) ? null : new RepositoryQuery(remote.host, path);
+  }, { equal: (a, b) => a?.host === b?.host && a?.path === b?.path });
+  protected readonly shownReader: Signal<AccountReader | null> = computed(() => this.readers().find(t => t.id === this.reader()?.account) ?? null);
+  protected readonly isSignedIn: Signal<boolean> = computed(() => Object.isNull(this.accounts()) ? this.signIn()?.state === SignInState.SignedIn
+    : this.readers().length > 0);
+  protected readonly signedOutText: Signal<string> = computed(() => {
+    const organization: string | null = this.organization();
+    return Object.isNull(this.accounts()) || Object.isNull(organization) ? Resources.hostRowSignedOut : Resources.formatHostRowSignedOut(organization);
+  });
   protected readonly shown: Signal<ShownPullRequest | null> = computed(() => {
     const answer: BranchPullRequest | null = this.answer();
     const pullRequest = answer?.pullRequest ?? null;
@@ -77,6 +103,20 @@ export class AzureDevOpsHostRowComponent implements OnInit {
         this.isReading.set(!Object.isNull(query));
         if (!Object.isNull(query))
           void this.readAsync(query, () => isCurrent);
+      });
+    });
+    effect(onCleanup => {
+      this.readers();
+      const query: RepositoryQuery | null = this.readerQuery();
+      let isCurrent = true;
+      onCleanup(() => {
+        isCurrent = false;
+      });
+      untracked(() => {
+        if (Object.isNull(query))
+          this.reader.set(null);
+        else
+          void this.readReaderAsync(query, () => isCurrent);
       });
     });
   }
@@ -129,6 +169,52 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     finally {
       done();
     }
+  }
+
+  protected async pickAsync(query: RepositoryQuery, account: number): Promise<void> {
+    const done = this.tasks.add();
+    this.isBusy.set(true);
+    try {
+      const answer = RepositoryAccount.fromJson(await this.context.requestAsync(AzureDevOpsNames.pickAccountMethod,
+        new AccountPick(query.host, query.path, account).toJson()));
+      if (this.readerQuery() === query)
+        this.showReader(answer);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.pickAccountMethod, String(error)));
+      if (this.readerQuery() === query)
+        this.failure.set(Resources.accountNotSwitched);
+    }
+    finally {
+      this.isBusy.set(false);
+      done();
+    }
+  }
+
+  private async readReaderAsync(query: RepositoryQuery, isCurrent: () => boolean): Promise<void> {
+    const done = this.tasks.add();
+    try {
+      const answer = RepositoryAccount.fromJson(await this.context.requestAsync(AzureDevOpsNames.readRepositoryAccountMethod, query.toJson()));
+      if (isCurrent())
+        this.showReader(answer);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readRepositoryAccountMethod, String(error)));
+    }
+    finally {
+      done();
+    }
+  }
+
+  private showReader(answer: RepositoryAccount): void {
+    const shown: number | null = this.reader()?.account ?? null;
+    this.reader.set(answer);
+    if (!Object.isNull(shown) && shown !== answer.account)
+      this.attempt.update(t => t + 1);
   }
 
   private async readAsync(query: BranchQuery, isCurrent: () => boolean): Promise<void> {

@@ -1,0 +1,55 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type Signal, signal, type WritableSignal } from "@angular/core";
+import type { IWindowPartContext } from "@noldova/desktop.window";
+import { HostAccountList, SignInState } from "@noldova/git.hosting.protocol";
+import type { GitRemote } from "@noldova/git.protocol";
+
+import { EnterpriseEntry } from "../models/enterprise-entry.ts";
+import { Resources } from "../../resources.ts";
+
+export class GitHubAccountList {
+  private static readonly lists: WeakMap<IWindowPartContext, WritableSignal<HostAccountList | null>> = new WeakMap();
+
+  public static of(context: IWindowPartContext): Signal<HostAccountList | null> {
+    return GitHubAccountList.listOf(context).asReadonly();
+  }
+
+  public static gitHubOf(list: HostAccountList): HostAccountList {
+    return new HostAccountList(list.accounts.filter(t => Object.isNull(t.place)));
+  }
+
+  public static enterpriseOf(list: HostAccountList): readonly EnterpriseEntry[] {
+    return list.accounts.flatMap(t => Object.isNull(t.place) ? [] : [new EnterpriseEntry(t.id, t.place, t.signIn)]);
+  }
+
+  public static placeOf(remote: GitRemote): string | null {
+    return Object.isNull(remote.host) || remote.host === Resources.gitHubHost ? null : remote.host.toLowerCase();
+  }
+
+  public static claims(list: HostAccountList | null, remote: GitRemote): boolean {
+    if (remote.host === Resources.gitHubHost)
+      return true;
+    const place: string | null = GitHubAccountList.placeOf(remote);
+    return !Object.isNull(place) && !Object.isNull(list) && list.accounts.some(t => t.place === place && t.signIn.state === SignInState.SignedIn);
+  }
+
+  public static show(context: IWindowPartContext, list: HostAccountList | null): void {
+    GitHubAccountList.listOf(context).set(list);
+  }
+
+  private static listOf(context: IWindowPartContext): WritableSignal<HostAccountList | null> {
+    const known: WritableSignal<HostAccountList | null> | undefined = GitHubAccountList.lists.get(context);
+    if (!Object.isUndefined(known))
+      return known;
+    const list: WritableSignal<HostAccountList | null> = signal<HostAccountList | null>(null);
+    GitHubAccountList.lists.set(context, list);
+    return list;
+  }
+}

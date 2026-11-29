@@ -22,6 +22,10 @@ describe("ThreadReply", () => {
     assert.deepEqual(ThreadReply.fromJson(reply), new ThreadReply(reference, 3, 1, "Fixed."));
   });
 
+  it("reads the login to reply as, when it names one", () => {
+    assert.deepEqual([ThreadReply.fromJson({ ...reply, login: "octocat" })?.login, ThreadReply.fromJson(reply)?.login], ["octocat", null]);
+  });
+
   it("answers null for another host's, organization's or repository's reference, an id below one or a reply longer than Azure DevOps keeps", () => {
     const others = [new HostReference("git-github", "octocat", "hello-world", 12), new HostReference("git-azure-devops", "fab_rikam", reference.repository, 12),
       new HostReference("git-azure-devops", "fabrikam", "site", 12)].map(t => t.toJson());
@@ -32,7 +36,7 @@ describe("ThreadReply", () => {
   });
 
   it("refuses a payload without a reference, a whole id or a text that isn't blank", () => {
-    for (const value of [null, { ...reply, reference: null }, { ...reply, thread: 1.5 }, { ...reply, body: " " }])
+    for (const value of [null, { ...reply, reference: null }, { ...reply, thread: 1.5 }, { ...reply, body: " " }, { ...reply, login: " " }, { ...reply, login: 1 }])
       assert.throws(() => ThreadReply.fromJson(value), JsonException);
     assert.throws(() => ThreadReply.fromJson({ ...reply, reference: { ...reply.reference, number: 0 } }), HostingFieldException);
   });

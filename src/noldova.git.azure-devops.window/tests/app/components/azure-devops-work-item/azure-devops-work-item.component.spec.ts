@@ -9,11 +9,12 @@
 import { signal } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
+import { HostAccount, HostAccountEntry, HostAccountList, HostSignIn } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitGraph, GitNames, GitStatus } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { describe, expect, it, onTestFinished } from "vitest";
 
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { WorkItemsPages } from "../../../../src/app/services/work-items-pages.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -344,4 +345,39 @@ describe("AzureDevOpsWorkItemComponent", () => {
         ["key You signed out of Azure DevOps, so your work items aren't shown. Sign in to read them again. Sign in", [], [], ["Select a work item to see it here."]],
         [["desktop.openSettings", { page: "git.accounts" }]], 6, 2]);
     });
+
+  it("shows a fabrikam instance signed out while only contoso has an account, though the first is signed in there, and reads once fabrikam has one", async () => {
+    const page = new Page().answerMine();
+    const mona = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, []));
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso")]));
+    await page.openAsync();
+    await Wait.until(() => page.find(".signed-out"));
+    const before: readonly unknown[] = [page.ids, page.requests.payloads.some(t => JSON.stringify(t) === JSON.stringify(mineQuery().toJson()))];
+
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso"),
+      new HostAccountEntry(2, mona, "dev.azure.com/fabrikam")]));
+    await Wait.until(() => page.find(".detail"));
+
+    expect([before, page.ids.length]).toEqual([[[], false], 6]);
+  });
+
+  it("reads the work items again when an added account signs in or out, but not when only the first account's entry changes", async () => {
+    const page = new Page().answerMine();
+    await page.openAsync();
+    await Wait.until(() => page.find(".detail"));
+    const octocat = HostSignIn.signedIn(new HostAccount("octocat", null, null, []));
+    const reads = (): number => page.requests.payloads.filter(t => JSON.stringify(t) === JSON.stringify(mineQuery().toJson())).length;
+    const counts: number[] = [];
+
+    for (const list of [new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]),
+      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, octocat)]),
+      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, HostSignIn.signedOut())])]) {
+      page.answerMine();
+      page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, list.toJson());
+      await page.settleAsync();
+      counts.push(reads());
+    }
+
+    expect([counts, page.ids.length]).toEqual([[1, 2, 3], 6]);
+  });
 });

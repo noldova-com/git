@@ -28,6 +28,7 @@ import { RequestExpiredException } from "../../src/exceptions/request-expired.ex
 import { RequestMovedException } from "../../src/exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../../src/exceptions/request-withdrawn.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
+import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
@@ -314,6 +315,20 @@ describe("WriteRunner", () => {
       ["git.test", "main", "main", [new GitRefMove("refs/heads/main", before, after)], UndoMode.Refs, null]);
     assert.deepEqual([staged?.moves, staged?.undo, staged?.indexBefore, staged?.indexAfter],
       [[], UndoMode.Index, treeBefore, (await repository.runGitAsync(["write-tree"])).trim()]);
+  });
+
+  test("records a write that changed the repository and then failed for the settings it kept, and passes the failure on", async () => {
+    const before = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const kept = new RecordingWrite();
+    kept.undo = UndoMode.None;
+    kept.onRun = async () => {
+      await repository.runGitAsync(["branch", "kept"]);
+    };
+    kept.failure = new UndoSettingsKeptException(["kept"], { text: "error: could not lock config file", source: UntrustedSource.Repository });
+
+    await rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await basedOnAsync(), kept, null), FailureCode.Unavailable);
+
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [["git.test", UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
   });
 
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {

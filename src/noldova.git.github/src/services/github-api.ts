@@ -9,7 +9,7 @@
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { HostingProtocolException } from "@noldova/git.hosting.protocol";
+import { HostingNames, HostingProtocolException } from "@noldova/git.hosting.protocol";
 
 import { GitHubUnreachableException } from "../exceptions/github-unreachable.exception.ts";
 import { CachedAnswer } from "../models/cached-answer.ts";
@@ -25,13 +25,13 @@ export class GitHubApi {
     this.fetcher = fetcher;
   }
 
-  public async getAsync(path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
+  public async getAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
     let answers: Map<string, CachedAnswer> | undefined = this.answers.get(token);
     if (answers === undefined) {
       answers = new Map();
       this.answers.set(token, answers);
     }
-    const url: string = Resources.apiUrl + path;
+    const url: string = Resources.formatApiUrl(host) + path;
     const cached: CachedAnswer | undefined = answers.get(url);
     const now: number = Date.now();
     if (cached !== undefined && now - cached.readAt < Resources.freshFor)
@@ -53,8 +53,8 @@ export class GitHubApi {
     return reader;
   }
 
-  public async postAsync(path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
-    const response: Response = await this.fetchAsync(Resources.apiUrl + path, {
+  public async postAsync(host: string, path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
+    const response: Response = await this.fetchAsync(Resources.formatApiUrl(host) + path, {
       method: Resources.postMethod,
       headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
       body: JSON.stringify(body)
@@ -153,7 +153,7 @@ export class GitHubApi {
 
   private static apiUrlOf(address: string | null, base: string): URL | null {
     const url: URL | null = address === null ? null : URL.parse(address, base);
-    return url !== null && url.origin === Resources.apiUrl && url.username.length === 0 && url.password.length === 0 ? url : null;
+    return url !== null && url.origin === new URL(base).origin && url.username.length === 0 && url.password.length === 0 ? url : null;
   }
 
   private static headersOf(token: string): Record<string, string> {
@@ -166,7 +166,7 @@ export class GitHubApi {
   private static async bodyOf(response: Response, signal: AbortSignal): Promise<string> {
     if (GitHubApi.isRateLimited(response)) {
       await GitHubApi.dropBodyAsync(response);
-      throw GitHubApi.failure(FailureCode.Unavailable, GitHubApi.rateLimitedMessage(response.headers.get(Resources.rateLimitResetHeader)));
+      throw GitHubApi.rateLimited(response.headers.get(Resources.rateLimitResetHeader));
     }
     if (Resources.redirectStatuses.includes(response.status)) {
       await GitHubApi.dropBodyAsync(response);
@@ -208,10 +208,13 @@ export class GitHubApi {
       || response.status === Resources.forbiddenStatus && response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
   }
 
-  private static rateLimitedMessage(reset: string | null): string {
+  private static rateLimited(reset: string | null): MethodFailureException {
     const seconds: number = Number(reset ?? "");
-    return Number.isSafeInteger(seconds) && seconds > 0 ? Resources.formatRateLimited(new Date(seconds * Resources.millisecondsPerSecond).toISOString())
-      : Resources.rateLimitedMessage;
+    if (!Number.isSafeInteger(seconds) || seconds <= 0)
+      return GitHubApi.failure(FailureCode.Unavailable, Resources.rateLimitedMessage);
+    const until: number = seconds * Resources.millisecondsPerSecond;
+    return new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatRateLimited(new Date(until).toISOString()),
+      { [HostingNames.rateLimitedUntilDetail]: until }));
   }
 
   private static readerOf(body: string): JsonReader {

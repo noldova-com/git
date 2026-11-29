@@ -10,7 +10,7 @@ import { type Signal, signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostCommitComments, type HostItem, type HostPullRequestHead, HostPullRequestHeads,
+import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, type HostAccountList, HostCommitComments, type HostItem, type HostPullRequestHead, HostPullRequestHeads,
   HostPullRequestList, type HostPullRequestRow, type HostReference,
   type HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
@@ -23,6 +23,9 @@ import { PullRequestDocument } from "../models/pull-request-document.ts";
 import { ReadQueue } from "../models/read-queue.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { Resources } from "../../resources.ts";
+import { AccountEvents } from "./account-events.ts";
+import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
+import { AzureDevOpsReferenceLinks } from "./azure-devops-reference-links.ts";
 import { PullRequestPages } from "./pull-request-pages.ts";
 import { SignInEvents } from "./sign-in-events.ts";
 
@@ -53,6 +56,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
   private readonly context: IWindowPartContext;
   private readonly remember: (url: string, reference: HostReference) => void;
   private readonly unfollow: () => void;
+  private readonly unfollowAccounts: () => void;
 
   public readonly hostName: string = Resources.hostName;
   public readonly signInPage: string = Resources.accountsPage;
@@ -61,10 +65,12 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     this.context = context;
     this.remember = remember;
     this.unfollow = SignInEvents.follow(context, signIn => this.readAgain(signIn.state));
+    this.unfollowAccounts = AccountEvents.followOthers(context, () => this.readAll());
   }
 
   public stop(): void {
     this.unfollow();
+    this.unfollowAccounts();
   }
 
   public claims(remote: GitRemote): boolean {
@@ -166,8 +172,11 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
   }
 
   private readAgain(state: SignInState): void {
-    if (state === SignInState.Waiting)
-      return;
+    if (state !== SignInState.Waiting)
+      this.readAll();
+  }
+
+  private readAll(): void {
     for (const query of this.queries.values())
       void this.readAsync(query);
     for (const query of this.reviewQueries.values())
@@ -200,9 +209,9 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReviewRequestsMethod, query.toJson()));
+      const isNamed: boolean = new Set(answer.rows.map(t => t.account)).size > 1;
       if (this.reviewReads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t)), answer.hasMore)
-          : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t, isNamed)), answer.hasMore) : GitPullRequestList.signedOut());
     }
     catch (error) {
       if (!(error instanceof WindowException))
@@ -222,10 +231,11 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     return list;
   }
 
-  private reviewRowOf(request: HostReviewRequest): GitPullRequestRow {
+  private reviewRowOf(request: HostReviewRequest, isNamed: boolean): GitPullRequestRow {
     this.remember(request.url, request.reference);
-    return new GitPullRequestRow(PullRequestDocument.instanceOf(request.reference), Resources.formatPullRequestReference(request.reference.number), request.title,
-      request.url, request.isDraft, 0, 0, 0, 0, "");
+    return new GitPullRequestRow(PullRequestDocument.instanceOf(request.reference, request.account), Resources.formatPullRequestReference(request.reference.number),
+      request.title,
+      request.url, request.isDraft, 0, 0, 0, 0, "", null, isNamed ? request.account : null);
   }
 
   private async readAsync(query: RepositoryQuery): Promise<void> {
@@ -259,7 +269,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     try {
       const [signIn, found] = await Promise.all([this.context.requestAsync(AzureDevOpsNames.readSignInMethod, null),
         this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson())]);
-      const shown: GitBranchPullRequest = HostSignIn.fromJson(signIn).state === SignInState.SignedIn
+      const shown: GitBranchPullRequest = this.isSignedIn(query, HostSignIn.fromJson(signIn))
         ? this.branchAnswerOf(BranchPullRequest.fromJson(found), query.branch) : GitBranchPullRequest.signedOut();
       if (this.reads.get(key) === read)
         answer.set(shown);
@@ -271,6 +281,15 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       if (this.reads.get(key) === read)
         answer.set(GitBranchPullRequest.failed(error instanceof RuntimeRequestException ? error.message : Resources.branchPullRequestUnanswered));
     }
+  }
+
+  private isSignedIn(query: BranchQuery, first: HostSignIn): boolean {
+    const accounts: HostAccountList | null = AzureDevOpsAccountList.of(this.context)();
+    if (Object.isNull(accounts))
+      return first.state === SignInState.SignedIn;
+    const organization: string | null = AzureDevOpsReferenceLinks.homeAt(query.host, query.path);
+    const place: string | null = Object.isNull(organization) ? null : Resources.formatPlace(organization);
+    return accounts.accounts.some(t => t.signIn.state === SignInState.SignedIn && t.place === place);
   }
 
   private async readCommitAsync(query: CommitQuery, key: string, answer: WritableSignal<GitBranchPullRequest | null>, read: number): Promise<void> {

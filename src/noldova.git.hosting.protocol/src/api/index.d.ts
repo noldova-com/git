@@ -797,6 +797,13 @@ export declare class HostingNames {
   public static readonly pickAccountMethod: string;
 
   /**
+   * The method that takes a `FolderQuery` as JSON: the module's main process reads that folder's remote, its host, path and user name, keeps the
+   * user name for that host and path while the app runs, so an account whose login is that user name reads the repository first, and answers
+   * the account it now reads the repository with as `RepositoryAccount` JSON. A window sends it before its first read for that remote.
+   */
+  public static readonly useFolderMethod: string;
+
+  /**
    * The event that carries every account as `HostAccountList` JSON each time one is added, signs in, signs out or leaves.
    */
   public static readonly accountsChangedEvent: string;
@@ -884,6 +891,13 @@ export declare class HostingNames {
   public static readonly readPullRequestThreadsMethod: string;
 
   /**
+   * The field of a method failure's `details` that holds, as milliseconds since the epoch, when the host's rate limit for the account resets, on a
+   * failure because that limit is used up. A window writes that time by the person's time and date format settings; the failure's message names it
+   * too, for logs and agent tools.
+   */
+  public static readonly rateLimitedUntilDetail: string;
+
+  /**
    * A member's full name in a module.
    *
    * @param moduleId The host module's id, such as `git-github`.
@@ -933,6 +947,12 @@ export declare class HostReference {
   public readonly number: number;
 
   /**
+   * The server the repository is on, as `HostAccountEntry.place` names it, such as `github.example.com` for a GitHub Enterprise server; null for a
+   * host with one place, such as github.com. JSON holds it only when it isn't null.
+   */
+  public readonly place: string | null;
+
+  /**
    * Makes a reference from its parts.
    *
    * @param host The id of the host module that reads the reference, which isn't blank.
@@ -940,6 +960,7 @@ export declare class HostReference {
    * @param repository The repository's name on the host: letters, digits, `.`, `_` and `-`, other than `.` and `..`.
    * @param number The issue's or pull request's number in its repository, a whole number above zero.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param place The server the repository is on, checked as `HostAccountEntry`'s place is, or null, the default, for a host with one place.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `number`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.number`.
    * @example
@@ -947,9 +968,10 @@ export declare class HostReference {
    * import { HostReference } from "@noldova/git.hosting.protocol";
    *
    * const reference = new HostReference("git-github", "team", "repo", 7);
+   * const enterprise = new HostReference("git-github", "team", "repo", 7, undefined, "github.example.com");
    * ```
    */
-  public constructor(host: string, owner: string, repository: string, number: number, reader?: JsonReader);
+  public constructor(host: string, owner: string, repository: string, number: number, reader?: JsonReader, place?: string | null);
 
   /**
    * The reference as a person writes it: the owner, a slash, the repository, a number sign and the number.
@@ -2412,6 +2434,11 @@ export declare class HostWorkItemDetail {
   public readonly isWaiting: boolean | null;
 
   /**
+   * The login of the account the work item was listed for, when the module keeps several accounts and more than one is signed in; null otherwise.
+   */
+  public readonly account: string | null;
+
+  /**
    * Makes a work item's detail from its parts.
    *
    * @param item The work item.
@@ -2425,6 +2452,7 @@ export declare class HostWorkItemDetail {
    * @param commits How many commits are linked, a whole number, zero or more.
    * @param branches The linked branches' names, texts that aren't blank.
    * @param isWaiting Whether a linked pull request waits on review, or null, the default, when that isn't known.
+   * @param account The login of the account the work item was listed for, not blank, or null, the default, when only one account is signed in.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `children`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.children`.
@@ -2438,7 +2466,7 @@ export declare class HostWorkItemDetail {
    */
   public constructor(item: HostWorkItem, points: number | null, remaining: number | null, completed: number | null, order: number | null,
     acceptance: string | null, children: readonly number[], pullRequests: readonly HostReference[], commits: number, branches: readonly string[],
-    isWaiting?: boolean | null, reader?: JsonReader);
+    isWaiting?: boolean | null, account?: string | null, reader?: JsonReader);
 
   /**
    * Reads a work item's detail from its JSON.
@@ -4895,7 +4923,8 @@ export declare class HostReviewRequest {
   public readonly createdAt: number;
 
   /**
-   * The login of the account the request is for, when the module keeps several accounts and more than one is signed in; null otherwise.
+   * The login of the account the request is for, from a module that keeps several accounts, which may name it only while more than one is signed
+   * in; null otherwise.
    */
   public readonly account: string | null;
 
@@ -5194,7 +5223,7 @@ export declare class AccountQuery {
 }
 
 /**
- * One account a module keeps: its id and its sign-in.
+ * One account a module keeps: its id, its sign-in and, for a host that has several, where it signs in.
  *
  * @example
  * ```ts
@@ -5215,10 +5244,18 @@ export declare class HostAccountEntry {
   public readonly signIn: HostSignIn;
 
   /**
+   * Where the account signs in, as a remote's address is matched against it: a lowercase host name, with its port or a path if it has one, and no
+   * scheme, user name or trailing `/`, such as `dev.azure.com/fabrikam` for an Azure DevOps organization or `github.example.com` for a GitHub
+   * Enterprise server; null for a host with one place, such as github.com. It never holds a token or a user name.
+   */
+  public readonly place: string | null;
+
+  /**
    * Makes the entry from its parts.
    *
    * @param id The account's id, a positive whole number.
    * @param signIn The account's sign-in.
+   * @param place Where the account signs in, or null, the default, for a host with one place.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `account`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.account`.
@@ -5229,7 +5266,7 @@ export declare class HostAccountEntry {
    * const entry = new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("octocat", null, null, ["repo"])));
    * ```
    */
-  public constructor(id: number, signIn: HostSignIn, reader?: JsonReader);
+  public constructor(id: number, signIn: HostSignIn, place?: string | null, reader?: JsonReader);
 
   /**
    * Reads it from its JSON.
@@ -5249,7 +5286,7 @@ export declare class HostAccountEntry {
   public static fromJson(value: unknown, path?: string): HostAccountEntry;
 
   /**
-   * Writes it as JSON: `id` and `signIn`.
+   * Writes it as JSON: `id` and `signIn`, and `place` when it isn't null.
    *
    * @returns The JSON.
    * @example
@@ -5401,6 +5438,77 @@ export declare class AccountPick {
 }
 
 /**
+ * A repository folder and the name of the remote a window shows for it, which a window sends a host module once, before its first read for
+ * that remote, so the module's main process can read the remote's user name there and choose the account by it. The user name itself never
+ * leaves the main process: it is in no model, answer or log.
+ *
+ * @example
+ * ```ts
+ * import { FolderQuery } from "@noldova/git.hosting.protocol";
+ *
+ * const query = new FolderQuery("/work/hello-world", "origin");
+ * ```
+ */
+export declare class FolderQuery {
+  /**
+   * The repository's folder, as the Git module names it; untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The name of the remote, such as `origin`; untrusted.
+   */
+  public readonly remote: string;
+
+  /**
+   * Makes the query from its parts.
+   *
+   * @param folder The repository's folder, not blank.
+   * @param remote The remote's name, not blank.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is blank, naming the field as the parameter, such as `folder`.
+   * @throws {HostingFieldException} With a reader, when a part is blank, naming the field by its path, such as `$.remote`.
+   * @example
+   * ```ts
+   * import { FolderQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = new FolderQuery("/work/hello-world", "upstream");
+   * ```
+   */
+  public constructor(folder: string, remote: string, reader?: JsonReader);
+
+  /**
+   * Reads it from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The query.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is blank.
+   * @example
+   * ```ts
+   * import { FolderQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = FolderQuery.fromJson({ folder: "/work/hello-world", remote: "origin" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): FolderQuery;
+
+  /**
+   * Writes it as JSON: `folder` and `remote`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { FolderQuery } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new FolderQuery("/work/hello-world", "origin").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The account a module reads a repository with, or none when no account kept is signed in.
  *
  * @example
@@ -5417,10 +5525,17 @@ export declare class RepositoryAccount {
   public readonly account: number | null;
 
   /**
+   * Whether the user name in the repository's remote address chose the account, so picking another one for that repository changes nothing.
+   * It never carries the user name.
+   */
+  public readonly isNamedByRemote: boolean;
+
+  /**
    * Makes the answer from its parts.
    *
    * @param account The account's id, a positive whole number, or null.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param isNamedByRemote Whether the remote's user name chose the account, false by default; true needs an account.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `account`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.account`.
    * @example
@@ -5428,9 +5543,10 @@ export declare class RepositoryAccount {
    * import { RepositoryAccount } from "@noldova/git.hosting.protocol";
    *
    * const answer = new RepositoryAccount(2);
+   * const named = new RepositoryAccount(2, undefined, true);
    * ```
    */
-  public constructor(account: number | null, reader?: JsonReader);
+  public constructor(account: number | null, reader?: JsonReader, isNamedByRemote?: boolean);
 
   /**
    * Reads it from its JSON.

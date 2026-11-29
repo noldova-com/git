@@ -10,7 +10,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inje
   type WritableSignal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
-import { type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { ButtonComponent, CheckboxComponent, DialogService, IconButtonComponent, TextFieldComponent, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
@@ -83,14 +83,19 @@ export class GitWorkspaceComponent {
   });
   protected readonly chosenRows: Signal<readonly GitWorkspaceRow[]> = computed(() => this.allRows().filter(t => this.chosen().has(t.folder)));
   protected readonly chosenBehind: Signal<readonly GitWorkspaceRow[]> = computed(() => GitWorkspaceOverview.behindOf(this.chosenRows()));
-  protected readonly view: WritableSignal<GitWorkspaceView | null> = signal<GitWorkspaceView | null>(null);
+  private readonly chosenView: WritableSignal<GitWorkspaceView | null> = signal<GitWorkspaceView | null>(null);
+  protected readonly view: Signal<GitWorkspaceView | null> = computed(() => {
+    const view: GitWorkspaceView | null = this.chosenView();
+    return this.views().some(t => t.view === view) ? view : null;
+  });
   protected readonly rows: Signal<readonly GitWorkspaceRow[]> = computed(() => {
     const filter: string = this.filter().trim().toLowerCase();
     const view: GitWorkspaceView | null = this.view();
     return this.allRows().filter(t => (filter.length === 0 || t.folder.toLowerCase().includes(filter)) && (Object.isNull(view) || t.views().has(view)));
   });
   protected readonly views: Signal<readonly GitWorkspaceViewCount[]> = computed(() =>
-    Object.values(GitWorkspaceView).map(view => new GitWorkspaceViewCount(view, this.allRows().filter(t => t.views().has(view)).length)));
+    Object.values(GitWorkspaceView).filter(view => view !== GitWorkspaceView.AgentsAtWork || GitAgents.all().length > 0)
+      .map(view => new GitWorkspaceViewCount(view, this.allRows().filter(t => t.views().has(view)).length)));
   protected readonly hosts: Signal<readonly GitWorkspaceHost[]> = computed(() => GitWorkspaceHost.listOf(this.allRows(), t => GitPullRequests.of(t)));
   protected readonly side: Signal<GitWorkspaceSide> = computed(() => new GitWorkspaceSide(this.workspace()?.id ?? null, this.view, this.views, this.hosts,
     view => this.chooseView(view)));
@@ -102,6 +107,7 @@ export class GitWorkspaceComponent {
   private readonly summaries: GitRepositorySummaries = new GitRepositorySummaries(this.context);
   private readonly pullRequests: GitWorkspacePullRequests = new GitWorkspacePullRequests(this.errors);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly dates: TimeFormatService = inject(TimeFormatService);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly bulk: GitWorkspaceBulk = new GitWorkspaceBulk(this.client, this.errors);
   private readonly watched: Set<string> = new Set();
@@ -122,6 +128,10 @@ export class GitWorkspaceComponent {
       const field: HTMLInputElement | undefined = this.nameField()?.nativeElement;
       field?.focus();
       field?.select();
+    });
+    effect(() => {
+      if (!Object.isNull(this.chosenView()) && Object.isNull(this.view()))
+        untracked(() => this.chosenView.set(null));
     });
     effect(() => {
       const shown: ReadonlySet<string> = new Set(this.rows().map(t => t.folder));
@@ -257,6 +267,14 @@ export class GitWorkspaceComponent {
     GitWorkspacePages.openRepository(this.context, folder);
   }
 
+  protected fetchedOf(row: GitWorkspaceRow): string {
+    return GitWorkspaceRow.fetchedOf(row.summary(), new Date(), this.dates);
+  }
+
+  protected openAcross(): void {
+    GitWorkspaceAcrossViews.open(this.context);
+  }
+
   protected openPullRequest(row: GitWorkspaceRow, pullRequest: GitPullRequestRow): void {
     if (this.pullRequests.open(row.folder, row.summary(), pullRequest))
       return;
@@ -270,7 +288,7 @@ export class GitWorkspaceComponent {
   }
 
   protected chooseView(view: GitWorkspaceView | null): void {
-    this.view.set(view);
+    this.chosenView.set(view);
     if (!Object.isNull(view))
       void this.summaries.refreshAllAsync(this.folders());
   }
