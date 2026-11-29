@@ -7,7 +7,7 @@
  */
 
 import type { RmOptions } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 
 import type { IModuleLog } from "@noldova/desktop.runtime";
@@ -115,7 +115,9 @@ export class CloneWriter implements INewRepositoryWrite {
   private async removeAsync(made: string | null): Promise<void> {
     try {
       if (made !== null) {
-        await rm(made, CloneWriter.REMOVE);
+        await rm(this.folder, CloneWriter.REMOVE);
+        for (let folder = this.folder; folder !== made && await rmdir(path.dirname(folder)).then(() => true, () => false);)
+          folder = path.dirname(folder);
         return;
       }
       for (const entry of await readdir(this.folder))

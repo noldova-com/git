@@ -171,7 +171,7 @@ describe("CloneWriter", () => {
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
   });
 
-  test("removes the leading folders a failed clone made, from the topmost, and keeps those that were there, scripted", async () => {
+  test("removes the leading folders a failed clone made, from the deepest up, and keeps those that were there, scripted", async () => {
     const kept = path.join(repository.root, "kept");
     await mkdir(kept);
     runner.failing = "clone --progress";
@@ -180,6 +180,20 @@ describe("CloneWriter", () => {
       failure(GitFailedException, null, FailureCode.Unavailable));
 
     assert.deepEqual(await readdir(kept), []);
+  });
+
+  test("keeps a leading folder it made once another clone's folder or the person's file came into it, removing only its own folder and the empty ones below, scripted", async () => {
+    const made = path.join(repository.root, "new");
+    runner.failing = "clone --progress";
+    runner.starting = () => {
+      mkdirSync(path.join(made, "other"));
+      writeFileSync(path.join(made, "mine.txt"), "mine\n");
+    };
+
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, path.join(made, "deeper", "repo"), unheard).runAsync(),
+      failure(GitFailedException, null, FailureCode.Unavailable));
+
+    assert.deepEqual([(await readdir(made)).sort(), logged().filter(t => t.startsWith("Couldn't remove"))], [["mine.txt", "other"], []]);
   });
 
   test("passes on the clone's own failure or cancel when its cleanup still fails after retries, logging the folder it couldn't clean, scripted", async () => {
