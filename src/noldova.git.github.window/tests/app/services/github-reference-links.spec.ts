@@ -11,6 +11,7 @@ import { ReferenceKind } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitHubHome } from "../../../src/app/models/github-home.ts";
 import { GitHubReferenceLinks } from "../../../src/app/services/github-reference-links.ts";
 
 describe("GitHubReferenceLinks", () => {
@@ -18,6 +19,34 @@ describe("GitHubReferenceLinks", () => {
     const link = GitHubReferenceLinks.of(url);
     return Object.isNull(link) ? null : [link.reference.host, link.reference.owner, link.reference.repository, link.reference.number, link.kind, link.reference.text, link.key];
   };
+  const places: ReadonlySet<string> = new Set(["ghe.example.com"]);
+  const placed = (url: string): readonly (string | number | null)[] | null => {
+    const link = GitHubReferenceLinks.of(url, places);
+    return Object.isNull(link) ? null : [link.reference.place, link.reference.owner, link.reference.repository, link.reference.number, link.kind, link.key];
+  };
+
+  it("reads an issue's and a pull request's address on a server an account is on, with that server as its place, and github.com's with none", () => {
+    expect([
+      placed("https://ghe.example.com/example-owner/example-repository/issues/3"),
+      placed("https://GHE.Example.com/Example-Owner/example-repository/pull/4/"),
+      placed("https://github.com/octocat/hello-world/issues/1")
+    ]).toEqual([
+      ["ghe.example.com", "example-owner", "example-repository", 3, ReferenceKind.Issue, "ghe.example.com/example-owner/example-repository#3"],
+      ["ghe.example.com", "Example-Owner", "example-repository", 4, ReferenceKind.PullRequest, "ghe.example.com/example-owner/example-repository#4"],
+      [null, "octocat", "hello-world", 1, ReferenceKind.Issue, "octocat/hello-world#1"]
+    ]);
+  });
+
+  it("leaves a server no account is on a plain link, and a server's address with another port, scheme or user info", () => {
+    expect([
+      "https://other.example.org/example-owner/example-repository/issues/3",
+      "https://ghe.example.com:8443/example-owner/example-repository/issues/3",
+      "http://ghe.example.com/example-owner/example-repository/issues/3",
+      "https://kim@ghe.example.com/example-owner/example-repository/issues/3",
+      "https://ghe.example.com/example-owner/example-repository/pull/3/files"
+    ].map(placed)).toEqual(new Array(5).fill(null));
+    expect(read("https://ghe.example.com/example-owner/example-repository/issues/3")).toBeNull();
+  });
 
   it("reads an issue's and a pull request's address, with a trailing slash, a query or a fragment, and the host in any case", () => {
     expect([
@@ -75,9 +104,19 @@ describe("GitHubReferenceLinks", () => {
     ].map(read)).toEqual(new Array(15).fill(null));
   });
 
+  it("reads an address on any server as that server's, a github.com address with no place, and none on a host that can't be a server", () => {
+    expect([
+      "https://other.example.org:8443/example-owner/example-repository/issues/3",
+      "https://GitHub.com/octocat/hello-world/pull/4",
+      "https://[::1]/octocat/hello-world/issues/1",
+      "https://a_b.example.com/octocat/hello-world/issues/1",
+      "docs/readme.md"
+    ].map(t => GitHubReferenceLinks.ofAnyServer(t)?.reference.place)).toEqual(["other.example.org:8443", null, undefined, undefined, undefined]);
+  });
+
   describe("in a reply's text", () => {
-    const home = "noldova-com/teamrun";
-    const found = (text: string, repository: string | null = null): readonly string[][] =>
+    const home = new GitHubHome("noldova-com/teamrun");
+    const found = (text: string, repository: GitHubHome | null = null): readonly string[][] =>
       GitHubReferenceLinks.inText(text, repository).map(t => [text.slice(t.start, t.start + t.length), t.url]);
 
     it("finds owner/repo#N anywhere in the text, as a link to the item that GitHub sends on to a pull request when it is one", () => {
@@ -101,6 +140,13 @@ describe("GitHubReferenceLinks", () => {
       ]]);
     });
 
+    it("links #N and owner/repo#N in a GitHub Enterprise repository's text to that server's items", () => {
+      expect(found("Fixed in #12, see octocat/hello-world#1.", new GitHubHome("example-owner/example-repository", "ghe.example.com"))).toEqual([
+        ["#12", "https://ghe.example.com/example-owner/example-repository/issues/12"],
+        ["octocat/hello-world#1", "https://ghe.example.com/octocat/hello-world/issues/1"]
+      ]);
+    });
+
     it("finds no reference glued to a word, a path, an address or an entity, none with a number GitHub doesn't give, and no repository GitHub doesn't allow", () => {
       expect([
         "C#1", "word_octocat/x#1", "a/b/c#1", "example.com/a#1", "x.y/z#1", "#octocat/x#1", "octocat/x#12abc", "octocat/x#12-3", "octocat/x##12", "octocat/x#0",
@@ -113,7 +159,14 @@ describe("GitHubReferenceLinks", () => {
       expect([
         remote("github.com", "noldova-com/teamrun"), null, remote("gitlab.com", "noldova-com/teamrun"), remote(null, null), remote("github.com", null),
         remote("github.com", "group/sub/teamrun"), remote("github.com", "octo_cat/teamrun"), remote("github.com", "noldova-com")
-      ].map(t => GitHubReferenceLinks.homeOf(t))).toEqual(["noldova-com/teamrun", null, null, null, null, null, null, null]);
+      ].map(t => GitHubReferenceLinks.homeOf(t))).toEqual([home, null, null, null, null, null, null, null]);
+    });
+
+    it("takes an Enterprise remote's repository, with its server as the place, only while an account is on that server", () => {
+      const enterprise = new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https);
+      expect([GitHubReferenceLinks.homeOf(enterprise, places), GitHubReferenceLinks.homeOf(enterprise), GitHubReferenceLinks.homeOf(
+        new GitRemote("origin", "ghe.example.com", "group/sub/repository", RemoteTransport.Https), places)])
+        .toEqual([new GitHubHome("example-owner/example-repository", "ghe.example.com"), null, null]);
     });
   });
 });

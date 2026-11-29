@@ -7,8 +7,9 @@
  */
 
 import type { Signal, WritableSignal } from "@angular/core";
+import type { GitHubHome } from "../models/github-home.ts";
 
 export interface IGitHubHome {
-  readonly read: WritableSignal<string | null | undefined>;
-  readonly shown: Signal<string | null>;
+  readonly read: WritableSignal<GitHubHome | null | undefined>;
+  readonly shown: Signal<GitHubHome | null>;
 }
