@@ -21,7 +21,7 @@ export class GitHistoryAsks {
 
   public static askedOf(folder: string): GitHistoryAsk | null {
     const asked: GitHistoryAsk | null = GitHistoryAsks.asked();
-    return !Object.isNull(asked) && GitFolderKeys.isSame(asked.folder, folder) ? asked : null;
+    return !Object.isNull(asked) && GitFolderKeys.ofWindow.isSame(asked.folder, folder) ? asked : null;
   }
 
   public static take(ask: GitHistoryAsk): void {

@@ -9,19 +9,24 @@
 import { Resources } from "../../resources.ts";
 
 export class GitFolderKeys {
-  private static readonly ignoresCase: boolean = Resources.caseInsensitivePlatformPattern.test(navigator.userAgent);
+  public static readonly ofWindow: GitFolderKeys = new GitFolderKeys(Resources.caseInsensitivePlatformPattern.test(navigator.userAgent));
+  private readonly ignoresCase: boolean;
+
+  public constructor(ignoresCase: boolean) {
+    this.ignoresCase = ignoresCase;
+  }
 
   public static trimmed(folder: string): string {
     const trimmed: string = folder.replace(Resources.trailingSeparatorsPattern, "");
     return trimmed.length === 0 || Resources.driveOnlyPattern.test(trimmed) ? `${trimmed}${folder.charAt(trimmed.length)}` : trimmed;
   }
 
-  public static keyOf(folder: string): string {
+  public keyOf(folder: string): string {
     const key: string = GitFolderKeys.trimmed(folder).replaceAll("\\", "/");
-    return GitFolderKeys.ignoresCase ? key.toLowerCase() : key;
+    return this.ignoresCase ? key.toLowerCase() : key;
   }
 
-  public static isSame(one: string, other: string): boolean {
-    return GitFolderKeys.keyOf(one) === GitFolderKeys.keyOf(other);
+  public isSame(one: string, other: string): boolean {
+    return this.keyOf(one) === this.keyOf(other);
   }
 }

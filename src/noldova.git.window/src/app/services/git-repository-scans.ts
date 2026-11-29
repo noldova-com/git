@@ -35,7 +35,7 @@ export class GitRepositoryScans {
     GitRepositoryScans.offer(dialogs, folder, scan, chosen => {
       for (const repository of chosen) {
         GitRecentRepositories.remember(repository);
-        void GitWorkspacePages.openRepositoryAsync(context, repository).catch((error: unknown) => errors.handleError(error));
+        GitWorkspacePages.openRepository(context, repository, errors);
       }
     });
   }

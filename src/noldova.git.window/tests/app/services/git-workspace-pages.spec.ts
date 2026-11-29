@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ErrorHandler } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 
@@ -14,6 +15,15 @@ import { GitRecentRepositories } from "../../../src/app/services/git-recent-repo
 import { GitWorkspacePages } from "../../../src/app/services/git-workspace-pages.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
+
+class RecordedErrors extends ErrorHandler {
+  public readonly handled: unknown[] = [];
+
+  public override handleError(error: unknown): void {
+    this.handled.push(error);
+  }
+}
 
 describe("GitWorkspacePages", () => {
   const fresh = (): void => {
@@ -98,5 +108,20 @@ describe("GitWorkspacePages", () => {
     await GitWorkspacePages.openRepositoryAsync(context, "/work/site/");
 
     expect(context.callsOf("openDocument")).toEqual([["git.history", "/work/site", "site"]]);
+  });
+
+  it("hands a failed open from a page's click to the page's error handler, and opens nothing", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const failure: Error = new Error("The part deactivated.");
+    context.answer("listOpenDocumentsAsync", async () => {
+      throw failure;
+    });
+    const errors: RecordedErrors = new RecordedErrors();
+
+    GitWorkspacePages.openRepository(context, "/work/site", errors);
+    await Wait.until(() => errors.handled.length === 1);
+
+    expect([errors.handled, context.callsOf("openDocument")]).toEqual([[failure], []]);
   });
 });

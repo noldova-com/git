@@ -264,7 +264,7 @@ export class GitWorkspaceComponent {
   }
 
   protected open(folder: string): void {
-    void GitWorkspacePages.openRepositoryAsync(this.context, folder).catch((error: unknown) => this.errors.handleError(error));
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
   }
 
   protected fetchedOf(row: GitWorkspaceRow): string {

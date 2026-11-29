@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ErrorHandler } from "@angular/core";
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
@@ -25,6 +26,10 @@ export class GitWorkspacePages {
       context.openDocument(Resources.workspaceDocumentName, workspace.id, workspace.name);
   }
 
+  public static openRepository(context: IWindowPartContext, folder: string, errors: ErrorHandler): void {
+    void GitWorkspacePages.openRepositoryAsync(context, folder).catch((error: unknown) => errors.handleError(error));
+  }
+
   public static openRepositoryAsync(context: IWindowPartContext, folder: string): Promise<void> {
     const opened: Promise<void> = GitWorkspacePages.opening.then(async () => await GitWorkspacePages.openNowAsync(context, folder));
     GitWorkspacePages.opening = opened.then(() => undefined, () => undefined);
@@ -33,7 +38,7 @@ export class GitWorkspacePages {
 
   private static async openNowAsync(context: IWindowPartContext, folder: string): Promise<void> {
     const open: readonly string[] | null = await context.listOpenDocumentsAsync(Resources.historyDocumentName);
-    const instance: string = open?.find(t => GitFolderKeys.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
+    const instance: string = open?.find(t => GitFolderKeys.ofWindow.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
     context.openDocument(Resources.historyDocumentName, instance, Resources.formatHistoryTitle(instance));
   }
 }
