@@ -36,7 +36,7 @@ export class CloneWriter implements INewRepositoryWrite {
   private readonly url: string;
   private readonly onProgress: (phase: ClonePhase, percent: number) => void;
 
-  public constructor(runner: ProgramRunner, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void = () => undefined) {
+  public constructor(runner: ProgramRunner, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
     this.runner = runner;
     this.url = url;
     this.folder = path.resolve(folder);

@@ -38,7 +38,7 @@ export class InitWriter implements INewRepositoryWrite {
     if (await this.isRepositoryAsync())
       throw new AlreadyRepositoryException();
     const gitArguments = new GitArguments([...Resources.initArguments, Resources.endOfRevisions, this.folder]);
-    const result = await this.runner.runAsync(ProgramRun.newGit(gitArguments, path.parse(this.folder).root, InitWriter.LIMITS, () => undefined, signal));
+    const result = await this.runner.runAsync(ProgramRun.newGit(gitArguments, path.parse(this.folder).root, InitWriter.LIMITS, null, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.initCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }

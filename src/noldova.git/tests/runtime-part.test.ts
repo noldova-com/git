@@ -595,7 +595,7 @@ describe("RuntimePart", () => {
       await assert.rejects(stat(copy), { code: "ENOENT" });
     });
 
-    it("clones for a person's click, publishing its progress to the window that asked, journals it as not undoable, and refuses a folder that isn't empty", async () => {
+    it("clones for a person's click, publishing its progress to the window that asked and none for a call without a progress id, journals it as not undoable, and refuses a folder that isn't empty", async () => {
       const copy = path.join(repository.root, "copy");
 
       assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: copy, progress: "c1" }), null);
@@ -607,6 +607,8 @@ describe("RuntimePart", () => {
       const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: copy }));
       assert.deepEqual(journal.entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves.length]), [[GitNames.cloneMethod, UndoMode.None, null, "main", 0]]);
       await assert.rejects(writeAsync(GitNames.cloneMethod, { url: repository.folder, folder: copy }), failure(DesktopCode.Internal, FailureCode.Git));
+      assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: path.join(repository.root, "quiet") }), null);
+      assert.equal(supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent).length, progress.length);
     });
 
     it("starts a repository for a person's click, journals it as not undoable, and refuses a folder already inside one", async () => {

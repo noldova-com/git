@@ -71,7 +71,7 @@ export class ProgramRun {
       false, this.onErrors);
   }
 
-  public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: (chunk: Buffer) => void, signal?: AbortSignal): ProgramRun {
+  public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {
     return new ProgramRun(Program.Git, Access.Write, gitArguments.values, workingFolder, null, null, limits, signal, Buffer.alloc(0), false, onErrors);
   }
 

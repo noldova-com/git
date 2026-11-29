@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
@@ -80,6 +81,7 @@ describe("CloneWriter", () => {
       assert.deepEqual([error.code, error.gitCode], [code, gitCode]);
       return true;
     };
+  const unheard = (): void => undefined;
   const isMissingAsync = async (folder: string): Promise<boolean> => await stat(folder).then(() => false, () => true);
   const headAsync = async (folder: string): Promise<string> => (await repository.runGitAsync(["-C", folder, "rev-parse", "HEAD"])).trim();
 
@@ -96,17 +98,17 @@ describe("CloneWriter", () => {
     assert.ok(published.some(([phase]) => phase === ClonePhase.Receiving));
   });
 
-  test("clones a repository by its path into an empty folder that exists, publishing nowhere when no one listens", async () => {
+  test("clones a repository by its path into an empty folder that exists", async () => {
     await mkdir(copy);
 
-    await new CloneWriter(runner, repository.folder, copy).runAsync();
+    await new CloneWriter(runner, repository.folder, copy, unheard).runAsync();
 
     assert.equal(await headAsync(copy), await headAsync(repository.folder));
   });
 
   test("refuses an option, a remote helper and a transport it doesn't allow before git runs", async () => {
     for (const url of ["-uecho", "--upload-pack=touch /tmp/x", "ext::sh -c touch% /tmp/x", "fd::17", "git://host.example/team/repo.git", "ftp://host.example/repo.git"])
-      await assert.rejects(new CloneWriter(runner, url, copy).runAsync(), failure(UrlRefusedException, GitCode.UrlRefused));
+      await assert.rejects(new CloneWriter(runner, url, copy, unheard).runAsync(), failure(UrlRefusedException, GitCode.UrlRefused));
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
   });
@@ -117,14 +119,14 @@ describe("CloneWriter", () => {
     const file = path.join(repository.root, "file");
     await writeFile(file, "mine\n");
 
-    await assert.rejects(new CloneWriter(runner, repository.folder, copy).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
-    await assert.rejects(new CloneWriter(runner, repository.folder, file).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, repository.folder, file, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await readdir(copy)], [[], ["notes.txt"]]);
   });
 
   test("tells a host it can't reach, removing the folder the clone made", async () => {
-    await assert.rejects(new CloneWriter(runner, "http://127.0.0.1:1/team/repo.git", copy).runAsync(), (error: unknown): boolean => {
+    await assert.rejects(new CloneWriter(runner, "http://127.0.0.1:1/team/repo.git", copy, unheard).runAsync(), (error: unknown): boolean => {
       assert.ok(failure(HostUnreachableException, GitCode.HostUnreachable)(error) && error instanceof HostUnreachableException);
       assert.deepEqual([error.output?.source, (error.output?.text ?? "").includes("127.0.0.1")], [UntrustedSource.Repository, true]);
       return true;
@@ -137,7 +139,7 @@ describe("CloneWriter", () => {
     const url = await serveAsync((_request, response) => response.writeHead(404).end());
     await mkdir(copy);
 
-    await assert.rejects(new CloneWriter(runner, url, copy).runAsync(), failure(RepositoryNotFoundException, GitCode.RepositoryNotFound));
+    await assert.rejects(new CloneWriter(runner, url, copy, unheard).runAsync(), failure(RepositoryNotFoundException, GitCode.RepositoryNotFound));
 
     assert.deepEqual(await readdir(copy), []);
   });
@@ -145,7 +147,7 @@ describe("CloneWriter", () => {
   test("tells a sign-in Git can't give without a terminal", async () => {
     const url = await serveAsync((_request, response) => response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"repo\"" }).end());
 
-    await assert.rejects(new CloneWriter(runner, url, copy).runAsync(), failure(CredentialsNeededException, GitCode.CredentialsNeeded));
+    await assert.rejects(new CloneWriter(runner, url, copy, unheard).runAsync(), failure(CredentialsNeededException, GitCode.CredentialsNeeded));
     assert.ok(await isMissingAsync(copy));
   });
 
@@ -161,7 +163,7 @@ describe("CloneWriter", () => {
 
     for (const [errors, check] of cases) {
       runner.failingErrors = errors;
-      await assert.rejects(new CloneWriter(runner, "ssh://git@host.example/team/repo.git", copy).runAsync(), check);
+      await assert.rejects(new CloneWriter(runner, "ssh://git@host.example/team/repo.git", copy, unheard).runAsync(), check);
     }
   });
 
@@ -174,11 +176,39 @@ describe("CloneWriter", () => {
     const cancel = new AbortController();
     const reason = new Error("cancelled");
 
-    const cloning = new CloneWriter(runner, url, copy).runAsync(cancel.signal);
+    const cloning = new CloneWriter(runner, url, copy, unheard).runAsync(cancel.signal);
     await arrived;
     cancel.abort(reason);
 
     await assert.rejects(cloning, (error: unknown) => error === reason);
+    assert.ok(await isMissingAsync(copy));
+  });
+
+  test("stops git when the call is cancelled, emptying again the empty folder it was given of what git left in it", async () => {
+    let asked: () => void = () => undefined;
+    const arrived = new Promise<void>(resolve => {
+      asked = resolve;
+    });
+    const url = await serveAsync(() => asked());
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    await mkdir(copy);
+
+    const cloning = new CloneWriter(runner, url, copy, unheard).runAsync(cancel.signal);
+    await arrived;
+    const left = await readdir(copy);
+    cancel.abort(reason);
+
+    await assert.rejects(cloning, (error: unknown) => error === reason);
+    assert.deepEqual([left.length > 0, await readdir(copy)], [true, []]);
+  });
+
+  test("passes the failure on when the empty folder it was given is gone by the time it cleans up, scripted", async () => {
+    await mkdir(copy);
+    runner.failing = "clone --progress";
+    runner.starting = () => rmSync(copy, { recursive: true });
+
+    await assert.rejects(new CloneWriter(runner, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
     assert.ok(await isMissingAsync(copy));
   });
 });
