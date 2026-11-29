@@ -84,7 +84,7 @@ export class GitHistoryComponent {
   private pathsAsked: Set<string> = new Set();
   private pathsMissed: Set<string> = new Set();
   private readonly viewport: Signal<CdkVirtualScrollViewport> = viewChild.required(CdkVirtualScrollViewport);
-  private readonly list: Signal<CdkVirtualScrollViewport | undefined> = viewChild(CdkVirtualScrollViewport);
+  private readonly scroller: Signal<CdkVirtualScrollViewport | undefined> = viewChild(CdkVirtualScrollViewport);
   private readonly scrollbar: WritableSignal<number> = signal(0);
   protected readonly scrollbarWidth: Signal<string> = computed(() => `${String(this.scrollbar())}px`);
   private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("row");
@@ -214,7 +214,7 @@ export class GitHistoryComponent {
       destroyed.onDestroy(() => observer.disconnect());
     });
     effect(onCleanup => {
-      const list: HTMLElement | undefined = this.list()?.elementRef.nativeElement;
+      const list: HTMLElement | undefined = this.scroller()?.elementRef.nativeElement;
       if (Object.isUndefined(list)) {
         this.scrollbar.set(0);
         return;
