@@ -16,7 +16,7 @@ import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
 import { GitRepositoryComponent } from "../../../../src/app/components/git-repository/git-repository.component.ts";
@@ -269,6 +269,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const hovered: readonly unknown[] = [ends(), ...shown()];
       const missed: readonly string[] = RightEdge.missesOf(wrap, end, [".switch"]);
       await page.screenshot({ element, path: `${screenshots}/git-repository-remote-switch-${mode}.png` });
+      await userEvent.unhover(row);
       row.click();
       await RepositoryLook.untilAsync(() => row.classList.contains("sel"));
       const selected: readonly string[] = shown();
