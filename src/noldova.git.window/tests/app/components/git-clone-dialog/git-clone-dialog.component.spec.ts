@@ -365,7 +365,7 @@ describe("GitCloneDialogComponent", () => {
       5: new HostRepositoryList([], false).toJson(),
       6: new HostRepositoryList([site, api], true).toJson()
     };
-    new Requests(host, { "git-github.readRepositories": params => lists[Object.isObject(params) && "account" in params && Object.isNumber(params.account) ? params.account : 0] ?? null });
+    new Requests(host, { "git-github.readRepositories": params => lists[Object.isObject(params) && "account" in params && Object.isNumber(params["account"]) ? params["account"] : 0] ?? null });
     provideAccounts(host, signal(["1", "2", "3", "4", "5", "6"].map(t => signedIn(t, `user${t}`))));
     const dialog: Opened = open(new FakeWindowPartContext());
 
