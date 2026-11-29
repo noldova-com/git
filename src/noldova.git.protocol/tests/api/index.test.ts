@@ -36,6 +36,7 @@ describe("The protocol package's API", () => {
       "GitBranchTrack",
       "GitBranches",
       "GitChanged",
+      "GitCloneCancelParams",
       "GitCloneParams",
       "GitCloneProgress",
       "GitCode",

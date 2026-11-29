@@ -251,7 +251,8 @@ describe("RuntimePart", () => {
       GitNames.fetchMethod,
       GitNames.stashMethod,
       GitNames.cloneMethod,
-      GitNames.initMethod
+      GitNames.initMethod,
+      GitNames.cancelCloneMethod
     ]);
     assert.equal(status.branch, "main");
     assert.deepEqual(status.entries.map(t => t.path), ["a.txt"]);
@@ -581,9 +582,10 @@ describe("RuntimePart", () => {
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
 
-    it("refuses git.clone and git.init from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init and git.cancelClone from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
-      const cases: readonly [string, JsonValue][] = [[GitNames.cloneMethod, { url: repository.folder, folder: copy }], [GitNames.initMethod, { folder: copy }]];
+      const cases: readonly [string, JsonValue][] = [[GitNames.cloneMethod, { url: repository.folder, folder: copy }], [GitNames.initMethod, { folder: copy }],
+        [GitNames.cancelCloneMethod, { progress: "c1" }]];
 
       for (const [name, payload] of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
@@ -609,6 +611,32 @@ describe("RuntimePart", () => {
       await assert.rejects(writeAsync(GitNames.cloneMethod, { url: repository.folder, folder: copy }), failure(DesktopCode.Internal, FailureCode.Git));
       assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: path.join(repository.root, "quiet") }), null);
       assert.equal(supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent).length, progress.length);
+    });
+
+    it("cancels a running clone for the connection that started it with the same progress id, which removes what it made and answers Cancelled", async () => {
+      const cancelAsync = (progress: string, connection: number): Promise<JsonValue> => {
+        const handler = supervisor.methods.get(GitNames.cancelCloneMethod);
+        assert.ok(handler !== undefined);
+        return handler.handleAsync(new RequestContext(ShellClients.mainProcess, { progress }, new AbortController().signal, connection, 2));
+      };
+      const url = pathToFileURL(repository.folder).href;
+      const kept = path.join(repository.root, "kept");
+      const cancelled = path.join(repository.root, "cancelled");
+
+      const keeping = writeAsync(GitNames.cloneMethod, { url, folder: kept, progress: "c1" });
+      assert.deepEqual(await Promise.all([cancelAsync("c2", 1), cancelAsync("c1", 3), cancelAsync("null", 1)]), [null, null, null]);
+      assert.equal(await keeping, null);
+      const quiet = writeAsync(GitNames.cloneMethod, { url, folder: path.join(repository.root, "quiet") });
+      assert.equal(await cancelAsync("null", 1), null);
+      assert.equal(await quiet, null);
+      const cancelling = writeAsync(GitNames.cloneMethod, { url, folder: cancelled, progress: "c1" });
+      assert.equal(await cancelAsync("c1", 1), null);
+
+      await assert.rejects(cancelling, (error: unknown) => error instanceof MethodFailureException && error.failure.code === DesktopCode.Cancelled
+        && error.failure.message === "The clone was cancelled.");
+      await assert.rejects(stat(cancelled), { code: "ENOENT" });
+      assert.equal((await repository.runGitAsync(["-C", kept, "rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
+      await assert.rejects(cancelAsync("", 1), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     });
 
     it("starts a repository for a person's click, journals it as not undoable, and refuses a folder already inside one", async () => {

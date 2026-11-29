@@ -4931,6 +4931,12 @@ export declare class GitNames {
   public static readonly cloneProgressEvent: string;
 
   /**
+   * `git.cancelClone`: cancels the running clone that the same connection started with the {@link GitCloneCancelParams}' progress id, which then removes what
+   * it made and fails as `Cancelled`; answers at once, doing nothing when no such clone runs. For the app's main process only.
+   */
+  public static readonly cancelCloneMethod: string;
+
+  /**
    * `git.rebasePlan`: reads what rebasing the current branch onto a commit would replay, with {@link GitRebasePlanParams}, answering {@link GitRebasePlan}; it changes nothing.
    */
   public static readonly rebasePlanMethod: string;
@@ -6267,6 +6273,45 @@ export declare class GitCloneParams {
 
   /**
    * Writes the parameters' JSON form, with the fields `url`, `folder` and, when there is one, `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.cancelClone`: the progress id of the clone to cancel.
+ * @example
+ * ```ts
+ * import { GitCloneCancelParams } from "@noldova/git.protocol";
+ * export const params: GitCloneCancelParams = new GitCloneCancelParams("c1");
+ * ```
+ */
+export declare class GitCloneCancelParams {
+  /**
+   * The progress id the clone's `git.clone` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the parameters.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCloneCancelParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `progress`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
