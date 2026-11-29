@@ -332,9 +332,15 @@ describe("GitWindowPart", () => {
     });
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const commands: CommandContribution[] = [];
-    for (const member of ["provideUndo", "registerView", "registerDocument", "openDocument", "registerSettingsPage", "setSettingsRows", "onViewClosed", "onEvent",
-      "onSettingChanged"])
-      context.allow(member);
+    context.allow("provideUndo");
+    context.allow("registerView");
+    context.allow("registerDocument");
+    context.allow("openDocument");
+    context.allow("registerSettingsPage");
+    context.allow("setSettingsRows");
+    context.allow("onViewClosed");
+    context.allow("onEvent");
+    context.allow("onSettingChanged");
     context.answer("registerCommand", t => {
       commands.push(t);
     });

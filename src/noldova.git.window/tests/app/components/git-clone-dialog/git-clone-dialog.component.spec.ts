@@ -28,12 +28,25 @@ import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 
 type Answer = JsonValue | Error | ((params: JsonValue) => JsonValue | Error);
 
+class Held {
+  public readonly promise: Promise<JsonValue>;
+  public resolve: (value: JsonValue) => void = () => undefined;
+  public reject: (reason: Error) => void = () => undefined;
+
+  public constructor() {
+    this.promise = new Promise<JsonValue>((resolve, reject) => {
+      this.resolve = resolve;
+      this.reject = reject;
+    });
+  }
+}
+
 class Requests {
-  private readonly held: Map<string, PromiseWithResolvers<JsonValue>> = new Map();
+  private readonly held: Map<string, Held> = new Map();
 
   public constructor(context: FakeWindowPartContext, answers: Readonly<Record<string, Answer>>) {
     context.answer("requestAsync", async (method, params) => {
-      const held: PromiseWithResolvers<JsonValue> | undefined = this.held.get(method);
+      const held: Held | undefined = this.held.get(method);
       if (!Object.isUndefined(held)) {
         this.held.delete(method);
         return held.promise;
@@ -48,8 +61,8 @@ class Requests {
     });
   }
 
-  public hold(method: string): PromiseWithResolvers<JsonValue> {
-    const held: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+  public hold(method: string): Held {
+    const held: Held = new Held();
     this.held.set(method, held);
     return held;
   }
@@ -106,13 +119,13 @@ class Opened {
     return this.find<HTMLButtonElement>(selector).disabled;
   }
 
-  public cloneCalls(): readonly JsonValue[] {
+  public cloneCalls(): readonly unknown[] {
     return this.context.callsOf("requestAsync").filter(t => t[0] === "git.clone").map(t => t[1]);
   }
 
   public progressId(): string {
     const [call] = this.cloneCalls();
-    const id: unknown = Object.isObject(call) ? call["progress"] : null;
+    const id: unknown = Object.isObject(call) && "progress" in call ? call.progress : null;
     if (!Object.isString(id))
       throw new Error("No clone ran.");
     return id;
@@ -174,7 +187,7 @@ describe("GitCloneDialogComponent", () => {
   it("clones a typed address into the chosen folder under the name it takes from the address, showing git's progress, and answers the new folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: Requests = new Requests(context, {});
-    const clone: PromiseWithResolvers<JsonValue> = requests.hold("git.clone");
+    const clone: Held = requests.hold("git.clone");
     context.answer("chooseFolderAsync", async () => "/work");
     const dialog: Opened = open(context);
 
@@ -226,7 +239,7 @@ describe("GitCloneDialogComponent", () => {
 
     expect([empty, typed, refused, blank]).toEqual([[true, 0], false,
       [true, "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..", "true"], [true, false]]);
-    expect([dialog.cloneCalls().map(t => Object.isObject(t) ? t["folder"] : null), dialog.answers]).toEqual([["C:\\work\\my site"], ["C:\\work\\my site"]]);
+    expect([dialog.cloneCalls().map(t => Object.isObject(t) && "folder" in t ? t.folder : null), dialog.answers]).toEqual([["C:\\work\\my site"], ["C:\\work\\my site"]]);
   });
 
   it("keeps the dialog open with git's reason or the call's when the clone fails, clearing it once the address changes", async () => {
@@ -254,7 +267,7 @@ describe("GitCloneDialogComponent", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const cancels: Error[] = [new RuntimeRequestException(DesktopCode.Unavailable, "The runtime is restarting.")];
     const requests: Requests = new Requests(context, { "git.cancelClone": () => cancels.shift() ?? null });
-    const clone: PromiseWithResolvers<JsonValue> = requests.hold("git.clone");
+    const clone: Held = requests.hold("git.clone");
     const dialog: Opened = open(context);
     dialog.type(".url", "https://github.com/team/big.git");
     dialog.click(".clone");
@@ -288,7 +301,7 @@ describe("GitCloneDialogComponent", () => {
     GitCloneFolders.remember("/work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: Requests = new Requests(context, { "git.cancelClone": new RuntimeRequestException(DesktopCode.Unavailable, "The runtime is restarting.") });
-    const clone: PromiseWithResolvers<JsonValue> = requests.hold("git.clone");
+    const clone: Held = requests.hold("git.clone");
     const dialog: Opened = open(context);
     dialog.type(".url", "https://github.com/team/site.git");
     dialog.click(".clone");
@@ -307,10 +320,10 @@ describe("GitCloneDialogComponent", () => {
   it("lists a signed-in account's repositories in its own tab, read once, filters them by name, and clones the picked one", async () => {
     GitCloneFolders.remember("/work");
     const host: FakeWindowPartContext = new FakeWindowPartContext();
-    const read: PromiseWithResolvers<JsonValue> = new Requests(host, {}).hold(HostingNames.nameOf("git-github", HostingNames.readRepositoriesMethod));
+    const read: Held = new Requests(host, {}).hold(HostingNames.nameOf("git-github", HostingNames.readRepositoriesMethod));
     provideAccounts(host, signal([signedIn("7", "octocat")]));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const clone: PromiseWithResolvers<JsonValue> = new Requests(context, {}).hold("git.clone");
+    const clone: Held = new Requests(context, {}).hold("git.clone");
     const dialog: Opened = open(context);
 
     const pills: readonly string[] = dialog.texts("[role=radio]");
@@ -338,7 +351,7 @@ describe("GitCloneDialogComponent", () => {
     expect([pills, reading, listed, filtered]).toEqual([["URL", "octocat · GitHub"], ["Reading the repositories…", false, true],
       [["team/site", "team/notes", "kim/api"], ["Private"], false, "octocat · GitHub"], ["team/site", "team/notes"]]);
     expect([picked, back, cloning]).toEqual([[["team/notes"], "notes", false], [true, true], ["true", "true"]]);
-    expect([host.callsOf("requestAsync"), dialog.cloneCalls().map(t => Object.isObject(t) ? [t["url"], t["folder"]] : null), dialog.answers]).toEqual([
+    expect([host.callsOf("requestAsync"), dialog.cloneCalls().map(t => Object.isObject(t) && "url" in t && "folder" in t ? [t.url, t.folder] : null), dialog.answers]).toEqual([
       [["git-github.readRepositories", { account: 7 }]], [["https://github.com/team/site.git", "/work/site"]], ["/work/site"]]);
   });
 
@@ -352,7 +365,7 @@ describe("GitCloneDialogComponent", () => {
       5: new HostRepositoryList([], false).toJson(),
       6: new HostRepositoryList([site, api], true).toJson()
     };
-    new Requests(host, { "git-github.readRepositories": params => lists[Object.isObject(params) && Object.isNumber(params["account"]) ? params["account"] : 0] ?? null });
+    new Requests(host, { "git-github.readRepositories": params => lists[Object.isObject(params) && "account" in params && Object.isNumber(params.account) ? params.account : 0] ?? null });
     provideAccounts(host, signal(["1", "2", "3", "4", "5", "6"].map(t => signedIn(t, `user${t}`))));
     const dialog: Opened = open(new FakeWindowPartContext());
 

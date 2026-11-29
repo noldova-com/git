@@ -97,17 +97,18 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await openAsync(new Promise(() => undefined));
     const surface: HTMLElement = element.querySelector<HTMLElement>("nol-dialog") ?? element;
-    const [pills, filter, list, label, parent, choose, name] = [".sources", ".filter", ".repositories", ".destination .label", ".parent", ".choose", ".name-field"]
+    const [pills = new DOMRect(), filter = new DOMRect(), list = new DOMRect(), label = new DOMRect(), parent = new DOMRect(), choose = new DOMRect(),
+      name = new DOMRect()] = [".sources", ".filter", ".repositories", ".destination .label", ".parent", ".choose", ".name-field"]
       .map(t => box(element.querySelector(t)));
     const rows: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".repository")];
     const row: DOMRect = box(rows[1] ?? null);
     const rowName: DOMRect = box(rows[1]?.querySelector(".name") ?? null);
     const privateText: DOMRect = box(rows[1]?.querySelector(".private") ?? null);
 
-    expect([filter, list, label].map(t => rem(t.left - (pills?.left ?? 0)))).toEqual([0, 0, 0]);
-    expect([rem((choose?.right ?? 0) - (list?.right ?? 0)), rem((name?.right ?? 0) - (list?.right ?? 0)), rem((name?.left ?? 0) - (parent?.left ?? 0)),
-      rem((filter?.width ?? 0) - (list?.width ?? 0))]).toEqual([0, 0, 0, 0]);
-    expect([rem((list?.top ?? 0) - (filter?.bottom ?? 0)), rem(list?.height ?? 0), rem(row.height), rem(rowName.left - row.left), rem(row.right - privateText.right),
+    expect([filter, list, label].map(t => rem(t.left - pills.left))).toEqual([0, 0, 0]);
+    expect([rem(choose.right - list.right), rem(name.right - list.right), rem(name.left - parent.left),
+      rem(filter.width - list.width)]).toEqual([0, 0, 0, 0]);
+    expect([rem(list.top - filter.bottom), rem(list.height), rem(row.height), rem(rowName.left - row.left), rem(row.right - privateText.right),
       rem(rowName.right - privateText.left) <= -0.5]).toEqual([0.5, 14.125, 1.75, 0.5, 0.5, true]);
     expect([getComputedStyle(rows[2] ?? element).backgroundColor, rows[2]?.getAttribute("aria-selected"), getComputedStyle(rows[1]?.querySelector(".name") ?? element).textOverflow])
       .toEqual([resolve("var(--nol-selected)"), "true", "ellipsis"]);
@@ -124,11 +125,11 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     const fits: readonly string[] = GitLayout.problemsOf(surface);
     element.querySelector<HTMLElement>(".clone")?.click();
     await untilAsync(() => !Object.isNull(element.querySelector(".progress-text")));
-    const [list, bar, text] = [".repositories", ".progress", ".progress-text"].map(t => box(element.querySelector(t)));
+    const [list = new DOMRect(), bar = new DOMRect(), text = new DOMRect()] = [".repositories", ".progress", ".progress-text"].map(t => box(element.querySelector(t)));
 
     expect([fits, rem(box(surface).right - box(document.body).right) <= 0]).toEqual([[], true]);
-    expect([rem((bar?.left ?? 0) - (list?.left ?? 0)), rem((bar?.width ?? 0) - (list?.width ?? 0)), rem((text?.top ?? 0) - (bar?.bottom ?? 0)),
-      rem((text?.left ?? 0) - (list?.left ?? 0))]).toEqual([0, 0, 0.25, 0]);
+    expect([rem(bar.left - list.left), rem(bar.width - list.width), rem(text.top - bar.bottom),
+      rem(text.left - list.left)]).toEqual([0, 0, 0.25, 0]);
     expect(GitLayout.problemsOf(surface)).toEqual([]);
 
     await page.screenshot({ element: surface, path: `${screenshots}/git-clone-dialog-narrowest-${mode}.png` });
