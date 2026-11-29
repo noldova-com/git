@@ -10,6 +10,8 @@ import "@noldova/context.core";
 import {
   ConflictKind, FileState, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, OperationKind, SigningFormat, StatusUpstream
 } from "@noldova/git.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
@@ -177,6 +179,8 @@ describe("GitCommitCardComponent", () => {
   });
 
   it("offers Suggest, not built yet, beside the message's heading only while the app turns AI features on, its text ending 0.75rem inside the panel", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     view.element.style.width = "25rem";
     const off: readonly number[] = [view.all(".suggest").length, view.all(".heading > *").length];
