@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "The Git module for apps on Noldova Desktop: a folder's Git state and changes, and agent tools that run Git through permission requests.",
   "type": "module",
   "license": "MIT",
@@ -31,8 +31,8 @@
   },
   "dependencies": {
     "@noldova/checkpoints.protocol": "0.0.4",
-    "@noldova/git.protocol": "0.0.9",
-    "@noldova/git.window": "0.0.9"
+    "@noldova/git.protocol": "0.0.10",
+    "@noldova/git.window": "0.0.10"
   },
   "peerDependencies": {
     "@noldova/desktop.protocol": ">=0.0.19 <0.1.0",
