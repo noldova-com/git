@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, GitNames, type GitJournalEntry, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitJournalEntry, RebaseAction, RebaseStep, ResetMode, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
@@ -271,59 +271,70 @@ describe("UndoWriter", () => {
     await assert.rejects(undoAsync(made), { message: "broken" });
   });
 
-  const cancelAfterRemovalAsync = async (made: GitJournalEntry, cutting: boolean): Promise<readonly string[]> => {
+  const cancelAfterRemovalAsync = async (made: GitJournalEntry, reread: "whole" | "cut" | Error, last: number = 1): Promise<unknown> => {
     const cancel = new AbortController();
-    const removals: string[] = [];
+    let removals = 0;
+    let failure: Error | null = null;
     runner.starting = command => {
       if (command.includes("--remove-section"))
-        removals.push(command);
+        removals += 1;
+      const thrown = failure;
+      if (thrown !== null && command.includes("--name-only")) {
+        failure = null;
+        throw thrown;
+      }
     };
     runner.finishing = command => {
-      if (!command.includes("--remove-section"))
+      if (!command.includes("--remove-section") || removals < last)
         return;
       cancel.abort();
-      runner.truncating = cutting ? "config --local --name-only" : null;
+      runner.truncating = reread === "cut" ? "config --local --name-only" : null;
+      failure = reread instanceof Error ? reread : null;
       throw cancel.signal.reason;
     };
     const error: unknown = await writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal)
       .then(() => null, (thrown: unknown) => thrown);
+    assert.equal(removals, last);
+    return error;
+  };
+  const branchesOf = (error: unknown): readonly string[] => {
     assert.ok(error instanceof UndoSettingsKeptException);
-    assert.equal(removals.length, 1);
     return error.branches;
   };
 
   test("names only the branches whose settings stay when a cancel lands after git removed one, and starts no removal after the cancel", async () => {
     const made = await makeTwoAsync();
 
-    const kept = await cancelAfterRemovalAsync(made, false);
+    const kept = branchesOf(await cancelAfterRemovalAsync(made, "whole"));
 
     assert.deepEqual([kept, ...await keptAsync(made)], [["two"], "", null, [GitNames.undoMethod], ["branch.two.remote=origin"]]);
   });
 
-  test("names every branch from the cancel on when the settings it reads again are cut short", async () => {
+  test("names every branch from the cancel on when the settings it reads again are cut short, or that read fails", async () => {
+    const cut = branchesOf(await cancelAfterRemovalAsync(await makeTwoAsync(), "cut"));
+    const cutSettings = [await settingsOf("one"), await settingsOf("two")];
+    runner.truncating = null;
+    await repository.runGitAsync(["config", "--remove-section", "branch.two"]);
     const made = await makeTwoAsync();
 
-    const kept = await cancelAfterRemovalAsync(made, true);
+    const failed = branchesOf(await cancelAfterRemovalAsync(made, new GitFailedException("config", { text: "failed", source: UntrustedSource.Repository })));
 
-    assert.deepEqual([kept, await settingsOf("one"), await settingsOf("two")], [["one", "two"], [], ["branch.two.remote=origin"]]);
+    assert.deepEqual([cut, cutSettings, failed, ...await keptAsync(made)],
+      [["one", "two"], [[], ["branch.two.remote=origin"]], ["one", "two"], "", null, [GitNames.undoMethod, GitNames.undoMethod], ["branch.two.remote=origin"]]);
   });
 
-  test("names no branch when a cancel lands after git removed the last one's settings, leaving the runner to tell the cancelled write's outcome", async () => {
+  test("passes on a read of the settings again that fails other than git's way", async () => {
+    const error = await cancelAfterRemovalAsync(await makeTwoAsync(), new Error("broken"));
+
+    assert.ok(error instanceof WriteOutcomeUnknownException);
+  });
+
+  test("records as done an undo whose cancel lands after git removed the last branch's settings, naming no branch", async () => {
     const made = await makeTwoAsync();
-    const cancel = new AbortController();
-    let removals = 0;
-    runner.finishing = command => {
-      if (!command.includes("--remove-section") || ++removals < 2)
-        return;
-      cancel.abort();
-      throw cancel.signal.reason;
-    };
 
-    await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal),
-      (error: unknown) => error instanceof WriteOutcomeUnknownException);
+    const error = await cancelAfterRemovalAsync(made, "whole", 2);
 
-    assert.deepEqual([removals, (await repository.runGitAsync(["branch", "--list", "one", "two"])).trim(), journal.find(folders.commonGitFolder, made.id), await settingsOf("one"), await settingsOf("two")],
-      [2, "", null, [], []]);
+    assert.deepEqual([error, ...await keptAsync(made)], [null, "", null, [GitNames.undoMethod], []]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {

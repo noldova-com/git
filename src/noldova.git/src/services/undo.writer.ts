@@ -131,14 +131,27 @@ export class UndoWriter implements IGitWrite {
       }
     }
     const left = stopped === null ? [] : await this.stillSetOfAsync(folders, branches.slice(stopped));
-    const kept = branches.filter(t => refused.includes(t) || left.includes(t));
+    UndoWriter.throwIfKept(branches.filter(t => refused.includes(t) || left.includes(t)), errors);
+  }
+
+  private static throwIfKept(kept: readonly string[], errors: readonly string[]): void {
     if (kept.length > 0)
       throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
   }
 
   private async stillSetOfAsync(folders: RepositoryFolders, branches: readonly string[]): Promise<readonly string[]> {
-    const settings = (await this.snapshots.readAsync(folders, false)).settings;
+    const settings = await this.readSettingsAsync(folders);
     return settings === null ? branches : branches.filter(t => settings.has(t));
+  }
+
+  private async readSettingsAsync(folders: RepositoryFolders): Promise<ReadonlySet<string> | null> {
+    try {
+      return (await this.snapshots.readAsync(folders, false)).settings;
+    } catch (error) {
+      if (!(error instanceof GitFailureException))
+        throw error;
+      return null;
+    }
   }
 
   private async removeSectionAsync(folders: RepositoryFolders, branch: string, signal?: AbortSignal): Promise<ProgramResult | null> {
