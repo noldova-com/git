@@ -92,6 +92,7 @@ describe("GitViewComponent", () => {
     dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
     await Wait.until(() => dialogs().length === 0);
     await view.state.refreshAsync();
+    await Wait.until(() => view.context.callsOf("openDocument").length === 1);
     view.fixture.detectChanges();
     const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
 
