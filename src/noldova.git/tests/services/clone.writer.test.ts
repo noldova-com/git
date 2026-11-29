@@ -162,7 +162,9 @@ describe("CloneWriter", () => {
   test("passes on a failure to make the folder other than one already there, before git runs", async () => {
     const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
     vi.mocked(mkdir).mockResolvedValueOnce(undefined).mockRejectedValueOnce(denied);
-    onTestFinished(() => vi.mocked(mkdir).mockReset());
+    onTestFinished(() => {
+      vi.mocked(mkdir).mockReset();
+    });
 
     await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), (error: unknown) => error === denied);
 
@@ -185,7 +187,9 @@ describe("CloneWriter", () => {
     const reason = new Error("cancelled");
     runner.failing = "clone --progress";
     vi.mocked(rm).mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy());
-    onTestFinished(() => vi.mocked(rm).mockReset());
+    onTestFinished(() => {
+      vi.mocked(rm).mockReset();
+    });
 
     await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
     runner.failing = null;
