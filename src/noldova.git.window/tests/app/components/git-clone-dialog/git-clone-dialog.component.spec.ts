@@ -193,6 +193,7 @@ describe("GitCloneDialogComponent", () => {
 
     const pills: boolean = dialog.has("nol-choice-pills");
     dialog.type(".url", "https://github.com/team/site.git");
+    await untilAsync(() => dialog.find<HTMLInputElement>(".name-field").value.length > 0);
     const named: readonly unknown[] = [dialog.find<HTMLInputElement>(".name-field").value, dialog.text(".parent"), dialog.isOff(".clone")];
     dialog.click(".choose");
     await untilAsync(() => dialog.text(".parent") === "/work");
@@ -336,6 +337,7 @@ describe("GitCloneDialogComponent", () => {
     dialog.type(".filter", " TEAM/ ");
     const filtered: readonly string[] = dialog.texts(".repository .name");
     dialog.click(".repository:nth-child(2)");
+    await untilAsync(() => dialog.find<HTMLInputElement>(".name-field").value.length > 0);
     const picked: readonly unknown[] = [dialog.texts(".repository[aria-selected=true] .name"), dialog.find<HTMLInputElement>(".name-field").value, dialog.isOff(".clone")];
     dialog.click("[data-nol-value=url]");
     const back: readonly unknown[] = [dialog.has(".url"), dialog.isOff(".clone")];

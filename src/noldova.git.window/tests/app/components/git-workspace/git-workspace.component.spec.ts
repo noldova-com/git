@@ -98,6 +98,7 @@ describe("GitWorkspaceComponent", () => {
           throw answer;
         return answer;
       });
+      context.answer("chooseFolderAsync", async () => null);
       context.allow("openDocument");
       context.allow("updateDocument");
       context.allow("closeDocument");
@@ -599,7 +600,6 @@ describe("GitWorkspaceComponent", () => {
     onTestFinished(() => GitAddRequests.clear());
     GitAddRequests.ask(GitAddKind.Init);
     const screen: Screen = Screen.render("open");
-    screen.context.answer("chooseFolderAsync", async () => null);
     const dialogs = (): number => document.querySelectorAll("nol-git-clone-dialog").length;
     const closeAsync = async (): Promise<void> => {
       await screen.untilAsync(() => dialogs() === 1);

@@ -81,6 +81,7 @@
 
 .name-field {
   grid-column: 2 / -1;
+  width: 100%;
 }
 
 .refused {
