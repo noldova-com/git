@@ -117,7 +117,7 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     await page.screenshot({ element: surface, path: `${screenshots}/git-clone-dialog-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("fits the app's narrowest window, 640 by 480, with nothing clipped, outside it or overlapping, and shows the clone's progress across the content, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("fits the app's narrowest window, 640 by 480, with nothing clipped, scrolled out of view, outside it or overlapping, and shows the clone's progress across the content, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     await page.viewport(640, 480);
     const element: HTMLElement = await openAsync(new Promise(() => undefined));
@@ -127,7 +127,9 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     await untilAsync(() => !Object.isNull(element.querySelector(".progress-text")));
     const [list = new DOMRect(), bar = new DOMRect(), text = new DOMRect()] = [".repositories", ".progress", ".progress-text"].map(t => box(element.querySelector(t)));
 
-    expect([fits, rem(box(surface).right - box(document.body).right) <= 0]).toEqual([[], true]);
+    const scrolled: readonly string[] = [surface, ...surface.querySelectorAll<HTMLElement>("*")].filter(t => !t.classList.contains("repositories") && t.scrollHeight > t.clientHeight + 1)
+      .map(t => `${t.tagName.toLowerCase()}.${t.className} ${rem(t.scrollHeight - t.clientHeight)}`);
+    expect([fits, scrolled, rem(box(surface).right - box(document.body).right) <= 0]).toEqual([[], [], true]);
     expect([rem(bar.left - list.left), rem(bar.width - list.width), rem(text.top - bar.bottom),
       rem(text.left - list.left)]).toEqual([0, 0, 0.25, 0]);
     expect(GitLayout.problemsOf(surface)).toEqual([]);
