@@ -307,16 +307,14 @@ describe("CloneWriter", () => {
   });
 
   test("refuses to clone on a git CVE-2024-32004 affects before it makes a folder or runs the clone, saying which git to install, and clones on its fixed release", async () => {
-    runner.answering = ["version", "git version 2.39.3.windows.1
-"];
+    runner.answering = ["version", "git version 2.39.3.windows.1\n"];
 
     await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), (error: unknown) =>
       failure(GitTooOldException, GitCode.GitTooOld)(error) && error instanceof GitTooOldException && error.gitVersion === "2.39.3.windows.1"
       && error.message === "Git 2.39.3.windows.1 can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git 2.45.1 or later, then clone again.");
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
 
-    runner.answering = ["version", "git version 2.39.4.windows.1
-"];
+    runner.answering = ["version", "git version 2.39.4.windows.1\n"];
     await new CloneWriter(runner, supervisor.context.log, new GitVersionReader(runner), repository.folder, copy, unheard).runAsync();
     assert.equal(await headAsync(copy), await headAsync(repository.folder));
   });
