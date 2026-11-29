@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -57,10 +59,10 @@ class TestTiming {
     for (const [file, times] of [...this.times].sort(([left], [right]) => left < right ? -1 : Number(left > right))) {
       const median = TestTiming.median(times);
       const allowed = listed.get(file);
-      const limit = allowed === undefined ? Resources.fileBudgetMilliseconds : allowed * (1 + Resources.timingMargin);
+      const limit = Object.isUndefined(allowed) ? Resources.fileBudgetMilliseconds : allowed * (1 + Resources.timingMargin);
       const isOver = median > limit;
       over += Number(isOver);
-      if (isOver || allowed !== undefined || median > Resources.fileBudgetMilliseconds)
+      if (isOver || !Object.isUndefined(allowed) || median > Resources.fileBudgetMilliseconds)
         console.log(Resources.formatTimingMedian(file, median, limit, isOver));
     }
     for (const file of [...listed.keys()].filter(t => !this.times.has(t))) {

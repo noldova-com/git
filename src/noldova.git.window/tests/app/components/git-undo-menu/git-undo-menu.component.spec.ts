@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { GitUndoMenuComponent } from "../../../../src/app/components/git-undo-menu/git-undo-menu.component.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
@@ -32,6 +33,7 @@ class Menu {
   public readonly handled: unknown[] = [];
   public reads: number = 0;
   public failure: Error | null = null;
+  public journal: Promise<readonly GitJournalEntry[]> | null = null;
   public readonly fixture: ComponentFixture<GitUndoMenuComponent>;
 
   public constructor() {
@@ -39,6 +41,8 @@ class Menu {
       this.reads++;
       if (!Object.isNull(this.failure))
         throw this.failure;
+      if (!Object.isNull(this.journal))
+        this.recentActions.set(await this.journal);
     }, undoEntryAsync: async (entry: GitJournalEntry): Promise<void> => {
       this.undone.push(entry);
     } };
@@ -59,11 +63,34 @@ class Menu {
   }
 
   public async openAsync(): Promise<void> {
+    this.button().click();
+    await this.settleAsync();
+  }
+
+  public async openByKeyAsync(): Promise<void> {
+    this.button().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await this.settleAsync();
+  }
+
+  private button(): HTMLButtonElement {
     const button: unknown = this.fixture.nativeElement instanceof HTMLElement ? this.fixture.nativeElement.querySelector(".recent") : null;
     if (!(button instanceof HTMLButtonElement))
       throw new Error("The menu has no button.");
-    button.click();
-    await this.settleAsync();
+    return button;
+  }
+
+  public hold(): (entries: readonly GitJournalEntry[]) => void {
+    let resolve: (entries: readonly GitJournalEntry[]) => void = () => undefined;
+    this.journal = new Promise(t => {
+      resolve = t;
+    });
+    return resolve;
+  }
+
+  public focused(): number {
+    const active: Element | null = document.activeElement;
+    return active instanceof HTMLElement ? this.items.indexOf(active) : -1;
   }
 
   public async settleAsync(): Promise<void> {
@@ -82,6 +109,42 @@ describe("GitUndoMenuComponent", () => {
     await menu.openAsync();
 
     expect([menu.reads, menu.rows()]).toEqual([1, [["No actions yet", true]]]);
+  });
+
+  it("lists the actions the journal answers after the menu opens, the first time it opens, and keeps the focus in the menu on the newest", async () => {
+    const menu: Menu = new Menu();
+    const answer = menu.hold();
+    await menu.openAsync();
+    const before: readonly (readonly unknown[])[] = menu.rows();
+
+    answer([entryOf("7", "git.commit", "main", UndoMode.Refs), entryOf("6", "git.stage", "main", UndoMode.Index)]);
+    await menu.settleAsync();
+
+    expect([before, menu.rows(), menu.focused()]).toEqual([[["No actions yet", true]], [[`Commit on main|${time}|Undo`, false], [`Stage on main|${time}|Undo`, false]], 0]);
+  });
+
+  it("reads the journal when ArrowDown opens the menu, and lists its actions with the focus on the newest", async () => {
+    const menu: Menu = new Menu();
+    const answer = menu.hold();
+    await menu.openByKeyAsync();
+    const before: readonly unknown[] = [menu.reads, menu.rows()];
+
+    answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
+    await menu.settleAsync();
+
+    expect([before, menu.rows(), menu.focused()]).toEqual([[1, [["No actions yet", true]]], [[`Commit on main|${time}|Undo`, false]], 0]);
+  });
+
+  it("leaves the menu closed when it closes before the journal answers, reading only as it opens", async () => {
+    const menu: Menu = new Menu();
+    const answer = menu.hold();
+    await menu.openAsync();
+    await menu.openAsync();
+
+    answer([entryOf("7", "git.commit", "main", UndoMode.Refs)]);
+    await menu.settleAsync();
+
+    expect([menu.reads, menu.rows(), menu.focused()]).toEqual([1, [], -1]);
   });
 
   it("lists each action on its branch with its time, offering Undo only for one Git can undo", async () => {

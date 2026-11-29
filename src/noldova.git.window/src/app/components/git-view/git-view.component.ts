@@ -24,6 +24,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewCommands } from "../../services/git-view-commands.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitBranchCardComponent } from "../git-branch-card/git-branch-card.component.ts";
@@ -66,6 +67,7 @@ export class GitViewComponent {
   public constructor() {
     const destroyed: DestroyRef = inject(DestroyRef);
     destroyed.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
+    destroyed.onDestroy(GitViewCommands.attach(this.state));
     effect(() => {
       const folder: string | null = this.lookFolder();
       untracked(() => this.lookUnder(folder));

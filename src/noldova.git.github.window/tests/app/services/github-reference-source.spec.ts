@@ -11,11 +11,13 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { DeviceCode, HostAccount, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState }
+  from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { GitHubHome } from "../../../src/app/models/github-home.ts";
 import { GitHubReferenceRead } from "../../../src/app/models/github-reference-read.ts";
 import { GitHubReferenceSource } from "../../../src/app/services/github-reference-source.ts";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture.ts";
@@ -87,10 +89,12 @@ describe("GitHubReferenceSource", () => {
     await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#1", "Open", "Fix the greeting"]));
   });
 
-  it("knows no link but a GitHub issue's or pull request's, and asks GitHub nothing about the others", () => {
-    expect(["https://example.com/octocat/hello-world/issues/1", "https://github.com/octocat/hello-world", "chat://c1", "docs/readme.md"]
-      .map(t => source().find(t))).toEqual([null, null, null, null]);
-    expect(context.methods).toEqual([signInMethod]);
+  it("knows no link but an issue's or pull request's, keeps one on a server no account is on plain, and asks GitHub nothing about them", () => {
+    const elsewhere = find("https://example.com/octocat/hello-world/issues/1");
+
+    expect(["https://github.com/octocat/hello-world", "https://[::1]/octocat/hello-world/issues/1", "https://a_b.example.com/octocat/hello-world/issues/1",
+      "chat://c1", "docs/readme.md"].map(t => source().find(t))).toEqual([null, null, null, null, null]);
+    expect([elsewhere(), context.methods]).toEqual([null, [signInMethod]]);
   });
 
   it("turns the reference into a plain link when no one is signed in to GitHub, and asks no one to sign in", async () => {
@@ -145,10 +149,10 @@ describe("GitHubReferenceSource", () => {
     context.answerModule(statusMethod, () => statusOf(gitHubRemote));
     const home = source().homeOf("/work/teamrun");
     const before = home();
-    await Wait.until(() => expect(home()).toBe("noldova-com/teamrun"));
+    await Wait.until(() => expect(home()).toEqual(new GitHubHome("noldova-com/teamrun")));
     const reader = source().readerFor(home());
 
-    expect([before, source().homeOf("/work/teamrun") === home, source().readerFor("noldova-com/teamrun") === reader, source().readerFor(null) === source()])
+    expect([before, source().homeOf("/work/teamrun") === home, source().readerFor(new GitHubHome("noldova-com/teamrun")) === reader, source().readerFor(null) === source()])
       .toEqual([null, true, true, true]);
     expect(reader.findText?.("Fixed in #12, see octocat/hello-world#5.").map(t => t.url)).toEqual([
       "https://github.com/noldova-com/teamrun/issues/12", urlOf(5)
@@ -169,8 +173,8 @@ describe("GitHubReferenceSource", () => {
     answers[0]?.resolve(statusOf(gitHubRemote));
     answers[1]?.resolve(statusOf(null));
 
-    await Wait.until(() => expect([source().knownHomeOf("/work/teamrun"), source().knownHomeOf("/work/plain")]).toEqual(["noldova-com/teamrun", null]));
-    expect([before, source().homeOf("/work/teamrun")(), statusReads().length]).toEqual([[undefined, undefined], "noldova-com/teamrun", 2]);
+    await Wait.until(() => expect([source().knownHomeOf("/work/teamrun"), source().knownHomeOf("/work/plain")]).toEqual([new GitHubHome("noldova-com/teamrun"), null]));
+    expect([before, source().homeOf("/work/teamrun")(), statusReads().length]).toEqual([[undefined, undefined], new GitHubHome("noldova-com/teamrun"), 2]);
   });
 
   it("knows no repository for a chat without a folder, a folder Git can't read or isn't running for, or a remote that isn't GitHub's, so a bare #N stays text", async () => {
@@ -186,8 +190,8 @@ describe("GitHubReferenceSource", () => {
     });
     const homes = [null, "relative/teamrun", "/work/gone", "/work/plain", "/work/broken", "/work/gitlab", "/work/teamrun"].map(t => source().homeOf(t));
 
-    await Wait.until(() => expect(homes.at(-1)?.()).toBe("noldova-com/teamrun"));
-    expect([homes.map(t => t()), statusReads().length]).toEqual([[null, null, null, null, null, null, "noldova-com/teamrun"], 5]);
+    await Wait.until(() => expect(homes.at(-1)?.()).toEqual(new GitHubHome("noldova-com/teamrun")));
+    expect([homes.map(t => t()), statusReads().length]).toEqual([[null, null, null, null, null, null, new GitHubHome("noldova-com/teamrun")], 5]);
     expect(source().readerFor(null).findText?.("Fixed in #12.")).toEqual([]);
   });
 
@@ -195,14 +199,14 @@ describe("GitHubReferenceSource", () => {
     let path = "noldova-com/teamrun";
     context.answerModule(statusMethod, () => statusOf(new GitRemote("origin", "github.com", path, RemoteTransport.Https)));
     const home = source().homeOf("/work/teamrun");
-    await Wait.until(() => expect(home()).toBe("noldova-com/teamrun"));
+    await Wait.until(() => expect(home()).toEqual(new GitHubHome("noldova-com/teamrun")));
 
     context.changeDependency("git", false);
     const off = home();
     path = "noldova-com/teamrun-next";
     context.changeDependency("git", true);
 
-    await Wait.until(() => expect(home()).toBe("noldova-com/teamrun-next"));
+    await Wait.until(() => expect(home()).toEqual(new GitHubHome("noldova-com/teamrun-next")));
     expect([off, statusReads().length]).toEqual([null, 2]);
   });
 
@@ -220,7 +224,7 @@ describe("GitHubReferenceSource", () => {
     answers[0]?.resolve(statusOf(gitHubRemote));
     answers[1]?.resolve(statusOf(new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)));
 
-    await Wait.until(() => expect(later()).toBe("octocat/hello-world"));
+    await Wait.until(() => expect(later()).toEqual(new GitHubHome("octocat/hello-world")));
     expect(home()).toBeNull();
   });
 
@@ -238,7 +242,7 @@ describe("GitHubReferenceSource", () => {
     answers[0]?.resolve(statusOf(new GitRemote("origin", "github.com", "octocat/old", RemoteTransport.Https)));
     answers[1]?.resolve(statusOf(gitHubRemote));
 
-    await Wait.until(() => expect(home()).toBe("noldova-com/teamrun"));
+    await Wait.until(() => expect(home()).toEqual(new GitHubHome("noldova-com/teamrun")));
     expect(statusReads()).toEqual([{ folder: "/work/teamrun" }, { folder: "/work/teamrun" }]);
   });
 
@@ -256,14 +260,81 @@ describe("GitHubReferenceSource", () => {
     const other = source().homeOf("/work/other");
     answers[0]?.resolve(statusOf(null));
     answers[1]?.resolve(statusOf(new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)));
-    await Wait.until(() => expect(other()).toBe("octocat/hello-world"));
+    await Wait.until(() => expect(other()).toEqual(new GitHubHome("octocat/hello-world")));
     const before = home();
 
     source().readHomeAgain("/work/teamrun");
     answers[2]?.resolve(statusOf(gitHubRemote));
 
-    await Wait.until(() => expect(home()).toBe("noldova-com/teamrun"));
+    await Wait.until(() => expect(home()).toEqual(new GitHubHome("noldova-com/teamrun")));
     expect([before, statusReads()]).toEqual([null, [{ folder: "/work/teamrun" }, { folder: "/work/other" }, { folder: "/work/teamrun" }]]);
+  });
+
+  describe("on a GitHub Enterprise server", () => {
+    const server = "ghe.example.com";
+    const serverUrl = (number: number): string => `https://ghe.example.com/example-owner/example-repository/issues/${number}`;
+    const accounts = (...signIns: readonly HostSignIn[]): HostAccountList =>
+      new HostAccountList([new HostAccountEntry(1, HostSignIn.fromJson(signedIn)), ...signIns.map((t, i) => new HostAccountEntry(i + 2, t, server))]);
+    const enterpriseSignedIn = HostSignIn.signedIn(new HostAccount("kim", null, null, ["repo"]));
+
+    it("reads a link to a server an account is signed in to as that server's reference, and leaves a server no account is on a plain link", async () => {
+      source().followAccounts(accounts(enterpriseSignedIn));
+      const item = find(serverUrl(3));
+
+      await Wait.until(() => expect(reads()).toEqual([3]));
+      expect([context.requests.find(t => t.method === readMethod)?.parameters, shown(item), find("https://other.example.org/example-owner/example-repository/issues/4")()])
+        .toEqual([{ host: "git-github", owner: "example-owner", repository: "example-repository", number: 3, place: server },
+          ["example-owner/example-repository#3", null, null], null]);
+      held.get(3)?.resolve(itemOf(3));
+      await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#3", "Open", "Fix the greeting"]));
+    });
+
+    it("shows a link drawn before the account list arrives once it names an account signed in to that server, and reads it then", async () => {
+      const item = find(serverUrl(3));
+      const before = [item(), reads()];
+
+      source().followAccounts(accounts(enterpriseSignedIn));
+      await Wait.until(() => expect(reads()).toEqual([3]));
+      const pending = shown(item);
+      held.get(3)?.resolve(itemOf(3));
+
+      await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#3", "Open", "Fix the greeting"]));
+      expect([before, pending, find(serverUrl(3)) === item]).toEqual([[null, []], ["example-owner/example-repository#3", null, null], true]);
+    });
+
+    it("reads a server's links once an account there signs in, keeps them while a sign-in waits, and turns them plain when it signs out", async () => {
+      source().followAccounts(accounts(HostSignIn.signedOut()));
+      const item = find(serverUrl(3));
+      const gitHub = find(urlOf(1));
+      await Wait.until(() => expect(reads()).toEqual([1]));
+      held.get(1)?.resolve(itemOf(1));
+      const before = item();
+
+      source().followAccounts(accounts(enterpriseSignedIn));
+      await Wait.until(() => expect(reads()).toEqual([1, 3]));
+      held.get(3)?.resolve(itemOf(3));
+      await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world#3", "Open", "Fix the greeting"]));
+      source().followAccounts(accounts(HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://ghe.example.com/login/device", Date.parse("2026-11-07T10:00:00.000Z")))));
+      const whileWaiting = shown(item);
+      source().followAccounts(accounts(HostSignIn.signedOut()));
+
+      expect([before, whileWaiting, item(), shown(gitHub), reads()]).toEqual([null, ["octocat/hello-world#3", "Open", "Fix the greeting"], null,
+        ["octocat/hello-world#1", "Open", "Fix the greeting"], [1, 3]]);
+    });
+
+    it("reads an Enterprise folder's repository again once an account is on its server, so a bare #N links to that server's item", async () => {
+      context.answerModule(statusMethod, () => statusOf(new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https)));
+      const home = source().homeOf("/work/enterprise");
+      await Wait.until(() => expect(statusReads().length).toBe(1));
+      const before = home();
+
+      source().followAccounts(accounts(HostSignIn.signedOut()));
+      await Wait.until(() => expect(home()).toEqual(new GitHubHome("example-owner/example-repository", server)));
+      source().followAccounts(accounts(HostSignIn.signedOut()));
+
+      expect([before, source().readerFor(home()).findText?.("Fixed in #7.").map(t => t.url), statusReads().length])
+        .toEqual([null, [serverUrl(7)], 2]);
+    });
   });
 
   it("reads every remembered item again when the person signs in, keeping a shown item while it reads and showing a plain one as read", async () => {

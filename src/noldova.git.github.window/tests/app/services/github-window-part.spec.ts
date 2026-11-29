@@ -169,6 +169,29 @@ describe("GitHubWindowPart", () => {
       .toEqual([null, false, [[4, 34, "https://github.com/example-owner/example-repository/issues/5"]], null]);
   });
 
+  it("tells its link source which GitHub Enterprise servers an account is signed in to, as it reads the list and as the list changes", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const link: string = "https://ghe.example.com/example-owner/example-repository/issues/5";
+    const answers = new RequestAnswers(context);
+    const release = answers.hold(GitHubNames.readAccountsMethod);
+    answers.hold(GitHubNames.readReferenceMethod);
+
+    await part.activateAsync(context);
+    try {
+      const item = GitLinkReferences.of("/repository")?.find(link, "#5");
+      const before = item?.() ?? null;
+      release(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()), new HostAccountEntry(2, signedIn, "ghe.example.com")]).toJson());
+      await Wait.until(() => expect(item?.()?.reference).toBe("example-owner/example-repository#5"));
+      context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(HostSignIn.signedOut()));
+
+      expect([before, item?.() ?? null]).toEqual([null, null]);
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  });
+
   it("gives the Git view the GitHub pictures of a github.com repository's authors while it is active, and withdraws them once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();

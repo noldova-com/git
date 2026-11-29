@@ -14,7 +14,7 @@ import { type CommandContribution, ContentPadding, DockSide, type DocumentContri
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPullRequest, HostPullRequestList, HostPullRequestRow,
-  HostReference, HostSignIn, ReferenceKind, ReferenceState, SignInFailure, SignInState, WorkItemCategory } from "@noldova/git.hosting.protocol";
+  HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, SignInFailure, SignInState, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { GitBranches, GitNames, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitAvatars, GitCommitPrefixes, GitFolder, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests,
   GitPullRequestsState, GitRepositoryLinks, type IProvidedGitHostAccount } from "@noldova/git.window";
@@ -184,6 +184,26 @@ describe("AzureDevOpsWindowPart", () => {
 
     expect([before, Object.isNull(asked), Object.isNull(found), found?.()?.reference, GitLinkReferences.of("/repository"), context.activeCallsOf("onEvent")])
       .toEqual([null, false, false, "Work item 5", null, []]);
+  });
+
+  it("tells its link source which organizations an account is signed in to as it reads the list, though the source was made before", async () => {
+    const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests = new RequestAnswers(context);
+    const release = requests.hold(AzureDevOpsNames.readAccountsMethod);
+    requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson());
+    requests.hold(AzureDevOpsNames.readWorkItemMethod);
+    const workItemReads = (): number => requests.methods.filter(t => t === AzureDevOpsNames.readWorkItemMethod).length;
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    const item = GitLinkReferences.of("/repository")?.find("https://dev.azure.com/fabrikam/web/_workitems/edit/5", "#5") ?? null;
+    await Wait.until(() => expect(requests.methods).toContain(AzureDevOpsNames.readSignInMethod));
+    const before: number = workItemReads();
+    release(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()), new HostAccountEntry(2, signedIn, "dev.azure.com/fabrikam")]).toJson());
+    await Wait.until(() => expect(workItemReads()).toBe(1));
+
+    expect([Object.isNull(item), before]).toEqual([false, 0]);
   });
 
   it("shows a pull request the panel lists by its page's address, which names the repository, as a chip of its number", async () => {
@@ -706,7 +726,7 @@ describe("AzureDevOpsWindowPart", () => {
       requests.answer(AzureDevOpsNames.readAccountsMethod, signedOutList.toJson());
       requests.answer(GitNames.statusMethod, new GitStatus("main", "f".repeat(40), null, [], false, "f1", null, null).toJson());
       requests.answer(GitNames.branchesMethod, new GitBranches("main", ["main"], [], [], []).toJson());
-      requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson());
+      requests.answer(AzureDevOpsNames.readOrganizationAccountMethod, new RepositoryAccount(null).toJson());
       requests.answer(AzureDevOpsNames.readWorkItemMethod, null);
       const injector = TestBed.inject(Injector);
       const dialog = (): HTMLElement | null => document.querySelector("nol-git-azure-devops-branch");
@@ -733,7 +753,7 @@ describe("AzureDevOpsWindowPart", () => {
 
       expect([others, shownBefore, opened, field.value, title, withdrawn]).toEqual([[false, false, false], null, true, "42-sign-in-with-a-token",
         "Create a branch for 42", false]);
-      expect(requests.payloads.slice(1)).toEqual([{ folder: "/repository" }, { folder: "/repository" }, null,
+      expect(requests.payloads.slice(1)).toEqual([{ folder: "/repository" }, { folder: "/repository" }, { organization: "fabrikam" },
         { host: "git-azure-devops", organization: "fabrikam", id: 42 }]);
     });
 });

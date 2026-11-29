@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 import type { IVitestPluginContext } from "./interfaces/i-vitest-plugin-context.ts";
 import type { IVitestPlugin } from "./interfaces/i-vitest-plugin.ts";
@@ -29,7 +31,7 @@ export class ClassMetadataCoverage implements IVitestPlugin {
     const classes: string[] = [];
     for (let index: number = 1; index < lines.length; index++) {
       const name: string | null = this.classAt(lines, index);
-      if (name === null)
+      if (Object.isNull(name))
         continue;
       lines[index - 1] += Resources.classMetadataHint;
       classes.push(name);
@@ -46,7 +48,7 @@ export class ClassMetadataCoverage implements IVitestPlugin {
     if (lines[index] !== Resources.classMetadataOpening)
       return null;
     const name: string | undefined = Resources.classMetadataCall.exec(lines[index + 1] ?? "")?.[1];
-    if (name === undefined || !lines.slice(index + 2).includes(Resources.classMetadataClosing))
+    if (Object.isUndefined(name) || !lines.slice(index + 2).includes(Resources.classMetadataClosing))
       return null;
     return name;
   }

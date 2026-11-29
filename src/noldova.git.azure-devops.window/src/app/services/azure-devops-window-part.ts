@@ -184,8 +184,10 @@ export class AzureDevOpsWindowPart implements IWindowPart {
   private showList(context: IWindowPartContext, list: HostAccountList | null): void {
     if (this.context !== context)
       return;
-    if (!Object.isNull(list))
+    if (!Object.isNull(list)) {
       AzureDevOpsAccountList.show(context, list);
+      AzureDevOpsReferenceSource.of(context)?.followAccounts(list);
+    }
     this.cards.set(Object.isNull(list) ? AzureDevOpsWindowPart.unreadCards() : AzureDevOpsWindowPart.cardsOf(list));
   }
 

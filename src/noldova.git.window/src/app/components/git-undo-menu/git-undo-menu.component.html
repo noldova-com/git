@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <button nol-icon-button type="button" class="recent" [icon]="resources.historyIcon" [label]="resources.recentActionsLabel"
-  [nolTooltip]="resources.recentActionsLabel" [nolMenuTriggerFor]="actions" (click)="read()"></button>
+  [nolTooltip]="resources.recentActionsLabel" [nolMenuTriggerFor]="actions" (cdkMenuOpened)="read()"></button>
 <ng-template #actions>
   <nol-menu>
     @for (entry of state.recentActions(); track entry.id) {

@@ -8,9 +8,10 @@
 import path from "node:path";
 
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { UndoBranchCheckedOutException } from "../exceptions/undo-branch-checked-out.exception.ts";
 import { UndoDuringOperationException } from "../exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../exceptions/undo-moved.exception.ts";
@@ -115,17 +116,52 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async removeSettingsAsync(folders: RepositoryFolders, branches: readonly string[], signal?: AbortSignal): Promise<void> {
-    const kept: string[] = [];
+    const refused: string[] = [];
     const errors: string[] = [];
-    for (const branch of branches) {
-      const result = await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
+    let stopped: number | null = null;
+    for (const [index, branch] of branches.entries()) {
+      const result = await this.removeSectionAsync(folders, branch, signal);
+      if (result === null) {
+        stopped = index;
+        break;
+      }
       if (result.exit.code !== 0) {
-        kept.push(branch);
+        refused.push(branch);
         errors.push(result.errors.toString(Resources.utf8Encoding));
       }
     }
+    const left = stopped === null ? [] : await this.stillSetOfAsync(folders, branches.slice(stopped));
+    UndoWriter.throwIfKept(branches.filter(t => refused.includes(t) || left.includes(t)), errors);
+  }
+
+  private static throwIfKept(kept: readonly string[], errors: readonly string[]): void {
     if (kept.length > 0)
       throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
+  }
+
+  private async stillSetOfAsync(folders: RepositoryFolders, branches: readonly string[]): Promise<readonly string[]> {
+    const settings = await this.readSettingsAsync(folders);
+    return settings === null ? branches : branches.filter(t => settings.has(t));
+  }
+
+  private async readSettingsAsync(folders: RepositoryFolders): Promise<ReadonlySet<string> | null> {
+    try {
+      return (await this.snapshots.readAsync(folders, false)).settings;
+    } catch (error) {
+      if (!(error instanceof GitFailureException))
+        throw error;
+      return null;
+    }
+  }
+
+  private async removeSectionAsync(folders: RepositoryFolders, branch: string, signal?: AbortSignal): Promise<ProgramResult | null> {
+    try {
+      return await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
+    } catch (error) {
+      if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
+        return null;
+      throw error;
+    }
   }
 
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {

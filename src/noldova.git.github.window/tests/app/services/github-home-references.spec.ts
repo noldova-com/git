@@ -10,6 +10,7 @@ import { signal } from "@angular/core";
 import { type ILinkReferenceSource, LinkReference, LinkReferenceImage, LinkReferenceMatch } from "@noldova/ui.components.angular";
 import { describe, expect, it } from "vitest";
 
+import { GitHubHome } from "../../../src/app/models/github-home.ts";
 import { GitHubHomeReferences } from "../../../src/app/services/github-home-references.ts";
 
 describe("GitHubHomeReferences", () => {
@@ -23,7 +24,7 @@ describe("GitHubHomeReferences", () => {
     },
     findText: () => [new LinkReferenceMatch(0, 1, "https://example.com/")]
   };
-  const references: GitHubHomeReferences = new GitHubHomeReferences(source, "noldova-com/teamrun");
+  const references: GitHubHomeReferences = new GitHubHomeReferences(source, new GitHubHome("noldova-com/teamrun"));
 
   it("asks the source for an address's look, and has none where the source has none", () => {
     const found = references.find(issue, "#1");
@@ -39,6 +40,12 @@ describe("GitHubHomeReferences", () => {
       ["#12", "https://github.com/noldova-com/teamrun/issues/12"],
       ["octocat/hello-world#1", "https://github.com/octocat/hello-world/issues/1"]
     ]);
+  });
+
+  it("finds #N in an Enterprise repository's text as that server's item", () => {
+    const enterprise = new GitHubHomeReferences(source, new GitHubHome("example-owner/example-repository", "ghe.example.com"));
+
+    expect(enterprise.findText("Fixed in #12.").map(t => t.url)).toEqual(["https://ghe.example.com/example-owner/example-repository/issues/12"]);
   });
 
   it("finds nothing in a text without references", () => {

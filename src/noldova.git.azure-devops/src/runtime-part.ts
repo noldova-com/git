@@ -53,6 +53,10 @@ export class RuntimePart implements IRuntimePart {
       accountsChanged.publish(accounts.list.toJson());
     });
     const reads = new AzureReads(api, accounts, context.log);
+    reads.followNames((reference, host, path) => {
+      if (accounts.accountIn(reference.owner) !== accounts.accountIn(reference.owner, host, path))
+        accountsChanged.publish(accounts.list.toJson());
+    });
     const writes = new AzureWrites(api, accounts, reads);
     const avatars = new AzureAvatars(api, accounts, context.log);
     const signInOf = (request: RequestContext): AzureSignIn => accounts.signInOf(RuntimePart.accountOf(request));
@@ -90,7 +94,11 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(AzureDevOpsNames.pickAccountMethod, {
-      handleAsync: request => Promise.resolve(new RepositoryAccount(accounts.pick(RuntimePart.read(request, AccountPick.fromJson))).toJson())
+      handleAsync: request => {
+        const account: number | null = accounts.pick(RuntimePart.read(request, AccountPick.fromJson));
+        accountsChanged.publish(accounts.list.toJson());
+        return Promise.resolve(new RepositoryAccount(account).toJson());
+      }
     });
     context.registerMethod(AzureDevOpsNames.readReferenceMethod, {
       handleAsync: async request => (await reads.readReferenceAsync(RuntimePart.read(request, HostReference.fromJson), request.signal))?.toJson() ?? null

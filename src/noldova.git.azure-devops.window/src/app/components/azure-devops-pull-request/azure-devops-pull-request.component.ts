@@ -31,6 +31,7 @@ import { TabSize } from "../../models/tab-size.ts";
 import { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { AccountEvents } from "../../services/account-events.ts";
 import { AccountSettings } from "../../services/account-settings.ts";
+import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
 import { AzureDevOpsPages } from "../../services/azure-devops-pages.ts";
 import { AzureDevOpsPullRequestHost } from "../../services/azure-devops-pull-request-host.ts";
 import { AzureDevOpsReferenceSource } from "../../services/azure-devops-reference-source.ts";
@@ -74,7 +75,14 @@ export class AzureDevOpsPullRequestComponent {
   protected readonly isMissing: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(true);
-  protected readonly isSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly isFirstSignedOut: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
+  protected readonly isSignedOut: Signal<boolean> = computed(() => {
+    const accounts: HostAccountList | null = this.accounts();
+    const organization: string | undefined = this.reference()?.owner;
+    return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
+      : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
+  });
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly voteFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
@@ -109,11 +117,11 @@ export class AzureDevOpsPullRequestComponent {
     inject(DestroyRef).onDestroy(SignInEvents.follow(this.context, signIn => {
       if (signIn.state === SignInState.Waiting)
         return;
-      if (Object.isNull(this.listedFor())) {
+      if (Object.isNull(this.listedFor()) && Object.isNull(this.accounts())) {
         this.loginChanges++;
         this.login.set(signIn.account?.login ?? null);
       }
-      this.isSignedOut.set(signIn.state === SignInState.SignedOut);
+      this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
     inject(DestroyRef).onDestroy(AccountEvents.follow(this.context, list => {
@@ -125,9 +133,14 @@ export class AzureDevOpsPullRequestComponent {
     }));
     effect(() => {
       const listedFor: string | null = this.listedFor();
+      const accounts: HostAccountList | null = Object.isNull(listedFor) ? this.accounts() : null;
+      const reference: HostReference | null = Object.isNull(accounts) ? null : this.reference();
       untracked(() => {
         this.loginChanges++;
-        void this.readLoginAsync(listedFor);
+        if (Object.isNull(accounts) || Object.isNull(reference))
+          void this.readLoginAsync(listedFor);
+        else
+          void this.readReferenceLoginAsync(accounts, reference);
       });
     });
     effect(onCleanup => {
@@ -305,6 +318,24 @@ export class AzureDevOpsPullRequestComponent {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatLinkFailed(url, String(error)));
+    }
+  }
+
+  private async readReferenceLoginAsync(accounts: HostAccountList, reference: HostReference): Promise<void> {
+    const done = this.tasks.add();
+    try {
+      const changes: number = this.loginChanges;
+      const login: string | null = await AzureDevOpsAccountList.readReferenceLoginAsync(this.context, accounts, reference);
+      if (this.loginChanges === changes)
+        this.login.set(login);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readReferenceAccountMethod, String(error)));
+    }
+    finally {
+      done();
     }
   }
 
