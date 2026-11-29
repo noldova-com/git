@@ -8,7 +8,7 @@
 
 import { CdkVirtualScrollViewport, ScrollingModule } from "@angular/cdk/scrolling";
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, type ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked,
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked,
   viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -37,6 +37,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
+import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitHistoryRows } from "../../services/git-history-rows.ts";
@@ -98,7 +99,7 @@ export class GitHistoryComponent {
   private static lists = 0;
   private reading = 0;
   private remembered = false;
-  private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerToDashboard(this.dialogs, this.context, this.instance(), scan);
+  private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, folder, scan);
   protected readonly list: number = ++GitHistoryComponent.lists;
   protected readonly activeOption: Signal<string | null> = computed(() => {
     const at: number = this.rows().findIndex(t => t.id === this.selectedId());
@@ -109,6 +110,7 @@ export class GitHistoryComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
+  protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly actionFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notLoaded: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
@@ -189,6 +191,7 @@ export class GitHistoryComponent {
       });
     });
     const destroyed: DestroyRef = inject(DestroyRef);
+    destroyed.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
     destroyed.onDestroy(() => this.leaveLook());
     destroyed.onDestroy(this.client.onChanged(folder => {
       if (folder === this.instance())
@@ -229,6 +232,10 @@ export class GitHistoryComponent {
 
   protected imageOf(row: GitHistoryRow): string | null {
     return GitAvatars.imageOf(this.instance(), row.graph.shown.email, row.graph.commit.id);
+  }
+
+  protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
+    void GitFolderLooks.offerKeptAsync(look, scan, this.client, this.offer);
   }
 
   protected select(row: GitHistoryRow): void {
