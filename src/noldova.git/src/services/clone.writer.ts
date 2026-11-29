@@ -102,17 +102,29 @@ export class CloneWriter implements INewRepositoryWrite {
 
   private async makeAsync(): Promise<number> {
     let parents = 0;
-    for (let folder = path.dirname(this.folder); await lstat(folder).then(() => false, () => true); folder = path.dirname(folder))
+    for (let folder = path.dirname(this.folder); folder !== path.dirname(folder) && await CloneWriter.isMissingAsync(folder); folder = path.dirname(folder))
       parents++;
-    await mkdir(path.dirname(this.folder), { recursive: true });
-    try {
-      await mkdir(this.folder);
-    } catch (error) {
-      if (CloneWriter.isCode(error, Resources.existingFileCode))
-        throw new FolderNotEmptyException();
-      throw error;
+    for (let tries = 1; ; tries++) {
+      await mkdir(path.dirname(this.folder), { recursive: true });
+      try {
+        await mkdir(this.folder);
+        return parents;
+      } catch (error) {
+        if (CloneWriter.isCode(error, Resources.existingFileCode))
+          throw new FolderNotEmptyException();
+        if (tries === Resources.makeFolderTries || !CloneWriter.isCode(error, Resources.missingFileCode))
+          throw error;
+      }
     }
-    return parents;
+  }
+
+  private static async isMissingAsync(folder: string): Promise<boolean> {
+    try {
+      await lstat(folder);
+      return false;
+    } catch (error) {
+      return CloneWriter.isCode(error, Resources.missingFileCode);
+    }
   }
 
   private async removeAsync(parents: number | null): Promise<void> {

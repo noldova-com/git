@@ -171,6 +171,40 @@ describe("CloneWriter", () => {
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
   });
 
+  test("stops counting the folders to make at the root, when every folder reads as missing or as unreadable, and removes none it didn't make, scripted", async () => {
+    const missing = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    runner.failing = "clone --progress";
+    onTestFinished(() => {
+      vi.mocked(lstat).mockReset();
+    });
+
+    vi.mocked(lstat).mockRejectedValue(missing);
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    vi.mocked(lstat).mockRejectedValue(denied);
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+
+    assert.deepEqual([await isMissingAsync(copy), await isMissingAsync(repository.folder)], [true, false]);
+  });
+
+  test("makes again a leading folder that vanished between making it and making the folder, once, and passes on a second loss", async () => {
+    const vanished = path.join(repository.root, "vanished", "repo");
+    const gone = path.join(repository.root, "gone", "repo");
+    const lost = async (): Promise<undefined> => {
+      throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+    };
+    vi.mocked(mkdir).mockResolvedValueOnce(undefined);
+    onTestFinished(() => {
+      vi.mocked(mkdir).mockReset();
+    });
+
+    await new CloneWriter(runner, supervisor.context.log, repository.folder, vanished, unheard).runAsync();
+    vi.mocked(mkdir).mockResolvedValueOnce(undefined).mockImplementationOnce(lost).mockResolvedValueOnce(undefined).mockImplementationOnce(lost);
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, gone, unheard).runAsync(), { code: "ENOENT" });
+
+    assert.deepEqual([await headAsync(vanished), commands.filter(t => t.includes(" clone ") && t.endsWith(gone))], [await headAsync(repository.folder), []]);
+  });
+
   test("removes the leading folders a failed clone made, from the deepest up, and keeps those that were there, scripted", async () => {
     const kept = path.join(repository.root, "kept");
     await mkdir(kept);

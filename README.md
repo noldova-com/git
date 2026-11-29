@@ -108,7 +108,7 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git/tests/services/unstage.writer.test.ts` | 12.0 s | 6 tests unstage real changes, from HEAD and before the first commit, with hooks. |
 | `src/noldova.git/tests/services/line-counts.reader.test.ts` | 9.9 s | 8 tests count the lines of real changes, binary and text. |
 | `src/noldova.git/tests/services/checkout-risks.reader.test.ts` | 9.6 s | 2 tests read the hooks and filters of real submodules at several depths. |
-| `src/noldova.git/tests/services/clone.writer.test.ts` | 9.5 s | 18 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
+| `src/noldova.git/tests/services/clone.writer.test.ts` | 9.5 s | 20 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
 | `src/noldova.git/tests/tools/git-write-tool.test.ts` | 9.3 s | 2 tests run a write tool through Noldova Desktop's tool registry and real git, and read the status after it. |
 | `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 7 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
 | `src/noldova.git/tests/services/repository-statuses.test.ts` | 6.6 s | 2 tests read the status and a remote of real repositories, as the runtime part's methods do. |

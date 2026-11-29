@@ -472,6 +472,7 @@ export class Resources {
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly existingFileCode: string = "EEXIST";
   public static readonly removeRetries: number = 5;
+  public static readonly makeFolderTries: number = 2;
   public static readonly removeRetryMilliseconds: number = 200;
   public static readonly initCommand: string = "init";
   public static readonly initArguments: readonly string[] = ["init", "--quiet"];
