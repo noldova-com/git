@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
@@ -201,6 +201,18 @@ describe("CloneWriter", () => {
 
     await assert.rejects(cloning, (error: unknown) => error === reason);
     assert.deepEqual([left.length > 0, await readdir(copy)], [true, []]);
+  });
+
+  test("removes what a failed clone left in the empty folder it was given, files and folders, scripted", async () => {
+    await mkdir(copy);
+    runner.failing = "clone --progress";
+    runner.starting = () => {
+      mkdirSync(path.join(copy, ".git", "objects"), { recursive: true });
+      writeFileSync(path.join(copy, "half.txt"), "half\n");
+    };
+
+    await assert.rejects(new CloneWriter(runner, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    assert.deepEqual(await readdir(copy), []);
   });
 
   test("passes the failure on when the empty folder it was given is gone by the time it cleans up, scripted", async () => {
