@@ -38,6 +38,7 @@ class Page {
 
   public constructor() {
     this.context.answer("openLinkAsync", async () => undefined);
+    this.context.answer("productName", "Example Product");
   }
 
   public get element(): HTMLElement {
@@ -135,7 +136,7 @@ describe("GitHubEnterpriseComponent", () => {
     expect([page.texts("h3"), page.texts(".nol-git-github-setting-note")]).toEqual([["GitHub Enterprise account"], [note,
       "Create the token on the server's page; it opens with the repo scope ticked and the token named for this app."]]);
     expect([before, page.button("Create a token on the server").disabled, page.button("Connect").disabled]).toEqual([[true, true], false, false]);
-    expect(page.links).toEqual([["https://ghe.example.com/settings/tokens/new?scopes=repo&description=Noldova%20Git", { place: LinkPlace.System }]]);
+    expect(page.links).toEqual([["https://ghe.example.com/settings/tokens/new?scopes=repo&description=Example%20Product", { place: LinkPlace.System }]]);
     expect([page.server.placeholder, page.token.type, page.token.autocomplete]).toEqual(["github.example.com", "password", "off"]);
   });
 
@@ -274,7 +275,7 @@ describe("GitHubEnterpriseComponent", () => {
     await page.clickAsync("Create a token on the server");
 
     expect([page.alerts, page.logs]).toEqual([["The page couldn't be opened."],
-      ["The GitHub module couldn't open https://ghe.example.com/settings/tokens/new?scopes=repo&description=Noldova%20Git: WindowFailure: No browser."]]);
+      ["The GitHub module couldn't open https://ghe.example.com/settings/tokens/new?scopes=repo&description=Example%20Product: WindowFailure: No browser."]]);
   });
 
   it("logs a read that fails and keeps the form, and drops a read that answers after a change", async () => {

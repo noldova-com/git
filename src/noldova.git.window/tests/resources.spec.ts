@@ -35,9 +35,10 @@ describe("Resources", () => {
     expect([1, 3, 12].map(t => Resources.formatCountStart(t))).toEqual(["One", "Three", "12"]);
   });
 
-  it("names an operation with or without the branch it comes from, into the branch checked out or this branch when HEAD is detached, and a hunk with or without its header", () => {
+  it("names an operation with or without the branch it comes from, into the branch checked out or this branch when HEAD is detached, files in conflict with no operation with or without their branch, and a hunk with or without its header", () => {
     expect([Resources.formatOperation("Merging", "main", "feature"), Resources.formatOperation("Merging", "main", null), Resources.formatOperation("Rebasing", null, "feature")])
       .toEqual(["Merging main into feature", "Merging main into this branch", "Rebasing into feature"]);
+    expect([Resources.formatLooseConflicts("main"), Resources.formatLooseConflicts(null)]).toEqual(["Resolving conflicts on main", "Resolving conflicts"]);
     expect([Resources.formatHunk(312, 6, 312, 8, ""), Resources.formatHunk(1, 2, 1, 3, "class A")]).toEqual(["@@ -312,6 +312,8 @@", "@@ -1,2 +1,3 @@ class A"]);
   });
 

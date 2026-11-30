@@ -8,11 +8,12 @@
 
 import assert from "node:assert/strict";
 
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
-import { AccountPick, AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
-  HostAccountEntry, HostAccountList, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryQuery, SignInFailure,
+import { AccountPick, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
+  HostAccountEntry, HostAccountList, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure,
   WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -21,24 +22,57 @@ import { FakeAzure, KeptSecrets } from "./fixtures/fake-azure.fixture.ts";
 import { RuntimeContext } from "./fixtures/runtime-context.fixture.ts";
 
 const account: HostAccount = new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, []);
-const profile = (): Response => FakeAzure.json({ authenticatedUser: { providerDisplayName: "Mona Lisa", properties: { Account: { $value: "monalisa@fabrikam.test" } } } });
 const reference: JsonValue = new HostReference("git-azure-devops", "fabrikam", "3411ebc1-d5aa-464f-9615-0b527bc66719", 12).toJson();
 const bugItem: JsonValue = { id: 42, fields: { "System.TeamProject": "web", "System.WorkItemType": "Bug", "System.Title": "Fix the sign-in", "System.State": "New" } };
-const bugType = (): Response => FakeAzure.json({ name: "Bug", color: "CC293D", icon: { id: "icon_insect" }, states: [{ name: "New", category: "Proposed" }] });
-const noIcon = (): Response => new Response(null, { status: 404 });
 const bugDetail: HostWorkItemDetail = new HostWorkItemDetail(new HostWorkItem("git-azure-devops", "fabrikam", "web", 42, new HostWorkItemType("Bug", "CC293D",
   "icon_insect"), "Fix the sign-in", "New", WorkItemCategory.Proposed, "https://dev.azure.com/fabrikam/web/_workitems/edit/42", null, null, null, null), null, null,
 null, null, null, [], [], 0, []);
 
-async function callAsync(context: RuntimeContext, name: string, payload: JsonValue = null, client: string = "git-azure-devops",
-  window: number | null = null): Promise<JsonValue> {
-  const handler = context.methods.get(name);
-  assert.ok(handler !== undefined, `${name} isn't registered.`);
-  return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
+class Caller {
+  public readonly client: string;
+  public readonly window: number | null;
+
+  public constructor(client: string, window: number | null) {
+    this.client = client;
+    this.window = window;
+  }
 }
 
-function failureOf(error: unknown): readonly string[] | null {
-  return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
+class MethodCall {
+  public readonly method: string;
+  public readonly payload: JsonValue;
+
+  public constructor(method: string, payload: JsonValue) {
+    this.method = method;
+    this.payload = payload;
+  }
+}
+
+class Answers {
+  public static profile(): Response {
+    return FakeAzure.json({ authenticatedUser: { providerDisplayName: "Mona Lisa", properties: { Account: { $value: "monalisa@fabrikam.test" } } } });
+  }
+
+  public static bugType(): Response {
+    return FakeAzure.json({ name: "Bug", color: "CC293D", icon: { id: "icon_insect" }, states: [{ name: "New", category: "Proposed" }] });
+  }
+
+  public static noIcon(): Response {
+    return new Response(null, { status: 404 });
+  }
+}
+
+class Calls {
+  public static async callAsync(context: RuntimeContext, name: string, payload: JsonValue = null, client: string = "git-azure-devops",
+    window: number | null = null): Promise<JsonValue> {
+    const handler = context.methods.get(name);
+    assert.ok(!Object.isUndefined(handler), `${name} isn't registered.`);
+    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
+  }
+
+  public static failureOf(error: unknown): readonly string[] | null {
+    return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
+  }
 }
 
 describe("RuntimePart", () => {
@@ -64,15 +98,15 @@ describe("RuntimePart", () => {
 
   it("signs in with a window's token for its organization through the global fetch, signs out, and publishes each change on its event", async () => {
     const azure = new FakeAzure();
-    azure.answer(profile());
+    azure.answer(Answers.profile());
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const answers = [await callAsync(context, "git-azure-devops.readSignIn"),
-      await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1),
-      await callAsync(context, "git-azure-devops.signOut")];
+    const answers = [await Calls.callAsync(context, "git-azure-devops.readSignIn"),
+      await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1),
+      await Calls.callAsync(context, "git-azure-devops.signOut")];
     await part.deactivateAsync();
 
     assert.deepEqual(azure.urls(), ["https://dev.azure.com/fabrikam/_apis/connectionData"]);
@@ -81,7 +115,8 @@ describe("RuntimePart", () => {
       "git-azure-devops.readRepositoryAccount", "git-azure-devops.readOrganizationAccount", "git-azure-devops.readReferenceAccount", "git-azure-devops.pickAccount", "git-azure-devops.readReference", "git-azure-devops.readPullRequest", "git-azure-devops.readBranchPullRequest", "git-azure-devops.readWorkItem",
       "git-azure-devops.readWorkItems", "git-azure-devops.updateWorkItem",
       "git-azure-devops.readAuthorAvatar", "git-azure-devops.readPersonAvatar", "git-azure-devops.readPullRequests", "git-azure-devops.readPullRequestHeads",
-      "git-azure-devops.readRepositories", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments", "git-azure-devops.readPullRequestThreads",
+      "git-azure-devops.readRepositories", "git-azure-devops.searchRepositories", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments",
+      "git-azure-devops.readPullRequestThreads",
       "git-azure-devops.readPullRequestCommits", "git-azure-devops.readPullRequestUpdates", "git-azure-devops.readPullRequestChanges",
       "git-azure-devops.readPullRequestConflicts", "git-azure-devops.linkBranch",
       "git-azure-devops.replyToThread", "git-azure-devops.changeThread",
@@ -97,20 +132,20 @@ describe("RuntimePart", () => {
 
   it("answers the account it reads each organization with, none for an organization without one, and refuses a name that isn't an organization's", async () => {
     const azure = new FakeAzure();
-    azure.answer(profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@contoso.test" } } } }));
+    azure.answer(Answers.profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@contoso.test" } } } }));
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
-    await callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "contoso" }, ShellClients.mainProcess, 1);
+    await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await Calls.callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "contoso" }, ShellClients.mainProcess, 1);
     const answers: JsonValue[] = [];
     for (const organization of ["fabrikam", "Contoso", "northwind"])
-      answers.push(await callAsync(context, "git-azure-devops.readOrganizationAccount", { organization }));
+      answers.push(await Calls.callAsync(context, "git-azure-devops.readOrganizationAccount", { organization }));
     const refusals: (readonly string[] | null)[] = [];
     for (const payload of [null, { organization: 42 }, { organization: "fab/rikam" }])
-      refusals.push(await callAsync(context, "git-azure-devops.readOrganizationAccount", payload).then(() => null, failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.readOrganizationAccount", payload).then(() => null, Calls.failureOf));
     await part.deactivateAsync();
 
     const invalid = [FailureCode.InvalidParams, "The organization's account read takes an organization's name, as { organization }."];
@@ -124,7 +159,7 @@ describe("RuntimePart", () => {
       repository: { id: "3411ebc1-d5aa-464f-9615-0b527bc66719", name: "site", project: { id: "6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c", name: "web" } } };
     const docs = { ...pull, repository: { ...pull.repository, id: "7a1f6e1c-3d2b-4c5a-9e8f-0b1c2d3e4f50", name: "docs" } };
     const azure = new FakeAzure();
-    azure.answer(profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@fabrikam.test" } } } }),
+    azure.answer(Answers.profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@fabrikam.test" } } } }),
       FakeAzure.json({ value: [pull] }), FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] }), FakeAzure.json({ value: [pull] }), FakeAzure.json({ value: [] }),
       FakeAzure.json({ value: [] }), FakeAzure.json({ value: [docs] }), FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] }));
     vi.stubGlobal("fetch", azure.fetch);
@@ -133,20 +168,20 @@ describe("RuntimePart", () => {
     const published = (): number => context.events.get("git-azure-devops.accountsChanged")?.length ?? 0;
 
     await part.activateAsync(context.fake);
-    await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
-    await callAsync(context, "git-azure-devops.addAccount", { token: "hubot-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
-    await callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "fabrikam/web/_git/docs", 2).toJson());
-    const answers = [await callAsync(context, "git-azure-devops.readReferenceAccount", reference)];
+    await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await Calls.callAsync(context, "git-azure-devops.addAccount", { token: "hubot-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    await Calls.callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "fabrikam/web/_git/docs", 2).toJson());
+    const answers = [await Calls.callAsync(context, "git-azure-devops.readReferenceAccount", reference)];
     const counts = [published()];
-    await callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson());
+    await Calls.callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson());
     counts.push(published());
-    await callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson());
-    await callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/docs", "main", null).toJson());
+    await Calls.callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson());
+    await Calls.callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/docs", "main", null).toJson());
     counts.push(published());
-    answers.push(await callAsync(context, "git-azure-devops.readReferenceAccount", reference), await callAsync(context, "git-azure-devops.readOrganizationAccount",
-      { organization: "fabrikam" }), await callAsync(context, "git-azure-devops.readReferenceAccount",
+    answers.push(await Calls.callAsync(context, "git-azure-devops.readReferenceAccount", reference), await Calls.callAsync(context, "git-azure-devops.readOrganizationAccount",
+      { organization: "fabrikam" }), await Calls.callAsync(context, "git-azure-devops.readReferenceAccount",
       new HostReference("git-github", "fabrikam", "site", 12).toJson()));
-    const refused = await callAsync(context, "git-azure-devops.readReferenceAccount", { host: "git-azure-devops" }).then(() => null, failureOf);
+    const refused = await Calls.callAsync(context, "git-azure-devops.readReferenceAccount", { host: "git-azure-devops" }).then(() => null, Calls.failureOf);
     const steps: readonly number[] = counts.slice(1).map((t, i) => t - (counts[i] ?? 0));
     await part.deactivateAsync();
 
@@ -155,19 +190,19 @@ describe("RuntimePart", () => {
 
   it("adds an account for another organization, reads and signs in or out each account by its id, and publishes the accounts on each change and each pick", async () => {
     const azure = new FakeAzure();
-    azure.answer(profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@contoso.test" } } } }));
+    azure.answer(Answers.profile(), FakeAzure.json({ authenticatedUser: { providerDisplayName: "Hubot", properties: { Account: { $value: "hubot@contoso.test" } } } }));
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
     const repository: JsonValue = new RepositoryQuery("dev.azure.com", "contoso/shop/_git/web").toJson();
 
     await part.activateAsync(context.fake);
-    await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
-    const added = await callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "contoso" }, ShellClients.mainProcess, 1);
-    const answers = [await callAsync(context, "git-azure-devops.readAccounts"), await callAsync(context, "git-azure-devops.readRepositoryAccount", repository),
-      await callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "contoso/shop/_git/web", 2).toJson()),
-      await callAsync(context, "git-azure-devops.readSignIn", { account: 2 }), await callAsync(context, "git-azure-devops.signOut", { account: 2 }),
-      await callAsync(context, "git-azure-devops.readRepositoryAccount", repository)];
+    await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    const added = await Calls.callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "contoso" }, ShellClients.mainProcess, 1);
+    const answers = [await Calls.callAsync(context, "git-azure-devops.readAccounts"), await Calls.callAsync(context, "git-azure-devops.readRepositoryAccount", repository),
+      await Calls.callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "contoso/shop/_git/web", 2).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readSignIn", { account: 2 }), await Calls.callAsync(context, "git-azure-devops.signOut", { account: 2 }),
+      await Calls.callAsync(context, "git-azure-devops.readRepositoryAccount", repository)];
     const lists = (context.events.get("git-azure-devops.accountsChanged") ?? []).map(t => HostAccountList.fromJson(t).accounts.map(u => [u.id, u.signIn.state, u.place]));
     await part.deactivateAsync();
 
@@ -189,14 +224,14 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const refusals = [await callAsync(context, "git-azure-devops.addAccount", { organization: "contoso" }, "cli").then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.addAccount", null, ShellClients.mainProcess, 1).then(() => null, t => failureOf(t)?.[0] ?? null),
-      await callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "con/toso" }, ShellClients.mainProcess, 1).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readSignIn", { account: 9 }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.signOut", { account: 0 }).then(() => null, t => failureOf(t)?.[0] ?? null),
-      await callAsync(context, "git-azure-devops.readSignIn", [2]).then(() => null, t => failureOf(t)?.[0] ?? null),
-      await callAsync(context, "git-azure-devops.pickAccount", { host: "dev.azure.com", path: "contoso/shop/_git/web", account: 3 }).then(() => null, failureOf)];
-    const accounts = await callAsync(context, "git-azure-devops.readAccounts");
+    const refusals = [await Calls.callAsync(context, "git-azure-devops.addAccount", { organization: "contoso" }, "cli").then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.addAccount", null, ShellClients.mainProcess, 1).then(() => null, t => Calls.failureOf(t)?.[0] ?? null),
+      await Calls.callAsync(context, "git-azure-devops.addAccount", { token: "contoso-token", organization: "con/toso" }, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readSignIn", { account: 9 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.signOut", { account: 0 }).then(() => null, t => Calls.failureOf(t)?.[0] ?? null),
+      await Calls.callAsync(context, "git-azure-devops.readSignIn", [2]).then(() => null, t => Calls.failureOf(t)?.[0] ?? null),
+      await Calls.callAsync(context, "git-azure-devops.pickAccount", { host: "dev.azure.com", path: "contoso/shop/_git/web", account: 3 }).then(() => null, Calls.failureOf)];
+    const accounts = await Calls.callAsync(context, "git-azure-devops.readAccounts");
     await part.deactivateAsync();
 
     assert.deepEqual(refusals, [["Unauthorized", "Only a person's sign-in in a window signs in to Azure DevOps."], "InvalidParams",
@@ -214,13 +249,13 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-azure-devops.startSignIn", { organization: "fabrikam" }, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.startSignIn", { organization: "fabrikam" }, caller.client, caller.window).then(() => null, Calls.failureOf));
     for (const payload of [null, { organization: 42 }, { organization: "fab/rikam" }, { organization: "" }])
-      refusals.push(await callAsync(context, "git-azure-devops.startSignIn", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const waiting = HostSignIn.fromJson(await callAsync(context, "git-azure-devops.startSignIn", { organization: "fabrikam" }, ShellClients.mainProcess, 1));
-    const added = HostAccountEntry.fromJson(await callAsync(context, "git-azure-devops.addAccount", { organization: "contoso" }, ShellClients.mainProcess, 1));
-    const cancelled = await callAsync(context, "git-azure-devops.cancelSignIn");
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.startSignIn", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const waiting = HostSignIn.fromJson(await Calls.callAsync(context, "git-azure-devops.startSignIn", { organization: "fabrikam" }, ShellClients.mainProcess, 1));
+    const added = HostAccountEntry.fromJson(await Calls.callAsync(context, "git-azure-devops.addAccount", { organization: "contoso" }, ShellClients.mainProcess, 1));
+    const cancelled = await Calls.callAsync(context, "git-azure-devops.cancelSignIn");
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -238,11 +273,11 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, caller.client, caller.window).then(() => null, Calls.failureOf));
     for (const payload of [null, { token: " ", organization: "fabrikam" }, { token: 42, organization: "fabrikam" }, { token: "azure-token" },
       { token: "azure-token", organization: "fab/rikam" }, { token: "azure-token", organization: "" }])
-      refusals.push(await callAsync(context, "git-azure-devops.signInWithToken", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.signInWithToken", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -262,7 +297,7 @@ describe("RuntimePart", () => {
     waitingContext.secrets.readFailure = KeptSecrets.failure(SecretFailureReason.NotConnected);
 
     await kept.activateAsync(keptContext.fake);
-    const restored = await callAsync(keptContext, "git-azure-devops.readSignIn");
+    const restored = await Calls.callAsync(keptContext, "git-azure-devops.readSignIn");
     await kept.deactivateAsync();
     await waiting.activateAsync(waitingContext.fake);
     const following = waitingContext.fake.appWindows.activeCallsOf("onChanged").length;
@@ -279,48 +314,51 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const answers = [await callAsync(context, "git-azure-devops.readReference", reference),
-      await callAsync(context, "git-azure-devops.readPullRequest", reference),
-      await callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson()),
-      await callAsync(context, "git-azure-devops.readWorkItem", new WorkItemQuery("git-azure-devops", "fabrikam", 42).toJson()),
-      await callAsync(context, "git-azure-devops.readAuthorAvatar", new AuthorQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test", "a".repeat(40)).toJson()),
-      await callAsync(context, "git-azure-devops.readPersonAvatar", new PersonQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test").toJson()),
-      await callAsync(context, "git-azure-devops.readPullRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
-      await callAsync(context, "git-azure-devops.readPullRequestHeads", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
-      await callAsync(context, "git-azure-devops.readRepositories", new AccountQuery(1).toJson()),
-      await callAsync(context, "git-azure-devops.readReviewRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
-      await callAsync(context, "git-azure-devops.readCommitComments", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson()),
-      await callAsync(context, "git-azure-devops.readPullRequestThreads", reference),
-      await callAsync(context, "git-azure-devops.readPullRequestCommits", reference), await callAsync(context, "git-azure-devops.readPullRequestUpdates", reference),
-      await callAsync(context, "git-azure-devops.readPullRequestChanges", reference), await callAsync(context, "git-azure-devops.readPullRequestConflicts", reference),
-      await callAsync(context, "git-azure-devops.readCommitPullRequest", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson())];
-    const refusals = [await callAsync(context, "git-azure-devops.readReference", null).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequest", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readBranchPullRequest", { host: "dev.azure.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readWorkItem", { host: "git-azure-devops", organization: "fabrikam", id: 0 }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readAuthorAvatar", { host: "dev.azure.com", path: "fabrikam" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPersonAvatar", { host: "dev.azure.com", path: "fabrikam", login: " " }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequests", { host: "dev.azure.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestHeads", { host: "dev.azure.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readRepositories", { account: "1" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readReviewRequests", { host: "dev.azure.com" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readCommitComments", { host: "dev.azure.com", path: "fabrikam/web/_git/site", commit: "a" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestThreads", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestCommits", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestUpdates", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestChanges", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readPullRequestConflicts", { host: "git-azure-devops" }).then(() => null, failureOf),
-      await callAsync(context, "git-azure-devops.readCommitPullRequest", { host: "dev.azure.com", path: "fabrikam/web/_git/site", commit: "a" }).then(() => null, failureOf)];
+    const answers = [await Calls.callAsync(context, "git-azure-devops.readReference", reference),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequest", reference),
+      await Calls.callAsync(context, "git-azure-devops.readBranchPullRequest", new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "main", null).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readWorkItem", new WorkItemQuery("git-azure-devops", "fabrikam", 42).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readAuthorAvatar", new AuthorQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test", "a".repeat(40)).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readPersonAvatar", new PersonQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test").toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestHeads", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readRepositories", new RepositoryListQuery(1, true).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.searchRepositories", new RepositorySearch(1, "site").toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readReviewRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readCommitComments", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson()),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestThreads", reference),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestCommits", reference), await Calls.callAsync(context, "git-azure-devops.readPullRequestUpdates", reference),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestChanges", reference), await Calls.callAsync(context, "git-azure-devops.readPullRequestConflicts", reference),
+      await Calls.callAsync(context, "git-azure-devops.readCommitPullRequest", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson())];
+    const refusals = [await Calls.callAsync(context, "git-azure-devops.readReference", null).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequest", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readBranchPullRequest", { host: "dev.azure.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readWorkItem", { host: "git-azure-devops", organization: "fabrikam", id: 0 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readAuthorAvatar", { host: "dev.azure.com", path: "fabrikam" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPersonAvatar", { host: "dev.azure.com", path: "fabrikam", login: " " }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequests", { host: "dev.azure.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestHeads", { host: "dev.azure.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readRepositories", { account: "1" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.searchRepositories", { account: 1 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readReviewRequests", { host: "dev.azure.com" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readCommitComments", { host: "dev.azure.com", path: "fabrikam/web/_git/site", commit: "a" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestThreads", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestCommits", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestUpdates", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestChanges", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readPullRequestConflicts", { host: "git-azure-devops" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-azure-devops.readCommitPullRequest", { host: "dev.azure.com", path: "fabrikam/web/_git/site", commit: "a" }).then(() => null, Calls.failureOf)];
     await part.deactivateAsync();
 
     assert.deepEqual([answers, azure.requests.length], [[null, null, new BranchPullRequest(null, []).toJson(), null,
       new HostAvatar(null).toJson(), new HostAvatar(null).toJson(),
-      HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(),
+      HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(),
+      HostReviewRequestList.signedOut().toJson(),
       HostCommitComments.none().toJson(),
       { threads: [], hasMore: false },
       { commits: [], hasMore: false }, { updates: [], hasMore: false }, { sourceCommit: null, commonCommit: null, files: [], hasMore: false },
       { paths: [], hasMore: false }, new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 17 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 18 }, () => FailureCode.InvalidParams));
   });
 
   it("serves a signed-in pull request's threads as their JSON, with no more", async () => {
@@ -334,7 +372,7 @@ describe("RuntimePart", () => {
     context.secrets.values.set("git-azure-devops.signIn", JSON.stringify({ token: "kept-token", organization: "fabrikam", account: account.toJson() }));
 
     await part.activateAsync(context.fake);
-    const answers = [await callAsync(context, "git-azure-devops.readPullRequestThreads", reference)];
+    const answers = [await Calls.callAsync(context, "git-azure-devops.readPullRequestThreads", reference)];
     await part.deactivateAsync();
 
     assert.deepEqual(answers, [{ threads: [{ id: 3, state: "Active", path: null, line: null, comments: [{ id: 1, parent: null, author: { login: "monalisa@fabrikam.test", avatar: null,
@@ -345,14 +383,14 @@ describe("RuntimePart", () => {
     const azure = new FakeAzure();
     azure.hold();
     azure.answer(FakeAzure.json({ id: 42, fields: { "System.TeamProject": "web", "System.WorkItemType": "Bug", "System.Title": "Fix the sign-in",
-      "System.State": "New" } }), FakeAzure.json({ name: "Bug", color: "CC293D", icon: { id: "icon_insect" }, states: [{ name: "New", category: "Proposed" }] }), noIcon());
+      "System.State": "New" } }), FakeAzure.json({ name: "Bug", color: "CC293D", icon: { id: "icon_insect" }, states: [{ name: "New", category: "Proposed" }] }), Answers.noIcon());
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
     context.secrets.values.set("git-azure-devops.signIn", JSON.stringify({ token: "kept-token", organization: "fabrikam", account: account.toJson() }));
 
     await part.activateAsync(context.fake);
-    const answer = await callAsync(context, "git-azure-devops.readWorkItem", new WorkItemQuery("git-azure-devops", "fabrikam", 42).toJson());
+    const answer = await Calls.callAsync(context, "git-azure-devops.readWorkItem", new WorkItemQuery("git-azure-devops", "fabrikam", 42).toJson());
     await part.deactivateAsync();
 
     assert.deepEqual(answer, new HostWorkItem("git-azure-devops", "fabrikam", "web", 42, new HostWorkItemType("Bug", "CC293D", "icon_insect"),
@@ -369,7 +407,7 @@ describe("RuntimePart", () => {
     });
 
     await part.activateAsync(context.fake);
-    const failure: unknown = await callAsync(context, "git-azure-devops.readReference", reference).then(() => null, (error: unknown) => error);
+    const failure: unknown = await Calls.callAsync(context, "git-azure-devops.readReference", reference).then(() => null, (error: unknown) => error);
     await part.deactivateAsync();
 
     assert.equal(failure, unexpected);
@@ -383,7 +421,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
 
     await part.activateAsync(context.fake);
-    const answer = await callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    const answer = await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     assert.deepEqual([answer, context.secrets.values.size], [HostSignIn.signedOut(SignInFailure.Refused).toJson(), 0]);
@@ -401,11 +439,11 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-azure-devops.linkBranch", link, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.linkBranch", link, caller.client, caller.window).then(() => null, Calls.failureOf));
     for (const payload of [null, { ...link, host: "github.com" }, { ...link, branch: " " }])
-      refusals.push(await callAsync(context, "git-azure-devops.linkBranch", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const answer = await callAsync(context, "git-azure-devops.linkBranch", link, ShellClients.mainProcess, 1);
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.linkBranch", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const answer = await Calls.callAsync(context, "git-azure-devops.linkBranch", link, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -418,7 +456,7 @@ describe("RuntimePart", () => {
   it("serves a signed-in work items read through its method as a list of their details and whether the search stopped at its limit, and refuses a query that isn't the protocol's", async () => {
     const azure = new FakeAzure();
     azure.hold();
-    azure.answer(FakeAzure.json({ count: 1, value: [bugItem] }), bugType(), noIcon());
+    azure.answer(FakeAzure.json({ count: 1, value: [bugItem] }), Answers.bugType(), Answers.noIcon());
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
@@ -426,8 +464,8 @@ describe("RuntimePart", () => {
     const query: JsonValue = new WorkItemsQuery("git-azure-devops", "fabrikam", "web", WorkItemScope.Ids, [42]).toJson();
 
     await part.activateAsync(context.fake);
-    const answer = await callAsync(context, "git-azure-devops.readWorkItems", query);
-    const refused = await callAsync(context, "git-azure-devops.readWorkItems", { scope: "Mine" }).then(() => null, failureOf);
+    const answer = await Calls.callAsync(context, "git-azure-devops.readWorkItems", query);
+    const refused = await Calls.callAsync(context, "git-azure-devops.readWorkItems", { scope: "Mine" }).then(() => null, Calls.failureOf);
     await part.deactivateAsync();
 
     assert.deepEqual([answer, refused?.[0]], [{ items: [bugDetail.toJson()], isTruncated: false }, FailureCode.InvalidParams]);
@@ -436,7 +474,7 @@ describe("RuntimePart", () => {
   it("updates a work item only for the app's main process acting for a window, with a payload it can read, and answers its detail", async () => {
     const azure = new FakeAzure();
     azure.hold();
-    azure.answer(FakeAzure.json(bugItem), bugType(), noIcon());
+    azure.answer(FakeAzure.json(bugItem), Answers.bugType(), Answers.noIcon());
     vi.stubGlobal("fetch", azure.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
@@ -445,10 +483,10 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (string | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push((await callAsync(context, "git-azure-devops.updateWorkItem", update, client, window).then(() => null, failureOf))?.[0] ?? null);
-    refusals.push((await callAsync(context, "git-azure-devops.updateWorkItem", { id: 42 }, ShellClients.mainProcess, 1).then(() => null, failureOf))?.[0] ?? null);
-    const answer = await callAsync(context, "git-azure-devops.updateWorkItem", update, ShellClients.mainProcess, 1);
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push((await Calls.callAsync(context, "git-azure-devops.updateWorkItem", update, caller.client, caller.window).then(() => null, Calls.failureOf))?.[0] ?? null);
+    refusals.push((await Calls.callAsync(context, "git-azure-devops.updateWorkItem", { id: 42 }, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf))?.[0] ?? null);
+    const answer = await Calls.callAsync(context, "git-azure-devops.updateWorkItem", update, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     assert.deepEqual([refusals, answer, azure.urls().slice(1)], [[FailureCode.Unauthorized, FailureCode.Unauthorized, FailureCode.Unauthorized,
@@ -470,16 +508,16 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const) {
-      refusals.push(await callAsync(context, "git-azure-devops.replyToThread", reply, client, window).then(() => null, failureOf));
-      refusals.push(await callAsync(context, "git-azure-devops.changeThread", change, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)]) {
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.replyToThread", reply, caller.client, caller.window).then(() => null, Calls.failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.changeThread", change, caller.client, caller.window).then(() => null, Calls.failureOf));
     }
     for (const payload of [null, { ...reply, body: " " }, { ...reply, parent: 0 }, { ...reply, body: "x".repeat(150_001) }])
-      refusals.push(await callAsync(context, "git-azure-devops.replyToThread", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.replyToThread", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
     for (const payload of [{ ...change, state: "Closed" }, { ...change, thread: 0 }, { ...change, reference: { ...change.reference, host: "git-github" } }])
-      refusals.push(await callAsync(context, "git-azure-devops.changeThread", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const answers = [await callAsync(context, "git-azure-devops.replyToThread", { ...reply, body: "x".repeat(150_000) }, ShellClients.mainProcess, 1),
-      await callAsync(context, "git-azure-devops.changeThread", change, ShellClients.mainProcess, 1)];
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.changeThread", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const answers = [await Calls.callAsync(context, "git-azure-devops.replyToThread", { ...reply, body: "x".repeat(150_000) }, ShellClients.mainProcess, 1),
+      await Calls.callAsync(context, "git-azure-devops.changeThread", change, ShellClients.mainProcess, 1)];
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -512,13 +550,13 @@ describe("RuntimePart", () => {
       deleteSourceBranch: true };
 
     await part.activateAsync(context.fake);
-    const types = await callAsync(context, "git-azure-devops.readMergeTypes", reference);
-    const refusals: (readonly string[] | null)[] = [await callAsync(context, "git-azure-devops.readMergeTypes", null).then(() => null, failureOf)];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-azure-devops.completePullRequest", completion, client, window).then(() => null, failureOf));
+    const types = await Calls.callAsync(context, "git-azure-devops.readMergeTypes", reference);
+    const refusals: (readonly string[] | null)[] = [await Calls.callAsync(context, "git-azure-devops.readMergeTypes", null).then(() => null, Calls.failureOf)];
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.completePullRequest", completion, caller.client, caller.window).then(() => null, Calls.failureOf));
     for (const payload of [null, { ...completion, mergeType: "fastForward" }])
-      refusals.push(await callAsync(context, "git-azure-devops.completePullRequest", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const answer = await callAsync(context, "git-azure-devops.completePullRequest", completion, ShellClients.mainProcess, 1);
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.completePullRequest", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const answer = await Calls.callAsync(context, "git-azure-devops.completePullRequest", completion, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -548,20 +586,21 @@ describe("RuntimePart", () => {
     context.secrets.values.set("git-azure-devops.signIn", JSON.stringify({ token: "kept-token", organization: "fabrikam", account: account.toJson() }));
     const completion = { reference, sourceCommit: commit, targetBranch: "main", mergeType: "squash", message: "Merged PR 12: Fold tag case", completeWorkItems: true,
       deleteSourceBranch: true };
-    const writes = [["git-azure-devops.setAutoComplete", completion], ["git-azure-devops.cancelAutoComplete", reference],
-      ["git-azure-devops.abandonPullRequest", { reference, sourceCommit: commit }]] as const;
+    const writes: readonly MethodCall[] = [new MethodCall("git-azure-devops.setAutoComplete", completion), new MethodCall("git-azure-devops.cancelAutoComplete", reference),
+      new MethodCall("git-azure-devops.abandonPullRequest", { reference, sourceCommit: commit })];
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [method, payload] of writes)
-      for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-        refusals.push(await callAsync(context, method, payload, client, window).then(() => null, failureOf));
-    for (const [method, payload] of [["git-azure-devops.setAutoComplete", { ...completion, message: null }],
-      ["git-azure-devops.cancelAutoComplete", new HostReference("git-github", "octocat", "hello-world", 12).toJson()], ["git-azure-devops.abandonPullRequest", { reference, sourceCommit: "1" }]] as const)
-      refusals.push(await callAsync(context, method, payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
+    for (const write of writes)
+      for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+        refusals.push(await Calls.callAsync(context, write.method, write.payload, caller.client, caller.window).then(() => null, Calls.failureOf));
+    for (const write of [new MethodCall("git-azure-devops.setAutoComplete", { ...completion, message: null }),
+      new MethodCall("git-azure-devops.cancelAutoComplete", new HostReference("git-github", "octocat", "hello-world", 12).toJson()),
+      new MethodCall("git-azure-devops.abandonPullRequest", { reference, sourceCommit: "1" })])
+      refusals.push(await Calls.callAsync(context, write.method, write.payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
     const answers: unknown[] = [];
-    for (const [method, payload] of writes)
-      answers.push(await callAsync(context, method, payload, ShellClients.mainProcess, 1));
+    for (const write of writes)
+      answers.push(await Calls.callAsync(context, write.method, write.payload, ShellClients.mainProcess, 1));
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -588,11 +627,11 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const)
-      refusals.push(await callAsync(context, "git-azure-devops.vote", vote, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.vote", vote, caller.client, caller.window).then(() => null, Calls.failureOf));
     for (const payload of [null, { ...vote, vote: 7 }])
-      refusals.push(await callAsync(context, "git-azure-devops.vote", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const answer = await callAsync(context, "git-azure-devops.vote", vote, ShellClients.mainProcess, 1);
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.vote", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const answer = await Calls.callAsync(context, "git-azure-devops.vote", vote, ShellClients.mainProcess, 1);
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];
@@ -619,16 +658,16 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const refusals: (readonly string[] | null)[] = [];
-    for (const [client, window] of [["cli", null], ["chat", 1], [ShellClients.mainProcess, null]] as const) {
-      refusals.push(await callAsync(context, "git-azure-devops.searchPeople", search, client, window).then(() => null, failureOf));
-      refusals.push(await callAsync(context, "git-azure-devops.addReviewer", addition, client, window).then(() => null, failureOf));
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)]) {
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.searchPeople", search, caller.client, caller.window).then(() => null, Calls.failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.addReviewer", addition, caller.client, caller.window).then(() => null, Calls.failureOf));
     }
     for (const payload of [null, { ...search, query: " mo " }])
-      refusals.push(await callAsync(context, "git-azure-devops.searchPeople", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.searchPeople", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
     for (const payload of [null, { ...addition, descriptor: "aad TW9uYQ" }])
-      refusals.push(await callAsync(context, "git-azure-devops.addReviewer", payload, ShellClients.mainProcess, 1).then(() => null, failureOf));
-    const answers = [await callAsync(context, "git-azure-devops.searchPeople", search, ShellClients.mainProcess, 1),
-      await callAsync(context, "git-azure-devops.addReviewer", addition, ShellClients.mainProcess, 1)];
+      refusals.push(await Calls.callAsync(context, "git-azure-devops.addReviewer", payload, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf));
+    const answers = [await Calls.callAsync(context, "git-azure-devops.searchPeople", search, ShellClients.mainProcess, 1),
+      await Calls.callAsync(context, "git-azure-devops.addReviewer", addition, ShellClients.mainProcess, 1)];
     await part.deactivateAsync();
 
     const unauthorized = [FailureCode.Unauthorized, "Only a person's sign-in in a window signs in to Azure DevOps."];

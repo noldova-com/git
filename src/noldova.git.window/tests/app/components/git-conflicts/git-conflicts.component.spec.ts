@@ -161,6 +161,31 @@ describe("GitConflictsComponent", () => {
     expect(screen.requested("git.conflict")).toEqual([{ folder: GitFixtures.folder, path: "c.ts" }]);
   });
 
+  it("heads files left in conflict with no operation, as a stash that conflicts leaves them, with their progress and no abort or commit, and resolves them", async () => {
+    let status: GitStatus = statusOf([conflictEntry("a.ts")], "f1", null);
+    const screen: Screen = Screen.render({
+      "git.status": () => status.toJson(),
+      "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, null, "b\n", "ours a\n", "stashed a\n", "m\n", "main", "Incoming", null, null, false, false).toJson(),
+      "git.resolveConflict": () => {
+        status = statusOf([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], "f2", null);
+        return null;
+      }
+    });
+    await Wait.until(() => screen.sides().length > 0);
+
+    expect(screen.texts(".operation-text")).toEqual(["Resolving conflicts on main · 0 of 1 file resolved"]);
+    expect([screen.element.querySelector(".abort"), screen.element.querySelector(".continue")]).toEqual([null, null]);
+    expect([screen.texts(".group"), screen.sides()]).toEqual([["Conflicts 1"], ["ours a\n", "stashed a\n"]]);
+    expect(screen.requested("git.markerCheck")).toEqual([{ folder: GitFixtures.folder }]);
+
+    screen.find<HTMLButtonElement>(".take-ours").click();
+    await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".quiet")));
+
+    expect(screen.requested("git.resolveConflict")).toEqual([{ folder: GitFixtures.folder, path: "a.ts", resolution: "Ours", text: null, basedOn: "f1" }]);
+    expect(screen.texts(".quiet")).toEqual(["No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict."]);
+    expect(GitResolving.resolutionsOf(GitFixtures.folder).size).toBe(0);
+  });
+
   it("sets the operation's bar right under the title bar, with 0.25rem at the sides and the bottom", async () => {
     const rem = (pixels: number): number => pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const screen: Screen = Screen.render({
@@ -721,7 +746,7 @@ describe("GitConflictsComponent", () => {
     const screen: Screen = Screen.render({ "git.status": statusOf([], "f1", null).toJson() });
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".quiet")));
 
-    expect(screen.texts(".quiet")).toEqual(["No merge, rebase, cherry-pick or revert is in progress."]);
+    expect(screen.texts(".quiet")).toEqual(["No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict."]);
     expect(GitResolving.resolutionsOf(GitFixtures.folder).size).toBe(0);
   });
 

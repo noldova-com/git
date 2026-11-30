@@ -138,6 +138,10 @@ export class GitHubEnterpriseComponent implements OnInit {
     }
   }
 
+  protected tokenPageUrl(): string {
+    return Resources.formatTokenPageUrl(this.server(), this.context.productName);
+  }
+
   protected async openAsync(url: string): Promise<void> {
     const done = this.tasks.add();
     try {

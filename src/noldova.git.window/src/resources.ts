@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
+import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
   RemoteTransport, SignatureState, type SigningFormat } from "@noldova/git.protocol";
 import { FileChangeKind, ThreadStatus } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
@@ -59,7 +59,8 @@ export class Resources {
     [GitHostFeature.BuildsOnCommits]: "Builds on commits",
     [GitHostFeature.WorkItems]: "Work items",
     [GitHostFeature.BranchFromItem]: "Branch from item",
-    [GitHostFeature.AutoComplete]: "Auto-complete"
+    [GitHostFeature.AutoComplete]: "Auto-complete",
+    [GitHostFeature.CloneList]: "Clone from a list"
   };
   public static readonly getGitAddress: string = "https://git-scm.com/downloads";
   public static readonly focusableSelector: string = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -198,6 +199,10 @@ export class Resources {
     return `the folder has more than ${maximum} characters`;
   }
 
+  public static formatCloneProgressRefused(reason: string): string {
+    return `The Clone dialog ignored a progress event it could not read: ${reason}`;
+  }
+
   public static formatChangedRefused(reason: string): string {
     return `The Git view ignored a change event it could not read: ${reason}`;
   }
@@ -329,7 +334,7 @@ export class Resources {
   }
 
   public static formatNoneBelow(folder: string): string {
-    return `This folder, ${folder}, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.`;
+    return `This folder, ${folder}, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here.`;
   }
 
   public static formatNoneInFirstBelow(folder: string): string {
@@ -366,6 +371,10 @@ export class Resources {
 
   public static formatConflictHint(files: number, operation: OperationKind): string {
     return `Resolve the ${Resources.formatCount(files)} conflicted ${files === 1 ? "file" : "files"} to commit the ${Resources.operationNouns[operation]}.`;
+  }
+
+  public static formatLooseConflicts(branch: string | null): string {
+    return Object.isNull(branch) ? "Resolving conflicts" : `Resolving conflicts on ${branch}`;
   }
 
   public static formatOperation(operation: string, from: string | null, into: string | null): string {
@@ -471,6 +480,9 @@ export class Resources {
   }
 
   public static readonly historyDocumentName: string = "git.history";
+  public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly driveOnlyPattern: RegExp = /^[A-Za-z]:$/u;
+  public static readonly caseInsensitivePlatformPattern: RegExp = /Windows|Macintosh/u;
   public static readonly graphPageSize: number = 2000;
   public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;
@@ -639,6 +651,11 @@ export class Resources {
   public static readonly treeStepRem: number = 1.375;
   public static readonly worktreeIcon: IconName = "account_tree";
   public static readonly stashIcon: IconName = "inventory_2";
+  public static readonly applyStashLabel: string = "Apply";
+  public static readonly applyStashIcon: IconName = "content_paste";
+  public static readonly popStashLabel: string = "Pop";
+  public static readonly popStashIcon: IconName = "unarchive";
+  public static readonly dropStashLabel: string = "Drop";
   public static readonly submoduleIcon: IconName = "folder_special";
   public static readonly repositoryLoading: string = "Reading the repository…";
   public static readonly switchingLabel: string = "Switching";
@@ -976,7 +993,7 @@ export class Resources {
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
   public static readonly binaryNote: string = "This file is binary: keep one side's whole file.";
-  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress.";
+  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict.";
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";
   public static readonly continueOperationIcon: IconName = "check";
@@ -1076,7 +1093,8 @@ export class Resources {
     "git.createBranchAt": "Create a branch at a commit", "git.renameBranch": "Rename a branch", "git.deleteBranch": "Delete a branch", "git.createTag": "Tag",
     "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines", "git.undo": "Undo", "git.reset": "Reset",
     "git.undoCommit": "Undo the last commit", "git.forcePush": "Force push", "git.resolveConflict": "Resolve a conflict", "git.continueOperation": "Continue",
-    "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
+    "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash",
+    "git.stashApply": "Apply a stash", "git.stashPop": "Pop a stash", "git.stashDrop": "Drop a stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
   };
 
   public static readonly fetchOfferLabel: string = "Fetch";
@@ -1294,7 +1312,87 @@ export class Resources {
   public static readonly removeWorkspaceTitle: string = "Remove workspace";
   public static readonly workspaceNameLabel: string = "Workspace name";
   public static readonly fetchAllTitle: string = "Fetch all";
-  public static readonly addRepositoryTitle: string = "Add repository…";
+  public static readonly addMenuTitle: string = "Add repository";
+  public static readonly addLocalTitle: string = "Add a local repository…";
+  public static readonly cloneRepositoryTitle: string = "Clone a repository…";
+  public static readonly initRepositoryTitle: string = "Initialize a repository…";
+  public static readonly cloneIcon: IconName = "download";
+  public static readonly initIcon: IconName = "create_new_folder";
+  public static readonly cloneCommand: string = "git.cloneRepository";
+  public static readonly cloneCommandTitle: string = "Git: Clone repository…";
+  public static readonly initCommand: string = "git.initRepository";
+  public static readonly initCommandTitle: string = "Git: Initialize repository…";
+  public static readonly cloneTitle: string = "Clone a repository";
+  public static readonly cloneSourceLabel: string = "Clone source";
+  public static readonly cloneUrlSource: string = "url";
+  public static readonly cloneUrlTitle: string = "URL";
+  public static readonly cloneSourceSeparator: string = " ";
+  public static readonly hostIdSeparator: string = ".";
+  public static readonly cloneUrlLabel: string = "Repository URL";
+  public static readonly cloneUrlHint: string = "An https or ssh address, such as https://github.com/team/repository.git.";
+  public static readonly cloneListReading: string = "Reading the repositories…";
+  public static readonly cloneListSignedOut: string = "Sign in to this account again to list its repositories.";
+  public static readonly cloneListEmpty: string = "This account has no repositories.";
+  public static readonly cloneListNoMatches: string = "No repository matches.";
+  public static readonly cloneListFailed: string = "The repositories couldn't be read.";
+  public static readonly cloneListSearching: string = "Searching all of the account's repositories…";
+  public static readonly cloneSearchNoMatchesMore: string = "No repository among the ones searched matches; to clone another, enter its URL.";
+  public static readonly cloneSearchDelayMilliseconds: number = 400;
+  public static readonly refreshRepositoriesLabel: string = "Refresh the list";
+  public static readonly refreshIcon: IconName = "refresh";
+  public static readonly forkLabel: string = "Fork";
+  public static readonly privateLabel: string = "Private";
+  public static readonly clonePathLabel: string = "Local path";
+  public static readonly clonePathPlaceholder: string = "Choose a folder, or type a full path";
+  public static readonly clonePathNotFull: string = "Enter a full path, such as /home/kim/site or C:\\Projects\\site.";
+  public static readonly clonePathFullPattern: RegExp = /^(?:[a-z]:)?[\\/]/iu;
+  public static readonly clonePathEndPattern: RegExp = /(?<=.)[\\/]+$/u;
+  public static readonly chooseLabel: string = "Choose…";
+  public static readonly cloneNameRefused: string = "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..";
+  public static readonly cloneLabel: string = "Clone";
+  public static readonly cloneStarting: string = "Starting the clone…";
+  public static readonly cloneUrlEndPattern: RegExp = /[\\/]+$/u;
+  public static readonly cloneUrlSeparators: readonly string[] = ["/", "\\", ":"];
+  public static readonly cloneGitSuffixPattern: RegExp = /\.git$/iu;
+  public static readonly cloneNameRefusedPattern: RegExp = /[\\/:*?"<>|\p{Cc}]/u;
+  private static readonly clonePhases: Readonly<Record<ClonePhase, string>> = {
+    [ClonePhase.Receiving]: "Receiving objects",
+    [ClonePhase.Resolving]: "Resolving deltas",
+    [ClonePhase.CheckingOut]: "Checking out files"
+  };
+
+  public static formatCloneSource(login: string, host: string): string {
+    return `${login} · ${host}`;
+  }
+
+  public static formatCloneListMore(count: number): string {
+    return `Showing the first ${count}; to clone another, enter its URL.`;
+  }
+
+  public static formatCloneListId(list: number): string {
+    return `git-clone-repositories-${list}`;
+  }
+
+  public static formatClonePathId(list: string): string {
+    return `${list}-path`;
+  }
+
+  public static formatCloneGroupId(list: string, index: number): string {
+    return `${list}-owner-${index}`;
+  }
+
+  public static formatCloneOptionId(list: string, index: number): string {
+    return `${list}-${index}`;
+  }
+
+  public static formatClonePhase(phase: ClonePhase, percent: number): string {
+    return `${Resources.clonePhases[phase]} ${percent}%`;
+  }
+
+  public static formatCloneCancelFailed(reason: string): string {
+    return `The Clone dialog couldn't cancel the clone: ${reason}`;
+  }
+
   public static readonly moveUpTitle: string = "Move up";
   public static readonly moveDownTitle: string = "Move down";
   public static readonly filterRepositoriesLabel: string = "Filter repositories";
@@ -1408,6 +1506,7 @@ export class Resources {
   public static readonly branchNameRefused: string = "Git doesn't take this as a branch name.";
   public static readonly scanText: string = "The ticked ones open:";
   public static readonly openFoundLabel: string = "Open the repositories found…";
+  public static readonly initHereLabel: string = "Initialize repository";
   public static readonly keptCheckLimit: number = 4;
   public static readonly scanSuffixPattern: RegExp = /[\\/]+$/u;
   public static readonly tickAllLabel: string = "All";

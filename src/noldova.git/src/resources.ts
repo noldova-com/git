@@ -9,6 +9,7 @@
 import type { BinaryToTextEncoding } from "node:crypto";
 import { constants } from "node:fs";
 
+import "@noldova/context.core";
 import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
 import { TreeWatch } from "./enums/tree-watch.ts";
@@ -36,6 +37,7 @@ export class Resources {
   public static readonly removeWorktreeAction: string = "git.removeWorktree";
   public static readonly worktreeOutcomeUnknown: string = "The call was cancelled while the worktree was changing. Read it again before trying again.";
   public static readonly worktreeWithdrawn: string = "The call ended before its request was answered, so nothing changed.";
+  public static readonly cloneCancelled: string = "The clone was cancelled.";
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
@@ -505,6 +507,21 @@ export class Resources {
   public static readonly stashIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "refs/stash"];
   public static readonly stashPopArguments: readonly string[] = ["stash", "pop", "--index", "--quiet"];
   public static readonly stashLabel: string = "Stash";
+  public static readonly stashApplyArguments: readonly string[] = ["stash", "apply", "--quiet"];
+  public static readonly stashDropArguments: readonly string[] = ["stash", "drop", "--quiet"];
+  public static readonly stashStoreArguments: readonly string[] = ["stash", "store", "--quiet", "--message"];
+  public static readonly stashIdsArguments: readonly string[] = ["log", "--walk-reflogs", "--no-color", "--no-show-signature", "--format=%H", "refs/stash", "--"];
+  public static readonly stashApplyLabel: string = "Before applying a stash in Git";
+  public static readonly stashGone: string = "That stash is no longer in the stash list, so nothing changed. Read the list again.";
+  public static formatStashEntry(index: number): string {
+    return `stash@{${index}}`;
+  }
+  public static formatStashPathsArguments(id: string): readonly string[] {
+    return ["diff-tree", "-r", "--name-only", "-z", "--no-renames", "--no-commit-id", `${id}^1`, id];
+  }
+  public static formatStashSubjectArguments(id: string): readonly string[] {
+    return ["log", "-1", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%s", id, "--"];
+  }
   public static formatStashBaseArguments(id: string): readonly string[] {
     return ["rev-parse", "--verify", "--quiet", `${id}^1`];
   }
@@ -960,11 +977,11 @@ export class Resources {
   }
 
   public static formatCherryPickTitle(id: string, branch: string | null): string {
-    return branch === null ? `Cherry-pick ${id} onto the detached HEAD` : `Cherry-pick ${id} onto ${branch}`;
+    return Object.isNull(branch) ? `Cherry-pick ${id} onto the detached HEAD` : `Cherry-pick ${id} onto ${branch}`;
   }
 
   public static formatRevertTitle(id: string, branch: string | null): string {
-    return branch === null ? `Revert ${id} on the detached HEAD` : `Revert ${id} on ${branch}`;
+    return Object.isNull(branch) ? `Revert ${id} on the detached HEAD` : `Revert ${id} on ${branch}`;
   }
 
   public static formatPullTitle(upstream: string, branch: string): string {
@@ -1042,11 +1059,11 @@ export class Resources {
   }
 
   public static formatAmendTitle(count: number, branch: string | null): string {
-    return `Amend the last commit ${branch === null ? "on a detached HEAD" : `on ${branch}`}, adding ${Resources.formatCount(count, "file", "files")}`;
+    return `Amend the last commit ${Object.isNull(branch) ? "on a detached HEAD" : `on ${branch}`}, adding ${Resources.formatCount(count, "file", "files")}`;
   }
 
   public static formatCommitTitle(count: number, branch: string | null): string {
-    return `Commit ${Resources.formatCount(count, "file", "files")} ${branch === null ? "on a detached HEAD" : `to ${branch}`}`;
+    return `Commit ${Resources.formatCount(count, "file", "files")} ${Object.isNull(branch) ? "on a detached HEAD" : `to ${branch}`}`;
   }
 
   public static formatAuthor(ident: string): string {
@@ -1156,7 +1173,7 @@ export class Resources {
   }
 
   public static formatHookName(name: string, repository: string | null): string {
-    return repository === null ? name : `${name} (${repository})`;
+    return Object.isNull(repository) ? name : `${name} (${repository})`;
   }
 
   public static formatMessageOption(message: string): string {
@@ -1306,7 +1323,7 @@ export class Resources {
   }
 
   public static formatUndoCommitTitle(branch: string | null): string {
-    return branch === null ? "Undo the last commit on the detached HEAD" : `Undo the last commit on ${branch}`;
+    return Object.isNull(branch) ? "Undo the last commit on the detached HEAD" : `Undo the last commit on ${branch}`;
   }
 
   public static formatResetTitle(branch: string | null, id: string, mode: ResetMode): string {
@@ -1342,7 +1359,7 @@ export class Resources {
   public static readonly mergeBaseCommand: string = "merge-base";
 
   public static formatMergeTitle(id: string, branch: string | null): string {
-    return branch === null ? `Merge ${id} into the detached HEAD` : `Merge ${id} into ${branch}`;
+    return Object.isNull(branch) ? `Merge ${id} into the detached HEAD` : `Merge ${id} into ${branch}`;
   }
 
   public static formatMergeBaseOption(id: string): string {

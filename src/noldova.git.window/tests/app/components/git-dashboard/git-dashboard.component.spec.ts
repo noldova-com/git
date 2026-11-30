@@ -36,6 +36,8 @@ describe("GitDashboardComponent", () => {
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     element.querySelector<HTMLButtonElement>(".toolbar .add")?.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>("button[nol-menu-item].add-local")?.click();
     await asked;
 
     expect([element.querySelector("main")?.getAttribute("aria-label"), element.querySelector(".toolbar .name")?.textContent?.trim()]).toEqual(["Dashboard", "Dashboard"]);

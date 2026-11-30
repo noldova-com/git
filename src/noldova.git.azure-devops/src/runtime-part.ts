@@ -6,18 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, HostAvatar, HostingProtocolException, HostPullRequestThreads, HostReference,
-  type HostSignIn, PersonQuery, RepositoryAccount, RepositoryQuery, WorkItemQuery, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
+  type HostSignIn, PersonQuery, RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch, WorkItemQuery, WorkItemsQuery,
+  WorkItemUpdate } from "@noldova/git.hosting.protocol";
 
 import { BranchLink } from "./models/branch-link.ts";
 import { PeopleQuery } from "./models/people-query.ts";
 import { PullRequestCompletion } from "./models/pull-request-completion.ts";
 import { PullRequestAbandonment } from "./models/pull-request-abandonment.ts";
 import { PullRequestVote } from "./models/pull-request-vote.ts";
+import type { RepositoryAddress } from "./models/repository-address.ts";
 import { ReviewerAddition } from "./models/reviewer-addition.ts";
 import { ThreadChange } from "./models/thread-change.ts";
 import { ThreadReply } from "./models/thread-reply.ts";
@@ -39,7 +42,7 @@ export class RuntimePart implements IRuntimePart {
   private accounts: AzureAccounts | null = null;
 
   public get isActive(): boolean {
-    return this.context !== null;
+    return !Object.isNull(this.context);
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -89,8 +92,9 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(AzureDevOpsNames.readReferenceAccountMethod, {
       handleAsync: request => {
         const reference: HostReference = RuntimePart.read(request, HostReference.fromJson);
-        const [host, path] = reads.repositoryOf(reference) ?? [null, null];
-        return Promise.resolve(new RepositoryAccount(Resources.isOwnReference(reference) ? accounts.accountIn(reference.owner, host, path) : null).toJson());
+        const repository: RepositoryAddress | null = reads.repositoryOf(reference);
+        return Promise.resolve(new RepositoryAccount(Resources.isOwnReference(reference) ? accounts.accountIn(reference.owner, repository?.host, repository?.path)
+          : null).toJson());
       }
     });
     context.registerMethod(AzureDevOpsNames.pickAccountMethod, {
@@ -132,7 +136,10 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => (await reads.readPullRequestHeadsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
     });
     context.registerMethod(AzureDevOpsNames.readRepositoriesMethod, {
-      handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, AccountQuery.fromJson), request.signal)).toJson()
+      handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, RepositoryListQuery.fromJson), request.signal)).toJson()
+    });
+    context.registerMethod(AzureDevOpsNames.searchRepositoriesMethod, {
+      handleAsync: async request => (await reads.searchRepositoriesAsync(RuntimePart.read(request, RepositorySearch.fromJson), request.signal)).toJson()
     });
     context.registerMethod(AzureDevOpsNames.readReviewRequestsMethod, {
       handleAsync: async request => (await reads.readReviewRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
@@ -231,7 +238,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static fromWindow(request: RequestContext): RequestContext {
-    if (request.window === null || request.client !== ShellClients.mainProcess)
+    if (Object.isNull(request.window) || request.client !== ShellClients.mainProcess)
       throw AzureApi.failure(FailureCode.Unauthorized, Resources.notFromWindowMessage);
     return request;
   }
@@ -250,7 +257,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static accountOf(request: RequestContext): number {
-    if (request.payload === null)
+    if (Object.isNull(request.payload))
       return RuntimePart.firstAccount;
     const reader: JsonReader = RuntimePart.read(request, t => JsonReader.fromValue(t));
     return reader.hasField(Resources.accountField)
@@ -298,7 +305,7 @@ export class RuntimePart implements IRuntimePart {
     catch {
       throw AzureApi.failure(FailureCode.InvalidParams, expected);
     }
-    if (write === null)
+    if (Object.isNull(write))
       throw AzureApi.failure(FailureCode.InvalidParams, expected);
     return write;
   }

@@ -11,6 +11,7 @@ import { type FSWatcher, type PathLike, type WatchListener, watch } from "node:f
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFailed, test, vi } from "vitest";
 
 import { Resources } from "../../src/resources.ts";
@@ -73,7 +74,7 @@ class WatchedTree {
   }
 
   public get paths(): IgnoredPaths {
-    if (this.lastPaths === null)
+    if (Object.isNull(this.lastPaths))
       throw new Error("The test's tree isn't made yet.");
     return this.lastPaths;
   }
@@ -86,7 +87,7 @@ class WatchedTree {
 
   public readonly openedOf = (folder: string): IOpened => {
     const found = this.opened.findLast(t => t.folder === folder);
-    assert.ok(found !== undefined);
+    assert.ok(!Object.isUndefined(found));
     return found;
   };
 
@@ -186,9 +187,9 @@ class WatchedTree {
     vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
       const relative = path.relative(repository.folder, String(folder)).replaceAll("\\", "/");
       const code = this.refusing(relative);
-      if (code !== null)
+      if (!Object.isNull(code))
         throw this.failure(code);
-      const watcher = this.realWatch(folder, { persistent: false }, listener === undefined ? undefined : (event, name) => {
+      const watcher = this.realWatch(folder, { persistent: false }, Object.isUndefined(listener) ? undefined : (event, name) => {
         if (!this.muted)
           listener(event, name);
       });
@@ -238,7 +239,7 @@ class WatchedTree {
   }
 
   private part(): IMadeTree {
-    if (this.made === null)
+    if (Object.isNull(this.made))
       throw new Error("The test's tree isn't made yet.");
     return this.made;
   }
@@ -585,7 +586,7 @@ describe("FolderTreeWatch", () => {
     let code: string | null = "EPERM";
     let attempts = 0;
     watched.refusing = folder => {
-      if (folder !== "src/deep" || code === null)
+      if (folder !== "src/deep" || Object.isNull(code))
         return null;
       attempts++;
       hear();
@@ -642,6 +643,43 @@ describe("FolderTreeWatch", () => {
     await untilAsync(() => failures.length > 0 && live().length === 0);
 
     assert.deepEqual(failures.map(String), ["Error: EACCES"]);
+  });
+
+  test("skips a changed folder Windows refuses to look at while its removal is pending, watching it again once a recheck finds it, and ends the watch when the worktree itself is refused", async () => {
+    const { tree, repository, failures, live, openedOf, askedOf, checkedAsync, untilAsync, failNextStat } = state;
+    const asked = askedOf();
+    await tree.startAsync();
+    const deep = openedOf("src/deep");
+    failNextStat("EPERM");
+    openedOf("src").watcher.emit("change", "rename", "deep");
+    await untilAsync(() => deep.isClosed);
+    await checkedAsync();
+    const skipped = [live(), failures.length];
+    const before = asked.folders.length;
+    tree.recheck();
+    await untilAsync(() => live().includes("src/deep"));
+    const rechecked = asked.folders[before];
+    failNextStat("EPERM");
+    openedOf("").watcher.emit("change", "rename", repository.folder);
+    await untilAsync(() => failures.length > 0 && live().length === 0);
+
+    assert.deepEqual([skipped, rechecked, failures.map(String)], [[["", "src"], 0], ["bin", "src/deep"], ["Error: EPERM"]]);
+  });
+
+  test("forgets at a recheck a changed file Windows refused to look at while its deletion was pending, though the file came back, never watching it as a folder", async () => {
+    const { tree, repository, failures, live, openedOf, askedOf, checkedAsync, untilAsync, failNextStat } = state;
+    await repository.writeAsync("src/a.ts", "a\n");
+    const asked = askedOf();
+    await tree.startAsync();
+    failNextStat("EPERM");
+    openedOf("src").watcher.emit("change", "rename", "a.ts");
+    await checkedAsync();
+    const before = asked.folders.length;
+    tree.recheck();
+    await untilAsync(() => asked.folders.length > before);
+    await checkedAsync();
+
+    assert.deepEqual([asked.folders[before], live(), failures], [["bin"], ["", "src", "src/deep"], []]);
   });
 
   test("drops the watches of a folder and those in it once the folder above says it went", async () => {

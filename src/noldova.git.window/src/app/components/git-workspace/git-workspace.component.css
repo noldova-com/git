@@ -302,6 +302,13 @@
   margin: 0;
 }
 
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

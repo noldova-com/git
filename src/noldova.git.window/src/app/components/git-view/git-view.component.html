@@ -24,11 +24,14 @@ LICENSE file in the root directory of this source tree.
       }
     }
     @if (look(); as folderLook) {
-      @if (foundIn(folderLook); as scan) {
-        <span class="actions">
-          <button nol-button type="button" class="open-found" [attr.aria-disabled]="folderLook.checking()" [attr.aria-busy]="folderLook.checking()" (click)="openFound(folderLook, scan)">{{ resources.openFoundLabel }}</button>
-        </span>
-      }
+      <span class="actions">
+        <button nol-button type="button" class="init-here" [attr.aria-disabled]="folderLook.initializing()" [attr.aria-busy]="folderLook.initializing()"
+          (click)="initAsync(folderLook)">{{ resources.initHereLabel }}</button>
+        @if (foundIn(folderLook); as scan) {
+          <button nol-button type="button" class="open-found" [variant]="secondary" [attr.aria-disabled]="folderLook.checking()" [attr.aria-busy]="folderLook.checking()"
+            (click)="openFound(folderLook, scan)">{{ resources.openFoundLabel }}</button>
+        }
+      </span>
     }
   </div>
 } @else if (state.status(); as status) {

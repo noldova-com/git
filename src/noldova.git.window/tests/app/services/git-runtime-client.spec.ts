@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
+  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
   PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -93,6 +93,50 @@ describe("GitRuntimeClient", () => {
     expect(context.callsOf("requestAsync")).toEqual([["git.scanRepositories", { folder: "/work" }]]);
   });
 
+  it("clones with the dialog's progress id, cancels that clone, and starts a repository in a folder", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.clone": null, "git.cancelClone": null, "git.init": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    await client.cloneAsync("https://github.com/team/site.git", "/work/site", "c1");
+    await client.cancelCloneAsync("c1");
+    await client.initAsync("/work/fresh");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.clone", { url: "https://github.com/team/site.git", folder: "/work/site", progress: "c1" }],
+      ["git.cancelClone", { progress: "c1" }],
+      ["git.init", { folder: "/work/fresh" }]
+    ]);
+  });
+
+  it("passes each clone's progress to the listener until it stops listening, and logs a payload it can't read", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const heard: GitCloneProgress[] = [];
+    const stop: () => void = new GitRuntimeClient(context).onCloneProgress(t => heard.push(t));
+
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Receiving", percent: 45 });
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Receiving", percent: 101 });
+    stop();
+    context.raiseEvent("git.cloneProgress", { progress: "c1", phase: "Resolving", percent: 10 });
+
+    expect([heard, context.activeCallsOf("onEvent")]).toEqual([[new GitCloneProgress("c1", ClonePhase.Receiving, 45)], []]);
+    expect(context.callsOf("log")).toHaveLength(1);
+    expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Clone dialog ignored a progress event it could not read: ProtocolFieldException: The field \$\.percent /u);
+  });
+
+  it("lets an error other than an unreadable payload through a progress event", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new GitRuntimeClient(context).onCloneProgress(() => undefined);
+    const payload: JsonValue = {
+      get progress(): string {
+        throw new RangeError("broken double");
+      }
+    };
+
+    expect(() => context.raiseEvent("git.cloneProgress", payload)).toThrow(RangeError);
+    expect(context.callsOf("log")).toEqual([]);
+  });
+
   it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { "git.renameBranch": null, "git.deleteBranch": null, "git.createTag": null, "git.deleteTag": null });
@@ -109,6 +153,23 @@ describe("GitRuntimeClient", () => {
       ["git.deleteBranch", { folder, name: "done", basedOn: "f2" }],
       ["git.createTag", { folder, name: "v1", id, basedOn: "f3" }],
       ["git.deleteTag", { folder, name: "v1", basedOn: "f4" }]
+    ]);
+  });
+
+  it("applies, pops and drops a stash by its commit with the fingerprint each was based on", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.stashApply": null, "git.stashPop": null, "git.stashDrop": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const id: string = "0123456789abcdef0123456789abcdef01234567";
+
+    await client.applyStashAsync(folder, id, "f1");
+    await client.popStashAsync(folder, id, "f2");
+    await client.dropStashAsync(folder, id, "f3");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.stashApply", { folder, id, basedOn: "f1" }],
+      ["git.stashPop", { folder, id, basedOn: "f2" }],
+      ["git.stashDrop", { folder, id, basedOn: "f3" }]
     ]);
   });
 

@@ -154,7 +154,16 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(image.height, px(1.5));
     AppearanceFixture.expectPixels(image.left, boxOf(root, ".person").left);
     const detail: HTMLElement = find(root, ".detail");
-    expect(RightEdge.missesOf(detail, RightEdge.contentOf(detail), [".kind > .open", ".section-head > .small", ".line > .small"])).toEqual([]);
+    expect(RightEdge.missesOf(detail, RightEdge.contentOf(detail), [".kind > .open", ".section-head [nolSectionHeaderDetail]", ".line > .small"])).toEqual([]);
+    const line: DOMRect = boxOf(root, ".section .line > :first-child");
+    const headers: readonly HTMLElement[] = [...detail.querySelectorAll<HTMLElement>(".section-head")];
+    const placeOf = (header: HTMLElement): readonly unknown[] => {
+      const label: Range = document.createRange();
+      label.selectNodeContents(header.querySelector("[role=heading]") ?? header);
+      return [header.textContent.trim(), Math.round((label.getBoundingClientRect().left - line.left) / px(1) * 1000) / 1000,
+        Math.round(header.getBoundingClientRect().height / px(1) * 1000) / 1000];
+    };
+    expect(headers.map(placeOf)).toEqual(headers.map(t => [t.textContent.trim(), 0, 1.75]));
     await page.screenshot({ element: find(root, ".detail"), path: `${screenshots}/work-item-assignee-picture-${mode}.png` });
   });
 

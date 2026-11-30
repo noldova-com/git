@@ -626,6 +626,7 @@ describe("GitHistoryComponent", () => {
       const reads = (): number => history.context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
       history.context.raiseEvent(GitNames.changedEvent, new GitChanged("/work/group").toJson());
       await untilAsync(document.body, () => reads() === 2);
+      await Wait.until(() => history.context.callsOf("openDocument").length === 2);
       TestBed.inject(ApplicationRef).tick();
       const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => [t[0], t[1]]);
 
@@ -648,7 +649,7 @@ describe("GitHistoryComponent", () => {
       TestBed.inject(ApplicationRef).tick();
       dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
       await untilAsync(document.body, () => dialogs().length === 0);
-      await Wait.until(() => document.activeElement === button);
+      await Wait.until(() => document.activeElement === button && history.context.callsOf("openDocument").length === 1);
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
 
       expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]]), button?.isConnected, document.activeElement === button])
@@ -689,7 +690,7 @@ describe("GitHistoryComponent", () => {
       expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
     });
 
-    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Terminal", async () => {
+    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Initialize repository", async () => {
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
       await untilAsync(document.body, () => dialogs().length === 1);
@@ -705,15 +706,15 @@ describe("GitHistoryComponent", () => {
       button?.focus();
       button?.click();
       await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
-      const terminal: HTMLElement | null = history.element.querySelector<HTMLElement>("[data-action=Terminal]");
-      await Wait.until(() => document.activeElement === terminal);
+      const init: HTMLElement | null = history.element.querySelector<HTMLElement>(".init-here");
+      await Wait.until(() => document.activeElement === init);
 
-      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === terminal]).toEqual([1, 0,
-        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0, true]);
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === init]).toEqual([1, 0,
+        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here.", 0, true]);
     });
 
     it.each([
-      [new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one."],
+      [new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here."],
       [new GitRepositoryScan(ScanEnd.FolderLimit, []).toJson(), "This folder, /work/group, isn't inside a Git repository, and none of the first 10,000 folders under it holds one. Open a folder further down, or one inside a repository."],
       [new GitRepositoryScan(ScanEnd.Unreadable, []).toJson(), "This folder, /work/group, isn't inside a Git repository, and Git can't read the folders under it. Open a folder inside a repository."],
       [GitFixtures.failure(FailureCode.Git, null, "It broke."), "This folder, /work/group, isn't inside a Git repository. Open a folder inside a repository, or use Add repository on the Dashboard to look for the ones under it."]
@@ -747,7 +748,136 @@ describe("GitHistoryComponent", () => {
       expect([moved, dialogs()]).toEqual([["This folder, /work/other, isn't inside a Git repository. Looking for repositories under it…", 0], 0]);
     });
 
-    it.each(AppearanceFixture.modes)("draws Open the repositories found… under the message's text, on its edge, one row gap below it, in %s mode", async mode => {
+    const initAnswers = (initialized: () => boolean): Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>> => ({ ...GitFixtures.watching,
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "git.status": () => initialized() ? GitFixtures.status().toJson() : notRepository,
+      "git.graph": () => initialized() ? graph.toJson() : notRepository });
+    const renderHeldAsync = async (): Promise<[RenderedHistory, GitHeldRequests, ComponentFixture<GitHistoryComponent>]> => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const held: GitHeldRequests = new GitHeldRequests(context, ["git.init"], initAnswers(() => false));
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+      fixture.componentRef.setInput("instance", "/work/group");
+      fixture.autoDetectChanges();
+      const history: RenderedHistory = new RenderedHistory(fixture.nativeElement, context);
+      await untilAsync(history.element, () => textOf(history).endsWith("initialize one here."));
+      return [history, held, fixture];
+    };
+    const callsOf = (history: RenderedHistory, method: string): readonly unknown[] => history.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
+
+    it("initializes the folder from its empty state, once however often it's clicked, then watches it and shows its history even when that watch fails", async () => {
+      onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group"])));
+      let initialized: boolean = false;
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      GitFixtures.answerWith(context, { ...initAnswers(() => initialized), "git.init": () => {
+        initialized = true;
+        return null;
+      }, "git.watch": () => initialized ? GitFixtures.failure(FailureCode.Git, null, "Watch broke.") : notRepository });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+      fixture.componentRef.setInput("instance", "/work/group");
+      fixture.autoDetectChanges();
+      const history: RenderedHistory = new RenderedHistory(fixture.nativeElement, context);
+      await untilAsync(history.element, () => textOf(history).endsWith("initialize one here."));
+      const label: string = history.element.querySelector(".init-here")?.textContent?.trim() ?? "";
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await untilAsync(history.element, () => history.element.querySelectorAll("[role=option]").length > 0);
+
+      expect([label, callsOf(history, "git.init"), callsOf(history, "git.watch"), history.element.querySelectorAll(".empty").length])
+        .toEqual(["Initialize repository", [{ folder: "/work/group" }], [{ folder: "/work/group" }, { folder: "/work/group" }], 0]);
+    });
+
+    it("shows Initialize busy while git starts the repository, and reports a failed init, keeping the empty state", async () => {
+      const [history, held] = await renderHeldAsync();
+      const handled: string[] = [];
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+      const button = (): HTMLButtonElement | null => history.element.querySelector<HTMLButtonElement>(".init-here");
+      button()?.click();
+      await untilAsync(history.element, () => button()?.getAttribute("aria-busy") === "true");
+      const busy: readonly unknown[] = [button()?.getAttribute("aria-disabled"), button()?.disabled];
+      await held.answerAsync("git.init", GitFixtures.failure(FailureCode.Git, null, "It broke."));
+      await untilAsync(history.element, () => button()?.getAttribute("aria-busy") === "false");
+
+      expect([busy, handled.map(t => t.includes("It broke.")), callsOf(history, "git.graph").length, history.element.querySelectorAll(".empty").length])
+        .toEqual([["true", false], [true], 1, 1]);
+    });
+
+    it("reads nothing more once the page moved to another folder before the init answered", async () => {
+      const [history, held, fixture] = await renderHeldAsync();
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      const reads: number = callsOf(history, "git.graph").length;
+      await held.answerAsync("git.init", null);
+      await Wait.drainedAsync();
+
+      expect([callsOf(history, "git.graph").length - reads, callsOf(history, "git.watch")]).toEqual([0, [{ folder: "/work/group" }, { folder: "/work/other" }]]);
+    });
+
+    it("watches the folder once when the page left it and came back while the init ran, so closing it unwatches every watch", async () => {
+      const [history, held, fixture] = await renderHeldAsync();
+      const count = (method: string): number => callsOf(history, method).filter(t => Object.isObject(t) && "folder" in t && t.folder === "/work/group").length;
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      fixture.componentRef.setInput("instance", "/work/group");
+      await untilAsync(history.element, () => textOf(history).includes("/work/group"));
+      const reads: number = callsOf(history, "git.graph").length;
+      await held.answerAsync("git.init", null);
+      await Wait.until(() => callsOf(history, "git.graph").length > reads);
+      fixture.destroy();
+      await Wait.until(() => count("git.unwatch") === 2);
+
+      expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 2]);
+    });
+
+    it("watches the folder again after the init when the watch sent on coming back to it during the init is refused, so it follows the new repository", async () => {
+      const [history, , fixture] = await renderHeldAsync();
+      const held: GitHeldRequests = new GitHeldRequests(history.context, ["git.init", "git.watch"], initAnswers(() => false));
+      const count = (method: string): number => callsOf(history, method).filter(t => Object.isObject(t) && "folder" in t && t.folder === "/work/group").length;
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      fixture.componentRef.setInput("instance", "/work/group");
+      await untilAsync(history.element, () => textOf(history).includes("/work/group") && count("git.watch") === 2);
+      await held.answerAsync("git.init", null);
+      await held.answerAsync("git.watch", null);
+      await held.answerAsync("git.watch", notRepository);
+      await held.answerAsync("git.watch", null);
+      fixture.destroy();
+      await Wait.until(() => count("git.unwatch") === 2);
+
+      expect([count("git.watch"), count("git.unwatch")]).toEqual([3, 2]);
+    });
+
+    it.each([
+      ["accepted", null],
+      ["refused", notRepository]
+    ])("watches the folder no more once the page left it while the init's watch waited on the one sent on coming back, which is then %s", async (_name, answer) => {
+      const [history, , fixture] = await renderHeldAsync();
+      const held: GitHeldRequests = new GitHeldRequests(history.context, ["git.init", "git.watch"], initAnswers(() => false));
+      const count = (method: string): number => callsOf(history, method).filter(t => Object.isObject(t) && "folder" in t && t.folder === "/work/group").length;
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      fixture.componentRef.setInput("instance", "/work/group");
+      await untilAsync(history.element, () => textOf(history).includes("/work/group") && count("git.watch") === 2);
+      await held.answerAsync("git.init", null);
+      await Wait.drainedAsync();
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other") && count("git.unwatch") === 2);
+      await held.answerAsync("git.watch", null);
+      await held.answerAsync("git.watch", answer);
+      await Wait.drainedAsync();
+
+      expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 2]);
+    });
+
+    it.each(AppearanceFixture.modes)("draws Initialize repository under the message's text, on its edge, one row gap below it, and Open the repositories found… after it on its row, in %s mode", async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       onTestFinished(() => AppearanceFixture.reset());
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
@@ -762,8 +892,11 @@ describe("GitHistoryComponent", () => {
       const box = (selector: string): DOMRect => (element.querySelector(selector) ?? element).getBoundingClientRect();
       const gap: number = parseFloat(getComputedStyle(element.querySelector(".empty") ?? element).rowGap);
 
-      expect([(box(".open-found").left - box(".empty .text").left) / rem, Math.round(box(".open-found").top - box(".empty .text").bottom) === Math.round(gap), gap > 0,
-        element.querySelectorAll(".empty button").length]).toEqual([0, true, true, 1]);
+      const between: number = parseFloat(getComputedStyle(element.querySelector(".empty .actions") ?? element).columnGap);
+
+      expect([(box(".init-here").left - box(".empty .text").left) / rem, Math.round(box(".init-here").top - box(".empty .text").bottom) === Math.round(gap), gap > 0,
+        (box(".open-found").left - box(".init-here").right) / rem === between / rem, box(".open-found").top === box(".init-here").top, between > 0,
+        element.querySelectorAll(".empty button").length, element.querySelector(".empty button")?.classList.contains("init-here")]).toEqual([0, true, true, true, true, true, 2, true]);
     });
 
     it.each(AppearanceFixture.modes)("shows one calm message, no columns, no filter and Terminal as its only action, the message starting under the toolbar at its inset, in %s mode",
@@ -773,7 +906,7 @@ describe("GitHistoryComponent", () => {
         const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, []).toJson());
         const element: HTMLElement = history.element;
         element.style.width = "60rem";
-        await untilAsync(element, () => textOf(history).endsWith("one."));
+        await untilAsync(element, () => textOf(history).endsWith("here."));
         const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
         const box = (selector: string): DOMRect => (element.querySelector(selector) ?? element).getBoundingClientRect();
         const probe: HTMLSpanElement = document.createElement("span");

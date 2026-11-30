@@ -1,0 +1,68 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="resources.cloneTitle" [size]="size" (dismissed)="dismiss()">
+  @if (options().length > 1) {
+    <nol-choice-pills class="sources" [options]="options()" [value]="source()?.key ?? resources.cloneUrlSource" [label]="resources.cloneSourceLabel"
+      (valueChange)="choose($event)" />
+  }
+  @if (source(); as current) {
+    <div class="search">
+      <input nol-text-field class="filter" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" [attr.aria-controls]="listId"
+        [attr.aria-activedescendant]="activeId()" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
+        [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" (keydown)="onKey($event)" />
+      <button nol-icon-button type="button" class="refresh" [icon]="resources.refreshIcon" [label]="resources.refreshRepositoriesLabel"
+        [nolTooltip]="resources.refreshRepositoriesLabel" [disabled]="isReading() || cloning() !== null" (click)="refresh(current)"></button>
+    </div>
+    <div class="repositories" role="listbox" tabindex="-1" [id]="listId" [attr.aria-label]="current.label">
+      @for (group of groups(); track group.owner) {
+        <div role="group" class="group" [attr.aria-labelledby]="group.id">
+          <div role="presentation" class="small owner" [id]="group.id">{{ group.owner }}</div>
+          @for (repository of group.rows; track repository.url; let index = $index) {
+            <div role="option" class="repository" [id]="resources.formatCloneOptionId(listId, group.first + index)" [class.picked]="picked()?.url === repository.url"
+              [attr.aria-selected]="picked()?.url === repository.url" [attr.aria-disabled]="cloning() !== null" [title]="repository.url" (pointerdown)="$event.preventDefault()"
+              (click)="pick(repository)">
+              <span class="name">{{ group.nameOf(repository) }}</span>
+              @if (repository.isFork) {
+                <span class="small muted fork">{{ resources.forkLabel }}</span>
+              }
+              @if (repository.isPrivate) {
+                <span class="small muted private">{{ resources.privateLabel }}</span>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+    @if (status(); as text) {
+      <p class="small muted status">{{ text }}</p>
+    }
+  } @else {
+    <input nol-text-field class="url" type="text" name="url" [attr.aria-label]="resources.cloneUrlLabel" [placeholder]="resources.cloneUrlLabel"
+      [disabled]="cloning() !== null" [ngModel]="typed()" (ngModelChange)="typed.set($event); failure.set(null)" (keydown.enter)="cloneAsync()" />
+    <p class="small muted hint">{{ resources.cloneUrlHint }}</p>
+  }
+  <div class="destination">
+    <label class="small label" [for]="pathId">{{ resources.clonePathLabel }}</label>
+    <input nol-text-field class="path" type="text" name="path" [id]="pathId" [placeholder]="resources.clonePathPlaceholder" [attr.aria-invalid]="pathProblem() !== null"
+      [disabled]="cloning() !== null" [ngModel]="path()" (ngModelChange)="path.set($event)" (keydown.enter)="cloneAsync()" />
+    <button nol-button type="button" class="choose" [variant]="secondary" [disabled]="cloning() !== null" (click)="chooseParentAsync()">{{ resources.chooseLabel }}</button>
+  </div>
+  @if (pathProblem(); as text) {
+    <p class="small refused" role="alert">{{ text }}</p>
+  }
+  @if (cloning() !== null) {
+    <nol-progress class="progress" [label]="progressText()" [value]="progress() === null ? null : (progress()?.percent ?? 0) / 100" />
+    <p class="small muted progress-text" aria-live="polite">{{ progressText() }}</p>
+  }
+  @if (failure(); as text) {
+    <p class="small refused failure" role="alert">{{ text }}</p>
+  }
+  <button nol-button nolDialogAction type="button" class="clone" [disabled]="!canClone()" (click)="cloneAsync()">{{ resources.cloneLabel }}</button>
+  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="cancel()">{{ resources.cancelLabel }}</button>
+</nol-dialog>

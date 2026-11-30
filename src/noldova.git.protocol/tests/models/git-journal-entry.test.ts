@@ -22,7 +22,7 @@ describe("GitJournalEntry", () => {
   const a = "0123456789abcdef0123456789abcdef01234567";
   const b = "89abcdef0123456789abcdef0123456789abcdef";
   const at = "2026-11-22T20:15:00Z";
-  const valid = { id: "1", method: "git.commit", at, branch: "main", branchAfter: "main", moves: [{ name: "refs/heads/main", before: a, after: b }], undo: "Refs", indexBefore: null, indexAfter: null, checkpoint: null, paths: [] };
+  const valid = { id: "1", method: "git.commit", at, branch: "main", branchAfter: "main", moves: [{ name: "refs/heads/main", before: a, after: b }], undo: "Refs", indexBefore: null, indexAfter: null, checkpoint: null, paths: [], stash: null };
 
   it("keeps a commit's entry and an index write's trees, and reads each back the same", () => {
     const commit = new GitJournalEntry("1", "git.commit", at, "main", "main", [new GitRefMove("refs/heads/main", a, b)], UndoMode.Refs, null, null);
@@ -76,6 +76,36 @@ describe("GitJournalEntry", () => {
       { change: { undo: "Checkpoint", checkpoint: "c\n1", paths: ["a.txt"] }, field: "$.checkpoint" },
       { change: { undo: "Checkpoint", checkpoint: "c-1", paths: ["../a.txt"] }, field: "$.paths.0" }
     ];
+    for (const { change, field } of refusals)
+      assert.throws(() => GitJournalEntry.fromJson({ ...valid, ...change }), { name: "ProtocolFieldException", field });
+  });
+
+  it("holds the tree before, a checkpoint, its paths and maybe the popped stash when unapplying a stash undoes it, and the tree after only when git could write it", () => {
+    const apply = { ...valid, method: "git.stashApply", moves: [], undo: "StashApply", indexBefore: a, indexAfter: b, checkpoint: "c-1", paths: ["a.txt"] };
+    const conflicted = { ...apply, indexAfter: null };
+    const pop = { ...apply, method: "git.stashPop", stash: b };
+    const refusals: IRefusal[] = [
+      { change: { ...apply, indexBefore: null, indexAfter: null }, field: "$.indexAfter" },
+      { change: { ...apply, checkpoint: null }, field: "$.checkpoint" },
+      { change: { ...apply, paths: [] }, field: "$.checkpoint" },
+      { change: { ...apply, stash: "abc" }, field: "$.stash" }
+    ];
+
+    assert.deepEqual([GitJournalEntry.fromJson(apply).toJson(), GitJournalEntry.fromJson(conflicted).toJson(), GitJournalEntry.fromJson(pop).stash], [apply, conflicted, b]);
+    for (const { change, field } of refusals)
+      assert.throws(() => GitJournalEntry.fromJson({ ...valid, ...change }), { name: "ProtocolFieldException", field });
+  });
+
+  it("holds the dropped stash, a full id, exactly when storing it back undoes it, or when unapplying a popped stash does", () => {
+    const drop = { ...valid, method: "git.stashDrop", moves: [], undo: "StashDrop", stash: a };
+    const refusals: IRefusal[] = [
+      { change: { ...drop, stash: null }, field: "$.stash" },
+      { change: { stash: a }, field: "$.stash" },
+      { change: { ...drop, undo: "Stash", checkpoint: b }, field: "$.stash" },
+      { change: { ...drop, checkpoint: "c-1" }, field: "$.checkpoint" }
+    ];
+
+    assert.deepEqual(GitJournalEntry.fromJson(drop).toJson(), drop);
     for (const { change, field } of refusals)
       assert.throws(() => GitJournalEntry.fromJson({ ...valid, ...change }), { name: "ProtocolFieldException", field });
   });

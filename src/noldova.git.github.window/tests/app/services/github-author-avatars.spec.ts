@@ -67,13 +67,21 @@ describe("GitHubAuthorAvatars", () => {
     expect(asked().length).toBe(2);
   });
 
-  it("has none yet for a GitHub Enterprise folder, and asks for none", async () => {
-    context.answerModule("git.status", () => statusOf(new GitRemote("origin", "ghe.example.com", "example-owner/example-repository", RemoteTransport.Https)));
+  it("reads a GitHub Enterprise folder's author pictures from that server, apart from github.com's for the same path, and has none the server has none of", async () => {
+    context.answerModule("git.status", t => statusOf(GitFolderParams.fromJson(t).folder === "/work/enterprise"
+      ? new GitRemote("origin", "ghe.example.com", "octocat/hello-world", RemoteTransport.Https)
+      : new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)));
     source.followAccounts(new HostAccountList([new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]));
-    avatars.avatarOf("/work/enterprise", "kim@example.com", commit);
+    answer = t => new HostAvatar(t.host === "ghe.example.com" && t.email === "kim@example.com" ? picture : null).toJson();
+    const read = (): readonly (string | null | undefined)[] => [avatars.avatarOf("/work/enterprise", "kim@example.com", commit),
+      avatars.avatarOf("/work/enterprise", "none@example.com", commit), avatars.avatarOf("/work/teamrun", "kim@example.com", commit)];
+    read();
 
-    await Wait.until(() => expect(avatars.avatarOf("/work/enterprise", "kim@example.com", commit)).toBeNull());
-    expect([source.knownHomeOf("/work/enterprise"), asked()]).toEqual([new GitHubHome("example-owner/example-repository", "ghe.example.com"), []]);
+    await Wait.until(() => expect(read()).toEqual([picture, null, null]));
+    expect([source.knownHomeOf("/work/enterprise"), asked()]).toEqual([new GitHubHome("octocat/hello-world", "ghe.example.com"), [
+      new AuthorQuery("ghe.example.com", "octocat/hello-world", "kim@example.com", commit).toJson(),
+      new AuthorQuery("ghe.example.com", "octocat/hello-world", "none@example.com", commit).toJson(),
+      new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", commit).toJson()]]);
   });
 
   it("reads each picture again once the sign-in changes, and no longer follows it once stopped", async () => {

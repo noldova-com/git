@@ -3439,6 +3439,15 @@ export declare const UndoMode: {
    * the folder has no changes, so it applies cleanly or not at all, keeping the stash.
    */
   readonly Stash: "Stash";
+  /**
+   * A stash the write applied is taken back out: the paths it changed are put back from the checkpoint taken before it and the index to its tree from
+   * before, only while the refs are as the write left them and the index is too, or is still in conflict; a stash a pop dropped is then stored back.
+   */
+  readonly StashApply: "StashApply";
+  /**
+   * The stash the write dropped is stored back as the newest stash, with its message.
+   */
+  readonly StashDrop: "StashDrop";
 };
 
 export type UndoMode = (typeof UndoMode)[keyof typeof UndoMode];
@@ -4072,7 +4081,8 @@ export declare class GitTagParams {
 }
 
 /**
- * The parameters of `git.cherryPick`, `git.revert` and `git.merge`: the folder, the commit's full id and the status fingerprint the person saw.
+ * The parameters of `git.cherryPick`, `git.revert`, `git.merge`, `git.stashApply`, `git.stashPop` and `git.stashDrop`: the folder, the commit's full id, for a
+ * stash its commit, and the status fingerprint the person saw.
  * @example
  * ```ts
  * import { GitPickParams } from "@noldova/git.protocol";
@@ -4913,6 +4923,25 @@ export declare class GitNames {
   public static readonly stashMethod: string;
 
   /**
+   * `git.stashApply`: applies a stash, named by its commit, to the working folder, keeping it in the list, with {@link GitPickParams}; refused as
+   * `Conflict` while a file is in conflict or a merge, rebase, cherry-pick or revert is in progress, and as `Stale` when the stash is no longer in the list.
+   * A stash that conflicts leaves its files in conflict, with no operation in progress. For the app's main process only.
+   */
+  public static readonly stashApplyMethod: string;
+
+  /**
+   * `git.stashPop`: applies a stash as `git.stashApply` does, then drops it from the list when it applied without conflicts, with {@link GitPickParams};
+   * for the app's main process only.
+   */
+  public static readonly stashPopMethod: string;
+
+  /**
+   * `git.stashDrop`: drops a stash, named by its commit, from the list, with {@link GitPickParams}; refused as `Stale` when it is no longer in the list.
+   * For the app's main process only.
+   */
+  public static readonly stashDropMethod: string;
+
+  /**
    * `git.clone`: clones a repository into a new or empty folder, with {@link GitCloneParams}, publishing {@link GitCloneProgress} as `git.cloneProgress` while it
    * runs; a cancelled or failed clone removes what it made. Refused as `UrlRefused` or `FolderNotEmpty`, and fails as `HostUnreachable`, `RepositoryNotFound` or
    * a credentials code; for the app's main process only.
@@ -4929,6 +4958,12 @@ export declare class GitNames {
    * `git.cloneProgress`: the event that carries a running clone's {@link GitCloneProgress}, at most ten times a second.
    */
   public static readonly cloneProgressEvent: string;
+
+  /**
+   * `git.cancelClone`: cancels the running clone that the same connection started with the {@link GitCloneCancelParams}' progress id, which then removes what
+   * it made and fails as `Cancelled`; answers at once, doing nothing when no such clone runs. For the app's main process only.
+   */
+  public static readonly cancelCloneMethod: string;
 
   /**
    * `git.rebasePlan`: reads what rebasing the current branch onto a commit would replay, with {@link GitRebasePlanParams}, answering {@link GitRebasePlan}; it changes nothing.
@@ -5044,25 +5079,30 @@ export declare class GitJournalEntry {
   public readonly undo: UndoMode;
 
   /**
-   * The index's tree before an index write, or null for any other write.
+   * The index's tree before an index write or a stash apply, or null for any other write.
    */
   public readonly indexBefore: string | null;
 
   /**
-   * The index's tree after an index write, or null for any other write.
+   * The index's tree after an index write or a stash apply, or null for any other write and for an apply that left files in conflict.
    */
   public readonly indexAfter: string | null;
 
   /**
-   * The checkpoint taken before a discard, which an undo puts its paths back from, or the stash commit a stash made, which an undo pops; null for
-   * any other write.
+   * The checkpoint taken before a discard or a stash apply, which an undo puts its paths back from, or the stash commit a stash made, which an undo pops;
+   * null for any other write.
    */
   public readonly checkpoint: string | null;
 
   /**
-   * The paths a discard changed, which an undo puts back from its checkpoint; empty for any other write.
+   * The paths a discard or a stash apply changed, which an undo puts back from its checkpoint; empty for any other write.
    */
   public readonly paths: readonly string[];
+
+  /**
+   * The stash commit a drop or a pop took out of the list, which an undo stores back; null for any other write.
+   */
+  public readonly stash: string | null;
 
   /**
    * Creates the entry.
@@ -5073,11 +5113,14 @@ export declare class GitJournalEntry {
    * @param branchAfter The branch after, or null.
    * @param moves The refs it moved.
    * @param undo How it is undone.
-   * @param indexBefore The index's tree before, exactly when `undo` is {@link UndoMode.Index}.
-   * @param indexAfter The index's tree after, exactly when `undo` is {@link UndoMode.Index}.
-   * @param checkpoint The checkpoint taken before a discard, exactly when `undo` is {@link UndoMode.Checkpoint}, or the stash commit's id, exactly when it
-   * is {@link UndoMode.Stash}; null by default.
-   * @param paths The relative paths an undo puts back from the checkpoint, not empty exactly when `undo` is {@link UndoMode.Checkpoint}; none by default.
+   * @param indexBefore The index's tree before, exactly when `undo` is {@link UndoMode.Index} or {@link UndoMode.StashApply}.
+   * @param indexAfter The index's tree after, exactly when `undo` is {@link UndoMode.Index}, or when it is {@link UndoMode.StashApply} and git could write it.
+   * @param checkpoint The checkpoint taken before, exactly when `undo` is {@link UndoMode.Checkpoint} or {@link UndoMode.StashApply}, or the stash commit's id,
+   * exactly when it is {@link UndoMode.Stash}; null by default.
+   * @param paths The relative paths an undo puts back from the checkpoint, not empty exactly when `undo` is {@link UndoMode.Checkpoint} or
+   * {@link UndoMode.StashApply}; none by default.
+   * @param stash The dropped stash commit's id, exactly when `undo` is {@link UndoMode.StashDrop}, or when it is {@link UndoMode.StashApply} for a pop that
+   * dropped it; null by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When a field holds a value the protocol refuses, or the trees or the checkpoint don't match the mode.
    */
@@ -5093,6 +5136,7 @@ export declare class GitJournalEntry {
     indexAfter: string | null,
     checkpoint?: string | null,
     paths?: readonly string[],
+    stash?: string | null,
     reader?: JsonReader);
 
   /**
@@ -6267,6 +6311,45 @@ export declare class GitCloneParams {
 
   /**
    * Writes the parameters' JSON form, with the fields `url`, `folder` and, when there is one, `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.cancelClone`: the progress id of the clone to cancel.
+ * @example
+ * ```ts
+ * import { GitCloneCancelParams } from "@noldova/git.protocol";
+ * export const params: GitCloneCancelParams = new GitCloneCancelParams("c1");
+ * ```
+ */
+export declare class GitCloneCancelParams {
+  /**
+   * The progress id the clone's `git.clone` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the parameters.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCloneCancelParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `progress`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

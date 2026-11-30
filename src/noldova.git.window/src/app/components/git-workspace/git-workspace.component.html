@@ -28,8 +28,8 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-toolbar-button class="new-branch" [icon]="resources.newBranchIcon" [label]="resources.formatNewBranchIn(chosen().size)"
           [isShowingLabel]="true" [isUnavailable]="isWriting()" (click)="newBranchInChosen()"></button>
       }
-      <button type="button" nol-toolbar-button class="add" [icon]="resources.addIcon" [label]="resources.addRepositoryTitle" [isShowingLabel]="true"
-        [isUnavailable]="isScanning()" (click)="addRepositoryAsync()"></button>
+      <button type="button" nol-toolbar-button class="add" [icon]="resources.addIcon" [label]="resources.addMenuTitle" [isShowingLabel]="true" [hasMenu]="true"
+        [isUnavailable]="isScanning()" [nolMenuTriggerFor]="addMenu"></button>
       @if (chosen().size > 0) {
         @if (workspace(); as current) {
           <button type="button" nol-toolbar-button class="move-up" [icon]="resources.moveUpIcon" [label]="resources.moveUpTitle" (click)="moveChosen(current, -1)"></button>
@@ -123,10 +123,21 @@ LICENSE file in the root directory of this source tree.
         <div class="empty">
           <p>{{ folders().length === 0 ? resources.noRepositories : resources.noRepositoryMatches }}</p>
           @if (folders().length === 0) {
-            <button nol-button type="button" [disabled]="isScanning()" (click)="addRepositoryAsync()">{{ resources.addRepositoryTitle }}</button>
+            <div class="empty-actions">
+              <button nol-button type="button" class="empty-add" [disabled]="isScanning()" (click)="add(addKinds.Local)">{{ resources.addLocalTitle }}</button>
+              <button nol-button type="button" class="empty-clone" [variant]="secondary" (click)="add(addKinds.Clone)">{{ resources.cloneRepositoryTitle }}</button>
+              <button nol-button type="button" class="empty-init" [variant]="secondary" (click)="add(addKinds.Init)">{{ resources.initRepositoryTitle }}</button>
+            </div>
           }
         </div>
       }
     </div>
   </main>
 </div>
+<ng-template #addMenu>
+  <nol-menu>
+    <button nol-menu-item class="add-local" [label]="resources.addLocalTitle" [icon]="resources.addIcon" (triggered)="add(addKinds.Local)"></button>
+    <button nol-menu-item class="add-clone" [label]="resources.cloneRepositoryTitle" [icon]="resources.cloneIcon" (triggered)="add(addKinds.Clone)"></button>
+    <button nol-menu-item class="add-init" [label]="resources.initRepositoryTitle" [icon]="resources.initIcon" (triggered)="add(addKinds.Init)"></button>
+  </nol-menu>
+</ng-template>

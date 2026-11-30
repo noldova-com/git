@@ -10,6 +10,8 @@ import { type FSWatcher, watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 import type { IgnoredPaths } from "./ignored-paths.ts";
 
@@ -110,14 +112,14 @@ export class FolderTreeWatch {
   private note(folder: string, watcher: FSWatcher, event: string, name: string | null): void {
     if (this.stop.signal.aborted)
       return;
-    if (name !== null && path.isAbsolute(name)) {
+    if (!Object.isNull(name) && path.isAbsolute(name)) {
       if (this.watchers.get(folder) === watcher) {
         this.forget(folder);
         this.follow(this.serially(() => this.settleAsync(folder)));
       }
       return;
     }
-    if (name === null) {
+    if (Object.isNull(name)) {
       this.onChange(null);
       return;
     }
@@ -130,13 +132,19 @@ export class FolderTreeWatch {
   }
 
   private async settleAsync(changed: string): Promise<void> {
+    let refused = false;
     const isFolder = await stat(path.join(this.worktree, changed)).then(t => t.isDirectory(), (error: unknown) => {
       if (FolderTreeWatch.isGone(error))
         return false;
-      throw error;
+      if (changed === "" || !FolderTreeWatch.isRefused(error))
+        throw error;
+      refused = true;
+      return false;
     });
     if (!isFolder) {
       this.forget(changed);
+      if (refused)
+        this.skipped.add(changed);
       return;
     }
     if (this.watchers.has(changed))
@@ -149,7 +157,7 @@ export class FolderTreeWatch {
 
   private async recheckAsync(): Promise<void> {
     for (const folder of [...this.skipped])
-      if (!(await this.isThereAsync(folder)))
+      if (!(await this.isFolderAsync(folder)))
         this.forget(folder);
     const skipped = [...this.skipped];
     if (skipped.length === 0)
@@ -179,6 +187,10 @@ export class FolderTreeWatch {
 
   private async isThereAsync(folder: string): Promise<boolean> {
     return await stat(path.join(this.worktree, folder)).then(() => true, () => false);
+  }
+
+  private async isFolderAsync(name: string): Promise<boolean> {
+    return await stat(path.join(this.worktree, name)).then(t => t.isDirectory(), () => false);
   }
 
   private forget(gone: string): void {

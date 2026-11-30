@@ -47,7 +47,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
   private changes: number = 0;
 
   private static readonly features: readonly GitHostFeature[] = [GitHostFeature.PullRequests, GitHostFeature.VotesAndPolicies, GitHostFeature.BuildsOnCommits,
-    GitHostFeature.WorkItems, GitHostFeature.BranchFromItem, GitHostFeature.AutoComplete];
+    GitHostFeature.WorkItems, GitHostFeature.BranchFromItem, GitHostFeature.AutoComplete, GitHostFeature.CloneList];
 
   public readonly moduleId: string = AzureDevOpsNames.moduleId;
   public readonly padding: ContentPadding = ContentPadding.None;

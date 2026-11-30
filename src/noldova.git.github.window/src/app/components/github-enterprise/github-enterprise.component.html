@@ -46,7 +46,7 @@ LICENSE file in the root directory of this source tree.
     <div class="nol-git-github-row nol-git-github-field-row">
       <input #serverField nol-text-field class="nol-git-github-field" type="text" autocomplete="off" spellcheck="false" [attr.aria-label]="resources.serverLabel"
         [placeholder]="resources.serverPlaceholder" [value]="serverText()" [disabled]="isBusy()" (input)="noteServer()" />
-      <button type="button" nol-button [variant]="secondary" [disabled]="server() === ''" (click)="openAsync(resources.formatTokenPageUrl(server()))">
+      <button type="button" nol-button [variant]="secondary" [disabled]="server() === ''" (click)="openAsync(tokenPageUrl())">
         <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.openIcon }}</span>{{ resources.makeToken }}
       </button>
     </div>

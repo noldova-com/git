@@ -77,10 +77,10 @@ export class GitHubWindowPart implements IWindowPart {
     this.context = context;
     this.cards.set(GitHubWindowPart.firstCards());
     this.withdrawAccount = GitHostAccounts.provide(context, { id: Resources.accountId, host: Resources.hostName, column: Resources.hostColumn, mark: Resources.hostMark, markColor: Resources.hostColor,
-      cards: this.cards.asReadonly(), signIn: GitHubAccountsComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] });
+      cards: this.cards.asReadonly(), signIn: GitHubAccountsComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] });
     this.withdrawEnterprise = GitHostAccounts.provide(context, { id: Resources.enterpriseAccountId, host: Resources.enterpriseHostName,
       column: Resources.enterpriseColumn, mark: Resources.hostMark, markColor: Resources.hostColor, cards: this.enterpriseCards.asReadonly(),
-      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] });
+      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] });
     this.unfollow = AccountEvents.follow(context, list => {
       this.changes++;
       this.showList(context, list);

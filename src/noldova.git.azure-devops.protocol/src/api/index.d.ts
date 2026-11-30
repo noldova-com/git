@@ -254,12 +254,21 @@ export declare class AzureDevOpsNames {
   public static readonly readReviewRequestsMethod: string;
 
   /**
-   * `git-azure-devops.readRepositories`: takes an `AccountQuery` as JSON and answers the Git repositories of every project in the account's
-   * organization as `HostRepositoryList` JSON, by project and then name, each named `<project>/<repository>` and private unless its project is
-   * public, with no push time: at most 300, with `hasMore` when the organization has more. For an account that isn't signed in, or not yet to an
-   * organization, the signed-out list, having asked the host nothing.
+   * `git-azure-devops.readRepositories`: takes a `RepositoryListQuery` as JSON, and asks Azure DevOps on every read, fresh or not, as the module
+   * keeps no answer; it answers the Git repositories of every project in the account's organization as `HostRepositoryList` JSON, by project and
+   * then name, each named `<project>/<repository>` and private unless its project is public, with no push time: at most 300, with `hasMore` when
+   * the organization has more. For an account that isn't signed in, or not yet to an organization, the signed-out list, having asked the host
+   * nothing.
    */
   public static readonly readRepositoriesMethod: string;
+
+  /**
+   * `git-azure-devops.searchRepositories`: takes a `RepositorySearch` as JSON and answers the repositories `readRepositoriesMethod` lists from the
+   * whole organization, in the same order, whose name holds the search's text, ignoring case, as `HostRepositoryList` JSON: at most 300, with
+   * `hasMore` when more match. For an account that isn't signed in, or not yet to an organization, the signed-out list, having asked the host
+   * nothing.
+   */
+  public static readonly searchRepositoriesMethod: string;
 
   /**
    * `git-azure-devops.readCommitComments`: takes a `CommitQuery` as JSON for a remote on Azure DevOps and answers the comments on that commit as

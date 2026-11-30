@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { MethodFailureException, ServiceAccessException } from "@noldova/desktop.runtime";
 import type { GitRemote, GitRepositories } from "@noldova/git.protocol";
 
@@ -31,7 +32,7 @@ export class GitHubFolderUsers {
     }
     try {
       const found: GitRemote | null = await repositories.readRemoteAsync(folder, remote, signal);
-      if (found === null || found.host === null || found.path === null || !GitHubAccounts.isSameKey(found.host, found.path, host, path))
+      if (Object.isNull(found) || Object.isNull(found.host) || Object.isNull(found.path) || !GitHubAccounts.isSameKey(found.host, found.path, host, path))
         return null;
       return new RemoteUser(await repositories.readRemoteUserAsync(folder, remote, signal));
     }

@@ -69,6 +69,37 @@ class Host {
   }
 }
 
+class Answers {
+  public static pullRequestOf(state: ReferenceState, decision: ReviewDecision = ReviewDecision.Waiting, approvals: number | null = 2): BranchPullRequest {
+    const isOpen: boolean = state === ReferenceState.Open || state === ReferenceState.Draft;
+    return new BranchPullRequest(new HostItem(new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 752), ReferenceKind.PullRequest, state,
+      "Export notes as Markdown files", URL, null, 1_800_000_000_000, isOpen ? null : 1_800_000_100_000, 0, HostChanges.uncounted("export-notes", "main", HEAD)),
+    checks, decision, approvals);
+  }
+}
+
+class Expected {
+  public static rowOf(approvals: number, isDraft: boolean = false, headBranch: string = "export-notes"): GitPullRequestRow {
+    return new GitPullRequestRow(`fabrikam/${REPOSITORY}/752`, "!752", "Export notes as Markdown files", URL, isDraft, approvals, 1, 1, 1, headBranch, "main");
+  }
+}
+
+class Reads {
+  public static untilAsync(answer: Signal<GitBranchPullRequest | null>, state: GitPullRequestsState): Promise<void> {
+    return Wait.until(() => {
+      if (answer()?.state !== state)
+        throw new Error(`The answer isn't ${state} yet.`);
+    });
+  }
+
+  public static async branchAsync(host: Host, branch: string, state: GitPullRequestsState = GitPullRequestsState.Ready): Promise<GitBranchPullRequest | null> {
+    const answer = host.pullRequests.branchFor(FOLDER, remote, branch, HEAD);
+    host.pullRequests.refreshBranch(FOLDER, remote, branch, HEAD);
+    await Reads.untilAsync(answer, state);
+    return answer();
+  }
+}
+
 describe("AzureDevOpsPullRequests", () => {
   it("claims Azure DevOps remotes only, names the host and the accounts page, and has no list before it reads", () => {
     const host = new Host();
@@ -220,42 +251,17 @@ const signedIn = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "
 const checks: readonly HostCheck[] = [new HostCheck("site-ci", CheckState.Succeeded, null), new HostCheck("Comment requirements", CheckState.Failed, null),
   new HostCheck("Build", CheckState.Running, null), new HostCheck("Status", CheckState.Neutral, null)];
 
-function pullRequestOf(state: ReferenceState, decision: ReviewDecision = ReviewDecision.Waiting, approvals: number | null = 2): BranchPullRequest {
-  const isOpen: boolean = state === ReferenceState.Open || state === ReferenceState.Draft;
-  return new BranchPullRequest(new HostItem(new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 752), ReferenceKind.PullRequest, state,
-    "Export notes as Markdown files", URL, null, 1_800_000_000_000, isOpen ? null : 1_800_000_100_000, 0, HostChanges.uncounted("export-notes", "main", HEAD)),
-  checks, decision, approvals);
-}
-
-function rowOf(approvals: number, isDraft: boolean = false, headBranch: string = "export-notes"): GitPullRequestRow {
-  return new GitPullRequestRow(`fabrikam/${REPOSITORY}/752`, "!752", "Export notes as Markdown files", URL, isDraft, approvals, 1, 1, 1, headBranch, "main");
-}
-
-function untilAsync(answer: Signal<GitBranchPullRequest | null>, state: GitPullRequestsState): Promise<void> {
-  return Wait.until(() => {
-    if (answer()?.state !== state)
-      throw new Error(`The answer isn't ${state} yet.`);
-  });
-}
-
-async function branchAsync(host: Host, branch: string, state: GitPullRequestsState = GitPullRequestsState.Ready): Promise<GitBranchPullRequest | null> {
-  const answer = host.pullRequests.branchFor(FOLDER, remote, branch, HEAD);
-  host.pullRequests.refreshBranch(FOLDER, remote, branch, HEAD);
-  await untilAsync(answer, state);
-  return answer();
-}
-
 describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () => {
   it("reads a branch's newest pull request with the sign-in, counting its checks and approvals, and answers the same signal for the branch and head", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
-    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson());
+    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, Answers.pullRequestOf(ReferenceState.Open).toJson());
     const before = host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD)();
 
-    const read = await branchAsync(host, "export-notes");
+    const read = await Reads.branchAsync(host, "export-notes");
 
     expect([before, read, host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD)(), host.pullRequests.branchFor(FOLDER, remote, "export-notes", null)()])
-      .toEqual([null, GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Open, true, "Active"), read, null]);
+      .toEqual([null, GitBranchPullRequest.of(Expected.rowOf(2), GitPullRequestState.Open, true, "Active"), read, null]);
     expect([host.requests.methods, host.requests.payloads]).toEqual([[AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.readBranchPullRequestMethod],
       [null, new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "export-notes", HEAD).toJson()]]);
     expect(host.pages).toEqual([{ url: URL, reference: new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 752) }]);
@@ -263,8 +269,8 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
 
   it("maps each state with Azure DevOps' word for it, waits for review only while open without a decision, keeps the base branch, and answers none without a pull request", async () => {
     const host = new Host();
-    const answers: BranchPullRequest[] = [pullRequestOf(ReferenceState.Draft), pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved),
-      pullRequestOf(ReferenceState.Closed, ReviewDecision.ChangesRequested, null), pullRequestOf(ReferenceState.Open, ReviewDecision.Approved),
+    const answers: BranchPullRequest[] = [Answers.pullRequestOf(ReferenceState.Draft), Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved),
+      Answers.pullRequestOf(ReferenceState.Closed, ReviewDecision.ChangesRequested, null), Answers.pullRequestOf(ReferenceState.Open, ReviewDecision.Approved),
       new BranchPullRequest(null, [])];
     for (const answer of answers) {
       host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
@@ -273,12 +279,12 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
 
     const read: (GitBranchPullRequest | null)[] = [];
     for (const [index] of answers.entries())
-      read.push(await branchAsync(host, `branch-${String(index)}`));
+      read.push(await Reads.branchAsync(host, `branch-${String(index)}`));
 
-    expect(read).toEqual([GitBranchPullRequest.of(rowOf(2, true, "branch-0"), GitPullRequestState.Draft, false, "Draft"),
-      GitBranchPullRequest.of(rowOf(2, false, "branch-1"), GitPullRequestState.Merged, false, "Completed"),
-      GitBranchPullRequest.of(rowOf(0, false, "branch-2"), GitPullRequestState.Closed, false, "Abandoned"),
-      GitBranchPullRequest.of(rowOf(2, false, "branch-3"), GitPullRequestState.Open, false, "Active"), GitBranchPullRequest.none(0, 0, 0)]);
+    expect(read).toEqual([GitBranchPullRequest.of(Expected.rowOf(2, true, "branch-0"), GitPullRequestState.Draft, false, "Draft"),
+      GitBranchPullRequest.of(Expected.rowOf(2, false, "branch-1"), GitPullRequestState.Merged, false, "Completed"),
+      GitBranchPullRequest.of(Expected.rowOf(0, false, "branch-2"), GitPullRequestState.Closed, false, "Abandoned"),
+      GitBranchPullRequest.of(Expected.rowOf(2, false, "branch-3"), GitPullRequestState.Open, false, "Active"), GitBranchPullRequest.none(0, 0, 0)]);
   });
 
   it("says nobody is signed in when the sign-in read finds none", async () => {
@@ -286,7 +292,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson());
     host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson());
 
-    expect(await branchAsync(host, "export-notes", GitPullRequestsState.SignedOut)).toEqual(GitBranchPullRequest.signedOut());
+    expect(await Reads.branchAsync(host, "export-notes", GitPullRequestsState.SignedOut)).toEqual(GitBranchPullRequest.signedOut());
   });
 
   it("reads a fabrikam branch's pull request only while an account is signed in to fabrikam, though the first is signed in to contoso", async () => {
@@ -297,11 +303,11 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
       const host = new Host();
       AzureDevOpsAccountList.show(host.context, accounts);
       host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn);
-      host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson());
-      read.push(await branchAsync(host, "export-notes", accounts.accounts.length === 1 ? GitPullRequestsState.SignedOut : GitPullRequestsState.Ready));
+      host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, Answers.pullRequestOf(ReferenceState.Open).toJson());
+      read.push(await Reads.branchAsync(host, "export-notes", accounts.accounts.length === 1 ? GitPullRequestsState.SignedOut : GitPullRequestsState.Ready));
     }
 
-    expect(read).toEqual([GitBranchPullRequest.signedOut(), GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Open, true, "Active")]);
+    expect(read).toEqual([GitBranchPullRequest.signedOut(), GitBranchPullRequest.of(Expected.rowOf(2), GitPullRequestState.Open, true, "Active")]);
   });
 
   it("says nobody is signed in for a remote whose organization it can't read, while the accounts are known", async () => {
@@ -312,7 +318,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson());
     const answer = host.pullRequests.branchFor(FOLDER, bare, "export-notes", HEAD);
     host.pullRequests.refreshBranch(FOLDER, bare, "export-notes", HEAD);
-    await untilAsync(answer, GitPullRequestsState.SignedOut);
+    await Reads.untilAsync(answer, GitPullRequestsState.SignedOut);
 
     expect(answer()).toEqual(GitBranchPullRequest.signedOut());
   });
@@ -320,27 +326,27 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
   it("keeps the last answer while it reads again, shows the runtime's message or that Azure DevOps didn't answer, and logs each", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn, signedIn, signedIn, signedIn);
-    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson());
+    host.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, Answers.pullRequestOf(ReferenceState.Open).toJson());
     const release = host.requests.hold(AzureDevOpsNames.readBranchPullRequestMethod);
     host.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "The organization isn't reachable."));
     host.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new WindowFailure("The runtime stopped."));
     const answer = host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD);
-    const first = await branchAsync(host, "export-notes");
+    const first = await Reads.branchAsync(host, "export-notes");
 
     host.pullRequests.refreshBranch(FOLDER, remote, "export-notes", HEAD);
     await host.requests.askedAsync(4);
     const reading = answer();
-    release(pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved).toJson());
-    await untilAsync(answer, GitPullRequestsState.Ready);
+    release(Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved).toJson());
+    await Reads.untilAsync(answer, GitPullRequestsState.Ready);
     const merged = answer();
-    const refused = await branchAsync(host, "export-notes", GitPullRequestsState.Failed);
+    const refused = await Reads.branchAsync(host, "export-notes", GitPullRequestsState.Failed);
     host.pullRequests.refreshBranch(FOLDER, remote, "export-notes", HEAD);
     await Wait.until(() => {
       if (answer()?.failure !== BRANCH_UNANSWERED)
         throw new Error("The last read hasn't failed yet.");
     });
 
-    expect([reading, merged, refused, answer()]).toEqual([GitBranchPullRequest.reading(first), GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Merged, false, "Completed"),
+    expect([reading, merged, refused, answer()]).toEqual([GitBranchPullRequest.reading(first), GitBranchPullRequest.of(Expected.rowOf(2), GitPullRequestState.Merged, false, "Completed"),
       GitBranchPullRequest.failed("The organization isn't reachable."), GitBranchPullRequest.failed(BRANCH_UNANSWERED)]);
     expect(host.context.callsOf("log").map(t => String(t[0]).includes("git-azure-devops.readBranchPullRequest"))).toEqual([true, true]);
   });
@@ -355,8 +361,8 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
 
     for (let i = 0; i < 3; i++)
       host.pullRequests.refreshBranch(FOLDER, remote, "export-notes", HEAD);
-    await untilAsync(answer, GitPullRequestsState.Ready);
-    release(pullRequestOf(ReferenceState.Open).toJson());
+    await Reads.untilAsync(answer, GitPullRequestsState.Ready);
+    release(Answers.pullRequestOf(ReferenceState.Open).toJson());
     reject(new WindowFailure("The runtime stopped."));
     await Wait.until(() => {
       if (host.context.callsOf("log").length === 0)
@@ -368,13 +374,13 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
 
   it("reads a commit's pull request once for the page's life, with no head branch, and answers the same signal for it", async () => {
     const host = new Host();
-    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
+    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
 
     const answer = host.pullRequests.commitFor(FOLDER, remote, HEAD);
-    await untilAsync(answer, GitPullRequestsState.Ready);
+    await Reads.untilAsync(answer, GitPullRequestsState.Ready);
 
     expect([answer(), host.pullRequests.commitFor(FOLDER, remote, HEAD), host.requests.methods, host.requests.payloads]).toEqual([
-      GitBranchPullRequest.of(rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), answer, [AzureDevOpsNames.readCommitPullRequestMethod],
+      GitBranchPullRequest.of(Expected.rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), answer, [AzureDevOpsNames.readCommitPullRequestMethod],
       [new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", HEAD).toJson()]]);
     expect(host.pages).toEqual([{ url: URL, reference: new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 752) }]);
   });
@@ -384,19 +390,19 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     const host = new Host();
     host.requests.fail(AzureDevOpsNames.readCommitPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "The organization isn't reachable."));
     host.requests.fail(AzureDevOpsNames.readCommitPullRequestMethod, new WindowFailure("The runtime stopped."));
-    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
+    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
 
     const refused = host.pullRequests.commitFor(FOLDER, remote, HEAD);
-    await untilAsync(refused, GitPullRequestsState.Failed);
+    await Reads.untilAsync(refused, GitPullRequestsState.Failed);
     const asked: number = host.requests.methods.length;
     const unanswered = host.pullRequests.commitFor(FOLDER, remote, HEAD);
-    await untilAsync(unanswered, GitPullRequestsState.Failed);
+    await Reads.untilAsync(unanswered, GitPullRequestsState.Failed);
     const reopened = host.pullRequests.commitFor(FOLDER, remote, HEAD);
-    await untilAsync(reopened, GitPullRequestsState.Ready);
+    await Reads.untilAsync(reopened, GitPullRequestsState.Ready);
 
     expect([refused(), asked, unanswered(), host.context.callsOf("log").map(t => String(t[0]).includes("git-azure-devops.readCommitPullRequest")), reopened(),
       host.requests.methods]).toEqual([GitBranchPullRequest.failed("The organization isn't reachable."), 1, GitBranchPullRequest.failed(COMMIT_UNANSWERED), [true, true],
-      GitBranchPullRequest.of(rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), Array.from({ length: 3 }, () => AzureDevOpsNames.readCommitPullRequestMethod)]);
+      GitBranchPullRequest.of(Expected.rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), Array.from({ length: 3 }, () => AzureDevOpsNames.readCommitPullRequestMethod)]);
   });
 
   it("reads the remote's review requests into a list of its own, keyed by the remote and opened as its document, and says when there were more", async () => {
@@ -700,12 +706,12 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
         HostPullRequestList.signedOut().toJson());
       host.requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson(), signedIn, HostSignIn.signedOut().toJson());
       host.requests.otherwise(AzureDevOpsNames.readReviewRequestsMethod, HostReviewRequestList.signedOut().toJson())
-        .otherwise(AzureDevOpsNames.readBranchPullRequestMethod, pullRequestOf(ReferenceState.Open).toJson())
+        .otherwise(AzureDevOpsNames.readBranchPullRequestMethod, Answers.pullRequestOf(ReferenceState.Open).toJson())
         .otherwise(AzureDevOpsNames.readPullRequestHeadsMethod, HostPullRequestHeads.signedOut().toJson())
-        .otherwise(AzureDevOpsNames.readCommitPullRequestMethod, pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson())
+        .otherwise(AzureDevOpsNames.readCommitPullRequestMethod, Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson())
         .otherwise(AzureDevOpsNames.readCommitCommentsMethod, HostCommitComments.none().toJson());
       const list = await host.readAsync(remote, GitPullRequestsState.SignedOut);
-      const branch = await branchAsync(host, "export-notes", GitPullRequestsState.SignedOut);
+      const branch = await Reads.branchAsync(host, "export-notes", GitPullRequestsState.SignedOut);
       host.pullRequests.reviewsFor(remote);
       host.pullRequests.refreshReviews(remote);
       host.pullRequests.stackListFor(FOLDER, remote);
@@ -718,26 +724,25 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
       host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn);
       await Host.untilAsync(list, GitPullRequestsState.Ready);
       const answer = host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD);
-      await untilAsync(answer, GitPullRequestsState.Ready);
+      await Reads.untilAsync(answer, GitPullRequestsState.Ready);
       const onSignIn = [list(), answer(), count()];
       host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
       await Host.untilAsync(list, GitPullRequestsState.SignedOut);
-      await untilAsync(answer, GitPullRequestsState.SignedOut);
+      await Reads.untilAsync(answer, GitPullRequestsState.SignedOut);
       host.pullRequests.stop();
       host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn);
 
       expect([branch, whileWaiting, count(), host.context.activeCallsOf("onEvent")]).toEqual([GitBranchPullRequest.signedOut(), [1, 1, 1, 1, 1, 1],
         [3, 3, 3, 3, 3, 3], []]);
-      expect(onSignIn).toEqual([GitPullRequestList.ready([shown]), GitBranchPullRequest.of(rowOf(2), GitPullRequestState.Open, true, "Active"), [2, 2, 2, 2, 2, 2]]);
+      expect(onSignIn).toEqual([GitPullRequestList.ready([shown]), GitBranchPullRequest.of(Expected.rowOf(2), GitPullRequestState.Open, true, "Active"), [2, 2, 2, 2, 2, 2]]);
     });
-
 
   it("keeps a sign-in's stack list, commit pull request and comment count when an earlier read answers after it", async () => {
     const host = new Host();
     const stale = [host.requests.hold(AzureDevOpsNames.readPullRequestHeadsMethod), host.requests.hold(AzureDevOpsNames.readCommitPullRequestMethod),
       host.requests.hold(AzureDevOpsNames.readCommitCommentsMethod)];
     host.requests.answer(AzureDevOpsNames.readPullRequestHeadsMethod, new HostPullRequestHeads([], false).toJson());
-    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
+    host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson());
     host.requests.answer(AzureDevOpsNames.readCommitCommentsMethod, new HostCommitComments(2, false, URL).toJson());
     const stacks = host.pullRequests.stackListFor(FOLDER, remote);
     const commit = host.pullRequests.commitFor(FOLDER, remote, HEAD);
@@ -746,12 +751,12 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn);
     await Wait.until(() => expect([stacks()?.state, commit()?.state, comments()?.count]).toEqual([GitPullRequestsState.Ready, GitPullRequestsState.Ready, 2]));
     stale[0]?.(HostPullRequestHeads.signedOut().toJson());
-    stale[1]?.(pullRequestOf(ReferenceState.Open).toJson());
+    stale[1]?.(Answers.pullRequestOf(ReferenceState.Open).toJson());
     stale[2]?.(new HostCommitComments(5, false, URL).toJson());
     await Promise.allSettled(host.requests.answered);
 
     expect([stacks(), commit(), comments()]).toEqual([GitPullRequestList.ready([], false),
-      GitBranchPullRequest.of(rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), new GitCommitComments(2, false, URL)]);
+      GitBranchPullRequest.of(Expected.rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"), new GitCommitComments(2, false, URL)]);
   });
 
   it("keeps a sign-in's answers when an earlier read fails after it, and reads them all again at the next sign-in", async () => {
@@ -759,7 +764,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     const failures = [host.requests.holdFailure(AzureDevOpsNames.readPullRequestHeadsMethod), host.requests.holdFailure(AzureDevOpsNames.readCommitPullRequestMethod),
       host.requests.holdFailure(AzureDevOpsNames.readCommitCommentsMethod)];
     host.requests.otherwise(AzureDevOpsNames.readPullRequestHeadsMethod, new HostPullRequestHeads([], false).toJson())
-      .otherwise(AzureDevOpsNames.readCommitPullRequestMethod, pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson())
+      .otherwise(AzureDevOpsNames.readCommitPullRequestMethod, Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson())
       .otherwise(AzureDevOpsNames.readCommitCommentsMethod, new HostCommitComments(2, false, URL).toJson());
     const stacks = host.pullRequests.stackListFor(FOLDER, remote);
     const commit = host.pullRequests.commitFor(FOLDER, remote, HEAD);
@@ -774,7 +779,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
     await host.requests.askedAsync(9);
 
-    expect(afterLate).toEqual([GitPullRequestList.ready([], false), GitBranchPullRequest.of(rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"),
+    expect(afterLate).toEqual([GitPullRequestList.ready([], false), GitBranchPullRequest.of(Expected.rowOf(1, false, ""), GitPullRequestState.Merged, false, "Completed"),
       new GitCommitComments(2, false, URL)]);
     expect([host.pullRequests.stackListFor(FOLDER, remote), host.pullRequests.commitFor(FOLDER, remote, HEAD),
       host.pullRequests.commentsFor(FOLDER, remote, COMMENTED), host.requests.methods.length]).toEqual([stacks, commit, comments, 9]);
@@ -784,7 +789,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     async () => {
       const host = new Host();
       const ids: readonly string[] = ["a", "b", "c", "d", "e"].map(t => t.repeat(40));
-      const merged = pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson();
+      const merged = Answers.pullRequestOf(ReferenceState.Merged, ReviewDecision.Approved, 1).toJson();
       host.requests.answer(AzureDevOpsNames.readCommitPullRequestMethod, ...ids.slice(0, 4).map(() => new BranchPullRequest(null, []).toJson()));
       const failures = [host.requests.holdFailure(AzureDevOpsNames.readCommitPullRequestMethod), host.requests.holdFailure(AzureDevOpsNames.readCommitCommentsMethod)];
       const held = ids.slice(0, 4).map(() => host.requests.hold(AzureDevOpsNames.readCommitPullRequestMethod));

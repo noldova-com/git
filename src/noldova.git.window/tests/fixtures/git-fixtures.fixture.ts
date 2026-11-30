@@ -102,11 +102,17 @@ export class GitFixtures {
     TestBed.configureTestingModule({
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.activeDocument, useValue: signal(true) }, ...providers]
     });
+    GitFixtures.answerOpenDocuments(context);
     onTestFinished(unregister);
     onTestFinished(() => GitPendingSwitch.target.set(null));
     const recent: readonly string[] = GitRecentRepositories.recent();
     onTestFinished(() => GitRecentRepositories.forget(new Set(GitRecentRepositories.recent().filter(t => !recent.includes(t)))));
     return folder;
+  }
+
+  public static answerOpenDocuments(context: FakeWindowPartContext): void {
+    context.answer("listOpenDocumentsAsync", async name => [...new Set(context.callsOf("openDocument").filter(t => t[0] === name).map(t => t[1]))]
+      .filter(t => Object.isString(t)));
   }
 
   public static answerWith(context: FakeWindowPartContext, answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>): void {

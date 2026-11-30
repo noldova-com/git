@@ -1,12 +1,12 @@
 {
   "id": "git",
-  "version": "0.0.10",
+  "version": "0.0.12",
   "displayName": "Git",
   "description": "Shows a folder's Git state, stages, commits, switches branches, pushes, pulls, cherry-picks and reverts, and lets AI agents stage, commit, branch, push and pull through permission requests.",
   "parts": ["runtime", "window"],
   "dependencies": {},
-  "optionalDependencies": { "checkpoints": "0.0.4", "terminal": "0.0.8" },
-  "noldovaDesktop": ">=0.0.19 <0.1.0",
+  "optionalDependencies": { "checkpoints": "0.0.4", "terminal": "0.0.9" },
+  "noldovaDesktop": ">=0.0.21 <0.1.0",
   "contributes": {
     "methods": [
       "git.status",
@@ -64,10 +64,14 @@
       "git.rebaseCheck",
       "git.rebase",
       "git.stash",
+      "git.stashApply",
+      "git.stashPop",
+      "git.stashDrop",
       "git.merge",
       "git.fetch",
       "git.clone",
-      "git.init"
+      "git.init",
+      "git.cancelClone"
     ],
     "events": ["git.changed", "git.cloneProgress"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
@@ -78,6 +82,8 @@
       "git.openConflicts",
       "git.openWorkspace",
       "git.openAcross",
+      "git.cloneRepository",
+      "git.initRepository",
       "git.fetchChanges",
       "git.pullChanges",
       "git.pushChanges",

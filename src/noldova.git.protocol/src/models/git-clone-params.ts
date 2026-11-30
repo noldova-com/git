@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -22,7 +23,7 @@ export class GitCloneParams {
     FieldCheck.requireText(url, Resources.urlField, reader);
     FieldCheck.requireLine(url, Resources.urlField, reader);
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
-    if (progress !== null) {
+    if (!Object.isNull(progress)) {
       FieldCheck.requireText(progress, Resources.progressField, reader);
       FieldCheck.requireLine(progress, Resources.progressField, reader);
     }
@@ -43,7 +44,7 @@ export class GitCloneParams {
     return {
       [Resources.urlField]: this.url,
       [Resources.folderField]: this.folder,
-      ...this.progress === null ? {} : { [Resources.progressField]: this.progress }
+      ...Object.isNull(this.progress) ? {} : { [Resources.progressField]: this.progress }
     };
   }
 }

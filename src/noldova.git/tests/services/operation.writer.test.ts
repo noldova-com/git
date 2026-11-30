@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
@@ -123,7 +124,7 @@ describe("OperationWriter", () => {
     await writeAsync(continuing());
 
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.entries.find(t => t.path === "a.txt")?.conflict !== null], [OperationKind.Rebase, true]);
+    assert.deepEqual([stopped.operation?.kind, !Object.isNull(stopped.entries.find(t => t.path === "a.txt")?.conflict)], [OperationKind.Rebase, true]);
     await resolveAsync("one\nrebased 2\nthree\n");
     await writeAsync(continuing());
     assert.deepEqual([await existsAsync("rebase-merge"), (await repository.runGitAsync(["log", "-3", "--format=%s"])).trim().split("\n")],
@@ -135,7 +136,7 @@ describe("OperationWriter", () => {
     const steps = [new RebaseStep(await idOf("side~1"), RebaseAction.Edit, null), new RebaseStep(await idOf("side"), RebaseAction.Pick, null)];
     await (await readAsync()).runAsync(new RebaseWriter(runner, hooks, await idOf("side~2"), steps, false));
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => t.conflict !== null)], [OperationKind.Rebase, true, false]);
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => !Object.isNull(t.conflict))], [OperationKind.Rebase, true, false]);
     assert.throws(() => skipping().refuse(stopped), (error: unknown) => error instanceof SkipEditStopException
       && error.message === "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.");
     await repository.writeAsync("b.txt", "added at the stop\n");
@@ -160,7 +161,7 @@ describe("OperationWriter", () => {
     const steps = [new RebaseStep(kept, RebaseAction.Pick, null), new RebaseStep(folded, RebaseAction.Fixup, null), new RebaseStep(dropped, RebaseAction.Drop, null)];
     await assert.rejects((await readAsync()).runAsync(new RebaseWriter(runner, hooks, await idOf("main~1"), steps, false)), RebaseStoppedException);
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => t.conflict !== null)], [OperationKind.Rebase, false, true]);
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.some(t => !Object.isNull(t.conflict))], [OperationKind.Rebase, false, true]);
     assert.doesNotThrow(() => skipping().refuse(stopped));
 
     await writeAsync(skipping());
@@ -175,7 +176,7 @@ describe("OperationWriter", () => {
     await writeAsync(skipping());
 
     const { status: stopped } = await readAsync();
-    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, stopped.entries.find(t => t.path === "a.txt")?.conflict !== null], [OperationKind.Rebase, false, true]);
+    assert.deepEqual([stopped.operation?.kind, stopped.operation?.editStop, !Object.isNull(stopped.entries.find(t => t.path === "a.txt")?.conflict)], [OperationKind.Rebase, false, true]);
     await writeAsync(skipping());
     assert.deepEqual([await existsAsync("rebase-merge"), await subjectsAsync(), await worktreeAsync()], [false, ["Main", "Base", "Start"], "one\nmain\nthree\n"]);
   });
@@ -229,7 +230,7 @@ describe("OperationWriter", () => {
 
     await pick();
 
-    assert.deepEqual([await worktreeAsync(), (await readAsync()).status.entries.find(t => t.path === "a.txt")?.conflict !== null], ["one\nboth\nthree\n", true]);
+    assert.deepEqual([await worktreeAsync(), !Object.isNull((await readAsync()).status.entries.find(t => t.path === "a.txt")?.conflict)], ["one\nboth\nthree\n", true]);
   });
 
   test("fails with git's output as untrusted text when a continue, an abort or the marker check fails otherwise", async () => {

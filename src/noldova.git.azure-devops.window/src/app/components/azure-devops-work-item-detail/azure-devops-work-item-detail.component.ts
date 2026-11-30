@@ -16,7 +16,7 @@ import { HostPullRequest, type HostReference, type HostWorkItem, type HostWorkIt
   from "@noldova/git.hosting.protocol";
 import type { GitCommit } from "@noldova/git.protocol";
 import { GitFolder, GitHistorySelection } from "@noldova/git.window";
-import { AvatarSize, ButtonComponent, IconButtonComponent } from "@noldova/ui.components.angular";
+import { AvatarSize, ButtonComponent, IconButtonComponent, SectionHeaderComponent, SectionHeaderDetailDirective } from "@noldova/ui.components.angular";
 
 import { BranchRequest } from "../../models/branch-request.ts";
 import { LinkedHistory } from "../../models/linked-history.ts";
@@ -36,7 +36,7 @@ import { AzureDevOpsPersonAvatarComponent } from "../azure-devops-person-avatar/
   selector: "nol-git-azure-devops-work-item-detail",
   templateUrl: "./azure-devops-work-item-detail.component.html",
   styleUrl: "./azure-devops-work-item-detail.component.css",
-  imports: [AzureDevOpsPersonAvatarComponent, ButtonComponent, IconButtonComponent]
+  imports: [AzureDevOpsPersonAvatarComponent, ButtonComponent, IconButtonComponent, SectionHeaderComponent, SectionHeaderDetailDirective]
 })
 export class AzureDevOpsWorkItemDetailComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

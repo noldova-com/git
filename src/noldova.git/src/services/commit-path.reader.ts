@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import "@noldova/context.core";
 import { GitCommitPath, GitCommitPaths, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -63,11 +64,11 @@ export class CommitPathReader {
       index++;
       const paths: string[] = [];
       const first = fields[index];
-      if (first !== undefined && first.startsWith(Resources.lineEnd)) {
+      if (!Object.isUndefined(first) && first.startsWith(Resources.lineEnd)) {
         paths.push(first.slice(Resources.lineEnd.length));
         index++;
         const next = ids[at + 1];
-        for (let field = fields[index]; field !== undefined && field !== next; field = fields[++index])
+        for (let field = fields[index]; !Object.isUndefined(field) && field !== next; field = fields[++index])
           paths.push(field);
       }
       commits.push(new GitCommitPath(id, paths.filter(t => CommitPathReader.isAccepted(id, t)).slice(0, Resources.commitPathsLimit)));

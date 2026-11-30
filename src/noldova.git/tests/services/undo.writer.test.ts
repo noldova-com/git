@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
@@ -114,7 +115,7 @@ describe("UndoWriter", () => {
     await writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, write, null);
     const entries = journal.read(folders.commonGitFolder).entries;
     const entry = entries.at(-1);
-    assert.ok(entry !== undefined);
+    assert.ok(!Object.isUndefined(entry));
     return entry;
   };
   const undoAsync = async (entry: GitJournalEntry): Promise<void> => {
@@ -279,7 +280,7 @@ describe("UndoWriter", () => {
       if (command.includes("--remove-section"))
         removals += 1;
       const thrown = failure;
-      if (thrown !== null && command.includes("--name-only")) {
+      if (!Object.isNull(thrown) && command.includes("--name-only")) {
         failure = null;
         throw thrown;
       }
@@ -497,7 +498,7 @@ describe("UndoWriter", () => {
     const discarded = await statusOf();
     await repository.writeAsync("b.txt", "later\n");
     const fake = checkpoints;
-    assert.ok(fake !== null);
+    assert.ok(!Object.isNull(fake));
     fake.onRestore = async () => {
       await repository.writeAsync("a.txt", "edited\n");
       await repository.writeAsync("new.txt", "new\n");
@@ -551,13 +552,40 @@ describe("UndoWriter", () => {
       [[made, made], "", made, "A  c.txt\n"]);
   });
 
+  test("undoes a branch made at a commit from a worktree on another branch, since the write moved no HEAD", async () => {
+    const other = path.join(path.dirname(repository.folder), "other");
+    await repository.runGitAsync(["worktree", "add", "--quiet", "-b", "elsewhere", other, "HEAD"]);
+    const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
+    const at = await writeAsync(new BranchAtWriter(runner, "at-side", await idOf("side")));
+
+    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, at.id), null);
+
+    assert.equal(await repository.runGitAsync(["branch", "--list", "at-side"]), "");
+  });
+
+  test("refuses to undo a branch made at a commit once the worktree the undo runs in has switched to it, from that worktree or another on that branch", async () => {
+    const at = await writeAsync(new BranchAtWriter(runner, "at-side", await idOf("side")));
+    await repository.runGitAsync(["switch", "--quiet", "at-side"]);
+    const other = path.join(path.dirname(repository.folder), "other");
+    await repository.runGitAsync(["worktree", "add", "--quiet", "-b", "elsewhere", other, "HEAD"]);
+    const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
+
+    await assert.rejects(undoAsync(at), (error: unknown) => error instanceof UndoBranchCheckedOutException);
+    await repository.runGitAsync(["switch", "--quiet", "main"]);
+    await repository.runGitAsync(["-C", other, "switch", "--quiet", "at-side"]);
+    await assert.rejects(writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, at.id), null),
+      (error: unknown) => error instanceof UndoBranchCheckedOutException);
+
+    assert.equal((await repository.runGitAsync(["rev-parse", "at-side"])).trim(), await idOf("side"));
+  });
+
   test("refuses to undo a branch one worktree made at a commit while another has it checked out, naming that worktree, and undoes it once that worktree has left it", async () => {
     const other = path.join(path.dirname(repository.folder), "other");
     await repository.runGitAsync(["worktree", "add", "--quiet", "--detach", other, "HEAD"]);
     const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
     await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new BranchAtWriter(runner, "side-copy", await idOf("HEAD")), null);
     const made = journal.read(otherFolders.commonGitFolder).entries.at(-1);
-    assert.ok(made !== undefined);
+    assert.ok(!Object.isUndefined(made));
     await repository.runGitAsync(["switch", "--quiet", "side-copy"]);
     const undoInOtherAsync = async (): Promise<void> => {
       await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null);

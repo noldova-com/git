@@ -1,0 +1,106 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.sources {
+  margin-bottom: 0.75rem;
+}
+
+.search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.filter,
+.url,
+.path {
+  width: 100%;
+}
+
+.repositories {
+  --rows: 8;
+  display: grid;
+  align-content: start;
+  height: clamp(calc(3 * 1.75rem), calc(100dvh - 23.5rem), calc(var(--rows) * 1.75rem));
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  border: var(--nol-border-width) solid var(--nol-widget-border);
+  border-radius: var(--nol-radius-medium);
+}
+
+.owner {
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.repository {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  cursor: pointer;
+}
+
+.repository:hover:not([aria-disabled="true"]) {
+  background: var(--nol-hover);
+}
+
+.repository.picked {
+  background: var(--nol-selected);
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fork,
+.private {
+  flex: none;
+}
+
+.fork,
+.name + .private {
+  margin-inline-start: auto;
+}
+
+.status,
+.hint {
+  margin: 0.25rem 0 0;
+}
+
+.destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.refused {
+  margin: 0.25rem 0 0;
+  color: var(--nol-error);
+}
+
+.progress {
+  margin-top: 0.75rem;
+}
+
+.progress-text {
+  margin: 0.25rem 0 0;
+}

@@ -76,7 +76,7 @@ describe("GitFolderLooks", () => {
     GitFolderLooks.leave(look, back);
 
     expect([old === look, looking.scans, offeredAfterOld, looking.offered, look.text()]).toEqual([false, 2, [], [],
-      "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one."]);
+      "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here."]);
   });
 
   it("says a failed look plainly, with how to open a repository, and reports the failure", async () => {

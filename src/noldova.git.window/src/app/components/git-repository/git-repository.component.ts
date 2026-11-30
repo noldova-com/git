@@ -30,6 +30,7 @@ import { GitBranchTree } from "../../services/git-branch-tree.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
+import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { Resources } from "../../../resources.ts";
 import { GitTrackCounts } from "../../models/git-track-counts.ts";
 
@@ -184,7 +185,7 @@ export class GitRepositoryComponent {
   }
 
   protected history(folder: string): void {
-    this.context.openDocument(Resources.historyDocumentName, folder, Resources.formatHistoryTitle(folder));
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
   }
 
   protected localNameOf(branch: string): string {
@@ -241,6 +242,23 @@ export class GitRepositoryComponent {
 
   protected deleteTag(folder: string, tag: string, status: GitStatus): void {
     void this.writeAsync(folder, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
+  }
+
+  protected applyStash(folder: string, id: string, status: GitStatus): void {
+    void this.unstashAsync(folder, () => this.client.applyStashAsync(folder, id, status.fingerprint));
+  }
+
+  protected popStash(folder: string, id: string, status: GitStatus): void {
+    void this.unstashAsync(folder, () => this.client.popStashAsync(folder, id, status.fingerprint));
+  }
+
+  protected dropStash(folder: string, id: string, status: GitStatus): void {
+    void this.writeAsync(folder, () => this.client.dropStashAsync(folder, id, status.fingerprint));
+  }
+
+  private async unstashAsync(folder: string, write: () => Promise<void>): Promise<void> {
+    if (await this.writeAsync(folder, write) && folder === this.folder() && this.status()?.entries.some(t => !Object.isNull(t.conflict)) === true)
+      this.context.openDocument(Resources.conflictsDocumentName, folder, Resources.formatConflictsTitle(folder));
   }
 
   private async writeAsync(folder: string, write: () => Promise<void>): Promise<boolean> {

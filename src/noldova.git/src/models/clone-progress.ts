@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { ClonePhase } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
@@ -44,7 +45,7 @@ export class CloneProgress {
   private read(line: string): void {
     const match = Resources.progressPattern.exec(line);
     const phase = CloneProgress.PHASES.get(match?.groups?.[Resources.phaseGroup] ?? "");
-    if (match === null || phase === undefined) {
+    if (Object.isNull(match) || Object.isUndefined(phase)) {
       if (line.length > 0)
         this.keep(line);
       return;
@@ -52,7 +53,7 @@ export class CloneProgress {
     const percent = Math.min(Resources.wholePercent, Number(match.groups?.[Resources.percentGroup]));
     const at = this.now();
     const last = this.last;
-    if (last !== null && last.phase === phase && (last.percent === percent || (percent < Resources.wholePercent && at - last.at < Resources.progressMilliseconds)))
+    if (!Object.isNull(last) && last.phase === phase && (last.percent === percent || (percent < Resources.wholePercent && at - last.at < Resources.progressMilliseconds)))
       return;
     this.last = new PhaseStep(phase, percent, at);
     this.publish(phase, percent);

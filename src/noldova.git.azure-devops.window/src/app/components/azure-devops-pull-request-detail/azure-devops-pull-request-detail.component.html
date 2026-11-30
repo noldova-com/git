@@ -10,11 +10,10 @@ LICENSE file in the root directory of this source tree.
   @let pullRequest = choice.pullRequest;
   <div class="detail">
     <section class="list" [attr.aria-label]="resources.reviewersTitle">
-      <div class="section-head">
-        <h2 class="section-title grow">{{ resources.reviewersTitle }}</h2>
-        <button nol-icon-button type="button" class="add-reviewer" [icon]="resources.addReviewerIcon" [label]="resources.addReviewerLabel"
+      <nol-section-header class="section-head" [label]="resources.reviewersTitle" [level]="2" [actionsShown]="true">
+        <button nol-icon-button nolSectionHeaderAction type="button" class="add-reviewer" [icon]="resources.addReviewerIcon" [label]="resources.addReviewerLabel"
           [pressed]="isAdding()" (click)="isAdding.set(!isAdding())"></button>
-      </div>
+      </nol-section-header>
       @if (isAdding()) {
         <nol-git-azure-devops-add-reviewer [reference]="pullRequest.item.reference" [reviewers]="loginsOf(choice)" (added)="add(choice, $event)"
           (closed)="isAdding.set(false)" />
@@ -47,14 +46,11 @@ LICENSE file in the root directory of this source tree.
       }
     </section>
     <section class="card" [attr.aria-label]="resources.policiesTitle">
-      <div class="card-head">
-        <h2 class="section-title grow">{{ resources.policiesTitle }}</h2>
-        @if (pullRequest.item.changes; as changes) {
-          @if (policySummaryOf(choice, changes.baseBranch); as summary) {
-            <span class="small muted">{{ summary }}</span>
-          }
+      <nol-section-header class="card-head" [label]="resources.policiesTitle" [level]="2">
+        @if (pullRequest.item.changes && policySummaryOf(choice, pullRequest.item.changes.baseBranch); as summary) {
+          <span nolSectionHeaderDetail>{{ summary }}</span>
         }
-      </div>
+      </nol-section-header>
       @for (policy of pullRequest.policies; track $index) {
         <div class="policy">
           <span class="material-symbols-rounded" role="img" [attr.aria-label]="resources.policyLabels[policy.state]"
@@ -67,7 +63,7 @@ LICENSE file in the root directory of this source tree.
       }
     </section>
     <section class="list" [attr.aria-label]="resources.buildsTitle">
-      <h2 class="section-title">{{ resources.buildsTitle }}</h2>
+      <nol-section-header class="section-head" [label]="resources.buildsTitle" [level]="2" />
       @for (build of pullRequest.builds; track $index) {
         <div class="row">
           <span class="material-symbols-rounded" role="img" [attr.aria-label]="resources.checkLabels[build.state]"
@@ -85,7 +81,7 @@ LICENSE file in the root directory of this source tree.
       }
     </section>
     <section class="list" [attr.aria-label]="resources.workItemsTitle">
-      <h2 class="section-title">{{ resources.workItemsTitle }}</h2>
+      <nol-section-header class="section-head" [label]="resources.workItemsTitle" [level]="2" />
       @for (workItem of pullRequest.workItems; track workItem.id) {
         <button type="button" class="row" (click)="openAsync(workItem.url)">
           @if (resources.workItemImageOf(workItem.type); as image) {

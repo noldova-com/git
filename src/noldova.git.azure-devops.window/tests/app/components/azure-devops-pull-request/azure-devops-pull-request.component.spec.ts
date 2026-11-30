@@ -278,7 +278,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     expect(page.texts(".tab")).toEqual(["Overview", "Files 0", "Updates 0", "Commits 5", "Conflicts"]);
     await page.untilAsync(() => !Object.isNull(page.query(".description strong")));
     expect(page.find(".description strong").textContent).toBe("due dates");
-    expect(page.texts(".card-head")).toEqual(["Policies 1 of 2 required passed · branch main"]);
+    expect(page.texts(".card-head [role=heading], .card-head [nolSectionHeaderDetail]")).toEqual(["Policies", "1 of 2 required passed · branch main"]);
     expect(page.texts(".policy")).toEqual(["check_circle Minimum number of reviewers Required", "error Comment requirements Required",
       "progress_activity Work item linking Optional · running"]);
     expect([...page.queryAll(".policy [role=img]")].map(t => t.getAttribute("aria-label"))).toEqual(["Passed", "Failed", "Running"]);
@@ -625,7 +625,8 @@ describe("AzureDevOpsPullRequestComponent", () => {
 
     expect(page.texts(".meta")[0]?.startsWith("Someone wants to merge intake-form into main · opened")).toBe(true);
     expect(page.texts(".tab")).toEqual(["Overview", "Files 0", "Updates 0", "Commits", "Conflicts"]);
-    expect([page.texts(".card-head"), page.texts(".description p"), page.texts(".list p")]).toEqual([["Policies 0 of 1 required passed · branch main"], ["No description."],
+    expect([page.texts(".card-head [role=heading], .card-head [nolSectionHeaderDetail]"), page.texts(".description p"), page.texts(".list p")]).toEqual([["Policies",
+      "0 of 1 required passed · branch main"], ["No description."],
       ["No reviewers.", "No builds.", "No linked work items."]]);
     expect(page.texts(".policy")).toEqual(["schedule Build Required"]);
   });

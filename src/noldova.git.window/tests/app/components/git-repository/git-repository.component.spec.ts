@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, GitBranchTrack, GitCode, GitRemote, GitRepositoryItems, GitStash, GitSubmodule, GitTag, GitWorktrees, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitBranchTrack, GitCode, GitRemote, GitRepositoryItems, GitStash, GitSubmodule, GitTag, GitWorktrees, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -249,6 +249,7 @@ describe("GitRepositoryComponent", () => {
     const before: readonly unknown[] = looks();
     tags()[0]?.click();
     await fixture.whenStable();
+    await domAsync(() => context.callsOf("openDocument").length > 0);
     const view: GitBranchView | null = GitViewing.branchOf(GitFixtures.folder);
 
     expect([before, looks(), view?.commitId, view?.branch, context.callsOf("openDocument").at(-1)?.[0]]).toEqual([
@@ -420,7 +421,7 @@ describe("GitRepositoryComponent", () => {
   describe("its branch and tag menus", () => {
     const id: string = "0123456789abcdef0123456789abcdef01234567";
 
-    const renderWithAsync = async (extra: Readonly<Record<string, JsonValue | Error>>): Promise<RenderedPanel> => {
+    const renderWithAsync = async (extra: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>): Promise<RenderedPanel> => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       new GitHeldRequests(context, [], { ...answers, "git.repositoryItems": new GitRepositoryItems([new GitTag("v1", id)], [], [], false).toJson(), ...extra });
       GitFixtures.setUp(context);
@@ -524,6 +525,39 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => requested(context, "git.deleteTag").length === 1);
 
       expect(requested(context, "git.deleteTag")).toEqual([{ folder: GitFixtures.folder, name: "v1", basedOn: GitFixtures.status().fingerprint }]);
+    });
+
+    it("applies, pops and drops a stash from its row's menu by its commit, and opens Conflicts only when an apply leaves files in conflict", async () => {
+      const stash: string = "89abcdef0123456789abcdef0123456789abcdef";
+      let conflicted: boolean = false;
+      const { element, context } = await renderWithAsync({
+        "git.repositoryItems": new GitRepositoryItems([], [new GitStash(0, "On main: tidy", stash)], [], false).toJson(),
+        "git.status": () => GitFixtures.status(conflicted ? [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)] : []).toJson(),
+        "git.stashApply": null, "git.stashDrop": null, "git.stashPop": () => {
+          conflicted = true;
+          return null;
+        }
+      });
+      context.allow("openDocument");
+      [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].find(t => (t.textContent ?? "").includes("Stashes"))?.click();
+      await domAsync(() => !Object.isNull(element.querySelector(".row.nested.stash")));
+      const row = (): HTMLElement => element.querySelector<HTMLElement>(".row.nested.stash") ?? element;
+      const labels: readonly string[] = (await menuOf(row())).map(t => (t.querySelector(".nol-menu-item-label")?.textContent ?? "").trim());
+      document.querySelector("[nol-menu-item]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      await domAsync(() => Object.isNull(document.querySelector("[nol-menu-item]")));
+
+      await choose(row(), "Apply");
+      await domAsync(() => requested(context, "git.stashApply").length === 1);
+      await choose(row(), "Drop");
+      await domAsync(() => requested(context, "git.stashDrop").length === 1);
+      const opened: number = context.callsOf("openDocument").length;
+      await choose(row(), "Pop");
+      await domAsync(() => context.callsOf("openDocument").length === 1);
+
+      const asked: unknown = { folder: GitFixtures.folder, id: stash, basedOn: GitFixtures.status().fingerprint };
+      expect([labels, row().tagName, opened]).toEqual([["Apply", "Pop", "Drop"], "BUTTON", 0]);
+      expect([requested(context, "git.stashApply"), requested(context, "git.stashDrop"), requested(context, "git.stashPop")]).toEqual([[asked], [asked], [asked]]);
+      expect(context.callsOf("openDocument")).toEqual([["git.conflicts", GitFixtures.folder, "Conflicts: project"]]);
     });
 
     it("switches to a pull request's source branch from its menu, on the status the panel read, and offers no switch to the current branch's own", async () => {

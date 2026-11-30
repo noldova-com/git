@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import { type GitCommitPaths, type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
 import {
-  DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  ButtonComponent, ButtonVariant, DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { GitHistoryAction } from "../../enums/git-history-action.ts";
@@ -37,6 +37,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
+import { GitFolderWatch } from "../../services/git-folder-watch.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
@@ -64,7 +65,7 @@ interface DroppedBranch {
 @Component({
   selector: "nol-git-history",
   imports: [
-    GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
+    ButtonComponent, GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
     ToolbarItemDirective, TooltipDirective
   ],
   host: { "[style.--graph-width]": "graphWidth()", "[style.--git-history-scrollbar]": "scrollbarWidth()" },
@@ -74,6 +75,7 @@ interface DroppedBranch {
 export class GitHistoryComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly watch: GitFolderWatch = new GitFolderWatch(this.client);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly commits: WritableSignal<readonly GitGraphCommit[]> = signal<readonly GitGraphCommit[]>([]);
@@ -99,7 +101,7 @@ export class GitHistoryComponent {
   private static lists = 0;
   private reading = 0;
   private remembered = false;
-  private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, folder, scan);
+  private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.errors, folder, scan);
   protected readonly list: number = ++GitHistoryComponent.lists;
   protected readonly activeOption: Signal<string | null> = computed(() => {
     const at: number = this.rows().findIndex(t => t.id === this.selectedId());
@@ -108,6 +110,7 @@ export class GitHistoryComponent {
   private isPaging = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
@@ -146,9 +149,9 @@ export class GitHistoryComponent {
         this.pathsMissed = new Set();
         this.leaveLook();
         void this.readAsync(folder);
-        void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
+        void this.watch.watchAsync(folder).catch((error: unknown) => this.report(error));
       });
-      onCleanup(() => void this.client.unwatchAsync(folder).catch((error: unknown) => this.report(error)));
+      onCleanup(() => void this.watch.unwatchAsync(folder).catch((error: unknown) => this.report(error)));
     });
     effect(() => {
       const folder: string = this.instance();
@@ -236,6 +239,22 @@ export class GitHistoryComponent {
 
   protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
     void GitFolderLooks.offerKeptAsync(look, scan, this.client, this.offer);
+  }
+
+  protected async initAsync(look: GitFolderLook): Promise<void> {
+    const folder: string = this.instance();
+    try {
+      if (!await GitFolderLooks.initAsync(look, this.client))
+        return;
+    }
+    catch (error) {
+      this.errors.handleError(error);
+      return;
+    }
+    if (folder !== this.instance())
+      return;
+    void this.watch.watchAsync(folder).catch((error: unknown) => this.report(error));
+    await this.readAsync(folder);
   }
 
   protected select(row: GitHistoryRow): void {
