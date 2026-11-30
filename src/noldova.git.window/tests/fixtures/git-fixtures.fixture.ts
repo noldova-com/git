@@ -82,7 +82,11 @@ export class GitFixtures {
   }
 
   public static diff(path: string, ...lines: readonly FixtureLine[]): GitDiff {
-    const hunk: DiffHunk = new DiffHunk(1, 1, 1, 2, "", lines.map(({ kind, text }) =>
+    return GitFixtures.diffUnder(path, "", ...lines);
+  }
+
+  public static diffUnder(path: string, header: string, ...lines: readonly FixtureLine[]): GitDiff {
+    const hunk: DiffHunk = new DiffHunk(1, 1, 1, 2, header, lines.map(({ kind, text }) =>
       new DiffLine(kind, kind === LineKind.Context || kind === LineKind.Removed ? 1 : null, kind === LineKind.Context || kind === LineKind.Added ? 1 : null, text)));
     return new GitDiff([new DiffFile(path, undefined, path, undefined, FileChange.Modified, null, null, false, null, [hunk], false)], 0, 0, false);
   }
