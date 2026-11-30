@@ -36,7 +36,10 @@
 }
 
 .section-head,
-.card-head,
+.card-head {
+  margin-inline: calc(-1 * var(--nol-space-2));
+}
+
 .policy,
 .row,
 .reviewer {
@@ -46,17 +49,6 @@
   min-width: 0;
 }
 
-.section-head .add-reviewer {
-  margin-block: calc((var(--nol-line-panel) - var(--nol-icon-button-target)) / 2);
-  margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
-}
-
-.section-title {
-  margin: 0;
-  color: var(--nol-text-strong);
-  font-size: inherit;
-  font-weight: var(--nol-weight-strong);
-}
 
 .card {
   display: flex;

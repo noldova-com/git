@@ -60,20 +60,12 @@
   overflow-wrap: anywhere;
 }
 
-.files-header {
-  display: flex;
-  gap: var(--nol-space-2);
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 0 var(--nol-space-1);
+nol-section-header {
+  margin-inline: calc(-1 * var(--nol-space-1));
 }
 
-.caps {
-  color: var(--nol-text-muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+nol-git-file-layout-button {
+  display: flex;
 }
 
 .row {

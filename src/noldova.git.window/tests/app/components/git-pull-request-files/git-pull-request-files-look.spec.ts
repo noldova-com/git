@@ -15,10 +15,12 @@ import { FileChangeKind, HostChanges, HostPullRequestConflicts, HostPullRequestF
 import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 
 import { GitPullRequestConflictsComponent } from "../../../../src/app/components/git-pull-request-conflicts/git-pull-request-conflicts.component.ts";
 import { GitPullRequestFilesComponent } from "../../../../src/app/components/git-pull-request-files/git-pull-request-files.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 
 const reference: HostReference = new HostReference("git-example", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -69,6 +71,8 @@ function px(rem: number): number {
   return AppearanceFixture.toPixels(rem);
 }
 
+const screenshots: string = "../../../../../../_build/window/screenshots";
+
 describe("The pull request's Files and Conflicts tabs in the kit's look", () => {
   afterEach(() => {
     AppearanceFixture.reset();
@@ -85,7 +89,10 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     const badge = find(file, "nol-file-badge").getBoundingClientRect();
     const letter = find(file, ".letter").getBoundingClientRect();
     const long = find(tab, ".row.folder[title^='src/'] .path");
-    const layout = find(tab, ".files-header button.layout").getBoundingClientRect();
+    const header = find(tab, "nol-section-header");
+    const layout = find(header, "button.layout");
+    const label: Range = document.createRange();
+    label.selectNodeContents(find(header, "[role=heading]"));
     const hint = find(tab, ".hint-text").getBoundingClientRect();
     const cap = find(tab, ".cap").getBoundingClientRect();
 
@@ -96,9 +103,12 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     AppearanceFixture.expectPixels(file.getBoundingClientRect().right - letter.right, px(0.25));
     AppearanceFixture.expectPixels(box.right - long.getBoundingClientRect().right, px(0.25));
     expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
-    AppearanceFixture.expectPixels(box.right - layout.right, px(0.25));
+    AppearanceFixture.expectPixels(header.getBoundingClientRect().height, px(1.75));
+    AppearanceFixture.expectPixels(label.getBoundingClientRect().left, icon.left);
+    AppearanceFixture.expectPixels(RightEdge.endOf(layout), letter.right);
     AppearanceFixture.expectPixels(hint.left, icon.left);
     AppearanceFixture.expectPixels(cap.left + px(0.25), icon.left);
+    await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("lays a conflict row out as a file row: its icon at the inset and a long path cut at the row's end, in %s mode", async mode => {

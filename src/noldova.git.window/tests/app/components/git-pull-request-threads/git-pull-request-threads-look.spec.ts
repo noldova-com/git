@@ -16,9 +16,11 @@ import { HostComment, HostPerson, HostPullRequestThreads, HostReference, HostThr
 import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 
 import { GitPullRequestThreadsComponent } from "../../../../src/app/components/git-pull-request-threads/git-pull-request-threads.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 
 const reference: HostReference = new HostReference("git-azure-devops", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -104,6 +106,8 @@ function hostWith(reply: string | null, change: string | null, avatar: string | 
   return host;
 }
 
+const screenshots: string = "../../../../../../_build/window/screenshots";
+
 describe("GitPullRequestThreadsComponent in the kit's look", () => {
   afterEach(() => {
     AppearanceFixture.reset();
@@ -137,6 +141,13 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(icon.top + icon.height / 2, place.top + place.height / 2);
     AppearanceFixture.expectPixels(first?.left ?? 0, head.left);
     AppearanceFixture.expectPixels((reply?.left ?? 0) - (first?.left ?? 0), px(1));
+    const threadsHead = find(root, ".threads-head");
+    const title: Range = document.createRange();
+    title.selectNodeContents(find(threadsHead, "[role=heading]"));
+    AppearanceFixture.expectPixels(threadsHead.getBoundingClientRect().height, px(1.75));
+    AppearanceFixture.expectPixels(title.getBoundingClientRect().left, box.left);
+    AppearanceFixture.expectPixels(RightEdge.endOf(find(threadsHead, "[nolSectionHeaderDetail]")), box.right);
+    await page.screenshot({ element: find(root, "nol-git-pull-request-threads"), path: `${screenshots}/git-pull-request-threads-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("shows each comment author's picture from the host at the 1.5rem avatar's size, in its place, in %s mode", async mode => {

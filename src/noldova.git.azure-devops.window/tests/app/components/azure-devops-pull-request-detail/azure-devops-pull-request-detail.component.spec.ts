@@ -148,7 +148,7 @@ describe("AzureDevOpsPullRequestDetailComponent", () => {
     view.show(full);
     await view.settleAsync();
 
-    expect(view.texts(".card-head .small")).toEqual(["1 of 2 required passed · branch main"]);
+    expect(view.texts(".card-head [nolSectionHeaderDetail]")).toEqual(["1 of 2 required passed · branch main"]);
   });
 
   it("times a finished build from start to finish and a running one up to when it was read, never below zero, and none that hasn't started", async () => {
@@ -164,7 +164,7 @@ describe("AzureDevOpsPullRequestDetailComponent", () => {
     view.show(bare);
     await view.settleAsync();
 
-    expect([view.texts(".card-head .small"), view.texts("section p")]).toEqual([[], ["No reviewers.", "No builds.", "No linked work items."]]);
+    expect([view.texts(".card-head [nolSectionHeaderDetail]"), view.texts("section p")]).toEqual([[], ["No reviewers.", "No builds.", "No linked work items."]]);
   });
 
   it("opens and closes the reviewer search from its button, and closes it when another pull request shows", async () => {

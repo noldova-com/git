@@ -55,18 +55,17 @@ LICENSE file in the root directory of this source tree.
     </dl>
     @if (detail.acceptance; as acceptance) {
       <section class="acceptance">
-        <h3 class="section-title">{{ resources.acceptanceTitle }}</h3>
+        <nol-section-header class="section-head" [label]="resources.acceptanceTitle" [level]="3" />
         <p class="acceptance-text">{{ acceptance }}</p>
       </section>
     }
     @if (children().length > 0) {
       <section class="section">
-        <div class="section-head">
-          <h3 class="section-title grow">{{ resources.tasksTitle }}</h3>
+        <nol-section-header class="section-head" [label]="resources.tasksTitle" [level]="3">
           @if (hoursLeft(); as hours) {
-            <span class="small muted">{{ hours }}</span>
+            <span nolSectionHeaderDetail>{{ hours }}</span>
           }
-        </div>
+        </nol-section-header>
         @for (child of children(); track child.item.id) {
           <div class="line">
             @if (imageOf(child.item); as image) {
@@ -83,7 +82,7 @@ LICENSE file in the root directory of this source tree.
       </section>
     }
     <section class="section">
-      <h3 class="section-title">{{ resources.developmentTitle }}</h3>
+      <nol-section-header class="section-head" [label]="resources.developmentTitle" [level]="3" />
       @for (branch of detail.branches; track branch) {
         <div class="line">
           <span class="material-symbols-rounded" aria-hidden="true">{{ resources.branchIcon }}</span>

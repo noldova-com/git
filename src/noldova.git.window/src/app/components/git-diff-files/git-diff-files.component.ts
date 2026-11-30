@@ -12,7 +12,7 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type DiffFile, type DiffScope, DiffTotals, type GitDiff, LineKind } from "@noldova/git.protocol";
-import { FileBadgeComponent } from "@noldova/ui.components.angular";
+import { FileBadgeComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective } from "@noldova/ui.components.angular";
 
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
 import { GitFileLayout } from "../../enums/git-file-layout.ts";
@@ -29,7 +29,7 @@ import { GitMarkedLine } from "../../models/git-marked-line.ts";
 
 @Component({
   selector: "nol-git-diff-files",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent],
+  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective],
   templateUrl: "./git-diff-files.component.html",
   styleUrl: "./git-diff-files.component.css"
 })

@@ -62,7 +62,7 @@ describe("GitCommitDetailComponent", () => {
     expect(view.texts(".id-row .mono, .subject, .author .strong")).toEqual(["cccccccccccc", "Follow renames", "Sample Author"]);
     expect(view.texts(".parents .mono")).toEqual(["ddddddd", "eeeeeee"]);
     expect(view.all(".parents button").map(t => t.title)).toEqual(["Show ddddddd in the history", "Show eeeeeee in the history"]);
-    expect(view.texts(".files-header .caps, .files-header .added, .files-header .removed")).toEqual(["1 file changed", "+2", "−1"]);
+    expect(view.texts("nol-git-diff-files [role=heading], nol-git-diff-files .totals > span")).toEqual(["1 file changed", "+2", "−1"]);
     expect(partsOf(view, ".file-row")).toEqual(["keyboard_arrow_down folder src/services", "reader.ts +2 −1 M"]);
     expect(view.all(".file-row:not(.folder)").map(t => [t.firstElementChild?.tagName, (t.firstElementChild?.getBoundingClientRect().height ?? 0) > 0]))
       .toEqual([["NOL-FILE-BADGE", true]]);
@@ -94,7 +94,7 @@ describe("GitCommitDetailComponent", () => {
     expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Range", from: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", to: "c".repeat(40) } }]);
     await view.clickAsync(".folder");
     await view.untilAsync(() => view.all(".file-row").length === 1);
-    await view.chooseAsync(".files-header .layout button", "List");
+    await view.chooseAsync("nol-git-diff-files nol-section-header .layout button", "List");
     await view.untilAsync(() => partsOf(view, ".file-row").includes("src/a.ts +1 M"));
 
     expect(partsOf(view, ".file-row")).toEqual(["src/a.ts +1 M"]);

@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, TimeFormatService, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { HostComment, HostPullRequestThreads, type HostReference, HostThread, ThreadStatus } from "@noldova/git.hosting.protocol";
-import { AvatarSize, ButtonComponent, ButtonSize, ButtonVariant, type ILinkReferenceSource, type LinkOpenEvent, SpinnerComponent, TextFieldComponent }
-  from "@noldova/ui.components.angular";
+import { AvatarSize, ButtonComponent, ButtonSize, ButtonVariant, type ILinkReferenceSource, type LinkOpenEvent, SectionHeaderComponent, SectionHeaderDetailDirective,
+  SpinnerComponent, TextFieldComponent } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import type { IGitPullRequestHost } from "../../interfaces/i-git-pull-request-host.ts";
@@ -26,7 +26,8 @@ import { GitPersonAvatarComponent } from "../git-person-avatar/git-person-avatar
   selector: "nol-git-pull-request-threads",
   templateUrl: "./git-pull-request-threads.component.html",
   styleUrl: "./git-pull-request-threads.component.css",
-  imports: [ButtonComponent, GitPersonAvatarComponent, MarkdownViewComponent, SpinnerComponent, TextFieldComponent]
+  imports: [ButtonComponent, GitPersonAvatarComponent, MarkdownViewComponent, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent,
+    TextFieldComponent]
 })
 export class GitPullRequestThreadsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

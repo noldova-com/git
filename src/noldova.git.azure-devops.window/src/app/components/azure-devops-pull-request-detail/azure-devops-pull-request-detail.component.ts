@@ -10,7 +10,7 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { type HostBuild, type HostPullRequest, type HostReviewer, PolicyState, ReferenceState } from "@noldova/git.hosting.protocol";
-import { AvatarSize, IconButtonComponent } from "@noldova/ui.components.angular";
+import { AvatarSize, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective } from "@noldova/ui.components.angular";
 
 import type { PullRequestChoice } from "../../models/pull-request-choice.ts";
 import { PullRequestSelection } from "../../services/pull-request-selection.ts";
@@ -23,7 +23,8 @@ import { AzureDevOpsPersonAvatarComponent } from "../azure-devops-person-avatar/
   selector: "nol-git-azure-devops-pull-request-detail",
   templateUrl: "./azure-devops-pull-request-detail.component.html",
   styleUrl: "./azure-devops-pull-request-detail.component.css",
-  imports: [AzureDevOpsAddReviewerComponent, AzureDevOpsCompleteComponent, AzureDevOpsPersonAvatarComponent, IconButtonComponent]
+  imports: [AzureDevOpsAddReviewerComponent, AzureDevOpsCompleteComponent, AzureDevOpsPersonAvatarComponent, IconButtonComponent, SectionHeaderActionDirective,
+    SectionHeaderComponent, SectionHeaderDetailDirective]
 })
 export class AzureDevOpsPullRequestDetailComponent {
   private static readonly SECOND: number = 1000;
