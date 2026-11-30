@@ -147,7 +147,8 @@ describe("The protocol package's API", () => {
     assert.deepEqual(api.ScanEnd, { Repository: "Repository", Complete: "Complete", RepositoryLimit: "RepositoryLimit", FolderLimit: "FolderLimit", Unreadable: "Unreadable" });
     assert.deepEqual(api.RefKind, { Head: "Head", Branch: "Branch", RemoteBranch: "RemoteBranch", Tag: "Tag" });
     assert.deepEqual(api.ClonePhase, { Receiving: "Receiving", Resolving: "Resolving", CheckingOut: "CheckingOut" });
-    assert.deepEqual(api.UndoMode, { None: "None", Index: "Index", Refs: "Refs", Mixed: "Mixed", Keep: "Keep", Switch: "Switch", Checkpoint: "Checkpoint", Stash: "Stash" });
+    assert.deepEqual(api.UndoMode, { None: "None", Index: "Index", Refs: "Refs", Mixed: "Mixed", Keep: "Keep", Switch: "Switch", Checkpoint: "Checkpoint", Stash: "Stash", StashApply: "StashApply",
+      StashDrop: "StashDrop" });
     assert.deepEqual(api.ResetMode, { Soft: "Soft", Mixed: "Mixed", Keep: "Keep" });
     assert.deepEqual(api.PredictionAction, { Merge: "Merge", CherryPick: "CherryPick", Revert: "Revert" });
     assert.deepEqual(api.RebaseAction, { Pick: "Pick", Reword: "Reword", Edit: "Edit", Squash: "Squash", Fixup: "Fixup", Drop: "Drop" });

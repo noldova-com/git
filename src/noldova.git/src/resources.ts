@@ -499,6 +499,21 @@ export class Resources {
   public static readonly stashIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "refs/stash"];
   public static readonly stashPopArguments: readonly string[] = ["stash", "pop", "--index", "--quiet"];
   public static readonly stashLabel: string = "Stash";
+  public static readonly stashApplyArguments: readonly string[] = ["stash", "apply", "--quiet"];
+  public static readonly stashDropArguments: readonly string[] = ["stash", "drop", "--quiet"];
+  public static readonly stashStoreArguments: readonly string[] = ["stash", "store", "--quiet", "--message"];
+  public static readonly stashIdsArguments: readonly string[] = ["log", "--walk-reflogs", "--no-color", "--no-show-signature", "--format=%H", "refs/stash", "--"];
+  public static readonly stashApplyLabel: string = "Before applying a stash in Git";
+  public static readonly stashGone: string = "That stash is no longer in the stash list, so nothing changed. Read the list again.";
+  public static formatStashEntry(index: number): string {
+    return `stash@{${index}}`;
+  }
+  public static formatStashPathsArguments(id: string): readonly string[] {
+    return ["diff-tree", "-r", "--name-only", "-z", "--no-renames", "--no-commit-id", `${id}^1`, id];
+  }
+  public static formatStashSubjectArguments(id: string): readonly string[] {
+    return ["log", "-1", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%s", id, "--"];
+  }
   public static formatStashBaseArguments(id: string): readonly string[] {
     return ["rev-parse", "--verify", "--quiet", `${id}^1`];
   }
