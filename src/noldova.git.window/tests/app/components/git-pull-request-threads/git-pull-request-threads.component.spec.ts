@@ -114,6 +114,10 @@ class Threads {
     return [...this.element.querySelectorAll(selector)].map(wordsOf);
   }
 
+  public head(): string[] {
+    return [[...this.element.querySelectorAll(".threads-head [role=heading], .threads-head [nolSectionHeaderDetail]")].map(wordsOf).join(" ")];
+  }
+
   public button(selector: string): HTMLButtonElement {
     const found = this.element.querySelector(selector);
     if (!(found instanceof HTMLButtonElement))
@@ -156,7 +160,7 @@ describe("GitPullRequestThreadsComponent", () => {
 
     const date = (time: number): string => DatePattern.format(new Date(time), "MMM d, h:mm a");
     expect([threads.requests.methods, threads.requests.payloads]).toEqual([[TestPullRequestHost.threadsMethod], [reference.toJson()]]);
-    expect(threads.texts(".threads-head")).toEqual(["Comments 2 open threads"]);
+    expect(threads.head()).toEqual(["Comments 2 open threads"]);
     expect(threads.texts(".thread-head")).toEqual(["forum Active comment on notes-export.ts, line 42 Go to line", "forum Pending comment"]);
     expect(threads.texts(".comment")).toEqual([`O octocat@fabrikam.test ${date(PUBLISHED)} Should this respect local times ?`,
       `M monalisa@fabrikam.test ${date(PUBLISHED + 60_000)} Yes, it will.`, `M monalisa@fabrikam.test ${date(PUBLISHED)} Ready once CI passes.`,
@@ -183,7 +187,7 @@ describe("GitPullRequestThreadsComponent", () => {
     threads.find(".fold").click();
     await threads.settleAsync();
 
-    expect([threads.texts(".threads-head"), threads.texts(".thread-head")]).toEqual([["Comments 1 open thread"], ["forum Active comment on notes-export.ts, line 42 Go to line",
+    expect([threads.head(), threads.texts(".thread-head")]).toEqual([["Comments 1 open thread"], ["forum Active comment on notes-export.ts, line 42 Go to line",
       "forum Resolved comment on README.md"]]);
     expect(folded).toEqual(["unfold_more octocat@fabrikam.test Typo in the heading. 2 comments"]);
     expect([threads.element.querySelector(".fold"), threads.texts(".comment").length]).toEqual([null, 4]);
@@ -194,7 +198,7 @@ describe("GitPullRequestThreadsComponent", () => {
     const note = new HostComment(1, null, monalisa, PUBLISHED, "Noted.");
     const threads = await new Threads().answer(...states.map((t, i) => new HostThread(i + 1, t, null, null, [note]))).openAsync();
 
-    expect([threads.texts(".thread-state"), threads.texts(".fold .small"), threads.texts(".threads-head")]).toEqual([
+    expect([threads.texts(".thread-state"), threads.texts(".fold .small"), threads.head()]).toEqual([
       ["Won't fix", "By design", "Closed"], ["1 comment", "1 comment", "1 comment"], ["Comments 0 open threads"]]);
   });
 
@@ -360,7 +364,7 @@ describe("GitPullRequestThreadsComponent", () => {
     expect(labels).toEqual(["Resolve", "Reactivate"]);
     expect(threads.requests.payloads.slice(1)).toEqual([{ reference: reference.toJson(), thread: 1, state: "Resolved" },
       { reference: reference.toJson(), thread: 2, state: "Active" }]);
-    expect([threads.texts(".thread-state"), threads.texts(".change"), threads.element.querySelector(".fold"), threads.texts(".threads-head")]).toEqual([
+    expect([threads.texts(".thread-state"), threads.texts(".change"), threads.element.querySelector(".fold"), threads.head()]).toEqual([
       ["Resolved", "Active"], ["Reactivate", "Resolve"], null, ["Comments 1 open thread"]]);
   });
 

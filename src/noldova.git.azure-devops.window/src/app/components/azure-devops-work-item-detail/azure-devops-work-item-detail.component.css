@@ -75,7 +75,6 @@
 }
 
 .kind,
-.section-head,
 .line,
 .person,
 .parent,
@@ -130,11 +129,8 @@
   gap: var(--nol-space-1);
 }
 
-.section-title {
-  margin: 0;
-  color: var(--nol-text-strong);
-  font-size: var(--nol-text-label);
-  font-weight: var(--nol-weight-emphasis);
+.section-head {
+  margin-inline: calc(-1 * var(--nol-space-2));
 }
 
 .acceptance-text,

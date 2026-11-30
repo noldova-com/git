@@ -14,7 +14,8 @@ import { type IWindowPartContext, WindowException, WindowPartTokens } from "@nol
 import { type HostPullRequestFile, HostPullRequestFiles, type HostReference } from "@noldova/git.hosting.protocol";
 import { DiffScope, DiffScopeKind, DiffTotals, GitCommitDetailParams, GitDiffParams, GitFetchParams, GitFolderParams, GitNames, GitStatus }
   from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, FileBadgeComponent, SpinnerComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, FileBadgeComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+  SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { GitFileLayout } from "../../enums/git-file-layout.ts";
 import type { IGitPullRequestHost } from "../../interfaces/i-git-pull-request-host.ts";
@@ -31,7 +32,8 @@ import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file
   selector: "nol-git-pull-request-files",
   templateUrl: "./git-pull-request-files.component.html",
   styleUrl: "./git-pull-request-files.component.css",
-  imports: [ButtonComponent, FileBadgeComponent, GitDiffFilesComponent, GitFileLayoutButtonComponent, SpinnerComponent]
+  imports: [ButtonComponent, FileBadgeComponent, GitDiffFilesComponent, GitFileLayoutButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+    SpinnerComponent]
 })
 export class GitPullRequestFilesComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
