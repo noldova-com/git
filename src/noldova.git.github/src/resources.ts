@@ -37,6 +37,7 @@ export class Resources {
   public static readonly scopeSeparator: string = ",";
   public static readonly requestTimeout: number = 30_000;
   public static readonly avatarHost: string = "avatars.githubusercontent.com";
+  public static readonly avatarSubdomain: string = "avatars.";
   public static readonly noReplyPattern: RegExp = /^(?:(\d{1,12})\+)?([a-z\d](?:[a-z\d-]{0,38}))@users\.noreply\.github\.com$/u;
   public static readonly httpsProtocol: string = "https:";
   public static readonly avatarSizeParameter: string = "s";

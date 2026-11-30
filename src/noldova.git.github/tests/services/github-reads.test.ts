@@ -489,6 +489,32 @@ describe("GitHubReads", () => {
     assert.deepEqual(rig.signIn.callsOf("refusedAsync"), [["gho_token"]]);
   });
 
+  it("reads a GitHub Enterprise author's picture from that server with its account's token, and none when the server has none, refuses or can't be reached", async () => {
+    const rig = new Rig();
+    const mona = new SignedInAccount(3, "mona", "ghe_mona");
+    rig.signIn.servers.set("ghe.example.com", [mona]);
+    rig.signIn.choose("ghe.example.com", "octocat/hello-world", mona);
+    const png: Uint8Array<ArrayBuffer> = Uint8Array.from([137, 80, 78, 71]);
+    const commits: readonly string[] = ["1", "2", "3", "4", "5"].map(t => t.repeat(40));
+    const linked = (id: number): Response => FakeGitHub.json({ sha: head, author: { login: "mona", avatar_url: `https://ghe.example.com/avatars/u/${id}?`,
+      html_url: "https://ghe.example.com/mona" } });
+    rig.github.answer(linked(1), new Response(new Blob([png]), { status: 200, headers: { "Content-Type": "image/png" } }), FakeGitHub.json({ sha: head, author: null }),
+      linked(3), new Response("Forbidden", { status: 403 }), linked(4));
+    rig.github.fail(new TypeError("fetch failed"));
+    rig.github.fail(new TypeError("fetch failed"));
+    const read = (commit: string | undefined, email: string = "mona@example.com"): Promise<string | null> =>
+      rig.reads.readAuthorAvatarAsync(new AuthorQuery("ghe.example.com", "octocat/hello-world", email, commit ?? head), signal);
+
+    const avatars = [await read(commits[0]), await read(commits[1]), await read(commits[2]), await read(commits[3])];
+    await assert.rejects(read(commits[4], "583231+octocat@users.noreply.github.com"));
+
+    assert.deepEqual(avatars, [`data:image/png;base64,${Buffer.from(png).toString("base64")}`, null, null, null]);
+    const api = "https://ghe.example.com/api/v3/repos/octocat/hello-world/commits/";
+    assert.deepEqual(rig.github.urls(), [`${api}${commits[0]}`, "https://ghe.example.com/avatars/u/1?s=64", `${api}${commits[1]}`, `${api}${commits[2]}`,
+      "https://ghe.example.com/avatars/u/3?s=64", `${api}${commits[3]}`, "https://ghe.example.com/avatars/u/4?s=64", `${api}${commits[4]}`]);
+    assert.deepEqual([...new Set(rig.github.requests.map(t => t.header("Authorization")))], ["Bearer ghe_mona"]);
+  });
+
   it("reads the open pull requests, the most recently updated first, with each one's approvals, checks, head branch and base branch", async () => {
     const rig = new Rig();
     const draft = { ...pull, number: 3, title: "Try the new layout", draft: true, html_url: "https://github.com/octocat/hello-world/pull/3", head: { ref: "layout", sha: local },

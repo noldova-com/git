@@ -185,7 +185,9 @@ An account that signs in as a login another account already holds in the same or
 `git-github.readAuthorAvatar` reads a commit author's picture for the Git view.
 For a GitHub no-reply email it asks only GitHub's avatar host, for the account the email names, without the token.
 Otherwise, signed in, it asks GitHub's API for the commit, with the token, and then the avatar host for the account GitHub links to it, as the reference author's avatar is read: the window gets the picture only as a data address.
-It asks nothing for a repository off github.com, and signed out it asks only for no-reply emails.
+For a repository on a GitHub Enterprise server, signed in there, it asks that server's API for the commit with that server's token, and then the account's picture only on that server, with the token, or on its `avatars.` subdomain, without it; an address elsewhere, or a redirect off them, is refused before any request, so the token never goes to another origin.
+It asks nothing for a repository on another host, and signed out it asks only for no-reply emails on github.com.
+When the host has no picture, refuses or can't be reached, the window asks `git.avatar`, so Gravatar is asked only while `git.gravatar` is on.
 
 ## What reaches Azure DevOps for a picture
 

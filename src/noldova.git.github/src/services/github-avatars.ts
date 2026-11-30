@@ -22,44 +22,48 @@ export class GitHubAvatars {
     this.log = log;
   }
 
-  public async readAsync(address: string | null, signal: AbortSignal): Promise<string | null> {
-    const url: URL | null = GitHubAvatars.avatarUrlOf(address, undefined);
+  public async readAsync(address: string | null, signal: AbortSignal, server: string | null = null, token: string | null = null): Promise<string | null> {
+    const hosts: readonly string[] = GitHubAvatars.hostsOf(server);
+    const url: URL | null = GitHubAvatars.avatarUrlOf(address, undefined, hosts);
     if (Object.isNull(url))
       return null;
     url.searchParams.set(Resources.avatarSizeParameter, Resources.avatarSize);
-    const avatar: string | null = this.kept.get(url.href) ?? await this.fetchWithinAsync(url, signal);
+    const avatar: string | null = this.kept.get(url.href) ?? await this.fetchWithinAsync(url, hosts, token, signal);
     if (!Object.isNull(avatar))
       this.keep(url.href, avatar);
     return avatar;
   }
 
-  private async fetchWithinAsync(first: URL, signal: AbortSignal): Promise<string | null> {
+  private async fetchWithinAsync(first: URL, hosts: readonly string[], token: string | null, signal: AbortSignal): Promise<string | null> {
     const deadline: AbortController = new AbortController();
     const timer: ReturnType<typeof setTimeout> = setTimeout(() => deadline.abort(), Resources.avatarDeadline);
     try {
-      return await this.fetchAsync(first, signal, AbortSignal.any([signal, deadline.signal]));
+      return await this.fetchAsync(first, hosts, token, signal, AbortSignal.any([signal, deadline.signal]));
     }
     finally {
       clearTimeout(timer);
     }
   }
 
-  private async fetchAsync(first: URL, signal: AbortSignal, within: AbortSignal): Promise<string | null> {
+  private async fetchAsync(first: URL, hosts: readonly string[], token: string | null, signal: AbortSignal, within: AbortSignal): Promise<string | null> {
     let url: URL | null = first;
     for (let hop: number = 0; !Object.isNull(url) && hop <= Resources.avatarRedirects; hop++) {
-      const response: Response | null = await this.askAsync(url, signal, within);
+      const response: Response | null = await this.askAsync(url, url.host === hosts[0] ? token : null, signal, within);
       if (Object.isNull(response) || !Resources.redirectStatuses.includes(response.status))
         return Object.isNull(response) ? null : this.dataOfAsync(response, signal, within);
       await response.body?.cancel();
-      url = GitHubAvatars.avatarUrlOf(response.headers.get(Resources.locationHeader), url.href);
+      url = GitHubAvatars.avatarUrlOf(response.headers.get(Resources.locationHeader), url.href, hosts);
     }
     return this.drop(Resources.avatarRedirectedAway);
   }
 
-  private async askAsync(url: URL, signal: AbortSignal, within: AbortSignal): Promise<Response | null> {
+  private async askAsync(url: URL, token: string | null, signal: AbortSignal, within: AbortSignal): Promise<Response | null> {
+    const headers: Record<string, string> = { [Resources.acceptHeader]: Resources.avatarAccept, [Resources.userAgentHeader]: Resources.userAgent };
+    if (!Object.isNull(token))
+      headers[Resources.authorizationHeader] = Resources.formatBearer(token);
     try {
       return await this.fetcher(url.href, {
-        headers: { [Resources.acceptHeader]: Resources.avatarAccept, [Resources.userAgentHeader]: Resources.userAgent },
+        headers,
         redirect: Resources.manualRedirect,
         signal: within
       });
@@ -93,9 +97,16 @@ export class GitHubAvatars {
     }
   }
 
-  private static avatarUrlOf(address: string | null, base: string | undefined): URL | null {
+  private static hostsOf(server: string | null): readonly string[] {
+    if (Object.isNull(server))
+      return [Resources.avatarHost];
+    const host: string = URL.parse(`${Resources.httpsProtocol}//${server}`)?.host ?? server;
+    return [host, `${Resources.avatarSubdomain}${host}`];
+  }
+
+  private static avatarUrlOf(address: string | null, base: string | undefined, hosts: readonly string[]): URL | null {
     const url: URL | null = Object.isNull(address) ? null : URL.parse(address, base);
-    return !Object.isNull(url) && url.protocol === Resources.httpsProtocol && url.host === Resources.avatarHost && url.username.length === 0
+    return !Object.isNull(url) && url.protocol === Resources.httpsProtocol && hosts.includes(url.host) && url.username.length === 0
       && url.password.length === 0 ? url : null;
   }
 
