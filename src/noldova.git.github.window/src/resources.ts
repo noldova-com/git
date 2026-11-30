@@ -34,7 +34,6 @@ export class Resources {
   public static readonly makeToken: string = "Create a token on the server";
   public static readonly manageTokens: string = "Manage tokens on the server";
   public static readonly connectUnanswered: string = "The GitHub module didn't answer the connect.";
-  public static readonly tokenDescription: string = "Noldova Git";
   public static readonly signedIn: string = "Signed in";
   public static readonly waiting: string = "Waiting for the code";
   public static readonly signInAction: string = "Sign in";
@@ -270,8 +269,8 @@ export class Resources {
     return `${login} · ${host}`;
   }
 
-  public static formatTokenPageUrl(host: string): string {
-    return `https://${host}/settings/tokens/new?scopes=${Resources.repositoryScope}&description=${encodeURIComponent(Resources.tokenDescription)}`;
+  public static formatTokenPageUrl(host: string, description: string): string {
+    return `https://${host}/settings/tokens/new?scopes=${Resources.repositoryScope}&description=${encodeURIComponent(description)}`;
   }
 
   public static formatTokensUrl(host: string): string {
