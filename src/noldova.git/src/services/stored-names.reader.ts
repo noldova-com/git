@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -19,7 +20,6 @@ import { NameMatching } from "../models/name-matching.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
-import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class StoredNamesReader {
@@ -34,7 +34,7 @@ export class StoredNamesReader {
 
   public async readAsync(top: string, paths: readonly string[], present: ReadonlySet<string>, signal?: AbortSignal): Promise<readonly string[]> {
     const matching = new NameMatching(await this.isOnAsync(StoredNamesReader.IGNORE_CASE, top, signal), await this.isOnAsync(StoredNamesReader.PRECOMPOSE, top, signal));
-    const folders = new Map<string, readonly string[]>();
+    const folders = new Map<string, readonly Dirent[]>();
     const stored: string[] = [];
     for (const file of paths) {
       const name = await StoredNamesReader.storedAsync(top, file, matching, folders);
@@ -54,11 +54,13 @@ export class StoredNamesReader {
     return result.output.toString(Resources.utf8Encoding).replace(Resources.configValueEnd, "") === Resources.configTrue;
   }
 
-  private static async storedAsync(top: string, file: string, matching: NameMatching, folders: Map<string, readonly string[]>): Promise<string | null> {
+  private static async storedAsync(top: string, file: string, matching: NameMatching, folders: Map<string, readonly Dirent[]>): Promise<string | null> {
+    const parts = file.split(Resources.posixSeparator);
     const names: string[] = [];
-    for (const part of file.split(Resources.posixSeparator)) {
+    for (const part of parts) {
       const entries = await StoredNamesReader.entriesAsync(path.join(top, ...names), folders);
-      const name = entries.includes(part) ? part : StoredNamesReader.matchOf(entries, part, matching, file);
+      const candidates = names.length === parts.length - 1 ? entries : entries.filter(t => t.isDirectory());
+      const name = StoredNamesReader.matchOf(candidates.map(t => t.name), part, matching, file);
       if (Object.isNull(name))
         return null;
       names.push(name);
@@ -67,6 +69,8 @@ export class StoredNamesReader {
   }
 
   private static matchOf(entries: readonly string[], part: string, matching: NameMatching, file: string): string | null {
+    if (entries.includes(part))
+      return part;
     const key = matching.keyOf(part);
     const matches = entries.filter(t => matching.keyOf(t) === key);
     if (matches.length > 1)
@@ -74,17 +78,11 @@ export class StoredNamesReader {
     return matches[0] ?? null;
   }
 
-  private static async entriesAsync(folder: string, folders: Map<string, readonly string[]>): Promise<readonly string[]> {
+  private static async entriesAsync(folder: string, folders: Map<string, readonly Dirent[]>): Promise<readonly Dirent[]> {
     const known = folders.get(folder);
     if (!Object.isUndefined(known))
       return known;
-    let entries: readonly string[] = [];
-    try {
-      entries = await readdir(folder);
-    } catch (error) {
-      if (!FilePresence.isGone(error))
-        throw error;
-    }
+    const entries = await readdir(folder, { withFileTypes: true });
     folders.set(folder, entries);
     return entries;
   }

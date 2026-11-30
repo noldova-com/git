@@ -347,7 +347,8 @@ export class Resources {
   public static readonly ignoreCaseArguments: readonly string[] = ["config", "--type=bool", "--get", "core.ignorecase"];
   public static readonly precomposeArguments: readonly string[] = ["config", "--type=bool", "--get", "core.precomposeUnicode"];
   public static readonly composedForm: string = "NFC";
-  public static readonly byteUnits: readonly string[] = ["bytes", "KiB", "MiB", "GiB", "TiB"];
+  public static readonly byteUnits: readonly string[] = ["bytes", "KiB", "MiB", "GiB"];
+  public static readonly largestByteUnit: string = "TiB";
   public static readonly bytesPerUnit: number = 1024;
   public static readonly tooLargeOutcome: string = "TooLarge";
   public static readonly commitSignsArguments: readonly string[] = ["config", "--type=bool", "--get", "commit.gpgsign"];
@@ -1057,12 +1058,12 @@ export class Resources {
 
   public static formatByteSize(bytes: number): string {
     let size = bytes;
-    let unit = 0;
-    while (size >= Resources.bytesPerUnit && unit < Resources.byteUnits.length - 1) {
+    for (const unit of Resources.byteUnits) {
+      if (size < Resources.bytesPerUnit)
+        return Resources.formatSize(size, unit);
       size /= Resources.bytesPerUnit;
-      unit++;
     }
-    return `${Number.isInteger(size) ? String(size) : size.toFixed(1)} ${Resources.byteUnits[unit] ?? ""}`;
+    return Resources.formatSize(size, Resources.largestByteUnit);
   }
 
   public static formatStoredNameUnmatched(path: string): string {
@@ -1461,5 +1462,9 @@ export class Resources {
   public static formatRebaseChangesInTheWay(paths: readonly string[], count: number): string {
     const more = count > paths.length ? ` and ${Resources.formatCount(count - paths.length, "other", "others")}` : "";
     return `You have changes to ${paths.join(", ")}${more}, so the rebase didn't start. Commit or stash them first.`;
+  }
+
+  private static formatSize(size: number, unit: string): string {
+    return `${Number.isInteger(size) ? String(size) : size.toFixed(1)} ${unit}`;
   }
 }
