@@ -582,8 +582,12 @@ describe("GitWorkspaceComponent", () => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
     TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
     const failures: unknown[] = [];
-    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation((error: unknown) => {
-      failures.push(error);
+    const refused = (event: PromiseRejectionEvent): void => {
+      failures.push(event.reason);
+    };
+    window.addEventListener("unhandledrejection", refused);
+    onTestFinished(() => {
+      window.removeEventListener("unhandledrejection", refused);
     });
     const fixture: ComponentFixture<GitWorkspaceComponent> = TestBed.createComponent(GitWorkspaceComponent);
     fixture.componentRef.setInput("instance", workspace.id);
