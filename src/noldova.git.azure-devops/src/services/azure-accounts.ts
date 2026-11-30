@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
 import { type IAppWindows, type IModuleLog, type IModuleSecrets, MethodFailureException } from "@noldova/desktop.runtime";
@@ -58,13 +59,13 @@ export class AzureAccounts implements IAzureTokens {
   }
 
   public get isSignedIn(): boolean {
-    return [...this.entries.values()].some(t => t.token !== null);
+    return [...this.entries.values()].some(t => !Object.isNull(t.token));
   }
 
   public get signedIn(): readonly SignedInAccount[] {
     return [...this.entries].flatMap(([id, signIn]) => {
       const held: HeldSignIn | null = signIn.holding;
-      return held === null ? [] : [new SignedInAccount(id, held.login, held.organization, held.token)];
+      return Object.isNull(held) ? [] : [new SignedInAccount(id, held.login, held.organization, held.token)];
     });
   }
 
@@ -84,7 +85,7 @@ export class AzureAccounts implements IAzureTokens {
     const restoring: readonly AzureSignIn[] = [...this.entries.keys()].filter(id => id === AzureAccounts.firstId || named.includes(id)).map(id => this.signInOf(id));
     await Promise.all(restoring.map(t => t.restoreAsync()));
     for (const [id, signIn] of this.entries) {
-      if (id !== AzureAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && signIn.current.failure === null
+      if (id !== AzureAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && Object.isNull(signIn.current.failure)
         && !signIn.keptUnreadable)
         this.leave(id);
     }
@@ -93,7 +94,7 @@ export class AzureAccounts implements IAzureTokens {
 
   public signInOf(id: number): AzureSignIn {
     const signIn: AzureSignIn | undefined = this.entries.get(id);
-    if (signIn === undefined)
+    if (Object.isUndefined(signIn))
       throw AzureApi.failure(FailureCode.NotFound, Resources.unknownAccountMessage);
     return signIn;
   }
@@ -141,24 +142,24 @@ export class AzureAccounts implements IAzureTokens {
 
   public accountFor(host: string, path: string): number | null {
     const repository: AzureRepository | null = AzureRepository.parse(host, path);
-    if (repository === null)
+    if (Object.isNull(repository))
       return null;
     const inOrganization: readonly number[] = this.signedInTo(repository.organization);
     const pick: number | undefined = this.picks.find(t => AzureAccounts.isSameRepository(t, host, path))?.account;
-    return pick !== undefined && inOrganization.includes(pick) ? pick : inOrganization[0] ?? null;
+    return !Object.isUndefined(pick) && inOrganization.includes(pick) ? pick : inOrganization[0] ?? null;
   }
 
   public accountIn(organization: string, host: string | null = null, path: string | null = null): number | null {
     const inOrganization: readonly number[] = this.signedInTo(organization);
-    const picked: number | undefined = host !== null && path !== null && AzureRepository.parse(host, path) !== null
+    const picked: number | undefined = !Object.isNull(host) && !Object.isNull(path) && !Object.isNull(AzureRepository.parse(host, path))
       ? this.picks.find(t => AzureAccounts.isSameRepository(t, host, path))?.account
       : this.picks.findLast(t => Resources.isSameOrganization(AzureRepository.parse(t.host, t.path)?.organization ?? Resources.emptyText, organization))?.account;
-    return picked !== undefined && inOrganization.includes(picked) ? picked : inOrganization[0] ?? null;
+    return !Object.isUndefined(picked) && inOrganization.includes(picked) ? picked : inOrganization[0] ?? null;
   }
 
   public tokenFor(organization: string, host: string | null = null, path: string | null = null): AzureCredential | null {
     const id: number | null = this.accountIn(organization, host, path);
-    return id === null ? null : this.signInOf(id).token;
+    return Object.isNull(id) ? null : this.signInOf(id).token;
   }
 
   public holds(token: AzureCredential): boolean {
@@ -182,7 +183,7 @@ export class AzureAccounts implements IAzureTokens {
   }
 
   private signedInTo(organization: string): readonly number[] {
-    return [...this.entries].filter(([, signIn]) => signIn.organization !== null && Resources.isSameOrganization(signIn.organization, organization))
+    return [...this.entries].filter(([, signIn]) => !Object.isNull(signIn.organization) && Resources.isSameOrganization(signIn.organization, organization))
       .map(([id]) => id);
   }
 
@@ -194,12 +195,12 @@ export class AzureAccounts implements IAzureTokens {
 
   private onChanged(id: number, signIn: HostSignIn): void {
     const twin: number | undefined = this.twinOf(id, signIn);
-    if (twin !== undefined) {
+    if (!Object.isUndefined(twin)) {
       this.drop(twin);
       if (twin === id)
         return;
     }
-    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && (signIn.failure === null || signIn.failure === SignInFailure.AlreadyKept))
+    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && (Object.isNull(signIn.failure) || signIn.failure === SignInFailure.AlreadyKept))
       this.leave(id);
     this.publish(id, signIn);
   }
@@ -211,9 +212,9 @@ export class AzureAccounts implements IAzureTokens {
 
   private twinOf(id: number, signIn: HostSignIn): number | undefined {
     const key: string | null = AzureAccounts.keyOfAccount(signIn, this.signInOf(id).place);
-    const other: number | undefined = key === null ? undefined
+    const other: number | undefined = Object.isNull(key) ? undefined
       : [...this.entries].find(([t, u]) => t !== id && AzureAccounts.keyOfAccount(u.current, u.place) === key)?.[0];
-    if (other === undefined)
+    if (Object.isUndefined(other))
       return undefined;
     return id === AzureAccounts.firstId ? other : id;
   }
@@ -240,14 +241,14 @@ export class AzureAccounts implements IAzureTokens {
     catch (error) {
       if (!(error instanceof MethodFailureException))
         throw error;
-      if (SecretFailures.reasonOf(error.failure) === SecretFailureReason.NotConnected && this.unfollowWindows === null)
+      if (SecretFailures.reasonOf(error.failure) === SecretFailureReason.NotConnected && Object.isNull(this.unfollowWindows))
         this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
       else
         this.log.write(Resources.formatKeptAccountsUnread(error.failure.message));
       return null;
     }
     this.kept = kept;
-    if (kept === null) {
+    if (Object.isNull(kept)) {
       this.isIndexRead = true;
       return null;
     }
@@ -274,11 +275,11 @@ export class AzureAccounts implements IAzureTokens {
     const accounts: KeptAccount[] = [];
     for (const [id, signIn] of this.entries) {
       const login: string | null = signIn.current.account?.login ?? null;
-      if (id !== AzureAccounts.firstId && (login !== null || signIn.keptUnreadable))
+      if (id !== AzureAccounts.firstId && (!Object.isNull(login) || signIn.keptUnreadable))
         accounts.push(new KeptAccount(id, signIn.organization, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead || value === this.kept || (this.kept === null && accounts.length === 0 && this.picks.length === 0))
+    if (this.stopped || !this.isIndexRead || value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0))
       return;
     this.kept = value;
     this.saving = this.saving.then(() => this.secrets.saveAsync(Resources.accountsSecret, value)).catch((error: unknown) =>
@@ -286,7 +287,7 @@ export class AzureAccounts implements IAzureTokens {
   }
 
   private static keyOfAccount(signIn: HostSignIn, place: string | null): string | null {
-    return signIn.account === null ? null : [place, signIn.account.login.toLowerCase()].join(Resources.pathSeparator);
+    return Object.isNull(signIn.account) ? null : [place, signIn.account.login.toLowerCase()].join(Resources.pathSeparator);
   }
 
   private static isSameRepository(pick: AccountPick, host: string, path: string): boolean {

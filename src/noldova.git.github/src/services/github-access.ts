@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
 import { GitHubAccessGrant, type GitHubAccessQuery, GitHubAccessRefusal, type IGitHubAccess } from "@noldova/git.github.protocol";
 
@@ -48,13 +49,13 @@ export class GitHubAccess implements IGitHubAccess {
     const user: RemoteUser | null = Object.isNull(repository.folder) ? null
       : await this.folders.userOfAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
     const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal, user);
-    return GitHubAccess.answerOf(id === null ? this.accounts.first : this.accounts.signInOf(id));
+    return GitHubAccess.answerOf(Object.isNull(id) ? this.accounts.first : this.accounts.signInOf(id));
   }
 
   private static answerOf(signIn: IAccessSignIn): GitHubAccessGrant | GitHubAccessRefusal {
     const current = signIn.current;
     const token = signIn.token;
-    if (current.account !== null && token !== null)
+    if (!Object.isNull(current.account) && !Object.isNull(token))
       return new GitHubAccessGrant(token, current.account.login, Resources.host);
     if (current.state === SignInState.Waiting)
       return new GitHubAccessRefusal(Resources.accessWaitingReason);

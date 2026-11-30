@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -25,7 +26,7 @@ export class HostReference {
     FieldCheck.requirePath(owner, Resources.ownerField, reader);
     FieldCheck.requireName(repository, Resources.repositoryField, reader);
     FieldCheck.requirePositive(number, Resources.numberField, reader);
-    if (place !== null)
+    if (!Object.isNull(place))
       FieldCheck.requirePlace(place, Resources.placeField, reader);
 
     this.host = host;
@@ -57,7 +58,7 @@ export class HostReference {
       [Resources.ownerField]: this.owner,
       [Resources.repositoryField]: this.repository,
       [Resources.numberField]: this.number,
-      ...(this.place === null ? {} : { [Resources.placeField]: this.place })
+      ...(Object.isNull(this.place) ? {} : { [Resources.placeField]: this.place })
     };
   }
 }

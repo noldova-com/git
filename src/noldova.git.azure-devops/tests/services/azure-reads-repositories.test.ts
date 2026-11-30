@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 
+import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
@@ -27,7 +28,7 @@ const octocatToken: AzureCredential = AzureCredential.ofToken("octocat-token");
 function repository(project: string, name: string, overrides: Readonly<Record<string, unknown>> = {}, visibility: string | null = "private"): Readonly<Record<string, unknown>> {
   return {
     id: `${project}-${name}`, name, remoteUrl: `https://fabrikam@dev.azure.com/fabrikam/${project}/_git/${name}`,
-    webUrl: `https://dev.azure.com/fabrikam/${project}/_git/${name}`, project: { name: project, ...visibility === null ? {} : { visibility } }, ...overrides
+    webUrl: `https://dev.azure.com/fabrikam/${project}/_git/${name}`, project: { name: project, ...Object.isNull(visibility) ? {} : { visibility } }, ...overrides
   };
 }
 
