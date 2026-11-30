@@ -7,6 +7,7 @@ Each version's section is written by the pull request that changes the version, 
 ## 0.0.12
 
 - Clone a repository… opens its dialog in an app, from a workspace's Add repository menu, its empty state and Search, rather than only the dialog's backdrop. The Clone dialog takes its window part's context from the workspace that opens it (#192).
+- Each stash in the Repository panel has a menu with Apply, Pop and Drop, and each one can be undone from the journal as other writes are. Pop drops the stash only after a clean apply. An apply or pop that conflicts leaves the files in conflict and opens the Conflicts screen. With no operation in progress, that screen heads the files "Resolving conflicts on <branch>", without Abort or Continue. The runtime's new `git.stashApply`, `git.stashPop` and `git.stashDrop` take `GitPickParams` with the stash's commit, for the app's main process only. `@noldova/git.protocol` adds `GitNames`' `stashApplyMethod`, `stashPopMethod` and `stashDropMethod`, `UndoMode`'s `StashApply` and `StashDrop`, and `GitJournalEntry`'s `stash`. A consumer's `Record` over `UndoMode` must now cover the two new modes. A consumer that constructs `GitJournalEntry` with a `reader` must pass `stash` before it, because the new parameter comes ahead of `reader` (#189).
 
 ## 0.0.11
 
