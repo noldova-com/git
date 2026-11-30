@@ -11,6 +11,7 @@ import type { TestModule } from "vitest/node";
 export class HeardModule {
   public readonly module: TestModule;
   public heard: number;
+  public isLoaded: boolean = false;
 
   public constructor(module: TestModule, heard: number) {
     this.module = module;
