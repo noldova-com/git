@@ -84,8 +84,8 @@ export declare class GitHubNames {
 
   /**
    * `git-github.readAuthorAvatar`: takes an `AuthorQuery` as JSON and answers the author's GitHub picture as `HostAvatar` JSON: for a GitHub
-   * no-reply email, the account it names, and signed in, the account GitHub links to the commit; else, and for a repository not on
-   * `github.com`, none.
+   * no-reply email, the account it names, and signed in, the account GitHub links to the commit; for a repository on a GitHub Enterprise
+   * server, signed in there, the account that server links to the commit, read from that server; else none.
    */
   public static readonly readAuthorAvatarMethod: string;
 

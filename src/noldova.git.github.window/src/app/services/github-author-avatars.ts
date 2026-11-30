@@ -39,15 +39,13 @@ export class GitHubAuthorAvatars implements IGitAvatars {
     const home: GitHubHome | null | undefined = this.references().knownHomeOf(folder);
     if (Object.isNullOrUndefined(home))
       return home;
-    if (!Object.isNull(home.place))
-      return null;
-    const key: string = Resources.formatAvatarKey(home.path, email.trim().toLowerCase());
+    const key: string = Resources.formatAvatarKey(home.key, email.trim().toLowerCase());
     let avatar: WritableSignal<string | null | undefined> | undefined = this.kept.get(key);
     if (Object.isUndefined(avatar)) {
       const reading: WritableSignal<string | null | undefined> = signal(undefined);
       avatar = reading;
       this.kept.set(key, reading);
-      this.context.requestAsync(GitHubNames.readAuthorAvatarMethod, new AuthorQuery(Resources.gitHubHost, home.path, email, commitId).toJson())
+      this.context.requestAsync(GitHubNames.readAuthorAvatarMethod, new AuthorQuery(home.place ?? Resources.gitHubHost, home.path, email, commitId).toJson())
         .then(t => reading.set(HostAvatar.fromJson(t).avatar), () => reading.set(null));
     }
     return avatar();

@@ -150,10 +150,11 @@ export class GitHubReads {
   }
 
   public async readAuthorAvatarAsync(query: AuthorQuery, signal: AbortSignal): Promise<string | null> {
-    if (query.host !== Resources.host)
+    if (!this.tokens.serves(query.host))
       return null;
+    const isGitHub: boolean = query.host === Resources.host;
     const email: string = query.email.trim().toLowerCase();
-    if (Resources.noReplyPattern.test(email))
+    if (isGitHub && Resources.noReplyPattern.test(email))
       return this.avatars.readAsync(email.replace(Resources.noReplyPattern, (_email, id: string | undefined, login: string) => Resources.formatAccountAvatar(id ?? null, login)),
         signal);
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
@@ -164,7 +165,8 @@ export class GitHubReads {
       const commit: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitPath(query.commit)), token, signal);
       return Object.isNull(commit) ? null : GitHubApi.read(() => commit.readNullableObject(Resources.authorField)?.readNullableString(Resources.avatarUrlField) ?? null);
     });
-    const avatar: string | null = await this.avatars.readAsync(address, signal);
+    const avatar: string | null = isGitHub ? await this.avatars.readAsync(address, signal)
+      : await this.avatars.readAsync(address, signal, repository.host, token);
     return this.tokens.holds(token) ? avatar : null;
   }
 
