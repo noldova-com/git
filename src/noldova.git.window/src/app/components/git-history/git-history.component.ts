@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import { type GitCommitPaths, type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
 import {
-  DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  ButtonComponent, ButtonVariant, DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { GitHistoryAction } from "../../enums/git-history-action.ts";
@@ -64,7 +64,7 @@ interface DroppedBranch {
 @Component({
   selector: "nol-git-history",
   imports: [
-    GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
+    ButtonComponent, GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
     ToolbarItemDirective, TooltipDirective
   ],
   host: { "[style.--graph-width]": "graphWidth()", "[style.--git-history-scrollbar]": "scrollbarWidth()" },
@@ -108,6 +108,7 @@ export class GitHistoryComponent {
   private isPaging = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
@@ -236,6 +237,22 @@ export class GitHistoryComponent {
 
   protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
     void GitFolderLooks.offerKeptAsync(look, scan, this.client, this.offer);
+  }
+
+  protected async initAsync(look: GitFolderLook): Promise<void> {
+    const folder: string = this.instance();
+    try {
+      if (!await GitFolderLooks.initAsync(look, this.client))
+        return;
+    }
+    catch (error) {
+      this.errors.handleError(error);
+      return;
+    }
+    if (folder !== this.instance())
+      return;
+    void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
+    await this.readAsync(folder);
   }
 
   protected select(row: GitHistoryRow): void {

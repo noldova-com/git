@@ -140,6 +140,16 @@ export class GitViewComponent {
     void GitFolderLooks.offerKeptAsync(look, scan, new GitRuntimeClient(this.context), this.offer);
   }
 
+  protected async initAsync(look: GitFolderLook): Promise<void> {
+    try {
+      if (await GitFolderLooks.initAsync(look, new GitRuntimeClient(this.context)))
+        await this.state.followAgainAsync();
+    }
+    catch (error) {
+      this.errors.handleError(error);
+    }
+  }
+
   protected skipOperation(): void {
     void this.state.skipOperationAsync().catch((error: unknown) => this.errors.handleError(error));
   }

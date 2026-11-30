@@ -127,6 +127,46 @@ describe("GitViewComponent", () => {
     expect([view.texts(".open-found"), listed, scans, view.context.callsOf("openDocument").length]).toEqual([["Open the repositories found…"], ["site"], 1, 0]);
   });
 
+  it("initializes the folder from its Not a Git repository state, once however often it's clicked, then watches it and shows its changes", async () => {
+    let initialized: boolean = false;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(),
+      "git.status": () => initialized ? GitFixtures.status().toJson() : GitFixtures.failure(FailureCode.NotRepository), "git.init": () => {
+        initialized = true;
+        return null;
+      } }, ".empty");
+    await view.untilAsync(() => view.all(".init-here").length === 1);
+    const label: readonly string[] = view.texts(".init-here");
+    view.find(".init-here").click();
+    view.find(".init-here").click();
+    await view.untilAsync(() => view.all(".body").length === 1);
+    const callsOf = (method: string): readonly unknown[] => view.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
+
+    expect([label, callsOf("git.init"), callsOf("git.watch").length > 1, view.all(".empty").length])
+      .toEqual([["Initialize repository"], [{ folder: GitFixtures.folder }], true, 0]);
+  });
+
+  it("shows Initialize busy while git starts the repository, and reports a failed init, keeping the state", async () => {
+    const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "git.status": GitFixtures.failure(FailureCode.NotRepository) };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
+    await view.untilAsync(() => view.all(".init-here").length === 1);
+    let fail: (error: unknown) => void = () => undefined;
+    view.context.answer("requestAsync", async (method: string) => method === "git.init"
+      ? await new Promise<JsonValue>((_resolve, reject) => {
+        fail = reject;
+      })
+      : GitFixtures.answerFor(answers, method));
+    const handled: string[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+    const button = (): HTMLButtonElement => view.find<HTMLButtonElement>(".init-here");
+    button().click();
+    await view.untilAsync(() => button().getAttribute("aria-busy") === "true");
+    const busy: readonly unknown[] = [button().getAttribute("aria-disabled"), button().disabled];
+    fail(GitFixtures.failure(FailureCode.Git, null, "It broke."));
+    await view.untilAsync(() => button().getAttribute("aria-busy") === "false");
+
+    expect([busy, handled.map(t => t.includes("It broke.")), view.texts(".heading")]).toEqual([["true", false], [true], ["Not a Git repository"]]);
+  });
+
   describe("while it checks the repositories found again", () => {
     const answers = { ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository), "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
       "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api", "/work/project/site"]).toJson() };

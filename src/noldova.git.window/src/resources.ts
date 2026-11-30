@@ -334,7 +334,7 @@ export class Resources {
   }
 
   public static formatNoneBelow(folder: string): string {
-    return `This folder, ${folder}, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.`;
+    return `This folder, ${folder}, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here.`;
   }
 
   public static formatNoneInFirstBelow(folder: string): string {
@@ -1472,6 +1472,7 @@ export class Resources {
   public static readonly branchNameRefused: string = "Git doesn't take this as a branch name.";
   public static readonly scanText: string = "The ticked ones open:";
   public static readonly openFoundLabel: string = "Open the repositories found…";
+  public static readonly initHereLabel: string = "Initialize repository";
   public static readonly keptCheckLimit: number = 4;
   public static readonly scanSuffixPattern: RegExp = /[\\/]+$/u;
   public static readonly tickAllLabel: string = "All";

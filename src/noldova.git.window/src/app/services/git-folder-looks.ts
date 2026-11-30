@@ -49,6 +49,19 @@ export class GitFolderLooks {
       offer(look.folder, kept);
   }
 
+  public static async initAsync(look: GitFolderLook, client: GitRuntimeClient): Promise<boolean> {
+    if (look.initializing())
+      return false;
+    look.initializing.set(true);
+    try {
+      await client.initAsync(look.folder);
+    }
+    finally {
+      look.initializing.set(false);
+    }
+    return true;
+  }
+
   private static async lookAsync(look: GitFolderLook, client: GitRuntimeClient, report: (error: unknown) => void): Promise<void> {
     let scan: GitRepositoryScan;
     try {

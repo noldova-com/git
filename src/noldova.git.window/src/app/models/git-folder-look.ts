@@ -16,6 +16,7 @@ export class GitFolderLook {
   public readonly text: WritableSignal<string>;
   public readonly scan: WritableSignal<GitRepositoryScan | null> = signal<GitRepositoryScan | null>(null);
   public readonly checking: WritableSignal<boolean> = signal(false);
+  public readonly initializing: WritableSignal<boolean> = signal(false);
   public readonly offers: Set<(folder: string, scan: GitRepositoryScan) => void> = new Set();
 
   public constructor(folder: string) {
