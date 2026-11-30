@@ -97,7 +97,7 @@ export class UndoWriter implements IGitWrite {
       : entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep ? entry.moves.filter(t => t !== head)
       : entry.undo === UndoMode.Switch ? entry.moves.filter(t => t.name !== Resources.headRevision)
       : entry.moves;
-    await this.refuseCheckedOutAsync(folders, rest, signal);
+    await this.refuseCheckedOutAsync(folders, rest, entry.branchAfter, signal);
     if (entry.undo === UndoMode.Index)
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     if (entry.undo === UndoMode.Checkpoint)
@@ -170,13 +170,13 @@ export class UndoWriter implements IGitWrite {
     }
   }
 
-  private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {
+  private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], own: string | null, signal?: AbortSignal): Promise<void> {
     const branches = moves.filter(t => t.name.startsWith(Resources.branchRefsPrefix)).map(t => t.name.slice(Resources.branchRefsPrefix.length));
     if (branches.length === 0)
       return;
     const here = path.resolve(folders.top);
     for (const worktree of (await this.worktrees.readAsync(folders.top, signal)).worktrees)
-      if (!Object.isNull(worktree.branch) && branches.includes(worktree.branch) && path.relative(path.resolve(worktree.path), here) !== "")
+      if (!Object.isNull(worktree.branch) && branches.includes(worktree.branch) && (worktree.branch !== own || path.relative(path.resolve(worktree.path), here) !== ""))
         throw new UndoBranchCheckedOutException(worktree.branch, worktree.path);
   }
 
