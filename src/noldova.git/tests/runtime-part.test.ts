@@ -879,7 +879,7 @@ describe("RuntimePart", () => {
       const status = await callAsync(GitNames.statusMethod, { folder: repository.folder });
       await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
 
-      assert.equal(typeof status, "object");
+      assert.ok(Object.isObject(status));
       assert.deepEqual(calls, ["observe", "observe", "notifyWriting", "notifyWritten"]);
     });
 
