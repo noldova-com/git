@@ -205,6 +205,16 @@ describe("StashEntryWriter", () => {
     assert.deepEqual([await statusOf(), entry.undo, entry.checkpoint, entry.stash, entry.indexBefore], [" M a.txt\n?? new.txt\n", UndoMode.None, null, null, null]);
   });
 
+  test("applies a stash that changes no path without a checkpoint, but then can't undo the apply", async () => {
+    await repository.writeAsync("a.txt", "stashed\n");
+    await repository.runGitAsync(["stash", "push", "--quiet", "--message", "Lanes"]);
+    runner.answering = ["diff-tree", ""];
+
+    const entry = await runAsync(GitNames.stashApplyMethod, await stashIdOf());
+
+    assert.deepEqual([await statusOf(), entry.undo, entry.checkpoint, entry.paths, checkpoints.captures], [" M a.txt\n", UndoMode.None, null, [], []]);
+  });
+
   test("fails with git's output, journaling nothing, when a change in the folder is in the stash's way, and keeps the stash a pop couldn't apply", async () => {
     const id = await stashChangesAsync("Lanes");
     await repository.writeAsync("a.txt", "in the way\n");
