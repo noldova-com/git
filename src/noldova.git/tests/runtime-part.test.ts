@@ -260,6 +260,9 @@ describe("RuntimePart", () => {
       GitNames.rebaseMethod,
       GitNames.fetchMethod,
       GitNames.stashMethod,
+      GitNames.stashApplyMethod,
+      GitNames.stashPopMethod,
+      GitNames.stashDropMethod,
       GitNames.cloneMethod,
       GitNames.initMethod,
       GitNames.cancelCloneMethod
@@ -575,7 +578,10 @@ describe("RuntimePart", () => {
       { name: GitNames.mergeMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), basedOn }) },
       { name: GitNames.rebaseMethod, payload: basedOn => ({ folder: repository.folder, onto: "0".repeat(40), steps: [{ id: "1".repeat(40), action: "Pick", message: null }], updateRefs: false, basedOn }) },
       { name: GitNames.fetchMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
-      { name: GitNames.stashMethod, payload: basedOn => ({ folder: repository.folder, message: null, includeUntracked: false, basedOn }) }
+      { name: GitNames.stashMethod, payload: basedOn => ({ folder: repository.folder, message: null, includeUntracked: false, basedOn }) },
+      { name: GitNames.stashApplyMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), basedOn }) },
+      { name: GitNames.stashPopMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), basedOn }) },
+      { name: GitNames.stashDropMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), basedOn }) }
     ];
 
     for (const { name, payload } of writes)
@@ -901,6 +907,26 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.stashMethod, { folder: repository.folder, message: "Lanes", includeUntracked: false, basedOn: await basedOnAsync() }), null);
 
       assert.deepEqual([await repository.runGitAsync(["status", "--porcelain=v1"]), (await repository.runGitAsync(["stash", "list", "--format=%s"])).trim()], ["", "On main: Lanes"]);
+    });
+
+    it("applies, drops and pops a stash named by its commit for a person's click", async () => {
+      await repository.writeAsync("a.txt", "first\n");
+      await repository.runGitAsync(["stash", "push", "--quiet", "--message", "First"]);
+      const first = (await repository.runGitAsync(["rev-parse", "refs/stash"])).trim();
+      await repository.writeAsync("a.txt", "second\n");
+      await repository.runGitAsync(["stash", "push", "--quiet", "--message", "Second"]);
+      const second = (await repository.runGitAsync(["rev-parse", "refs/stash"])).trim();
+      const stashes = async (): Promise<string> => (await repository.runGitAsync(["stash", "list", "--format=%s"])).trim();
+
+      assert.equal(await writeAsync(GitNames.stashApplyMethod, { folder: repository.folder, id: first, basedOn: await basedOnAsync() }), null);
+      const applied = [await repository.runGitAsync(["status", "--porcelain=v1"]), await stashes()];
+      await repository.runGitAsync(["checkout", "--quiet", "--", "a.txt"]);
+      assert.equal(await writeAsync(GitNames.stashDropMethod, { folder: repository.folder, id: first, basedOn: await basedOnAsync() }), null);
+      const dropped = await stashes();
+      assert.equal(await writeAsync(GitNames.stashPopMethod, { folder: repository.folder, id: second, basedOn: await basedOnAsync() }), null);
+
+      assert.deepEqual([applied, dropped, await repository.runGitAsync(["status", "--porcelain=v1"]), await stashes()],
+        [[" M a.txt\n", "On main: Second\nOn main: First"], "On main: Second", " M a.txt\n", ""]);
     });
 
     it("refuses a write whose status moved, and refuses parameters before anything runs", async () => {

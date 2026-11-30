@@ -1,0 +1,133 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { IPermissionRequest } from "@noldova/desktop.runtime";
+import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+
+import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
+import { StashGoneException } from "../exceptions/stash-gone.exception.ts";
+import type { IGitWrite } from "../interfaces/i-git-write.ts";
+import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
+import { GitArguments } from "../models/git-arguments.ts";
+import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
+import { ProgramRun } from "../models/program-run.ts";
+import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { Resources } from "../resources.ts";
+import type { CheckpointStore } from "./checkpoint-store.ts";
+import type { ProgramRunner } from "./program-runner.ts";
+
+export class StashEntryWriter implements IGitWrite {
+  private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
+  private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
+  private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
+  private static readonly IDS: GitArguments = new GitArguments(Resources.stashIdsArguments);
+  private static readonly UNMERGED: GitArguments = new GitArguments(Resources.unmergedArguments);
+  private readonly runner: ProgramRunner;
+  private readonly checkpoints: CheckpointStore;
+  private readonly id: string;
+  private restorable: boolean = true;
+
+  public readonly method: string;
+  public checkpoint: IWriteCheckpoint | null = null;
+  public dropped: string | null = null;
+
+  public constructor(runner: ProgramRunner, checkpoints: CheckpointStore, method: string, id: string) {
+    this.runner = runner;
+    this.checkpoints = checkpoints;
+    this.method = method;
+    this.id = id;
+  }
+
+  public get undo(): UndoMode {
+    if (this.isDrop)
+      return UndoMode.StashDrop;
+    return this.restorable ? UndoMode.StashApply : UndoMode.None;
+  }
+
+  private get isDrop(): boolean {
+    return this.method === GitNames.stashDropMethod;
+  }
+
+  public refuse(status: GitStatus): void {
+    if (!this.isDrop && (status.entries.some(t => t.conflict !== null) || status.operation !== null))
+      throw new PickDuringOperationException();
+  }
+
+  public requestAsync(): Promise<IPermissionRequest | null> {
+    return Promise.resolve(null);
+  }
+
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const entry = Resources.formatStashEntry(await this.indexAsync(folders, signal));
+    if (this.isDrop) {
+      await this.dropAsync(folders, entry, signal);
+      return;
+    }
+    const paths = await this.pathsAsync(folders, signal);
+    const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, signal);
+    this.restorable = checkpoint !== null;
+    this.checkpoint = checkpoint === null ? null : { id: checkpoint, paths };
+    const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, entry], signal);
+    if (applied.exit.code !== 0) {
+      if (await this.isConflictedAsync(folders, signal))
+        return;
+      throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
+    }
+    if (this.method === GitNames.stashPopMethod)
+      await this.dropAsync(folders, entry, signal);
+  }
+
+  private async dropAsync(folders: RepositoryFolders, entry: string, signal?: AbortSignal): Promise<void> {
+    const dropped = await this.writeAsync(folders, [...Resources.stashDropArguments, entry], signal);
+    if (dropped.exit.code !== 0)
+      throw StashEntryWriter.failureOf(Resources.stashDropArguments, dropped);
+    this.dropped = this.undo === UndoMode.None ? null : this.id;
+  }
+
+  private async indexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<number> {
+    const result = await this.readAsync(folders, StashEntryWriter.IDS, StashEntryWriter.LIST_LIMITS, signal);
+    const index = result.exit.code === 0 && !result.isTruncated ? result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).indexOf(this.id) : -1;
+    if (index < 0)
+      throw new StashGoneException();
+    return index;
+  }
+
+  private async pathsAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
+    const changed = await this.namesAsync(folders, Resources.formatStashPathsArguments(this.id), signal);
+    const untracked = await this.readAsync(folders, new GitArguments(Resources.formatStashUntrackedParentArguments(this.id)), StashEntryWriter.READ_LIMITS, signal);
+    const added = untracked.exit.code === 0 ? await this.namesAsync(folders, Resources.formatStashUntrackedArguments(this.id), signal) : [];
+    return [...new Set([...changed, ...added])];
+  }
+
+  private async namesAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal): Promise<readonly string[]> {
+    const result = await this.readAsync(folders, new GitArguments(values), StashEntryWriter.LIST_LIMITS, signal);
+    if (result.exit.code !== 0 || result.isTruncated)
+      throw StashEntryWriter.failureOf(values, result);
+    return result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter).filter(t => t.length > 0);
+  }
+
+  private async isConflictedAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<boolean> {
+    const result = await this.readAsync(folders, StashEntryWriter.UNMERGED, StashEntryWriter.LIST_LIMITS, signal);
+    return result.exit.code === 0 && result.output.length > 0;
+  }
+
+  private async readAsync(folders: RepositoryFolders, gitArguments: GitArguments, limits: ProgramLimits, signal?: AbortSignal): Promise<ProgramResult> {
+    return await this.runner.runAsync(ProgramRun.readGit(gitArguments, folders.top, limits, signal));
+  }
+
+  private async writeAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
+    return await this.runner.runAsync(ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, StashEntryWriter.LIMITS, signal));
+  }
+
+  private static failureOf(values: readonly string[], result: ProgramResult): GitFailedException {
+    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
+    return new GitFailedException(Resources.formatGitCommand(values), { text, source: UntrustedSource.Repository });
+  }
+}

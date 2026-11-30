@@ -31,8 +31,19 @@ export class Journal {
       : Resources.journalLimit;
   }
 
-  public record(commonGitFolder: string, gitFolder: string, method: string, undo: UndoMode, before: RefSnapshot, after: RefSnapshot, checkpoint: IWriteCheckpoint | null = null): GitJournalEntry {
-    const hasIndex = undo === UndoMode.Index && before.index !== null && after.index !== null;
+  public record(
+    commonGitFolder: string,
+    gitFolder: string,
+    method: string,
+    undo: UndoMode,
+    before: RefSnapshot,
+    after: RefSnapshot,
+    checkpoint: IWriteCheckpoint | null = null,
+    dropped: string | null = null): GitJournalEntry {
+    const reads = RefSnapshot.readsIndex(undo);
+    const indexBefore = reads ? before.index : null;
+    const indexAfter = reads ? after.index : null;
+    const kept = undo === UndoMode.Index ? indexBefore !== null && indexAfter !== null : undo !== UndoMode.StashApply || indexBefore !== null;
     const entry = new GitJournalEntry(
       String(this.next++),
       method,
@@ -40,11 +51,12 @@ export class Journal {
       before.branch,
       after.branch,
       RefSnapshot.movesBetween(before, after),
-      undo === UndoMode.Index && !hasIndex ? UndoMode.None : undo,
-      hasIndex ? before.index : null,
-      hasIndex ? after.index : null,
-      checkpoint?.id ?? null,
-      checkpoint?.paths ?? []);
+      kept ? undo : UndoMode.None,
+      kept ? indexBefore : null,
+      kept ? indexAfter : null,
+      kept ? checkpoint?.id ?? null : null,
+      kept ? checkpoint?.paths ?? [] : [],
+      kept ? dropped : null);
     const list = this.entries.get(commonGitFolder) ?? [];
     list.push(entry);
     this.worktrees.set(entry.id, gitFolder);

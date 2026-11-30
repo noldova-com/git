@@ -70,6 +70,7 @@ import { DiffReader } from "./services/diff.reader.ts";
 import { CheckpointStore } from "./services/checkpoint-store.ts";
 import { DiscardWriter } from "./services/discard.writer.ts";
 import { FetchWriter } from "./services/fetch.writer.ts";
+import { StashEntryWriter } from "./services/stash-entry.writer.ts";
 import { StashWriter } from "./services/stash.writer.ts";
 import { CloneWriter } from "./services/clone.writer.ts";
 import { InitWriter } from "./services/init.writer.ts";
@@ -335,6 +336,8 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.rebaseMethod, t => GitRebaseParams.fromJson(t), t => new RebaseWriter(runner, hooks, t.onto, t.steps, t.updateRefs));
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
     registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
+    for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod])
+      registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
     const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
     const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);

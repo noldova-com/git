@@ -50,7 +50,7 @@ export class WriteRunner {
       const status = await this.readAsync(folders, basedOn, write, signal);
       if (asked !== null && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, signal), asked.request))
         throw new RequestMovedException();
-      const before = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index, signal);
+      const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), signal);
       call?.markSending();
       this.onWriting(folders.top);
       try {
@@ -94,13 +94,13 @@ export class WriteRunner {
   private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot): Promise<void> {
     let after: RefSnapshot;
     try {
-      after = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index);
+      after = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo));
     } catch (error) {
       if (!(error instanceof GitFailureException))
         throw error;
       return;
     }
-    this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, write.undo, before, after, write.checkpoint ?? null);
+    this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, write.undo, before, after, write.checkpoint ?? null, write.dropped ?? null);
   }
 
   private async askAsync(

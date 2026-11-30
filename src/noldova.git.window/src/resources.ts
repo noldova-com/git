@@ -373,6 +373,10 @@ export class Resources {
     return `Resolve the ${Resources.formatCount(files)} conflicted ${files === 1 ? "file" : "files"} to commit the ${Resources.operationNouns[operation]}.`;
   }
 
+  public static formatLooseConflicts(branch: string | null): string {
+    return Object.isNull(branch) ? "Resolving conflicts" : `Resolving conflicts on ${branch}`;
+  }
+
   public static formatOperation(operation: string, from: string | null, into: string | null): string {
     const target: string = into ?? "this branch";
     return Object.isNull(from) ? `${operation} into ${target}` : `${operation} ${from} into ${target}`;
@@ -647,6 +651,11 @@ export class Resources {
   public static readonly treeStepRem: number = 1.375;
   public static readonly worktreeIcon: IconName = "account_tree";
   public static readonly stashIcon: IconName = "inventory_2";
+  public static readonly applyStashLabel: string = "Apply";
+  public static readonly applyStashIcon: IconName = "content_paste";
+  public static readonly popStashLabel: string = "Pop";
+  public static readonly popStashIcon: IconName = "unarchive";
+  public static readonly dropStashLabel: string = "Drop";
   public static readonly submoduleIcon: IconName = "folder_special";
   public static readonly repositoryLoading: string = "Reading the repository…";
   public static readonly switchingLabel: string = "Switching";
@@ -984,7 +993,7 @@ export class Resources {
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
   public static readonly binaryNote: string = "This file is binary: keep one side's whole file.";
-  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress.";
+  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict.";
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";
   public static readonly continueOperationIcon: IconName = "check";
@@ -1084,7 +1093,8 @@ export class Resources {
     "git.createBranchAt": "Create a branch at a commit", "git.renameBranch": "Rename a branch", "git.deleteBranch": "Delete a branch", "git.createTag": "Tag",
     "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines", "git.undo": "Undo", "git.reset": "Reset",
     "git.undoCommit": "Undo the last commit", "git.forcePush": "Force push", "git.resolveConflict": "Resolve a conflict", "git.continueOperation": "Continue",
-    "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
+    "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash",
+    "git.stashApply": "Apply a stash", "git.stashPop": "Pop a stash", "git.stashDrop": "Drop a stash", "git.fetch": "Fetch", "git.rebase": "Rebase"
   };
 
   public static readonly fetchOfferLabel: string = "Fetch";

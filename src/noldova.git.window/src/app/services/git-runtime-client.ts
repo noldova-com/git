@@ -272,6 +272,18 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.deleteTagMethod, new GitTagParams(folder, name, basedOn).toJson());
   }
 
+  public async applyStashAsync(folder: string, id: string, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.stashApplyMethod, new GitPickParams(folder, id, basedOn).toJson());
+  }
+
+  public async popStashAsync(folder: string, id: string, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.stashPopMethod, new GitPickParams(folder, id, basedOn).toJson());
+  }
+
+  public async dropStashAsync(folder: string, id: string, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.stashDropMethod, new GitPickParams(folder, id, basedOn).toJson());
+  }
+
   public async cherryPickAsync(folder: string, id: string, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.cherryPickMethod, new GitPickParams(folder, id, basedOn).toJson());
   }

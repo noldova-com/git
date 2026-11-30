@@ -60,12 +60,12 @@ export class UndoWriter implements IGitWrite {
   }
 
   public refuse(status: GitStatus): void {
-    if (status.entries.some(t => t.conflict !== null) || status.operation !== null)
+    if (status.operation !== null)
       throw new UndoDuringOperationException();
   }
 
-  public async requestAsync(folders: RepositoryFolders, _status: GitStatus, _call: unknown): Promise<IPermissionRequest | null> {
-    const entry = this.entryOf(folders);
+  public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown): Promise<IPermissionRequest | null> {
+    const entry = this.entryOf(folders, status);
     return WritePermission.create(
       GitNames.undoMethod,
       folders.top,
@@ -76,12 +76,17 @@ export class UndoWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const entry = this.entryOf(folders);
-    const now = await this.snapshots.readAsync(folders, entry.undo === UndoMode.Index, signal);
+    const entry = this.entryOf(folders, status);
+    const now = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(entry.undo), signal);
     if (!UndoWriter.isUnmoved(entry, now))
       throw new UndoMovedException();
     if (entry.undo === UndoMode.Stash) {
       await this.popAsync(folders, status, String(entry.checkpoint), signal);
+      this.journal.remove(folders.commonGitFolder, entry.id);
+      return;
+    }
+    if (entry.undo === UndoMode.StashApply || entry.undo === UndoMode.StashDrop) {
+      await this.unstashAsync(folders, entry, signal);
       this.journal.remove(folders.commonGitFolder, entry.id);
       return;
     }
@@ -174,6 +179,20 @@ export class UndoWriter implements IGitWrite {
         throw new UndoBranchCheckedOutException(worktree.branch, worktree.path);
   }
 
+  private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
+    if (entry.undo === UndoMode.StashApply) {
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal);
+      await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
+    }
+    if (entry.stash === null)
+      return;
+    const values = Resources.formatStashSubjectArguments(entry.stash);
+    const subject = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
+    if (subject.exit.code !== 0)
+      throw new GitFailedException(Resources.formatGitCommand(values), { text: subject.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    await this.runGitAsync(folders, [...Resources.stashStoreArguments, subject.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, ""), entry.stash], signal);
+  }
+
   private async popAsync(folders: RepositoryFolders, status: GitStatus, id: string, signal?: AbortSignal): Promise<void> {
     const values = Resources.formatStashCheckArguments(id);
     const read = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
@@ -210,25 +229,29 @@ export class UndoWriter implements IGitWrite {
   private static detailsOf(entry: GitJournalEntry): readonly IPermissionDetail[] {
     if (entry.undo === UndoMode.Stash)
       return [{ label: Resources.stashLabel, kind: PermissionDetailKind.Code, value: String(entry.checkpoint) }];
-    return entry.undo === UndoMode.Checkpoint
+    if (entry.undo === UndoMode.StashDrop)
+      return [{ label: Resources.stashLabel, kind: PermissionDetailKind.Code, value: String(entry.stash) }];
+    return entry.undo === UndoMode.Checkpoint || entry.undo === UndoMode.StashApply
       ? [{ label: Resources.pathsLabel, kind: PermissionDetailKind.Code, value: entry.paths.join(Resources.lineEnd) }]
       : [{ label: Resources.refsLabel, kind: PermissionDetailKind.Code, value: entry.moves.map(t => UndoWriter.lineOf(t)).join(Resources.lineEnd) },
         ...entry.method === GitNames.deleteBranchMethod ? [{ label: Resources.noteLabel, kind: PermissionDetailKind.Text, value: Resources.deletedBranchSettingsNote }] : []];
   }
 
-  private entryOf(folders: RepositoryFolders): GitJournalEntry {
+  private entryOf(folders: RepositoryFolders, status: GitStatus): GitJournalEntry {
     const entry = this.journal.find(folders.commonGitFolder, this.id);
     if (entry === null)
       throw new UndoUnknownException();
     if (entry.undo === UndoMode.None)
       throw new UndoNotPossibleException();
+    if (entry.undo !== UndoMode.StashApply && status.entries.some(t => t.conflict !== null))
+      throw new UndoDuringOperationException();
     if (UndoWriter.isOfWorktree(entry) && this.journal.worktreeOf(entry.id) !== folders.gitFolder)
       throw new UndoOtherWorktreeException();
     return entry;
   }
 
   private static isOfWorktree(entry: GitJournalEntry): boolean {
-    return entry.undo !== UndoMode.Refs || entry.moves.some(t => t.name === Resources.headRevision);
+    return (entry.undo !== UndoMode.Refs && entry.undo !== UndoMode.StashDrop) || entry.moves.some(t => t.name === Resources.headRevision);
   }
 
   private async runGitAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<void> {
@@ -245,7 +268,7 @@ export class UndoWriter implements IGitWrite {
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {
     return now.branch === entry.branchAfter
       && entry.moves.every(t => now.valueOf(t.name) === t.after)
-      && (entry.undo !== UndoMode.Index || now.index === entry.indexAfter);
+      && (!RefSnapshot.readsIndex(entry.undo) || now.index === entry.indexAfter);
   }
 
   private static headMoveOf(entry: GitJournalEntry): GitRefMove | null {
