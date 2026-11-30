@@ -88,6 +88,8 @@ export default class StuckTestReporter implements Reporter {
   }
 
   private static isQuiet(module: HeardModule, now: number): boolean {
+    if (!module.isLoaded)
+      return now - module.heard > Resources.stuckLoadMilliseconds;
     const testLimit: number = StuckTestReporter.nextTest(module.module)?.options.timeout ?? module.module.project.config.testTimeout;
     const hookLimit: number = module.module.project.config.hookTimeout;
     return now - module.heard > Math.max(testLimit, hookLimit) + Resources.stuckMarginMilliseconds;
@@ -101,8 +103,10 @@ export default class StuckTestReporter implements Reporter {
   private hear(testModule: TestModule): void {
     this.heard = performance.now();
     const module: HeardModule | undefined = this.modules.get(testModule.id);
-    if (!Object.isUndefined(module))
-      module.heard = performance.now();
+    if (Object.isUndefined(module))
+      return;
+    module.heard = performance.now();
+    module.isLoaded = true;
   }
 
   private check(): void {
@@ -114,14 +118,13 @@ export default class StuckTestReporter implements Reporter {
     if (stuck.length === 0 || Object.isNull(this.vitest))
       return;
     this.stop();
-    console.error(Resources.formatStuckTests(stuck, Resources.stuckMarginMilliseconds));
+    console.error(Resources.formatStuckTests(stuck, Resources.stuckMarginMilliseconds, Resources.stuckLoadMilliseconds));
     process.exitCode = Resources.failureExitCode;
     void this.vitest.exit(true);
   }
 
   private isSilent(now: number): boolean {
-    const limits: readonly number[] = [...this.unfinished.values()].flatMap(t => [t.project.config.testTimeout, t.project.config.hookTimeout]);
-    return limits.length > 0 && now - this.heard > Math.max(...limits) + Resources.stuckMarginMilliseconds;
+    return this.modules.size === 0 && this.unfinished.size > 0 && now - this.heard > Resources.stuckLoadMilliseconds;
   }
 
   private stop(): void {

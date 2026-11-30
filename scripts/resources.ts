@@ -216,6 +216,7 @@ export class Resources {
   public static readonly stuckTestReporter: string = "--reporter=./scripts/reporters/stuck-test-reporter.ts";
   public static readonly stuckCheckMilliseconds: number = 5_000;
   public static readonly stuckMarginMilliseconds: number = 30_000;
+  public static readonly stuckLoadMilliseconds: number = 90_000;
   public static readonly pendingTestState: "pending" = "pending";
   public static readonly runModes: readonly string[] = ["run", "only"];
   public static readonly moduleEntityType: "module" = "module";
@@ -373,8 +374,8 @@ export class Resources {
     return `${file} > ${name}`;
   }
 
-  public static formatStuckTests(names: readonly string[], margin: number): string {
-    return [`No word for ${margin} ms past its own time limit, so the run stops; each file with its first unfinished test:`, ...names.map(t => `  ${t}`)].join(Resources.lineEnd);
+  public static formatStuckTests(names: readonly string[], margin: number, load: number): string {
+    return [`No word for ${margin} ms past a test's or hook's time limit, or for ${load} ms while the run starts or a file loads, so the run stops; each file with its first unfinished test:`, ...names.map(t => `  ${t}`)].join(Resources.lineEnd);
   }
 
   public static formatGitFailed(gitArguments: readonly string[], exitCode: number | null, errorOutput: string): string {
