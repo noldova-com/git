@@ -12,6 +12,7 @@ import { describe, test } from "vitest";
 
 import { ConflictKind, FileChange, FileState, LineKind, OperationKind, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
+import { CapturedChange } from "../src/enums/captured-change.ts";
 import { TreeWatch } from "../src/enums/tree-watch.ts";
 import { GitVersion } from "../src/models/git-version.ts";
 import { OperationHead } from "../src/models/operation-head.ts";
@@ -109,7 +110,13 @@ describe("Resources", () => {
 
   test("format the texts of a write's refusals and requests, counting one and many", () => {
     assert.equal(Resources.formatAlreadyOnBranch("main"), "HEAD is already on main.");
-    assert.equal(Resources.formatCaptureFailed("Later"), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
+    assert.equal(Resources.formatCaptureFailed("Later", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
+    assert.equal(Resources.formatCaptureFailed("TooLarge", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. "
+      + "The files it changes are over the checkpoint's size limit together: choose fewer files, or move the large ones out of the repository's folder first.");
+    assert.deepEqual([0, 1023, 1024, 1536, 512 * 1024 * 1024, 1024 * 1024 * 1024, 3 * 1024 * 1024 * 1024 * 1024 * 1024].map(t => Resources.formatByteSize(t)),
+      ["0 bytes", "1023 bytes", "1 KiB", "1.5 KiB", "512 MiB", "1 GiB", "3072 TiB"]);
+    assert.equal(Resources.formatStoredNameUnmatched("docs/a.md"),
+      "docs/a.md isn't stored in the folder under one name that matches it, so its checkpoint couldn't hold it, and nothing was changed. Read the status again, or rename the file in the folder to the name Git shows.");
     assert.equal(Resources.formatBranchCheckedOut("next"), "next is checked out in another worktree, so git didn't switch to it.");
     assert.equal(Resources.formatBaseInvalid("main~9"), "main~9 isn't a commit in the repository.");
     assert.equal(Resources.formatBranch("1f"), "noldova/1f");

@@ -12,6 +12,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
+import { CapturedChange } from "./enums/captured-change.ts";
 import { TreeWatch } from "./enums/tree-watch.ts";
 import { GitVersion } from "./models/git-version.ts";
 import { OperationHead } from "./models/operation-head.ts";
@@ -343,6 +344,12 @@ export class Resources {
   public static readonly submoduleRecurseArguments: readonly string[] = ["config", "--type=bool", "--get", "submodule.recurse"];
   public static readonly configTrue: string = "true";
   public static readonly configNotFoundExitCode: number = 1;
+  public static readonly ignoreCaseArguments: readonly string[] = ["config", "--type=bool", "--get", "core.ignorecase"];
+  public static readonly precomposeArguments: readonly string[] = ["config", "--type=bool", "--get", "core.precomposeUnicode"];
+  public static readonly composedForm: string = "NFC";
+  public static readonly byteUnits: readonly string[] = ["bytes", "KiB", "MiB", "GiB", "TiB"];
+  public static readonly bytesPerUnit: number = 1024;
+  public static readonly tooLargeOutcome: string = "TooLarge";
   public static readonly commitSignsArguments: readonly string[] = ["config", "--type=bool", "--get", "commit.gpgsign"];
   public static readonly signingFormatArguments: readonly string[] = ["config", "--get", "gpg.format"];
   public static readonly configValueEnd: RegExp = /\n$/v;
@@ -510,7 +517,6 @@ export class Resources {
   public static readonly stashIdsArguments: readonly string[] = ["log", "--walk-reflogs", "--no-color", "--no-show-signature", "--format=%H", "refs/stash", "--"];
   public static readonly stashApplyLabel: string = "Before applying a stash in Git";
   public static readonly captureAdvice: ReadonlyMap<string, string> = new Map([
-    ["TooLarge", "The files it changes are over 1 GiB together: choose fewer files, or move the large ones out of the repository's folder first."],
     ["LowDiskSpace", "The disk is too full for it: free some space, then try again."],
     ["HeldUp", "A restore of this folder is running: try again once it's done."],
     ["FolderMissing", "The repository's folder is missing or was moved: open it again, then try again."]
@@ -1037,8 +1043,30 @@ export class Resources {
     return `Stage ${Resources.formatCount(count, "path", "paths")}`;
   }
 
-  public static formatCaptureFailed(outcome: string): string {
-    return `The checkpoint before this change couldn't be taken, so nothing was changed. ${Resources.captureAdvice.get(outcome) ?? `(${outcome})`}`;
+  public static formatCaptureFailed(outcome: string, limit: number | null, change: CapturedChange): string {
+    const advice = outcome === Resources.tooLargeOutcome ? Resources.formatTooLarge(limit, change) : Resources.captureAdvice.get(outcome) ?? `(${outcome})`;
+    return `The checkpoint before this change couldn't be taken, so nothing was changed. ${advice}`;
+  }
+
+  public static formatTooLarge(limit: number | null, change: CapturedChange): string {
+    const over = Object.isNull(limit) ? "over the checkpoint's size limit" : `over ${Resources.formatByteSize(limit)}`;
+    return change === CapturedChange.Discard
+      ? `The files it changes are ${over} together: choose fewer files, or move the large ones out of the repository's folder first.`
+      : `The files the stash changes are ${over} together: move the large ones out of the repository's folder first, then apply the stash again.`;
+  }
+
+  public static formatByteSize(bytes: number): string {
+    let size = bytes;
+    let unit = 0;
+    while (size >= Resources.bytesPerUnit && unit < Resources.byteUnits.length - 1) {
+      size /= Resources.bytesPerUnit;
+      unit++;
+    }
+    return `${Number.isInteger(size) ? String(size) : size.toFixed(1)} ${Resources.byteUnits[unit] ?? ""}`;
+  }
+
+  public static formatStoredNameUnmatched(path: string): string {
+    return `${path} isn't stored in the folder under one name that matches it, so its checkpoint couldn't hold it, and nothing was changed. Read the status again, or rename the file in the folder to the name Git shows.`;
   }
 
   public static formatRestoreFailed(outcome: string): string {

@@ -225,6 +225,19 @@ describe("StashEntryWriter", () => {
     assert.deepEqual([await statusOf(), journal.read(folders.commonGitFolder).entries, checkpoints.captures], ["", [], []]);
   });
 
+  test("checkpoints a path the stash changes by the name the folder stores it under when git names it otherwise", async () => {
+    const id = await stashChangesAsync("Lanes");
+    await repository.writeAsync("NEW.txt", "in the way\n");
+    await repository.runGitAsync(["config", "core.ignorecase", "true"]);
+    const stopped = new Error("Stopped once the checkpoint was asked for.");
+    checkpoints.onCapture = () => Promise.reject(stopped);
+    const write = new StashEntryWriter(runner, store, GitNames.stashApplyMethod, id);
+
+    await assert.rejects(write.runAsync(folders, await statuses.readAsync(folders)), (error: unknown) => error === stopped);
+
+    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held, (await stashesOf()).map(t => t.split(" ")[0])], [[["a.txt", "NEW.txt"]], ["a.txt", "NEW.txt"], [id]]);
+  });
+
   test("applies without the checkpoints module, but then can't undo the apply", async () => {
     const id = await stashChangesAsync("Lanes");
 

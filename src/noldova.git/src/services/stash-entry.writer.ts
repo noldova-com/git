@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { CapturedChange } from "../enums/captured-change.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
 import { StashGoneException } from "../exceptions/stash-gone.exception.ts";
@@ -23,6 +24,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { StoredNamesReader } from "./stored-names.reader.ts";
 
 export class StashEntryWriter implements IGitWrite {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
@@ -32,6 +34,7 @@ export class StashEntryWriter implements IGitWrite {
   private static readonly UNMERGED: GitArguments = new GitArguments(Resources.unmergedArguments);
   private readonly runner: ProgramRunner;
   private readonly checkpoints: CheckpointStore;
+  private readonly names: StoredNamesReader;
   private readonly id: string;
   private restorable: boolean = true;
 
@@ -42,6 +45,7 @@ export class StashEntryWriter implements IGitWrite {
   public constructor(runner: ProgramRunner, checkpoints: CheckpointStore, method: string, id: string) {
     this.runner = runner;
     this.checkpoints = checkpoints;
+    this.names = new StoredNamesReader(runner);
     this.method = method;
     this.id = id;
   }
@@ -72,9 +76,10 @@ export class StashEntryWriter implements IGitWrite {
     }
     await this.indexAsync(folders, signal);
     const paths = await this.pathsAsync(folders, signal);
-    const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, paths, signal);
+    const stored = paths.length === 0 || !this.checkpoints.isAvailable ? [] : await this.names.readAsync(folders.top, paths, new Set(), signal);
+    const checkpoint = stored.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, stored, CapturedChange.StashApply, signal);
     this.restorable = !Object.isNull(checkpoint);
-    this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths };
+    this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths: stored };
     const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal);
     if (applied.exit.code !== 0) {
       if (await this.isConflictedAsync(folders, signal))
