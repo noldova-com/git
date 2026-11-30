@@ -131,7 +131,7 @@ describe("StashEntryWriter", () => {
     assert.deepEqual(applied, [" M a.txt\n?? new.txt\n", "staged and more\n", "new\n", listed]);
     assert.deepEqual([entry.method, entry.undo, entry.checkpoint, entry.paths, entry.stash, entry.indexBefore === entry.indexAfter, entry.moves],
       [GitNames.stashApplyMethod, UndoMode.StashApply, FakeCheckpoints.id, ["a.txt", "new.txt"], null, true, []]);
-    assert.deepEqual(checkpoints.captures.map(t => [t.label, t.folder.path]), [["Before applying a stash in Git", folders.top]]);
+    assert.deepEqual(checkpoints.captures.map(t => [t.label, t.folder.path, t.paths]), [["Before applying a stash in Git", folders.top, ["a.txt", "new.txt"]]]);
     assert.deepEqual([await statusOf(), await contentOf("a.txt"), await stashesOf(), journal.read(folders.commonGitFolder).entries.map(t => t.method)],
       ["", "a\n", listed, [GitNames.undoMethod]]);
   });

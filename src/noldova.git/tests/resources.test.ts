@@ -109,6 +109,7 @@ describe("Resources", () => {
 
   test("format the texts of a write's refusals and requests, counting one and many", () => {
     assert.equal(Resources.formatAlreadyOnBranch("main"), "HEAD is already on main.");
+    assert.equal(Resources.formatCaptureFailed("Later"), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
     assert.equal(Resources.formatBranchCheckedOut("next"), "next is checked out in another worktree, so git didn't switch to it.");
     assert.equal(Resources.formatBaseInvalid("main~9"), "main~9 isn't a commit in the repository.");
     assert.equal(Resources.formatBranch("1f"), "noldova/1f");

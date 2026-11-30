@@ -100,8 +100,8 @@ describe("DiscardWriter", () => {
 
     await write.runAsync(folders, status);
 
-    assert.deepEqual([before, write.undo, write.checkpoint, seen, checkpoints.captures.map(t => [t.label, t.folder.path])],
-      [UndoMode.None, UndoMode.Checkpoint, { id: FakeCheckpoints.id, paths: ["a.txt"] }, ["edited\n"], [["Before discarding 1 file in Git", folders.top]]]);
+    assert.deepEqual([before, write.undo, write.checkpoint, seen, checkpoints.captures.map(t => [t.label, t.folder.path, t.paths])],
+      [UndoMode.None, UndoMode.Checkpoint, { id: FakeCheckpoints.id, paths: ["a.txt"] }, ["edited\n"], [["Before discarding 1 file in Git", folders.top, ["a.txt"]]]]);
     assert.equal(await contentAsync("a.txt"), "a\n");
   });
 
@@ -114,9 +114,23 @@ describe("DiscardWriter", () => {
     const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
 
     await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof CheckpointFailedException
-      && error.message === "The checkpoint before the discard couldn't be taken (HeldUp), so nothing was discarded.");
+      && error.message === "The checkpoint before this change couldn't be taken, so nothing was changed. A restore of this folder is running: try again once it's done.");
 
     assert.deepEqual([write.undo, write.checkpoint, await contentAsync("a.txt"), isThere("new.txt")], [UndoMode.None, null, "edited\n", true]);
+  });
+
+  test("discards in a working folder too large to checkpoint whole, its checkpoint holding only the paths it discards", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    await repository.writeAsync("new.txt", "new\n");
+    const { folders, status } = await readAsync();
+    const checkpoints = new FakeCheckpoints();
+    checkpoints.refusesWholeFolder = true;
+    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
+
+    await write.runAsync(folders, status);
+
+    assert.deepEqual([write.checkpoint, checkpoints.captures.map(t => t.paths), await contentAsync("a.txt"), isThere("new.txt")],
+      [{ id: FakeCheckpoints.id, paths: ["a.txt", "new.txt"] }, [["a.txt", "new.txt"]], "a\n", false]);
   });
 
   test("puts a tracked file back to its staged content, keeping what is staged, and brings back a deleted one", async () => {

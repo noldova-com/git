@@ -72,7 +72,7 @@ export class StashEntryWriter implements IGitWrite {
     }
     await this.indexAsync(folders, signal);
     const paths = await this.pathsAsync(folders, signal);
-    const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, signal);
+    const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, paths, signal);
     this.restorable = !Object.isNull(checkpoint);
     this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths };
     const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal);

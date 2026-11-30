@@ -57,7 +57,7 @@ export class DiscardWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), signal);
+    const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), this.paths, signal);
     this.checkpoint = Object.isNull(id) ? null : { id, paths: this.paths };
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
     await this.runEachAsync(DiscardWriter.RESTORE, this.paths.filter(t => !untracked.has(t)), folders, signal);

@@ -31,11 +31,11 @@ export class CheckpointStore {
     return Resources.checkpointsMethods.every(t => Object.isFunction(Reflect.get(service, t)));
   }
 
-  public async captureAsync(top: string, label: string, signal?: AbortSignal): Promise<string | null> {
+  public async captureAsync(top: string, label: string, paths: readonly string[], signal?: AbortSignal): Promise<string | null> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       return null;
-    const result = await checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label), signal);
+    const result = await checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), signal);
     if (!result.outcome.isCaptured || Object.isNull(result.checkpoint))
       throw new CheckpointFailedException(Resources.formatCaptureFailed(result.outcome.value));
     return result.checkpoint.id;

@@ -504,6 +504,12 @@ export class Resources {
   public static readonly stashStoreArguments: readonly string[] = ["stash", "store", "--quiet", "--message"];
   public static readonly stashIdsArguments: readonly string[] = ["log", "--walk-reflogs", "--no-color", "--no-show-signature", "--format=%H", "refs/stash", "--"];
   public static readonly stashApplyLabel: string = "Before applying a stash in Git";
+  public static readonly captureAdvice: ReadonlyMap<string, string> = new Map([
+    ["TooLarge", "The files it changes are over 1 GiB together: choose fewer files, or move the large ones out of the repository's folder first."],
+    ["LowDiskSpace", "The disk is too full for it: free some space, then try again."],
+    ["HeldUp", "A restore of this folder is running: try again once it's done."],
+    ["FolderMissing", "The repository's folder is missing or was moved: open it again, then try again."]
+  ]);
   public static readonly stashGone: string = "That stash is no longer in the stash list, so nothing changed. Read the list again.";
   public static formatStashEntry(index: number): string {
     return `stash@{${index}}`;
@@ -1027,7 +1033,7 @@ export class Resources {
   }
 
   public static formatCaptureFailed(outcome: string): string {
-    return `The checkpoint before the discard couldn't be taken (${outcome}), so nothing was discarded.`;
+    return `The checkpoint before this change couldn't be taken, so nothing was changed. ${Resources.captureAdvice.get(outcome) ?? `(${outcome})`}`;
   }
 
   public static formatRestoreFailed(outcome: string): string {
