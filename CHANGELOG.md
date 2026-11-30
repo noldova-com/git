@@ -13,8 +13,11 @@ Each version's section is written by the pull request that changes the version, 
 - The repositories found under a folder that isn't a repository open each in a history tab of its own, from the Git view and the History page, rather than onto the Dashboard, and still join the recent repositories; once some are found, the "Not a Git repository" state offers Open the repositories found…, which shows the list again without a second look, leaving out the ones gone since (#168).
 - Opening a repository's history by another spelling of its folder, with `\` for `/`, a trailing separator, or another letter case on Windows and macOS, shows its open tab rather than a second one (#176).
 - Git's panels and the Git view's file groups use the kit's section header, 1.75rem high, with the spacing between sections as it was (#170).
+- Git's group headings over rows use the kit's section header too: the file lists' "N files changed", with the History's and commit detail's `+N −N` totals as its detail, a pull request's Comments, with its open-thread count, and the sections of an Azure DevOps pull request and work item (#186).
 - The GitHub Enterprise sign-in describes the token on the host's new-token page with the name of the app the person signed in from, rather than a fixed name (#180).
 - Every package needs Noldova Desktop 0.0.20 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.20, and the window packages pin Noldova Desktop 0.0.20's packages and `@noldova/ui.components.angular` 0.0.47 (#179, #155, #170).
+- `@noldova/git`, `@noldova/git.github`, `@noldova/git.azure-devops`, `@noldova/git.protocol` and `@noldova/git.hosting.protocol` have a new peer dependency, `@noldova/context.core` `>=0.0.18 <0.1.0`, which an app that installs them must now install too; the window packages already had it (#101).
+- Git needs terminal 0.0.9 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.9 (#188).
 
 ## 0.0.10
 
