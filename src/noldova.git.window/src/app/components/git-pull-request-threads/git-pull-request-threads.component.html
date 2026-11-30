@@ -7,12 +7,11 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <section class="threads" [attr.aria-label]="resources.commentsTitle">
-  <div class="threads-head">
-    <h2 class="threads-title">{{ resources.commentsTitle }}</h2>
+  <nol-section-header class="threads-head" [label]="resources.commentsTitle" [level]="2">
     @if (threads().length > 0) {
-      <span class="small muted">{{ resources.formatOpenThreads(openCount()) }}</span>
+      <span nolSectionHeaderDetail>{{ resources.formatOpenThreads(openCount()) }}</span>
     }
-  </div>
+  </nol-section-header>
   @if (failure(); as failure) {
     <div class="threads-notice" role="alert">
       <span class="material-symbols-rounded failed" aria-hidden="true">{{ resources.failureIcon }}</span>

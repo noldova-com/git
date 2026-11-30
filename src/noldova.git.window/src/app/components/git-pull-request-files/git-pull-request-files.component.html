@@ -38,10 +38,9 @@ LICENSE file in the root directory of this source tree.
         }
       }
       @if (list.files.length > 0) {
-        <div class="files-header">
-          <span class="caps">{{ resources.formatFilesChanged(list.files.length) }}</span>
-          <nol-git-file-layout-button class="layout" [layout]="layout" />
-        </div>
+        <nol-section-header [label]="resources.formatFilesChanged(list.files.length)" [level]="3" [uppercase]="true" [actionsShown]="true">
+          <nol-git-file-layout-button nolSectionHeaderAction class="layout" [layout]="layout" />
+        </nol-section-header>
       } @else {
         <p class="empty">{{ resources.pullRequestNoFiles }}</p>
       }

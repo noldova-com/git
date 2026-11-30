@@ -274,7 +274,9 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     await untilAsync(() => !Object.isNull(root.querySelector("nol-git-azure-devops-add-reviewer .person")));
     const side = boxOf(root, ".detail .list");
     const head = boxOf(root, ".detail .section-head");
-    const title = boxOf(root, ".detail .section-head .section-title");
+    const label: Range = document.createRange();
+    label.selectNodeContents(find(root, ".detail .section-head [role=heading]"));
+    const title = label.getBoundingClientRect();
     const button = boxOf(root, ".add-reviewer");
     const search = boxOf(root, "nol-git-azure-devops-add-reviewer nol-text-field-box");
     const person = boxOf(root, "nol-git-azure-devops-add-reviewer .person");
@@ -282,9 +284,11 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const group = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .name");
     const kind = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .kind");
 
+    AppearanceFixture.expectPixels(head.height, px(1.75));
     AppearanceFixture.expectPixels(title.left, side.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(root, ".add-reviewer")), side.right);
-    AppearanceFixture.expectPixels(button.top + button.height / 2, title.top + title.height / 2);
+    const heading = boxOf(root, ".detail .section-head [role=heading]");
+    AppearanceFixture.expectPixels(button.top + button.height / 2, heading.top + heading.height / 2);
     AppearanceFixture.expectPixels(search.left, side.left);
     AppearanceFixture.expectPixels(search.width, side.width);
     AppearanceFixture.expectPixels(search.top - head.bottom, px(0.5));
@@ -295,6 +299,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(kind.left - group.right, px(0.5));
     AppearanceFixture.expectPixels(kind.top + kind.height / 2, group.top + group.height / 2);
     expect(kind.right).toBeLessThanOrEqual(side.right);
+    await browser.screenshot({ element: find(root, ".detail"), path: `${screenshots}/pull-request-reviewers-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("lays the overview in one column inside the page's insets, and the view's sections inside its own, the policies card's in its"
@@ -324,7 +329,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(cardBox.right - policy.right, px(0.75) + border);
     const detail: HTMLElement = find(root, ".detail");
     expect(RightEdge.missesOf(detail, RightEdge.contentOf(detail), [".section-head .add-reviewer", ".reviewer .required", ".row > [nol-icon-button]", ".row .work-state"])).toEqual([]);
-    expect(RightEdge.missesOf(card, RightEdge.contentOf(card), [".card-head > .small", ".policy > .small"])).toEqual([]);
+    expect(RightEdge.missesOf(card, RightEdge.contentOf(card), [".card-head [nolSectionHeaderDetail]", ".policy > .small"])).toEqual([]);
     await browser.screenshot({ element: find(root, ".view"), path: `${screenshots}/pull-request-view-${mode}.png` });
   });
 
