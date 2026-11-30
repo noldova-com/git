@@ -18,6 +18,7 @@ import { GitCommitDetails } from "../../src/app/services/git-commit-details.ts";
 import { GitViewStateService } from "../../src/app/services/git-view-state.service.ts";
 import { GitViewing } from "../../src/app/services/git-viewing.ts";
 import { GitFixtures } from "./git-fixtures.fixture.ts";
+import { HunkGaps } from "./hunk-gaps.fixture.ts";
 
 export class GitViewFixture {
   public readonly context: FakeWindowPartContext;
@@ -122,11 +123,11 @@ export class GitViewFixture {
     return pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
 
-  public hunkGapsOf(group: string): readonly [number, number, number] {
+  public hunkGapsOf(group: string): HunkGaps {
     const diff: DOMRect = this.find(`${group} .diff`).getBoundingClientRect();
     const text: DOMRect = this.find(`${group} .hunk-text`).getBoundingClientRect();
     const action: DOMRect = this.find(`${group} .hunk-action`).getBoundingClientRect();
-    return [this.rem(action.left - text.right), this.rem(text.left - diff.left), this.rem(diff.right - action.right)];
+    return new HunkGaps(this.rem(action.left - text.right), this.rem(text.left - diff.left), this.rem(diff.right - action.right));
   }
 
   public async tooltipsWhileHoveringAsync(targets: readonly HTMLElement[], last: string): Promise<readonly string[]> {
