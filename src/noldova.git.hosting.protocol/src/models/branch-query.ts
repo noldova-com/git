@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -24,7 +23,7 @@ export class BranchQuery {
     FieldCheck.requireText(host, Resources.hostField, reader);
     FieldCheck.requirePath(path, Resources.pathField, reader);
     FieldCheck.requireText(branch, Resources.branchField, reader);
-    if (!Object.isNull(headCommit))
+    if (headCommit !== null)
       FieldCheck.requireCommit(headCommit, Resources.headCommitField, reader);
 
     this.host = host;

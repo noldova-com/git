@@ -23,12 +23,14 @@ export class GitHubNames {
   public static readonly readAuthorAvatarMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readAuthorAvatarMethod);
   public static readonly readPullRequestsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestsMethod);
   public static readonly readReviewRequestsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readReviewRequestsMethod);
+  public static readonly readRepositoriesMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readRepositoriesMethod);
   public static readonly readCommitCommentsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readCommitCommentsMethod);
   public static readonly readPullRequestMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestMethod);
   public static readonly readPullRequestThreadsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestThreadsMethod);
   public static readonly readCommitPullRequestMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readCommitPullRequestMethod);
   public static readonly readAccountsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readAccountsMethod);
   public static readonly addAccountMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.addAccountMethod);
+  public static readonly signInWithTokenMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.signInWithTokenMethod);
   public static readonly readRepositoryAccountMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readRepositoryAccountMethod);
   public static readonly pickAccountMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.pickAccountMethod);
   public static readonly useFolderMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.useFolderMethod);

@@ -8,7 +8,6 @@
 
 import assert from "node:assert/strict";
 
-import "@noldova/context.core";
 import { describe, it } from "vitest";
 
 import { AnswerText } from "../../src/services/answer-text.ts";
@@ -25,7 +24,7 @@ function streamOf(...chunks: readonly Uint8Array[]): IStreamedAnswer {
     pull(controller: ReadableStreamDefaultController<Uint8Array>): void {
       const next: Uint8Array | undefined = chunks[index];
       index += 1;
-      if (Object.isUndefined(next))
+      if (next === undefined)
         controller.close();
       else
         controller.enqueue(next);

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { type IPermissionDetail, type IPermissionRequest, type IToolDescriptor, type IToolHandler, PermissionDetailKind, PermissionOption,
   type PermissionOutcome, type ToolCall, ToolContent, ToolFailureCode, ToolResult, ToolRisk } from "@noldova/desktop.runtime";
@@ -58,11 +57,11 @@ export class GitHubPrCreateTool implements IToolHandler {
   }
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
-    const repository: BoundRepository = await BoundRepository.readAsync(call, this.repositories, this.tokens);
+    const repository: BoundRepository = await BoundRepository.readAsync(call, this.repositories);
     const draft: PullRequestDraft = GitHubPrCreateTool.draftOf(call, repository);
-    const token: string | null = await this.tokens.tokenForAsync(draft.host, draft.path, call.signal);
+    const token: string | null = await this.tokens.tokenForAsync(draft.host, draft.path, call.signal, repository.user);
     const account: SignedInAccount | undefined = this.tokens.signedIn.find(t => t.token === token);
-    if (Object.isUndefined(account))
+    if (account === undefined)
       throw GitHubToolFailures.signedOut();
     const request: IPermissionRequest = {
       action: GitHubNames.createPullRequestMethod,

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { DeviceCode, HostAccount, HostingProtocolException } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
@@ -67,8 +66,9 @@ export class GitHubDeviceFlow {
     });
   }
 
-  public async readAccountAsync(token: string, signal: AbortSignal): Promise<AccountRead | null> {
-    const response = await this.fetchAsync(Resources.userUrl, {
+  public async readAccountAsync(token: string, signal: AbortSignal, host: string = Resources.host): Promise<AccountRead | null> {
+    const url: string = Resources.formatUserUrl(host);
+    const response = await this.fetchAsync(url, {
       headers: {
         [Resources.acceptHeader]: Resources.gitHubJsonType, [Resources.authorizationHeader]: Resources.formatBearer(token),
         [Resources.userAgentHeader]: Resources.userAgent, [Resources.apiVersionHeader]: Resources.apiVersion
@@ -78,7 +78,7 @@ export class GitHubDeviceFlow {
       await GitHubDeviceFlow.dropBodyAsync(response);
       return null;
     }
-    const reader = await GitHubDeviceFlow.readBodyAsync(Resources.userUrl, response, signal);
+    const reader = await GitHubDeviceFlow.readBodyAsync(url, response, signal);
     const scopes: readonly string[] = (response.headers.get(Resources.scopesHeader) ?? "").split(Resources.scopeSeparator).map(t => t.trim()).filter(t => t.length > 0);
     return GitHubDeviceFlow.read(() => new AccountRead(new HostAccount(reader.readNonBlankString(Resources.loginField), reader.readNullableString(Resources.nameField), null,
       scopes), reader.readNullableString(Resources.avatarUrlField)));
@@ -87,7 +87,7 @@ export class GitHubDeviceFlow {
   public async withAvatarAsync(read: AccountRead, signal: AbortSignal): Promise<HostAccount> {
     const avatar: string | null = await this.avatars.readAsync(read.avatarUrl, signal);
     const { login, name, scopes } = read.account;
-    return Object.isNull(avatar) ? read.account : new HostAccount(login, name, avatar, scopes);
+    return avatar === null ? read.account : new HostAccount(login, name, avatar, scopes);
   }
 
   private async postAsync(url: string, body: JsonObject, signal: AbortSignal): Promise<JsonReader> {
@@ -126,7 +126,7 @@ export class GitHubDeviceFlow {
       throw GitHubDeviceFlow.unreachable(url, error, signal);
     }
     signal.throwIfAborted();
-    if (Object.isNull(text))
+    if (text === null)
       throw new SignInAnswerTooLargeException(url);
     return GitHubDeviceFlow.read(() => JsonReader.parse(text));
   }

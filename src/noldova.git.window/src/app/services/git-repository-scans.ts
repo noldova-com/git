@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ErrorHandler } from "@angular/core";
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
@@ -13,6 +14,7 @@ import type { DialogService } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
 import { GitRepositoryScanDialogComponent } from "../components/git-repository-scan-dialog/git-repository-scan-dialog.component.ts";
+import type { GitFolderLook } from "../models/git-folder-look.ts";
 import { GitRecentRepositories } from "./git-recent-repositories.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
 
@@ -29,12 +31,18 @@ export class GitRepositoryScans {
     });
   }
 
-  public static offerToDashboard(dialogs: DialogService, context: IWindowPartContext, folder: string, scan: GitRepositoryScan): void {
+  public static offerAsTabs(dialogs: DialogService, context: IWindowPartContext, errors: ErrorHandler, folder: string, scan: GitRepositoryScan): void {
     GitRepositoryScans.offer(dialogs, folder, scan, chosen => {
-      for (const repository of chosen)
+      for (const repository of chosen) {
         GitRecentRepositories.remember(repository);
-      GitWorkspacePages.open(context, null);
+        GitWorkspacePages.openRepository(context, repository, errors);
+      }
     });
+  }
+
+  public static foundIn(look: GitFolderLook): GitRepositoryScan | null {
+    const scan: GitRepositoryScan | null = look.scan();
+    return Object.isNull(scan) || scan.repositories.length === 0 ? null : scan;
   }
 
   public static belowTextOf(folder: string, scan: GitRepositoryScan): string {

@@ -7,13 +7,9 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (host(); as provider) {
-  <div class="row section">
-    <button type="button" class="toggle" [attr.aria-expanded]="isOpen()" (click)="toggle()">
-      <span class="ms">{{ isOpen() ? resources.sectionOpenIcon : resources.sectionClosedIcon }}</span>
-      <span class="caps grow">{{ resources.pullRequestsLabel }}</span>
-    </button>
-    <span class="small muted host">{{ resources.formatPullRequestsHost(provider.hostName, list()?.rows?.length ?? 0) }}</span>
-  </div>
+  <nol-section-header [label]="resources.pullRequestsLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [(expanded)]="isOpen">
+    <span nolSectionHeaderDetail class="host">{{ resources.formatPullRequestsHost(provider.hostName, list()?.rows?.length ?? 0) }}</span>
+  </nol-section-header>
   @if (isOpen()) {
     @switch (list()?.state ?? states.Reading) {
       @case (states.SignedOut) {

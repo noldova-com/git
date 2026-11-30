@@ -59,6 +59,7 @@
 .title-undo {
   display: flex;
   flex: none;
+  margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
 }
 
 .banner {
@@ -87,6 +88,13 @@
 
 .banner-action {
   flex: none;
+}
+
+.operation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
+  margin-top: var(--nol-space-1);
 }
 
 .warning {

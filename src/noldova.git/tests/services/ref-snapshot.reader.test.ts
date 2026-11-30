@@ -101,8 +101,33 @@ describe("RefSnapshotReader", () => {
     assert.equal(snapshot.index, (await repository.runGitAsync(["write-tree"])).trim());
   });
 
-  test("passes on a failure to list the refs, or to read HEAD or its branch, as git's own failure", async () => {
-    for (const failing of ["for-each-ref", "symbolic-ref", "rev-parse --verify --quiet HEAD"]) {
+  test("reads which branches have branch settings in the repository's own config, a dotted name whole, and none when it has none", async () => {
+    const none = await new RefSnapshotReader(runner).readAsync(folders, false);
+    await repository.runGitAsync(["config", "branch.side.remote", "origin"]);
+    await repository.runGitAsync(["config", "branch.side.merge", "refs/heads/side"]);
+    await repository.runGitAsync(["config", "branch.team.v1.2.description", "Release"]);
+    await repository.runGitAsync(["config", "branchless.key", "value"]);
+
+    const snapshot = await new RefSnapshotReader(runner).readAsync(folders, false);
+
+    assert.deepEqual([none.settings, snapshot.settings], [new Set(), new Set(["side", "team.v1.2"])]);
+  });
+
+  test("reads the branch settings as unknown when their list is cut short, whether git had finished or was stopped", async () => {
+    await repository.runGitAsync(["config", "branch.side.remote", "origin"]);
+    runner.truncating = "config --local --name-only";
+    const finished = await new RefSnapshotReader(runner).readAsync(folders, false);
+    runner.failing = "config --local --name-only";
+    runner.failingCode = 128;
+    runner.failingTruncated = true;
+
+    const stopped = await new RefSnapshotReader(runner).readAsync(folders, false);
+
+    assert.deepEqual([finished.settings, stopped.settings], [null, null]);
+  });
+
+  test("passes on a failure to list the refs, or to read HEAD, its branch or the branch settings, as git's own failure", async () => {
+    for (const failing of ["for-each-ref", "symbolic-ref", "rev-parse --verify --quiet HEAD", "config --local --name-only"]) {
       runner.failing = failing;
       runner.failingCode = 128;
       await assert.rejects(new RefSnapshotReader(runner).readAsync(folders, false), (error: unknown) => error instanceof GitFailedException && error.code === FailureCode.Unavailable);

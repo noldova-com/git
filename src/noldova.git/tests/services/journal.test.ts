@@ -36,6 +36,29 @@ describe("Journal", () => {
     assert.deepEqual(new Journal().record("/r/.git", "/r/.git", "git.push", UndoMode.None, before, before).moves, []);
   });
 
+  test("keeps which branches a write made already had branch settings before it, and forgets them with the entry", () => {
+    const journal = new Journal(clock, () => 1);
+    const before = new RefSnapshot("main", a, new Map([["refs/heads/main", a]]), null, new Set(["main", "kept"]));
+    const after = new RefSnapshot("kept", a, new Map([["refs/heads/main", a], ["refs/heads/kept", a], ["refs/heads/fresh", a]]), null, new Set(["main", "kept", "fresh"]));
+
+    const entry = journal.record("/r/.git", "/r/.git", "git.createBranch", UndoMode.Switch, before, after);
+    const settled = journal.settledBeforeOf(entry.id);
+    const none = journal.settledBeforeOf(journal.record("/r/.git", "/r/.git", "git.commit", UndoMode.Refs, before, before).id);
+
+    assert.deepEqual([settled, none, journal.settledBeforeOf(entry.id)], [["kept"], [], []]);
+  });
+
+  test("takes which branches had settings before a write as unknown when the snapshot before it couldn't read them", () => {
+    const journal = new Journal(clock);
+    const before = new RefSnapshot("main", a, new Map([["refs/heads/main", a]]), null, null);
+    const after = new RefSnapshot("fresh", a, new Map([["refs/heads/main", a], ["refs/heads/fresh", a]]), null, new Set(["fresh"]));
+
+    const made = journal.record("/r/.git", "/r/.git", "git.createBranch", UndoMode.Switch, before, after);
+    const other = journal.record("/r/.git", "/r/.git", "git.commit", UndoMode.Refs, before, before);
+
+    assert.deepEqual([journal.settledBeforeOf(made.id), journal.settledBeforeOf(other.id)], [null, []]);
+  });
+
   test("keeps an index write's trees, takes one whose index couldn't be read as not undoable, and keeps no trees for other writes", () => {
     const journal = new Journal(clock);
     const read = journal.record("/r/.git", "/r/.git", "git.stage", UndoMode.Index, snapshot("main", a, {}, b), snapshot("main", a, {}, c));

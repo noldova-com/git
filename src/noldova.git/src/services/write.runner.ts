@@ -7,7 +7,6 @@
  */
 import { isDeepStrictEqual } from "node:util";
 
-import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDecision, type PermissionOutcome } from "@noldova/desktop.runtime";
 import { FailureCode, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
@@ -17,10 +16,12 @@ import { RequestExpiredException } from "../exceptions/request-expired.exception
 import { RequestMovedException } from "../exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../exceptions/request-withdrawn.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
+import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
+import type { INewRepositoryWrite } from "../interfaces/i-new-repository-write.ts";
 import type { IWriteCall } from "../interfaces/i-write-call.ts";
-import type { RefSnapshot } from "../models/ref-snapshot.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
@@ -44,18 +45,22 @@ export class WriteRunner {
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
-    const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
+    const asked = call === null ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     await this.queue.runAsync(folders.commonGitFolder, async () => {
       const status = await this.readAsync(folders, basedOn, write, signal);
-      if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, signal), asked.request))
+      if (asked !== null && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, signal), asked.request))
         throw new RequestMovedException();
       const before = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index, signal);
       call?.markSending();
       this.onWriting(folders.top);
       try {
         await write.runAsync(folders, status, signal);
-        await this.recordAsync(folders, write, before, signal);
+        await this.recordAsync(folders, write, before);
       } catch (error) {
+        if (error instanceof UndoSettingsKeptException) {
+          await this.recordAsync(folders, write, before);
+          throw error;
+        }
         if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
           throw new WriteOutcomeUnknownException(error);
         throw error;
@@ -65,10 +70,31 @@ export class WriteRunner {
     });
   }
 
-  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot, signal?: AbortSignal): Promise<void> {
+  public async runNewAsync(write: INewRepositoryWrite, read: (folder: string) => Promise<RepositoryFolders>, signal?: AbortSignal): Promise<void> {
+    await this.queue.runAsync(write.folder, async () => {
+      this.onWriting(write.folder);
+      try {
+        await write.runAsync(signal);
+        const folders = await read(write.folder);
+        let after: RefSnapshot;
+        try {
+          after = await this.snapshots.readAsync(folders, false);
+        } catch (error) {
+          if (!(error instanceof GitFailureException))
+            throw error;
+          return;
+        }
+        this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, UndoMode.None, new RefSnapshot(null, after.head, after.refs, null), after);
+      } finally {
+        this.onWritten(write.folder);
+      }
+    });
+  }
+
+  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot): Promise<void> {
     let after: RefSnapshot;
     try {
-      after = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index, signal);
+      after = await this.snapshots.readAsync(folders, write.undo === UndoMode.Index);
     } catch (error) {
       if (!(error instanceof GitFailureException))
         throw error;
@@ -84,7 +110,7 @@ export class WriteRunner {
     call: IWriteCall,
     signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const request = await write.requestAsync(folders, await this.readAsync(folders, basedOn, write, signal), call, signal);
-    if (!Object.isNull(request))
+    if (request !== null)
       WriteRunner.requireAllowed(await call.requestPermissionAsync(request));
     return request;
   }

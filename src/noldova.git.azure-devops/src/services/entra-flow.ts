@@ -8,7 +8,6 @@
 
 import { createHash, randomBytes } from "node:crypto";
 
-import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 
@@ -82,11 +81,11 @@ export class EntraFlow {
       throw error;
     }
     signal.throwIfAborted();
-    if (Object.isNull(text))
+    if (text === null)
       throw AzureApi.failure(FailureCode.Unavailable, Resources.tokenAnswerTooLargeMessage);
     if (!response.ok) {
       const refusal: string | null = response.status === Resources.badRequestStatus ? EntraFlow.refusalOf(text) : null;
-      if (!Object.isNull(refusal))
+      if (refusal !== null)
         return refusal;
       throw AzureApi.failure(FailureCode.Unavailable, Resources.formatMicrosoftRefused(response.status));
     }

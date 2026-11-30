@@ -17,9 +17,11 @@ import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullReq
 
 import type { IRemotePlace } from "../interfaces/i-remote-place.ts";
 import { CommitRead } from "../models/commit-read.ts";
+import { GitHubReferenceLink } from "../models/github-reference-link.ts";
 import { ListRead } from "../models/list-read.ts";
 import { ReadQueue } from "../models/read-queue.ts";
 import { AccountEvents } from "./account-events.ts";
+import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubFolders } from "./github-folders.ts";
 import { SignInEvents } from "./sign-in-events.ts";
 import { Resources } from "../../resources.ts";
@@ -63,11 +65,12 @@ export class GitHubPullRequests implements IGitPullRequests {
   }
 
   public claims(remote: GitRemote): boolean {
-    return remote.host === Resources.gitHubHost;
+    return GitHubAccountList.claims(GitHubAccountList.of(this.context)(), remote);
   }
 
   public newPullRequestUrl(remote: GitRemote, source: string, target: string): string | null {
-    return Object.isNull(remote.path) ? null : Resources.formatGitHubNewPullRequestAddress(remote.path, source, target);
+    return Object.isNull(remote.path) ? null
+      : Resources.formatGitHubNewPullRequestAddress(GitHubAccountList.placeOf(remote) ?? Resources.gitHubHost, remote.path, source, target);
   }
 
   public listFor(_folder: string, remote: GitRemote): Signal<GitPullRequestList | null> {
@@ -232,14 +235,14 @@ export class GitHubPullRequests implements IGitPullRequests {
     if (Object.isNull(item) || Object.isNull(item.changes))
       return GitBranchPullRequest.none(0, 0, 0);
     const count = (...states: readonly CheckState[]): number => found.checks.filter(t => states.includes(t.state)).length;
-    const row: GitPullRequestRow = new GitPullRequestRow(item.reference.text, Resources.formatPullRequestLabel(item.reference.number), item.title, item.url,
+    const row: GitPullRequestRow = new GitPullRequestRow(GitHubReferenceLink.keyOf(item.reference), Resources.formatPullRequestLabel(item.reference.number), item.title, item.url,
       item.state === ReferenceState.Draft, found.approvals ?? 0, count(CheckState.Succeeded), count(CheckState.Failed), count(CheckState.Queued, CheckState.Running),
       "", item.changes.baseBranch);
     return GitBranchPullRequest.of(row, GitHubPullRequests.STATES[item.state], item.state === ReferenceState.Open && found.reviewDecision === ReviewDecision.Waiting);
   }
 
   private static reviewRowOf(request: HostReviewRequest): GitPullRequestRow {
-    return new GitPullRequestRow(request.reference.text, Resources.formatPullRequestLabel(request.reference.number), request.title, request.url, request.isDraft, 0,
+    return new GitPullRequestRow(GitHubReferenceLink.keyOf(request.reference), Resources.formatPullRequestLabel(request.reference.number), request.title, request.url, request.isDraft, 0,
       0, 0, 0, "", null, request.account);
   }
 
@@ -266,7 +269,7 @@ export class GitHubPullRequests implements IGitPullRequests {
   }
 
   private static rowOf(row: HostPullRequestRow): GitPullRequestRow {
-    return new GitPullRequestRow(row.reference.text, Resources.formatPullRequestLabel(row.reference.number), row.title, row.url, row.isDraft, row.approvals,
+    return new GitPullRequestRow(GitHubReferenceLink.keyOf(row.reference), Resources.formatPullRequestLabel(row.reference.number), row.title, row.url, row.isDraft, row.approvals,
       row.passed, row.failing, row.pending, row.headBranch, row.baseBranch);
   }
 

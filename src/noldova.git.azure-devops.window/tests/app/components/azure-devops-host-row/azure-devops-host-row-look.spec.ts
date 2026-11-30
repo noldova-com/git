@@ -13,15 +13,17 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, CheckState, HostAccount, HostChanges, HostCheck, HostItem, HostReference, HostSignIn, ReferenceKind,
-  ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostReference, HostSignIn,
+  ReferenceKind, ReferenceState, RepositoryAccount } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 
+import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -186,7 +188,7 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(state.height, px(1));
     AppearanceFixture.expectPixels(titleBox.left - state.right, px(0.5));
     AppearanceFixture.expectPixels(open.left - titleBox.right, px(0.5));
-    AppearanceFixture.expectPixels(card.right - open.right, px(0.625) + border);
+    AppearanceFixture.expectPixels(card.right - open.right, px(0.375) + border);
     AppearanceFixture.expectPixels(line.top - card.top, px(0.5) + border);
     AppearanceFixture.expectTruncates(find(root, ".title .text"));
     AppearanceFixture.expectTruncates(all(root, ".name .text").at(-1) ?? find(root, ".name .text"));
@@ -208,6 +210,7 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
     expect(all(root, ".check-icon").map(t => getComputedStyle(t).color)).toEqual([resolve("var(--nol-status-failed)"),
       resolve("var(--nol-text-muted)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-status-ok)")]);
 
+    expect(RightEdge.missesOf(root, RightEdge.endOf(find(root, ".check-state")), [".pr .line .open"])).toEqual([]);
     await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-pull-request-${mode}.png` });
   });
 
@@ -315,6 +318,44 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
       fixture.destroy();
       TestBed.resetTestingModule();
     }
+  });
+
+  it.each(AppearanceFixture.modes)("sets the account line under the card, its mark on the card's icons, its quiet switch's end on the open button's glyph with a 1.5rem target that leaves the line as it was, in %s mode", async mode => {
+    const fixture = await openAsync(mode, HostSignIn.signedIn(account), answer, (context, requests) => {
+      AzureDevOpsAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(account), "dev.azure.com/fabrikam"),
+        new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@example.com", null, null, [])), "dev.azure.com/fabrikam")]));
+      requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const card = find(root, ".pr").getBoundingClientRect();
+    const state = find(root, ".state").getBoundingClientRect();
+    const line = find(root, ".account").getBoundingClientRect();
+    const mark = find(root, ".account .notice-mark").getBoundingClientRect();
+    const text = find(root, ".account .notice-text");
+    const switcher = find(root, ".account button");
+    const button = switcher.getBoundingClientRect();
+    const quiet = getComputedStyle(switcher);
+    const words = getComputedStyle(text);
+    const link = resolve("var(--nol-link)");
+
+    AppearanceFixture.expectPixels(line.top - card.bottom, px(0.5));
+    AppearanceFixture.expectPixels(mark.left, state.left);
+    AppearanceFixture.expectPixels(RightEdge.endOf(switcher), RightEdge.endOf(find(root, ".open")));
+    AppearanceFixture.expectPixels(mark.top + mark.height / 2, line.top + line.height / 2);
+    AppearanceFixture.expectPixels(text.getBoundingClientRect().left - mark.right, px(0.5));
+    AppearanceFixture.expectPixels(button.top + button.height / 2, text.getBoundingClientRect().top + text.getBoundingClientRect().height / 2);
+    AppearanceFixture.expectPixels(button.height, px(1.5));
+    AppearanceFixture.expectPixels(find(root, ".board").getBoundingClientRect().top - line.bottom, px(0.25));
+    switcher.style.display = "none";
+    const without = find(root, ".account").getBoundingClientRect();
+    switcher.style.display = "";
+    AppearanceFixture.expectPixels(without.height, line.height);
+    expect([text.textContent?.trim(), words.color]).toEqual(["Account: lee@example.com", getComputedStyle(find(root, ".account")).color]);
+    expect([switcher.textContent?.trim(), quiet.color, quiet.borderTopWidth, quiet.backgroundColor, quiet.paddingLeft, quiet.fontSize, quiet.fontWeight])
+      .toEqual(["Switch account", link, "0px", "rgba(0, 0, 0, 0)", "0px", words.fontSize, words.fontWeight]);
+    await page.screenshot({ path: `${screenshots}/host-row-account-${mode}.png`, element: find(root, ".dock") });
   });
 
   it("draws the failure notice's border and error mark in the system's colours, in forced colours", async () => {

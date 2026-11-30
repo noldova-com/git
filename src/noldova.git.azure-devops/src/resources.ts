@@ -30,6 +30,15 @@ export class Resources {
   public static readonly repositoryIdPattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   public static readonly signInSecret: string = "git-azure-devops.signIn";
   public static readonly microsoftSignInSecret: string = "git-azure-devops.microsoftSignIn";
+  public static readonly accountsSecret: string = "git-azure-devops.accounts";
+  public static readonly picksCap: number = 200;
+  public static readonly unknownAccountMessage: string = "This Azure DevOps account isn't kept on this computer any more.";
+  public static readonly keptAccountsUnreadable: string = "The Azure DevOps accounts kept on this computer couldn't be read; only the first account was restored.";
+  public static readonly accountAlreadyKept: string = "An added Azure DevOps account signed in to an organization as an account already kept there, so its token was forgotten and it ended signed out as already kept.";
+  public static readonly accountsUnreadMessage: string = "The Azure DevOps accounts kept on this computer aren't read, so no account can be added until they are; the ones kept stay as they are.";
+  public static readonly accountsNotKept: string = "The Azure DevOps accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes.";
+  public static readonly accountsField: string = "accounts";
+  public static readonly picksField: string = "picks";
   public static readonly rejectedStatus: "rejected" = "rejected";
   public static readonly entraClientId: string = "a1e591a3-da4c-47be-995b-3bc71493bf84";
   public static readonly entraAuthorizeUrl: string = "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize";
@@ -147,15 +156,19 @@ export class Resources {
   public static readonly rateLimitedMessage: string = "Azure DevOps is limiting this account's requests; try again later.";
   public static readonly tokenExpectedMessage: string = "The sign-in takes a token that isn't blank and an organization's name, as { token, organization }.";
   public static readonly organizationExpectedMessage: string = "The sign-in with Microsoft takes an organization's name, as { organization }.";
+  public static readonly organizationAccountExpectedMessage: string = "The organization's account read takes an organization's name, as { organization }.";
   public static readonly notFromWindowMessage: string = "Only a person's sign-in in a window signs in to Azure DevOps.";
   public static readonly linkExpectedMessage: string = "The branch link takes { host, path, id, branch }: an Azure DevOps remote's host and path, a work item's id and a branch's name.";
   public static readonly repositoryNotFoundMessage: string = "Azure DevOps doesn't show this repository.";
   public static readonly workItemNotFoundMessage: string = "Azure DevOps doesn't show this work item.";
   public static readonly cannotWriteCodeMessage: string = "The Azure DevOps token can't write code comments; it needs the Code (Read & write) scope.";
   public static readonly threadNotFoundMessage: string = "Azure DevOps doesn't show this comment thread.";
-  public static readonly replyExpectedMessage: string = "The reply takes { reference, thread, parent, body }: an Azure DevOps pull request's reference, a thread's id, the id of the comment it answers and a text that isn't blank, at most 150,000 characters.";
-  public static readonly threadChangeExpectedMessage: string = "The thread change takes { reference, thread, state }: an Azure DevOps pull request's reference, a thread's id and Active or Resolved.";
-  public static readonly voteExpectedMessage: string = "The vote takes { reference, vote }: an Azure DevOps pull request's reference and 10, 5, 0, -5 or -10.";
+  public static readonly replyExpectedMessage: string = "The reply takes { reference, thread, parent, body, login? }: an Azure DevOps pull request's reference, a thread's id, "
+    + "the id of the comment it answers, a text that isn't blank, at most 150,000 characters, and the signed-in account to reply as.";
+  public static readonly threadChangeExpectedMessage: string = "The thread change takes { reference, thread, state, login? }: an Azure DevOps pull request's reference, a thread's id, "
+    + "Active or Resolved, and the signed-in account to change it as.";
+  public static readonly voteExpectedMessage: string = "The vote takes { reference, vote, login? }: an Azure DevOps pull request's reference, 10, 5, 0, -5 or -10, "
+    + "and the signed-in account to vote as.";
   public static readonly peopleQueryExpectedMessage: string = "The search takes { reference, query }: an Azure DevOps pull request's reference and 3 to 100 characters.";
   public static readonly reviewerExpectedMessage: string = "Adding a reviewer takes { reference, descriptor }: an Azure DevOps pull request's reference and a person's or group's descriptor.";
   public static readonly cannotAddReviewerMessage: string = "The Azure DevOps token can't add reviewers; it needs the Code (Read & write) scope.";
@@ -194,6 +207,12 @@ export class Resources {
   public static readonly propertyValueField: string = "$value";
   public static readonly displayNameField: string = "displayName";
   public static readonly valueField: string = "value";
+  public static readonly webUrlField: string = "webUrl";
+  public static readonly isDisabledField: string = "isDisabled";
+  public static readonly visibilityField: string = "visibility";
+  public static readonly publicVisibility: string = "public";
+  public static readonly repositoryNameSeparator: string = "/";
+  public static readonly sortLocale: string = "en";
   public static readonly repositoryField: string = "repository";
   public static readonly projectField: string = "project";
   public static readonly idField: string = "id";
@@ -386,6 +405,10 @@ export class Resources {
     [PolicyState.Rejected]: CheckState.Failed, [PolicyState.NotApplicable]: CheckState.Neutral
   };
 
+  public static formatSignedOutAs(login: string): string {
+    return `Sign in to Azure DevOps as ${login} to write as that account.`;
+  }
+
   public static formatBasic(token: string): string {
     return `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
   }
@@ -432,6 +455,10 @@ export class Resources {
 
   public static formatConnectionDataUrl(organization: string): string {
     return `https://dev.azure.com/${organization}/_apis/connectionData`;
+  }
+
+  public static formatRepositoriesUrl(organization: string): string {
+    return `https://dev.azure.com/${organization}/_apis/git/repositories?api-version=7.1`;
   }
 
   public static formatRepositoryUrl(organization: string, project: string, name: string): string {
@@ -641,6 +668,22 @@ export class Resources {
 
   public static formatSignInNotChecked(reason: string): string {
     return `The kept Azure DevOps sign-in couldn't be checked now, so it stays: ${reason}`;
+  }
+
+  public static formatAccountSecret(id: number): string {
+    return `git-azure-devops.account${id}`;
+  }
+
+  public static formatMicrosoftAccountSecret(id: number): string {
+    return `git-azure-devops.microsoftAccount${id}`;
+  }
+
+  public static formatKeptAccountsUnread(reason: string): string {
+    return `The Azure DevOps accounts kept on this computer couldn't be read: ${reason}`;
+  }
+
+  public static formatPlace(organization: string): string {
+    return `${Resources.host}${Resources.pathSeparator}${organization.toLowerCase()}`;
   }
 
 }

@@ -24,6 +24,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewCommands } from "../../services/git-view-commands.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitBranchCardComponent } from "../git-branch-card/git-branch-card.component.ts";
@@ -49,6 +50,7 @@ export class GitViewComponent {
   protected readonly phases: typeof GitViewPhase = GitViewPhase;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly showsBranch: Signal<boolean> = GitViewOptions.showsBranch;
   protected readonly switching: Signal<string | null> = computed(() => GitPendingSwitch.branchOf(this.state.folder()));
@@ -56,15 +58,17 @@ export class GitViewComponent {
   protected readonly linkFailed: WritableSignal<boolean> = signal(false);
   protected readonly firstConflict: Signal<string | null> = computed(() =>
     this.state.groups().filter(t => t.kind === GitFileGroupKind.Conflicts).flatMap(t => t.rows)[0]?.path ?? null);
+  protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly offersGit: Signal<boolean> = computed(() => this.state.phase() === GitViewPhase.GitMissing || this.state.phase() === GitViewPhase.GitTooOld);
+  protected readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
 
-  private readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   private readonly lookFolder: Signal<string | null> = computed(() => this.state.phase() === GitViewPhase.NotRepository ? this.state.readFolder() : null);
-  private readonly offer = (scan: GitRepositoryScan): void => GitRepositoryScans.offerToDashboard(this.dialogs, this.context, this.state.readFolder(), scan);
+  private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.errors, folder, scan);
 
   public constructor() {
     const destroyed: DestroyRef = inject(DestroyRef);
     destroyed.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
+    destroyed.onDestroy(GitViewCommands.attach(this.state));
     effect(() => {
       const folder: string | null = this.lookFolder();
       untracked(() => this.lookUnder(folder));
@@ -126,6 +130,18 @@ export class GitViewComponent {
 
   protected abortOperation(): void {
     void this.state.abortOperationAsync().catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected continueOperation(): void {
+    void this.state.continueOperationAsync().catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected openFound(look: GitFolderLook, scan: GitRepositoryScan): void {
+    void GitFolderLooks.offerKeptAsync(look, scan, new GitRuntimeClient(this.context), this.offer);
+  }
+
+  protected skipOperation(): void {
+    void this.state.skipOperationAsync().catch((error: unknown) => this.errors.handleError(error));
   }
 
   private lookUnder(folder: string | null): void {

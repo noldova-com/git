@@ -1,0 +1,134 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+import "@noldova/context.core";
+import type { CommandContribution } from "@noldova/desktop.window";
+import { FileState, StatusUpstream } from "@noldova/git.protocol";
+import { describe, expect, it } from "vitest";
+
+import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
+import { GitViewStateService } from "../../../src/app/services/git-view-state.service.ts";
+import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
+import { GitViewFixture } from "../../fixtures/git-view.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
+
+describe("GitViewCommands", () => {
+  const changed = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified), GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)],
+    new StatusUpstream("origin/main", 1, 1, false));
+  const writes: Readonly<Record<string, null>> = { "git.fetch": null, "git.pull": null, "git.push": null, "git.stash": null, "git.stage": null, "git.commit": null, "git.createBranch": null };
+
+  const commandOf = (name: string): CommandContribution => {
+    const found: CommandContribution | undefined = GitViewCommands.contributions().find(t => t.name === name);
+    if (Object.isUndefined(found))
+      throw new Error(`No command ${name}.`);
+    return found;
+  };
+  const enabled = (): readonly string[] => GitViewCommands.contributions().filter(t => t.isEnabled(null)).map(t => t.name);
+  const disabled = (view: GitViewFixture, selector: string): boolean | null => view.all(selector).map(t => t instanceof HTMLButtonElement && t.disabled)[0] ?? null;
+
+  it("names each of the Git view's actions as a command with its button's words, icon and, where a Git client's convention names one, its key", () => {
+    expect(GitViewCommands.contributions().map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
+      ["git.fetchChanges", "Git: Fetch", "download", null],
+      ["git.pullChanges", "Git: Pull", "arrow_downward", null],
+      ["git.pushChanges", "Git: Push", "arrow_upward", "Mod+P"],
+      ["git.stashChanges", "Git: Stash", "inventory_2", "Mod+Shift+S"],
+      ["git.stageAll", "Git: Stage all", "add", null],
+      ["git.commitChanges", "Git: Commit", "check", null],
+      ["git.newBranch", "Git: New branch", "call_split", "Mod+Shift+N"]
+    ]);
+  });
+
+  it("leaves every command off while no Git view is open, so Search lists none, and lists Fetch for fetch once one shows a repository", async () => {
+    const before: readonly string[] = enabled();
+    await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": changed.toJson() });
+    const found: readonly string[] = GitViewCommands.contributions().filter(t => t.isEnabled(null) && t.title.toLowerCase().includes("fetch")).map(t => t.title);
+
+    expect([before, found]).toEqual([[], ["Git: Fetch"]]);
+  });
+
+  it("runs each command through the Git view's writer on the status it read, sending what its button sends", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.status": changed.toJson() });
+    view.state.message.set("Fix the view");
+
+    for (const name of ["git.fetchChanges", "git.pullChanges", "git.pushChanges", "git.stashChanges", "git.stageAll", "git.commitChanges"])
+      await commandOf(name).runAsync(null);
+
+    expect(["git.fetch", "git.pull", "git.push", "git.stash", "git.stage", "git.commit"].map(t => view.requested(t).length)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect([view.requested("git.stage")[0], view.requested("git.commit")[0]]).toEqual([
+      { folder: GitFixtures.folder, paths: ["b.ts"], basedOn: "f1" }, { folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }
+    ]);
+  });
+
+  it("asks a new branch's name in the app's dialog and creates it, and creates none when the dialog is cancelled", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.status": changed.toJson() });
+    const dialog = (): HTMLElement | null => document.querySelector("nol-git-bulk-branch-dialog");
+    const answerAsync = async (selector: string, name: string | null): Promise<void> => {
+      await view.untilAsync(() => !Object.isNull(dialog()));
+      await view.fixture.whenStable();
+      const field: HTMLInputElement | null | undefined = dialog()?.querySelector<HTMLInputElement>(".name");
+      if (!Object.isNull(name) && !Object.isNullOrUndefined(field)) {
+        field.value = name;
+        field.dispatchEvent(new Event("input"));
+        await view.fixture.whenStable();
+      }
+      dialog()?.querySelector<HTMLButtonElement>(selector)?.click();
+    };
+
+    const cancelled: Promise<unknown> = commandOf("git.newBranch").runAsync(null);
+    await answerAsync(".cancel", null);
+    await cancelled;
+    const none: readonly unknown[] = view.requested("git.createBranch");
+    const created: Promise<unknown> = commandOf("git.newBranch").runAsync(null);
+    await answerAsync(".create", "feature/kit");
+    await created;
+
+    expect([none, view.requested("git.createBranch")]).toEqual([[], [{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1" }]]);
+  });
+
+  it.each([
+    ["changes on a branch ahead and behind its upstream", changed, ["git.fetchChanges", "git.pullChanges", "git.pushChanges", "git.stashChanges", "git.stageAll", "git.newBranch"]],
+    ["a clean branch with no upstream", GitFixtures.status(), ["git.fetchChanges", "git.pushChanges", "git.newBranch"]],
+    ["a clean branch level with its upstream", GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, false)), ["git.fetchChanges", "git.pullChanges", "git.newBranch"]],
+    ["a branch whose upstream is gone", GitFixtures.status([], new StatusUpstream("origin/old", 0, 0, true)), ["git.fetchChanges", "git.newBranch"]],
+    ["a detached head", GitFixtures.status([], null, { branch: null }), ["git.fetchChanges", "git.newBranch"]]
+  ])("turns each command on exactly while its button is enabled, for %s", async (_, status, names) => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
+
+    expect(enabled()).toEqual(names);
+    const buttons: Readonly<Record<string, string>> = { "git.pullChanges": ".pull", "git.pushChanges": ".push", "git.stageAll": "nol-git-file-group:last-of-type .move-all", "git.commitChanges": ".commit" };
+    expect(Object.entries(buttons).flatMap(([name, selector]) => {
+      const button: boolean | null = disabled(view, selector);
+      return Object.isNull(button) || button === !commandOf(name).isEnabled(null) ? [] : [name];
+    })).toEqual([]);
+  });
+
+  it("turns Commit on once a message is typed with files staged, as the Commit button, and every command off while a write runs", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": changed.toJson() });
+    const before: boolean = commandOf("git.commitChanges").isEnabled(null);
+    view.state.message.set("Fix the view");
+    await view.fixture.whenStable();
+    const typed: readonly boolean[] = [commandOf("git.commitChanges").isEnabled(null), disabled(view, ".commit") === false];
+    view.state.busy.set(true);
+
+    expect([before, typed, enabled()]).toEqual([false, [true, true], []]);
+  });
+
+  it("does nothing once the Git view closes, and keeps following the view that opened last when an earlier one closes", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.status": changed.toJson() });
+    const other: GitViewStateService = TestBed.runInInjectionContext(() => new GitViewStateService());
+    const detach: () => void = GitViewCommands.attach(other);
+    view.fixture.destroy();
+    await Wait.until(() => commandOf("git.fetchChanges").isEnabled(null));
+    detach();
+
+    await commandOf("git.fetchChanges").runAsync(null);
+
+    expect([enabled(), view.requested("git.fetch")]).toEqual([[], []]);
+  });
+});

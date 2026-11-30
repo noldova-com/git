@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { SignInFailure } from "../enums/sign-in-failure.ts";
@@ -30,15 +29,15 @@ export class HostSignIn {
 
   public constructor(state: SignInState, deviceCode: DeviceCode | null, account: HostAccount | null, failure: SignInFailure | null, reader?: JsonReader,
     address: string | null = null) {
-    if ((state === SignInState.Waiting) !== (!Object.isNull(deviceCode) || !Object.isNull(address)))
-      FieldCheck.fail(Object.isNull(deviceCode) && !Object.isNull(address) ? Resources.addressField : Resources.deviceCodeField, Resources.deviceCodeExpected, reader);
-    if (!Object.isNull(deviceCode) && !Object.isNull(address))
+    if ((state === SignInState.Waiting) !== (deviceCode !== null || address !== null))
+      FieldCheck.fail(deviceCode === null && address !== null ? Resources.addressField : Resources.deviceCodeField, Resources.deviceCodeExpected, reader);
+    if (deviceCode !== null && address !== null)
       FieldCheck.fail(Resources.addressField, Resources.deviceCodeExpected, reader);
-    if (!Object.isNull(address))
+    if (address !== null)
       FieldCheck.requireHttps(address, Resources.addressField, reader);
-    if ((state === SignInState.SignedIn) !== (!Object.isNull(account)))
+    if ((state === SignInState.SignedIn) !== (account !== null))
       FieldCheck.fail(Resources.accountField, Resources.accountExpected, reader);
-    if (state !== SignInState.SignedOut && !Object.isNull(failure))
+    if (state !== SignInState.SignedOut && failure !== null)
       FieldCheck.fail(Resources.failureField, Resources.failureExpected, reader);
 
     this.state = state;
@@ -82,7 +81,7 @@ export class HostSignIn {
       [Resources.deviceCodeField]: this.deviceCode?.toJson() ?? null,
       [Resources.accountField]: this.account?.toJson() ?? null,
       [Resources.failureField]: this.failure,
-      ...Object.isNull(this.address) ? {} : { [Resources.addressField]: this.address }
+      ...this.address === null ? {} : { [Resources.addressField]: this.address }
     };
   }
 }

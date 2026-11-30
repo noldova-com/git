@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
@@ -16,12 +15,14 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
 
 import { SignInMethod } from "./models/sign-in-method.ts";
+import { TokenConnect } from "./models/token-connect.ts";
 import { Resources } from "./resources.ts";
 import { GitHubAccess } from "./services/github-access.ts";
 import { GitHubAccounts } from "./services/github-accounts.ts";
 import { GitHubApi } from "./services/github-api.ts";
 import { GitHubAvatars } from "./services/github-avatars.ts";
 import { GitHubDeviceFlow } from "./services/github-device-flow.ts";
+import { GitHubFolderUsers } from "./services/github-folder-users.ts";
 import { GitHubReads } from "./services/github-reads.ts";
 import { GitHubTools } from "./tools/github-tools.ts";
 
@@ -33,7 +34,7 @@ export class RuntimePart implements IRuntimePart {
   private tools: GitHubTools | null = null;
 
   public get isActive(): boolean {
-    return !Object.isNull(this.context);
+    return this.context !== null;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -57,7 +58,7 @@ export class RuntimePart implements IRuntimePart {
     ];
     for (const method of methods) {
       context.registerMethod(method.name, {
-        handleAsync: async request => (await method.run(Object.isNull(request.payload) ? RuntimePart.firstAccount : RuntimePart.read(request, AccountQuery.fromJson).account)).toJson()
+        handleAsync: async request => (await method.run(request.payload === null ? RuntimePart.firstAccount : RuntimePart.read(request, AccountQuery.fromJson).account)).toJson()
       });
     }
     context.registerMethod(GitHubNames.readReferenceMethod, {
@@ -71,6 +72,9 @@ export class RuntimePart implements IRuntimePart {
     });
     context.registerMethod(GitHubNames.readPullRequestsMethod, {
       handleAsync: async request => (await reads.readPullRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
+    });
+    context.registerMethod(GitHubNames.readRepositoriesMethod, {
+      handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, AccountQuery.fromJson), request.signal)).toJson()
     });
     context.registerMethod(GitHubNames.readReviewRequestsMethod, {
       handleAsync: async request => (await reads.readReviewRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
@@ -107,13 +111,18 @@ export class RuntimePart implements IRuntimePart {
         const query: FolderQuery = RuntimePart.read(RuntimePart.fromWindow(request, Resources.folderNotFromWindowMessage), FolderQuery.fromJson);
         const repositories: GitRepositories = RuntimePart.gitOf(context);
         const remote: GitRemote | null = await repositories.readRemoteAsync(query.folder, query.remote, request.signal);
-        if (Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path))
+        if (remote === null || remote.host === null || remote.path === null)
           return new RepositoryAccount(null).toJson();
         accounts.useUser(remote.host, remote.path, await repositories.readRemoteUserAsync(query.folder, query.remote, request.signal));
         return (await accounts.repositoryAccountAsync(remote.host, remote.path, request.signal)).toJson();
       }
     });
-    context.publishService(GitHubNames.accessService, new GitHubAccess(accounts));
+    context.registerMethod(GitHubNames.signInWithTokenMethod, {
+      handleAsync: async request => (await accounts.connectAsync(RuntimePart.read(RuntimePart.fromWindow(request, Resources.tokenNotFromWindowMessage),
+        TokenConnect.fromJson), request.signal)).toJson()
+    });
+    context.publishService(GitHubNames.accessService, new GitHubAccess(accounts,
+      new GitHubFolderUsers(() => context.getService(GitNames.repositoriesService, GitRepositories))));
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
     this.context = context;
     this.accounts = accounts;
@@ -131,7 +140,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static fromWindow(request: RequestContext, message: string): RequestContext {
-    if (Object.isNull(request.window) || request.client !== ShellClients.mainProcess)
+    if (request.window === null || request.client !== ShellClients.mainProcess)
       throw GitHubApi.failure(FailureCode.Unauthorized, message);
     return request;
   }

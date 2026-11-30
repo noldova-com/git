@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { FileChangeKind } from "../enums/file-change-kind.ts";
@@ -23,9 +22,9 @@ export class HostPullRequestFile {
 
   public constructor(path: string, kind: FileChangeKind, previousPath: string | null, reader?: JsonReader) {
     FieldCheck.requireText(path, Resources.pathField, reader);
-    if (!Object.isNull(previousPath))
+    if (previousPath !== null)
       FieldCheck.requireText(previousPath, Resources.previousPathField, reader);
-    if ((!Object.isNull(previousPath)) !== (kind === FileChangeKind.Renamed))
+    if ((previousPath !== null) !== (kind === FileChangeKind.Renamed))
       FieldCheck.fail(Resources.previousPathField, Resources.previousPathExpected, reader);
 
     this.path = path;

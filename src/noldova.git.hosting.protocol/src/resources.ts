@@ -57,6 +57,9 @@ export class Resources {
   public static readonly maximumReviewRequestRows: number = 100;
   public static readonly reviewRequestRowsExpected: string = "at most 100 review requests, and none while signed out";
   public static readonly reviewRequestsMoreExpected: string = "more only while signed in";
+  public static readonly maximumRepositoryRows: number = 300;
+  public static readonly repositoryRowsExpected: string = "at most 300 repositories, and none while signed out";
+  public static readonly repositoriesMoreExpected: string = "more only while signed in";
   public static readonly maximumPullRequestCommits: number = 250;
   public static readonly pullRequestCommitsExpected: string = "at most 250 commits";
   public static readonly pullRequestCommitsMoreExpected: string = "more only after 250 commits";
@@ -79,6 +82,8 @@ export class Resources {
   public static readonly commitCommentsUrlExpected: string = "a page exactly when there are comments";
   public static readonly countsExpected: string = "zero counts when the host doesn't count them";
   public static readonly accountIdsExpected: string = "accounts with each id once";
+  public static readonly placeExpected: string = "a lowercase host name, with its port or a path if it has one, and no scheme, user name or trailing '/'";
+  public static readonly placePattern: RegExp = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::[0-9]+)?(?:\/[a-z0-9._-]+)*$/;
   public static readonly commentParentExpected: string = "a parent other than the comment itself";
   public static readonly lineExpected: string = "a line only on a thread that names a file";
   public static readonly commentsExpected: string = "at least one comment";
@@ -92,6 +97,7 @@ export class Resources {
   public static readonly remoteField: string = "remote";
   public static readonly accountsField: string = "accounts";
   public static readonly signInField: string = "signIn";
+  public static readonly placeField: string = "place";
   public static readonly failureField: string = "failure";
   public static readonly userCodeField: string = "userCode";
   public static readonly verificationUriField: string = "verificationUri";
@@ -132,6 +138,8 @@ export class Resources {
   public static readonly reviewDecisionField: string = "reviewDecision";
   public static readonly bodyField: string = "body";
   public static readonly isDraftField: string = "isDraft";
+  public static readonly isPrivateField: string = "isPrivate";
+  public static readonly pushedAtField: string = "pushedAt";
   public static readonly capabilitiesField: string = "capabilities";
   public static readonly personField: string = "person";
   public static readonly voteField: string = "vote";

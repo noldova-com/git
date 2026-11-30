@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -29,7 +28,7 @@ export class HostReviewRequest {
     FieldCheck.requireText(title, Resources.titleField, reader);
     FieldCheck.requireHttps(url, Resources.urlField, reader);
     FieldCheck.requirePositive(createdAt, Resources.createdAtField, reader);
-    if (!Object.isNull(account))
+    if (account !== null)
       FieldCheck.requireText(account, Resources.accountField, reader);
 
     this.reference = reference;
@@ -61,7 +60,7 @@ export class HostReviewRequest {
       [Resources.urlField]: this.url,
       [Resources.isDraftField]: this.isDraft,
       [Resources.createdAtField]: this.createdAt,
-      ...(Object.isNull(this.account) ? {} : { [Resources.accountField]: this.account })
+      ...(this.account === null ? {} : { [Resources.accountField]: this.account })
     };
   }
 }

@@ -51,7 +51,7 @@ describe("GitAgentsComponent", () => {
     const state: DOMRect = mounted.element.querySelector(".run .state")?.getBoundingClientRect() ?? new DOMRect();
     const states: Element[] = [...mounted.element.querySelectorAll(".run .state")];
 
-    expect([texts(mounted.element, ".section .toggle"), texts(mounted.element, ".section .worktrees")]).toEqual([["keyboard_arrow_down Agents"], ["3 worktrees"]]);
+    expect([texts(mounted.element, "nol-section-header .nol-section-header-label"), texts(mounted.element, "nol-section-header .worktrees")]).toEqual([["Agents"], ["3 worktrees"]]);
     expect(texts(mounted.element, ".run")).toEqual([
       "smart_toy Blame gutter progress_activity", "smart_toy Flaky watch test pan_tool", "smart_toy Docs check_circle", "smart_toy Lint error"
     ]);
@@ -67,15 +67,15 @@ describe("GitAgentsComponent", () => {
     const runs: WritableSignal<readonly GitAgentRow[] | null> = signal([blameGutter]);
     provide(runs);
     const mounted: IMounted = await mount();
-    const header: string[] = texts(mounted.element, ".section .worktrees");
-    mounted.element.querySelector<HTMLElement>(".toggle")?.click();
+    const header: string[] = texts(mounted.element, "nol-section-header .worktrees");
+    mounted.element.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
     await mounted.fixture.whenStable();
-    const folded: string[] = [mounted.element.querySelector(".toggle")?.getAttribute("aria-expanded") ?? "", String(mounted.element.querySelectorAll(".run").length)];
-    mounted.element.querySelector<HTMLElement>(".toggle")?.click();
+    const folded: string[] = [mounted.element.querySelector(".nol-section-header-toggle")?.getAttribute("aria-expanded") ?? "", String(mounted.element.querySelectorAll(".run").length)];
+    mounted.element.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
     runs.set(null);
     await mounted.fixture.whenStable();
 
-    expect([header, folded, texts(mounted.element, ".note"), texts(mounted.element, ".section .worktrees")]).toEqual([
+    expect([header, folded, texts(mounted.element, ".note"), texts(mounted.element, "nol-section-header .worktrees")]).toEqual([
       ["1 worktree"], ["false", "0"], ["No agents work in this repository"], []
     ]);
   });

@@ -6,17 +6,15 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<h3 class="header">
-  <span class="title">{{ resources.groupTitles[group().kind] }}</span>
-  <span class="count">{{ group().rows.length }}</span>
-  <span class="spacer"></span>
-  <nol-git-file-layout-button class="layout" [layout]="state.fileLayout" />
+<nol-section-header [label]="resources.groupTitles[group().kind]" [level]="3" [uppercase]="true" [actionsShown]="true">
+  <span nolSectionHeaderDetail class="count">{{ group().rows.length }}</span>
+  <nol-git-file-layout-button nolSectionHeaderAction class="layout" [layout]="state.fileLayout" />
   @if (group().kind !== kinds.Conflicts) {
-    <button type="button" class="move-all" [disabled]="state.busy()" (click)="moveAll()">
+    <button nolSectionHeaderAction type="button" class="move-all" [disabled]="state.busy()" (click)="moveAll()">
       {{ group().kind === kinds.Staged ? resources.unstageAllLabel : resources.stageAllLabel }}
     </button>
   }
-</h3>
+</nol-section-header>
 <ul class="files">
   @for (item of items(); track item.key) {
     @if (item.row; as row) {
@@ -34,23 +32,25 @@ LICENSE file in the root directory of this source tree.
             <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
           </button>
         }
-        @if (isOpen) {
-          @let wrapLabel = wrapped().has(row.key) ? resources.unwrapLinesLabel : resources.wrapLinesLabel;
-          <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
-            (click)="toggleWrap(row)"></button>
-        }
-        @if (row.group !== kinds.Conflicts) {
-          @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
-          <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
-            [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>
-        }
-        @if (row.group === kinds.Changes) {
-          @let discardLabel = resources.formatDiscard(row.path);
-          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
-            [disabled]="state.busy()" (click)="discardAsync(row)"></button>
-        }
-        <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
-          [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
+        <span class="actions">
+          @if (isOpen) {
+            @let wrapLabel = wrapped().has(row.key) ? resources.unwrapLinesLabel : resources.wrapLinesLabel;
+            <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
+              (click)="toggleWrap(row)"></button>
+          }
+          @if (row.group !== kinds.Conflicts) {
+            @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
+            <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
+              [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>
+          }
+          @if (row.group === kinds.Changes) {
+            @let discardLabel = resources.formatDiscard(row.path);
+            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
+              [disabled]="state.busy()" (click)="discardAsync(row)"></button>
+          }
+          <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
+            [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
+        </span>
       </div>
       @if (isOpen) {
         <div class="diff" [class.wrapped]="wrapped().has(row.key)">

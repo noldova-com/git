@@ -9,8 +9,7 @@
 import type { BinaryToTextEncoding } from "node:crypto";
 import { constants } from "node:fs";
 
-import "@noldova/context.core";
-import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
+import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
 import { TreeWatch } from "./enums/tree-watch.ts";
 import { GitVersion } from "./models/git-version.ts";
@@ -37,6 +36,7 @@ export class Resources {
   public static readonly removeWorktreeAction: string = "git.removeWorktree";
   public static readonly worktreeOutcomeUnknown: string = "The call was cancelled while the worktree was changing. Read it again before trying again.";
   public static readonly worktreeWithdrawn: string = "The call ended before its request was answered, so nothing changed.";
+  public static readonly cloneCancelled: string = "The clone was cancelled.";
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
@@ -81,6 +81,11 @@ export class Resources {
   public static readonly pullNoUpstream: string = "This branch has no upstream to pull from, or its upstream is gone. Publish it first.";
   public static readonly fetchNoUpstream: string = "This branch has no upstream to fetch, or its upstream is gone. Publish it first.";
   public static readonly nothingToStash: string = "There are no changes to stash.";
+  public static readonly cloneUrlRefused: string = "This address can't be cloned: use an https, http or ssh address, user@host:path, or a local folder.";
+  public static readonly cloneFolderNotEmpty: string = "The folder to clone into already exists and isn't empty. Choose a new folder, or an empty one.";
+  public static readonly initAlreadyRepository: string = "This folder is already inside a Git repository, so nothing ran.";
+  public static readonly cloneHostUnreachable: string = "Git couldn't reach the repository's host. Check the address and your connection.";
+  public static readonly cloneRepositoryNotFound: string = "The host answered that the repository doesn't exist, which is also its answer when your Git credentials can't read it. Check the address and your access.";
   public static readonly pickDuringOperation: string = "A merge, rebase, cherry-pick or revert is in progress, or a file has conflicts, so the module doesn't start another. Finish or abort it first.";
   public static readonly pickStopped: string = "Git stopped on conflicts. Resolve them, stage the files and commit, or abort.";
   public static readonly pickEmpty: string = "That commit's change is already here, so there is nothing to apply. Nothing changed.";
@@ -131,6 +136,8 @@ export class Resources {
   public static readonly noFolderToolCode: string = "git.noFolder";
   public static readonly invalidArgumentToolCode: string = "git.invalidArgument";
   public static readonly tooLargeToolCode: string = "git.tooLarge";
+  public static readonly writeDoneToolCode: string = "git.writeDone";
+  public static readonly writeDoneCancelled: string = "The call was cancelled after the write finished: the write is done and recorded in the journal, and the status after it follows.";
   public static readonly resultTooLarge: string = "The result is larger than a tool result holds even after cutting it.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
   public static readonly latin1Encoding: BufferEncoding = "latin1";
@@ -453,6 +460,36 @@ export class Resources {
   public static readonly fetchCommand: string = "fetch";
   public static readonly fetchArguments: readonly string[] = ["fetch", "--quiet", "--no-recurse-submodules"];
   public static readonly fetchAllArguments: readonly string[] = [...Resources.fetchArguments, "--all"];
+  public static readonly cloneCommand: string = "clone";
+  public static readonly cloneArguments: readonly string[] = [
+    "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.ssh.allow=always",
+    "-c", "protocol.file.allow=always", "clone", "--progress"
+  ];
+  public static readonly cloneRemoteName: string = "origin";
+  public static readonly clonedTransports: readonly RemoteTransport[] = [RemoteTransport.Https, RemoteTransport.Ssh, RemoteTransport.File];
+  public static readonly cloneMilliseconds: number = 4 * 60 * 60 * 1000;
+  public static readonly optionPrefix: string = "-";
+  public static readonly remoteHelperSeparator: string = "::";
+  public static readonly missingFileCode: string = "ENOENT";
+  public static readonly existingFileCode: string = "EEXIST";
+  public static readonly removeRetries: number = 5;
+  public static readonly makeFolderTries: number = 2;
+  public static readonly removeRetryMilliseconds: number = 200;
+  public static readonly initCommand: string = "init";
+  public static readonly initArguments: readonly string[] = ["init", "--quiet"];
+  public static readonly repositoryNotFoundPattern: RegExp = /repository '[^']*' not found|does not appear to be a git repository|Repository not found/v;
+  public static readonly hostUnreachablePattern: RegExp = /Could not resolve host|Could not resolve hostname|Failed to connect to|Connection refused|Connection timed out|Network is unreachable/v;
+  public static readonly folderNotEmptyPattern: RegExp = /already exists and is not an empty directory/v;
+  public static readonly carriageReturn: string = "\r";
+  public static readonly progressLineEndPattern: RegExp = /[\r\n]/v;
+  public static readonly progressPattern: RegExp = /^(?<phase>Receiving objects|Resolving deltas|Updating files):\s+(?<percent>\d{1,3})%/v;
+  public static readonly phaseGroup: string = "phase";
+  public static readonly percentGroup: string = "percent";
+  public static readonly receivingPhase: string = "Receiving objects";
+  public static readonly resolvingPhase: string = "Resolving deltas";
+  public static readonly checkingOutPhase: string = "Updating files";
+  public static readonly wholePercent: number = 100;
+  public static readonly progressMilliseconds: number = 100;
   public static readonly stashCommand: string = "stash";
   public static readonly stashPushArguments: readonly string[] = ["stash", "push"];
   public static readonly includeUntrackedOption: string = "--include-untracked";
@@ -496,6 +533,10 @@ export class Resources {
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
+  public static readonly amendFile: string = "amend";
+  public static readonly headFile: string = "HEAD";
+  public static readonly doneFile: string = "done";
+  public static readonly editCommands: readonly string[] = ["edit", "e"];
   public static readonly mergeMessageFile: string = "MERGE_MSG";
   public static readonly operationHeads: readonly OperationHead[] = [new OperationHead("MERGE_HEAD", OperationKind.Merge), new OperationHead("CHERRY_PICK_HEAD", OperationKind.CherryPick),
     new OperationHead("REVERT_HEAD", OperationKind.Revert)];
@@ -512,6 +553,7 @@ export class Resources {
   public static readonly branchExistsPattern: RegExp = /already exists/u;
   public static readonly revertCommand: string = "revert";
   public static readonly abortOption: string = "--abort";
+  public static readonly skipOption: string = "--skip";
   public static readonly cherryPickArguments: readonly string[] = ["cherry-pick"];
   public static readonly revertArguments: readonly string[] = ["revert", "--no-edit"];
   public static readonly mainlineArguments: readonly string[] = ["-m", "1"];
@@ -554,6 +596,9 @@ export class Resources {
     "--all", "HEAD", "--format=%H"];
   public static readonly messageReferenceArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8",
     "--no-walk=unsorted", "--stdin", "--extended-regexp", "--grep=AB#[1-9][0-9]{0,9}", "--format=%H%x00%B"];
+  public static readonly commitPathArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--no-walk=unsorted", "--stdin",
+    "--no-renames", "--diff-merges=first-parent", "--name-only", "--format=%H"];
+  public static readonly commitPathsLimit: number = 10000;
   public static readonly azureBoardsReferencePattern: RegExp = /(?<![\w./#&-])AB#([1-9][0-9]{0,9})(?![\w-])/gu;
   public static readonly decorationSeparator: string = ", ";
   public static readonly headPointerPrefix: string = "HEAD -> ";
@@ -681,6 +726,10 @@ export class Resources {
   public static readonly snapshotRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/tags"];
   public static readonly snapshotBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly snapshotHeadArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+  public static readonly snapshotSettingsArguments: readonly string[] = ["config", "--local", "--name-only", "--get-regexp", "^branch\\."];
+  public static readonly branchSettingsPrefix: string = "branch.";
+  public static readonly settingsKeySeparator: string = ".";
+  public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
   public static readonly writeTreeArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "write-tree"];
   public static readonly readTreeArguments: readonly string[] = ["read-tree"];
   public static readonly resetArguments: readonly string[] = ["reset", "--quiet"];
@@ -741,7 +790,9 @@ export class Resources {
   public static readonly resolutionNotOffered: string = "That choice isn't offered for this kind of conflict. Nothing changed.";
   public static readonly resolutionMarkersLeft: string = "The resolved text still has conflict marker lines. Resolve every conflict first. Nothing changed.";
   public static readonly continueMarkersLeft: string = "A file still has conflict marker lines, staged or not. Fix them before continuing; the files come with the failure as untrusted text.";
-  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, so there is nothing to continue or abort.";
+  public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, so there is nothing to continue, skip or abort.";
+  public static readonly skipMerge: string = "A merge can't be skipped. Continue it once its files are resolved, or abort it.";
+  public static readonly skipEditStop: string = "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.";
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly offeredResolutions: Readonly<Record<ConflictKind, readonly ConflictResolution[]>> = {
     [ConflictKind.BothModified]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
@@ -779,6 +830,7 @@ export class Resources {
   public static readonly wholeFileNote: string = "This takes the whole file from one side and drops every change from the other, not only the conflicting lines.";
   public static readonly abortNote: string = "Aborting puts the branch, the index and the worktree back as they were before it started, and drops every resolution made since.";
   public static readonly continueHooks: readonly string[] = [...Resources.commitHooks, "post-rewrite"];
+  public static readonly skipNote: string = "Skipping drops the commit it stopped at in conflict, with its changes and any resolution made for it, and goes on to the next.";
 
   public static formatPointsAt(id: string): string {
     return `--points-at=${id}`;
@@ -810,6 +862,10 @@ export class Resources {
 
   public static formatAbortTitle(operation: string): string {
     return `Abort the ${operation}`;
+  }
+
+  public static formatSkipTitle(operation: string): string {
+    return `Skip this commit of the ${operation}`;
   }
 
   public static formatWriteDoneUnread(failure: string): string {
@@ -897,11 +953,11 @@ export class Resources {
   }
 
   public static formatCherryPickTitle(id: string, branch: string | null): string {
-    return Object.isNull(branch) ? `Cherry-pick ${id} onto the detached HEAD` : `Cherry-pick ${id} onto ${branch}`;
+    return branch === null ? `Cherry-pick ${id} onto the detached HEAD` : `Cherry-pick ${id} onto ${branch}`;
   }
 
   public static formatRevertTitle(id: string, branch: string | null): string {
-    return Object.isNull(branch) ? `Revert ${id} on the detached HEAD` : `Revert ${id} on ${branch}`;
+    return branch === null ? `Revert ${id} on the detached HEAD` : `Revert ${id} on ${branch}`;
   }
 
   public static formatPullTitle(upstream: string, branch: string): string {
@@ -979,11 +1035,11 @@ export class Resources {
   }
 
   public static formatAmendTitle(count: number, branch: string | null): string {
-    return `Amend the last commit ${Object.isNull(branch) ? "on a detached HEAD" : `on ${branch}`}, adding ${Resources.formatCount(count, "file", "files")}`;
+    return `Amend the last commit ${branch === null ? "on a detached HEAD" : `on ${branch}`}, adding ${Resources.formatCount(count, "file", "files")}`;
   }
 
   public static formatCommitTitle(count: number, branch: string | null): string {
-    return `Commit ${Resources.formatCount(count, "file", "files")} ${Object.isNull(branch) ? "on a detached HEAD" : `to ${branch}`}`;
+    return `Commit ${Resources.formatCount(count, "file", "files")} ${branch === null ? "on a detached HEAD" : `to ${branch}`}`;
   }
 
   public static formatAuthor(ident: string): string {
@@ -1032,6 +1088,10 @@ export class Resources {
     return `The worktree was removed, but git kept its branch ${branch}; git's output says why.`;
   }
 
+  public static formatUndoSettingsKept(branches: readonly string[]): string {
+    return `The write was undone, but git kept the settings of ${branches.join(Resources.listSeparator)}; git's output says why.`;
+  }
+
   public static formatBranchUnmerged(branch: string): string {
     return `The worktree was removed, but git kept its branch ${branch}, which holds commits that aren't merged.`;
   }
@@ -1060,6 +1120,10 @@ export class Resources {
     return `Left alone the worktree at ${folder}, which the module didn't make.`;
   }
 
+  public static formatCloneCleanupFailed(folder: string, failure: string): string {
+    return `Couldn't remove what a failed or cancelled clone left in ${folder}: ${failure}`;
+  }
+
   public static formatReconcileFailed(target: string, failure: string): string {
     return `Couldn't check ${target} at activation: ${failure}`;
   }
@@ -1076,8 +1140,12 @@ export class Resources {
     return `${Resources.branchRefsPrefix}${branch}`;
   }
 
+  public static formatBranchSettings(branch: string): string {
+    return `${Resources.branchSettingsPrefix}${branch}`;
+  }
+
   public static formatHookName(name: string, repository: string | null): string {
-    return Object.isNull(repository) ? name : `${name} (${repository})`;
+    return repository === null ? name : `${name} (${repository})`;
   }
 
   public static formatMessageOption(message: string): string {
@@ -1227,7 +1295,7 @@ export class Resources {
   }
 
   public static formatUndoCommitTitle(branch: string | null): string {
-    return Object.isNull(branch) ? "Undo the last commit on the detached HEAD" : `Undo the last commit on ${branch}`;
+    return branch === null ? "Undo the last commit on the detached HEAD" : `Undo the last commit on ${branch}`;
   }
 
   public static formatResetTitle(branch: string | null, id: string, mode: ResetMode): string {
@@ -1263,7 +1331,7 @@ export class Resources {
   public static readonly mergeBaseCommand: string = "merge-base";
 
   public static formatMergeTitle(id: string, branch: string | null): string {
-    return Object.isNull(branch) ? `Merge ${id} into the detached HEAD` : `Merge ${id} into ${branch}`;
+    return branch === null ? `Merge ${id} into the detached HEAD` : `Merge ${id} into ${branch}`;
   }
 
   public static formatMergeBaseOption(id: string): string {

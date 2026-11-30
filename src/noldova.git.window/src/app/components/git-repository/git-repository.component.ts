@@ -9,11 +9,13 @@
 import { Component, computed, DestroyRef, effect, ErrorHandler, inject, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { ContextMenuTriggerDirective, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SpinnerComponent, TextFieldComponent,
+import { ContextMenuTriggerDirective, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SectionHeaderActionDirective,
+  SectionHeaderCaretPosition, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent, TextFieldComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 import { FormsModule } from "@angular/forms";
 import type { GitBranches, GitBranchTrack, GitRemote, GitRemoteTracks, GitRepositoryItems, GitStatus, GitTag, GitWorktrees } from "@noldova/git.protocol";
 
+import { GitBranchMenuItem } from "../../models/git-branch-menu-item.ts";
 import type { GitBranchRow } from "../../models/git-branch-row.ts";
 import type { GitRepositoryLink } from "../../models/git-repository-link.ts";
 import { GitBranchView } from "../../models/git-branch-view.ts";
@@ -28,13 +30,14 @@ import { GitBranchTree } from "../../services/git-branch-tree.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
+import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { Resources } from "../../../resources.ts";
 import { GitTrackCounts } from "../../models/git-track-counts.ts";
 
 @Component({
   selector: "nol-git-repository",
   imports: [ContextMenuTriggerDirective, FormsModule, GitAgentsComponent, GitPullRequestsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
-    SpinnerComponent, TextFieldComponent, TooltipDirective],
+    SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent, TextFieldComponent, TooltipDirective],
   templateUrl: "./git-repository.component.html",
   styleUrl: "./git-repository.component.css"
 })
@@ -54,6 +57,7 @@ export class GitRepositoryComponent {
   protected readonly newName: WritableSignal<string> = signal("");
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
@@ -181,7 +185,11 @@ export class GitRepositoryComponent {
   }
 
   protected history(folder: string): void {
-    this.context.openDocument(Resources.historyDocumentName, folder, Resources.formatHistoryTitle(folder));
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
+  }
+
+  protected localNameOf(branch: string): string {
+    return GitBranchMenuItem.localNameOf(branch, this.remotes());
   }
 
   protected switchTo(folder: string, name: string): void {

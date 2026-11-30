@@ -37,9 +37,9 @@ describe("GitFileGroupComponent", () => {
     view.state.fileLayout.set(GitFileLayout.List);
     await view.fixture.whenStable();
 
-    expect(view.texts(".header .title, .header .count")).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
-    expect(view.all("nol-git-file-group").map(t => [...t.querySelectorAll(".header > *")].map(u => ["title", "count", "spacer", "layout", "move-all"].find(c => u.classList.contains(c))))).toEqual([
-      ["title", "count", "spacer", "layout"], ["title", "count", "spacer", "layout", "move-all"], ["title", "count", "spacer", "layout", "move-all"]
+    expect(view.texts("nol-section-header [role=heading], nol-section-header .count")).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
+    expect(view.all("nol-git-file-group").map(t => [...t.querySelectorAll("nol-section-header [nolSectionHeaderDetail], nol-section-header [nolSectionHeaderAction]")]
+      .map(u => ["count", "layout", "move-all"].find(c => u.classList.contains(c))))).toEqual([["count", "layout"], ["count", "layout", "move-all"], ["count", "layout", "move-all"]
     ]);
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".state, .path, .kind, .counts")].map(u => u.textContent).join(" "))).toEqual([
       "a.ts Both changed !", "src/b.ts +12−1 M", "docs/c.md +4−1 M", "d.ts +9 U", "e.png U"
@@ -84,7 +84,7 @@ describe("GitFileGroupComponent", () => {
       "keyboard_arrow_down folder src/app/deep", "d.ts", "z.ts"]);
     expect(tree).toEqual(["keyboard_arrow_down folder src", "s.ts", "a.ts", "keyboard_arrow_down folder docs", "c.md", "keyboard_arrow_down folder src", "keyboard_arrow_down folder app/deep", "d.ts",
       "b.ts", "z.ts"]);
-    expect(insets).toEqual([1.625, 3, 3, 1.625]);
+    expect(insets).toEqual([1.875, 3.25, 3.25, 1.875]);
     expect([folderIcons, treeIcons]).toEqual([["folder_open", "folder_open"], ["account_tree", "account_tree"]]);
     expect(view.all(".layout button").map(t => t.getAttribute("aria-label"))).toEqual(["Show files as", "Show files as"]);
     expect(closed).toEqual(["keyboard_arrow_down folder src", "s.ts", "a.ts", "keyboard_arrow_down folder docs", "c.md", "chevron_right folder src", "z.ts"]);
@@ -202,7 +202,7 @@ describe("GitFileGroupComponent", () => {
 
     expect(before).toEqual([["a.ts", "b.ts"], ["and two more"]]);
     expect([names(), view.all(".more")]).toEqual([["a.ts", "b.ts", "c.ts", "d.ts"], []]);
-    expect(view.texts(".header .count")).toEqual(["4"]);
+    expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
   it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the header of the group that takes the files, a row's Unstage on the next row's", async () => {
@@ -227,10 +227,10 @@ describe("GitFileGroupComponent", () => {
     await pressAsync(view.find(".more"), () => view.all(".more").length === 0);
     const afterMore: boolean = document.activeElement === rowOf("e.ts")?.querySelector(".name");
     entries = paths.map(staged);
-    await pressAsync(view.find(".move-all"), () => view.texts(".header .title").join() === "Staged");
-    const afterStageAll: boolean = !Object.isNull(document.activeElement?.closest("nol-git-file-group .header"));
+    await pressAsync(view.find(".move-all"), () => view.texts("nol-section-header [role=heading]").join() === "Staged");
+    const afterStageAll: boolean = !Object.isNull(document.activeElement?.closest("nol-git-file-group nol-section-header"));
     entries = [changed("c.ts"), ...paths.slice(1).map(staged)];
-    await pressAsync(rowOf("c.ts")?.querySelector(".move"), () => view.texts(".header .title").join() === "Staged,Changes");
+    await pressAsync(rowOf("c.ts")?.querySelector(".move"), () => view.texts("nol-section-header [role=heading]").join() === "Staged,Changes");
     const afterUnstage: boolean = document.activeElement === rowOf("d.ts")?.querySelector(".move");
 
     expect([afterMore, afterStageAll, afterUnstage]).toEqual([true, true, true]);
@@ -290,6 +290,7 @@ describe("GitFileGroupComponent", () => {
     const diff: DOMRect = row.querySelector(".diff")?.getBoundingClientRect() ?? new DOMRect();
     const hunk: DOMRect = row.querySelector(".hunk")?.getBoundingClientRect() ?? new DOMRect();
     const button: DOMRect = action()?.getBoundingClientRect() ?? new DOMRect();
+    const padding: number = parseFloat(getComputedStyle(action() ?? document.body).paddingRight);
     const context: DOMRect = row.querySelector(".diff > div:nth-child(2)")?.getBoundingClientRect() ?? new DOMRect();
     const line: DOMRect = row.querySelector("button.line")?.getBoundingClientRect() ?? new DOMRect();
     row.querySelector<HTMLElement>("button.line:last-of-type")?.click();
@@ -312,7 +313,7 @@ describe("GitFileGroupComponent", () => {
     expect(chosen).toEqual(["Stage 1 line", ["true", "false"], true]);
     expect(cleared).toEqual(["false", "false"]);
     expect([unstage, unstageLine]).toEqual(["Unstage hunk", "Unstage 1 line"]);
-    expect([rem(hunk.right - button.right), rem(line.left - context.left), rem(line.width - context.width), rem(button.top - hunk.top) >= 0, rem(hunk.bottom - button.bottom) >= 0])
+    expect([rem(hunk.right - button.right + padding), rem(line.left - context.left), rem(line.width - context.width), rem(button.top - hunk.top) >= 0, rem(hunk.bottom - button.bottom) >= 0])
       .toEqual([0.5, 0, 0, true, true]);
     expect(rem(hunk.left - diff.left)).toBeCloseTo(rem(context.left - diff.left));
     const folder: string = GitFixtures.folder;

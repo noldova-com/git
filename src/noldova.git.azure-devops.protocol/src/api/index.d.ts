@@ -41,6 +41,51 @@ export declare class AzureDevOpsNames {
   public static readonly readSignInMethod: string;
 
   /**
+   * The method that answers every Azure DevOps account kept on this computer as `HostAccountList` JSON, the first account first, each entry's
+   * `place` naming its organization as `dev.azure.com/<organization>`, lowercase, while it signs in or is signed in.
+   * The sign-in methods act on the first account when their payload names none: `readSignInMethod`, `cancelSignInMethod` and `signOutMethod` take
+   * nothing or `AccountQuery` JSON, and `startSignInMethod` and `signInWithTokenMethod` take an `account` beside their fields. Signing out an account
+   * other than the first removes it from the list.
+   */
+  public static readonly readAccountsMethod: string;
+
+  /**
+   * The method that adds an account: it takes what `startSignInMethod` or `signInWithTokenMethod` takes, `{ "organization": string }` or
+   * `{ "token": string, "organization": string }`, signs the new account in that way and answers it as `HostAccountEntry` JSON, waiting in the
+   * browser or signed in. An added account that ends signed out leaves the list; one that signs in to an organization as an account already kept
+   * there ends signed out with `AlreadyKept` and leaves too. It fails as those methods do.
+   */
+  public static readonly addAccountMethod: string;
+
+  /**
+   * The method that takes a `RepositoryQuery` as JSON and answers the account the module reads the repository with as `RepositoryAccount` JSON:
+   * the one the person chose for it while it is signed in to the repository's organization, else the first account signed in to that organization,
+   * else none. A read through a reference, which names the repository by its id, takes the account last chosen in the organization instead.
+   */
+  public static readonly readRepositoryAccountMethod: string;
+
+  /**
+   * The method that takes an `AccountPick` as JSON, remembers the account for the repository on this computer, at most 200 repositories, and
+   * answers the account the module now reads it with as `RepositoryAccount` JSON; it fails with `NotFound` for an account it doesn't keep.
+   */
+  public static readonly pickAccountMethod: string;
+
+  /**
+   * The method that takes `{ organization }` and answers the account the module reads and writes that organization's work items with, as
+   * `RepositoryAccount` JSON: the one last chosen for a repository of the organization while it is signed in there, else the first account signed in
+   * to it, else none; it fails with `InvalidParams` for a name that isn't an organization's.
+   */
+  public static readonly readOrganizationAccountMethod: string;
+
+  /**
+   * The method that takes a `HostReference` as JSON and answers the account the module reads and writes that pull request or work item with, as
+   * `RepositoryAccount` JSON: for a reference whose repository a read has named, the one chosen for that repository, else the one last chosen in its
+   * organization, either while it is signed in there, else the first account signed in to the organization, else none; none for another module's
+   * reference.
+   */
+  public static readonly readReferenceAccountMethod: string;
+
+  /**
    * The method that takes `{ "organization": string }`, starts a sign-in with Microsoft for that organization and answers the sign-in waiting with
    * the https address the window opens in the person's browser; the browser comes back to a listener on this computer, which then asks the
    * organization who signed in, keeps the sign-in on this computer and publishes it signed in.
@@ -130,6 +175,7 @@ export declare class AzureDevOpsNames {
   /**
    * The method that takes a `WorkItemsQuery` as JSON and answers the work items in its scope, the signed-in person's open ones or the ones with its ids,
    * each with its links, as a JSON array of `HostWorkItemDetail`, parents before their children; empty signed out or for another host or organization.
+   * The signed-in person's ones merge every account signed in to the organization, each naming its account while more than one is signed in.
    */
   public static readonly readWorkItemsMethod: string;
 
@@ -202,9 +248,18 @@ export declare class AzureDevOpsNames {
   /**
    * `git-azure-devops.readReviewRequests`: takes a `RepositoryQuery` as JSON for a remote on Azure DevOps and answers the repository's active pull
    * requests that list the signed-in person as a reviewer who hasn't voted, as `HostReviewRequestList` JSON, the newest first; a review asked of a
-   * group the person is in isn't among them. Signed out, the signed-out list, and for another organization or host, none.
+   * group the person is in isn't among them. The rows merge every account signed in to the remote's organization, each naming the account it was
+   * listed for, even with one signed in. Signed out, the signed-out list, and for another organization or host, none.
    */
   public static readonly readReviewRequestsMethod: string;
+
+  /**
+   * `git-azure-devops.readRepositories`: takes an `AccountQuery` as JSON and answers the Git repositories of every project in the account's
+   * organization as `HostRepositoryList` JSON, by project and then name, each named `<project>/<repository>` and private unless its project is
+   * public, with no push time: at most 300, with `hasMore` when the organization has more. For an account that isn't signed in, or not yet to an
+   * organization, the signed-out list, having asked the host nothing.
+   */
+  public static readonly readRepositoriesMethod: string;
 
   /**
    * `git-azure-devops.readCommitComments`: takes a `CommitQuery` as JSON for a remote on Azure DevOps and answers the comments on that commit as
@@ -231,25 +286,30 @@ export declare class AzureDevOpsNames {
   public static readonly linkBranchMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "thread": number, "parent": number, "body": string }`, a pull request's reference, one
-   * of its threads, the comment the reply answers and the reply's Markdown, at most 150,000 characters, and posts the reply to the thread,
-   * answering the new `HostComment`. It writes to the person's account, so it fails with `Unauthorized` for any caller but the app's main process
-   * acting for a window, where the person pressed Reply; it fails with `Unauthorized` too when the token can't write code, and with `NotFound`
-   * when Azure DevOps doesn't show the thread.
+   * The method that takes `{ "reference": HostReference, "thread": number, "parent": number, "body": string, "login"?: string }`, a pull
+   * request's reference, one of its threads, the comment the reply answers and the reply's Markdown, at most 150,000 characters, and posts the
+   * reply to the thread, answering the new `HostComment`. With `login`, it replies as that signed-in account of the pull request's organization,
+   * such as the account a review request was listed for, and fails with `Unauthorized` when no such account is signed in; without it, as the
+   * repository's account. It writes to the person's account, so it fails with `Unauthorized` for any caller but the app's main process acting for
+   * a window, where the person pressed Reply; it fails with `Unauthorized` too when the token can't write code, and with `NotFound` when Azure
+   * DevOps doesn't show the thread.
    */
   public static readonly replyToThreadMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "thread": number, "state": "Active" | "Resolved" }` and sets the thread's state in
-   * Azure DevOps, Resolved as fixed, answering null. It fails as `replyToThreadMethod` does.
+   * The method that takes `{ "reference": HostReference, "thread": number, "state": "Active" | "Resolved", "login"?: string }` and sets the
+   * thread's state in Azure DevOps, Resolved as fixed, answering null, as the account `login` names when it has one, as `replyToThreadMethod`
+   * does. It fails as `replyToThreadMethod` does.
    */
   public static readonly changeThreadMethod: string;
 
   /**
-   * The method that takes `{ "reference": HostReference, "vote": 10 | 5 | 0 | -5 | -10 }` and sets the signed-in person's vote on the pull request
-   * in Azure DevOps, adding them as a reviewer when they aren't one: 10 approves, 5 approves with suggestions, 0 resets the vote, -5 waits for the
-   * author and -10 rejects. It answers the person as `HostReviewer` JSON. It fails as `replyToThreadMethod` does, and with `NotFound` when Azure
-   * DevOps doesn't show the pull request.
+   * The method that takes `{ "reference": HostReference, "vote": 10 | 5 | 0 | -5 | -10, "login"?: string }` and sets the signed-in person's vote on
+   * the pull request in Azure DevOps, adding them as a reviewer when they aren't one: 10 approves, 5 approves with suggestions, 0 resets the vote, -5
+   * waits for the author and -10 rejects. With `login`, it votes as that signed-in account of the pull request's organization, such as the account a
+   * review request was listed for, and fails with `Unauthorized` when no such account is signed in; without it, as the repository's account. It
+   * answers the person as `HostReviewer` JSON. It fails as `replyToThreadMethod` does, and with `NotFound` when Azure DevOps doesn't show the pull
+   * request.
    */
   public static readonly voteMethod: string;
 
@@ -312,6 +372,11 @@ export declare class AzureDevOpsNames {
    * The event that carries the sign-in as `HostSignIn` JSON each time it changes.
    */
   public static readonly signInChangedEvent: string;
+
+  /**
+   * The event that carries every account as `HostAccountList` JSON each time one is added, signs in, signs out or leaves.
+   */
+  public static readonly accountsChangedEvent: string;
 
   /**
    * What the module offers today: a sign-in, reading a pull request and a branch's pull request, checks, votes, policies, builds, a pull

@@ -12,8 +12,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import "@noldova/context.core";
-
 import type { GitVersion } from "../../src/models/git-version.ts";
 import { FilePresence } from "../../src/services/file-presence.ts";
 
@@ -76,7 +74,7 @@ export class RepositoryFixture {
     await writeFile(`${fixture.prompt}.js`, RepositoryFixture.PROMPT_SCRIPT);
     await writeFile(fixture.prompt, `#!/bin/sh\nexec "${process.execPath.replaceAll("\\", "/")}" "${fixture.prompt.replaceAll("\\", "/")}.js" "$@"\n`);
     await chmod(fixture.prompt, 0o755);
-    if (!Object.isUndefined(template)) {
+    if (template !== undefined) {
       await cp(template.folder, fixture.folder, { recursive: true });
       return fixture;
     }
@@ -104,14 +102,14 @@ export class RepositoryFixture {
     });
     running.child.stdin?.end(input);
     return (await running.finally(() => {
-      if (!Object.isNull(inputFailure))
+      if (inputFailure !== null)
         throw inputFailure;
     })).stdout;
   }
 
   public async hasGitAsync(version: GitVersion): Promise<boolean> {
     const [found, foundMajor, foundMinor] = /^git version (\d+)\.(\d+)/v.exec(await this.runGitAsync(["version"])) ?? [];
-    return !Object.isUndefined(found) && version.isReachedBy(Number(foundMajor), Number(foundMinor));
+    return found !== undefined && version.isReachedBy(Number(foundMajor), Number(foundMinor));
   }
 
   public supervisorEnvironment(searchPath: string = process.env["PATH"] ?? ""): Record<string, string> {
@@ -165,7 +163,7 @@ export class RepositoryFixture {
     const environment: Record<string, string> = {};
     for (const name of ["SystemRoot", "windir", "PATHEXT", "ComSpec"]) {
       const value = process.env[name];
-      if (!Object.isUndefined(value))
+      if (value !== undefined)
         environment[name] = value;
     }
     return environment;

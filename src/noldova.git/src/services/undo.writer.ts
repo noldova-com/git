@@ -7,22 +7,24 @@
  */
 import path from "node:path";
 
-import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { UndoBranchCheckedOutException } from "../exceptions/undo-branch-checked-out.exception.ts";
 import { UndoDuringOperationException } from "../exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../exceptions/undo-moved.exception.ts";
 import { UndoNotPossibleException } from "../exceptions/undo-not-possible.exception.ts";
 import { UndoOtherWorktreeException } from "../exceptions/undo-other-worktree.exception.ts";
+import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { UndoUnknownException } from "../exceptions/undo-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
-import type { RefSnapshot } from "../models/ref-snapshot.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
@@ -58,7 +60,7 @@ export class UndoWriter implements IGitWrite {
   }
 
   public refuse(status: GitStatus): void {
-    if (status.entries.some(t => !Object.isNull(t.conflict)) || !Object.isNull(status.operation))
+    if (status.entries.some(t => t.conflict !== null) || status.operation !== null)
       throw new UndoDuringOperationException();
   }
 
@@ -85,7 +87,7 @@ export class UndoWriter implements IGitWrite {
     }
     const rename = UndoWriter.renameBackOf(entry);
     const head = UndoWriter.headMoveOf(entry);
-    const rest = !Object.isNull(rename) ? []
+    const rest = rename !== null ? []
       : entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep ? entry.moves.filter(t => t !== head)
       : entry.undo === UndoMode.Switch ? entry.moves.filter(t => t.name !== Resources.headRevision)
       : entry.moves;
@@ -94,15 +96,72 @@ export class UndoWriter implements IGitWrite {
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     if (entry.undo === UndoMode.Checkpoint)
       await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal);
-    if (!Object.isNull(rename))
+    if (rename !== null)
       await this.runGitAsync(folders, rename, signal);
     else if (entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep)
       await this.runGitAsync(folders, [...Resources.resetArguments, Resources.resetOptionOf(entry.undo), UndoWriter.resetTargetOf(head)], signal);
     else if (entry.undo === UndoMode.Switch)
       await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal);
+    const unsettled = rename === null ? this.unsettledOf(entry, rest, now) : [];
     if (rest.length > 0)
       await this.runGitAsync(folders, Resources.updateRefsArguments, signal, rest.map(t => UndoWriter.commandOf(t)).join(""));
     this.journal.remove(folders.commonGitFolder, entry.id);
+    await this.removeSettingsAsync(folders, unsettled, signal);
+  }
+
+  private unsettledOf(entry: GitJournalEntry, deleted: readonly GitRefMove[], now: RefSnapshot): string[] {
+    const settled = this.journal.settledBeforeOf(entry.id);
+    const has = now.settings;
+    return settled === null || has === null ? [] : RefSnapshot.madeBranchesOf(deleted).filter(t => has.has(t) && !settled.includes(t));
+  }
+
+  private async removeSettingsAsync(folders: RepositoryFolders, branches: readonly string[], signal?: AbortSignal): Promise<void> {
+    const refused: string[] = [];
+    const errors: string[] = [];
+    let stopped: number | null = null;
+    for (const [index, branch] of branches.entries()) {
+      const result = await this.removeSectionAsync(folders, branch, signal);
+      if (result === null) {
+        stopped = index;
+        break;
+      }
+      if (result.exit.code !== 0) {
+        refused.push(branch);
+        errors.push(result.errors.toString(Resources.utf8Encoding));
+      }
+    }
+    const left = stopped === null ? [] : await this.stillSetOfAsync(folders, branches.slice(stopped));
+    UndoWriter.throwIfKept(branches.filter(t => refused.includes(t) || left.includes(t)), errors);
+  }
+
+  private static throwIfKept(kept: readonly string[], errors: readonly string[]): void {
+    if (kept.length > 0)
+      throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
+  }
+
+  private async stillSetOfAsync(folders: RepositoryFolders, branches: readonly string[]): Promise<readonly string[]> {
+    const settings = await this.readSettingsAsync(folders);
+    return settings === null ? branches : branches.filter(t => settings.has(t));
+  }
+
+  private async readSettingsAsync(folders: RepositoryFolders): Promise<ReadonlySet<string> | null> {
+    try {
+      return (await this.snapshots.readAsync(folders, false)).settings;
+    } catch (error) {
+      if (!(error instanceof GitFailureException))
+        throw error;
+      return null;
+    }
+  }
+
+  private async removeSectionAsync(folders: RepositoryFolders, branch: string, signal?: AbortSignal): Promise<ProgramResult | null> {
+    try {
+      return await this.runGitResultAsync(folders, [...Resources.removeSectionArguments, Resources.formatBranchSettings(branch)], signal);
+    } catch (error) {
+      if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
+        return null;
+      throw error;
+    }
   }
 
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], signal?: AbortSignal): Promise<void> {
@@ -111,7 +170,7 @@ export class UndoWriter implements IGitWrite {
       return;
     const here = path.resolve(folders.top);
     for (const worktree of (await this.worktrees.readAsync(folders.top, signal)).worktrees)
-      if (!Object.isNull(worktree.branch) && branches.includes(worktree.branch) && path.relative(path.resolve(worktree.path), here) !== "")
+      if (worktree.branch !== null && branches.includes(worktree.branch) && path.relative(path.resolve(worktree.path), here) !== "")
         throw new UndoBranchCheckedOutException(worktree.branch, worktree.path);
   }
 
@@ -142,7 +201,7 @@ export class UndoWriter implements IGitWrite {
   private static async isTakenAsync(top: string, file: string): Promise<boolean> {
     for (let at = file; at.length > top.length; at = path.dirname(at)) {
       const entry = await FilePresence.entryAsync(at);
-      if (!Object.isNull(entry))
+      if (entry !== null)
         return at === file || !entry.isDirectory();
     }
     return false;
@@ -159,7 +218,7 @@ export class UndoWriter implements IGitWrite {
 
   private entryOf(folders: RepositoryFolders): GitJournalEntry {
     const entry = this.journal.find(folders.commonGitFolder, this.id);
-    if (Object.isNull(entry))
+    if (entry === null)
       throw new UndoUnknownException();
     if (entry.undo === UndoMode.None)
       throw new UndoNotPossibleException();
@@ -173,11 +232,14 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async runGitAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<void> {
-    const gitArguments = new GitArguments(values);
-    const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
+    const result = await this.runGitResultAsync(folders, values, signal, input);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.formatGitCommand(values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  }
+
+  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<ProgramResult> {
+    const run = ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
+    return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
   }
 
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {
@@ -187,21 +249,21 @@ export class UndoWriter implements IGitWrite {
   }
 
   private static headMoveOf(entry: GitJournalEntry): GitRefMove | null {
-    const name = Object.isNull(entry.branchAfter) ? Resources.headRevision : Resources.formatBranchRef(entry.branchAfter);
+    const name = entry.branchAfter === null ? Resources.headRevision : Resources.formatBranchRef(entry.branchAfter);
     return entry.moves.find(t => t.name === name) ?? null;
   }
 
   private static resetTargetOf(head: GitRefMove | null): string {
-    if (Object.isNull(head) || Object.isNull(head.before))
+    if (head === null || head.before === null)
       throw new UndoNotPossibleException();
     return head.before;
   }
 
   private static switchBackOf(entry: GitJournalEntry, now: RefSnapshot): readonly string[] {
-    if (!Object.isNull(entry.branch))
+    if (entry.branch !== null)
       return [...Resources.switchBackArguments, Resources.endOfOptions, entry.branch];
     const detached = entry.moves.find(t => t.name === Resources.headRevision)?.before ?? now.head;
-    if (Object.isNull(detached))
+    if (detached === null)
       throw new UndoNotPossibleException();
     return [...Resources.switchBackArguments, Resources.detachOption, Resources.endOfOptions, detached];
   }
@@ -209,17 +271,17 @@ export class UndoWriter implements IGitWrite {
   private static renameBackOf(entry: GitJournalEntry): readonly string[] | null {
     if (entry.method !== GitNames.renameBranchMethod)
       return null;
-    const from = entry.moves.find(t => Object.isNull(t.before) && t.name.startsWith(Resources.branchRefsPrefix));
-    const to = entry.moves.find(t => Object.isNull(t.after) && t.name.startsWith(Resources.branchRefsPrefix));
-    if (Object.isUndefined(from) || Object.isUndefined(to))
+    const from = entry.moves.find(t => t.before === null && t.name.startsWith(Resources.branchRefsPrefix));
+    const to = entry.moves.find(t => t.after === null && t.name.startsWith(Resources.branchRefsPrefix));
+    if (from === undefined || to === undefined)
       return null;
     return [...Resources.renameBranchArguments, from.name.slice(Resources.branchRefsPrefix.length), to.name.slice(Resources.branchRefsPrefix.length)];
   }
 
   private static commandOf(move: GitRefMove): string {
-    if (Object.isNull(move.before))
+    if (move.before === null)
       return Resources.formatDeleteRefCommand(move.name, String(move.after));
-    if (Object.isNull(move.after))
+    if (move.after === null)
       return Resources.formatCreateRefCommand(move.name, move.before);
     return Resources.formatUpdateRefCommand(move.name, move.before, move.after);
   }

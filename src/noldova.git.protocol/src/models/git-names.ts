@@ -15,6 +15,7 @@ export class GitNames {
   public static readonly logMethod: string = "git.log";
   public static readonly graphMethod: string = "git.graph";
   public static readonly messageReferencesMethod: string = "git.messageReferences";
+  public static readonly commitPathsMethod: string = "git.commitPaths";
   public static readonly mergedBranchesMethod: string = "git.mergedBranches";
   public static readonly remoteTracksMethod: string = "git.remoteTracks";
   public static readonly worktreesMethod: string = "git.worktrees";
@@ -56,6 +57,7 @@ export class GitNames {
   public static readonly markerCheckMethod: string = "git.markerCheck";
   public static readonly continueOperationMethod: string = "git.continueOperation";
   public static readonly abortOperationMethod: string = "git.abortOperation";
+  public static readonly skipOperationMethod: string = "git.skipOperation";
   public static readonly predictMethod: string = "git.predict";
   public static readonly mergeMethod: string = "git.merge";
   public static readonly rebasePlanMethod: string = "git.rebasePlan";
@@ -77,4 +79,8 @@ export class GitNames {
   public static readonly pullTool: string = "git_pull";
   public static readonly fetchMethod: string = "git.fetch";
   public static readonly stashMethod: string = "git.stash";
+  public static readonly cloneMethod: string = "git.clone";
+  public static readonly initMethod: string = "git.init";
+  public static readonly cloneProgressEvent: string = "git.cloneProgress";
+  public static readonly cancelCloneMethod: string = "git.cancelClone";
 }

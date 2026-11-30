@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -23,9 +22,9 @@ export class GitWorktree {
 
   public constructor(path: string, head: string | null, branch: string | null, locked: boolean, prunable: boolean, reader?: JsonReader) {
     FieldCheck.requireFolder(path, Resources.pathField, reader);
-    if (!Object.isNull(head))
+    if (head !== null)
       FieldCheck.requireObjectId(head, Resources.headField, reader);
-    if (!Object.isNull(branch))
+    if (branch !== null)
       FieldCheck.requireBranchName(branch, Resources.branchField, reader);
 
     this.path = path;

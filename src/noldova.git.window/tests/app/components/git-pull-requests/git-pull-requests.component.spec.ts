@@ -75,7 +75,7 @@ describe("GitPullRequestsComponent", () => {
     const dot: DOMRect = mounted.element.querySelector(".pull-request .dot")?.getBoundingClientRect() ?? new DOMRect();
     const title: DOMRect = mounted.element.querySelector(".pull-request .title")?.getBoundingClientRect() ?? new DOMRect();
 
-    expect(texts(mounted.element, ".section .host")).toEqual(["GitHub · 20+"]);
+    expect(texts(mounted.element, "nol-section-header .host")).toEqual(["GitHub · 20+"]);
     expect(texts(mounted.element, ".pull-request")).toHaveLength(20);
     expect(texts(mounted.element, ".pull-request").slice(0, 6)).toEqual([
       "#1 · Change 1 2 failing", "#2 · Change 2 checks running", "#3 · Change 3 1 review", "#4 · Change 4 2 reviews", "#5 · Change 5 Draft", "#6 · Change 6"
@@ -90,11 +90,11 @@ describe("GitPullRequestsComponent", () => {
     const mounted: IMounted = await mount();
     mounted.list.set(GitPullRequestList.ready(Array.from({ length: 20 }, (_, i) => rowOf(i + 1))));
     await mounted.fixture.whenStable();
-    const shown: readonly unknown[] = [texts(mounted.element, ".section .host"), mounted.element.querySelectorAll(".pull-request").length];
+    const shown: readonly unknown[] = [texts(mounted.element, "nol-section-header .host"), mounted.element.querySelectorAll(".pull-request").length];
 
-    await click(mounted, ".toggle");
-    const folded: readonly unknown[] = [mounted.element.querySelectorAll(".pull-request").length, mounted.element.querySelector(".toggle")?.getAttribute("aria-expanded")];
-    await click(mounted, ".toggle");
+    await click(mounted, ".nol-section-header-toggle");
+    const folded: readonly unknown[] = [mounted.element.querySelectorAll(".pull-request").length, mounted.element.querySelector(".nol-section-header-toggle")?.getAttribute("aria-expanded")];
+    await click(mounted, ".nol-section-header-toggle");
 
     expect([shown, folded, mounted.element.querySelectorAll(".pull-request").length]).toEqual([[["GitHub"], 20], [0, "false"], 20]);
   });

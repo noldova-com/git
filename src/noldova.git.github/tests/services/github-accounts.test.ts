@@ -8,7 +8,6 @@
 
 import assert from "node:assert/strict";
 
-import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
@@ -16,6 +15,7 @@ import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/deskt
 import { AccountPick, HostAccount, HostSignIn, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
+import { TokenConnect } from "../../src/models/token-connect.ts";
 import { GitHubAccounts } from "../../src/services/github-accounts.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
@@ -30,6 +30,9 @@ const keptOf = (login: string): string => JSON.stringify({ token: `gho_${login}`
 const userOf = (login: string): Response => FakeGitHub.json({ login, name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" });
 const repository = (): Response => FakeGitHub.json({ full_name: REPOSITORY });
 const missing = (): Response => FakeGitHub.json({ message: "Not Found" }, 404);
+const SERVER: string = "ghe.example.com";
+const failureOf = (connecting: Promise<unknown>): Promise<unknown> => connecting.then(() => null,
+  (error: unknown) => error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : error);
 
 class Rig {
   public readonly github: FakeGitHub = new FakeGitHub();
@@ -68,7 +71,7 @@ class Rig {
 
   public index(): unknown {
     const value = this.store.values.get("git-github.accounts");
-    return Object.isUndefined(value) ? undefined : JSON.parse(value);
+    return value === undefined ? undefined : JSON.parse(value);
   }
 
   public async savedAsync(): Promise<void> {
@@ -220,6 +223,57 @@ describe("GitHubAccounts", () => {
 
     assert.deepEqual([added.id, added.signIn.state, whileWaiting], [2, SignInState.Waiting, [[1, SignInState.SignedOut], [2, SignInState.Waiting]]]);
     assert.deepEqual([rig.accounts.list.accounts.map(t => t.id), rig.changes, rig.index()], [[1], ["2 Waiting", "2 SignedOut"], undefined]);
+  });
+
+  it("keeps an account added while a restore waits, its sign-in still running once the restore ends", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat"]);
+    const restored = rig.github.hold();
+    const restoring = rig.accounts.restoreAsync();
+    await rig.github.askedAsync(1);
+    const granted = rig.github.hold();
+
+    const adding = rig.accounts.addAsync();
+    await rig.github.askedAsync(2);
+    restored(userOf("octocat"));
+    await restoring;
+    granted(FakeGitHub.json(grant));
+    const added = await adding;
+
+    assert.deepEqual([added.id, added.signIn.state, rig.accounts.list.accounts.map(t => [t.id, t.signIn.state])],
+      [2, SignInState.Waiting, [[1, SignInState.SignedIn], [2, SignInState.Waiting]]]);
+  });
+
+  it("gives an account added while the restore reads the index an id the index doesn't name", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const read = rig.store.holdRead();
+    const held = [rig.github.hold(), rig.github.hold(), rig.github.hold()];
+    const restoring = rig.accounts.restoreAsync();
+
+    const adding = rig.accounts.addAsync();
+    read();
+    await rig.github.askedAsync(3);
+    rig.github.requests.forEach((request, index) => held[index]?.(request.url.includes("/login/device/code") ? FakeGitHub.json(grant)
+      : userOf(request.header("Authorization")?.includes("gho_hubot") === true ? "hubot" : "octocat")));
+    await restoring;
+    const added = await adding;
+
+    assert.deepEqual([added.id, rig.accounts.list.accounts.map(t => [t.id, t.signIn.account?.login ?? null])], [3, [[1, "octocat"], [2, "hubot"], [3, null]]]);
+  });
+
+  it("keeps an index it can't read and the accounts' tokens, refusing an add and writing no pick over them", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    rig.store.values.set("git-github.accounts", "{ not json");
+    await rig.restoreAsync(["octocat"]);
+
+    const refusal = await rig.accounts.addAsync().then(() => null, (error: unknown) => error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null);
+    await rig.accounts.pickAsync(new AccountPick("github.com", "octo/app", 1), new AbortController().signal);
+    await rig.savedAsync();
+
+    assert.deepEqual([refusal, rig.store.values.get("git-github.accounts"), rig.store.values.has("git-github.account2")], [[FailureCode.Unavailable,
+      "The GitHub accounts kept on this computer aren't read, so no account can be added until they are; the ones kept stay as they are."], "{ not json", true]);
   });
 
   it("signs out an added account while the first stays signed in, forgetting its secret and its picks", async () => {
@@ -447,7 +501,7 @@ describe("GitHubAccounts", () => {
     rig.accounts.useUser("github.com", "octocat/r201", "hubot");
 
     assert.deepEqual([await rig.accounts.accountForAsync("dev.azure.com", "octocat/r1", signal),
-      await rig.accounts.accountForAsync("github.com", "octocat/r1", signal), await rig.accounts.accountForAsync("github.com", "octocat/r201", signal)], [1, 2, 2]);
+      await rig.accounts.accountForAsync("github.com", "octocat/r1", signal), await rig.accounts.accountForAsync("github.com", "octocat/r201", signal)], [null, 2, 2]);
     rig.github.answer(missing(), missing(), missing(), missing());
     assert.deepEqual([await rig.accounts.accountForAsync("github.com", "octocat/r0", signal), await rig.accounts.accountForAsync("github.com", "octocat/r2", signal)],
       [1, 1]);
@@ -468,7 +522,7 @@ describe("GitHubAccounts", () => {
       [["https://api.github.com/repos/octocat/hello-world", "Bearer gho_octocat"], ["https://api.github.com/repos/octocat/hello-world", "Bearer gho_hubot"]]);
   });
 
-  it("falls back to the first signed-in account when none can read the repository, or for a path that isn't a repository's or another host", async () => {
+  it("falls back to the first signed-in account when none can read the repository or for a path that isn't a repository's, and answers none on a host it keeps no account on", async () => {
     const rig = new Rig();
     rig.keep(["octocat", "hubot"]);
     await rig.restoreAsync(["octocat", "hubot"]);
@@ -478,7 +532,33 @@ describe("GitHubAccounts", () => {
     const answers = [await rig.accounts.accountForAsync("github.com", REPOSITORY, signal), await rig.accounts.accountForAsync("github.com", "octocat", signal),
       await rig.accounts.accountForAsync("dev.azure.com", "fabrikam/web/_git/site", signal)];
 
-    assert.deepEqual([answers, rig.github.requests.length], [[1, 1, 1], 2]);
+    assert.deepEqual([answers, rig.github.requests.length], [[1, 1, null], 2]);
+  });
+
+  it("reads a GitHub Enterprise repository only with an account on its server, whatever the host's case, asking that server which one can read it", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    await rig.restoreAsync(["octocat", "hubot"]);
+    const signal = new AbortController().signal;
+    for (const login of ["monalisa", "kim"]) {
+      rig.github.answer(FakeGitHub.json({ login, name: null, avatar_url: null }));
+      await rig.accounts.connectAsync(new TokenConnect(SERVER, `ghp_${login}`), signal);
+    }
+    rig.github.requests.length = 0;
+    rig.github.answer(missing(), repository());
+
+    const probed = await rig.accounts.accountForAsync("GHE.Example.com", REPOSITORY, signal);
+    rig.accounts.useUser(SERVER, "octocat/named", "MonaLisa");
+    rig.accounts.useUser(SERVER, "octocat/stranger", "hubot");
+    const named = [await rig.accounts.accountForAsync(SERVER, "octocat/named", signal), await rig.accounts.tokenForAsync(SERVER, "octocat/named", signal)];
+    const asked = rig.github.requests.map(t => [t.url, t.header("Authorization")]);
+    rig.github.answer(missing(), missing());
+
+    assert.deepEqual([probed, named, await rig.accounts.accountForAsync(SERVER, "octocat/stranger", signal)], [4, [3, "ghp_monalisa"], 3]);
+    assert.deepEqual(asked, [[`https://${SERVER}/api/v3/repos/octocat/hello-world`, "Bearer ghp_monalisa"],
+      [`https://${SERVER}/api/v3/repos/octocat/hello-world`, "Bearer ghp_kim"]]);
+    assert.deepEqual([rig.accounts.signedIn.map(t => t.login), rig.accounts.signedInOn("GHE.example.com").map(t => t.login)], [["octocat", "hubot"], ["monalisa", "kim"]]);
+    assert.deepEqual(["github.com", "GitHub.com", SERVER, "GHE.Example.com", "other.example.com"].map(t => rig.accounts.serves(t)), [true, true, true, true, false]);
   });
 
   it("takes the first signed-in account without keeping the answer when GitHub can't be reached during the check, and asks again next time", async () => {
@@ -612,5 +692,165 @@ describe("GitHubAccounts", () => {
     await rig.accounts.restoreAsync();
 
     assert.deepEqual([rig.appWindows.activeCallsOf("onChanged").length, rig.changes.length, changes], [0, 0, 0]);
+  });
+
+  it("connects a GitHub Enterprise account with a token, reading its user from that server, names the server in the list and the index, and restores it there", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat"]);
+    await rig.restoreAsync(["octocat"]);
+    const signal = new AbortController().signal;
+    rig.github.answer(FakeGitHub.json({ login: "monalisa", name: "Mona", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo, read:org" }));
+
+    const entry = await rig.accounts.connectAsync(new TokenConnect("GHE.Example.com", "ghp_monalisa"), signal);
+    await rig.savedAsync();
+    const asked = [rig.github.urls(), rig.github.requests[0]?.header("Authorization")];
+    const restored = new Rig();
+    for (const [name, value] of rig.store.values)
+      restored.store.values.set(name, value);
+    restored.github.answer(userOf("octocat"), FakeGitHub.json({ login: "monalisa", name: "Mona", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo, read:org" }));
+    await restored.accounts.restoreAsync();
+    await restored.changedAsync(4);
+
+    assert.deepEqual(entry.toJson(), { id: 2, signIn: HostSignIn.signedIn(new HostAccount("monalisa", "Mona", null, ["repo", "read:org"])).toJson(), place: SERVER });
+    assert.deepEqual(asked, [[`https://${SERVER}/api/v3/user`], "Bearer ghp_monalisa"]);
+    assert.deepEqual(rig.index(), { accounts: [{ id: 2, host: SERVER, login: "monalisa" }], picks: [] });
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.place), rig.accounts.signedIn.map(t => t.login),
+      await rig.accounts.accountForAsync("github.com", REPOSITORY, signal)], [[null, SERVER], ["octocat"], 1]);
+    assert.deepEqual([restored.github.urls(), restored.accounts.list.toJson()], [["https://api.github.com/user", `https://${SERVER}/api/v3/user`],
+      rig.accounts.list.toJson()]);
+  });
+
+  it("lets a connect that answers while the restore reads the index wait for it, taking an id the index doesn't name and keeping that account's token", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const read = rig.store.holdRead();
+    const held = [rig.github.hold(), rig.github.hold(), rig.github.hold()];
+    const restoring = rig.accounts.restoreAsync();
+
+    const connecting = rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_monalisa"), new AbortController().signal);
+    read();
+    await rig.github.askedAsync(3);
+    rig.github.requests.forEach((request, index) => held[index]?.(userOf(request.url.includes(SERVER) ? "monalisa"
+      : request.header("Authorization")?.includes("gho_hubot") === true ? "hubot" : "octocat")));
+    await restoring;
+    const entry = await connecting;
+    await rig.savedAsync();
+
+    assert.deepEqual([entry.id, rig.accounts.list.accounts.map(t => [t.id, t.place, t.signIn.account?.login ?? null])],
+      [3, [[1, null, "octocat"], [2, null, "hubot"], [3, SERVER, "monalisa"]]]);
+    assert.deepEqual([JSON.parse(rig.store.values.get("git-github.account2") ?? "{}").token, rig.github.requests.filter(t => t.url.includes(SERVER))
+      .map(t => t.header("Authorization"))], ["gho_hubot", ["Bearer ghp_monalisa"]]);
+  });
+
+  it("restores an Enterprise account the index names on its own server while an account is added beside it", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "monalisa"]);
+    rig.store.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: SERVER, login: "monalisa" }], picks: [] }));
+    const read = rig.store.holdRead();
+    const held = [rig.github.hold(), rig.github.hold(), rig.github.hold()];
+    const restoring = rig.accounts.restoreAsync();
+
+    const adding = rig.accounts.addAsync();
+    read();
+    await rig.github.askedAsync(3);
+    rig.github.requests.forEach((request, index) => held[index]?.(request.url.includes("/login/device/code") ? FakeGitHub.json(grant)
+      : userOf(request.url.includes(SERVER) ? "monalisa" : "octocat")));
+    await restoring;
+    const added = await adding;
+
+    assert.deepEqual([added.id, rig.accounts.list.accounts.map(t => [t.id, t.place, t.signIn.account?.login ?? null])],
+      [3, [[1, null, "octocat"], [2, SERVER, "monalisa"], [3, null, null]]]);
+    assert.deepEqual(rig.github.requests.filter(t => t.header("Authorization")?.includes("gho_monalisa") === true).map(t => t.url), [`https://${SERVER}/api/v3/user`]);
+  });
+
+  it("refuses a connect while the index can't be read, asking no server and keeping the accounts' tokens", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    rig.store.values.set("git-github.accounts", "{ not json");
+    await rig.restoreAsync(["octocat"]);
+
+    const refusal = await failureOf(rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_monalisa"), new AbortController().signal));
+    await rig.savedAsync();
+
+    assert.deepEqual([refusal, rig.github.requests.length, rig.store.values.has("git-github.account2")],
+      [[FailureCode.Unavailable, "The GitHub accounts kept on this computer aren't read, so no account can be added until they are; the ones kept stay as they are."],
+        0, true]);
+  });
+
+  it("never starts GitHub's browser sign-in for a GitHub Enterprise account its server signed out", async () => {
+    const rig = new Rig();
+    await rig.accounts.restoreAsync();
+    rig.github.answer(FakeGitHub.json({ login: "monalisa", name: null, avatar_url: null }));
+    await rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_monalisa"), new AbortController().signal);
+    await rig.savedAsync();
+    const restored = new Rig();
+    for (const [name, value] of rig.store.values)
+      restored.store.values.set(name, value);
+    restored.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401));
+    await restored.accounts.restoreAsync();
+    await restored.untilAsync("2 SignedOut");
+    const asked: number = restored.github.requests.length;
+
+    const answer = await restored.accounts.signInOf(2).startAsync();
+
+    assert.deepEqual([answer.state, restored.github.requests.length], [SignInState.SignedOut, asked]);
+  });
+
+  it("refuses a server's name that isn't one, or github.com, a token the server refuses or that lacks the repo scope, naming the scope, and a server it can't reach, "
+    + "keeping nothing", async () => {
+    const rig = new Rig();
+    await rig.accounts.restoreAsync();
+    const signal = new AbortController().signal;
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401),
+      FakeGitHub.json({ login: "monalisa", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "read:org" }));
+
+    const failures = [await failureOf(rig.accounts.connectAsync(new TokenConnect(`https://${SERVER}`, "ghp_x"), signal)),
+      await failureOf(rig.accounts.connectAsync(new TokenConnect("GitHub.com", "ghp_x"), signal)),
+      await failureOf(rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_x"), signal)),
+      await failureOf(rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_x"), signal))];
+    rig.github.fail(new TypeError("fetch failed"));
+    failures.push(await failureOf(rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_x"), signal)));
+    await rig.savedAsync();
+
+    const server = "Type the GitHub Enterprise server's name, such as github.example.com; github.com signs in with Sign in to GitHub.";
+    assert.deepEqual(failures, [[FailureCode.InvalidParams, server], [FailureCode.InvalidParams, server],
+      [FailureCode.Unauthorized, `${SERVER} didn't accept the token. Check that it was copied whole, hasn't expired and has the repo scope.`],
+      [FailureCode.Unauthorized, `The token for ${SERVER} doesn't have the repo scope, which reading and opening pull requests needs. Create one with repo ticked.`],
+      [FailureCode.Unavailable, `${SERVER} couldn't be reached. Check the server's name and the network, then connect again.`]]);
+    assert.deepEqual([rig.accounts.list.accounts.length, rig.index(), rig.changes], [1, undefined, []]);
+  });
+
+  it("passes on a failure to read the token's user that isn't GitHub's", async () => {
+    const rig = new Rig();
+    const unexpected = new RangeError("Unexpected.");
+    await rig.accounts.restoreAsync();
+    vi.spyOn(GitHubDeviceFlow.prototype, "readAccountAsync").mockRejectedValueOnce(unexpected);
+
+    assert.equal(await failureOf(rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_x"), new AbortController().signal)), unexpected);
+  });
+
+  it("takes a token whose server names no scopes, keeps one login on two servers apart, answers a second connect of the same account as already kept "
+    + "once its token is forgotten, and leaves an account whose token couldn't be kept", async () => {
+    const rig = new Rig();
+    await rig.accounts.restoreAsync();
+    const signal = new AbortController().signal;
+    const mona = (): Response => FakeGitHub.json({ login: "monalisa", name: null, avatar_url: null });
+    rig.github.answer(mona(), mona(), mona());
+
+    const first = await rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_one"), signal);
+    const other = await rig.accounts.connectAsync(new TokenConnect("github.example.org", "ghp_two"), signal);
+    const again = await rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_three"), signal);
+    await rig.savedAsync();
+    const kept = [rig.accounts.list.accounts.map(t => [t.id, t.place, t.signIn.state, t.signIn.failure]), rig.store.values.has("git-github.account4"), rig.changes.includes("4 SignedIn")];
+    rig.github.answer(mona());
+    rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const unkept = await rig.accounts.connectAsync(new TokenConnect("github.example.net", "ghp_four"), signal);
+
+    assert.deepEqual([first.signIn.state, other.signIn.state, first.signIn.account?.scopes], [SignInState.SignedIn, SignInState.SignedIn, []]);
+    assert.deepEqual(again.toJson(), { id: 4, signIn: HostSignIn.signedOut(SignInFailure.AlreadyKept).toJson(), place: SERVER });
+    assert.deepEqual(kept, [[[1, null, SignInState.SignedOut, null], [2, SERVER, SignInState.SignedIn, null], [3, "github.example.org", SignInState.SignedIn, null]],
+      false, false]);
+    assert.deepEqual([unkept.toJson(), rig.accounts.list.accounts.map(t => t.id)], [{ id: 4, signIn: HostSignIn.signedOut(SignInFailure.Unkept).toJson(),
+      place: "github.example.net" }, [1, 2, 3]]);
   });
 });

@@ -15,20 +15,21 @@ import { DatePattern, FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { CheckState, FileChangeKind, HostAccount, HostBuild, HostChanges, HostComment, HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts,
+import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountList, HostBuild, HostChanges, HostComment, HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts,
   HostPullRequestFile, HostPullRequestFiles,
   HostPullRequestThreads, HostPullRequestUpdate, HostPullRequestUpdates, HostReference, HostReviewer, HostSignIn, HostThread, HostWorkItemLink, HostWorkItemType, PolicyState, ReferenceKind,
-  ReferenceState, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
+  ReferenceState, RepositoryAccount, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { DiffFile, DiffHunk, DiffLine, DiffTotals, FileChange, GitDiff, GitNames, GitPullParams, GitRemote,
   GitStatus, LineKind, RemoteTransport, StatusUpstream }
   from "@noldova/git.protocol";
-import { GitFileLine, GitFolder, GitPullRequestFilesComponent } from "@noldova/git.window";
+import { GitFileLine, GitFolder, GitPullRequestFilesComponent, GitPullRequestThreadsComponent } from "@noldova/git.window";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent }
   from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { PullRequestPages } from "../../../../src/app/services/pull-request-pages.ts";
 import { PullRequestSelection } from "../../../../src/app/services/pull-request-selection.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -902,6 +903,180 @@ describe("AzureDevOpsPullRequestComponent", () => {
     expect([before, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod)]).toEqual([
       ["Your vote: none yet. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved. Votes and comments go to Azure DevOps as you."],
       [{ reference: reference.toJson(), vote: 10 }]]);
+  });
+
+  it("keeps the first account's vote when the accounts change for a document opened for no account, and reads no accounts", async () => {
+    const page = new Page([], HostSignIn.signedIn(new HostAccount("hubot@fabrikam.test", null, null, [])));
+    const reviewers = [new HostReviewer(new HostPerson("hubot@fabrikam.test", null, null), -0.5, "Waiting for the author", false)];
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
+    await page.openAsync();
+    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]).toJson());
+    await page.settleAsync();
+
+    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
+      .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], []]);
+  });
+
+  it("votes as the account a review request was opened for, showing its vote while it is signed in and none once it signs out, whatever the first account does",
+    async () => {
+      const page = new Page();
+      const hubot = new HostAccount("hubot@fabrikam.test", null, null, []);
+      const listOf = (second: HostSignIn): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test",
+        null, null, []))), new HostAccountEntry(2, second)]);
+      const approved = new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), 1, "Approved", false);
+      const reviewers = [new HostReviewer(new HostPerson("Hubot@Fabrikam.test", null, null), -0.5, "Waiting for the author", false)];
+      page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson(),
+        new HostPullRequest(item, [approved], [], [], false, "", 5, []).toJson());
+      page.requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(HostSignIn.signedIn(hubot)).toJson());
+      page.requests.answer(AzureDevOpsNames.voteMethod, approved.toJson());
+      await page.openAsync(`${INSTANCE}/hubot@fabrikam.test`);
+      const threads: GitPullRequestThreadsComponent | undefined = page.fixture?.debugElement.query(By.directive(GitPullRequestThreadsComponent))?.componentInstance;
+      const before: string[] = page.texts(".vote-note");
+
+      await page.clickAsync("Approve");
+      await page.untilAsync(() => page.texts(".vote-note")[0] !== before[0]);
+      const voted: string[] = page.texts(".vote-note");
+      page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])).toJson());
+      await page.settleAsync();
+      const afterFirst: string[] = page.texts(".vote-note");
+      page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(HostSignIn.signedOut()).toJson());
+      await page.settleAsync();
+
+      expect([threads?.login(), before, voted, afterFirst, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.voteMethod),
+        page.payloadsOf(AzureDevOpsNames.readAccountsMethod)])
+        .toEqual(["hubot@fabrikam.test", ["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."],
+          ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved. Votes and comments go to Azure DevOps as you."], ["Votes and comments go to Azure DevOps as you."],
+          [{ reference: reference.toJson(), vote: 10, login: "hubot@fabrikam.test" }], [null]]);
+    });
+
+  it("drops the accounts read of a document opened for an account once it shows a document for no account, and shows the first account's vote", async () => {
+    const page = new Page();
+    const reviewers = [new HostReviewer(new HostPerson("monalisa@fabrikam.test", null, null), -0.5, "Waiting for the author", false),
+      new HostReviewer(new HostPerson("hubot@fabrikam.test", null, null), 1, "Approved", false)];
+    const read: JsonValue = new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson();
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, read, read);
+    const accounts = page.requests.hold(AzureDevOpsNames.readAccountsMethod);
+    page.create(`${INSTANCE}/hubot@fabrikam.test`);
+    await page.untilAskedAsync(AzureDevOpsNames.readAccountsMethod, 1);
+    page.fixture?.componentRef.setInput("instance", INSTANCE);
+    await page.untilAskedAsync(AzureDevOpsNames.readSignInMethod, 1);
+    accounts(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, []))),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("hubot@fabrikam.test", null, null, [])))]).toJson());
+    await page.settleAsync();
+
+    expect(page.texts(".vote-note")).toEqual(["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."]);
+  });
+
+  it("logs a failed read of the accounts for a document opened for an account, and shows no vote of its own", async () => {
+    const page = new Page();
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    page.requests.fail(AzureDevOpsNames.readAccountsMethod, new WindowFailure("The runtime stopped."));
+    await page.openAsync(`${INSTANCE}/hubot@fabrikam.test`);
+
+    expect([page.texts(".vote-note"), page.context.callsOf("log").map(t => String(t[0])).filter(t => t.includes(AzureDevOpsNames.readAccountsMethod)).length])
+      .toEqual([["Votes and comments go to Azure DevOps as you."], 1]);
+  });
+
+  it("shows the vote of the account fabrikam is read with, a switched pick there, though the first account is signed in to contoso", async () => {
+    const page = new Page();
+    const kim = new HostAccount("kim@fabrikam.test", null, null, []);
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
+      "dev.azure.com/contoso"), new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam"),
+    new HostAccountEntry(3, HostSignIn.signedIn(kim), "dev.azure.com/fabrikam")]));
+    const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -1, "Rejected", false),
+      new HostReviewer(new HostPerson("Kim@Fabrikam.test", null, null), 0.5, "Approved with suggestions", false)];
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(3).toJson());
+    await page.openAsync();
+
+    expect([page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod)])
+      .toEqual([["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."], [reference.toJson()]]);
+  });
+
+  it("names the vote of the account it is read with again once the accounts change while it is open, as a pick or a read naming its repository does", async () => {
+    const page = new Page();
+    const accounts = (): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
+      "dev.azure.com/contoso"), new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam"),
+    new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("kim@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]);
+    AzureDevOpsAccountList.show(page.context, accounts());
+    const reviewers = [new HostReviewer(new HostPerson("lee@fabrikam.test", null, null), -1, "Rejected", false),
+      new HostReviewer(new HostPerson("kim@fabrikam.test", null, null), 0.5, "Approved with suggestions", false)];
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, new HostPullRequest(item, reviewers, [], [], false, "", 5, []).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(2).toJson(), new RepositoryAccount(3).toJson());
+    await page.openAsync();
+    const before: readonly string[] = page.texts(".vote-note");
+
+    AzureDevOpsAccountList.show(page.context, accounts());
+    await page.untilAsync(() => page.texts(".vote-note")[0]?.startsWith("Your vote: Approved") === true);
+
+    expect([before, page.texts(".vote-note"), page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod).length, page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length])
+      .toEqual([["Your vote: Rejected. Votes and comments go to Azure DevOps as you."], ["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."],
+        2, 1]);
+  });
+
+  it("says it is signed out while no account is signed in to fabrikam, though the first is signed in to contoso, and reads once one is", async () => {
+    const page = new Page();
+    const mona = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, []));
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso")]));
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(null).toJson(), new RepositoryAccount(2).toJson());
+    await page.openAsync();
+    const before: readonly unknown[] = [!Object.isNull(page.query(".signed-out")), page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length];
+
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso"),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("octocat@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]));
+    await page.untilAsync(() => page.texts(".vote-note").length > 0 && page.texts(".vote-note")[0]?.startsWith("Your vote") === true);
+
+    expect([before, page.query(".signed-out"), page.texts(".vote-note")]).toEqual([[true, 0], null,
+      ["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."]]);
+  });
+
+  it("names no vote of its own for an account the list shows signed out, and drops an account read the accounts' change overtook", async () => {
+    const page = new Page();
+    const listOf = (second: HostSignIn): HostAccountList => new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test",
+      null, null, [])), "dev.azure.com/fabrikam"), new HostAccountEntry(2, second, Object.isNull(second.account) ? null : "dev.azure.com/fabrikam")]);
+    AzureDevOpsAccountList.show(page.context, listOf(HostSignIn.signedOut()));
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson(), pullRequest.toJson());
+    const first = page.requests.hold(AzureDevOpsNames.readReferenceAccountMethod);
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(2).toJson());
+    page.create();
+    await page.untilAskedAsync(AzureDevOpsNames.readReferenceAccountMethod, 1);
+    AzureDevOpsAccountList.show(page.context, listOf(HostSignIn.signedOut()));
+    await page.untilAskedAsync(AzureDevOpsNames.readReferenceAccountMethod, 2);
+    first(new RepositoryAccount(1).toJson());
+    await page.settleAsync();
+
+    expect(page.texts(".vote-note")).toEqual(["Votes and comments go to Azure DevOps as you."]);
+  });
+
+  it("reads the first account's sign-in for an instance that names no pull request while the accounts are known", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])),
+      "dev.azure.com/fabrikam")]));
+    page.create("fabrikam/752");
+    await page.untilAskedAsync(AzureDevOpsNames.readSignInMethod, 1);
+    await page.settleAsync();
+
+    expect(page.payloadsOf(AzureDevOpsNames.readReferenceAccountMethod)).toEqual([]);
+  });
+
+  it("logs a failed read of the pull request's account and shows no vote of its own, and passes on a failure that isn't the window's", async () => {
+    const page = new Page();
+    const accounts = new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]);
+    AzureDevOpsAccountList.show(page.context, accounts);
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    page.requests.fail(AzureDevOpsNames.readReferenceAccountMethod, new WindowFailure("The runtime stopped."));
+    await page.openAsync();
+    const logged: number = page.context.callsOf("log").map(t => String(t[0])).filter(t => t.includes(AzureDevOpsNames.readReferenceAccountMethod)).length;
+    TestBed.resetTestingModule();
+    const other = new Page();
+    AzureDevOpsAccountList.show(other.context, accounts);
+    other.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    other.requests.fail(AzureDevOpsNames.readReferenceAccountMethod, new RangeError("Unexpected."));
+    const rejection: Promise<unknown> = UnhandledRejections.nextAsync();
+    other.create();
+
+    expect([page.texts(".vote-note"), logged, await rejection instanceof RangeError]).toEqual([["Votes and comments go to Azure DevOps as you."], 1, true]);
   });
 
   it("leaves the vote out of the footer when signed out", async () => {

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -26,7 +25,7 @@ export class WorkItemUpdate {
     FieldCheck.requireName(host, Resources.hostField, reader);
     FieldCheck.requireName(organization, Resources.organizationField, reader);
     FieldCheck.requirePositive(id, Resources.idField, reader);
-    if (!Object.isNull(state))
+    if (state !== null)
       FieldCheck.requireText(state, Resources.stateField, reader);
     else if (!assignToMe)
       FieldCheck.fail(Resources.stateField, Resources.changeExpected, reader);

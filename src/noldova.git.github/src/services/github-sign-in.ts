@@ -8,7 +8,6 @@
 
 import timers from "node:timers/promises";
 
-import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
 import { type IAppWindows, type IModuleLog, type IModuleSecrets, MethodFailureException } from "@noldova/desktop.runtime";
@@ -42,14 +41,17 @@ export class GitHubSignIn {
   private heldToken: string | null = null;
   private unreadable: boolean = false;
 
+  public readonly host: string;
+
   public constructor(flow: GitHubDeviceFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void,
-    secret: string = Resources.signInSecret) {
+    secret: string = Resources.signInSecret, host: string = Resources.host) {
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.changed = changed;
     this.secret = secret;
+    this.host = host;
   }
 
   public get current(): HostSignIn {
@@ -80,12 +82,12 @@ export class GitHubSignIn {
         this.unreadable = true;
         this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
       }
-      else if (Object.isNull(this.unfollowWindows))
+      else if (this.unfollowWindows === null)
         this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
       return;
     }
     this.unreadable = false;
-    if (Object.isNull(kept))
+    if (kept === null)
       return;
     let restored: KeptSignIn;
     try {
@@ -106,7 +108,7 @@ export class GitHubSignIn {
   }
 
   public async startAsync(): Promise<HostSignIn> {
-    if (this.signIn.state !== SignInState.SignedOut || !Object.isNull(this.waiting) || this.stopped.signal.aborted)
+    if (this.host !== Resources.host || this.signIn.state !== SignInState.SignedOut || this.waiting !== null || this.stopped.signal.aborted)
       return this.signIn;
     const waiting = new AbortController();
     this.waiting = waiting;
@@ -122,8 +124,19 @@ export class GitHubSignIn {
     return this.signIn;
   }
 
+  public async adoptAsync(token: string, read: AccountRead, signal: AbortSignal): Promise<HostSignIn> {
+    const signed = AbortSignal.any([signal, this.stopped.signal]);
+    try {
+      await this.keepReadAsync(token, read, signed);
+    }
+    catch (error) {
+      this.end(error, signed);
+    }
+    return this.signIn;
+  }
+
   public cancel(): HostSignIn {
-    if (Object.isNull(this.waiting))
+    if (this.waiting === null)
       return this.signIn;
     this.waiting.abort();
     this.waiting = null;
@@ -172,7 +185,7 @@ export class GitHubSignIn {
         if (expiry.signal.aborted)
           throw new SignInExpiredException();
         const poll = await this.flow.pollAsync(grant.deviceCode, signal);
-        if (!Object.isNull(poll.token)) {
+        if (poll.token !== null) {
           await this.keepAsync(poll.token, signal);
           return;
         }
@@ -190,8 +203,12 @@ export class GitHubSignIn {
 
   private async keepAsync(token: string, signal: AbortSignal): Promise<void> {
     const read = await this.flow.readAccountAsync(token, signal);
-    if (Object.isNull(read))
+    if (read === null)
       throw new SignInTokenRefusedException();
+    await this.keepReadAsync(token, read, signal);
+  }
+
+  private async keepReadAsync(token: string, read: AccountRead, signal: AbortSignal): Promise<void> {
     const { account } = read;
     const save: number = ++this.saves;
     try {
@@ -219,7 +236,7 @@ export class GitHubSignIn {
   private async checkAsync(token: string, generation: number): Promise<void> {
     let read: AccountRead | null;
     try {
-      read = await this.flow.readAccountAsync(token, this.stopped.signal);
+      read = await this.flow.readAccountAsync(token, this.stopped.signal, this.host);
     }
     catch (error) {
       if (this.stopped.signal.aborted)
@@ -231,7 +248,7 @@ export class GitHubSignIn {
     }
     if (this.signIn.state !== SignInState.SignedIn || this.generation !== generation)
       return;
-    if (Object.isNull(read)) {
+    if (read === null) {
       await this.forgetAsync(SignInFailure.Revoked);
       return;
     }

@@ -27,7 +27,9 @@ import { GitWorkspaceComponent } from "../../../src/app/components/git-workspace
 import { GitWorkspaceAcrossViewComponent } from "../../../src/app/components/git-workspace-across-view/git-workspace-across-view.component.ts";
 import { GitHostFeature } from "../../../src/app/enums/git-host-feature.ts";
 import type { IGitHostAccount } from "../../../src/app/interfaces/i-git-host-account.ts";
+import { GitAddRequests } from "../../../src/app/services/git-add-requests.ts";
 import { GitAvatars } from "../../../src/app/services/git-avatars.ts";
+import { GitCloneFolders } from "../../../src/app/services/git-clone-folders.ts";
 import { GitHostAccounts } from "../../../src/app/services/git-host-accounts.ts";
 import { GitRebaseTarget, GitRebasing } from "../../../src/app/services/git-rebasing.ts";
 import { GitRecentRepositories } from "../../../src/app/services/git-recent-repositories.ts";
@@ -74,7 +76,7 @@ describe("GitWindowPart", () => {
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
     expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
-      "registerDocument", "registerDocument", "registerCommand", "registerCommand", "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
+      "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(9).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "provideUndo", "onEvent"]);
     expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length]).toEqual([0, 0, 0]);
   });
@@ -231,7 +233,7 @@ describe("GitWindowPart", () => {
     const view: ViewContribution | undefined = views[3];
 
     expect([view?.name, view?.title, view?.icon, view?.defaultSide, view?.isShownByDefault, view?.padding, view?.hasInstances, view?.defaultGroup, view?.defaultOrder])
-      .toEqual(["git.commands", "Command log", "receipt_long", DockSide.Bottom, false, ContentPadding.Default, true, 0, 20]);
+      .toEqual(["git.commands", "Command log", "receipt_long", DockSide.Bottom, false, ContentPadding.None, true, 0, 20]);
     expect(await view?.loadComponent()).toBe(GitCommandLogComponent);
   });
 
@@ -321,6 +323,43 @@ describe("GitWindowPart", () => {
     expect(context.callsOf("onViewClosed").map(t => t[0])).not.toContain("git.workspaceAcross");
   });
 
+  it("registers Clone and Initialize repository commands, each opening the Dashboard and asking it to start that flow, and restores the folder clones went to last", async () => {
+    localStorage.setItem("git.cloneParent", "[\"/work/clones\"]");
+    onTestFinished(() => {
+      localStorage.removeItem("git.cloneParent");
+      GitCloneFolders.restore();
+      GitAddRequests.clear();
+    });
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const commands: CommandContribution[] = [];
+    context.allow("provideUndo");
+    context.allow("registerView");
+    context.allow("registerDocument");
+    context.allow("openDocument");
+    context.allow("registerSettingsPage");
+    context.allow("setSettingsRows");
+    context.allow("onViewClosed");
+    context.allow("onEvent");
+    context.allow("onSettingChanged");
+    context.answer("registerCommand", t => {
+      commands.push(t);
+    });
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    const asked: unknown[] = [];
+    for (const name of ["git.cloneRepository", "git.initRepository"]) {
+      const command: CommandContribution | undefined = commands.find(t => t.name === name);
+      asked.push([command?.title, command?.icon, command?.defaultKey, await command?.runAsync(null), GitAddRequests.asked()]);
+    }
+
+    expect(asked).toEqual([["Git: Clone repository…", "download", null, null, "Clone"], ["Git: Initialize repository…", "create_new_folder", null, null, "Init"]]);
+    expect([context.callsOf("openDocument"), GitCloneFolders.parent()]).toEqual([[["git.workspace", "open", "Dashboard"], ["git.workspace", "open", "Dashboard"]],
+      "/work/clones"]);
+  });
+
   it("registers Across repositories as a document in the middle, with no padding, loading its component, and a command, which the View menu runs, that opens its one tab, showing the open tab again rather than a second", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.allow("provideUndo");
@@ -404,6 +443,7 @@ describe("GitWindowPart", () => {
       commands.push(t);
     });
     context.allow("openDocument");
+    GitFixtures.answerOpenDocuments(context);
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
@@ -438,7 +478,7 @@ describe("GitWindowPart", () => {
     expect(await command?.runAsync({ folder: "/home/kim/site" })).toBeNull();
     expect(context.callsOf("openDocument")).toEqual([
       ["git.conflicts", "/home/kim/site/", "Conflicts: site"],
-      ["git.history", "C:\\Repos\\commitline\\", "commitline"],
+      ["git.history", "C:\\Repos\\commitline", "commitline"],
       ["git.history", "/home/kim/site", "site"]
     ]);
     expect(GitRecentRepositories.recent()).toEqual(["/work/project"]);

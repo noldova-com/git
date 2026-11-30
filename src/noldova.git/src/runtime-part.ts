@@ -5,7 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import "@noldova/context.core";
 import { Failure, FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration } from "@noldova/desktop.runtime";
 import {
@@ -21,6 +20,9 @@ import {
   GitCommitDetailParams,
   GitFetchParams,
   GitStashParams,
+  GitCloneCancelParams,
+  GitCloneParams,
+  GitCloneProgress,
   GitFolderParams,
   GitForcePushParams,
   GitHooks,
@@ -52,6 +54,7 @@ import { BranchExistsException } from "./exceptions/branch-exists.exception.ts";
 import { TagExistsException } from "./exceptions/tag-exists.exception.ts";
 import type { IFolderParams } from "./interfaces/i-folder-params.ts";
 import type { IGitWrite } from "./interfaces/i-git-write.ts";
+import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts";
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
@@ -68,6 +71,8 @@ import { CheckpointStore } from "./services/checkpoint-store.ts";
 import { DiscardWriter } from "./services/discard.writer.ts";
 import { FetchWriter } from "./services/fetch.writer.ts";
 import { StashWriter } from "./services/stash.writer.ts";
+import { CloneWriter } from "./services/clone.writer.ts";
+import { InitWriter } from "./services/init.writer.ts";
 import { FilterOptionsReader } from "./services/filter-options.reader.ts";
 import { GitVersionReader } from "./services/git-version.reader.ts";
 import { GravatarReader } from "./services/gravatar.reader.ts";
@@ -97,6 +102,7 @@ import { WatchTable } from "./services/watch-table.ts";
 import { WorktreeTable } from "./services/worktree-table.ts";
 import { WorktreeService } from "./services/worktree.service.ts";
 import { SharedReads } from "./services/shared-reads.ts";
+import { CommitPathReader } from "./services/commit-path.reader.ts";
 import { CommitDetailReader } from "./services/commit-detail.reader.ts";
 import { CommitSignatureReader } from "./services/commit-signature.reader.ts";
 import { CommitSigningReader } from "./services/commit-signing.reader.ts";
@@ -126,7 +132,7 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = [WorktreeTable.migration];
 
   public get isActive(): boolean {
-    return !Object.isNull(this.context);
+    return this.context !== null;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -158,6 +164,7 @@ export class RuntimePart implements IRuntimePart {
     const logs = new LogReader(runner);
     const graphs = new GraphReader(runner);
     const messageReferences = new MessageReferenceReader(runner);
+    const commitPaths = new CommitPathReader(runner);
     const worktrees = new WorktreesReader(runner);
     const items = new RepositoryItemsReader(runner);
     const details = new CommitDetailReader(runner);
@@ -204,6 +211,8 @@ export class RuntimePart implements IRuntimePart {
     register(GitNames.graphMethod, t => GitGraphParams.fromJson(t), (folders, params, signal) => graphs.readAsync(folders.top, params.limit, params.skip, signal));
     register(GitNames.messageReferencesMethod, t => GitMessageReferencesParams.fromJson(t),
       (folders, params, signal) => messageReferences.readAsync(folders.top, params.limit, signal));
+    register(GitNames.commitPathsMethod, t => GitGraphParams.fromJson(t),
+      (folders, params, signal) => commitPaths.readAsync(folders.top, params.limit, params.skip, signal));
     register(GitNames.worktreesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => worktrees.readAsync(folders.top, signal));
     register(GitNames.repositoryItemsMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => items.readAsync(folders.top, signal));
     register(GitNames.commitDetailMethod, t => GitCommitDetailParams.fromJson(t), (folders, params, signal) => details.readAsync(folders.top, params.id, signal));
@@ -255,7 +264,7 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: request => RuntimePart.answerAsync(async () => {
         const params = GitFolderParams.fromJson(request.payload);
         const top = watches.remove(request.connection, request.window, params.folder);
-        if (!Object.isNull(top))
+        if (top !== null)
           monitor.unwatch(top);
         return null;
       })
@@ -278,7 +287,7 @@ export class RuntimePart implements IRuntimePart {
       write: (params: T) => IGitWrite): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
-          if (request.client !== ShellClients.mainProcess || Object.isNull(request.window))
+          if (request.client !== ShellClients.mainProcess || request.window === null)
             throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
           const params = parse(request.payload);
           await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, write(params), null, request.signal);
@@ -315,6 +324,7 @@ export class RuntimePart implements IRuntimePart {
       t => new ResolveConflictWriter(runner, hooks, filters, t.path, t.resolution, t.text));
     registerWrite(GitNames.continueOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.continueOperationMethod));
     registerWrite(GitNames.abortOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.abortOperationMethod));
+    registerWrite(GitNames.skipOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.skipOperationMethod));
     const predictions = new PredictionReader(runner, versions, filters);
     register(GitNames.predictMethod, t => GitPredictParams.fromJson(t), (folders, params, signal) => predictions.readAsync(folders.top, params.id, params.action, signal));
     const rebasePlans = new RebasePlanReader(runner);
@@ -325,6 +335,45 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.rebaseMethod, t => GitRebaseParams.fromJson(t), t => new RebaseWriter(runner, hooks, t.onto, t.steps, t.updateRefs));
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
     registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
+    const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
+    const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
+    const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
+    const windowOf = (client: string, window: number | null): number => {
+      if (client !== ShellClients.mainProcess || window === null)
+        throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
+      return window;
+    };
+    const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,
+      write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
+      context.registerMethod(name, {
+        handleAsync: request => RuntimePart.answerAsync(async () => {
+          const window = windowOf(request.client, request.window);
+          const params = parse(request.payload);
+          const entry = { key: keyOf(request.connection, progressOf(params)), cancel: new AbortController() };
+          running.add(entry);
+          try {
+            await writes.runNewAsync(write(params, request.connection, window), t => repositories.readAsync(t), AbortSignal.any([request.signal, entry.cancel.signal]));
+          } finally {
+            running.delete(entry);
+          }
+          return null;
+        })
+      });
+    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), t => t.progress, (t, connection, window) => new CloneWriter(runner, context.log, t.url, t.folder, (phase, percent) => {
+      if (t.progress !== null)
+        cloneProgress.publishTo(connection, window, new GitCloneProgress(t.progress, phase, percent).toJson());
+    }));
+    registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), () => null, t => new InitWriter(runner, repositories, t.folder));
+    context.registerMethod(GitNames.cancelCloneMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        const key = keyOf(request.connection, GitCloneCancelParams.fromJson(request.payload).progress);
+        for (const entry of running)
+          if (entry.key === key)
+            entry.cancel.abort(new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.cloneCancelled)));
+        return null;
+      })
+    });
     const tools = new GitTools({
       runner, repositories, statuses, diffs, logs, branchesReader: branches, hooks, filters, reads: this.reads, writes, sessionBranches: this.branches
     });

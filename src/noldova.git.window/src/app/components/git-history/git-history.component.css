@@ -44,7 +44,7 @@
   gap: 0.25rem;
   box-sizing: border-box;
   height: 2.25rem;
-  padding: 0 0.5rem;
+  padding: 0 0.75rem 0 0.5rem;
   border-bottom: var(--nol-border-width) solid var(--nol-border);
 }
 
@@ -103,12 +103,17 @@
   align-items: center;
   box-sizing: border-box;
   height: 1.75rem;
-  padding: 0 0.5rem;
+  padding: 0 max(0px, calc(var(--nol-content-padding-inline) - var(--git-history-scrollbar))) 0 0.5rem;
   white-space: nowrap;
+}
+
+.grow-row > .cell:last-child {
+  justify-content: flex-end;
 }
 
 .header {
   flex: none;
+  padding-right: var(--nol-content-padding-inline);
   color: var(--nol-text-muted);
   font-size: 0.75rem;
 }
@@ -441,6 +446,11 @@
   height: var(--nol-empty-icon);
   color: var(--nol-text-muted);
   font-size: var(--nol-empty-icon);
+}
+
+.empty .actions {
+  display: flex;
+  gap: var(--nol-space-2);
 }
 
 .heading {

@@ -30,6 +30,7 @@ import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class RenderedHistory {
@@ -443,7 +444,7 @@ describe("GitHistoryComponent", () => {
     expect(GitRecentRepositories.recent().slice(0, 2)).toEqual(["/work/restored", "/work/earlier"]);
   });
 
-  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, with a line under the toolbar, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date 0.75rem inside the panel, with a line under the toolbar, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -463,8 +464,13 @@ describe("GitHistoryComponent", () => {
       element.style.width = width;
       return [[...element.querySelectorAll(".header > .cell")].filter(t => t.getBoundingClientRect().width > 0).length, abut(".header > .cell")];
     };
+    const misses = (width: string): readonly string[] => {
+      element.style.width = width;
+      return RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child"]);
+    };
 
     expect([measure("80rem"), measure("50rem"), measure("30rem")]).toEqual([[5, true], [5, true], [3, true]]);
+    expect([misses("80rem"), misses("50rem")]).toEqual([[], []]);
     const toolbar: HTMLElement = element.querySelector<HTMLElement>(".toolbar") ?? element;
     const probe: HTMLSpanElement = document.createElement("span");
     probe.style.color = "var(--nol-border)";
@@ -472,6 +478,53 @@ describe("GitHistoryComponent", () => {
     expect([getComputedStyle(toolbar).borderBottomWidth, getComputedStyle(toolbar).borderBottomColor, toolbar.getBoundingClientRect().height
       / parseFloat(getComputedStyle(document.documentElement).fontSize)]).toEqual(["1px", getComputedStyle(probe).color, 2.25]);
     probe.remove();
+  });
+
+  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge 0.75rem inside the panel while the list scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const idOf = (index: number): string => index.toString(16).padStart(40, "0");
+    const long: GitGraph = new GitGraph(Array.from({ length: 60 }, (_, index) => new GitGraphCommit(
+      new GitCommit(idOf(index), index < 59 ? [idOf(index + 1)] : [], "Sample Author", "2026-11-06T17:30:00Z", `Change ${String(index)}`), "author@example.com", [])), false);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": long.toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "15rem";
+    await untilAsync(element, () => element.querySelectorAll("[role=option]").length > 4);
+    const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    const edge: number = RightEdge.insideOf(element, 0.75);
+    const missesOf = (): readonly string[] => [...RightEdge.missesOf(element, edge, [".toolbar .field", ".header > .cell:last-child"]),
+      ...[...element.querySelectorAll("[role=option]")].flatMap((_, index) => RightEdge.missesOf(element, edge, [`[role=option]:nth-child(${String(index + 1)}) > .cell:last-child`]))];
+    const without: readonly unknown[] = [list.offsetWidth - list.clientWidth, missesOf()];
+    list.style.borderRight = "0.375rem solid transparent";
+    await Wait.until(() => missesOf().length === 0);
+
+    expect([list.scrollHeight > list.clientHeight, without, list.offsetWidth - list.clientWidth, missesOf()]).toEqual([true, [0, []], 6, []]);
+  });
+
+  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's 0.75rem inside it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": graph.toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "20rem";
+    await untilAsync(element, () => element.querySelectorAll("[role=option]").length === 2);
+    const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
+    const fills: readonly number[] = [...element.querySelectorAll("[role=option]")].map(t => Math.abs(t.getBoundingClientRect().right - RightEdge.insideOf(element, 0)));
+
+    expect([list.offsetWidth - list.clientWidth, fills.every(t => t < 0.5), RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75),
+      [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child", "[role=option]:nth-child(2) > .cell:last-child"])]).toEqual([0, true, []]);
   });
 
   it("draws its toolbars as one kit toolbar, labeled while wide, moving toolbars that don't fit into a More menu that runs them, nothing overlapping", async () => {
@@ -498,7 +551,7 @@ describe("GitHistoryComponent", () => {
         groups(),
         !Object.isNull(element.querySelector(".more")),
         ends.every((t, index) => index === 0 || t.left >= (ends[index - 1]?.right ?? 0)),
-        rem(box(".field").left - last.right) >= 0.25 && rem(box(".toolbar").right - box(".field").right) === 0.5
+        rem(box(".field").left - last.right) >= 0.25 && rem(box(".toolbar").right - box(".field").right) === 0.75
       ];
     };
     const unavailable = (action: string): boolean => element.querySelector(`.actions [data-action="${action}"]`)?.getAttribute("aria-disabled") === "true";
@@ -551,7 +604,8 @@ describe("GitHistoryComponent", () => {
     const notRepository = GitFixtures.failure(FailureCode.NotRepository, null, "This folder isn't inside a git repository with a working tree.");
     const renderAsync = async (scan: JsonValue | Error): Promise<RenderedHistory> => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
-      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan });
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.scanRepositories": scan,
+        "git.branches": GitFixtures.branches("main", ["main"]).toJson() });
       GitFixtures.setUp(context);
       const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
       fixture.componentRef.setInput("instance", "/work/group");
@@ -561,7 +615,7 @@ describe("GitHistoryComponent", () => {
     const scansOf = (history: RenderedHistory): number => history.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
     const textOf = (history: RenderedHistory): string => history.element.querySelector(".empty .text")?.textContent?.trim() ?? "";
 
-    it("looks once for the repositories under it, offers them, keeps the ticked ones among the repositories opened lately and opens the Dashboard, never keeping the folder", async () => {
+    it("looks once for the repositories under it, offers them, keeps the ticked ones among the repositories opened lately and opens each in a tab of its own, never keeping the folder", async () => {
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group", "/work/group/api", "/work/group/site"])));
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/site"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
@@ -572,11 +626,91 @@ describe("GitHistoryComponent", () => {
       const reads = (): number => history.context.callsOf("requestAsync").filter(t => t[0] === "git.graph").length;
       history.context.raiseEvent(GitNames.changedEvent, new GitChanged("/work/group").toJson());
       await untilAsync(document.body, () => reads() === 2);
+      await Wait.until(() => history.context.callsOf("openDocument").length === 2);
       TestBed.inject(ApplicationRef).tick();
-      const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => t[0]);
+      const opened: readonly unknown[] = history.context.callsOf("openDocument").map(t => [t[0], t[1]]);
 
-      expect([scansOf(history), dialogs().length, textOf(history), GitRecentRepositories.recent().filter(t => t.startsWith("/work/group")), opened.includes(Resources.workspaceDocumentName)])
-        .toEqual([1, 0, "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it.", ["/work/group/site", "/work/group/api"], true]);
+      expect([scansOf(history), dialogs().length, textOf(history), GitRecentRepositories.recent().filter(t => t.startsWith("/work/group")), opened])
+        .toEqual([1, 0, "This folder, /work/group, isn't inside a Git repository. Choose from the repositories under it.", ["/work/group/site", "/work/group/api"],
+          [[Resources.historyDocumentName, "/work/group/api"], [Resources.historyDocumentName, "/work/group/site"]]]);
+    });
+
+    it("offers the repositories found again from its empty state once the dialog was cancelled, with no second look", async () => {
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".open")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0);
+      await Wait.until(() => document.activeElement === button && history.context.callsOf("openDocument").length === 1);
+      onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group/api"])));
+
+      expect([scansOf(history), history.context.callsOf("openDocument").map(t => [t[0], t[1]]), button?.isConnected, document.activeElement === button])
+        .toEqual([1, [[Resources.historyDocumentName, "/work/group/api"]], true, true]);
+    });
+
+    it("opens no dialog once its tab closed before the check of the repositories found answered", async () => {
+      const answers = { ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository, "git.branches": GitFixtures.branches("main", ["main"]).toJson(),
+        "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson() };
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const waiting: (() => void)[] = [];
+      let answered: number = 0;
+      context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches") {
+          await new Promise<void>(resolve => waiting.push(resolve));
+          answered++;
+        }
+        return GitFixtures.answerFor(answers, method);
+      });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+      fixture.componentRef.setInput("instance", "/work/group");
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && element.querySelector(".open-found") !== null);
+      element.querySelector<HTMLButtonElement>(".open-found")?.click();
+      await Wait.until(() => waiting.length === 1);
+      fixture.destroy();
+      for (const open of waiting.splice(0))
+        open();
+      await Wait.until(() => answered === 1);
+      await Wait.drainedAsync();
+
+      expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
+    });
+
+    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Terminal", async () => {
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && history.element.querySelector(".open-found") !== null);
+      history.context.answer("requestAsync", async (method: string) => {
+        if (method === "git.branches")
+          throw GitFixtures.failure(FailureCode.NotRepository);
+        return GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": notRepository, "git.graph": notRepository }, method);
+      });
+      const button: HTMLButtonElement | null = history.element.querySelector<HTMLButtonElement>(".open-found");
+      button?.focus();
+      button?.click();
+      await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
+      const terminal: HTMLElement | null = history.element.querySelector<HTMLElement>("[data-action=Terminal]");
+      await Wait.until(() => document.activeElement === terminal);
+
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === terminal]).toEqual([1, 0,
+        "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or run git init here to make one.", 0, true]);
     });
 
     it.each([
@@ -588,7 +722,8 @@ describe("GitHistoryComponent", () => {
       const history: RenderedHistory = await renderAsync(scan);
       await untilAsync(history.element, () => scansOf(history) === 1 && textOf(history) === text);
 
-      expect([document.querySelectorAll("nol-git-repository-scan-dialog").length, GitRecentRepositories.recent().includes("/work/group")]).toEqual([0, false]);
+      expect([document.querySelectorAll("nol-git-repository-scan-dialog").length, history.element.querySelectorAll(".open-found").length, GitRecentRepositories.recent().includes("/work/group")])
+        .toEqual([0, 0, false]);
     });
 
     it("drops a look's answer for a folder it no longer shows, so a page moved to another folder or closed mid-look opens no dialog", async () => {
@@ -611,6 +746,25 @@ describe("GitHistoryComponent", () => {
       await Wait.drainedAsync();
 
       expect([moved, dialogs()]).toEqual([["This folder, /work/other, isn't inside a Git repository. Looking for repositories under it…", 0], 0]);
+    });
+
+    it.each(AppearanceFixture.modes)("draws Open the repositories found… under the message's text, on its edge, one row gap below it, in %s mode", async mode => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
+      const element: HTMLElement = history.element;
+      element.style.width = "60rem";
+      const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
+      await untilAsync(document.body, () => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      dialogs()[0]?.querySelector<HTMLButtonElement>(".cancel")?.click();
+      await untilAsync(document.body, () => dialogs().length === 0 && element.querySelector(".open-found") !== null);
+      const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const box = (selector: string): DOMRect => (element.querySelector(selector) ?? element).getBoundingClientRect();
+      const gap: number = parseFloat(getComputedStyle(element.querySelector(".empty") ?? element).rowGap);
+
+      expect([(box(".open-found").left - box(".empty .text").left) / rem, Math.round(box(".open-found").top - box(".empty .text").bottom) === Math.round(gap), gap > 0,
+        element.querySelectorAll(".empty button").length]).toEqual([0, true, true, 1]);
     });
 
     it.each(AppearanceFixture.modes)("shows one calm message, no columns, no filter and Terminal as its only action, the message starting under the toolbar at its inset, in %s mode",

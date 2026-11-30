@@ -8,7 +8,6 @@
 
 import type { SQLOutputValue } from "node:sqlite";
 
-import "@noldova/context.core";
 import { type IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 import { WorktreeRecord } from "@noldova/git.protocol";
 
@@ -28,7 +27,7 @@ export class WorktreeTable {
 
   public find(key: string): StoredWorktree | null {
     const row = this.database.read(Resources.selectWorktree, key);
-    return Object.isUndefined(row) ? null : this.toStored(row);
+    return row === undefined ? null : this.toStored(row);
   }
 
   public readAll(): StoredWorktree[] {
@@ -68,7 +67,7 @@ export class WorktreeTable {
 
   private readText(row: Record<string, SQLOutputValue>, column: string): string {
     const value = row[column];
-    if (!Object.isString(value))
+    if (typeof value !== "string")
       throw new ColumnInvalidException(column);
     return value;
   }

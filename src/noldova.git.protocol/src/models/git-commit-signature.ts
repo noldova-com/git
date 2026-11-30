@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { SignatureState } from "../enums/signature-state.ts";
@@ -44,7 +43,7 @@ export class GitCommitSignature {
   }
 
   private static requireSigned(value: string | null, field: string, state: SignatureState, reader?: JsonReader): void {
-    if (Object.isNull(value))
+    if (value === null)
       return;
     if (state === SignatureState.None)
       FieldCheck.fail(field, Resources.unsignedNullExpected, reader);

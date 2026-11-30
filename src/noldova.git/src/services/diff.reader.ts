@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { DiffFile, type DiffScope, DiffScopeKind, DiffTotals, FileChange, GitDiff, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -43,7 +42,7 @@ export class DiffReader {
   public async readAsync(worktree: string, scope: DiffScope, paths: readonly string[], signal?: AbortSignal): Promise<GitDiff> {
     const budget = new DiffBudget(Resources.diffFileBytes, Resources.diffTotalBytes);
     const options = scope.kind === DiffScopeKind.Staged ? [...Resources.trackedDiffArguments, Resources.cachedOption] : Resources.trackedDiffArguments;
-    const revisions = Object.isUndefined(scope.from) || Object.isUndefined(scope.to) ? [] : [scope.from, scope.to];
+    const revisions = scope.from === undefined || scope.to === undefined ? [] : [scope.from, scope.to];
     const filters = await this.filters.readAsync(worktree, signal);
     const result = await this.runAsync(new GitArguments([...filters, ...options], revisions, paths), worktree, DiffReader.LIMITS, Resources.diffCommand, signal);
     budget.addParsed(DiffParser.parse(result.output, result.isTruncated));
@@ -57,7 +56,7 @@ export class DiffReader {
 
   public async countAsync(worktree: string, scope: DiffScope, signal?: AbortSignal): Promise<DiffTotals> {
     const totals: DiffTotals | null = await this.countFilteredAsync(worktree, scope, [], await this.filters.readAsync(worktree, signal), signal);
-    if (Object.isNull(totals))
+    if (totals === null)
       throw new UnreadableOutputException(Resources.numstatCommand, Resources.lineCountsPart);
     return totals;
   }
@@ -65,7 +64,7 @@ export class DiffReader {
   private async countFilteredAsync(worktree: string, scope: DiffScope, paths: readonly string[], filters: readonly string[], signal?: AbortSignal)
     : Promise<DiffTotals | null> {
     const options = scope.kind === DiffScopeKind.Staged ? [...Resources.totalsDiffArguments, Resources.cachedOption] : Resources.totalsDiffArguments;
-    const revisions = Object.isUndefined(scope.from) || Object.isUndefined(scope.to) ? [] : [scope.from, scope.to];
+    const revisions = scope.from === undefined || scope.to === undefined ? [] : [scope.from, scope.to];
     const result = await this.runAsync(new GitArguments([...filters, ...options], revisions, paths), worktree, DiffReader.LIST_LIMITS, Resources.numstatCommand, signal);
     if (result.isTruncated)
       return null;
@@ -88,7 +87,7 @@ export class DiffReader {
   private async readUntrackedAsync(worktree: string, name: Buffer, filters: readonly string[], signal?: AbortSignal): Promise<ParsedDiff> {
     const path = GitPath.fromBytes(name);
     const unread = new ParsedDiff([new DiffFile(path.text, path.bytes, path.text, path.bytes, FileChange.Added, null, null, false, null, [], true)], 0, false);
-    if (!Object.isUndefined(path.bytes) || name.at(-1) === Resources.slashByte)
+    if (path.bytes !== undefined || name.at(-1) === Resources.slashByte)
       return unread;
     const gitArguments = DiffReader.UNTRACKED.withSettings(filters).withPaths([Resources.nullDevice, path.text]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, worktree, DiffReader.LIMITS, signal));
@@ -116,7 +115,7 @@ export class DiffReader {
   private static failure(command: string, result: ProgramResult): GitFailureException {
     const output = { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
     const unsafe = Resources.unsafeRepositoryPattern.exec(output.text)?.groups?.[Resources.folderGroup];
-    if (!Object.isUndefined(unsafe))
+    if (unsafe !== undefined)
       return new UnsafeRepositoryException(LogReader.toLine(unsafe), output);
     return new GitFailedException(command, output);
   }

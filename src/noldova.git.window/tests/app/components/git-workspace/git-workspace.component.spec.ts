@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { ConflictKind, FailureCode, FileState, GitBranches, GitRemote, GitRepositoryScan, RemoteTransport, ScanEnd, StatusUpstream } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitRemote, GitRepositoryScan, RemoteTransport, ScanEnd, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -22,6 +22,7 @@ import { GitVisibleDirective } from "../../../../src/app/components/git-workspac
 import { GitWorkspaceComponent } from "../../../../src/app/components/git-workspace/git-workspace.component.ts";
 import { GitWorkspaceAcrossViewComponent } from "../../../../src/app/components/git-workspace-across-view/git-workspace-across-view.component.ts";
 import { GitWorkspacesComponent } from "../../../../src/app/components/git-workspaces/git-workspaces.component.ts";
+import { GitAddKind } from "../../../../src/app/enums/git-add-kind.ts";
 import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
 import { GitPullRequestState } from "../../../../src/app/enums/git-pull-request-state.ts";
 import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
@@ -29,7 +30,9 @@ import { GitBranchPullRequest } from "../../../../src/app/models/git-branch-pull
 import { GitPullRequestList } from "../../../../src/app/models/git-pull-request-list.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import type { GitWorkspace } from "../../../../src/app/models/git-workspace.ts";
+import { GitAddRequests } from "../../../../src/app/services/git-add-requests.ts";
 import { GitAgents } from "../../../../src/app/services/git-agents.ts";
+import { GitCloneFolders } from "../../../../src/app/services/git-clone-folders.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
@@ -95,7 +98,11 @@ describe("GitWorkspaceComponent", () => {
           throw answer;
         return answer;
       });
-      context.allow("openDocument");
+      context.answer("chooseFolderAsync", async () => {
+        queueMicrotask(() => Screen.checks.forEach(check => check()));
+        return null;
+      });
+      context.answer("openDocument", () => queueMicrotask(() => Screen.checks.forEach(check => check())));
       context.allow("updateDocument");
       context.allow("closeDocument");
       const active: WritableSignal<boolean> = signal(true);
@@ -147,6 +154,15 @@ describe("GitWorkspaceComponent", () => {
       this.fixture.detectChanges();
       this.view.detectChanges();
       this.side.detectChanges();
+    }
+
+    public add(item: string): void {
+      this.click(".toolbar .add");
+      const found: HTMLElement | null = document.querySelector<HTMLElement>(`button[nol-menu-item].${item}`);
+      if (Object.isNull(found))
+        throw new Error(`The Add menu has no ${item}.`);
+      found.click();
+      this.fixture.detectChanges();
     }
 
     public select(row: number): void {
@@ -455,9 +471,9 @@ describe("GitWorkspaceComponent", () => {
     const chosen: (string | null)[] = [null, "/work/b"];
     screen.context.answer("chooseFolderAsync", async () => chosen.shift() ?? null);
 
-    screen.click(".toolbar .add");
+    screen.add("add-local");
     await screen.fixture.whenStable();
-    screen.click(".toolbar .add");
+    screen.add("add-local");
     await screen.untilAsync(() => screen.rows().length === 2);
 
     expect(GitWorkspaces.find(workspace.id)?.folders).toEqual(["/work/a", "/work/b"]);
@@ -471,7 +487,7 @@ describe("GitWorkspaceComponent", () => {
     const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
     const dialog = (): HTMLElement | undefined => dialogs().at(-1);
     const openAsync = async (count: number): Promise<void> => {
-      screen.click(".toolbar .add");
+      screen.add("add-local");
       await screen.untilAsync(() => screen.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length === count && dialogs().length === 1);
       TestBed.inject(ApplicationRef).tick();
     };
@@ -508,18 +524,107 @@ describe("GitWorkspaceComponent", () => {
     });
     const lines: string[][] = [];
     for (const name of ["notes", "home", "locked"]) {
-      screen.click(".toolbar .add");
+      screen.add("add-local");
       await screen.untilAsync(() => screen.texts(".result p").some(t => t.includes(name) && !t.startsWith("Looking")) && Object.isNull(screen.element.querySelector(".toolbar .add[aria-disabled]")));
       lines.push([...screen.texts(".result p")]);
     }
 
-    screen.click(".toolbar .add");
+    screen.add("add-local");
     const failure: unknown = await handled;
     await screen.untilAsync(() => screen.texts(".result p").length === 0);
 
     expect(lines).toEqual([["No repository in notes or the folders under it."], ["No repository in the first 10,000 folders under home. Choose a folder further down."],
       ["Git can't read locked."]]);
     expect([failure instanceof Error, GitWorkspaces.find(workspace.id)?.folders]).toEqual([true, ["/work/a"]]);
+  });
+
+  it("clones from the Add menu into the workspace and opens the repository it made, adding nothing when the dialog is cancelled", async () => {
+    const workspace: GitWorkspace = fresh("/work/a");
+    GitCloneFolders.remember("/work");
+    onTestFinished(() => {
+      localStorage.removeItem("git.cloneParent");
+      GitCloneFolders.restore();
+    });
+    const screen: Screen = Screen.render(workspace.id, {}, Promise.resolve(), { "git.clone /work/site": null });
+    const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-clone-dialog")];
+    const openAsync = async (): Promise<HTMLElement> => {
+      screen.add("add-clone");
+      await screen.untilAsync(() => dialogs().length === 1);
+      TestBed.inject(ApplicationRef).tick();
+      return dialogs()[0] ?? document.body;
+    };
+
+    (await openAsync()).querySelector<HTMLButtonElement>(".cancel")?.click();
+    await screen.untilAsync(() => dialogs().length === 0);
+    const cancelled: readonly string[] | undefined = GitWorkspaces.find(workspace.id)?.folders;
+    const dialog: HTMLElement = await openAsync();
+    const field: HTMLInputElement = dialog.querySelector<HTMLInputElement>(".url") ?? document.createElement("input");
+    field.value = "https://github.com/team/site.git";
+    field.dispatchEvent(new Event("input"));
+    TestBed.inject(ApplicationRef).tick();
+    dialog.querySelector<HTMLButtonElement>(".clone")?.click();
+    await screen.untilAsync(() => dialogs().length === 0 && screen.rows().length === 2 && screen.context.callsOf("openDocument").length > 0);
+
+    expect([cancelled, GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([["/work/a"], ["/work/a", "/work/site"],
+      [["git.history", "/work/site", "site"]]]);
+  });
+
+  it("initializes a folder chosen from the empty page, adding and opening it, and nothing when the person cancels or git refuses", async () => {
+    const workspace: GitWorkspace = fresh();
+    const refused: Error = GitFixtures.failure(FailureCode.Refused, GitCode.AlreadyRepository, "The folder is already in a repository.");
+    const screen: Screen = Screen.render(workspace.id, {}, Promise.resolve(), { "git.init /work/fresh": null, "git.init /work/inside": refused });
+    const chosen: (string | null)[] = [null, "/work/inside", "/work/fresh"];
+    screen.context.answer("chooseFolderAsync", async () => chosen.shift() ?? null);
+    const handled: Promise<unknown> = new Promise(resolve => {
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(resolve);
+    });
+
+    screen.click(".empty-init");
+    await screen.untilAsync(() => chosen.length === 2);
+    screen.click(".empty-init");
+    const failure: unknown = await handled;
+    screen.click(".empty-init");
+    await screen.untilAsync(() => screen.rows().length === 1 && screen.context.callsOf("openDocument").length > 0);
+
+    expect([failure, screen.folders("git.init"), GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([refused,
+      ["/work/inside", "/work/fresh"], ["/work/fresh"], [["git.history", "/work/fresh", "fresh"]]]);
+  });
+
+  it("leaves what a command asked to the Dashboard while another page shows", () => {
+    const workspace: GitWorkspace = fresh();
+    const screen: Screen = Screen.render(workspace.id);
+    onTestFinished(() => GitAddRequests.clear());
+
+    GitAddRequests.ask(GitAddKind.Init);
+    screen.fixture.detectChanges();
+
+    expect([GitAddRequests.asked(), screen.context.callsOf("chooseFolderAsync")]).toEqual([GitAddKind.Init, []]);
+  });
+
+  it("starts on the Dashboard what a command asked, once, as the empty page's buttons do", async () => {
+    fresh();
+    onTestFinished(() => GitAddRequests.clear());
+    GitAddRequests.ask(GitAddKind.Init);
+    const screen: Screen = Screen.render("open");
+    const dialogs = (): number => document.querySelectorAll("nol-git-clone-dialog").length;
+    const closeAsync = async (): Promise<void> => {
+      await screen.untilAsync(() => dialogs() === 1);
+      document.querySelector<HTMLElement>("nol-git-clone-dialog .cancel")?.click();
+      await screen.untilAsync(() => dialogs() === 0);
+    };
+
+    await screen.untilAsync(() => screen.context.callsOf("chooseFolderAsync").length === 1);
+    const taken: unknown = GitAddRequests.asked();
+    GitAddRequests.ask(GitAddKind.Local);
+    await screen.untilAsync(() => screen.context.callsOf("chooseFolderAsync").length === 2);
+    screen.click(".empty-add");
+    await screen.untilAsync(() => screen.context.callsOf("chooseFolderAsync").length === 3);
+    GitAddRequests.ask(GitAddKind.Clone);
+    await closeAsync();
+    screen.click(".empty-clone");
+    await closeAsync();
+
+    expect([taken, GitAddRequests.asked(), screen.context.callsOf("chooseFolderAsync").length]).toEqual([null, null, 3]);
   });
 
   it("holds Add repository and says it is looking while a scan runs, so a second click starts none", async () => {
@@ -532,16 +637,17 @@ describe("GitWorkspaceComponent", () => {
     screen.context.answer("chooseFolderAsync", async () => "/work/b");
     const scans = (): number => screen.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
 
-    screen.click(".toolbar .add");
+    screen.add("add-local");
     await screen.untilAsync(() => scans() === 1 && screen.texts(".result p").length === 1);
     const looking: readonly unknown[] = [screen.texts(".result p"), screen.element.querySelector(".toolbar .add")?.getAttribute("aria-disabled")];
     screen.click(".toolbar .add");
+    const opened: boolean = !Object.isNull(document.querySelector("button[nol-menu-item]"));
     const second: readonly number[] = [scans(), screen.context.callsOf("chooseFolderAsync").length];
     open();
     await screen.untilAsync(() => screen.rows().length === 2);
 
-    expect([looking, second, screen.texts(".result p"), screen.element.querySelector(".toolbar .add")?.getAttribute("aria-disabled") ?? null])
-      .toEqual([[["Looking for repositories in b…"], "true"], [1, 1], [], null]);
+    expect([looking, opened, second, screen.texts(".result p"), screen.element.querySelector(".toolbar .add")?.getAttribute("aria-disabled") ?? null])
+      .toEqual([[["Looking for repositories in b…"], "true"], false, [1, 1], [], null]);
   });
 
   it("holds the empty page's Add repository while a scan runs, so a second click starts none", async () => {
@@ -600,7 +706,7 @@ describe("GitWorkspaceComponent", () => {
     const screen: Screen = Screen.render("open");
     screen.context.answer("chooseFolderAsync", async () => "/work/c");
 
-    screen.click(".toolbar .add");
+    screen.add("add-local");
     await screen.untilAsync(() => screen.rows().length === 3);
     screen.select(1);
     const actions: boolean[] = [screen.has(".move-up"), screen.has(".rename"), screen.has(".remove-workspace")];
@@ -610,11 +716,12 @@ describe("GitWorkspaceComponent", () => {
     expect(screen.texts(".side [aria-current=page]")).toEqual(["dashboard Dashboard 2"]);
   });
 
-  it("opens a repository's history from its name, which puts it among the ones opened lately only once it reads it", () => {
+  it("opens a repository's history from its name, which puts it among the ones opened lately only once it reads it", async () => {
     const workspace: GitWorkspace = fresh("/work/site");
     const screen: Screen = Screen.render(workspace.id);
 
     screen.click(".name-cell");
+    await screen.untilAsync(() => screen.context.callsOf("openDocument").length > 0);
 
     expect([screen.context.callsOf("openDocument"), GitRecentRepositories.recent()]).toEqual([[["git.history", "/work/site", "site"]], []]);
   });
@@ -703,7 +810,8 @@ describe("GitWorkspaceComponent", () => {
     filter.dispatchEvent(new Event("input"));
     screen.fixture.detectChanges();
 
-    expect([empty, unavailable, screen.texts(".empty")]).toEqual([["No repositories here yet.", "Add repository…"], "true", ["No repository matches the filter."]]);
+    expect([empty, unavailable, screen.texts(".empty")]).toEqual([["No repositories here yet.", "Add a local repository…", "Clone a repository…", "Initialize a repository…"], "true",
+      ["No repository matches the filter."]]);
   });
 
   it("stops following every repository when the page closes", async () => {
@@ -917,7 +1025,7 @@ describe("GitWorkspaceComponent", () => {
         "smart_toy Agents at work"]);
       expect(screen.texts(".side .view .badge")).toEqual(["2", "1", "1", "1"]);
       expect([behind, current, changed, review, working, again]).toEqual([["desktop", "site"], [null, "page", null, null, null], ["git"], ["desktop"], ["git"], ["git"]]);
-      expect([screen.rows().length, screen.all(".side .selected").map(t => Screen.textOf(t)), screen.texts(".side .section .caps")])
+      expect([screen.rows().length, screen.all(".side .selected").map(t => Screen.textOf(t)), screen.texts(".side [role=heading]")])
         .toEqual([3, ["workspaces Noldova 3"], ["Workspaces", "Views", "Hosts"]]);
     });
 
@@ -940,6 +1048,31 @@ describe("GitWorkspaceComponent", () => {
     screen.fixture.detectChanges();
 
     expect([handled.length > 0, new Set(handled), screen.texts(".view .badge")]).toEqual([true, new Set(["RangeError: list broke"]), []]);
+  });
+
+  it("lists Agents at work among the views only while an agent provider is given, shows every repository again when the provider goes while it is chosen, and leaves no view chosen when it comes back", async () => {
+    const workspace: GitWorkspace = fresh("/work/git");
+    const screen: Screen = Screen.render(workspace.id);
+    await screen.untilAsync(() => screen.texts(".sync")[0] === "Up to date");
+    const views = (): readonly string[] => screen.texts(".side .view").map(t => t.split(" ").slice(1).join(" "));
+    const current = (): readonly (string | null)[] => screen.all(".side .workspace, .side .view").map(t => t.getAttribute("aria-current"));
+    const without: readonly string[] = views();
+    const remove: () => void = GitAgents.provide({ listFor: () => signal(null), open: () => undefined });
+    onTestFinished(remove);
+    await screen.untilAsync(() => views().length === 4);
+    const given: readonly string[] = views();
+    screen.click(".side .view", 3);
+    await screen.untilAsync(() => screen.rows().length === 0);
+    const chosen: readonly (string | null)[] = current();
+    remove();
+    await screen.untilAsync(() => views().length === 3 && screen.rows().length === 1);
+    const gone: readonly (string | null)[] = current();
+    onTestFinished(GitAgents.provide({ listFor: () => signal(null), open: () => undefined }));
+    await screen.untilAsync(() => views().length === 4);
+
+    expect([without, given]).toEqual([["Behind their upstream", "With uncommitted changes", "Waiting for review"],
+      ["Behind their upstream", "With uncommitted changes", "Waiting for review", "Agents at work"]]);
+    expect([chosen, gone, current()]).toEqual([[null, null, null, null, "page"], ["page", null, null, null], ["page", null, null, null, null]]);
   });
 
   it("gives the Across repositories panel the pull requests asking for a review, and opens one in its host's page, else in the browser", async () => {

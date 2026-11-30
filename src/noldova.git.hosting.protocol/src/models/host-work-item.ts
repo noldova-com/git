@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { WorkItemCategory } from "../enums/work-item-category.ts";
@@ -46,16 +45,16 @@ export class HostWorkItem {
     FieldCheck.requireText(title, Resources.titleField, reader);
     FieldCheck.requireText(state, Resources.stateField, reader);
     FieldCheck.requireHttps(url, Resources.urlField, reader);
-    if (!Object.isNull(iteration))
+    if (iteration !== null)
       FieldCheck.requireText(iteration, Resources.iterationField, reader);
-    if (!Object.isNull(area))
+    if (area !== null)
       FieldCheck.requireText(area, Resources.areaField, reader);
-    if (!Object.isNull(parent)) {
+    if (parent !== null) {
       FieldCheck.requirePositive(parent, Resources.parentField, reader);
       if (parent === id)
         FieldCheck.fail(Resources.parentField, Resources.parentExpected, reader);
     }
-    if (!Object.isNull(changedAt))
+    if (changedAt !== null)
       FieldCheck.requirePositive(changedAt, Resources.changedAtField, reader);
 
     this.host = host;

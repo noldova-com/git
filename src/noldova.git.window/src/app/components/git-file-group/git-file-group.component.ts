@@ -11,7 +11,8 @@ import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inje
   untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, GitDiff } from "@noldova/git.protocol";
-import { DialogService, FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective,
+  TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
@@ -32,7 +33,8 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
+  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, IconButtonComponent, NgTemplateOutlet, SectionHeaderActionDirective, SectionHeaderComponent,
+    SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
 })
@@ -95,7 +97,7 @@ export class GitFileGroupComponent {
   }
 
   protected insetOf(depth: number): number | null {
-    return depth === 0 ? null : Resources.rowStartRem + depth * Resources.groupFileStepRem;
+    return depth === 0 ? null : Resources.filledRowStartRem + depth * Resources.groupFileStepRem;
   }
 
   protected toggleFolder(folder: string): void {

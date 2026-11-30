@@ -12,9 +12,12 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   StatusBarItemContribution, StatusBarSide, ViewContribution } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, type JsonValue } from "@noldova/git.protocol";
 
+import { GitAddKind } from "../enums/git-add-kind.ts";
 import type { IProvidedGitHostAccount } from "../interfaces/i-provided-git-host-account.ts";
 import { Resources } from "../../resources.ts";
+import { GitAddRequests } from "./git-add-requests.ts";
 import { GitAvatars } from "./git-avatars.ts";
+import { GitCloneFolders } from "./git-clone-folders.ts";
 import { GitCommandLogs } from "./git-command-logs.ts";
 import { GitCommitDetails } from "./git-commit-details.ts";
 import { GitConflictDetails } from "./git-conflict-details.ts";
@@ -27,6 +30,7 @@ import { GitRecentRepositories } from "./git-recent-repositories.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitStatusBar } from "./git-status-bar.ts";
 import { GitStatusFollower } from "./git-status-follower.ts";
+import { GitViewCommands } from "./git-view-commands.ts";
 import { GitWindowContext } from "./git-window-context.ts";
 import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
@@ -69,7 +73,7 @@ export class GitWindowPart implements IWindowPart {
     context.registerDocument(new DocumentContribution(Resources.rebaseDocumentName,
       () => import("../components/git-rebase/git-rebase.component.ts").then(t => t.GitRebaseComponent), ContentPadding.None));
     context.registerView(new ViewContribution(Resources.commandLogViewName, Resources.commandLogLabel, Resources.commandLogIcon, DockSide.Bottom, false,
-      () => import("../components/git-command-log/git-command-log.component.ts").then(t => t.GitCommandLogComponent), ContentPadding.Default,
+      () => import("../components/git-command-log/git-command-log.component.ts").then(t => t.GitCommandLogComponent), ContentPadding.None,
       { hasInstances: true, defaultGroup: Resources.commandLogDefaultGroup, defaultOrder: Resources.commandLogDefaultOrder }));
     context.registerView(new ViewContribution(Resources.commitDetailViewName, Resources.commitDetailLabel, Resources.commitDetailIcon, DockSide.Right, true,
       () => import("../components/git-commit-detail-view/git-commit-detail-view.component.ts").then(t => t.GitCommitDetailViewComponent), ContentPadding.None,
@@ -90,7 +94,7 @@ export class GitWindowPart implements IWindowPart {
     };
     context.registerCommand(new CommandContribution(Resources.openHistoryCommand, Resources.openHistoryTitle, Resources.historyIcon, null,
       async (commandArguments: JsonValue) => {
-        GitWorkspacePages.openRepository(context, GitFolderParams.fromJson(commandArguments).folder);
+        await GitWorkspacePages.openRepositoryAsync(context, GitFolderParams.fromJson(commandArguments).folder);
         return null;
       }));
     context.registerCommand(new CommandContribution(Resources.openCommandLogCommand, Resources.openCommandLogTitle, Resources.commandLogIcon, null,
@@ -106,6 +110,7 @@ export class GitWindowPart implements IWindowPart {
       }));
     GitCommandLogs.restore(context);
     GitRecentRepositories.restore();
+    GitCloneFolders.restore();
     GitWorkspaces.restore();
     GitRebasing.restore();
     context.registerDocument(new DocumentContribution(Resources.workspaceDocumentName,
@@ -121,6 +126,15 @@ export class GitWindowPart implements IWindowPart {
       GitWorkspaceAcrossViews.open(context);
       return null;
     }));
+    for (const [name, title, icon, kind] of [[Resources.cloneCommand, Resources.cloneCommandTitle, Resources.cloneIcon, GitAddKind.Clone],
+      [Resources.initCommand, Resources.initCommandTitle, Resources.initIcon, GitAddKind.Init]] as const)
+      context.registerCommand(new CommandContribution(name, title, icon, null, async () => {
+        GitWorkspacePages.open(context, null);
+        GitAddRequests.ask(kind);
+        return null;
+      }));
+    for (const command of GitViewCommands.contributions())
+      context.registerCommand(command);
     context.registerSettingsPage(new SettingsPageContribution(Resources.accountsPage,
       () => import("../components/git-accounts/git-accounts.component.ts").then(t => t.GitAccountsComponent)));
     this.unfollowAccounts = GitHostAccounts.follow(accounts => {

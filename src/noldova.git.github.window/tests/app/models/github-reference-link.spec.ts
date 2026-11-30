@@ -18,4 +18,12 @@ describe("GitHubReferenceLink", () => {
 
     expect([link.reference, link.kind, link.key]).toEqual([reference, ReferenceKind.PullRequest, "octocat/hello.world_2#42"]);
   });
+
+  it("keys a GitHub Enterprise reference by its server and its text, apart from github.com's of the same text", () => {
+    const github: HostReference = new HostReference("git-github", "Octocat", "site", 3);
+    const enterprise: HostReference = new HostReference("git-github", "Octocat", "site", 3, undefined, "ghe.example.com");
+
+    expect([GitHubReferenceLink.keyOf(github), GitHubReferenceLink.keyOf(enterprise), new GitHubReferenceLink(enterprise, ReferenceKind.PullRequest).key])
+      .toEqual(["Octocat/site#3", "ghe.example.com/Octocat/site#3", "ghe.example.com/octocat/site#3"]);
+  });
 });

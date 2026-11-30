@@ -6,19 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
-  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
+import { type AccountQuery, type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
+  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
   type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryQuery, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
-import { GitHubNames } from "@noldova/git.github.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { NewestItems } from "../models/newest-items.ts";
+import type { RemoteUser } from "../models/remote-user.ts";
 import { ReviewSearchAnswer } from "../models/review-search-answer.ts";
 import { ReviewSearch } from "../models/review-search.ts";
 import { ReviewVerdict } from "../models/review-verdict.ts";
@@ -47,17 +46,17 @@ export class GitHubReads {
     return this.readItemAsync(reference, signal, true);
   }
 
-  public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal): Promise<BranchPullRequest> {
+  public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal, user: RemoteUser | null = null): Promise<BranchPullRequest> {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
-    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
-    if (query.host !== Resources.host || Object.isNull(token) || Object.isNull(repository))
+    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal, user);
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (!this.tokens.serves(query.host) || token === null || repository === null)
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
-      const list: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal);
-      const first: JsonReader | undefined = Object.isNull(list) ? undefined : GitHubApi.read(() => list.readObjectArray(Resources.itemsField))[0];
-      if (Object.isUndefined(first))
+      const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal);
+      const first: JsonReader | undefined = list === null ? undefined : GitHubApi.read(() => list.readObjectArray(Resources.itemsField))[0];
+      if (first === undefined)
         return none;
       return await this.readPullAnswerAsync(repository, GitHubApi.read(() => first.readInteger(Resources.numberField)), query.headCommit, token, signal);
     });
@@ -67,14 +66,14 @@ export class GitHubReads {
   public async readCommitPullRequestAsync(query: CommitQuery, signal: AbortSignal): Promise<BranchPullRequest> {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
-    if (query.host !== Resources.host || Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (!this.tokens.serves(query.host) || token === null || repository === null)
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
-      const list: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatCommitPullRequestsPath(query.commit)), token, signal);
-      const pulls: readonly JsonReader[] = Object.isNull(list) ? [] : GitHubApi.read(() => list.readObjectArray(Resources.itemsField));
+      const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitPullRequestsPath(query.commit)), token, signal);
+      const pulls: readonly JsonReader[] = list === null ? [] : GitHubApi.read(() => list.readObjectArray(Resources.itemsField));
       const chosen: number | null = GitHubApi.read(() => GitHubReads.bringerOf(pulls));
-      return Object.isNull(chosen) ? none : await this.readPullAnswerAsync(repository, chosen, null, token, signal);
+      return chosen === null ? none : await this.readPullAnswerAsync(repository, chosen, null, token, signal);
     });
     return this.tokens.holds(token) ? answer : none;
   }
@@ -82,29 +81,54 @@ export class GitHubReads {
   public async readPullRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestList> {
     const none: HostPullRequestList = new HostPullRequestList([], false);
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
-    if (Object.isNull(token))
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (token === null)
       return HostPullRequestList.signedOut();
-    if (query.host !== Resources.host || Object.isNull(repository))
+    if (!this.tokens.serves(query.host) || repository === null)
       return none;
     const list: HostPullRequestList = await this.askAsync(token, async () => {
-      const pulls: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.openPullsPath), token, signal);
-      const read: readonly JsonReader[] = Object.isNull(pulls) ? [] : GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField));
+      const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.openPullsPath), token, signal);
+      const read: readonly JsonReader[] = pulls === null ? [] : GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField));
       const rows: HostPullRequestRow[] = await Promise.all(read.slice(0, HostPullRequestList.maximumRows).map(t => this.readRowAsync(repository, t, token, signal)));
       return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);
     });
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
+  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    const host: string | null = this.tokens.hostOf(query.account);
+    const account: SignedInAccount | undefined = host === null ? undefined : this.tokens.signedInOn(host).find(t => t.id === query.account);
+    if (host === null || account === undefined)
+      return HostRepositoryList.signedOut();
+    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
+      const rows: HostRepository[] = [];
+      const names: Set<string> = new Set();
+      for (let page = 1; page <= Resources.repositoryPages; page++) {
+        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal);
+        const read: readonly JsonReader[] = answer === null ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+        for (const row of read.map(t => GitHubReads.repositoryOf(t))) {
+          if (names.has(row.name))
+            continue;
+          names.add(row.name);
+          rows.push(row);
+        }
+        if (read.length < Resources.repositoriesPageSize)
+          return new HostRepositoryList(rows, false);
+      }
+      return new HostRepositoryList(rows, true);
+    });
+    return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
+  }
+
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
-    const accounts: readonly SignedInAccount[] = this.tokens.signedIn;
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
+    const accounts: readonly SignedInAccount[] = this.tokens.serves(query.host) ? this.tokens.signedInOn(query.host) : this.tokens.signedIn;
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
     if (accounts.length === 0)
       return HostReviewRequestList.signedOut();
-    if (query.host !== Resources.host || Object.isNull(repository))
+    if (!this.tokens.serves(query.host) || repository === null)
       return new HostReviewRequestList([], false);
     const settled: readonly PromiseSettledResult<AccountSearch>[] = await Promise.allSettled(accounts.map(async t =>
-      new AccountSearch(t, await this.searchReviewRequestsAsync(t.token))));
+      new AccountSearch(t, await this.searchReviewRequestsAsync(repository.host, t.token))));
     signal.throwIfAborted();
     const searches: readonly AccountSearch[] = settled.flatMap(t => t.status === "fulfilled" ? [t.value] : []);
     const failures: readonly unknown[] = settled.flatMap((t): unknown[] => t.status === "rejected" ? [t.reason] : []);
@@ -126,17 +150,17 @@ export class GitHubReads {
   public async readCommitCommentsAsync(query: CommitQuery, signal: AbortSignal): Promise<HostCommitComments> {
     const none: HostCommitComments = HostCommitComments.none();
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
-    if (query.host !== Resources.host || Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (!this.tokens.serves(query.host) || token === null || repository === null)
       return none;
     const answer: HostCommitComments = await this.askAsync(token, async () => {
-      const [own, pulls] = await Promise.all([this.api.getAsync(repository.pathOf(Resources.formatCommitCommentsPath(query.commit)), token, signal),
-        this.api.getAsync(repository.pathOf(Resources.formatCommitPullRequestsPath(query.commit)), token, signal)]);
-      const commitComments: readonly JsonReader[] = Object.isNull(own) ? [] : GitHubApi.read(() => own.readObjectArray(Resources.itemsField));
-      const number: number | null = Object.isNull(pulls) ? null : GitHubApi.read(() => GitHubReads.bringerOf(pulls.readObjectArray(Resources.itemsField)));
-      const reviews: JsonReader | null = Object.isNull(number) ? null : await this.api.getAsync(repository.pathOf(Resources.formatPullCommentsPath(number)), token, signal);
-      const reviewComments: readonly JsonReader[] = Object.isNull(reviews) ? [] : GitHubApi.read(() => reviews.readObjectArray(Resources.itemsField));
-      return GitHubApi.read(() => GitHubReads.commitCommentsOf(query.commit, commitComments, reviewComments));
+      const [own, pulls] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitCommentsPath(query.commit)), token, signal),
+        this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitPullRequestsPath(query.commit)), token, signal)]);
+      const commitComments: readonly JsonReader[] = own === null ? [] : GitHubApi.read(() => own.readObjectArray(Resources.itemsField));
+      const number: number | null = pulls === null ? null : GitHubApi.read(() => GitHubReads.bringerOf(pulls.readObjectArray(Resources.itemsField)));
+      const reviews: JsonReader | null = number === null ? null : await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullCommentsPath(number)), token, signal);
+      const reviewComments: readonly JsonReader[] = reviews === null ? [] : GitHubApi.read(() => reviews.readObjectArray(Resources.itemsField));
+      return GitHubApi.read(() => GitHubReads.commitCommentsOf(repository.host, query.commit, commitComments, reviewComments));
     });
     return this.tokens.holds(token) ? answer : none;
   }
@@ -149,26 +173,25 @@ export class GitHubReads {
       return this.avatars.readAsync(email.replace(Resources.noReplyPattern, (_email, id: string | undefined, login: string) => Resources.formatAccountAvatar(id ?? null, login)),
         signal);
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
-    const repository: GitHubRepository | null = GitHubRepository.parse(query.path);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (token === null || repository === null)
       return null;
     const address: string | null = await this.askAsync(token, async () => {
-      const commit: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatCommitPath(query.commit)), token, signal);
-      return Object.isNull(commit) ? null : GitHubApi.read(() => commit.readNullableObject(Resources.authorField)?.readNullableString(Resources.avatarUrlField) ?? null);
+      const commit: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitPath(query.commit)), token, signal);
+      return commit === null ? null : GitHubApi.read(() => commit.readNullableObject(Resources.authorField)?.readNullableString(Resources.avatarUrlField) ?? null);
     });
     const avatar: string | null = await this.avatars.readAsync(address, signal);
     return this.tokens.holds(token) ? avatar : null;
   }
 
   public async readPullRequestAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequest | null> {
-    const token: string | null = reference.host === GitHubNames.moduleId
-      ? await this.tokens.tokenForAsync(Resources.host, Resources.formatRepositoryName(reference.owner, reference.repository), signal) : null;
-    const repository: GitHubRepository | null = GitHubRepository.parse(Resources.formatRepositoryName(reference.owner, reference.repository));
-    if (reference.host !== GitHubNames.moduleId || Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = repository === null ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (repository === null || token === null)
       return null;
     const pullRequest: HostPullRequest | null = await this.askAsync(token, async () => {
-      const pull: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatPullPath(reference.number)), token, signal);
-      if (Object.isNull(pull))
+      const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(reference.number)), token, signal);
+      if (pull === null)
         return null;
       const commit: string = GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
       const [avatar, reviews, runs] = await Promise.all([this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarUrlOf(pull)), signal),
@@ -181,20 +204,19 @@ export class GitHubReads {
 
   public async readPullRequestThreadsAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestThreads> {
     const none: HostPullRequestThreads = new HostPullRequestThreads([], false);
-    const token: string | null = reference.host === GitHubNames.moduleId
-      ? await this.tokens.tokenForAsync(Resources.host, Resources.formatRepositoryName(reference.owner, reference.repository), signal) : null;
-    const repository: GitHubRepository | null = GitHubRepository.parse(Resources.formatRepositoryName(reference.owner, reference.repository));
-    if (reference.host !== GitHubNames.moduleId || Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = repository === null ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (repository === null || token === null)
       return none;
     const threads: HostPullRequestThreads = await this.askAsync(token, async () => {
-      const pull: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatPullPath(reference.number)), token, signal);
-      if (Object.isNull(pull))
+      const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(reference.number)), token, signal);
+      if (pull === null)
         return none;
       const conversationCount: number = GitHubApi.read(() => pull.readInteger(Resources.commentsField));
       const reviewCount: number = GitHubApi.read(() => pull.readInteger(Resources.reviewCommentsField));
       const [conversation, reviews] = await Promise.all([
-        this.readNewestAsync(page => repository.pathOf(Resources.formatIssueCommentsPath(reference.number, page)), conversationCount, token, signal),
-        this.readNewestAsync(page => repository.pathOf(Resources.formatPullCommentsPagePath(reference.number, page)), reviewCount, token, signal)]);
+        this.readNewestAsync(repository.host, page => repository.pathOf(Resources.formatIssueCommentsPath(reference.number, page)), conversationCount, token, signal),
+        this.readNewestAsync(repository.host, page => repository.pathOf(Resources.formatPullCommentsPagePath(reference.number, page)), reviewCount, token, signal)]);
       return GitHubApi.read(() => new HostPullRequestThreads(GitHubReads.threadsOf(conversation.items, reviews.items), conversation.hasMore || reviews.hasMore));
     });
     return this.tokens.holds(token) ? threads : none;
@@ -202,49 +224,47 @@ export class GitHubReads {
 
   public async createPullRequestAsync(draft: PullRequestDraft, signal: AbortSignal, chosen: string | null = null): Promise<HostItem> {
     const token: string | null = chosen ?? await this.tokens.tokenForAsync(draft.host, draft.path, signal);
-    if (Object.isNull(token) || !this.tokens.holds(token))
+    if (token === null || !this.tokens.holds(token))
       throw GitHubApi.failure(FailureCode.Unauthorized, Resources.signedOutMessage);
-    const repository: GitHubRepository | null = GitHubRepository.parse(draft.path);
-    if (draft.host !== Resources.host || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.parse(draft.host, draft.path);
+    if (!this.tokens.serves(draft.host) || repository === null)
       throw GitHubApi.failure(FailureCode.InvalidParams, Resources.otherHostMessage);
     return this.askAsync(token, async () => {
-      const created: JsonReader = await this.api.postAsync(repository.pathOf(Resources.pullsPath), token, {
+      const created: JsonReader = await this.api.postAsync(repository.host, repository.pathOf(Resources.pullsPath), token, {
         [Resources.titleField]: draft.title, [Resources.bodyField]: draft.body, [Resources.headField]: draft.headBranch, [Resources.baseField]: draft.baseBranch,
         [Resources.draftField]: draft.isDraft
       }, signal);
-      return GitHubApi.read(() => GitHubReads.pullRequestOf(new HostReference(GitHubNames.moduleId, repository.owner, repository.name,
-        created.readInteger(Resources.numberField)), created, null));
+      return GitHubApi.read(() => GitHubReads.pullRequestOf(repository.referenceOf(created.readInteger(Resources.numberField)), created, null));
     });
   }
 
   private async readItemAsync(reference: HostReference, signal: AbortSignal, withAvatar: boolean): Promise<HostItem | null> {
-    const token: string | null = reference.host === GitHubNames.moduleId
-      ? await this.tokens.tokenForAsync(Resources.host, Resources.formatRepositoryName(reference.owner, reference.repository), signal) : null;
-    const repository: GitHubRepository | null = GitHubRepository.parse(Resources.formatRepositoryName(reference.owner, reference.repository));
-    if (reference.host !== GitHubNames.moduleId || Object.isNull(token) || Object.isNull(repository))
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = repository === null ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (repository === null || token === null)
       return null;
     const item: HostItem | null = await this.askAsync(token, async () => {
-      const issue: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatIssuePath(reference.number)), token, signal);
-      if (Object.isNull(issue))
+      const issue: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatIssuePath(reference.number)), token, signal);
+      if (issue === null)
         return null;
       const reading: Promise<string | null> = withAvatar ? this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarUrlOf(issue)), signal) : Promise.resolve(null);
       const asking: Promise<JsonReader | null> = issue.hasField(Resources.pullRequestField)
-        ? this.api.getAsync(repository.pathOf(Resources.formatPullPath(reference.number)), token, signal) : Promise.resolve(issue);
+        ? this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(reference.number)), token, signal) : Promise.resolve(issue);
       const [pull, avatar] = await Promise.all([asking, reading]);
       signal.throwIfAborted();
       if (pull === issue)
         return GitHubApi.read(() => GitHubReads.issueOf(reference, issue, avatar));
-      return Object.isNull(pull) ? null : GitHubApi.read(() => GitHubReads.pullRequestOf(reference, pull, avatar));
+      return pull === null ? null : GitHubApi.read(() => GitHubReads.pullRequestOf(reference, pull, avatar));
     });
     return this.tokens.holds(token) ? item : null;
   }
 
   private async readPullAnswerAsync(repository: GitHubRepository, number: number, headCommit: string | null, token: string,
     signal: AbortSignal): Promise<BranchPullRequest> {
-    const pull: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatPullPath(number)), token, signal);
-    if (Object.isNull(pull))
+    const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(number)), token, signal);
+    if (pull === null)
       return new BranchPullRequest(null, []);
-    const pullRequest: HostItem = GitHubApi.read(() => GitHubReads.pullRequestOf(new HostReference(GitHubNames.moduleId, repository.owner, repository.name, number), pull, null));
+    const pullRequest: HostItem = GitHubApi.read(() => GitHubReads.pullRequestOf(repository.referenceOf(number), pull, null));
     const commit: string = headCommit ?? GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
     const checks: HostCheck[] = await this.readChecksAsync(repository, commit, token, signal);
     return new BranchPullRequest(pullRequest, checks, await this.readReviewDecisionAsync(repository, number, token, signal));
@@ -258,8 +278,8 @@ export class GitHubReads {
   private async readCheckRunsAsync(repository: GitHubRepository, commit: string, token: string, signal: AbortSignal): Promise<readonly JsonReader[]> {
     const runs: JsonReader[] = [];
     for (let page: number = 1; ; page++) {
-      const answer: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatCheckRunsPath(commit, page)), token, signal);
-      if (Object.isNull(answer))
+      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCheckRunsPath(commit, page)), token, signal);
+      if (answer === null)
         return runs;
       const total: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));
       const read: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(Resources.checkRunsField));
@@ -270,27 +290,27 @@ export class GitHubReads {
   }
 
   private readReviewsAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal): Promise<readonly JsonReader[]> {
-    return this.readPagesAsync(page => repository.pathOf(Resources.formatReviewsPath(number, page)), Resources.reviewsPageSize, token, signal);
+    return this.readPagesAsync(repository.host, page => repository.pathOf(Resources.formatReviewsPath(number, page)), Resources.reviewsPageSize, token, signal);
   }
 
-  private async readNewestAsync(pathOf: (page: number) => string, count: number, token: string, signal: AbortSignal): Promise<NewestItems> {
+  private async readNewestAsync(host: string, pathOf: (page: number) => string, count: number, token: string, signal: AbortSignal): Promise<NewestItems> {
     const kept: number = Resources.newestCommentsCount;
     const first: number = count <= kept ? 1 : Math.floor((count - kept) / Resources.commentsPageSize) + 1;
     const items: JsonReader[] = [];
     for (let page: number = first; ; page++) {
-      const answer: JsonReader | null = await this.api.getAsync(pathOf(page), token, signal);
-      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+      const answer: JsonReader | null = await this.api.getAsync(host, pathOf(page), token, signal);
+      const read: readonly JsonReader[] = answer === null ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
       items.push(...read);
       if (read.length < Resources.commentsPageSize)
         return new NewestItems(items.slice(-kept), first > 1 || items.length > kept);
     }
   }
 
-  private async readPagesAsync(pathOf: (page: number) => string, pageSize: number, token: string, signal: AbortSignal): Promise<readonly JsonReader[]> {
+  private async readPagesAsync(host: string, pathOf: (page: number) => string, pageSize: number, token: string, signal: AbortSignal): Promise<readonly JsonReader[]> {
     const items: JsonReader[] = [];
     for (let page: number = 1; ; page++) {
-      const answer: JsonReader | null = await this.api.getAsync(pathOf(page), token, signal);
-      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+      const answer: JsonReader | null = await this.api.getAsync(host, pathOf(page), token, signal);
+      const read: readonly JsonReader[] = answer === null ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
       items.push(...read);
       if (read.length < pageSize)
         return items;
@@ -302,7 +322,7 @@ export class GitHubReads {
     const head: JsonReader = GitHubApi.read(() => pull.readObject(Resources.headField));
     const commit: string = GitHubApi.read(() => head.readString(Resources.shaField));
     const [checks, verdicts] = await Promise.all([this.readChecksAsync(repository, commit, token, signal), this.readVerdictsAsync(repository, number, token, signal)]);
-    return GitHubApi.read(() => HostPullRequestRow.of(new HostReference(GitHubNames.moduleId, repository.owner, repository.name, number),
+    return GitHubApi.read(() => HostPullRequestRow.of(repository.referenceOf(number),
       pull.readString(Resources.titleField), pull.readString(Resources.htmlUrlField), pull.readBoolean(Resources.draftField),
       verdicts.filter(t => t === Resources.approvedReview).length, checks, head.readString(Resources.refField),
       pull.readObject(Resources.baseField).readString(Resources.refField)));
@@ -317,11 +337,11 @@ export class GitHubReads {
   private async readVerdictsAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal): Promise<readonly string[]> {
     const latest: Map<string, string> = new Map<string, string>();
     for (let page: number = 1; ; page++) {
-      const reviews: JsonReader | null = await this.api.getAsync(repository.pathOf(Resources.formatReviewsPath(number, page)), token, signal);
-      const read: readonly ReviewVerdict[] = Object.isNull(reviews) ? []
+      const reviews: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatReviewsPath(number, page)), token, signal);
+      const read: readonly ReviewVerdict[] = reviews === null ? []
         : GitHubApi.read(() => reviews.readObjectArray(Resources.itemsField).map(GitHubReads.reviewOf));
       for (const { login, state } of read)
-        if (!Object.isNull(login) && (state === Resources.approvedReview || state === Resources.changesRequestedReview || state === Resources.dismissedReview))
+        if (login !== null && (state === Resources.approvedReview || state === Resources.changesRequestedReview || state === Resources.dismissedReview))
           latest.set(login, state);
       if (read.length < Resources.reviewsPageSize)
         break;
@@ -329,18 +349,18 @@ export class GitHubReads {
     return [...latest.values()];
   }
 
-  private searchReviewRequestsAsync(token: string): Promise<ReviewSearchAnswer> {
+  private searchReviewRequestsAsync(host: string, token: string): Promise<ReviewSearchAnswer> {
     const now: number = Date.now();
     for (const kept of this.reviewSearches.keys()) {
       if (!this.tokens.holds(kept))
         this.reviewSearches.delete(kept);
     }
     const held: ReviewSearch | undefined = this.reviewSearches.get(token);
-    if (!Object.isUndefined(held) && now - held.startedAt < Resources.reviewRequestsHeldFor)
+    if (held !== undefined && now - held.startedAt < Resources.reviewRequestsHeldFor)
       return held.answer;
     const answer: Promise<ReviewSearchAnswer> = this.askAsync<ReviewSearchAnswer>(token, async () => {
-      const found: JsonReader | null = await this.api.getAsync(Resources.reviewRequestsPath, token, new AbortController().signal);
-      return Object.isNull(found) ? new ReviewSearchAnswer([], false) : GitHubApi.read(() => GitHubReads.reviewSearchOf(found));
+      const found: JsonReader | null = await this.api.getAsync(host, Resources.reviewRequestsPath, token, new AbortController().signal);
+      return found === null ? new ReviewSearchAnswer([], false) : GitHubApi.read(() => GitHubReads.reviewSearchOf(host, found));
     });
     this.reviewSearches.set(token, new ReviewSearch(token, now, answer));
     return answer;
@@ -357,15 +377,23 @@ export class GitHubReads {
     }
   }
 
-  private static reviewSearchOf(found: JsonReader): ReviewSearchAnswer {
+  private static repositoryOf(item: JsonReader): HostRepository {
+    return GitHubApi.read(() => {
+      const pushedAt: string | null = item.readNullableString(Resources.pushedAtField);
+      return new HostRepository(item.readString(Resources.fullNameField), item.readString(Resources.cloneUrlField), item.readBoolean(Resources.privateField),
+        pushedAt === null ? null : Date.parse(pushedAt));
+    });
+  }
+
+  private static reviewSearchOf(host: string, found: JsonReader): ReviewSearchAnswer {
     const items: readonly JsonReader[] = found.readObjectArray(Resources.itemsField);
     const rows: HostReviewRequest[] = [];
     for (const item of items) {
       const address: string = item.readString(Resources.repositoryUrlField);
-      const repository: GitHubRepository | null = address.startsWith(Resources.repositoryApiPrefix)
-        ? GitHubRepository.parse(address.slice(Resources.repositoryApiPrefix.length)) : null;
-      if (!Object.isNull(repository))
-        rows.push(new HostReviewRequest(new HostReference(GitHubNames.moduleId, repository.owner, repository.name, item.readInteger(Resources.numberField)),
+      const prefix: string = Resources.formatRepositoryApiPrefix(host);
+      const repository: GitHubRepository | null = address.startsWith(prefix) ? GitHubRepository.parse(host, address.slice(prefix.length)) : null;
+      if (repository !== null)
+        rows.push(new HostReviewRequest(repository.referenceOf(item.readInteger(Resources.numberField)),
           item.readString(Resources.titleField), item.readString(Resources.htmlUrlField), item.hasField(Resources.draftField) && item.readBoolean(Resources.draftField),
           Date.parse(item.readString(Resources.createdAtField))));
     }
@@ -373,9 +401,9 @@ export class GitHubReads {
   }
 
   private static bringerOf(pulls: readonly JsonReader[]): number | null {
-    const merged: JsonReader | undefined = pulls.find(t => !Object.isNull(t.readNullableString(Resources.mergedAtField)) && GitHubReads.isIntoDefault(t));
+    const merged: JsonReader | undefined = pulls.find(t => t.readNullableString(Resources.mergedAtField) !== null && GitHubReads.isIntoDefault(t));
     const chosen: JsonReader | undefined = merged ?? pulls[0];
-    return Object.isUndefined(chosen) ? null : chosen.readInteger(Resources.numberField);
+    return chosen === undefined ? null : chosen.readInteger(Resources.numberField);
   }
 
   private static isIntoDefault(pull: JsonReader): boolean {
@@ -383,12 +411,12 @@ export class GitHubReads {
     return base.readString(Resources.refField) === base.readObject(Resources.repoField).readString(Resources.defaultBranchField);
   }
 
-  private static commitCommentsOf(commit: string, commitComments: readonly JsonReader[], reviewComments: readonly JsonReader[]): HostCommitComments {
+  private static commitCommentsOf(host: string, commit: string, commitComments: readonly JsonReader[], reviewComments: readonly JsonReader[]): HostCommitComments {
     const onCommit: readonly JsonReader[] = reviewComments.filter(t => [Resources.commitIdField, Resources.originalCommitIdField]
       .some(field => t.hasField(field) && t.readNullableString(field) === commit));
     const first: JsonReader | undefined = commitComments[0] ?? onCommit[0];
-    const url: URL | null = Object.isUndefined(first) ? null : URL.parse(first.readString(Resources.htmlUrlField));
-    if (Object.isNull(url) || url.protocol !== Resources.httpsProtocol || url.hostname !== Resources.host || url.username.length > 0 || url.password.length > 0)
+    const url: URL | null = first === undefined ? null : URL.parse(first.readString(Resources.htmlUrlField));
+    if (url === null || url.protocol !== Resources.httpsProtocol || url.host !== host || url.username.length > 0 || url.password.length > 0)
       return HostCommitComments.none();
     const count: number = commitComments.length + onCommit.length;
     return new HostCommitComments(Math.min(count, HostCommitComments.maximumCount), count > HostCommitComments.maximumCount
@@ -405,8 +433,8 @@ export class GitHubReads {
 
   private static profileOf(user: JsonReader): string | null {
     const address: string | null = user.hasField(Resources.htmlUrlField) ? user.readNullableString(Resources.htmlUrlField) : null;
-    const url: URL | null = Object.isNull(address) ? null : URL.parse(address);
-    return Object.isNull(url) || url.protocol !== Resources.httpsProtocol || url.username.length > 0 || url.password.length > 0 ? null : address;
+    const url: URL | null = address === null ? null : URL.parse(address);
+    return url === null || url.protocol !== Resources.httpsProtocol || url.username.length > 0 || url.password.length > 0 ? null : address;
   }
 
   private static issueOf(reference: HostReference, issue: JsonReader, avatar: string | null): HostItem {
@@ -424,16 +452,16 @@ export class GitHubReads {
       head.readString(Resources.shaField));
     const mergedAt: string | null = pull.readNullableString(Resources.mergedAtField);
     const isOpen: boolean = pull.readString(Resources.stateField) === Resources.openState;
-    const state: ReferenceState = !Object.isNull(mergedAt) ? ReferenceState.Merged : !isOpen ? ReferenceState.Closed
+    const state: ReferenceState = mergedAt !== null ? ReferenceState.Merged : !isOpen ? ReferenceState.Closed
       : pull.readBoolean(Resources.draftField) ? ReferenceState.Draft : ReferenceState.Open;
-    const closedAt: number | null = !Object.isNull(mergedAt) ? Date.parse(mergedAt) : isOpen ? null : Date.parse(pull.readString(Resources.closedAtField));
+    const closedAt: number | null = mergedAt !== null ? Date.parse(mergedAt) : isOpen ? null : Date.parse(pull.readString(Resources.closedAtField));
     return GitHubReads.itemOf(reference, ReferenceKind.PullRequest, state, pull, closedAt, avatar, changes);
   }
 
   private static itemOf(reference: HostReference, kind: ReferenceKind, state: ReferenceState, item: JsonReader, closedAt: number | null,
     avatar: string | null, changes: HostChanges | null): HostItem {
     const user: JsonReader | null = item.readNullableObject(Resources.userField);
-    const author: HostPerson | null = Object.isNull(user) ? null : new HostPerson(user.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(user));
+    const author: HostPerson | null = user === null ? null : new HostPerson(user.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(user));
     return new HostItem(reference, kind, state, item.readString(Resources.titleField), item.readString(Resources.htmlUrlField), author,
       Date.parse(item.readString(Resources.createdAtField)), closedAt, item.readInteger(Resources.commentsField), changes);
   }
@@ -443,8 +471,8 @@ export class GitHubReads {
     const autoMerge: JsonReader | null = pull.readNullableObject(Resources.autoMergeField);
     const mergeableState: string = pull.readString(Resources.mergeableStateField);
     return new HostPullRequest(GitHubReads.pullRequestOf(reference, pull, avatar), GitHubReads.reviewersOf(pull, reviews), [], runs.map(GitHubReads.buildOf),
-      !Object.isNull(autoMerge), pull.readNullableString(Resources.bodyField) ?? "", pull.readInteger(Resources.commitsField), [],
-      Object.isNull(autoMerge) ? null : autoMerge.readString(Resources.mergeMethodField),
+      autoMerge !== null, pull.readNullableString(Resources.bodyField) ?? "", pull.readInteger(Resources.commitsField), [],
+      autoMerge === null ? null : autoMerge.readString(Resources.mergeMethodField),
       mergeableState === Resources.unknownMergeableState ? null : mergeableState === Resources.dirtyMergeableState);
   }
 
@@ -455,7 +483,7 @@ export class GitHubReads {
     for (const review of reviews) {
       const user: JsonReader | null = review.readNullableObject(Resources.userField);
       const state: string = review.readString(Resources.stateField);
-      if (Object.isNull(user) || state === Resources.pendingReview)
+      if (user === null || state === Resources.pendingReview)
         continue;
       const person: HostPerson = GitHubReads.personOf(user);
       if (person.login === author)
@@ -481,8 +509,8 @@ export class GitHubReads {
     const startedAt: string | null = run.readNullableString(Resources.startedAtField);
     const completedAt: string | null = run.readNullableString(Resources.completedAtField);
     const isFinished: boolean = check.state !== CheckState.Queued && check.state !== CheckState.Running;
-    return new HostBuild(check.name, check.state, check.url, Object.isNull(startedAt) ? null : Date.parse(startedAt),
-      Object.isNull(completedAt) || !isFinished ? null : Date.parse(completedAt));
+    return new HostBuild(check.name, check.state, check.url, startedAt === null ? null : Date.parse(startedAt),
+      completedAt === null || !isFinished ? null : Date.parse(completedAt));
   }
 
   private static threadsOf(conversation: readonly JsonReader[], reviews: readonly JsonReader[]): HostThread[] {
@@ -491,7 +519,7 @@ export class GitHubReads {
       const replyTo: number | null = comment.hasField(Resources.inReplyToIdField) ? comment.readNullableInteger(Resources.inReplyToIdField) : null;
       const root: number = replyTo ?? comment.readInteger(Resources.idField);
       const held: HostThread | undefined = onFiles.get(root);
-      onFiles.set(root, Object.isUndefined(held)
+      onFiles.set(root, held === undefined
         ? new HostThread(GitHubReads.fileThreadIdOf(root), ThreadStatus.None, comment.readNonBlankString(Resources.pathField),
           comment.readNullableInteger(Resources.lineField) ?? comment.readNullableInteger(Resources.originalLineField), [GitHubReads.commentOf(comment, null)])
         : new HostThread(held.id, held.state, held.path, held.line,
@@ -520,7 +548,7 @@ export class GitHubReads {
 
   private static commentOf(comment: JsonReader, parent: number | null): HostComment {
     const user: JsonReader | null = comment.readNullableObject(Resources.userField);
-    return new HostComment(comment.readInteger(Resources.idField), parent, Object.isNull(user) ? new HostPerson(Resources.ghostLogin, null, null) : GitHubReads.personOf(user),
+    return new HostComment(comment.readInteger(Resources.idField), parent, user === null ? new HostPerson(Resources.ghostLogin, null, null) : GitHubReads.personOf(user),
       Date.parse(comment.readString(Resources.createdAtField)), comment.readString(Resources.bodyField));
   }
 

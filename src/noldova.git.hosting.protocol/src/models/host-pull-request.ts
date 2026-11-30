@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { ReferenceKind } from "../enums/reference-kind.ts";
@@ -39,9 +38,9 @@ export class HostPullRequest {
     hasConflicts: boolean | null = null, reader?: JsonReader) {
     if (item.kind !== ReferenceKind.PullRequest)
       FieldCheck.fail(Resources.itemField, Resources.pullRequestExpected, reader);
-    if (!Object.isNull(commitCount))
+    if (commitCount !== null)
       FieldCheck.requireCount(commitCount, Resources.commitCountField, reader);
-    if (!Object.isNull(autoCompleteMergeType))
+    if (autoCompleteMergeType !== null)
       FieldCheck.requireText(autoCompleteMergeType, Resources.autoCompleteMergeTypeField, reader);
 
     this.item = item;
@@ -70,7 +69,7 @@ export class HostPullRequest {
       reader.readNullableInteger(Resources.commitCountField),
       reader.readObjectArray(Resources.workItemsField).map(t => HostWorkItemLink.fromJson(t.toJson(), t.path)),
       reader.readNullableString(Resources.autoCompleteMergeTypeField),
-      Object.isNull(reader.readValue(Resources.hasConflictsField)) ? null : reader.readBoolean(Resources.hasConflictsField),
+      reader.readValue(Resources.hasConflictsField) === null ? null : reader.readBoolean(Resources.hasConflictsField),
       reader);
   }
 

@@ -19,8 +19,12 @@ import {
   GitBranchParams,
   GitBranchRenameParams,
   GitChanged,
+  GitCloneCancelParams,
+  GitCloneParams,
+  GitCloneProgress,
   GitCommandLog,
   GitCommitDetail,
+  GitCommitPaths,
   GitCommitSignature,
   GitCommitSigning,
   GitCommitDetailParams,
@@ -138,6 +142,10 @@ export class GitRuntimeClient {
 
   public async graphAsync(folder: string, limit: number, skip: number): Promise<GitGraph> {
     return GitGraph.fromJson(await this.context.requestAsync(GitNames.graphMethod, new GitGraphParams(folder, limit, skip).toJson()));
+  }
+
+  public async commitPathsAsync(folder: string, limit: number, skip: number): Promise<GitCommitPaths> {
+    return GitCommitPaths.fromJson(await this.context.requestAsync(GitNames.commitPathsMethod, new GitGraphParams(folder, limit, skip).toJson()));
   }
 
   public async avatarAsync(email: string): Promise<GitAvatar> {
@@ -296,8 +304,40 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.abortOperationMethod, new GitOperationParams(folder, basedOn).toJson());
   }
 
+  public async skipOperationAsync(folder: string, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.skipOperationMethod, new GitOperationParams(folder, basedOn).toJson());
+  }
+
   public async watchAsync(folder: string): Promise<void> {
     await this.context.requestAsync(GitNames.watchMethod, new GitFolderParams(folder).toJson());
+  }
+
+  public async cloneAsync(url: string, folder: string, progress: string): Promise<void> {
+    await this.context.requestAsync(GitNames.cloneMethod, new GitCloneParams(url, folder, progress).toJson());
+  }
+
+  public async cancelCloneAsync(progress: string): Promise<void> {
+    await this.context.requestAsync(GitNames.cancelCloneMethod, new GitCloneCancelParams(progress).toJson());
+  }
+
+  public async initAsync(folder: string): Promise<void> {
+    await this.context.requestAsync(GitNames.initMethod, new GitFolderParams(folder).toJson());
+  }
+
+  public onCloneProgress(listener: (progress: GitCloneProgress) => void): () => void {
+    return this.context.onEvent(GitNames.cloneProgressEvent, (payload: JsonValue) => {
+      let progress: GitCloneProgress;
+      try {
+        progress = GitCloneProgress.fromJson(payload);
+      }
+      catch (error) {
+        if (!GitRuntimeClient.isUnreadable(error))
+          throw error;
+        this.context.log(Resources.formatCloneProgressRefused(String(error)));
+        return;
+      }
+      listener(progress);
+    });
   }
 
   public async unwatchAsync(folder: string): Promise<void> {

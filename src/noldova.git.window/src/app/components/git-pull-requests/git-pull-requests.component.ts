@@ -10,7 +10,8 @@ import { Component, computed, effect, ErrorHandler, inject, input, type InputSig
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitRemote } from "@noldova/git.protocol";
-import { ContextMenuTriggerDirective, MenuComponent, MenuItemComponent, MenuSeparatorComponent } from "@noldova/ui.components.angular";
+import { ContextMenuTriggerDirective, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SectionHeaderCaretPosition, SectionHeaderComponent,
+  SectionHeaderDetailDirective } from "@noldova/ui.components.angular";
 
 import { GitPullRequestsState } from "../../enums/git-pull-requests-state.ts";
 import type { IGitPullRequests } from "../../interfaces/i-git-pull-requests.ts";
@@ -21,7 +22,7 @@ import { Resources } from "../../../resources.ts";
 
 @Component({
   selector: "nol-git-pull-requests",
-  imports: [ContextMenuTriggerDirective, MenuComponent, MenuItemComponent, MenuSeparatorComponent],
+  imports: [ContextMenuTriggerDirective, MenuComponent, MenuItemComponent, MenuSeparatorComponent, SectionHeaderComponent, SectionHeaderDetailDirective],
   templateUrl: "./git-pull-requests.component.html",
   styleUrl: "./git-pull-requests.component.css",
   host: { "(window:focus)": "refresh()" }
@@ -40,6 +41,7 @@ export class GitPullRequestsComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly states: typeof GitPullRequestsState = GitPullRequestsState;
   protected readonly isOpen: WritableSignal<boolean> = signal(true);
+  protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   private readonly shown: Signal<GitRemote> = computed(() => this.remote(), {
     equal: (a, b) => a.name === b.name && a.host === b.host && a.path === b.path && a.transport === b.transport
   });
@@ -65,10 +67,6 @@ export class GitPullRequestsComponent {
     const host: IGitPullRequests | null = this.host();
     if (!Object.isNull(host))
       this.attempt(() => host.refresh(this.folder(), this.shown()), undefined);
-  }
-
-  protected toggle(): void {
-    this.isOpen.update(t => !t);
   }
 
   protected toneOf(row: GitPullRequestRow): string {

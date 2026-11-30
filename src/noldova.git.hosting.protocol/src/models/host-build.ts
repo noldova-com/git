@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { CheckState } from "../enums/check-state.ts";
@@ -29,17 +28,17 @@ export class HostBuild {
   public constructor(name: string, state: CheckState, url: string | null, startedAt: number | null, finishedAt: number | null, number: string | null = null,
     reader?: JsonReader) {
     FieldCheck.requireText(name, Resources.nameField, reader);
-    if (!Object.isNull(number))
+    if (number !== null)
       FieldCheck.requireText(number, Resources.numberField, reader);
-    if (!Object.isNull(url))
+    if (url !== null)
       FieldCheck.requireHttps(url, Resources.urlField, reader);
-    if (!Object.isNull(startedAt))
+    if (startedAt !== null)
       FieldCheck.requirePositive(startedAt, Resources.startedAtField, reader);
-    if (HostBuild.FINISHED.includes(state) !== (!Object.isNull(finishedAt)))
+    if (HostBuild.FINISHED.includes(state) !== (finishedAt !== null))
       FieldCheck.fail(Resources.finishedAtField, Resources.finishedAtExpected, reader);
-    if (!Object.isNull(finishedAt)) {
+    if (finishedAt !== null) {
       FieldCheck.requirePositive(finishedAt, Resources.finishedAtField, reader);
-      if (!Object.isNull(startedAt) && finishedAt < startedAt)
+      if (startedAt !== null && finishedAt < startedAt)
         FieldCheck.fail(Resources.finishedAtField, Resources.finishedAtExpected, reader);
     }
 

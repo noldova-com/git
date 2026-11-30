@@ -25,11 +25,13 @@ import { GitPullRequestState } from "../../../../src/app/enums/git-pull-request-
 import { GitBranchPullRequest } from "../../../../src/app/models/git-branch-pull-request.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import type { GitWorkspace } from "../../../../src/app/models/git-workspace.ts";
+import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 class WorkspaceScreens {
   public readonly page: HTMLElement;
@@ -194,6 +196,8 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     })).toEqual(pullRequests.map(() => [0, getComputedStyle(changes).color, "12px", getComputedStyle(changes).fontWeight]));
     expect([rem(box(pullRequests[0] ?? element).width), rem(box(checks[0] ?? element).width), ...rows.map(t => rem(box(t).height))])
       .toEqual([8.5, 5, ...rows.map(() => 2)]);
+    expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .filter", ".tr:not(.th) .fetched", ".th .fetched-head"])).toEqual([]);
+    expect(rem(textBox(element.querySelector<HTMLElement>(".toolbar .name") ?? element).left - box(element).left)).toBe(0.75);
 
     await page.screenshot({ element, path: `${screenshots}/git-workspace-${mode}.png` });
   });
@@ -216,6 +220,9 @@ describe("GitWorkspaceComponent in the kit's look", () => {
         .toEqual([resolve("var(--nol-raised)"), resolve("var(--nol-card-border)"), "6px", "rgba(0, 0, 0, 0)"]);
       expect([getComputedStyle(failing).color, getComputedStyle(behind).color]).toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-icon-color)")]);
       expect(rows.map(t => rem(box(t).height))).toEqual(rows.map(() => 1.625));
+      expect(RightEdge.missesOf(across, RightEdge.insideOf(across, 0.75), [".failing [nol-toolbar-button]", ".behind [nol-toolbar-button]"])).toEqual([]);
+      expect([rem(box(failing).left - box(across).left), rem(box(behind).left - box(across).left), ...rows.map(t => rem(box(across).right - box(t).right))])
+        .toEqual([0.75, 0.75, ...rows.map(() => 0.25)]);
       expect(rows.map(t => t.innerText.replace(/\s+/gu, " ").trim())).toEqual(["error ui-components feature/kit-0.0.25: one check failing Open",
         "sync_problem One repository is behind and can fast-forward Pull 1"]);
 
@@ -224,12 +231,13 @@ describe("GitWorkspaceComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("lays the Workspaces view's views and hosts out as its workspace rows, with 1rem count badges and 0.5rem host dots, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(GitAgents.provide({ listFor: () => signal(null), open: () => undefined }));
     const { side: element } = await renderBothAsync();
     const side: HTMLElement = element.querySelector<HTMLElement>(".side") ?? element;
     const workspace: HTMLElement = side.querySelector<HTMLElement>(".workspace") ?? side;
     const views: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".view")];
     const badges: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".view .badge")];
-    const sections: HTMLElement[] = [...side.querySelectorAll<HTMLElement>(".section")];
+    const sections: HTMLElement[] = [...side.querySelectorAll<HTMLElement>("nol-section-header")];
     const host: HTMLElement = side.querySelector<HTMLElement>(".host") ?? side;
     const dot: HTMLElement = host.querySelector<HTMLElement>(".dot") ?? host;
     const detail: HTMLElement = host.querySelector<HTMLElement>(".small") ?? host;
@@ -243,8 +251,8 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect(badges.map(t => [rem(box(t).height), rem(box(t).width) >= 1, rem(box(t.parentElement ?? t).right - box(t).right),
       rem((box(t).top + box(t).bottom - box(t.parentElement ?? t).top - box(t.parentElement ?? t).bottom) / 2), getComputedStyle(t).backgroundColor, getComputedStyle(t).color,
       getComputedStyle(t).fontSize])).toEqual(badges.map(() => [1, true, 0.5, 0, resolve("var(--nol-badge)"), resolve("var(--nol-badge-text)"), "11px"]));
-    expect(sections.map(t => [(t.querySelector<HTMLElement>(".caps") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
-      .toEqual([["WORKSPACES", 0.625, 1.625], ["VIEWS", 0.625, 1.625], ["HOSTS", 0.625, 1.625]]);
+    expect(sections.map(t => [(t.querySelector<HTMLElement>("[role=heading]") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
+      .toEqual([["WORKSPACES", 0.625, 1.75], ["VIEWS", 0.625, 1.75], ["HOSTS", 0.625, 1.75]]);
     expect([host.innerText.replace(/\s+/gu, " ").trim(), rem(box(dot).width), rem(box(dot).height), rem(box(dot).left - box(host).left), getComputedStyle(dot).backgroundColor,
       getComputedStyle(detail).color, getComputedStyle(detail).fontSize, rem(box(host).right - box(detail).right)])
       .toEqual(["GitHub signed in", 0.5, 0.5, 0.5, resolve("var(--nol-status-ok)"), resolve("var(--nol-text-muted)"), "12px", 0.5]);

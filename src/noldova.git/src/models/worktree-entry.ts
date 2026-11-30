@@ -8,8 +8,6 @@
 
 import path from "node:path";
 
-import "@noldova/context.core";
-
 export class WorktreeEntry {
   public readonly path: string;
   public readonly head: string | null;
@@ -26,7 +24,7 @@ export class WorktreeEntry {
   }
 
   public get isLocked(): boolean {
-    return !Object.isNull(this.lockReason);
+    return this.lockReason !== null;
   }
 
   public isAt(folder: string): boolean {
@@ -34,6 +32,6 @@ export class WorktreeEntry {
   }
 
   public isLockedElsewhere(ownReason: string): boolean {
-    return !Object.isNull(this.lockReason) && this.lockReason !== ownReason;
+    return this.lockReason !== null && this.lockReason !== ownReason;
   }
 }

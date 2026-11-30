@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { Resources } from "../resources.ts";
 
 export class ChangedPathsParser {
@@ -26,7 +24,7 @@ export class ChangedPathsParser {
       }
       const kind = entry.toString(Resources.latin1Encoding, 0, 1);
       const fields = Resources.statusFieldCounts.get(kind);
-      if (Object.isUndefined(fields))
+      if (fields === undefined)
         continue;
       paths.push(entry.subarray(ChangedPathsParser.pathStart(entry, fields)));
       isOriginalPath = kind === Resources.renamedEntryKind;

@@ -5,7 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { UndoMode } from "../enums/undo-mode.ts";
@@ -50,24 +49,24 @@ export class GitJournalEntry {
     FieldCheck.requireLine(method, Resources.methodField, reader);
     if (!Resources.dateTimePattern.test(at) || Number.isNaN(Date.parse(at)))
       FieldCheck.fail(Resources.atField, Resources.dateTimeExpected, reader);
-    if (!Object.isNull(branch))
+    if (branch !== null)
       FieldCheck.requireBranchName(branch, Resources.branchField, reader);
-    if (!Object.isNull(branchAfter))
+    if (branchAfter !== null)
       FieldCheck.requireBranchName(branchAfter, Resources.branchAfterField, reader);
-    if (!Object.isNull(indexBefore))
+    if (indexBefore !== null)
       FieldCheck.requireObjectId(indexBefore, Resources.indexBeforeField, reader);
-    if (!Object.isNull(indexAfter))
+    if (indexAfter !== null)
       FieldCheck.requireObjectId(indexAfter, Resources.indexAfterField, reader);
-    if ((undo === UndoMode.Index) !== (!Object.isNull(indexBefore) && !Object.isNull(indexAfter)) || (Object.isNull(indexBefore)) !== (Object.isNull(indexAfter)))
+    if ((undo === UndoMode.Index) !== (indexBefore !== null && indexAfter !== null) || (indexBefore === null) !== (indexAfter === null))
       FieldCheck.fail(Resources.indexAfterField, Resources.indexTreesExpected, reader);
-    if (!Object.isNull(checkpoint)) {
+    if (checkpoint !== null) {
       FieldCheck.requireText(checkpoint, Resources.checkpointField, reader);
       FieldCheck.requireLine(checkpoint, Resources.checkpointField, reader);
     }
     paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
-    if ((undo === UndoMode.Checkpoint || undo === UndoMode.Stash) !== (!Object.isNull(checkpoint)) || (undo === UndoMode.Checkpoint) !== (paths.length > 0))
+    if ((undo === UndoMode.Checkpoint || undo === UndoMode.Stash) !== (checkpoint !== null) || (undo === UndoMode.Checkpoint) !== (paths.length > 0))
       FieldCheck.fail(Resources.checkpointField, Resources.checkpointExpected, reader);
-    if (undo === UndoMode.Stash && !Object.isNull(checkpoint))
+    if (undo === UndoMode.Stash && checkpoint !== null)
       FieldCheck.requireObjectId(checkpoint, Resources.checkpointField, reader);
 
     this.id = id;

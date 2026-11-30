@@ -11,6 +11,7 @@ import "@noldova/context.core";
 
 import type { GitBranchView } from "../models/git-branch-view.ts";
 import type { GitCommitView } from "../models/git-commit-view.ts";
+import { GitFolderKeys } from "./git-folder-keys.ts";
 
 export class GitViewing {
   public static readonly branch: WritableSignal<GitBranchView | null> = signal<GitBranchView | null>(null);
@@ -18,7 +19,7 @@ export class GitViewing {
 
   public static branchOf(folder: string | null): GitBranchView | null {
     const view: GitBranchView | null = GitViewing.branch();
-    return !Object.isNull(view) && view.folder === folder ? view : null;
+    return !Object.isNull(view) && !Object.isNull(folder) && GitFolderKeys.ofWindow.isSame(view.folder, folder) ? view : null;
   }
 
   public static commitOf(folder: string | null): GitCommitView | null {

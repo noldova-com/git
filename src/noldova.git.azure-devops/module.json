@@ -1,11 +1,11 @@
 {
   "id": "git-azure-devops",
-  "version": "0.0.8",
+  "version": "0.0.10",
   "displayName": "Azure DevOps",
   "description": "Signs in to Azure DevOps with Microsoft or a personal access token and shows its pull requests with their votes, policies and builds.",
   "parts": ["runtime", "window"],
-  "dependencies": { "git": "0.0.8" },
-  "noldovaDesktop": ">=0.0.18 <0.1.0",
+  "dependencies": { "git": "0.0.10" },
+  "noldovaDesktop": ">=0.0.20 <0.1.0",
   "contributes": {
     "methods": ["git-azure-devops.readSignIn", "git-azure-devops.startSignIn", "git-azure-devops.cancelSignIn", "git-azure-devops.signInWithToken", "git-azure-devops.signOut", "git-azure-devops.readReference",
       "git-azure-devops.readBranchPullRequest", "git-azure-devops.readPullRequest", "git-azure-devops.readWorkItem",
@@ -18,9 +18,11 @@
       "git-azure-devops.searchPeople", "git-azure-devops.readCommitPullRequest", "git-azure-devops.addReviewer",
       "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments",
       "git-azure-devops.readPullRequestCommits", "git-azure-devops.readPullRequestUpdates", "git-azure-devops.readPullRequestChanges",
-      "git-azure-devops.readPullRequestConflicts"],
+      "git-azure-devops.readPullRequestConflicts", "git-azure-devops.readAccounts", "git-azure-devops.addAccount",
+      "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount", "git-azure-devops.readOrganizationAccount",
+      "git-azure-devops.readReferenceAccount", "git-azure-devops.readRepositories"],
     "notifications": ["git-azure-devops.noProject"],
-    "events": ["git-azure-devops.signInChanged"],
+    "events": ["git-azure-devops.signInChanged", "git-azure-devops.accountsChanged"],
     "views": ["git-azure-devops.workItemDetail", "git-azure-devops.pullRequestDetail"],
     "documents": ["git-azure-devops.pullRequest", "git-azure-devops.workItems"],
     "commands": ["git-azure-devops.openWorkItems"]

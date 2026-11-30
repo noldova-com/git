@@ -23,7 +23,7 @@ permissions: {}
 jobs:
   relock:
     name: Relock
-    uses: noldova-com/.github/.github/workflows/relock-dependent.yml@43df1a5296a892a1ed162a02ca2af77902d19bb8 # v2.51.2
+    uses: noldova-com/.github/.github/workflows/relock-dependent.yml@07b348bfe2e9ea54e0753462045bb429686e0800 # v2.56.0
     permissions:
       contents: read
       packages: read

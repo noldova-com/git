@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { Failure, FailureCode, type SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
 import { Fake, UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import type { FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
+import type { RemoteUser } from "../../src/models/remote-user.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 
 interface IHeldToken extends IGitHubTokens {
@@ -49,7 +49,7 @@ export class FakeGitHub {
       waiter.resolve();
     }
     const answer = this.answers.shift();
-    if (Object.isUndefined(answer))
+    if (answer === undefined)
       return Promise.reject(new UnansweredCallException("fetch"));
     const signal = init.signal;
     return new Promise<Response>((resolve, reject) => {
@@ -142,25 +142,25 @@ export class KeptSecrets {
   private async saveAsync(name: string, value: string): Promise<void> {
     const gate: Promise<void> | null = this.saveGate;
     this.saveGate = null;
-    if (Object.isNull(this.saveFailure))
+    if (this.saveFailure === null)
       this.values.set(name, value);
     for (const saved of this.saving.splice(0))
       saved();
     await gate;
-    if (!Object.isNull(this.saveFailure))
+    if (this.saveFailure !== null)
       throw this.saveFailure;
   }
 
   private async readAsync(name: string): Promise<string | null> {
     await this.readGate;
-    if (!Object.isNull(this.readFailure))
+    if (this.readFailure !== null)
       throw this.readFailure;
     return this.values.get(name) ?? null;
   }
 
   private async removeAsync(name: string): Promise<void> {
     await this.removeGate;
-    if (!Object.isNull(this.removeFailure))
+    if (this.removeFailure !== null)
       throw this.removeFailure;
     this.values.delete(name);
   }
@@ -190,12 +190,30 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   private readonly chosen: Map<string, SignedInAccount> = new Map();
   private readonly gone: Set<string> = new Set();
 
+  public readonly servers: Map<string, readonly SignedInAccount[]> = new Map();
+
   public readonly asked: string[] = [];
   public readonly users: string[] = [];
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;
-    return [...Object.isNull(token) ? [] : [new SignedInAccount(1, "octocat", token)], ...new Set(this.chosen.values())].filter(t => !this.gone.has(t.token));
+    return [...token === null ? [] : [new SignedInAccount(1, "octocat", token)], ...new Set(this.chosen.values())].filter(t => !this.gone.has(t.token));
+  }
+
+  public signedInOn(host: string): readonly SignedInAccount[] {
+    const server: string = host.toLowerCase();
+    return server === "github.com" ? this.signedIn : (this.servers.get(server) ?? []).filter(t => !this.gone.has(t.token));
+  }
+
+  public hostOf(account: number): string | null {
+    if (this.signedIn.some(t => t.id === account))
+      return "github.com";
+    return [...this.servers].find(([, accounts]) => accounts.some(t => t.id === account))?.[0] ?? null;
+  }
+
+  public serves(host: string): boolean {
+    const server: string = host.toLowerCase();
+    return server === "github.com" || this.servers.has(server);
   }
 
   public choose(host: string, path: string, account: SignedInAccount): void {
@@ -206,17 +224,14 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
     this.gone.add(token);
   }
 
-  public useUser(host: string, path: string, user: string | null): void {
-    this.users.push(`${host} ${path} ${String(user)}`);
-  }
-
-  public tokenForAsync(host: string, path: string): Promise<string | null> {
+  public tokenForAsync(host: string, path: string, _signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
     this.asked.push(`${host} ${path}`);
+    this.users.push(user === null ? "none" : String(user.name));
     return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? this.token);
   }
 
   public holds(token: string): boolean {
-    return this.signedIn.some(t => t.token === token);
+    return [...this.signedIn, ...[...this.servers.values()].flat()].some(t => t.token === token && !this.gone.has(t.token));
   }
 
   public get refused(): readonly string[] {

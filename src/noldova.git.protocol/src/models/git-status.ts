@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -53,13 +52,13 @@ export class GitStatus {
     uncheckedLfsFiles: number = 0,
     fetchedAt: string | null = null,
     reader?: JsonReader) {
-    if (!Object.isNull(branch))
+    if (branch !== null)
       FieldCheck.requireText(branch, Resources.branchField, reader);
-    if (!Object.isNull(head))
+    if (head !== null)
       FieldCheck.requireObjectId(head, Resources.headField, reader);
     FieldCheck.requireText(fingerprint, Resources.fingerprintField, reader);
     FieldCheck.requireCount(uncheckedLfsFiles, Resources.uncheckedLfsFilesField, reader);
-    if (!Object.isNull(fetchedAt) && (!Resources.dateTimePattern.test(fetchedAt) || Number.isNaN(Date.parse(fetchedAt))))
+    if (fetchedAt !== null && (!Resources.dateTimePattern.test(fetchedAt) || Number.isNaN(Date.parse(fetchedAt))))
       FieldCheck.fail(Resources.fetchedAtField, Resources.dateTimeExpected, reader);
 
     this.branch = branch;

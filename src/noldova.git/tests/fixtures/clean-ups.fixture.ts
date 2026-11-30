@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 export class CleanUps {
   private readonly steps: (() => Promise<void> | void)[] = [];
 
@@ -25,7 +23,7 @@ export class CleanUps {
         failure ??= { error };
       }
     }
-    if (!Object.isUndefined(failure))
+    if (failure !== undefined)
       throw failure.error;
   }
 }

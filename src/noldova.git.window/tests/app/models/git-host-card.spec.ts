@@ -35,6 +35,6 @@ describe("GitHostCard", () => {
 
   it("knows each card state and host feature by its own name", () => {
     expect(Object.values(GitHostCardState)).toEqual(["SignedIn", "Waiting", "SignedOut", "Failed"]);
-    expect(Object.values(GitHostFeature)).toEqual(["PullRequests", "VotesAndPolicies", "BuildsOnCommits", "WorkItems", "BranchFromItem", "AutoComplete"]);
+    expect(Object.values(GitHostFeature)).toEqual(["PullRequests", "VotesAndPolicies", "BuildsOnCommits", "WorkItems", "BranchFromItem", "AutoComplete", "CloneList"]);
   });
 });

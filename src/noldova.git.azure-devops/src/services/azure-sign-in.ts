@@ -6,14 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
 import { type IAppWindows, type IModuleLog, type IModuleSecrets, MethodFailureException } from "@noldova/desktop.runtime";
 import { HostAccount, HostingProtocolException, HostSignIn, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 
 import { SignInKind } from "../enums/sign-in-kind.ts";
-import type { IAzureToken } from "../interfaces/i-azure-token.ts";
 import { AzureCredential } from "../models/azure-credential.ts";
 import type { EntraGrant } from "../models/entra-grant.ts";
 import { HeldSignIn } from "../models/held-sign-in.ts";
@@ -24,13 +22,15 @@ import { AzureApi } from "./azure-api.ts";
 import { EntraFlow } from "./entra-flow.ts";
 import { LoopbackRedirect } from "./loopback-redirect.ts";
 
-export class AzureSignIn implements IAzureToken {
+export class AzureSignIn {
   private readonly api: AzureApi;
   private readonly flow: EntraFlow;
   private readonly secrets: IModuleSecrets;
   private readonly appWindows: IAppWindows;
   private readonly log: IModuleLog;
   private readonly changed: (signIn: HostSignIn) => void;
+  private readonly tokenSecret: string;
+  private readonly microsoftSecret: string;
   private readonly stopped: AbortController = new AbortController();
   private signIn: HostSignIn = HostSignIn.signedOut();
   private unfollowWindows: (() => void) | null = null;
@@ -41,14 +41,19 @@ export class AzureSignIn implements IAzureToken {
   private renewal: ReturnType<typeof setTimeout> | undefined = undefined;
   private checking: Promise<void> | null = null;
   private isSigningIn: boolean = false;
+  private target: string | null = null;
+  private unreadable: boolean = false;
 
-  public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void) {
+  public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void,
+    tokenSecret: string = Resources.signInSecret, microsoftSecret: string = Resources.microsoftSignInSecret) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.changed = changed;
+    this.tokenSecret = tokenSecret;
+    this.microsoftSecret = microsoftSecret;
   }
 
   public get current(): HostSignIn {
@@ -63,25 +68,40 @@ export class AzureSignIn implements IAzureToken {
     return this.held?.organization ?? null;
   }
 
+  public get holding(): HeldSignIn | null {
+    return this.held;
+  }
+
+  public get place(): string | null {
+    return this.target === null ? null : Resources.formatPlace(this.target);
+  }
+
+  public get keptUnreadable(): boolean {
+    return this.unreadable;
+  }
+
   public async restoreAsync(): Promise<void> {
     if (this.stopped.signal.aborted)
       return;
     let kept: string | null;
     try {
-      kept = await this.secrets.readAsync(Resources.signInSecret) ?? await this.secrets.readAsync(Resources.microsoftSignInSecret);
+      kept = await this.secrets.readAsync(this.tokenSecret) ?? await this.secrets.readAsync(this.microsoftSecret);
     }
     catch (error) {
       if (this.stopped.signal.aborted)
         return;
       if (!(error instanceof MethodFailureException))
         throw error;
-      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected)
+      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
+        this.unreadable = true;
         this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
-      else if (Object.isNull(this.unfollowWindows))
+      }
+      else if (this.unfollowWindows === null)
         this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
       return;
     }
-    if (Object.isNull(kept))
+    this.unreadable = false;
+    if (kept === null)
       return;
     let restored: KeptSignIn;
     try {
@@ -96,8 +116,9 @@ export class AzureSignIn implements IAzureToken {
     if (this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted)
       return;
     const credential = restored.kind === SignInKind.Microsoft ? AzureCredential.ofAccess(Resources.emptyText) : AzureCredential.ofToken(restored.token);
-    this.held = new HeldSignIn(credential, restored.organization);
+    this.held = new HeldSignIn(credential, restored.organization, restored.account.login);
     this.kept = restored;
+    this.target = restored.organization;
     this.set(HostSignIn.signedIn(restored.account));
     this.background(restored.kind === SignInKind.Microsoft ? this.recheckOnceAsync(credential, restored.organization, restored)
       : this.checkAsync(credential, restored.organization, this.generation));
@@ -115,6 +136,7 @@ export class AzureSignIn implements IAzureToken {
     }
     const waiting = new AbortController();
     this.waiting = waiting;
+    this.target = organization;
     const generation: number = ++this.generation;
     const timer = setTimeout(() => waiting.abort(SignInFailure.Expired), Resources.browserSignInLimit);
     const signal = AbortSignal.any([waiting.signal, this.stopped.signal]);
@@ -127,7 +149,7 @@ export class AzureSignIn implements IAzureToken {
   }
 
   public cancelSignIn(): HostSignIn {
-    if (Object.isNull(this.waiting))
+    if (this.waiting === null)
       return this.signIn;
     this.waiting.abort();
     this.waiting = null;
@@ -140,6 +162,7 @@ export class AzureSignIn implements IAzureToken {
     if (this.isBusy())
       return this.signIn;
     this.isSigningIn = true;
+    this.target = organization;
     try {
       return await this.trySignInAsync(token, organization, signal);
     }
@@ -155,10 +178,15 @@ export class AzureSignIn implements IAzureToken {
     return this.signIn;
   }
 
+  public async alreadyKeptAsync(): Promise<void> {
+    if (this.signIn.state === SignInState.SignedIn)
+      await this.forgetAsync(SignInFailure.AlreadyKept);
+  }
+
   public async refusedAsync(token: AzureCredential): Promise<void> {
     const held = this.held;
     const kept = this.kept;
-    if (held?.token !== token || Object.isNull(kept))
+    if (held?.token !== token || kept === null)
       return;
     await this.recheckOnceAsync(token, held.organization, kept);
   }
@@ -195,7 +223,7 @@ export class AzureSignIn implements IAzureToken {
         throw error;
       return ended(SignInFailure.Unreachable);
     }
-    if (Object.isNull(account))
+    if (account === null)
       return ended(SignInFailure.Refused);
     const kept = new KeptSignIn(SignInKind.Token, token, organization, account);
     if (!await this.saveAsync(kept))
@@ -220,14 +248,14 @@ export class AzureSignIn implements IAzureToken {
     };
     try {
       const answer: RedirectAnswer = await Promise.race([redirect.answered, AzureSignIn.abortedAsync(signal)]);
-      if (Object.isNull(answer.code))
+      if (answer.code === null)
         return ended(answer.error === Resources.accessDeniedError ? SignInFailure.Denied : SignInFailure.Refused);
       const grant = await this.flow.redeemAsync(answer.code, redirect.redirectUri, verifier, signal);
-      if (Object.isNull(grant))
+      if (grant === null)
         return ended(SignInFailure.Refused);
       const credential = AzureCredential.ofAccess(grant.accessToken);
       const account = await this.readAccountAsync(credential, organization, signal);
-      if (Object.isNull(account))
+      if (account === null)
         return ended(SignInFailure.Refused);
       const kept = new KeptSignIn(SignInKind.Microsoft, grant.refreshToken, organization, account);
       if (!await this.saveAsync(kept))
@@ -252,7 +280,7 @@ export class AzureSignIn implements IAzureToken {
   }
 
   private signedIn(credential: AzureCredential, kept: KeptSignIn): void {
-    this.held = new HeldSignIn(credential, kept.organization);
+    this.held = new HeldSignIn(credential, kept.organization, kept.account.login);
     this.kept = kept;
     this.log.write(Resources.formatSignedIn(kept.account.login));
     this.set(HostSignIn.signedIn(kept.account));
@@ -280,7 +308,7 @@ export class AzureSignIn implements IAzureToken {
     }
     if (generation !== this.generation)
       return false;
-    if (Object.isNull(grant)) {
+    if (grant === null) {
       await this.forgetAsync(SignInFailure.Expired);
       return false;
     }
@@ -324,7 +352,7 @@ export class AzureSignIn implements IAzureToken {
         return null;
       throw error;
     }
-    return Object.isNull(connection) ? null : AzureApi.read(() => AzureSignIn.accountOf(connection.readObject(Resources.authenticatedUserField)));
+    return connection === null ? null : AzureApi.read(() => AzureSignIn.accountOf(connection.readObject(Resources.authenticatedUserField)));
   }
 
   private static accountOf(user: JsonReader): HostAccount | null {
@@ -348,7 +376,7 @@ export class AzureSignIn implements IAzureToken {
     }
     if (this.signIn.state !== SignInState.SignedIn || this.generation !== generation)
       return;
-    if (Object.isNull(account))
+    if (account === null)
       await this.forgetAsync(SignInFailure.Revoked);
     else
       this.set(HostSignIn.signedIn(account));
@@ -356,8 +384,8 @@ export class AzureSignIn implements IAzureToken {
 
   private async saveAsync(kept: KeptSignIn): Promise<boolean> {
     const isMicrosoft: boolean = kept.kind === SignInKind.Microsoft;
-    const name: string = isMicrosoft ? Resources.microsoftSignInSecret : Resources.signInSecret;
-    const other: string = isMicrosoft ? Resources.signInSecret : Resources.microsoftSignInSecret;
+    const name: string = isMicrosoft ? this.microsoftSecret : this.tokenSecret;
+    const other: string = isMicrosoft ? this.tokenSecret : this.microsoftSecret;
     try {
       await this.secrets.saveAsync(name, JSON.stringify(kept.toJson()));
     }
@@ -385,14 +413,14 @@ export class AzureSignIn implements IAzureToken {
   }
 
   private removeKeptAsync(): Promise<boolean> {
-    return this.removeSecretsAsync(Resources.signInSecret, Resources.microsoftSignInSecret);
+    return this.removeSecretsAsync(this.tokenSecret, this.microsoftSecret);
   }
 
   private async removeSecretsAsync(...names: readonly string[]): Promise<boolean> {
     const removals = await Promise.allSettled(names.map(t => this.secrets.removeAsync(t)));
     const failures: unknown[] = removals.flatMap(t => t.status === Resources.rejectedStatus ? [t.reason] : []);
     const unexpected = failures.find(t => !(t instanceof MethodFailureException));
-    if (!Object.isUndefined(unexpected))
+    if (unexpected !== undefined)
       throw unexpected;
     if (failures.length === 0)
       return true;
@@ -401,7 +429,7 @@ export class AzureSignIn implements IAzureToken {
   }
 
   private isBusy(): boolean {
-    return this.isSigningIn || !Object.isNull(this.waiting) || this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted;
+    return this.isSigningIn || this.waiting !== null || this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted;
   }
 
   private set(signIn: HostSignIn): void {

@@ -34,9 +34,16 @@ describe("AzureDevOpsNames", () => {
         AzureDevOpsNames.searchPeopleMethod, AzureDevOpsNames.readCommitPullRequestMethod,
         AzureDevOpsNames.addReviewerMethod, AzureDevOpsNames.readReviewRequestsMethod, AzureDevOpsNames.readCommitCommentsMethod,
         AzureDevOpsNames.readPullRequestCommitsMethod, AzureDevOpsNames.readPullRequestUpdatesMethod, AzureDevOpsNames.readPullRequestChangesMethod,
-        AzureDevOpsNames.readPullRequestConflictsMethod]);
-    assert.deepEqual([AzureDevOpsNames.readPullRequestsMethod, AzureDevOpsNames.readReviewRequestsMethod, AzureDevOpsNames.readCommitCommentsMethod],
-      ["git-azure-devops.readPullRequests", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments"]);
+        AzureDevOpsNames.readPullRequestConflictsMethod, AzureDevOpsNames.readAccountsMethod, AzureDevOpsNames.addAccountMethod,
+        AzureDevOpsNames.readRepositoryAccountMethod, AzureDevOpsNames.pickAccountMethod, AzureDevOpsNames.readOrganizationAccountMethod,
+        AzureDevOpsNames.readReferenceAccountMethod, AzureDevOpsNames.readRepositoriesMethod]);
+    assert.deepEqual([AzureDevOpsNames.readAccountsMethod, AzureDevOpsNames.addAccountMethod, AzureDevOpsNames.readRepositoryAccountMethod,
+      AzureDevOpsNames.pickAccountMethod, AzureDevOpsNames.readOrganizationAccountMethod, AzureDevOpsNames.readReferenceAccountMethod,
+      AzureDevOpsNames.accountsChangedEvent], ["git-azure-devops.readAccounts", "git-azure-devops.addAccount", "git-azure-devops.readRepositoryAccount",
+      "git-azure-devops.pickAccount", "git-azure-devops.readOrganizationAccount", "git-azure-devops.readReferenceAccount", "git-azure-devops.accountsChanged"]);
+    assert.deepEqual([AzureDevOpsNames.readPullRequestsMethod, AzureDevOpsNames.readReviewRequestsMethod, AzureDevOpsNames.readCommitCommentsMethod,
+      AzureDevOpsNames.readRepositoriesMethod],
+      ["git-azure-devops.readPullRequests", "git-azure-devops.readReviewRequests", "git-azure-devops.readCommitComments", "git-azure-devops.readRepositories"]);
     assert.deepEqual([AzureDevOpsNames.readPullRequestThreadsMethod, AzureDevOpsNames.readPullRequestHeadsMethod],
       ["git-azure-devops.readPullRequestThreads", "git-azure-devops.readPullRequestHeads"]);
     assert.deepEqual([AzureDevOpsNames.readPullRequestCommitsMethod, AzureDevOpsNames.readPullRequestUpdatesMethod, AzureDevOpsNames.readPullRequestChangesMethod,
@@ -49,7 +56,7 @@ describe("AzureDevOpsNames", () => {
       "git-azure-devops.setAutoComplete", "git-azure-devops.cancelAutoComplete", "git-azure-devops.abandonPullRequest"]);
     assert.deepEqual([AzureDevOpsNames.searchPeopleMethod, AzureDevOpsNames.addReviewerMethod], ["git-azure-devops.searchPeople", "git-azure-devops.addReviewer"]);
     assert.equal(AzureDevOpsNames.readCommitPullRequestMethod, "git-azure-devops.readCommitPullRequest");
-    assert.deepEqual(contributes.readStringArray("events"), [AzureDevOpsNames.signInChangedEvent]);
+    assert.deepEqual(contributes.readStringArray("events"), [AzureDevOpsNames.signInChangedEvent, AzureDevOpsNames.accountsChangedEvent]);
     assert.equal(AzureDevOpsNames.signInWithTokenMethod, "git-azure-devops.signInWithToken");
     assert.deepEqual([AzureDevOpsNames.startSignInMethod, AzureDevOpsNames.cancelSignInMethod], ["git-azure-devops.startSignIn", "git-azure-devops.cancelSignIn"]);
     assert.equal(AzureDevOpsNames.readWorkItemMethod, "git-azure-devops.readWorkItem");

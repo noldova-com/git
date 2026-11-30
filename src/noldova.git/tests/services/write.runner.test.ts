@@ -7,7 +7,6 @@
  */
 import assert from "node:assert/strict";
 
-import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import {
@@ -29,8 +28,10 @@ import { RequestExpiredException } from "../../src/exceptions/request-expired.ex
 import { RequestMovedException } from "../../src/exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../../src/exceptions/request-withdrawn.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
+import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
+import type { INewRepositoryWrite } from "../../src/interfaces/i-new-repository-write.ts";
 import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -59,7 +60,7 @@ class RecordingWrite implements IGitWrite {
   }
 
   public refuse(): void {
-    if (!Object.isNull(this.refusal))
+    if (this.refusal !== null)
       throw this.refusal;
   }
 
@@ -71,7 +72,7 @@ class RecordingWrite implements IGitWrite {
   public async runAsync(_folders: RepositoryFolders, status: GitStatus): Promise<void> {
     this.ran.push(status);
     await this.onRun();
-    if (!Object.isNull(this.failure))
+    if (this.failure !== null)
       throw this.failure;
   }
 }
@@ -85,6 +86,30 @@ class FailingAfterReader extends RefSnapshotReader {
     if (this.reads > 1)
       throw this.failure;
     return super.readAsync(folders, withIndex, signal);
+  }
+}
+
+class RecordingNewWrite implements INewRepositoryWrite {
+  public readonly method: string = "git.test";
+  public readonly folder: string;
+  public ran: number = 0;
+
+  public constructor(folder: string) {
+    this.folder = folder;
+  }
+
+  public async runAsync(): Promise<void> {
+    this.ran += 1;
+    await Promise.resolve();
+  }
+}
+
+class RefusingReader extends RefSnapshotReader {
+  public failure: Error = new Error("unread");
+
+  public override async readAsync(): Promise<RefSnapshot> {
+    await Promise.resolve();
+    throw this.failure;
   }
 }
 
@@ -317,6 +342,20 @@ describe("WriteRunner", () => {
       [[], UndoMode.Index, treeBefore, (await repository.runGitAsync(["write-tree"])).trim()]);
   });
 
+  test("records a write that changed the repository and then failed for the settings it kept, and passes the failure on", async () => {
+    const before = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const kept = new RecordingWrite();
+    kept.undo = UndoMode.None;
+    kept.onRun = async () => {
+      await repository.runGitAsync(["branch", "kept"]);
+    };
+    kept.failure = new UndoSettingsKeptException(["kept"], { text: "error: could not lock config file", source: UntrustedSource.Repository });
+
+    await rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await basedOnAsync(), kept, null), FailureCode.Unavailable);
+
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [["git.test", UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
+  });
+
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {
     const unreadable = new FailingAfterReader(runner);
     unreadable.failure = new GitFailedException("for-each-ref", { text: "failed\n", source: UntrustedSource.Repository });
@@ -326,5 +365,28 @@ describe("WriteRunner", () => {
     const broken = new FailingAfterReader(runner);
     await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
       { message: "unread" });
+  });
+
+  test("runs a write that makes a repository, telling its folder is being written and then was written, and journals it as not undoable with no moves", async () => {
+    const write = new RecordingNewWrite(repository.folder);
+    const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
+
+    await writes.runNewAsync(write, t => repositories.readAsync(t));
+
+    assert.deepEqual([write.ran, writing, written], [1, [repository.folder], [repository.folder]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves]), [["git.test", UndoMode.None, null, "main", []]]);
+  });
+
+  test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
+    const refusing = new RefusingReader(runner);
+    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined);
+    const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
+    refusing.failure = new NothingStagedException();
+
+    await made.runNewAsync(new RecordingNewWrite(repository.folder), t => repositories.readAsync(t));
+    refusing.failure = new Error("unread");
+    await assert.rejects(made.runNewAsync(new RecordingNewWrite(repository.folder), t => repositories.readAsync(t)), { message: "unread" });
+
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
   });
 });

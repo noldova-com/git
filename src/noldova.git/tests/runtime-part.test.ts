@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
-import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi } from "vitest";
 
 import { JsonReader } from "@noldova/context.json";
@@ -19,8 +19,8 @@ import { FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.proto
 import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
+  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -38,6 +38,16 @@ import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 interface IWriteCase {
   readonly name: string;
   readonly payload: (basedOn: string) => JsonValue;
+}
+
+class NewWriteCase {
+  public readonly name: string;
+  public readonly payload: JsonValue;
+
+  public constructor(name: string, payload: JsonValue) {
+    this.name = name;
+    this.payload = payload;
+  }
 }
 
 describe("RuntimePart", () => {
@@ -75,12 +85,12 @@ describe("RuntimePart", () => {
 
   const callAsync = async (name: string, payload: JsonValue): Promise<JsonValue> => {
     const handler = supervisor.methods.get(name);
-    assert.ok(!Object.isUndefined(handler), name);
+    assert.ok(handler !== undefined, name);
     return await handler.handleAsync(new RequestContext("test", payload, new AbortController().signal, 1));
   };
   const callFromAsync = async (name: string, payload: JsonValue, window: number): Promise<JsonValue> => {
     const handler = supervisor.methods.get(name);
-    assert.ok(!Object.isUndefined(handler), name);
+    assert.ok(handler !== undefined, name);
     return await handler.handleAsync(new RequestContext("test", payload, new AbortController().signal, 1, window));
   };
   const linesOf = (fake: FakeRuntimePartContext): string[] => fake.log.callsOf("write").map(t => String(t[0]));
@@ -202,6 +212,7 @@ describe("RuntimePart", () => {
       GitNames.logMethod,
       GitNames.graphMethod,
       GitNames.messageReferencesMethod,
+      GitNames.commitPathsMethod,
       GitNames.worktreesMethod,
       GitNames.repositoryItemsMethod,
       GitNames.commitDetailMethod,
@@ -241,13 +252,17 @@ describe("RuntimePart", () => {
       GitNames.resolveConflictMethod,
       GitNames.continueOperationMethod,
       GitNames.abortOperationMethod,
+      GitNames.skipOperationMethod,
       GitNames.predictMethod,
       GitNames.rebasePlanMethod,
       GitNames.rebaseCheckMethod,
       GitNames.mergeMethod,
       GitNames.rebaseMethod,
       GitNames.fetchMethod,
-      GitNames.stashMethod
+      GitNames.stashMethod,
+      GitNames.cloneMethod,
+      GitNames.initMethod,
+      GitNames.cancelCloneMethod
     ]);
     assert.equal(status.branch, "main");
     assert.deepEqual(status.entries.map(t => t.path), ["a.txt"]);
@@ -323,6 +338,17 @@ describe("RuntimePart", () => {
     const answer = GitMessageReferences.fromJson(await callAsync(GitNames.messageReferencesMethod, { folder: repository.folder, kind: "AzureBoards", limit: 10 }));
 
     assert.deepEqual(answer, new GitMessageReferences([new GitMessageReference(id, [7531])], false));
+  });
+
+  it("registers git.commitPaths, which answers the paths each commit of a page of the graph changed", async () => {
+    await repository.writeAsync("b.txt", "b\n");
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Add b"]);
+    const id = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+
+    const answer = GitCommitPaths.fromJson(await callAsync(GitNames.commitPathsMethod, { folder: repository.folder, limit: 1, skip: 0 }));
+
+    assert.deepEqual(answer, new GitCommitPaths([new GitCommitPath(id, ["b.txt"])]));
   });
 
   it("registers git.repositoryItems, which answers the repository's tags, stashes and submodules", async () => {
@@ -416,7 +442,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.cloneProgressEvent]);
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
     assert.deepEqual(order, [WatchStart.Seen, "answered"]);
@@ -470,7 +496,7 @@ describe("RuntimePart", () => {
     const watching = vi.spyOn(ChangeMonitor.prototype, "watch");
     onTestFinished(() => watching.mockRestore());
     const handler = supervisor.methods.get(GitNames.watchMethod);
-    assert.ok(!Object.isUndefined(handler));
+    assert.ok(handler !== undefined);
     const cancelled = new AbortController();
     cancelled.abort();
 
@@ -512,7 +538,7 @@ describe("RuntimePart", () => {
   describe("its write methods", () => {
     const writeAsync = async (name: string, payload: JsonValue, client: string = ShellClients.mainProcess, window: number | null = 2): Promise<JsonValue> => {
       const handler = supervisor.methods.get(name);
-      assert.ok(!Object.isUndefined(handler), name);
+      assert.ok(handler !== undefined, name);
       return await handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
     };
     const basedOnAsync = async (): Promise<string> => GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).fingerprint;
@@ -545,6 +571,7 @@ describe("RuntimePart", () => {
       { name: GitNames.resolveConflictMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", resolution: "Ours", text: null, basedOn }) },
       { name: GitNames.continueOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
       { name: GitNames.abortOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
+      { name: GitNames.skipOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
       { name: GitNames.mergeMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), basedOn }) },
       { name: GitNames.rebaseMethod, payload: basedOn => ({ folder: repository.folder, onto: "0".repeat(40), steps: [{ id: "1".repeat(40), action: "Pick", message: null }], updateRefs: false, basedOn }) },
       { name: GitNames.fetchMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
@@ -564,6 +591,76 @@ describe("RuntimePart", () => {
         assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
+
+    it("refuses git.clone, git.init and git.cancelClone from any caller but the app's main process acting for a window, before reading their request", async () => {
+      const copy = path.join(repository.root, "copy");
+      const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
+        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" })];
+
+      for (const { name, payload } of cases) {
+        await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
+        await assert.rejects(writeAsync(name, payload, ShellClients.commandLine), unauthorized);
+        await assert.rejects(writeAsync(name, payload, ShellClients.mainProcess, null), unauthorized);
+        await assert.rejects(writeAsync(name, { refused: true }, "test"), unauthorized);
+      }
+
+      await assert.rejects(stat(copy), { code: "ENOENT" });
+    });
+
+    it("clones for a person's click, publishing its progress to the window that asked and none for a call without a progress id, journals it as not undoable, and refuses a folder that isn't empty", async () => {
+      const copy = path.join(repository.root, "copy");
+
+      assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: copy, progress: "c1" }), null);
+
+      const progress = supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent);
+      assert.ok(progress.length > 0);
+      assert.ok(progress.every(t => t[1] === 1 && t[2] === 2 && GitCloneProgress.fromJson(t[3]).progress === "c1"));
+      assert.equal((await repository.runGitAsync(["-C", copy, "rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
+      const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: copy }));
+      assert.deepEqual(journal.entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves.length]), [[GitNames.cloneMethod, UndoMode.None, null, "main", 0]]);
+      await assert.rejects(writeAsync(GitNames.cloneMethod, { url: repository.folder, folder: copy }), failure(DesktopCode.Internal, FailureCode.Git));
+      assert.equal(await writeAsync(GitNames.cloneMethod, { url: pathToFileURL(repository.folder).href, folder: path.join(repository.root, "quiet") }), null);
+      assert.equal(supervisor.published.filter(t => t[0] === GitNames.cloneProgressEvent).length, progress.length);
+    });
+
+    it("cancels a running clone for the connection that started it with the same progress id, which removes what it made and answers Cancelled", async () => {
+      const cancelAsync = (progress: string, connection: number): Promise<JsonValue> => {
+        const handler = supervisor.methods.get(GitNames.cancelCloneMethod);
+        assert.ok(handler !== undefined);
+        return handler.handleAsync(new RequestContext(ShellClients.mainProcess, { progress }, new AbortController().signal, connection, 2));
+      };
+      const url = pathToFileURL(repository.folder).href;
+      const kept = path.join(repository.root, "kept");
+      const cancelled = path.join(repository.root, "cancelled");
+
+      const keeping = writeAsync(GitNames.cloneMethod, { url, folder: kept, progress: "c1" });
+      assert.deepEqual(await Promise.all([cancelAsync("c2", 1), cancelAsync("c1", 3), cancelAsync("null", 1)]), [null, null, null]);
+      assert.equal(await keeping, null);
+      const quiet = writeAsync(GitNames.cloneMethod, { url, folder: path.join(repository.root, "quiet") });
+      assert.equal(await cancelAsync("null", 1), null);
+      assert.equal(await quiet, null);
+      const cancelling = writeAsync(GitNames.cloneMethod, { url, folder: cancelled, progress: "c1" });
+      assert.equal(await cancelAsync("c1", 1), null);
+
+      await assert.rejects(cancelling, (error: unknown) => error instanceof MethodFailureException && error.failure.code === DesktopCode.Cancelled
+        && error.failure.message === "The clone was cancelled.");
+      await assert.rejects(stat(cancelled), { code: "ENOENT" });
+      assert.equal((await repository.runGitAsync(["-C", kept, "rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
+      await assert.rejects(cancelAsync("", 1), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    });
+
+    it("starts a repository for a person's click, journals it as not undoable, and refuses a folder already inside one", async () => {
+      const folder = path.join(repository.root, "fresh");
+      await mkdir(folder);
+
+      assert.equal(await writeAsync(GitNames.initMethod, { folder }), null);
+
+      assert.equal((await repository.runGitAsync(["-C", folder, "rev-parse", "--show-toplevel"])).trim(), (await realpath(folder)).replaceAll("\\", "/"));
+      const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder }));
+      assert.deepEqual(journal.entries.map(t => [t.method, t.undo, t.moves.length]), [[GitNames.initMethod, UndoMode.None, 0]]);
+      await assert.rejects(writeAsync(GitNames.initMethod, { folder }), failure(DesktopCode.Internal, FailureCode.Git));
+      await assert.rejects(writeAsync(GitNames.initMethod, { folder: repository.folder }), failure(DesktopCode.Internal, FailureCode.Git));
+    });
 
     it("fetches and pulls for a person's click and answers null, refusing a moved status as Stale and a branch without an upstream before git runs", async () => {
       const remote = path.join(repository.root, "remote.git");
@@ -680,6 +777,20 @@ describe("RuntimePart", () => {
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "");
     });
 
+    it("skips the commit a cherry-pick stopped at for a person's click and answers null, keeping HEAD", async () => {
+      await repository.runGitAsync(["switch", "--quiet", "--create", "side"]);
+      await repository.writeAsync("a.txt", "side\n");
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Side"]);
+      await repository.runGitAsync(["switch", "--quiet", "main"]);
+      await repository.writeAsync("a.txt", "main\n");
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Main"]);
+      await repository.runGitAsync(["cherry-pick", "side"]).catch(() => "");
+      const head = await repository.runGitAsync(["rev-parse", "HEAD"]);
+
+      assert.equal(await writeAsync(GitNames.skipOperationMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
+      assert.deepEqual([await repository.runGitAsync(["rev-parse", "HEAD"]), await repository.runGitAsync(["status", "--porcelain=v1"])], [head, ""]);
+    });
+
     it("stages, discards, commits, creates and switches branches for a person's click, each on the status it is based on, and answers null", async () => {
       await repository.writeAsync("a.txt", "changed\n");
       assert.equal(await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }), null);
@@ -705,7 +816,7 @@ describe("RuntimePart", () => {
       await writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() });
       const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder }));
       const commit = journal.entries.find(t => t.method === GitNames.commitMethod);
-      assert.ok(!Object.isUndefined(commit));
+      assert.ok(commit !== undefined);
       assert.equal(journal.checkpoints, false);
 
       assert.equal(await writeAsync(GitNames.undoMethod, { folder: repository.folder, id: commit.id, basedOn: await basedOnAsync() }), null);
@@ -744,7 +855,7 @@ describe("RuntimePart", () => {
       await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
       const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder }));
       const discard = journal.entries.at(-1);
-      assert.ok(!Object.isUndefined(discard));
+      assert.ok(discard !== undefined);
       await writeAsync(GitNames.undoMethod, { folder: repository.folder, id: discard.id, basedOn: await basedOnAsync() });
 
       assert.deepEqual([journal.checkpoints, discard.undo, discard.paths], [true, UndoMode.Checkpoint, ["a.txt"]]);
@@ -767,7 +878,7 @@ describe("RuntimePart", () => {
       const status = await callAsync(GitNames.statusMethod, { folder: repository.folder });
       await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
 
-      assert.ok(Object.isObject(status));
+      assert.equal(typeof status, "object");
       assert.deepEqual(calls, ["observe", "observe", "notifyWriting", "notifyWritten"]);
     });
 

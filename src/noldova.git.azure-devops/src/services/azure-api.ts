@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
@@ -72,8 +71,8 @@ export class AzureApi {
       throw AzureApi.unreachable(error, signal);
     }
     signal.throwIfAborted();
-    if (Object.isNull(text) || !Resources.svgPattern.test(text)) {
-      dropped(Object.isNull(text) ? Resources.iconTooLarge : Resources.iconNotSvg);
+    if (text === null || !Resources.svgPattern.test(text)) {
+      dropped(text === null ? Resources.iconTooLarge : Resources.iconNotSvg);
       return null;
     }
     return text;
@@ -174,7 +173,7 @@ export class AzureApi {
       throw AzureApi.unreachable(error, signal);
     }
     signal.throwIfAborted();
-    if (Object.isNull(text))
+    if (text === null)
       throw AzureApi.failure(FailureCode.Unavailable, Resources.answerTooLargeMessage);
     return text;
   }

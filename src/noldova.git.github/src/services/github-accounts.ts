@@ -6,17 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, SecretFailures } from "@noldova/desktop.protocol";
 import { type IAppWindows, type IModuleLog, type IModuleSecrets, MethodFailureException } from "@noldova/desktop.runtime";
 import { AccountPick, HostAccountEntry, HostAccountList, HostingProtocolException, type HostSignIn, RepositoryAccount, SignInState } from "@noldova/git.hosting.protocol";
 
+import { GitHubException } from "../exceptions/github.exception.ts";
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { AccountRead } from "../models/account-read.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { KeptAccount } from "../models/kept-account.ts";
 import { KeptAccounts } from "../models/kept-accounts.ts";
+import type { RemoteUser } from "../models/remote-user.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
+import type { TokenConnect } from "../models/token-connect.ts";
 import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
 import type { GitHubDeviceFlow } from "./github-device-flow.ts";
@@ -34,8 +37,11 @@ export class GitHubAccounts implements IGitHubTokens {
   private readonly entries: Map<number, GitHubSignIn> = new Map();
   private readonly found: Map<string, Promise<number>> = new Map();
   private readonly users: Map<string, string> = new Map();
+  private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
   private kept: string | null = null;
+  private isIndexRead: boolean = false;
+  private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
@@ -56,34 +62,53 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   public get list(): HostAccountList {
-    return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current)));
+    return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current,
+      signIn.host === Resources.host ? null : signIn.host)));
   }
 
   public get signedIn(): readonly SignedInAccount[] {
+    return this.signedInOn(Resources.host);
+  }
+
+  public signedInOn(host: string): readonly SignedInAccount[] {
+    const server: string = host.toLowerCase();
     const accounts: SignedInAccount[] = [];
     for (const [id, signIn] of this.entries) {
       const token: string | null = signIn.token;
       const login: string | undefined = signIn.current.account?.login;
-      if (!Object.isNull(token) && !Object.isUndefined(login))
+      if (token !== null && login !== undefined && signIn.host === server)
         accounts.push(new SignedInAccount(id, login, token));
     }
     return accounts;
   }
 
+  public hostOf(account: number): string | null {
+    return this.entries.get(account)?.host ?? null;
+  }
+
+  public serves(host: string): boolean {
+    const server: string = host.toLowerCase();
+    return server === Resources.host || [...this.entries.values()].some(t => t.host === server);
+  }
+
   public async restoreAsync(): Promise<void> {
     if (this.stopped)
       return;
-    const kept: KeptAccounts | null = await this.readKeptAsync();
+    this.reading = this.readKeptAsync();
+    const kept: KeptAccounts | null = await this.reading;
     if (this.stopped)
       return;
+    const named: readonly number[] = (kept?.accounts ?? []).map(t => t.id);
     for (const account of kept?.accounts ?? []) {
       if (!this.entries.has(account.id))
-        this.entries.set(account.id, this.make(account.id));
+        this.entries.set(account.id, this.make(account.id, account.host));
     }
     this.picks = kept?.picks ?? [];
-    await Promise.all([...this.entries.values()].map(t => t.restoreAsync()));
+    const restoring: readonly GitHubSignIn[] = [...this.entries.keys()].filter(id => id === GitHubAccounts.firstId || named.includes(id)).map(id => this.signInOf(id));
+    await Promise.all(restoring.map(t => t.restoreAsync()));
     for (const [id, signIn] of this.entries) {
-      if (id !== GitHubAccounts.firstId && signIn.current.state === SignInState.SignedOut && Object.isNull(signIn.current.failure) && !signIn.keptUnreadable)
+      if (id !== GitHubAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && signIn.current.failure === null
+        && !signIn.keptUnreadable)
         this.leave(id);
     }
     this.save();
@@ -91,16 +116,42 @@ export class GitHubAccounts implements IGitHubTokens {
 
   public signInOf(id: number): GitHubSignIn {
     const signIn: GitHubSignIn | undefined = this.entries.get(id);
-    if (Object.isUndefined(signIn))
+    if (signIn === undefined)
       throw GitHubApi.failure(FailureCode.NotFound, Resources.unknownAccountMessage);
     return signIn;
   }
 
   public async addAsync(): Promise<HostAccountEntry> {
+    await this.reading;
+    if (!this.isIndexRead)
+      throw GitHubApi.failure(FailureCode.Unavailable, Resources.accountsUnreadMessage);
     const id: number = Math.max(...this.entries.keys()) + 1;
     const signIn: GitHubSignIn = this.make(id);
     this.entries.set(id, signIn);
     return new HostAccountEntry(id, await signIn.startAsync());
+  }
+
+  public async connectAsync(connect: TokenConnect, signal: AbortSignal): Promise<HostAccountEntry> {
+    const host: string = connect.host.toLowerCase();
+    if (!Resources.enterpriseHostPattern.test(host) || host === Resources.host)
+      throw GitHubApi.failure(FailureCode.InvalidParams, Resources.enterpriseHostMessage);
+    await this.reading;
+    if (!this.isIndexRead)
+      throw GitHubApi.failure(FailureCode.Unavailable, Resources.accountsUnreadMessage);
+    const read: AccountRead = await this.readTokenAsync(host, connect.token, signal);
+    if (read.account.scopes.length > 0 && !read.account.scopes.includes(Resources.scope))
+      throw GitHubApi.failure(FailureCode.Unauthorized, Resources.formatScopeMissing(host));
+    const id: number = Math.max(...this.entries.keys()) + 1;
+    const signIn: GitHubSignIn = this.make(id, host);
+    this.entries.set(id, signIn);
+    await signIn.adoptAsync(connect.token, read, signal);
+    await this.dropping.get(id);
+    const answer: HostSignIn = signIn.current;
+    if (answer.state !== SignInState.SignedIn && this.entries.has(id)) {
+      this.leave(id);
+      this.publish(id, answer);
+    }
+    return new HostAccountEntry(id, answer, host);
   }
 
   public async signOutAsync(id: number): Promise<HostSignIn> {
@@ -124,52 +175,56 @@ export class GitHubAccounts implements IGitHubTokens {
 
   public async repositoryAccountAsync(host: string, path: string, signal: AbortSignal): Promise<RepositoryAccount> {
     const id: number | null = await this.accountForAsync(host, path, signal);
-    return Object.isNull(id) ? new RepositoryAccount(null) : new RepositoryAccount(id, undefined, this.namedFor(host, path) === id);
+    return id === null ? new RepositoryAccount(null) : new RepositoryAccount(id, undefined, this.namedFor(host, path) === id);
   }
 
   public useUser(host: string, path: string, user: string | null): void {
     const key: string = GitHubAccounts.keyOf(host, path);
     this.users.delete(key);
-    if (Object.isNull(user))
+    if (user === null)
       return;
     this.users.set(key, user.toLowerCase());
     for (const old of [...this.users.keys()].slice(0, -Resources.usersCap))
       this.users.delete(old);
   }
 
-  public async accountForAsync(host: string, path: string, signal: AbortSignal): Promise<number | null> {
-    const signedIn: readonly SignedInAccount[] = this.signedIn;
+  public async accountForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<number | null> {
+    const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
     const first: SignedInAccount | undefined = signedIn[0];
-    if (Object.isUndefined(first))
+    if (first === undefined)
       return null;
-    const named: number | null = this.namedFor(host, path);
-    if (!Object.isNull(named))
+    const named: number | null = Object.isNull(user) ? this.namedFor(host, path) : this.loginOf(host, user.name);
+    if (named !== null)
       return named;
     const pick: number | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path))?.account;
-    if (!Object.isUndefined(pick) && signedIn.some(t => t.id === pick))
+    if (pick !== undefined && signedIn.some(t => t.id === pick))
       return pick;
-    if (signedIn.length === 1 || host !== Resources.host)
+    if (signedIn.length === 1)
       return first.id;
     const key: string = GitHubAccounts.keyOf(host, path);
     let found: Promise<number> | undefined = this.found.get(key);
-    if (Object.isUndefined(found)) {
-      found = this.probeAsync(key, path, signedIn, first.id);
+    if (found === undefined) {
+      found = this.probeAsync(key, host, path, signedIn, first.id);
       this.found.set(key, found);
     }
     const id: number = await found;
     signal.throwIfAborted();
-    const now: readonly SignedInAccount[] = this.signedIn;
+    const now: readonly SignedInAccount[] = this.signedInOn(host);
     return now.some(t => t.id === id) ? id : now[0]?.id ?? null;
   }
 
-  public async tokenForAsync(host: string, path: string, signal: AbortSignal): Promise<string | null> {
-    const id: number | null = await this.accountForAsync(host, path, signal);
-    return Object.isNull(id) ? null : this.signInOf(id).token;
+  public async tokenForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
+    const id: number | null = await this.accountForAsync(host, path, signal, user);
+    return id === null ? null : this.signInOf(id).token;
   }
 
   private namedFor(host: string, path: string): number | null {
-    const user: string | undefined = this.users.get(GitHubAccounts.keyOf(host, path));
-    return this.signedIn.find(t => t.login.toLowerCase() === user)?.id ?? null;
+    return this.loginOf(host, this.users.get(GitHubAccounts.keyOf(host, path)) ?? null);
+  }
+
+  private loginOf(host: string, user: string | null): number | null {
+    const name: string | undefined = user?.toLowerCase();
+    return this.signedInOn(host).find(t => t.login.toLowerCase() === name)?.id ?? null;
   }
 
   public holds(token: string): boolean {
@@ -188,19 +243,34 @@ export class GitHubAccounts implements IGitHubTokens {
       signIn.dispose();
   }
 
-  private make(id: number): GitHubSignIn {
+  private make(id: number, host: string = Resources.host): GitHubSignIn {
     const secret: string = id === GitHubAccounts.firstId ? Resources.signInSecret : Resources.formatAccountSecret(id);
-    return new GitHubSignIn(this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t), secret);
+    return new GitHubSignIn(this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t), secret, host);
+  }
+
+  private async readTokenAsync(host: string, token: string, signal: AbortSignal): Promise<AccountRead> {
+    let read: AccountRead | null;
+    try {
+      read = await this.flow.readAccountAsync(token, signal, host);
+    }
+    catch (error) {
+      if (!(error instanceof GitHubException))
+        throw error;
+      throw GitHubApi.failure(FailureCode.Unavailable, Resources.formatServerUnreachable(host));
+    }
+    if (read === null)
+      throw GitHubApi.failure(FailureCode.Unauthorized, Resources.formatTokenRefused(host));
+    return read;
   }
 
   private onChanged(id: number, signIn: HostSignIn): void {
     const twin: number | undefined = this.twinOf(id, signIn);
-    if (!Object.isUndefined(twin)) {
+    if (twin !== undefined) {
       this.drop(twin);
       if (twin === id)
         return;
     }
-    if (id !== GitHubAccounts.firstId && signIn.state === SignInState.SignedOut && Object.isNull(signIn.failure))
+    if (id !== GitHubAccounts.firstId && signIn.state === SignInState.SignedOut && signIn.failure === null)
       this.leave(id);
     this.publish(id, signIn);
   }
@@ -212,9 +282,11 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   private twinOf(id: number, signIn: HostSignIn): number | undefined {
+    const host: string = this.signInOf(id).host;
     const login: string | null = GitHubAccounts.loginOf(signIn);
-    const other: number | undefined = Object.isNull(login) ? undefined : [...this.entries.keys()].find(t => t !== id && GitHubAccounts.loginOf(this.signInOf(t).current) === login);
-    if (Object.isUndefined(other))
+    const other: number | undefined = login === null ? undefined : [...this.entries].find(([t, entry]) => t !== id && entry.host === host
+      && GitHubAccounts.loginOf(entry.current) === login)?.[0];
+    if (other === undefined)
       return undefined;
     return id === GitHubAccounts.firstId ? other : id;
   }
@@ -222,23 +294,25 @@ export class GitHubAccounts implements IGitHubTokens {
   private drop(id: number): void {
     const signIn: GitHubSignIn = this.signInOf(id);
     this.log.write(Resources.accountAlreadyKept);
-    Promise.resolve().then(() => signIn.alreadyKeptAsync()).catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+    this.dropping.set(id, Promise.resolve().then(() => signIn.alreadyKeptAsync())
+      .catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error)))));
   }
 
   private leave(id: number): void {
     this.signInOf(id).dispose();
     this.entries.delete(id);
+    this.dropping.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
   }
 
-  private async probeAsync(key: string, path: string, signedIn: readonly SignedInAccount[], first: number): Promise<number> {
-    const repository: GitHubRepository | null = GitHubRepository.parse(path);
-    if (Object.isNull(repository))
+  private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], first: number): Promise<number> {
+    const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
+    if (repository === null)
       return first;
     let isSure: boolean = true;
     for (const account of signedIn) {
       try {
-        if (!Object.isNull(await this.api.getAsync(repository.path, account.token, new AbortController().signal)))
+        if (await this.api.getAsync(repository.host, repository.path, account.token, new AbortController().signal) !== null)
           return account.id;
       }
       catch (error) {
@@ -264,17 +338,21 @@ export class GitHubAccounts implements IGitHubTokens {
     catch (error) {
       if (!(error instanceof MethodFailureException))
         throw error;
-      if (SecretFailures.reasonOf(error.failure) === SecretFailureReason.NotConnected && Object.isNull(this.unfollowWindows))
+      if (SecretFailures.reasonOf(error.failure) === SecretFailureReason.NotConnected && this.unfollowWindows === null)
         this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
       else
         this.log.write(Resources.formatKeptAccountsUnread(error.failure.message));
       return null;
     }
     this.kept = kept;
-    if (Object.isNull(kept))
+    if (kept === null) {
+      this.isIndexRead = true;
       return null;
+    }
     try {
-      return KeptAccounts.fromJson(JsonReader.parseValue(kept));
+      const read: KeptAccounts = KeptAccounts.fromJson(JsonReader.parseValue(kept));
+      this.isIndexRead = true;
+      return read;
     }
     catch (error) {
       if (!(error instanceof JsonException || error instanceof HostingProtocolException))
@@ -294,11 +372,11 @@ export class GitHubAccounts implements IGitHubTokens {
     const accounts: KeptAccount[] = [];
     for (const [id, signIn] of this.entries) {
       const login: string | null = signIn.current.account?.login ?? null;
-      if (id !== GitHubAccounts.firstId && (!Object.isNull(login) || signIn.keptUnreadable))
-        accounts.push(new KeptAccount(id, Resources.host, login));
+      if (id !== GitHubAccounts.firstId && (login !== null || signIn.keptUnreadable))
+        accounts.push(new KeptAccount(id, signIn.host, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0))
+    if (this.stopped || !this.isIndexRead || value === this.kept || (this.kept === null && accounts.length === 0 && this.picks.length === 0))
       return;
     this.kept = value;
     this.saving = this.saving.then(() => this.secrets.saveAsync(Resources.accountsSecret, value)).catch((error: unknown) =>
@@ -306,7 +384,11 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   private static loginOf(signIn: HostSignIn): string | null {
-    return Object.isNull(signIn.account) ? null : signIn.account.login.toLowerCase();
+    return signIn.account === null ? null : signIn.account.login.toLowerCase();
+  }
+
+  public static isSameKey(host: string, path: string, otherHost: string, otherPath: string): boolean {
+    return GitHubAccounts.keyOf(host, path) === GitHubAccounts.keyOf(otherHost, otherPath);
   }
 
   private static keyOf(host: string, path: string): string {

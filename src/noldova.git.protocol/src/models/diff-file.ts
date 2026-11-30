@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { FileChange } from "../enums/file-change.ts";
@@ -73,7 +72,7 @@ export class DiffFile {
       FieldCheck.requireNull(newMode, Resources.newModeField, reader);
     if (binary && hunks.length > 0)
       FieldCheck.fail(Resources.hunksField, Resources.binaryHunksExpected, reader);
-    if (!Object.isNull(similarity) && (!DiffFile.MOVED.includes(change) || !Number.isSafeInteger(similarity) || similarity < 0 || similarity > 100))
+    if (similarity !== null && (!DiffFile.MOVED.includes(change) || !Number.isSafeInteger(similarity) || similarity < 0 || similarity > 100))
       FieldCheck.fail(Resources.similarityField, Resources.similarityExpected, reader);
 
     this.path = path;
@@ -112,9 +111,9 @@ export class DiffFile {
   public toJson(): JsonObject {
     return {
       [Resources.pathField]: this.path,
-      ...Object.isUndefined(this.pathBytes) ? {} : { [Resources.pathBytesField]: this.pathBytes },
+      ...this.pathBytes === undefined ? {} : { [Resources.pathBytesField]: this.pathBytes },
       [Resources.oldPathField]: this.oldPath,
-      ...Object.isUndefined(this.oldPathBytes) ? {} : { [Resources.oldPathBytesField]: this.oldPathBytes },
+      ...this.oldPathBytes === undefined ? {} : { [Resources.oldPathBytesField]: this.oldPathBytes },
       [Resources.changeField]: this.change,
       [Resources.oldModeField]: this.oldMode,
       [Resources.newModeField]: this.newMode,
@@ -122,7 +121,7 @@ export class DiffFile {
       [Resources.submoduleField]: this.submodule?.toJson() ?? null,
       [Resources.hunksField]: this.hunks.map(t => t.toJson()),
       [Resources.truncatedField]: this.truncated,
-      ...Object.isNull(this.similarity) ? {} : { [Resources.similarityField]: this.similarity }
+      ...this.similarity === null ? {} : { [Resources.similarityField]: this.similarity }
     };
   }
 }

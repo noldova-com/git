@@ -6,19 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import type { JsonReader, JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import type { HostComment, HostReference, HostReviewer, HostWorkItemDetail, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 
-import type { IAzureToken } from "../interfaces/i-azure-token.ts";
+import type { IAzureTokens } from "../interfaces/i-azure-tokens.ts";
 import type { AzureCredential } from "../models/azure-credential.ts";
 import type { BranchLink } from "../models/branch-link.ts";
 import type { PullRequestAbandonment } from "../models/pull-request-abandonment.ts";
 import type { PullRequestCompletion } from "../models/pull-request-completion.ts";
 import type { PullRequestVote } from "../models/pull-request-vote.ts";
 import type { ReviewerAddition } from "../models/reviewer-addition.ts";
+import type { SignedInAccount } from "../models/signed-in-account.ts";
 import type { ThreadChange } from "../models/thread-change.ts";
 import type { ThreadReply } from "../models/thread-reply.ts";
 import { Resources } from "../resources.ts";
@@ -27,10 +27,10 @@ import { AzureReads } from "./azure-reads.ts";
 
 export class AzureWrites {
   private readonly api: AzureApi;
-  private readonly signIn: IAzureToken;
+  private readonly signIn: IAzureTokens;
   private readonly reads: AzureReads;
 
-  public constructor(api: AzureApi, signIn: IAzureToken, reads: AzureReads) {
+  public constructor(api: AzureApi, signIn: IAzureTokens, reads: AzureReads) {
     this.api = api;
     this.signIn = signIn;
     this.reads = reads;
@@ -40,7 +40,7 @@ export class AzureWrites {
     const { organization, project, name } = link.repository;
     const token: AzureCredential = this.tokenFor(organization);
     const found: JsonReader | null = await this.askAsync(token, () => this.api.getAsync(Resources.formatRepositoryUrl(organization, project, name), token, signal));
-    if (Object.isNull(found))
+    if (found === null)
       throw AzureApi.failure(FailureCode.NotFound, Resources.repositoryNotFoundMessage);
     const artifact: string = AzureApi.read(() => Resources.formatBranchArtifact(found.readObject(Resources.projectField).readNonBlankString(Resources.idField),
       found.readNonBlankString(Resources.idField), link.branch));
@@ -52,7 +52,7 @@ export class AzureWrites {
   public async updateWorkItemAsync(update: WorkItemUpdate, signal: AbortSignal): Promise<HostWorkItemDetail> {
     const token: AzureCredential = this.tokenFor(update.host === AzureDevOpsNames.moduleId ? update.organization : null);
     const changes: JsonValue[] = [];
-    if (!Object.isNull(update.state))
+    if (update.state !== null)
       changes.push({ op: Resources.addOperation, path: Resources.statePath, value: update.state });
     if (update.assignToMe)
       changes.push({ op: Resources.addOperation, path: Resources.assignedToPath, value: await this.readLoginAsync(update.organization, token, signal) });
@@ -63,7 +63,7 @@ export class AzureWrites {
 
   public async replyToThreadAsync(reply: ThreadReply, signal: AbortSignal): Promise<HostComment> {
     const { owner, repository, number } = reply.reference;
-    const token: AzureCredential = this.codeTokenFor(owner);
+    const token: AzureCredential = this.writerFor(reply.reference, reply.login);
     const comment: JsonReader = await this.writeAsync(token, () => this.api.createAsync(Resources.formatThreadCommentsUrl(owner, repository, number, reply.thread),
       token, { [Resources.contentField]: reply.body, [Resources.parentCommentIdField]: reply.parent, [Resources.commentTypeField]: Resources.textCommentKind },
       signal), Resources.cannotWriteCodeMessage, Resources.threadNotFoundMessage);
@@ -72,14 +72,14 @@ export class AzureWrites {
 
   public async changeThreadAsync(change: ThreadChange, signal: AbortSignal): Promise<void> {
     const { owner, repository, number } = change.reference;
-    const token: AzureCredential = this.codeTokenFor(owner);
+    const token: AzureCredential = this.writerFor(change.reference, change.login);
     await this.writeAsync(token, () => this.api.updateAsync(Resources.formatThreadUrl(owner, repository, number, change.thread), token,
       { [Resources.statusField]: Resources.threadWrites[change.state] }, signal), Resources.cannotWriteCodeMessage, Resources.threadNotFoundMessage);
   }
 
   public async voteAsync(vote: PullRequestVote, signal: AbortSignal): Promise<HostReviewer> {
     const { owner, repository, number } = vote.reference;
-    const token: AzureCredential = this.codeTokenFor(owner);
+    const token: AzureCredential = this.writerFor(vote.reference, vote.login);
     const connection: JsonReader = await this.readConnectionAsync(owner, token, signal);
     const reviewer: string = AzureApi.read(() => connection.readObject(Resources.authenticatedUserField).readNonBlankString(Resources.idField));
     const answer: JsonReader = await this.writeAsync(token, () => this.api.putAsync(Resources.formatReviewerUrl(owner, repository, number, reviewer), token,
@@ -88,7 +88,7 @@ export class AzureWrites {
   }
 
   public async completePullRequestAsync(completion: PullRequestCompletion, signal: AbortSignal): Promise<void> {
-    const token: AzureCredential = this.codeTokenFor(completion.reference.owner);
+    const token: AzureCredential = this.codeTokenFor(completion.reference);
     const url: string = await this.checkCompletionAsync(completion, true, token, signal);
     await this.writeAsync(token, () => this.api.updateAsync(url, token, {
       [Resources.statusField]: Resources.completedStatus,
@@ -98,7 +98,7 @@ export class AzureWrites {
   }
 
   public async setAutoCompleteAsync(completion: PullRequestCompletion, signal: AbortSignal): Promise<void> {
-    const token: AzureCredential = this.codeTokenFor(completion.reference.owner);
+    const token: AzureCredential = this.codeTokenFor(completion.reference);
     const url: string = await this.checkCompletionAsync(completion, false, token, signal);
     const connection: JsonReader = await this.readConnectionAsync(completion.reference.owner, token, signal);
     const person: string = AzureApi.read(() => connection.readObject(Resources.authenticatedUserField).readNonBlankString(Resources.idField));
@@ -109,7 +109,7 @@ export class AzureWrites {
   }
 
   public async cancelAutoCompleteAsync(reference: HostReference, signal: AbortSignal): Promise<void> {
-    const token: AzureCredential = this.codeTokenFor(reference.owner);
+    const token: AzureCredential = this.codeTokenFor(reference);
     const url: string = Resources.formatPullRequestUrl(reference.owner, reference.repository, reference.number);
     const pull: JsonReader = await this.readPullAsync(url, token, signal);
     if (AzureApi.read(() => pull.readString(Resources.statusField)) !== Resources.activeStatus)
@@ -120,13 +120,13 @@ export class AzureWrites {
 
   public async abandonPullRequestAsync(abandonment: PullRequestAbandonment, signal: AbortSignal): Promise<void> {
     const { owner, repository, number } = abandonment.reference;
-    const token: AzureCredential = this.codeTokenFor(owner);
+    const token: AzureCredential = this.codeTokenFor(abandonment.reference);
     const url: string = Resources.formatPullRequestUrl(owner, repository, number);
     const pull: JsonReader = await this.readPullAsync(url, token, signal);
     const stale: string | null = AzureApi.read(() => pull.readString(Resources.statusField) !== Resources.activeStatus ? Resources.notActiveMessage
       : pull.readObject(Resources.lastMergeSourceCommitField).readString(Resources.commitIdField) === abandonment.sourceCommit ? null
         : Resources.abandonSourceChangedMessage);
-    if (!Object.isNull(stale))
+    if (stale !== null)
       throw AzureApi.failure(FailureCode.Conflict, stale);
     await this.writeAsync(token, () => this.api.updateAsync(url, token, { [Resources.statusField]: Resources.abandonedStatus }, signal),
       Resources.cannotChangePullRequestMessage, Resources.pullRequestNotFoundMessage);
@@ -134,7 +134,7 @@ export class AzureWrites {
 
   private async readPullAsync(url: string, token: AzureCredential, signal: AbortSignal): Promise<JsonReader> {
     const pull: JsonReader | null = await this.askAsync(token, () => this.api.getAsync(url, token, signal));
-    if (Object.isNull(pull))
+    if (pull === null)
       throw AzureApi.failure(FailureCode.NotFound, Resources.pullRequestNotFoundMessage);
     return pull;
   }
@@ -144,7 +144,7 @@ export class AzureWrites {
     const url: string = Resources.formatPullRequestUrl(owner, repository, number);
     const pull: JsonReader = await this.readPullAsync(url, token, signal);
     const stale: string | null = AzureApi.read(() => AzureWrites.staleOf(pull, completion, needsCleanMerge));
-    if (!Object.isNull(stale))
+    if (stale !== null)
       throw AzureApi.failure(FailureCode.Conflict, stale);
     const project: string = AzureApi.read(() => pull.readObject(Resources.repositoryField).readObject(Resources.projectField).readNonBlankString(Resources.idField));
     const allowed: readonly string[] = await this.askAsync(token, () => this.reads.readAllowedMergeTypesAsync(owner, project, number, token, signal));
@@ -155,32 +155,46 @@ export class AzureWrites {
 
   public async addReviewerAsync(addition: ReviewerAddition, signal: AbortSignal): Promise<HostReviewer> {
     const { owner, repository, number } = addition.reference;
-    const token: AzureCredential = this.codeTokenFor(owner);
+    const token: AzureCredential = this.codeTokenFor(addition.reference);
     const key: JsonReader | null = await this.askAsync(token, () => this.api.getAsync(Resources.formatStorageKeyUrl(owner, addition.descriptor), token, signal),
       Resources.cannotReadPeopleMessage);
-    if (Object.isNull(key))
+    if (key === null)
       throw AzureApi.failure(FailureCode.NotFound, Resources.personNotFoundMessage);
     const id: string = AzureApi.read(() => key.readNonBlankString(Resources.valueField));
     const answer: JsonReader = await this.writeAsync(token, () => this.api.createAsync(Resources.formatReviewersUrl(owner, repository, number), token,
       [{ [Resources.idField]: id }], signal), Resources.cannotAddReviewerMessage, Resources.pullRequestNotFoundMessage);
     return AzureApi.read(() => {
       const added: JsonReader | undefined = answer.readObjectArray(Resources.valueField).find(t => t.readString(Resources.idField).toLowerCase() === id.toLowerCase());
-      if (Object.isUndefined(added))
+      if (added === undefined)
         throw new SyntaxError(Resources.unreadableAnswerMessage);
       return AzureReads.reviewerOf(added);
     });
   }
 
-  private tokenFor(organization: string | null): AzureCredential {
-    const token: AzureCredential | null = this.signIn.token;
-    const signedIn: string | null = this.signIn.organization;
-    if (Object.isNull(token) || Object.isNull(signedIn) || Object.isNull(organization) || !Resources.isSameOrganization(signedIn, organization))
+  private tokenFor(organization: string | null, repository: readonly [string, string] | null = null): AzureCredential {
+    const token: AzureCredential | null = organization === null ? null : this.signIn.tokenFor(organization, ...(repository ?? [null, null]));
+    if (token === null)
       throw AzureApi.failure(FailureCode.Unauthorized, Resources.signedOutMessage);
     return token;
   }
 
-  private codeTokenFor(organization: string): AzureCredential {
-    const token: AzureCredential = this.tokenFor(organization);
+  private codeTokenFor(reference: HostReference): AzureCredential {
+    return AzureWrites.writingCode(this.tokenFor(reference.owner, this.reads.repositoryOf(reference)));
+  }
+
+  private writerFor(reference: HostReference, login: string | null): AzureCredential {
+    return login === null ? this.codeTokenFor(reference) : this.loginTokenFor(reference.owner, login);
+  }
+
+  private loginTokenFor(organization: string, login: string): AzureCredential {
+    const account: SignedInAccount | undefined = this.signIn.signedIn.find(t => Resources.isSameOrganization(t.organization, organization)
+      && t.login.toLowerCase() === login.toLowerCase());
+    if (Object.isUndefined(account))
+      throw AzureApi.failure(FailureCode.Unauthorized, Resources.formatSignedOutAs(login));
+    return AzureWrites.writingCode(account.token);
+  }
+
+  private static writingCode(token: AzureCredential): AzureCredential {
     if (!token.canWriteCode)
       throw AzureApi.failure(FailureCode.Unauthorized, Resources.signInAgainForCodeMessage);
     return token;
@@ -194,7 +208,7 @@ export class AzureWrites {
 
   private async readConnectionAsync(organization: string, token: AzureCredential, signal: AbortSignal): Promise<JsonReader> {
     const connection: JsonReader | null = await this.askAsync(token, () => this.api.getAsync(Resources.formatConnectionDataUrl(organization), token, signal));
-    if (Object.isNull(connection))
+    if (connection === null)
       throw AzureApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
     return connection;
   }
@@ -207,7 +221,7 @@ export class AzureWrites {
       if (!AzureApi.isUnauthorized(error))
         throw error;
       await this.signIn.refusedAsync(token);
-      throw !Object.isNull(cannotRead) && this.signIn.token === token ? AzureApi.failure(FailureCode.Unauthorized, cannotRead) : error;
+      throw cannotRead !== null && this.signIn.holds(token) ? AzureApi.failure(FailureCode.Unauthorized, cannotRead) : error;
     }
   }
 
@@ -220,9 +234,9 @@ export class AzureWrites {
       if (!AzureApi.isUnauthorized(error))
         throw error;
       await this.signIn.refusedAsync(token);
-      throw this.signIn.token === token ? AzureApi.failure(FailureCode.Unauthorized, cannotWrite) : error;
+      throw this.signIn.holds(token) ? AzureApi.failure(FailureCode.Unauthorized, cannotWrite) : error;
     }
-    if (Object.isNull(written))
+    if (written === null)
       throw AzureApi.failure(FailureCode.NotFound, missing);
     return written;
   }

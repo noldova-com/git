@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { PolicyState } from "../enums/policy-state.ts";
@@ -25,9 +24,9 @@ export class HostPolicy {
 
   public constructor(name: string, state: PolicyState, isBlocking: boolean, url: string | null, buildNumber: string | null = null, reader?: JsonReader) {
     FieldCheck.requireText(name, Resources.nameField, reader);
-    if (!Object.isNull(url))
+    if (url !== null)
       FieldCheck.requireHttps(url, Resources.urlField, reader);
-    if (!Object.isNull(buildNumber))
+    if (buildNumber !== null)
       FieldCheck.requireText(buildNumber, Resources.buildNumberField, reader);
 
     this.name = name;

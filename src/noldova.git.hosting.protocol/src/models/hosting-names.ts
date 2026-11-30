@@ -33,6 +33,7 @@ export class HostingNames {
   public static readonly updateWorkItemMethod: string = "updateWorkItem";
   public static readonly readPullRequestsMethod: string = "readPullRequests";
   public static readonly readReviewRequestsMethod: string = "readReviewRequests";
+  public static readonly readRepositoriesMethod: string = "readRepositories";
   public static readonly readCommitCommentsMethod: string = "readCommitComments";
   public static readonly readPullRequestThreadsMethod: string = "readPullRequestThreads";
   public static readonly rateLimitedUntilDetail: string = "rateLimitedUntil";

@@ -6,19 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
+import { type AccountQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
   HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
   HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates,
-  HostReference, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
+  HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
   HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
   WorkItemScope, type WorkItemsQuery } from "@noldova/git.hosting.protocol";
 
-import type { IAzureToken } from "../interfaces/i-azure-token.ts";
+import type { IAccountRead } from "../interfaces/i-account-read.ts";
+import type { IAzureTokens } from "../interfaces/i-azure-tokens.ts";
+import { AccountReviewRequests } from "../models/account-review-requests.ts";
+import { AccountWorkItems } from "../models/account-work-items.ts";
 import type { AzureCredential } from "../models/azure-credential.ts";
 import { AzureRepository } from "../models/azure-repository.ts";
 import { ChangeCounts } from "../models/change-counts.ts";
@@ -29,49 +31,51 @@ import { LineCounts } from "../models/line-counts.ts";
 import type { PeopleQuery } from "../models/people-query.ts";
 import { QueriedIds } from "../models/queried-ids.ts";
 import { RanBuild } from "../models/ran-build.ts";
+import type { SignedInAccount } from "../models/signed-in-account.ts";
 import { WorkItemTypeStates } from "../models/work-item-type-states.ts";
 import { Resources } from "../resources.ts";
 import { AzureApi } from "./azure-api.ts";
 
 export class AzureReads {
   private readonly api: AzureApi;
-  private readonly signIn: IAzureToken;
+  private readonly signIn: IAzureTokens;
   private readonly log: IModuleLog;
   private static readonly unstopped: AbortSignal = new AbortController().signal;
-  private readonly types: Map<string, Promise<WorkItemTypeStates>> = new Map();
-  private typesToken: AzureCredential | null = null;
-  private reviewer: KnownReviewer | null = null;
+  private readonly types: Map<AzureCredential, Map<string, Promise<WorkItemTypeStates>>> = new Map();
+  private reviewers: readonly KnownReviewer[] = [];
+  private readonly repositories: Map<string, readonly [string, string]> = new Map();
+  private named: (reference: HostReference, host: string, path: string) => void = () => undefined;
 
-  public constructor(api: AzureApi, signIn: IAzureToken, log: IModuleLog) {
+  public constructor(api: AzureApi, signIn: IAzureTokens, log: IModuleLog) {
     this.api = api;
     this.signIn = signIn;
     this.log = log;
   }
 
   public async readReferenceAsync(reference: HostReference, signal: AbortSignal): Promise<HostItem | null> {
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return null;
     const item: HostItem | null = await this.askAsync(token, async () => {
       const pull: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestUrl(reference.owner, reference.repository, reference.number),
         token, signal);
-      if (Object.isNull(pull))
+      if (pull === null)
         return null;
       const project: string = AzureApi.read(() => pull.readObject(Resources.repositoryField).readObject(Resources.projectField).readString(Resources.idField));
       const counts: ChangeCounts | null = await this.readCountsAsync(reference, project, token, signal);
       return AzureApi.read(() => AzureReads.itemOf(reference.owner, pull, counts));
     });
-    return this.signIn.token === token ? item : null;
+    return this.signIn.holds(token) ? item : null;
   }
 
   public async readPullRequestAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequest | null> {
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return null;
     const pullRequest: HostPullRequest | null = await this.askAsync(token, async () => {
       const pull: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestUrl(reference.owner, reference.repository, reference.number),
         token, signal);
-      if (Object.isNull(pull))
+      if (pull === null)
         return null;
       const item: HostItem = AzureApi.read(() => AzureReads.itemOf(reference.owner, pull));
       const project: string = AzureApi.read(() => pull.readObject(Resources.repositoryField).readObject(Resources.projectField).readNonBlankString(Resources.idField));
@@ -84,93 +88,93 @@ export class AzureReads {
         pull.hasField(Resources.descriptionField) ? pull.readString(Resources.descriptionField) : "", commitCount, workItems,
         AzureReads.autoCompleteMergeTypeOf(pull)));
     });
-    return this.signIn.token === token ? pullRequest : null;
+    return this.signIn.holds(token) ? pullRequest : null;
   }
 
   public async readMergeTypesAsync(reference: HostReference, signal: AbortSignal): Promise<readonly string[] | null> {
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return null;
     const types: readonly string[] | null = await this.askAsync(token, async () => {
       const pull: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestUrl(reference.owner, reference.repository, reference.number),
         token, signal);
-      if (Object.isNull(pull))
+      if (pull === null)
         return null;
       const project: string = AzureApi.read(() => pull.readObject(Resources.repositoryField).readObject(Resources.projectField).readNonBlankString(Resources.idField));
       return this.readAllowedMergeTypesAsync(reference.owner, project, reference.number, token, signal);
     });
-    return this.signIn.token === token ? types : null;
+    return this.signIn.holds(token) ? types : null;
   }
 
   public async readAllowedMergeTypesAsync(organization: string, project: string, number: number, token: AzureCredential,
     signal: AbortSignal): Promise<readonly string[]> {
     const evaluations: JsonReader | null = await this.api.getAsync(Resources.formatPolicyEvaluationsUrl(organization, project, number), token, signal);
-    return Object.isNull(evaluations) ? Resources.mergeTypes : AzureApi.read(() => AzureReads.mergeTypesOf(evaluations.readObjectArray(Resources.valueField)));
+    return evaluations === null ? Resources.mergeTypes : AzureApi.read(() => AzureReads.mergeTypesOf(evaluations.readObjectArray(Resources.valueField)));
   }
 
   public async readPullRequestThreadsAsync(reference: HostReference, signal: AbortSignal): Promise<readonly HostThread[]> {
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return [];
     const threads: readonly HostThread[] = await this.askAsync(token, async () => {
       const answer: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestThreadsUrl(reference.owner, reference.repository, reference.number),
         token, signal);
-      return Object.isNull(answer) ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField).flatMap(AzureReads.threadOf));
+      return answer === null ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField).flatMap(AzureReads.threadOf));
     });
-    return this.signIn.token === token ? threads : [];
+    return this.signIn.holds(token) ? threads : [];
   }
 
   public async readPullRequestCommitsAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestCommits> {
     const none: HostPullRequestCommits = new HostPullRequestCommits([], false);
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return none;
     const commits: HostPullRequestCommits = await this.askAsync(token, async () => {
       const answer: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestCommitPageUrl(reference.owner, reference.repository, reference.number,
         HostPullRequestCommits.maximumCount + 1), token, signal);
-      if (Object.isNull(answer))
+      if (answer === null)
         return none;
       const read: readonly HostPullRequestCommit[] = AzureApi.read(() => answer.readObjectArray(Resources.valueField).map(AzureReads.pullRequestCommitOf));
       return new HostPullRequestCommits(read.slice(0, HostPullRequestCommits.maximumCount), read.length > HostPullRequestCommits.maximumCount);
     });
-    return this.signIn.token === token ? commits : none;
+    return this.signIn.holds(token) ? commits : none;
   }
 
   public async readPullRequestUpdatesAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestUpdates> {
     const none: HostPullRequestUpdates = new HostPullRequestUpdates([], false);
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return none;
     const updates: HostPullRequestUpdates = await this.askAsync(token, async () => {
       const answer: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestIterationsUrl(reference.owner, reference.repository, reference.number), token,
         signal);
-      if (Object.isNull(answer))
+      if (answer === null)
         return none;
       const read: readonly HostPullRequestUpdate[] = AzureApi.read(() => answer.readObjectArray(Resources.valueField).map(AzureReads.pullRequestUpdateOf)).reverse();
       return new HostPullRequestUpdates(read.slice(0, HostPullRequestUpdates.maximumCount), read.length > HostPullRequestUpdates.maximumCount);
     });
-    return this.signIn.token === token ? updates : none;
+    return this.signIn.holds(token) ? updates : none;
   }
 
   public async readPullRequestChangesAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestFiles> {
     const none: HostPullRequestFiles = new HostPullRequestFiles(null, null, [], false);
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return none;
     const files: HostPullRequestFiles | null = await this.askAsync(token, () => this.readFilesAsync(reference, token, signal));
-    return this.signIn.token === token && !Object.isNull(files) ? files : none;
+    return this.signIn.holds(token) && files !== null ? files : none;
   }
 
   private async readFilesAsync(reference: HostReference, token: AzureCredential, signal: AbortSignal): Promise<HostPullRequestFiles | null> {
     const latest: HostPullRequestUpdate | undefined = await this.readLatestAsync(reference, token, signal);
-    if (Object.isUndefined(latest))
+    if (latest === undefined)
       return null;
     const files: HostPullRequestFile[] = [];
     let skip: number | null = 0;
-    while (!Object.isNull(skip) && files.length <= HostPullRequestFiles.maximumCount) {
+    while (skip !== null && files.length <= HostPullRequestFiles.maximumCount) {
       const answer: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestChangesUrl(reference.owner, reference.repository, reference.number,
         latest.number, Resources.changesPage, skip), token, signal);
-      if (Object.isNull(answer))
+      if (answer === null)
         return null;
       const entries: readonly JsonReader[] = AzureApi.read(() => answer.readObjectArray(Resources.changeEntriesField));
       files.push(...AzureApi.read(() => AzureReads.changedFilesOf(entries)));
@@ -183,7 +187,7 @@ export class AzureReads {
   private async readLatestAsync(reference: HostReference, token: AzureCredential, signal: AbortSignal): Promise<HostPullRequestUpdate | undefined> {
     const iterations: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestIterationsUrl(reference.owner, reference.repository, reference.number),
       token, signal);
-    return Object.isNull(iterations) ? undefined : AzureApi.read(() => iterations.readObjectArray(Resources.valueField).map(AzureReads.pullRequestUpdateOf)).at(-1);
+    return iterations === null ? undefined : AzureApi.read(() => iterations.readObjectArray(Resources.valueField).map(AzureReads.pullRequestUpdateOf)).at(-1);
   }
 
   private static changedFilesOf(entries: readonly JsonReader[]): readonly HostPullRequestFile[] {
@@ -195,7 +199,7 @@ export class AzureReads {
     : Promise<ChangeCounts | null> {
     try {
       const list: HostPullRequestFiles | null = await this.readFilesAsync(reference, token, signal);
-      if (Object.isNull(list) || list.hasMore || Object.isNull(list.commonCommit) || Object.isNull(list.sourceCommit))
+      if (list === null || list.hasMore || list.commonCommit === null || list.sourceCommit === null)
         return null;
       const { commonCommit, sourceCommit, files } = list;
       const batches: (readonly HostPullRequestFile[])[] = [];
@@ -220,7 +224,7 @@ export class AzureReads {
       const answer: JsonReader | null = await this.api.postAsync(Resources.formatFileDiffsUrl(reference.owner, project, reference.repository), token, {
         [Resources.baseVersionCommitField]: base, [Resources.targetVersionCommitField]: head, [Resources.fileDiffParamsField]: files.map(AzureReads.fileDiffParamsOf)
       }, signal);
-      if (Object.isNull(answer))
+      if (answer === null)
         throw AzureApi.failure(FailureCode.Unavailable, Resources.fileDiffsNotFoundMessage);
       return AzureApi.read(() => AzureReads.linesOf(answer.readObjectArray(Resources.valueField)));
     }
@@ -264,94 +268,94 @@ export class AzureReads {
 
   public async readPullRequestConflictsAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestConflicts> {
     const none: HostPullRequestConflicts = new HostPullRequestConflicts([], false);
-    const token: AzureCredential | null = Resources.isOwnReference(reference) ? this.tokenFor(reference.owner) : null;
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.tokenOf(reference);
+    if (token === null)
       return none;
     const conflicts: HostPullRequestConflicts = await this.askAsync(token, async () => {
       const answer: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestConflictsUrl(reference.owner, reference.repository, reference.number,
         HostPullRequestConflicts.maximumCount + 1), token, signal);
-      if (Object.isNull(answer))
+      if (answer === null)
         return none;
       const read: readonly string[] = AzureApi.read(() => answer.readObjectArray(Resources.valueField)
         .map(t => AzureReads.repositoryPathOf(t.readString(Resources.conflictPathField))));
       return new HostPullRequestConflicts(read.slice(0, HostPullRequestConflicts.maximumCount), read.length > HostPullRequestConflicts.maximumCount);
     });
-    return this.signIn.token === token ? conflicts : none;
+    return this.signIn.holds(token) ? conflicts : none;
   }
 
   public async searchPeopleAsync(query: PeopleQuery, signal: AbortSignal): Promise<readonly FoundPerson[]> {
-    const token: AzureCredential | null = this.tokenFor(query.reference.owner);
-    if (Object.isNull(token))
+    const token: AzureCredential | null = this.signIn.tokenFor(query.reference.owner);
+    if (token === null)
       return [];
     const found: readonly FoundPerson[] = await this.askAsync(token, async () => {
       const answer: JsonReader | null = await this.api.postAsync(Resources.formatSubjectQueryUrl(query.reference.owner), token,
         { [Resources.queryField]: query.query, [Resources.subjectKindField]: [Resources.userKind, Resources.groupKind] }, signal);
-      return Object.isNull(answer) ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField).slice(0, Resources.maximumPeopleFound)
+      return answer === null ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField).slice(0, Resources.maximumPeopleFound)
         .map(t => new FoundPerson(t.readNonBlankString(Resources.descriptorField), t.readNonBlankString(Resources.displayNameField),
           t.readNonBlankString(Resources.principalNameField), t.readNonBlankString(Resources.subjectKindField).toLowerCase() === Resources.groupKind.toLowerCase())));
     }, Resources.cannotReadPeopleMessage);
-    return this.signIn.token === token ? found : [];
+    return this.signIn.holds(token) ? found : [];
   }
 
   public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal): Promise<BranchPullRequest> {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const token: AzureCredential | null = repository === null ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
+    if (token === null || repository === null)
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       const list: JsonReader | null = await this.api.getAsync(Resources.formatBranchPullRequestsUrl(repository.organization, repository.project,
         repository.name, query.branch), token, signal);
-      const pull: JsonReader | undefined = Object.isNull(list) ? undefined : AzureApi.read(() => list.readObjectArray(Resources.valueField))[0];
-      return Object.isUndefined(pull) ? none : await this.answerOfAsync(repository.organization, pull, token, signal);
+      const pull: JsonReader | undefined = list === null ? undefined : AzureApi.read(() => list.readObjectArray(Resources.valueField))[0];
+      return pull === undefined ? none : await this.answerOfAsync(query, repository.organization, pull, token, signal);
     });
-    return this.signIn.token === token ? answer : none;
+    return this.signIn.holds(token) ? answer : none;
   }
 
   public async readCommitPullRequestAsync(query: CommitQuery, signal: AbortSignal): Promise<BranchPullRequest> {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const token: AzureCredential | null = repository === null ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
+    if (token === null || repository === null)
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       const pull: JsonReader | null = await this.readCommitPullAsync(repository, query.commit, token, signal);
-      return Object.isNull(pull) ? none : await this.answerOfAsync(repository.organization, pull, token, signal);
+      return pull === null ? none : await this.answerOfAsync(query, repository.organization, pull, token, signal);
     });
-    return this.signIn.token === token ? answer : none;
+    return this.signIn.holds(token) ? answer : none;
   }
 
   public async readCommitCommentsAsync(query: CommitQuery, signal: AbortSignal): Promise<HostCommitComments> {
     const none: HostCommitComments = HostCommitComments.none();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const token: AzureCredential | null = repository === null ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
+    if (token === null || repository === null)
       return none;
     const answer: HostCommitComments = await this.askAsync(token, async () => {
       const pull: JsonReader | null = await this.readCommitPullAsync(repository, query.commit, token, signal);
-      if (Object.isNull(pull))
+      if (pull === null)
         return none;
-      const item: HostItem = AzureApi.read(() => AzureReads.itemOf(repository.organization, pull));
+      const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(repository.organization, pull)));
       const [iterations, threads] = await Promise.all([
         this.api.getAsync(Resources.formatPullRequestIterationsUrl(repository.organization, item.reference.repository, item.reference.number), token, signal),
         this.api.getAsync(Resources.formatPullRequestThreadsUrl(repository.organization, item.reference.repository, item.reference.number), token, signal)]);
-      return Object.isNull(iterations) || Object.isNull(threads) ? none : AzureApi.read(() => AzureReads.commitCommentsOf(query.commit, item.url,
+      return iterations === null || threads === null ? none : AzureApi.read(() => AzureReads.commitCommentsOf(query.commit, item.url,
         iterations.readObjectArray(Resources.valueField), threads.readObjectArray(Resources.valueField)));
     });
-    return this.signIn.token === token ? answer : none;
+    return this.signIn.holds(token) ? answer : none;
   }
 
   public async readPullRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestList> {
-    if (Object.isNull(this.signIn.token))
+    if (!this.signIn.isSignedIn)
       return HostPullRequestList.signedOut();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const token: AzureCredential | null = repository === null ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
+    if (token === null || repository === null)
       return new HostPullRequestList([], false);
     const list: HostPullRequestList = await this.askAsync(token, async () => {
       const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestList.maximumRows, token, signal);
       const rows: HostPullRequestRow[] = await Promise.all(read.slice(0, HostPullRequestList.maximumRows).map(async pull => {
-        const item: HostItem = AzureApi.read(() => AzureReads.itemOf(repository.organization, pull));
+        const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(repository.organization, pull)));
         const checks: readonly HostCheck[] = await this.readChecksAsync(item, pull, token, signal);
         return HostPullRequestRow.of(item.reference, item.title, item.url, item.state === ReferenceState.Draft,
           AzureReads.votesOf(pull).filter(t => t > 0).length, checks, AzureApi.read(() => AzureReads.branchOf(pull.readString(Resources.sourceRefNameField))),
@@ -359,60 +363,73 @@ export class AzureReads {
       }));
       return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);
     });
-    return this.signIn.token === token ? list : HostPullRequestList.signedOut();
+    return this.signIn.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
   public async readPullRequestHeadsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
-    if (Object.isNull(this.signIn.token))
+    if (!this.signIn.isSignedIn)
       return HostPullRequestHeads.signedOut();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const token: AzureCredential | null = repository === null ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
+    if (token === null || repository === null)
       return new HostPullRequestHeads([], false);
     const heads: HostPullRequestHeads = await this.askAsync(token, async () => {
       const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestHeads.maximumRows, token, signal);
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
-        const item: HostItem = AzureReads.itemOf(repository.organization, pull);
+        const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
         return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
           AzureReads.branchOf(pull.readString(Resources.targetRefNameField)));
       })), read.length > HostPullRequestHeads.maximumRows);
     });
-    return this.signIn.token === token ? heads : HostPullRequestHeads.signedOut();
+    return this.signIn.holds(token) ? heads : HostPullRequestHeads.signedOut();
   }
 
   private async readActiveAsync(repository: AzureRepository, limit: number, token: AzureCredential, signal: AbortSignal): Promise<readonly JsonReader[]> {
     const pulls: JsonReader | null = await this.api.getAsync(Resources.formatActivePullRequestsUrl(repository.organization, repository.project, repository.name,
       limit + 1), token, signal);
-    return Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
+    return pulls === null ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
+  }
+
+  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    const account: SignedInAccount | undefined = this.signIn.signedIn.find(t => t.id === query.account);
+    if (account === undefined)
+      return HostRepositoryList.signedOut();
+    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
+      const answer: JsonReader | null = await this.api.getAsync(Resources.formatRepositoriesUrl(account.organization), account.token, signal);
+      const read: readonly JsonReader[] = answer === null ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField));
+      const rows: readonly HostRepository[] = AzureApi.read(() => read.filter(t => !t.hasField(Resources.isDisabledField) || !t.readBoolean(Resources.isDisabledField))
+        .map(t => AzureReads.repositoryOf(t)))
+        .toSorted((a, b) => a.name.localeCompare(b.name, Resources.sortLocale, { sensitivity: "base" }));
+      return new HostRepositoryList(rows.slice(0, HostRepositoryList.maximumRows), rows.length > HostRepositoryList.maximumRows);
+    });
+    return this.signIn.holds(account.token) ? list : HostRepositoryList.signedOut();
   }
 
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
-    if (Object.isNull(this.signIn.token))
+    if (!this.signIn.isSignedIn)
       return HostReviewRequestList.signedOut();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
-    const token: AzureCredential | null = Object.isNull(repository) ? null : this.tokenFor(repository.organization);
-    if (Object.isNull(token) || Object.isNull(repository))
+    const signedIn: readonly SignedInAccount[] = this.signIn.signedIn;
+    const accounts: readonly SignedInAccount[] = repository === null ? [] : AzureReads.inOrganization(signedIn, repository.organization);
+    if (repository === null || accounts.length === 0)
       return new HostReviewRequestList([], false);
-    const list: HostReviewRequestList = await this.askAsync(token, async () => {
-      const reviewer: string = await this.readReviewerAsync(repository.organization, token, signal);
-      const pulls: JsonReader | null = await this.api.getAsync(Resources.formatReviewRequestsUrl(repository.organization, repository.project, repository.name,
-        reviewer), token, signal);
-      const read: readonly JsonReader[] = Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
-      const asked: readonly HostReviewRequest[] = AzureApi.read(() => read.filter(t => AzureReads.waitsOn(t, reviewer))
-        .map(t => AzureReads.reviewRequestOf(repository.organization, t)));
-      return new HostReviewRequestList(asked.slice(0, HostReviewRequestList.maximumRows).toSorted((a, b) => b.createdAt - a.createdAt),
-        read.length > HostReviewRequestList.maximumRows);
-    });
-    return this.signIn.token === token ? list : HostReviewRequestList.signedOut();
+    const settled: readonly PromiseSettledResult<AccountReviewRequests>[] = await AzureReads.inTurnAsync(accounts, async t =>
+      new AccountReviewRequests(t, await this.readAccountReviewsAsync(query, repository, t, signal)));
+    const held: readonly AccountReviewRequests[] = this.heldOf(settled);
+    if (held.length === 0)
+      return HostReviewRequestList.signedOut();
+    const rows: readonly HostReviewRequest[] = held.flatMap(t => t.list.rows).toSorted((a, b) => b.createdAt - a.createdAt);
+    return new HostReviewRequestList(rows.slice(0, HostReviewRequestList.maximumRows), rows.length > HostReviewRequestList.maximumRows
+      || held.some(t => t.list.hasMore) || settled.some(t => t.status === "rejected"));
   }
 
   public async readWorkItemAsync(query: WorkItemQuery, signal: AbortSignal): Promise<HostWorkItem | null> {
-    const token: AzureCredential | null = query.host === AzureDevOpsNames.moduleId ? this.tokenFor(query.organization) : null;
-    if (Object.isNull(token) || !Resources.organizationPattern.test(query.organization))
+    const token: AzureCredential | null = query.host === AzureDevOpsNames.moduleId ? this.signIn.tokenFor(query.organization) : null;
+    if (token === null || !Resources.organizationPattern.test(query.organization))
       return null;
     const workItem: HostWorkItem | null = await this.askAsync(token, async () => {
       const found: JsonReader | null = await this.api.getAsync(Resources.formatWorkItemUrl(query.organization, query.id), token, signal);
-      if (Object.isNull(found))
+      if (found === null)
         return null;
       const fields: JsonReader = AzureApi.read(() => found.readObject(Resources.fieldsField));
       const project: string = AzureApi.read(() => fields.readNonBlankString(Resources.teamProjectField));
@@ -420,23 +437,68 @@ export class AzureReads {
       const type = await this.readTypeAsync(query.organization, project, typeName, token, signal);
       return AzureApi.read(() => AzureReads.workItemOf(query.organization, query.id, project, fields, type));
     });
-    return this.signIn.token === token ? workItem : null;
+    return this.signIn.holds(token) ? workItem : null;
   }
 
   public async readWorkItemsAsync(query: WorkItemsQuery, signal: AbortSignal): Promise<HostWorkItemList> {
-    const token: AzureCredential | null = query.host === AzureDevOpsNames.moduleId ? this.tokenFor(query.organization) : null;
-    if (Object.isNull(token) || !Resources.organizationPattern.test(query.organization))
-      return new HostWorkItemList([], false);
-    const list: HostWorkItemList = await this.askAsync(token, async () => {
+    const none: HostWorkItemList = new HostWorkItemList([], false);
+    if (query.host !== AzureDevOpsNames.moduleId || !Resources.organizationPattern.test(query.organization))
+      return none;
+    if (query.scope === WorkItemScope.Ids) {
+      const token: AzureCredential | null = this.signIn.tokenFor(query.organization);
+      if (token === null)
+        return none;
+      const list: HostWorkItemList = await this.readListAsync(query, token, null, signal);
+      return this.signIn.holds(token) ? list : none;
+    }
+    const signedIn: readonly SignedInAccount[] = this.signIn.signedIn;
+    const accounts: readonly SignedInAccount[] = AzureReads.inOrganization(signedIn, query.organization);
+    if (accounts.length === 0)
+      return none;
+    const settled: readonly PromiseSettledResult<AccountWorkItems>[] = await AzureReads.inTurnAsync(accounts, async t =>
+      new AccountWorkItems(t, await this.readListAsync(query, t.token, signedIn.length > 1 ? t.login : null, signal)));
+    const held: readonly AccountWorkItems[] = this.heldOf(settled);
+    const details: Map<number, HostWorkItemDetail> = new Map();
+    for (const detail of held.flatMap(t => t.list.items))
+      if (!details.has(detail.item.id))
+        details.set(detail.item.id, detail);
+    return new HostWorkItemList(AzureReads.treeOf([...details.values()]), held.some(t => t.list.isTruncated));
+  }
+
+  private async readListAsync(query: WorkItemsQuery, token: AzureCredential, account: string | null, signal: AbortSignal): Promise<HostWorkItemList> {
+    return this.askAsync(token, async () => {
       const queried: QueriedIds = await this.queryIdsAsync(query, token, signal);
       const found: readonly JsonReader[] = await this.readBatchAsync(query.organization, queried.ids, token, signal);
       const items: readonly JsonReader[] = query.scope === WorkItemScope.Mine ? await this.withAncestorsAsync(query.organization, found, token, signal) : found;
       const details: HostWorkItemDetail[] = [];
       for (const item of items)
-        details.push(await this.detailOfAsync(query.organization, item, token, signal));
+        details.push(await this.detailOfAsync(query.organization, item, token, signal, account));
       return new HostWorkItemList(AzureReads.treeOf(details), queried.isTruncated);
     });
-    return this.signIn.token === token ? list : new HostWorkItemList([], false);
+  }
+
+  private async readAccountReviewsAsync(query: RepositoryQuery, repository: AzureRepository, account: SignedInAccount, signal: AbortSignal)
+    : Promise<HostReviewRequestList> {
+    const token: AzureCredential = account.token;
+    return this.askAsync(token, async () => {
+      const reviewer: string = await this.readReviewerAsync(repository.organization, token, signal);
+      const pulls: JsonReader | null = await this.api.getAsync(Resources.formatReviewRequestsUrl(repository.organization, repository.project, repository.name,
+        reviewer), token, signal);
+      const read: readonly JsonReader[] = pulls === null ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
+      const asked: readonly HostReviewRequest[] = AzureApi.read(() => read.filter(t => AzureReads.waitsOn(t, reviewer))
+        .map(t => this.noted(query.host, query.path, AzureReads.reviewRequestOf(repository.organization, t, account.login))));
+      return new HostReviewRequestList(asked.slice(0, HostReviewRequestList.maximumRows).toSorted((a, b) => b.createdAt - a.createdAt),
+        read.length > HostReviewRequestList.maximumRows);
+    });
+  }
+
+  private heldOf<T extends IAccountRead>(settled: readonly PromiseSettledResult<T>[]): readonly T[] {
+    const read: readonly T[] = settled.flatMap(t => t.status === "fulfilled" ? [t.value] : []);
+    const failures: readonly unknown[] = settled.flatMap((t): unknown[] => t.status === "rejected" ? [t.reason] : []);
+    const unexpected: readonly unknown[] = failures.filter(t => !(t instanceof MethodFailureException));
+    if (unexpected.length > 0 || read.length === 0)
+      throw unexpected[0] ?? failures[0];
+    return read.filter(t => this.signIn.holds(t.account.token));
   }
 
   public async readDetailAsync(organization: string, answer: JsonReader, token: AzureCredential, signal: AbortSignal): Promise<HostWorkItemDetail> {
@@ -452,13 +514,13 @@ export class AzureReads {
 
   private async queryAsync(url: string, wiql: string, token: AzureCredential, signal: AbortSignal): Promise<QueriedIds> {
     const answer: JsonReader | null = await this.api.postAsync(url, token, { [Resources.queryField]: wiql }, signal);
-    const ids: readonly number[] = Object.isNull(answer) ? [] : AzureApi.read(() => answer.readObjectArray(Resources.workItemsField).map(t => t.readInteger(Resources.idField)));
+    const ids: readonly number[] = answer === null ? [] : AzureApi.read(() => answer.readObjectArray(Resources.workItemsField).map(t => t.readInteger(Resources.idField)));
     return new QueriedIds(ids, ids.length >= Resources.batchSize);
   }
 
   private async readClosedStatesAsync(organization: string, project: string, token: AzureCredential, signal: AbortSignal): Promise<readonly string[]> {
     const answer: JsonReader | null = await this.api.getAsync(Resources.formatWorkItemTypesUrl(organization, project), token, signal);
-    return Object.isNull(answer) ? [] : AzureApi.read(() => [...new Set(answer.readObjectArray(Resources.valueField).flatMap(t => t.readObjectArray(Resources.statesField))
+    return answer === null ? [] : AzureApi.read(() => [...new Set(answer.readObjectArray(Resources.valueField).flatMap(t => t.readObjectArray(Resources.statesField))
       .filter(t => Resources.closedCategories.includes(t.readOneOf(Resources.categoryField, Resources.workItemCategories)))
       .map(t => t.readString(Resources.nameField)))]);
   }
@@ -470,7 +532,7 @@ export class AzureReads {
         [Resources.idsField]: ids.slice(start, start + Resources.batchSize), [Resources.expandField]: Resources.relationsExpand,
         [Resources.errorPolicyField]: Resources.omitErrorPolicy
       }, signal);
-      if (!Object.isNull(answer))
+      if (answer !== null)
         read.push(...AzureApi.read(() => AzureReads.foundOf(answer)));
     }
     return read;
@@ -490,29 +552,27 @@ export class AzureReads {
     return items;
   }
 
-  private async detailOfAsync(organization: string, answer: JsonReader, token: AzureCredential, signal: AbortSignal): Promise<HostWorkItemDetail> {
+  private async detailOfAsync(organization: string, answer: JsonReader, token: AzureCredential, signal: AbortSignal,
+    account: string | null = null): Promise<HostWorkItemDetail> {
     const fields: JsonReader = AzureApi.read(() => answer.readObject(Resources.fieldsField));
     const project: string = AzureApi.read(() => fields.readNonBlankString(Resources.teamProjectField));
     const type = await this.readTypeAsync(organization, project, AzureApi.read(() => fields.readNonBlankString(Resources.workItemTypeField)), token, signal);
-    return AzureApi.read(() => AzureReads.detailOf(organization, answer, project, fields, type));
+    return AzureApi.read(() => AzureReads.detailOf(organization, answer, project, fields, type, account));
   }
 
   private async readTypeAsync(organization: string, project: string, name: string, token: AzureCredential,
     signal: AbortSignal): Promise<WorkItemTypeStates> {
-    if (this.typesToken !== token) {
-      this.types.clear();
-      this.typesToken = token;
-    }
+    for (const dropped of [...this.types.keys()].filter(t => !this.signIn.holds(t)))
+      this.types.delete(dropped);
+    const types: Map<string, Promise<WorkItemTypeStates>> = this.types.get(token) ?? new Map();
+    this.types.set(token, types);
     const key: string = Resources.formatWorkItemTypeKey(organization, project, name);
-    let reading = this.types.get(key);
-    if (Object.isUndefined(reading)) {
+    let reading = types.get(key);
+    if (reading === undefined) {
       const read = this.readNewTypeAsync(organization, project, name, token);
       reading = read;
-      this.types.set(key, read);
-      read.catch(() => {
-        if (this.types.get(key) === read)
-          this.types.delete(key);
-      });
+      types.set(key, read);
+      read.catch(() => types.delete(key));
     }
     const type = await reading;
     signal.throwIfAborted();
@@ -522,7 +582,7 @@ export class AzureReads {
   private async readNewTypeAsync(organization: string, project: string, name: string,
     token: AzureCredential): Promise<WorkItemTypeStates> {
     const answer: JsonReader | null = await this.api.getAsync(Resources.formatWorkItemTypeUrl(organization, project, name), token, AzureReads.unstopped);
-    if (Object.isNull(answer))
+    if (answer === null)
       throw AzureApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
     const { type: read, categories } = AzureApi.read(() => AzureReads.typeOf(answer));
     const dropped = (reason: string): void => this.log.write(Resources.formatIconDropped(read.icon, reason));
@@ -548,14 +608,14 @@ export class AzureReads {
   private async readCommitCountAsync(reference: HostReference, token: AzureCredential, signal: AbortSignal): Promise<number | null> {
     const commits: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestCommitsUrl(reference.owner, reference.repository, reference.number),
       token, signal);
-    const count: number | null = Object.isNull(commits) ? null : AzureApi.read(() => commits.readObjectArray(Resources.valueField).length);
-    return !Object.isNull(count) && count < Resources.commitsPageSize ? count : null;
+    const count: number | null = commits === null ? null : AzureApi.read(() => commits.readObjectArray(Resources.valueField).length);
+    return count !== null && count < Resources.commitsPageSize ? count : null;
   }
 
   private async readWorkItemLinksAsync(reference: HostReference, token: AzureCredential, signal: AbortSignal): Promise<readonly HostWorkItemLink[]> {
     const links: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestWorkItemsUrl(reference.owner, reference.repository, reference.number),
       token, signal);
-    const ids: readonly number[] = Object.isNull(links) ? [] : AzureApi.read(() => links.readObjectArray(Resources.valueField).map(AzureReads.workItemIdOf));
+    const ids: readonly number[] = links === null ? [] : AzureApi.read(() => links.readObjectArray(Resources.valueField).map(AzureReads.workItemIdOf));
     if (ids.length === 0)
       return [];
     const items: readonly JsonReader[] = await this.readBatchAsync(reference.owner, ids, token, signal);
@@ -579,49 +639,52 @@ export class AzureReads {
     signal: AbortSignal): Promise<readonly EvaluatedPolicy[]> {
     const evaluations: JsonReader | null = await this.api.getAsync(Resources.formatPolicyEvaluationsUrl(item.reference.owner, project, item.reference.number),
       token, signal);
-    const read = Object.isNull(evaluations) ? [] : AzureApi.read(() => evaluations.readObjectArray(Resources.valueField).map(AzureReads.policyOf));
-    return Object.isNull(item.closedAt) ? read : read.map(t => new EvaluatedPolicy(AzureReads.closedPolicyOf(t.policy), t.isBuild, t.buildId));
+    const read = evaluations === null ? [] : AzureApi.read(() => evaluations.readObjectArray(Resources.valueField).map(AzureReads.policyOf));
+    return item.closedAt === null ? read : read.map(t => new EvaluatedPolicy(AzureReads.closedPolicyOf(t.policy), t.isBuild, t.buildId));
   }
 
   private async readBuildsAsync(item: HostItem, project: string, token: AzureCredential,
     signal: AbortSignal): Promise<readonly RanBuild[]> {
     const { owner, repository, number } = item.reference;
     const builds: JsonReader | null = await this.api.getAsync(Resources.formatBuildsUrl(owner, project, repository, number), token, signal);
-    return Object.isNull(builds) ? [] : AzureApi.read(() => builds.readObjectArray(Resources.valueField).map(AzureReads.buildOf));
+    return builds === null ? [] : AzureApi.read(() => builds.readObjectArray(Resources.valueField).map(AzureReads.buildOf));
   }
 
   private async readCommitPullAsync(repository: AzureRepository, commit: string, token: AzureCredential, signal: AbortSignal): Promise<JsonReader | null> {
     const found: JsonReader | null = await this.api.postAsync(Resources.formatPullRequestQueryUrl(repository.organization, repository.project, repository.name),
       token, { [Resources.queriesField]: [Resources.commitQueryType, Resources.lastMergeCommitQueryType]
         .map(t => ({ [Resources.typeField]: t, [Resources.itemsField]: [commit] })) }, signal);
-    const number: number | undefined = Object.isNull(found) ? undefined : AzureApi.read(() => found.readObjectArray(Resources.resultsField)
+    const number: number | undefined = found === null ? undefined : AzureApi.read(() => found.readObjectArray(Resources.resultsField)
       .flatMap(t => t.hasField(commit) ? t.readObjectArray(commit) : []).map(t => t.readInteger(Resources.pullRequestIdField))[0]);
-    return Object.isUndefined(number) ? null
+    return number === undefined ? null
       : await this.api.getAsync(Resources.formatProjectPullRequestUrl(repository.organization, repository.project, number), token, signal);
   }
 
-  private async answerOfAsync(organization: string, pull: JsonReader, token: AzureCredential, signal: AbortSignal): Promise<BranchPullRequest> {
-    const item: HostItem = AzureApi.read(() => AzureReads.itemOf(organization, pull));
+  private async answerOfAsync(query: CommitQuery | BranchQuery, organization: string, pull: JsonReader, token: AzureCredential,
+    signal: AbortSignal): Promise<BranchPullRequest> {
+    const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(organization, pull)));
     const votes: readonly number[] = AzureReads.votesOf(pull);
     return new BranchPullRequest(item, await this.readChecksAsync(item, pull, token, signal), AzureReads.decisionOf(votes), votes.filter(t => t > 0).length);
   }
 
   private async readReviewerAsync(organization: string, token: AzureCredential, signal: AbortSignal): Promise<string> {
-    const known: KnownReviewer | null = this.reviewer;
-    if (!Object.isNull(known) && known.token === token)
+    const known: KnownReviewer | undefined = this.reviewers.find(t => t.token === token);
+    if (known !== undefined)
       return known.id;
     const connection: JsonReader | null = await this.api.getAsync(Resources.formatConnectionDataUrl(organization), token, signal);
-    if (Object.isNull(connection))
+    if (connection === null)
       throw AzureApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
     const id: string = AzureApi.read(() => connection.readObject(Resources.authenticatedUserField).readNonBlankString(Resources.idField));
-    if (this.signIn.token === token)
-      this.reviewer = new KnownReviewer(token, id);
+    if (this.signIn.holds(token))
+      this.reviewers = [...this.reviewers.filter(t => this.signIn.holds(t.token)), new KnownReviewer(token, id)];
     return id;
   }
 
-  private tokenFor(organization: string): AzureCredential | null {
-    const signedIn: string | null = this.signIn.organization;
-    return !Object.isNull(signedIn) && Resources.isSameOrganization(signedIn, organization) ? this.signIn.token : null;
+  private static repositoryOf(item: JsonReader): HostRepository {
+    const project: JsonReader = item.readObject(Resources.projectField);
+    return new HostRepository(`${project.readString(Resources.nameField)}${Resources.repositoryNameSeparator}${item.readString(Resources.nameField)}`,
+      item.readString(Resources.webUrlField), !project.hasField(Resources.visibilityField) || project.readString(Resources.visibilityField) !== Resources.publicVisibility,
+      null);
   }
 
   private async askAsync<T>(token: AzureCredential, ask: () => Promise<T>, cannotRead: string | null = null): Promise<T> {
@@ -633,8 +696,21 @@ export class AzureReads {
       if (!AzureApi.isUnauthorized(error))
         throw error;
       await this.signIn.refusedAsync(token);
-      throw !Object.isNull(cannotRead) && this.signIn.token === token ? AzureApi.failure(FailureCode.Unauthorized, cannotRead) : error;
+      throw cannotRead !== null && this.signIn.holds(token) ? AzureApi.failure(FailureCode.Unauthorized, cannotRead) : error;
     }
+  }
+
+  private static async inTurnAsync<T>(accounts: readonly SignedInAccount[],
+    read: (account: SignedInAccount) => Promise<T>): Promise<readonly PromiseSettledResult<T>[]> {
+    const settled: PromiseSettledResult<T>[] = [];
+    for (const account of accounts)
+      settled.push(await read(account).then((value): PromiseSettledResult<T> => ({ status: "fulfilled", value }),
+        (reason: unknown): PromiseSettledResult<T> => ({ status: "rejected", reason })));
+    return settled;
+  }
+
+  private static inOrganization(accounts: readonly SignedInAccount[], organization: string): readonly SignedInAccount[] {
+    return accounts.filter(t => Resources.isSameOrganization(t.organization, organization));
   }
 
   private static waitsOn(pull: JsonReader, reviewer: string): boolean {
@@ -642,9 +718,35 @@ export class AzureReads {
       && t.readInteger(Resources.voteField) === 0);
   }
 
-  private static reviewRequestOf(organization: string, pull: JsonReader): HostReviewRequest {
+  private static reviewRequestOf(organization: string, pull: JsonReader, account: string): HostReviewRequest {
     const item: HostItem = AzureReads.itemOf(organization, pull);
-    return new HostReviewRequest(item.reference, item.title, item.url, item.state === ReferenceState.Draft, item.createdAt);
+    return new HostReviewRequest(item.reference, item.title, item.url, item.state === ReferenceState.Draft, item.createdAt, account);
+  }
+
+  public followNames(named: (reference: HostReference, host: string, path: string) => void): void {
+    this.named = named;
+  }
+
+  public repositoryOf(reference: HostReference): readonly [string, string] | null {
+    return this.repositories.get(AzureReads.keyOf(reference)) ?? null;
+  }
+
+  private tokenOf(reference: HostReference): AzureCredential | null {
+    const [host, path] = this.repositoryOf(reference) ?? [null, null];
+    return Resources.isOwnReference(reference) ? this.signIn.tokenFor(reference.owner, host, path) : null;
+  }
+
+  private noted<T extends { readonly reference: HostReference }>(host: string, path: string, read: T): T {
+    const key: string = AzureReads.keyOf(read.reference);
+    const isNew: boolean = !this.repositories.has(key);
+    this.repositories.set(key, [host, path]);
+    if (isNew)
+      this.named(read.reference, host, path);
+    return read;
+  }
+
+  private static keyOf(reference: HostReference): string {
+    return [reference.owner, reference.repository].join(Resources.pathSeparator).toLowerCase();
   }
 
   private static itemOf(organization: string, pull: JsonReader, counts: ChangeCounts | null = null): HostItem {
@@ -659,17 +761,17 @@ export class AzureReads {
     const head: string = AzureReads.branchOf(pull.readString(Resources.sourceRefNameField));
     const base: string = AzureReads.branchOf(pull.readString(Resources.targetRefNameField));
     const commit: string = pull.readObject(Resources.lastMergeSourceCommitField).readString(Resources.commitIdField);
-    const changes: HostChanges = Object.isNull(counts) ? HostChanges.uncounted(head, base, commit) : new HostChanges(counts.added, counts.removed, counts.files, head, base, commit);
+    const changes: HostChanges = counts === null ? HostChanges.uncounted(head, base, commit) : new HostChanges(counts.added, counts.removed, counts.files, head, base, commit);
     const url: string = Resources.formatPullRequestPage(organization, repository.readObject(Resources.projectField).readString(Resources.nameField),
       repository.readString(Resources.nameField), number);
     return new HostItem(new HostReference(AzureDevOpsNames.moduleId, organization, repository.readString(Resources.idField), number), ReferenceKind.PullRequest,
-      state, pull.readString(Resources.titleField), url, Object.isNull(creator) ? null : AzureReads.personOf(creator),
+      state, pull.readString(Resources.titleField), url, creator === null ? null : AzureReads.personOf(creator),
       Date.parse(pull.readString(Resources.creationDateField)), closedAt, 0, changes);
   }
 
   private static foundOf(answer: JsonReader): readonly JsonReader[] {
     const values: JsonValue = answer.readValue(Resources.valueField);
-    return Array.isArray(values) ? values.filter(t => !Object.isNull(t)).map(t => JsonReader.fromValue(t, answer.path)) : answer.readObjectArray(Resources.valueField);
+    return Array.isArray(values) ? values.filter(t => t !== null).map(t => JsonReader.fromValue(t, answer.path)) : answer.readObjectArray(Resources.valueField);
   }
 
   private static missingParentsOf(items: readonly JsonReader[], asked: ReadonlySet<number>): readonly number[] {
@@ -678,7 +780,7 @@ export class AzureReads {
   }
 
   private static detailOf(organization: string, answer: JsonReader, project: string, fields: JsonReader,
-    type: WorkItemTypeStates): HostWorkItemDetail {
+    type: WorkItemTypeStates, account: string | null): HostWorkItemDetail {
     const id: number = answer.readInteger(Resources.idField);
     const relations: readonly JsonReader[] = answer.hasField(Resources.relationsField) ? answer.readObjectArray(Resources.relationsField) : [];
     const urls = (relation: string): readonly string[] => relations.filter(t => t.readString(Resources.relationField) === relation)
@@ -694,7 +796,7 @@ export class AzureReads {
     return new HostWorkItemDetail(AzureReads.workItemOf(organization, id, project, fields, type), number(Resources.pointsFields),
       number([Resources.remainingWorkField]), number([Resources.completedWorkField]), number(Resources.orderFields),
       fields.hasField(Resources.acceptanceCriteriaField) ? AzureReads.plainTextOf(fields.readString(Resources.acceptanceCriteriaField)) : null, children,
-      pullRequests, links.filter(t => t.startsWith(Resources.commitArtifactPrefix)).length, branches);
+      pullRequests, links.filter(t => t.startsWith(Resources.commitArtifactPrefix)).length, branches, null, account);
   }
 
   private static childOf(url: string): number {
@@ -715,7 +817,7 @@ export class AzureReads {
     const ids: ReadonlySet<number> = new Set(details.map(t => t.item.id));
     const ordered: HostWorkItemDetail[] = [];
     const add = (parent: number | null): void => {
-      for (const detail of details.filter(t => (!Object.isNull(t.item.parent) && ids.has(t.item.parent) ? t.item.parent : null) === parent)) {
+      for (const detail of details.filter(t => (t.item.parent !== null && ids.has(t.item.parent) ? t.item.parent : null) === parent)) {
         ordered.push(detail);
         add(detail.item.id);
       }
@@ -758,10 +860,10 @@ export class AzureReads {
       return [];
     const status: string | undefined = thread.readOptionalString(Resources.statusField);
     const context: JsonReader | null = thread.hasField(Resources.threadContextField) ? thread.readNullableObject(Resources.threadContextField) : null;
-    const path: string | null = Object.isNull(context) ? null : context.readNullableString(Resources.filePathField);
-    const line: number | null = Object.isNull(context) || Object.isNull(path) ? null
+    const path: string | null = context === null ? null : context.readNullableString(Resources.filePathField);
+    const line: number | null = context === null || path === null ? null
       : AzureReads.lineOf(context, Resources.rightFileStartField) ?? AzureReads.lineOf(context, Resources.leftFileStartField);
-    return [new HostThread(thread.readInteger(Resources.idField), (Object.isUndefined(status) ? undefined : Resources.threadStates.get(status)) ?? ThreadStatus.None,
+    return [new HostThread(thread.readInteger(Resources.idField), (status === undefined ? undefined : Resources.threadStates.get(status)) ?? ThreadStatus.None,
       path, line, comments)];
   }
 
@@ -777,14 +879,14 @@ export class AzureReads {
   private static threadIterationOf(thread: JsonReader): number {
     const context: JsonReader | null = thread.hasField(Resources.pullRequestThreadContextField) ? thread.readNullableObject(Resources.pullRequestThreadContextField)
       : null;
-    const iteration: JsonReader | null = !Object.isNull(context) && context.hasField(Resources.iterationContextField)
+    const iteration: JsonReader | null = context !== null && context.hasField(Resources.iterationContextField)
       ? context.readNullableObject(Resources.iterationContextField) : null;
-    return Object.isNull(iteration) ? 0 : iteration.readInteger(Resources.secondComparingIterationField);
+    return iteration === null ? 0 : iteration.readInteger(Resources.secondComparingIterationField);
   }
 
   private static lineOf(context: JsonReader, field: string): number | null {
     const start: JsonReader | null = context.hasField(field) ? context.readNullableObject(field) : null;
-    return Object.isNull(start) ? null : start.readInteger(Resources.lineField);
+    return start === null ? null : start.readInteger(Resources.lineField);
   }
 
   private static isDeleted(value: JsonReader): boolean {
@@ -826,7 +928,7 @@ export class AzureReads {
     const current: string | undefined = AzureReads.textOf(entry.readObject(Resources.itemField), Resources.pathField);
     const original: string | undefined = AzureReads.textOf(entry, Resources.originalPathField);
     const named: string | undefined = current ?? original;
-    if (Object.isUndefined(named))
+    if (named === undefined)
       return [];
     const path: string = AzureReads.repositoryPathOf(named);
     const types: readonly string[] = entry.readString(Resources.changeTypeField).split(Resources.changeTypeSeparator);
@@ -834,7 +936,7 @@ export class AzureReads {
       return [new HostPullRequestFile(path, FileChangeKind.Added, null)];
     if (types.includes(Resources.deleteChange))
       return [new HostPullRequestFile(path, FileChangeKind.Deleted, null)];
-    return [types.includes(Resources.renameChange) && !Object.isUndefined(current) && !Object.isUndefined(original)
+    return [types.includes(Resources.renameChange) && current !== undefined && original !== undefined
       ? new HostPullRequestFile(path, FileChangeKind.Renamed, AzureReads.repositoryPathOf(original)) : new HostPullRequestFile(path, FileChangeKind.Modified, null)];
   }
 
@@ -866,13 +968,13 @@ export class AzureReads {
     const policy: HostPolicy = new HostPolicy(type.readString(Resources.displayNameField), state ?? PolicyState.Rejected,
       configuration.readBoolean(Resources.isBlockingField), null);
     const context: JsonReader | null = evaluation.hasField(Resources.evaluationContextField) ? evaluation.readNullableObject(Resources.evaluationContextField) : null;
-    const buildId: number | null = !Object.isNull(context) && context.hasField(Resources.buildIdField) ? context.readNullableInteger(Resources.buildIdField) : null;
+    const buildId: number | null = context !== null && context.hasField(Resources.buildIdField) ? context.readNullableInteger(Resources.buildIdField) : null;
     return new EvaluatedPolicy(policy, type.readString(Resources.idField) === Resources.buildPolicyType, buildId);
   }
 
   private static withBuildNumber(policy: HostPolicy, buildId: number | null, builds: readonly RanBuild[]): HostPolicy {
-    const number: string | null = Object.isNull(buildId) ? null : builds.find(t => t.id === buildId)?.build.number ?? null;
-    return Object.isNull(number) ? policy : new HostPolicy(policy.name, policy.state, policy.isBlocking, policy.url, number);
+    const number: string | null = buildId === null ? null : builds.find(t => t.id === buildId)?.build.number ?? null;
+    return number === null ? policy : new HostPolicy(policy.name, policy.state, policy.isBlocking, policy.url, number);
   }
 
   private static mergeTypesOf(evaluations: readonly JsonReader[]): readonly string[] {
@@ -915,7 +1017,7 @@ export class AzureReads {
   }
 
   private static checkOfBuild(build: HostBuild, item: HostItem): HostCheck {
-    return new HostCheck(build.name, !Object.isNull(item.closedAt) && build.state === CheckState.Queued ? CheckState.Neutral : build.state, build.url);
+    return new HostCheck(build.name, item.closedAt !== null && build.state === CheckState.Queued ? CheckState.Neutral : build.state, build.url);
   }
 
   private static checkOfPolicy(policy: HostPolicy): HostCheck {

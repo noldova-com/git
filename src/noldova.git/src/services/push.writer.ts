@@ -5,7 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitRemote, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
@@ -60,17 +59,17 @@ export class PushWriter implements IGitWrite {
   }
 
   public get method(): string {
-    return Object.isNull(this.expected) ? GitNames.pushMethod : GitNames.forcePushMethod;
+    return this.expected === null ? GitNames.pushMethod : GitNames.forcePushMethod;
   }
 
   public refuse(status: GitStatus): void {
     const { tracked } = PushWriter.targetOf(status);
-    if (Object.isNull(tracked)) {
-      if (!Object.isNull(this.expected))
+    if (tracked === null) {
+      if (this.expected !== null)
         throw new ForcePushNoUpstreamException();
       return;
     }
-    if (tracked.behind > 0 && Object.isNull(this.expected))
+    if (tracked.behind > 0 && this.expected === null)
       throw new PushBehindException();
     if (tracked.ahead === 0)
       throw new NothingToPushException();
@@ -87,7 +86,7 @@ export class PushWriter implements IGitWrite {
     ]);
     const isDefault = branch === defaultBranch;
     const isMade = this.branches.has(call.session, folders.top, branch);
-    const isAlways = isMade && !Object.isNull(defaultBranch) && !isDefault && Object.isNull(this.expected);
+    const isAlways = isMade && defaultBranch !== null && !isDefault && this.expected === null;
     const lines = PushWriter.linesOf(commits);
     const total = Number(count.replace(Resources.lineEndPattern, ""));
     const details: IPermissionDetail[] = [
@@ -98,12 +97,12 @@ export class PushWriter implements IGitWrite {
     ];
     if (isDefault)
       details.push({ label: Resources.noteLabel, kind: PermissionDetailKind.Text, value: Resources.defaultNeverAlways });
-    if (!Object.isNull(this.expected))
+    if (this.expected !== null)
       details.push({ label: Resources.replacesLabel, kind: PermissionDetailKind.Text, value: Resources.formatForceNote(remote.name, branch, this.expected.slice(0, Resources.shortIdLength)) });
     return WritePermission.create(
       this.method,
       JSON.stringify(isAlways ? [folders.top, remote.name, branch, call.session] : [folders.top, remote.name, branch]),
-      Object.isNull(this.expected) ? Resources.formatPushTitle(total, remote.name, branch) : Resources.formatForcePushTitle(total, remote.name, branch),
+      this.expected === null ? Resources.formatPushTitle(total, remote.name, branch) : Resources.formatForcePushTitle(total, remote.name, branch),
       details,
       isAlways ? ToolRisk.Medium : ToolRisk.High,
       isAlways ? PushWriter.ALWAYS : PushWriter.ONCE);
@@ -111,12 +110,12 @@ export class PushWriter implements IGitWrite {
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const { branch, head, remote } = PushWriter.targetOf(status);
-    const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
+    const lease = this.expected === null ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal));
     if (result.exit.code !== 0)
       throw PushWriter.failureOf(result);
-    if (!Object.isNull(status.upstream))
+    if (status.upstream !== null)
       return;
     await this.configureAsync(folders, Resources.formatBranchRemoteKey(branch), remote.name, signal);
     await this.configureAsync(folders, Resources.formatBranchMergeKey(branch), Resources.formatBranchRef(branch), signal);
@@ -124,18 +123,18 @@ export class PushWriter implements IGitWrite {
 
   private static targetOf(status: GitStatus): PushTarget {
     const { branch, head, remote, upstream } = status;
-    if (Object.isNull(branch))
+    if (branch === null)
       throw new PushDetachedException();
-    if (Object.isNull(remote))
+    if (remote === null)
       throw new PushNoRemoteException();
-    if (Object.isNull(head))
+    if (head === null)
       throw new NothingToPushException();
     const prefix = Resources.formatRemotePrefix(remote.name);
-    const onRemote = !Object.isNull(upstream) && upstream.name.startsWith(prefix) ? upstream : null;
-    if (!Object.isNull(onRemote) && onRemote.name.slice(prefix.length) !== branch)
+    const onRemote = upstream !== null && upstream.name.startsWith(prefix) ? upstream : null;
+    if (onRemote !== null && onRemote.name.slice(prefix.length) !== branch)
       throw new PushUpstreamMismatchException(branch, onRemote.name);
-    const tracked = !Object.isNull(onRemote) && !onRemote.gone ? onRemote : null;
-    return new PushTarget(branch, head, remote, tracked, Object.isNull(tracked) ? Resources.formatNotOnRemote(remote.name) : [Resources.formatExcludedRemoteRef(tracked.name)]);
+    const tracked = onRemote !== null && !onRemote.gone ? onRemote : null;
+    return new PushTarget(branch, head, remote, tracked, tracked === null ? Resources.formatNotOnRemote(remote.name) : [Resources.formatExcludedRemoteRef(tracked.name)]);
   }
 
   private async configureAsync(folders: RepositoryFolders, key: string, value: string, signal?: AbortSignal): Promise<void> {

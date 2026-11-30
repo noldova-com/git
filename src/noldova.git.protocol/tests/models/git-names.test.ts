@@ -44,6 +44,13 @@ describe("GitNames", () => {
     assert.ok(declaration.readObject("contributes").readStringArray("methods").includes(GitNames.remoteTracksMethod));
   });
 
+  it("names the commits' changed paths read under the module's id, as its module.json declares it", () => {
+    const declaration = JsonReader.parse(readFileSync(new URL("../../../noldova.git/module.json", import.meta.url), "utf8"));
+
+    assert.equal(GitNames.commitPathsMethod, "git.commitPaths");
+    assert.ok(declaration.readObject("contributes").readStringArray("methods").includes(GitNames.commitPathsMethod));
+  });
+
   it("names the commit signing read under the module's id, as its module.json declares it", () => {
     const declaration = JsonReader.parse(readFileSync(new URL("../../../noldova.git/module.json", import.meta.url), "utf8"));
 
@@ -87,10 +94,15 @@ describe("GitNames", () => {
       GitNames.markerCheckMethod,
       GitNames.continueOperationMethod,
       GitNames.abortOperationMethod,
+      GitNames.skipOperationMethod,
       GitNames.predictMethod,
       GitNames.mergeMethod,
       GitNames.fetchMethod,
       GitNames.stashMethod,
+      GitNames.cloneMethod,
+      GitNames.initMethod,
+      GitNames.cloneProgressEvent,
+      GitNames.cancelCloneMethod,
       GitNames.rebasePlanMethod,
       GitNames.rebaseCheckMethod,
       GitNames.rebaseMethod,
@@ -131,10 +143,15 @@ describe("GitNames", () => {
       "git.markerCheck",
       "git.continueOperation",
       "git.abortOperation",
+      "git.skipOperation",
       "git.predict",
       "git.merge",
       "git.fetch",
       "git.stash",
+      "git.clone",
+      "git.init",
+      "git.cloneProgress",
+      "git.cancelClone",
       "git.rebasePlan",
       "git.rebaseCheck",
       "git.rebase",

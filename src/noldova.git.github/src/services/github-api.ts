@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
@@ -26,23 +25,23 @@ export class GitHubApi {
     this.fetcher = fetcher;
   }
 
-  public async getAsync(path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
+  public async getAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
     let answers: Map<string, CachedAnswer> | undefined = this.answers.get(token);
-    if (Object.isUndefined(answers)) {
+    if (answers === undefined) {
       answers = new Map();
       this.answers.set(token, answers);
     }
-    const url: string = Resources.apiUrl + path;
+    const url: string = Resources.formatApiUrl(host) + path;
     const cached: CachedAnswer | undefined = answers.get(url);
     const now: number = Date.now();
-    if (!Object.isUndefined(cached) && now - cached.readAt < Resources.freshFor)
+    if (cached !== undefined && now - cached.readAt < Resources.freshFor)
       return this.reuse(url, cached, cached.readAt, token);
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;
-    if (!Object.isNull(tag))
+    if (tag !== null)
       headers[Resources.ifNoneMatchHeader] = tag;
     const response: Response = await this.followAsync(url, { headers }, signal);
-    if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
+    if (response.status === Resources.notModifiedStatus && cached !== undefined)
       return this.reuse(url, cached, now, token);
     if (response.status === Resources.notFoundStatus) {
       await GitHubApi.dropBodyAsync(response);
@@ -54,8 +53,8 @@ export class GitHubApi {
     return reader;
   }
 
-  public async postAsync(path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
-    const response: Response = await this.fetchAsync(Resources.apiUrl + path, {
+  public async postAsync(host: string, path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
+    const response: Response = await this.fetchAsync(Resources.formatApiUrl(host) + path, {
       method: Resources.postMethod,
       headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
       body: JSON.stringify(body)
@@ -108,7 +107,7 @@ export class GitHubApi {
 
   private keep(url: string, answer: CachedAnswer, token: string): void {
     const answers: Map<string, CachedAnswer> | undefined = this.answers.get(token);
-    if (Object.isUndefined(answers))
+    if (answers === undefined)
       return;
     answers.delete(url);
     if (answer.body.length > Resources.maximumKeptLength)
@@ -145,7 +144,7 @@ export class GitHubApi {
         return response;
       await GitHubApi.dropBodyAsync(response);
       const next: URL | null = GitHubApi.apiUrlOf(response.headers.get(Resources.locationHeader), url);
-      if (Object.isNull(next))
+      if (next === null)
         break;
       url = next.href;
     }
@@ -153,8 +152,8 @@ export class GitHubApi {
   }
 
   private static apiUrlOf(address: string | null, base: string): URL | null {
-    const url: URL | null = Object.isNull(address) ? null : URL.parse(address, base);
-    return !Object.isNull(url) && url.origin === Resources.apiUrl && url.username.length === 0 && url.password.length === 0 ? url : null;
+    const url: URL | null = address === null ? null : URL.parse(address, base);
+    return url !== null && url.origin === new URL(base).origin && url.username.length === 0 && url.password.length === 0 ? url : null;
   }
 
   private static headersOf(token: string): Record<string, string> {
@@ -185,7 +184,7 @@ export class GitHubApi {
       throw GitHubApi.unreachable(error, signal);
     }
     signal.throwIfAborted();
-    if (Object.isNull(body))
+    if (body === null)
       throw GitHubApi.failure(FailureCode.Unavailable, Resources.answerTooLargeMessage);
     return body;
   }

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { ConflictKind } from "../enums/conflict-kind.ts";
@@ -52,9 +51,9 @@ export class GitConflict {
     GitConflict.requireSide(base, sides.base, binary, Resources.baseField, reader);
     GitConflict.requireSide(ours, sides.ours, binary, Resources.oursField, reader);
     GitConflict.requireSide(theirs, sides.theirs, binary, Resources.theirsField, reader);
-    if ((!Object.isNull(merged)) !== (!Object.isNull(ours) && !Object.isNull(theirs)))
+    if ((merged !== null) !== (ours !== null && theirs !== null))
       FieldCheck.fail(Resources.mergedField, Resources.mergedTextExpected, reader);
-    if (reused && Object.isNull(merged))
+    if (reused && merged === null)
       FieldCheck.fail(Resources.reusedField, Resources.reusedExpected, reader);
     GitConflict.requireLabel(oursLabel, Resources.oursLabelField, reader);
     GitConflict.requireLabel(theirsLabel, Resources.theirsLabelField, reader);
@@ -119,7 +118,7 @@ export class GitConflict {
   }
 
   private static requireSide(value: string | null, has: boolean, binary: boolean, field: string, reader: JsonReader | undefined): void {
-    if ((!Object.isNull(value)) !== (has && !binary))
+    if ((value !== null) !== (has && !binary))
       FieldCheck.fail(field, binary ? Resources.binaryTextExpected : Resources.conflictStageExpected, reader);
   }
 
@@ -129,7 +128,7 @@ export class GitConflict {
   }
 
   private static requireCommit(commit: string | null, field: string, reader: JsonReader | undefined): void {
-    if (!Object.isNull(commit))
+    if (commit !== null)
       FieldCheck.requireObjectId(commit, field, reader);
   }
 }

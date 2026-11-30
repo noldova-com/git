@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -19,11 +18,11 @@ export class SubmoduleChange {
   public readonly newCommit: string | null;
 
   public constructor(oldCommit: string | null, newCommit: string | null, reader?: JsonReader) {
-    if (Object.isNull(oldCommit) && Object.isNull(newCommit))
+    if (oldCommit === null && newCommit === null)
       FieldCheck.fail(Resources.oldCommitField, Resources.submoduleCommitsExpected, reader);
-    if (!Object.isNull(oldCommit))
+    if (oldCommit !== null)
       FieldCheck.requireObjectId(oldCommit, Resources.oldCommitField, reader);
-    if (!Object.isNull(newCommit))
+    if (newCommit !== null)
       FieldCheck.requireObjectId(newCommit, Resources.newCommitField, reader);
 
     this.oldCommit = oldCommit;

@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountsComponent } from "../../../src/app/components/github-accounts/github-accounts.component.ts";
+import { GitHubEnterpriseComponent } from "../../../src/app/components/github-enterprise/github-enterprise.component.ts";
 import { GitHubFolders } from "../../../src/app/services/github-folders.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
 import { GitHubWindowPart } from "../../../src/app/services/github-window-part.ts";
@@ -49,6 +50,12 @@ function accountOf(): IProvidedGitHostAccount | null {
 function cardsOf(): readonly GitHostCard[] | null {
   return accountOf()?.account.cards() ?? null;
 }
+
+function enterpriseOf(): IProvidedGitHostAccount | null {
+  return GitHostAccounts.accounts().find(t => t.account.id === "git-github.enterprise") ?? null;
+}
+
+const enterpriseNote: string = "Connect an account on a GitHub Enterprise server with a personal access token.";
 
 describe("GitHubWindowPart", () => {
   it("reconnects only while it is active", async () => {
@@ -123,6 +130,29 @@ describe("GitHubWindowPart", () => {
     expect(provider).toBe(context);
   });
 
+  it("gives a GitHub Enterprise remote its row only while an account on that server is signed in", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const enterprise: GitRemote = new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https);
+    const other: GitRemote = new GitRemote("origin", "github.example.org", "example-owner/example-repository", RemoteTransport.Https);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, signedIn, "ghe.example.com"), new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]).toJson());
+
+    await part.activateAsync(context);
+    try {
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)?.row.component).toBe(GitHubHostRowComponent));
+      const claimed = GitHostRows.rowFor(other);
+      context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+        new HostAccountEntry(2, HostSignIn.signedOut(), "ghe.example.com")]).toJson());
+      await Wait.until(() => expect(GitHostRows.rowFor(enterprise)).toBeNull());
+
+      expect(claimed).toBeNull();
+    }
+    finally {
+      await part.deactivateAsync();
+    }
+  });
+
   it("gives the Git view its GitHub link source while it is active, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -137,6 +167,29 @@ describe("GitHubWindowPart", () => {
 
     expect([before, Object.isNull(asked), found, GitLinkReferences.of("/repository")])
       .toEqual([null, false, [[4, 34, "https://github.com/example-owner/example-repository/issues/5"]], null]);
+  });
+
+  it("tells its link source which GitHub Enterprise servers an account is signed in to, as it reads the list and as the list changes", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const link: string = "https://ghe.example.com/example-owner/example-repository/issues/5";
+    const answers = new RequestAnswers(context);
+    const release = answers.hold(GitHubNames.readAccountsMethod);
+    answers.hold(GitHubNames.readReferenceMethod);
+
+    await part.activateAsync(context);
+    try {
+      const item = GitLinkReferences.of("/repository")?.find(link, "#5");
+      const before = item?.() ?? null;
+      release(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()), new HostAccountEntry(2, signedIn, "ghe.example.com")]).toJson());
+      await Wait.until(() => expect(item?.()?.reference).toBe("example-owner/example-repository#5"));
+      context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(HostSignIn.signedOut()));
+
+      expect([before, item?.() ?? null]).toEqual([null, null]);
+    }
+    finally {
+      await part.deactivateAsync();
+    }
   });
 
   it("gives the Git view the GitHub pictures of a github.com repository's authors while it is active, and withdraws them once", async () => {
@@ -173,7 +226,7 @@ describe("GitHubWindowPart", () => {
     expect(before).toBeNull();
     expect(provided?.context).toBe(context);
     expect(provided?.account).toEqual(expect.objectContaining({ host: "GitHub", column: "GitHub", mark: "GH", markColor: "#24292f", signIn: GitHubAccountsComponent,
-      features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits] }));
+      features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] }));
     expect([accountOf(), context.callsOf("registerSettingsPage"), context.callsOf("setSettingsRows")]).toEqual([null, [], []]);
   });
 
@@ -394,5 +447,41 @@ describe("GitHubWindowPart", () => {
       ["GitHub", "Enter this code at github.com/login/device.", GitHostCardState.Waiting, "2", null],
       ["Example Bot", "example-bot · Signed in on this computer · no access to your repositories", GitHostCardState.SignedIn, "3", "example-bot"]
     ]);
+  });
+
+  it("gives Accounts and hosts one GitHub Enterprise host while it is active, with the token connect as its dialog and its features, and withdraws it once", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+
+    await part.activateAsync(context);
+    const provided: IProvidedGitHostAccount | null = enterpriseOf();
+    await part.deactivateAsync();
+    await part.deactivateAsync();
+
+    expect(provided?.account).toEqual(expect.objectContaining({ host: "GitHub Enterprise", column: "GitHub Enterprise", mark: "GH", markColor: "#24292f",
+      signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] }));
+    expect([provided?.account.cards(), enterpriseOf()]).toEqual([[new GitHostCard("GitHub Enterprise", enterpriseNote, GitHostCardState.SignedOut, "Connect")], null]);
+  });
+
+  it("shows each GitHub Enterprise account as its own card under that host, naming its server, and leaves them out of GitHub's cards", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const mona: HostAccount = new HostAccount("monalisa", "Mona", null, ["repo"]);
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, signedIn),
+      new HostAccountEntry(2, HostSignIn.signedIn(mona), "ghe.example.com"),
+      new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "ghe.example.com"),
+      new HostAccountEntry(4, HostSignIn.signedOut(), "github.example.org")]).toJson());
+
+    await part.activateAsync(context);
+    await Wait.until(() => expect(enterpriseOf()?.account.cards()).toHaveLength(3));
+    const cards = enterpriseOf()?.account.cards();
+    const gitHub = cardsOf();
+    await part.deactivateAsync();
+
+    expect(cards).toEqual([new GitHostCard("Mona", "monalisa · ghe.example.com", GitHostCardState.SignedIn, "Signed in", "2", mona),
+      new GitHostCard("hubot", "hubot · ghe.example.com", GitHostCardState.SignedIn, "Signed in", "3", new HostAccount("hubot", null, null, ["repo"])),
+      new GitHostCard("github.example.org", enterpriseNote, GitHostCardState.SignedOut, "Connect", "4")]);
+    expect(gitHub).toEqual(signedInCards);
   });
 });

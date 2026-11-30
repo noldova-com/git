@@ -31,6 +31,7 @@ export class AzureDevOpsNames {
   public static readonly readPullRequestChangesMethod: string = "git-azure-devops.readPullRequestChanges";
   public static readonly readPullRequestConflictsMethod: string = "git-azure-devops.readPullRequestConflicts";
   public static readonly readReviewRequestsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readReviewRequestsMethod);
+  public static readonly readRepositoriesMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readRepositoriesMethod);
   public static readonly readCommitCommentsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readCommitCommentsMethod);
   public static readonly readPullRequestThreadsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId,
     HostingNames.readPullRequestThreadsMethod);
@@ -45,7 +46,14 @@ export class AzureDevOpsNames {
   public static readonly abandonPullRequestMethod: string = "git-azure-devops.abandonPullRequest";
   public static readonly searchPeopleMethod: string = "git-azure-devops.searchPeople";
   public static readonly addReviewerMethod: string = "git-azure-devops.addReviewer";
+  public static readonly readAccountsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readAccountsMethod);
+  public static readonly addAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.addAccountMethod);
+  public static readonly readRepositoryAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readRepositoryAccountMethod);
+  public static readonly pickAccountMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.pickAccountMethod);
+  public static readonly readOrganizationAccountMethod: string = "git-azure-devops.readOrganizationAccount";
+  public static readonly readReferenceAccountMethod: string = "git-azure-devops.readReferenceAccount";
   public static readonly signInChangedEvent: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.signInChangedEvent);
+  public static readonly accountsChangedEvent: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.accountsChangedEvent);
   public static readonly capabilities: HostCapabilities = new HostCapabilities([HostCapability.SignIn, HostCapability.ReadItem,
     HostCapability.BranchPullRequest, HostCapability.Checks, HostCapability.Votes, HostCapability.Policies, HostCapability.Builds,
     HostCapability.AutoComplete, HostCapability.WorkItems, HostCapability.AuthorAvatars, HostCapability.PullRequests]);

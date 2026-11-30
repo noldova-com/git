@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -22,7 +21,7 @@ export class GitStashParams {
 
   public constructor(folder: string, message: string | null, includeUntracked: boolean, basedOn: string, reader?: JsonReader) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
-    if (!Object.isNull(message)) {
+    if (message !== null) {
       FieldCheck.requireText(message, Resources.messageField, reader);
       FieldCheck.requireLine(message, Resources.messageField, reader);
     }

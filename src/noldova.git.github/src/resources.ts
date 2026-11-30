@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 export class Resources {
   public static readonly deviceCodeUrl: string = "https://github.com/login/device/code";
   public static readonly accessTokenUrl: string = "https://github.com/login/oauth/access_token";
   public static readonly userUrl: string = "https://api.github.com/user";
+  public static readonly enterpriseHostMessage: string = "Type the GitHub Enterprise server's name, such as github.example.com; github.com signs in with Sign in to GitHub.";
+  public static readonly tokenNotFromWindowMessage: string = "Only a window can sign in with a token.";
   public static readonly scope: string = "repo";
   public static readonly grantType: string = "urn:ietf:params:oauth:grant-type:device_code";
   public static readonly signInSecret: string = "git-github.signIn";
@@ -21,7 +21,9 @@ export class Resources {
   public static readonly unknownAccountMessage: string = "This GitHub account isn't kept on this computer any more.";
   public static readonly keptAccountsUnreadable: string = "The GitHub accounts kept on this computer couldn't be read; only the first account was restored.";
   public static readonly accountAlreadyKept: string = "An added GitHub account signed in as an account already kept here, so its token was forgotten and it ended signed out as already kept.";
+  public static readonly accountsUnreadMessage: string = "The GitHub accounts kept on this computer aren't read, so no account can be added until they are; the ones kept stay as they are.";
   public static readonly accountsNotKept: string = "The GitHub accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes.";
+  public static readonly accessOtherHostReason: string = "The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet.";
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
   public static readonly accessWaitingReason: string = "The sign-in to GitHub isn't finished yet: enter its code at GitHub, or sign in again in Settings, GitHub.";
@@ -110,11 +112,16 @@ export class Resources {
   public static readonly authorField: string = "author";
   public static readonly loginField: string = "login";
   public static readonly hostField: string = "host";
+  public static readonly enterpriseHostPattern: RegExp = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::[1-9][0-9]{0,4})?$/;
   public static readonly accountsField: string = "accounts";
   public static readonly picksField: string = "picks";
   public static readonly avatarUrlField: string = "avatar_url";
   public static readonly titleField: string = "title";
   public static readonly htmlUrlField: string = "html_url";
+  public static readonly fullNameField: string = "full_name";
+  public static readonly cloneUrlField: string = "clone_url";
+  public static readonly privateField: string = "private";
+  public static readonly pushedAtField: string = "pushed_at";
   public static readonly createdAtField: string = "created_at";
   public static readonly closedAtField: string = "closed_at";
   public static readonly commentsField: string = "comments";
@@ -235,6 +242,9 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly pullsPath: string = "pulls";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
+  public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
+  public static readonly repositoriesPageSize: number = 100;
+  public static readonly repositoryPages: number = 3;
   public static readonly checkRunsPageSize: number = 100;
   public static readonly reviewsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
@@ -258,7 +268,6 @@ export class Resources {
   public static readonly incompleteResultsField: string = "incomplete_results";
   public static readonly repositoryUrlField: string = "repository_url";
   public static readonly reviewRequestsPath: string = "/search/issues?q=is%3Apr+is%3Aopen+review-requested%3A%40me&sort=updated&order=desc&per_page=100";
-  public static readonly repositoryApiPrefix: string = "https://api.github.com/repos/";
   public static readonly reviewRequestsHeldFor: number = 60_000;
   public static readonly objectType: string = "object";
   public static readonly stringType: string = "string";
@@ -375,7 +384,7 @@ export class Resources {
   }
 
   public static formatAccountAvatar(id: string | null, login: string): string {
-    return Object.isNull(id) ? `https://${Resources.avatarHost}/${login}` : `https://${Resources.avatarHost}/u/${id}?v=4`;
+    return id === null ? `https://${Resources.avatarHost}/${login}` : `https://${Resources.avatarHost}/u/${id}?v=4`;
   }
 
   public static formatIssueCommentsPath(number: number, page: number): string {
@@ -437,5 +446,29 @@ export class Resources {
 
   public static formatDraftSubject(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatUserUrl(host: string): string {
+    return host === Resources.host ? Resources.userUrl : `${Resources.formatApiUrl(host)}/user`;
+  }
+
+  public static formatApiUrl(host: string): string {
+    return host === Resources.host ? Resources.apiUrl : `https://${host}/api/v3`;
+  }
+
+  public static formatRepositoryApiPrefix(host: string): string {
+    return `${Resources.formatApiUrl(host)}/repos/`;
+  }
+
+  public static formatTokenRefused(host: string): string {
+    return `${host} didn't accept the token. Check that it was copied whole, hasn't expired and has the ${Resources.scope} scope.`;
+  }
+
+  public static formatScopeMissing(host: string): string {
+    return `The token for ${host} doesn't have the ${Resources.scope} scope, which reading and opening pull requests needs. Create one with ${Resources.scope} ticked.`;
+  }
+
+  public static formatServerUnreachable(host: string): string {
+    return `${host} couldn't be reached. Check the server's name and the network, then connect again.`;
   }
 }

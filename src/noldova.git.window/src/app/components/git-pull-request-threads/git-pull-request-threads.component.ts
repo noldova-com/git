@@ -8,6 +8,7 @@
 
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, PendingTasks, type Signal,
   signal, untracked, viewChildren, type WritableSignal } from "@angular/core";
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, TimeFormatService, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { HostComment, HostPullRequestThreads, type HostReference, HostThread, ThreadStatus } from "@noldova/git.hosting.protocol";
@@ -60,6 +61,8 @@ export class GitPullRequestThreadsComponent {
   public readonly isAutoComplete: InputSignal<boolean> = input<boolean>(false);
 
   public readonly references: InputSignal<ILinkReferenceSource | null> = input<ILinkReferenceSource | null>(null);
+
+  public readonly login: InputSignal<string | null> = input<string | null>(null);
 
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
 
@@ -145,7 +148,7 @@ export class GitPullRequestThreadsComponent {
 
   protected async replyAsync(thread: HostThread, method: string): Promise<void> {
     const body: string = this.draftOf(thread);
-    const reply: JsonValue = { reference: this.reference().toJson(), thread: thread.id, parent: Math.min(...thread.comments.map(t => t.id)), body };
+    const reply: JsonValue = { reference: this.reference().toJson(), thread: thread.id, parent: Math.min(...thread.comments.map(t => t.id)), body, ...this.loginField() };
     await this.writeAsync(thread, method, reply, answer => {
       const comment: HostComment = HostComment.fromJson(answer);
       this.replace(thread.id, t => new HostThread(t.id, t.state, t.path, t.line, [...t.comments, comment]));
@@ -173,10 +176,15 @@ export class GitPullRequestThreadsComponent {
 
   private async changeAsync(thread: HostThread, method: string): Promise<void> {
     const state: ThreadStatus = this.isOpen(thread) ? ThreadStatus.Resolved : ThreadStatus.Active;
-    await this.writeAsync(thread, method, { reference: this.reference().toJson(), thread: thread.id, state }, () => {
+    await this.writeAsync(thread, method, { reference: this.reference().toJson(), thread: thread.id, state, ...this.loginField() }, () => {
       this.unfold(thread);
       this.replace(thread.id, t => new HostThread(t.id, state, t.path, t.line, t.comments));
     });
+  }
+
+  private loginField(): Readonly<Record<string, string>> {
+    const login: string | null = this.login();
+    return Object.isNull(login) ? {} : { login };
   }
 
   private replace(id: number, change: (thread: HostThread) => HostThread): void {

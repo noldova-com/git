@@ -638,7 +638,12 @@ export declare enum GitHostFeature {
   /** Creating a branch from a work item. */
   BranchFromItem = "BranchFromItem",
   /** Completing a pull request by itself once its policies pass. */
-  AutoComplete = "AutoComplete"
+  AutoComplete = "AutoComplete",
+  /**
+   * Listing a signed-in account's repositories in the Clone dialog: the host's module, the part of its {@link IGitHostAccount.id} before the dot, answers
+   * `<module id>.readRepositories` from the hosting protocol for an account id its cards name.
+   */
+  CloneList = "CloneList"
 }
 
 /**
@@ -1768,6 +1773,7 @@ export declare class GitPullRequestThreadsComponent {
     "reference": { "alias": "reference"; "required": true; "isSignal": true };
     "isAutoComplete": { "alias": "isAutoComplete"; "required": false; "isSignal": true };
     "references": { "alias": "references"; "required": false; "isSignal": true };
+    "login": { "alias": "login"; "required": false; "isSignal": true };
   }, { "linkOpen": "linkOpen"; "goToLine": "goToLine" }, never, never, true, never>;
 
   /**
@@ -1789,6 +1795,12 @@ export declare class GitPullRequestThreadsComponent {
    * Finds the references the comments write, such as `AB#12` and `!8`, and shows them as chips; `null`, the default, shows the comments as they're written.
    */
   public readonly references: InputSignal<ILinkReferenceSource | null>;
+
+  /**
+   * The signed-in account to reply and change threads as, sent as `login` with each reply and change; `null`, the default, sends none, so the
+   * host writes as the repository's account.
+   */
+  public readonly login: InputSignal<string | null>;
 
   /**
    * A link a comment's Markdown asks to open, with the gesture that opened it.

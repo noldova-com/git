@@ -99,6 +99,10 @@
   text-transform: uppercase;
 }
 
+.group > .count {
+  margin-inline-start: auto;
+}
+
 .group:not(:first-child) {
   margin-top: 0.5rem;
 }
@@ -185,6 +189,10 @@ button.file:hover {
   padding: 0.125rem 0.75rem;
   border-bottom: var(--nol-border-width) solid var(--nol-border);
   white-space: nowrap;
+}
+
+.pane-head > [nol-toolbar-button]:last-child {
+  margin-inline-end: calc(-1 * var(--nol-pill-padding));
 }
 
 .bar {

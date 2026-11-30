@@ -5,7 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import "@noldova/context.core";
 import { type IPermissionRequest, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
@@ -67,12 +66,12 @@ export class PullWriter implements IGitWrite {
     const errors = result.errors.toString(Resources.utf8Encoding);
     const output = { text: errors, source: UntrustedSource.Repository };
     const files = Resources.overwrittenByMergePattern.exec(errors.replaceAll(Resources.crlf, Resources.lineEnd))?.groups?.[Resources.filesGroup];
-    if (!Object.isUndefined(files)) {
+    if (files !== undefined) {
       const paths = files.split(Resources.lineEnd).filter(t => t.length > 0).map(t => LogReader.toLine(t.slice(1)));
       throw new PullChangesInTheWayException(paths, output);
     }
     const unsafe = Resources.unsafeRepositoryPattern.exec(errors)?.groups?.[Resources.folderGroup];
-    if (!Object.isUndefined(unsafe))
+    if (unsafe !== undefined)
       throw new UnsafeRepositoryException(LogReader.toLine(unsafe), output);
     if (Resources.hostKeyFailedPattern.test(errors))
       throw new HostKeyUnknownException(output);
@@ -86,11 +85,11 @@ export class PullWriter implements IGitWrite {
   }
 
   private static pulledOf(status: GitStatus): PulledBranch {
-    if (Object.isNull(status.branch))
+    if (status.branch === null)
       throw new PullDetachedException();
-    if (Object.isNull(status.upstream) || status.upstream.gone)
+    if (status.upstream === null || status.upstream.gone)
       throw new PullNoUpstreamException();
-    if (!Object.isNull(status.operation) || status.entries.some(t => !Object.isNull(t.conflict)))
+    if (status.operation !== null || status.entries.some(t => t.conflict !== null))
       throw new PullConflictsException();
     if (status.upstream.ahead > 0 && status.upstream.behind > 0)
       throw new PullDivergedException();
@@ -100,6 +99,6 @@ export class PullWriter implements IGitWrite {
   private async hasDivergedAsync(top: string, signal?: AbortSignal): Promise<boolean> {
     const result = await this.runner.runAsync(ProgramRun.readGit(PullWriter.COUNTS, top, PullWriter.COUNT_LIMITS, signal));
     const counts = result.exit.code === 0 ? Resources.aheadBehindPattern.exec(result.output.toString(Resources.utf8Encoding))?.groups : undefined;
-    return !Object.isUndefined(counts) && Number(counts[Resources.aheadGroup]) > 0 && Number(counts[Resources.behindGroup]) > 0;
+    return counts !== undefined && Number(counts[Resources.aheadGroup]) > 0 && Number(counts[Resources.behindGroup]) > 0;
   }
 }

@@ -15,6 +15,7 @@ import * as api from "../../src/api/index.ts";
 describe("The protocol package's API", () => {
   it("exports its values, and each enum valued by its names", () => {
     assert.deepEqual(Object.keys(api).toSorted(), [
+      "ClonePhase",
       "ConflictKind",
       "ConflictResolution",
       "DiffFile",
@@ -35,6 +36,9 @@ describe("The protocol package's API", () => {
       "GitBranchTrack",
       "GitBranches",
       "GitChanged",
+      "GitCloneCancelParams",
+      "GitCloneParams",
+      "GitCloneProgress",
       "GitCode",
       "GitCommand",
       "GitCommandLog",
@@ -42,6 +46,8 @@ describe("The protocol package's API", () => {
       "GitCommitDetail",
       "GitCommitDetailParams",
       "GitCommitParams",
+      "GitCommitPath",
+      "GitCommitPaths",
       "GitCommitSignature",
       "GitCommitSigning",
       "GitConflict",
@@ -140,6 +146,7 @@ describe("The protocol package's API", () => {
     assert.deepEqual(api.RemoteTransport, { Ssh: "Ssh", Https: "Https", File: "File", Other: "Other" });
     assert.deepEqual(api.ScanEnd, { Repository: "Repository", Complete: "Complete", RepositoryLimit: "RepositoryLimit", FolderLimit: "FolderLimit", Unreadable: "Unreadable" });
     assert.deepEqual(api.RefKind, { Head: "Head", Branch: "Branch", RemoteBranch: "RemoteBranch", Tag: "Tag" });
+    assert.deepEqual(api.ClonePhase, { Receiving: "Receiving", Resolving: "Resolving", CheckingOut: "CheckingOut" });
     assert.deepEqual(api.UndoMode, { None: "None", Index: "Index", Refs: "Refs", Mixed: "Mixed", Keep: "Keep", Switch: "Switch", Checkpoint: "Checkpoint", Stash: "Stash" });
     assert.deepEqual(api.ResetMode, { Soft: "Soft", Mixed: "Mixed", Keep: "Keep" });
     assert.deepEqual(api.PredictionAction, { Merge: "Merge", CherryPick: "CherryPick", Revert: "Revert" });
@@ -187,7 +194,12 @@ describe("The protocol package's API", () => {
       GhSignInUnconfirmed: "GhSignInUnconfirmed",
       GhSignInNeeded: "GhSignInNeeded",
       PushBehind: "PushBehind",
-      NothingToStash: "NothingToStash"
+      NothingToStash: "NothingToStash",
+      UrlRefused: "UrlRefused",
+      HostUnreachable: "HostUnreachable",
+      RepositoryNotFound: "RepositoryNotFound",
+      FolderNotEmpty: "FolderNotEmpty",
+      AlreadyRepository: "AlreadyRepository"
     });
     assert.deepEqual({ ...api.RiskLevel }, {
       Read: "Read",

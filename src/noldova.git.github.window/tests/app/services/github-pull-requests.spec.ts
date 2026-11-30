@@ -19,6 +19,7 @@ import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
 import { describe, expect, it } from "vitest";
 
+import { GitHubAccountList } from "../../../src/app/services/github-account-list.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
@@ -104,6 +105,19 @@ describe("GitHubPullRequests", () => {
       .toEqual([[true, false, false, false], "GitHub", "git.accounts", null, false]);
   });
 
+  it("claims a GitHub Enterprise remote, in any case, only while an account on its server is signed in, and opens its new pull request there", () => {
+    const host = new Host();
+    const enterprise = new GitRemote("origin", "GHE.example.com", "octocat/site", RemoteTransport.Https);
+    const other = new GitRemote("origin", "github.example.org", "octocat/site", RemoteTransport.Https);
+    const before = host.pullRequests.claims(enterprise);
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("mona", null, null, ["repo"])), "ghe.example.com"),
+      new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]));
+
+    expect([before, host.pullRequests.claims(enterprise), host.pullRequests.claims(other), host.pullRequests.newPullRequestUrl(enterprise, "feature", "main")])
+      .toEqual([false, true, false, "https://ghe.example.com/octocat/site/compare/main...feature?expand=1"]);
+  });
+
   it("opens a new pull request on the repository's compare page, each branch's segments escaped, and has none for a remote without a path", () => {
     const host = new Host();
 
@@ -122,6 +136,21 @@ describe("GitHubPullRequests", () => {
       [new FolderQuery(FOLDER, "origin").toJson(), new RepositoryQuery("github.com", "octocat/site").toJson()]]);
     expect(list()).toEqual(GitPullRequestList.ready([shown]));
     expect(host.pullRequests.listFor(FOLDER, remote)).toBe(list);
+  });
+
+  it("keys a GitHub Enterprise server's rows by the server and the reference, apart from github.com's rows of the same reference shown at once", async () => {
+    const host = new Host();
+    const enterprise = new GitRemote("origin", "ghe.example.com", "octocat/site", RemoteTransport.Https);
+    const enterpriseUrl = "https://ghe.example.com/octocat/site/pull/752";
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+      new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("mona", null, null, ["repo"])), "ghe.example.com")]));
+    host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson(), new HostPullRequestList([new HostPullRequestRow(
+      new HostReference("git-github", "octocat", "site", 752, undefined, "ghe.example.com"), "Export notes as Markdown files", enterpriseUrl, true, 1, 2, 0, 1,
+      "export-notes", "main")], false).toJson());
+
+    const lists = [await host.readAsync(remote, GitPullRequestsState.Ready), await host.readAsync(enterprise, GitPullRequestsState.Ready)];
+
+    expect(lists.map(t => t()?.rows.map(r => [r.key, r.url]))).toEqual([[["octocat/site#752", URL]], [["ghe.example.com/octocat/site#752", enterpriseUrl]]]);
   });
 
   it("keeps the rows it showed while it reads again, and gives another remote its own list", async () => {
