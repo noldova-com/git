@@ -644,6 +644,43 @@ describe("FolderTreeWatch", () => {
     assert.deepEqual(failures.map(String), ["Error: EACCES"]);
   });
 
+  test("skips a changed folder Windows refuses to look at while its removal is pending, watching it again once a recheck finds it, and ends the watch when the worktree itself is refused", async () => {
+    const { tree, repository, failures, live, openedOf, askedOf, checkedAsync, untilAsync, failNextStat } = state;
+    const asked = askedOf();
+    await tree.startAsync();
+    const deep = openedOf("src/deep");
+    failNextStat("EPERM");
+    openedOf("src").watcher.emit("change", "rename", "deep");
+    await untilAsync(() => deep.isClosed);
+    await checkedAsync();
+    const skipped = [live(), failures.length];
+    const before = asked.folders.length;
+    tree.recheck();
+    await untilAsync(() => live().includes("src/deep"));
+    const rechecked = asked.folders[before];
+    failNextStat("EPERM");
+    openedOf("").watcher.emit("change", "rename", repository.folder);
+    await untilAsync(() => failures.length > 0 && live().length === 0);
+
+    assert.deepEqual([skipped, rechecked, failures.map(String)], [[["", "src"], 0], ["bin", "src/deep"], ["Error: EPERM"]]);
+  });
+
+  test("forgets at a recheck a changed file Windows refused to look at while its deletion was pending, though the file came back, never watching it as a folder", async () => {
+    const { tree, repository, failures, live, openedOf, askedOf, checkedAsync, untilAsync, failNextStat } = state;
+    await repository.writeAsync("src/a.ts", "a\n");
+    const asked = askedOf();
+    await tree.startAsync();
+    failNextStat("EPERM");
+    openedOf("src").watcher.emit("change", "rename", "a.ts");
+    await checkedAsync();
+    const before = asked.folders.length;
+    tree.recheck();
+    await untilAsync(() => asked.folders.length > before);
+    await checkedAsync();
+
+    assert.deepEqual([asked.folders[before], live(), failures], [["bin"], ["", "src", "src/deep"], []]);
+  });
+
   test("drops the watches of a folder and those in it once the folder above says it went", async () => {
     const { tree, failures, live, openedOf, checkedAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
