@@ -569,13 +569,26 @@ describe("GitWorkspaceComponent", () => {
       [["git.history", "/work/site", "site"]]]);
   });
 
-  it("gives the Clone dialog its part's context, so the dialog opens where only the workspace's part provides that context, as in an app", async () => {
+  it("gives the Clone dialog its part's context, so the dialog opens and its Choose asks that context for a folder where only the workspace's part provides it, as in an app", async () => {
     const workspace: GitWorkspace = fresh();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, GitFixtures.watching);
     GitFixtures.answerOpenDocuments(context);
+    context.answer("chooseFolderAsync", async () => "/work/chosen");
+    onTestFinished(() => {
+      localStorage.removeItem("git.cloneParent");
+      GitCloneFolders.restore();
+    });
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
     TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
+    const failures: unknown[] = [];
+    const refused = (event: PromiseRejectionEvent): void => {
+      failures.push(event.reason);
+    };
+    window.addEventListener("unhandledrejection", refused);
+    onTestFinished(() => {
+      window.removeEventListener("unhandledrejection", refused);
+    });
     const fixture: ComponentFixture<GitWorkspaceComponent> = TestBed.createComponent(GitWorkspaceComponent);
     fixture.componentRef.setInput("instance", workspace.id);
     fixture.autoDetectChanges();
@@ -595,10 +608,13 @@ describe("GitWorkspaceComponent", () => {
     element.querySelector<HTMLButtonElement>(".empty-clone")?.click();
     await settledAsync(() => dialog()?.querySelector(".url") instanceof HTMLInputElement);
     const titled: boolean = (dialog()?.textContent ?? "").includes("Clone a repository");
+    dialog()?.querySelector<HTMLButtonElement>(".choose")?.click();
+    await settledAsync(() => dialog()?.querySelector(".parent")?.textContent === "/work/chosen" || failures.length > 0);
+    const asked: number = context.callsOf("chooseFolderAsync").length;
     dialog()?.querySelector<HTMLButtonElement>(".cancel")?.click();
     await settledAsync(() => Object.isNull(dialog()));
 
-    expect(titled).toBe(true);
+    expect([titled, asked, failures]).toEqual([true, 1, []]);
   });
 
   it("initializes a folder chosen from the empty page, adding and opening it, and nothing when the person cancels or git refuses", async () => {
