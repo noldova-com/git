@@ -240,12 +240,12 @@ describe("GitViewComponent", () => {
     });
   });
 
-  it("offers nothing from the empty state of a folder with no repository under it", async () => {
+  it("offers only Initialize repository from the empty state of a folder with no repository under it", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
       "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson() }, ".empty");
     await view.untilAsync(() => view.texts(".text")[0]?.includes("no folder under it holds one") === true);
 
-    expect([view.all(".open-found, .actions").length, document.querySelectorAll("nol-git-repository-scan-dialog").length]).toEqual([0, 0]);
+    expect([view.texts(".actions button"), document.querySelectorAll("nol-git-repository-scan-dialog").length]).toEqual([["Initialize repository"], 0]);
   });
 
   it.each([

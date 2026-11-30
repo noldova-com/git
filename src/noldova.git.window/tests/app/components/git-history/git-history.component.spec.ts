@@ -690,7 +690,7 @@ describe("GitHistoryComponent", () => {
       expect([dialogs().length, context.callsOf("openDocument").length]).toEqual([0, 0]);
     });
 
-    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Terminal", async () => {
+    it("offers nothing again once every repository it found is gone, says none is under the folder, and moves the focus to Initialize repository", async () => {
       const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson());
       const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-repository-scan-dialog")];
       await untilAsync(document.body, () => dialogs().length === 1);
@@ -706,10 +706,10 @@ describe("GitHistoryComponent", () => {
       button?.focus();
       button?.click();
       await untilAsync(document.body, () => history.element.querySelector(".open-found") === null);
-      const terminal: HTMLElement | null = history.element.querySelector<HTMLElement>("[data-action=Terminal]");
-      await Wait.until(() => document.activeElement === terminal);
+      const init: HTMLElement | null = history.element.querySelector<HTMLElement>(".init-here");
+      await Wait.until(() => document.activeElement === init);
 
-      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === terminal]).toEqual([1, 0,
+      expect([scansOf(history), dialogs().length, textOf(history), history.context.callsOf("openDocument").length, document.activeElement === init]).toEqual([1, 0,
         "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here.", 0, true]);
     });
 
@@ -844,7 +844,7 @@ describe("GitHistoryComponent", () => {
         const history: RenderedHistory = await renderAsync(new GitRepositoryScan(ScanEnd.Complete, []).toJson());
         const element: HTMLElement = history.element;
         element.style.width = "60rem";
-        await untilAsync(element, () => textOf(history).endsWith("one."));
+        await untilAsync(element, () => textOf(history).endsWith("here."));
         const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
         const box = (selector: string): DOMRect => (element.querySelector(selector) ?? element).getBoundingClientRect();
         const probe: HTMLSpanElement = document.createElement("span");
