@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -21,7 +22,7 @@ export class HostAccountEntry {
 
   public constructor(id: number, signIn: HostSignIn, place: string | null = null, reader?: JsonReader) {
     FieldCheck.requirePositive(id, Resources.idField, reader);
-    if (place !== null)
+    if (!Object.isNull(place))
       FieldCheck.requirePlace(place, Resources.placeField, reader);
 
     this.id = id;
@@ -40,7 +41,7 @@ export class HostAccountEntry {
   public toJson(): JsonObject {
     return {
       [Resources.idField]: this.id, [Resources.signInField]: this.signIn.toJson(),
-      ...(this.place === null ? {} : { [Resources.placeField]: this.place })
+      ...(Object.isNull(this.place) ? {} : { [Resources.placeField]: this.place })
     };
   }
 }

@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { GitJournal, GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 
@@ -26,7 +27,7 @@ export class Journal {
   }
 
   public static limitOf(value: JsonValue): number {
-    return typeof value === "number" && Number.isInteger(value) && value >= Resources.journalLimitMinimum && value <= Resources.journalLimitMaximum
+    return Object.isNumber(value) && Number.isInteger(value) && value >= Resources.journalLimitMinimum && value <= Resources.journalLimitMaximum
       ? value
       : Resources.journalLimit;
   }
@@ -43,7 +44,7 @@ export class Journal {
     const reads = RefSnapshot.readsIndex(undo);
     const indexBefore = reads ? before.index : null;
     const indexAfter = reads ? after.index : null;
-    const kept = undo === UndoMode.Index ? indexBefore !== null && indexAfter !== null : undo !== UndoMode.StashApply || indexBefore !== null;
+    const kept = undo === UndoMode.Index ? !Object.isNull(indexBefore) && !Object.isNull(indexAfter) : undo !== UndoMode.StashApply || !Object.isNull(indexBefore);
     const entry = new GitJournalEntry(
       String(this.next++),
       method,
@@ -62,8 +63,8 @@ export class Journal {
     this.worktrees.set(entry.id, gitFolder);
     const made = RefSnapshot.madeBranchesOf(entry.moves);
     const had = before.settings;
-    const settled = had === null ? null : made.filter(t => had.has(t));
-    if (made.length > 0 && (settled === null || settled.length > 0))
+    const settled = Object.isNull(had) ? null : made.filter(t => had.has(t));
+    if (made.length > 0 && (Object.isNull(settled) || settled.length > 0))
       this.settled.set(entry.id, settled);
     for (const dropped of list.splice(0, Math.max(0, list.length - Journal.limitOf(this.limit())))) {
       this.worktrees.delete(dropped.id);
@@ -87,7 +88,7 @@ export class Journal {
 
   public settledBeforeOf(id: string): readonly string[] | null {
     const settled = this.settled.get(id);
-    return settled === undefined ? [] : settled;
+    return Object.isUndefined(settled) ? [] : settled;
   }
 
   public remove(commonGitFolder: string, id: string): void {

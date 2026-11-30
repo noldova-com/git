@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
@@ -56,7 +57,7 @@ export class StashEntryWriter implements IGitWrite {
   }
 
   public refuse(status: GitStatus): void {
-    if (!this.isDrop && (status.entries.some(t => t.conflict !== null) || status.operation !== null))
+    if (!this.isDrop && (status.entries.some(t => !Object.isNull(t.conflict)) || !Object.isNull(status.operation)))
       throw new PickDuringOperationException();
   }
 
@@ -72,8 +73,8 @@ export class StashEntryWriter implements IGitWrite {
     }
     const paths = await this.pathsAsync(folders, signal);
     const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, signal);
-    this.restorable = checkpoint !== null;
-    this.checkpoint = checkpoint === null ? null : { id: checkpoint, paths };
+    this.restorable = !Object.isNull(checkpoint);
+    this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths };
     const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, entry], signal);
     if (applied.exit.code !== 0) {
       if (await this.isConflictedAsync(folders, signal))

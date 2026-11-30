@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { UndoMode } from "../enums/undo-mode.ts";
@@ -51,29 +52,29 @@ export class GitJournalEntry {
     FieldCheck.requireLine(method, Resources.methodField, reader);
     if (!Resources.dateTimePattern.test(at) || Number.isNaN(Date.parse(at)))
       FieldCheck.fail(Resources.atField, Resources.dateTimeExpected, reader);
-    if (branch !== null)
+    if (!Object.isNull(branch))
       FieldCheck.requireBranchName(branch, Resources.branchField, reader);
-    if (branchAfter !== null)
+    if (!Object.isNull(branchAfter))
       FieldCheck.requireBranchName(branchAfter, Resources.branchAfterField, reader);
-    if (indexBefore !== null)
+    if (!Object.isNull(indexBefore))
       FieldCheck.requireObjectId(indexBefore, Resources.indexBeforeField, reader);
-    if (indexAfter !== null)
+    if (!Object.isNull(indexAfter))
       FieldCheck.requireObjectId(indexAfter, Resources.indexAfterField, reader);
     if (!GitJournalEntry.hasTrees(undo, indexBefore, indexAfter))
       FieldCheck.fail(Resources.indexAfterField, Resources.indexTreesExpected, reader);
-    if (checkpoint !== null) {
+    if (!Object.isNull(checkpoint)) {
       FieldCheck.requireText(checkpoint, Resources.checkpointField, reader);
       FieldCheck.requireLine(checkpoint, Resources.checkpointField, reader);
     }
     paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
     const restores = undo === UndoMode.Checkpoint || undo === UndoMode.StashApply;
-    if ((restores || undo === UndoMode.Stash) !== (checkpoint !== null) || restores !== (paths.length > 0))
+    if ((restores || undo === UndoMode.Stash) !== !Object.isNull(checkpoint) || restores !== (paths.length > 0))
       FieldCheck.fail(Resources.checkpointField, Resources.checkpointExpected, reader);
-    if (undo === UndoMode.Stash && checkpoint !== null)
+    if (undo === UndoMode.Stash && !Object.isNull(checkpoint))
       FieldCheck.requireObjectId(checkpoint, Resources.checkpointField, reader);
-    if (stash !== null)
+    if (!Object.isNull(stash))
       FieldCheck.requireObjectId(stash, Resources.stashField, reader);
-    if ((undo === UndoMode.StashDrop && stash === null) || (stash !== null && undo !== UndoMode.StashDrop && undo !== UndoMode.StashApply))
+    if ((undo === UndoMode.StashDrop && Object.isNull(stash)) || (!Object.isNull(stash) && undo !== UndoMode.StashDrop && undo !== UndoMode.StashApply))
       FieldCheck.fail(Resources.stashField, Resources.stashExpected, reader);
 
     this.id = id;
@@ -128,9 +129,9 @@ export class GitJournalEntry {
 
   private static hasTrees(undo: UndoMode, indexBefore: string | null, indexAfter: string | null): boolean {
     if (undo === UndoMode.Index)
-      return indexBefore !== null && indexAfter !== null;
+      return !Object.isNull(indexBefore) && !Object.isNull(indexAfter);
     if (undo === UndoMode.StashApply)
-      return indexBefore !== null;
-    return indexBefore === null && indexAfter === null;
+      return !Object.isNull(indexBefore);
+    return Object.isNull(indexBefore) && Object.isNull(indexAfter);
   }
 }

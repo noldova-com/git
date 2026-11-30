@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import "@noldova/context.core";
 import { FailureCode, GitCode, GitNames, type GitJournalEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -79,7 +80,7 @@ describe("StashEntryWriter", () => {
     };
     checkpoints.onRestore = async () => {
       for (const [file, content] of captured)
-        await (content === null ? rm(path.join(repository.folder, file), { force: true }) : writeFile(path.join(repository.folder, file), content));
+        await (Object.isNull(content) ? rm(path.join(repository.folder, file), { force: true }) : writeFile(path.join(repository.folder, file), content));
     };
   });
 
@@ -97,7 +98,7 @@ describe("StashEntryWriter", () => {
   const runAsync = async (method: string, id: string, checkpointStore: CheckpointStore = store): Promise<GitJournalEntry> => {
     await writes.runAsync(folders, await fingerprintAsync(), new StashEntryWriter(runner, checkpointStore, method, id), null);
     const entry = journal.read(folders.commonGitFolder).entries.at(-1);
-    assert.ok(entry !== undefined);
+    assert.ok(!Object.isUndefined(entry));
     return entry;
   };
   const undoAsync = async (entry: GitJournalEntry): Promise<void> =>
@@ -167,11 +168,11 @@ describe("StashEntryWriter", () => {
 
     const entry = await runAsync(GitNames.stashPopMethod, id);
     const status = await statuses.readAsync(folders);
-    const conflicted = [status.entries.map(t => [t.path, t.conflict !== null]), status.operation, (await stashesOf()).length];
+    const conflicted = [status.entries.map(t => [t.path, !Object.isNull(t.conflict)]), status.operation, (await stashesOf()).length];
     await undoAsync(entry);
 
     assert.deepEqual(conflicted, [[["a.txt", true]], null, 1]);
-    assert.deepEqual([entry.undo, entry.stash, entry.indexBefore !== null, entry.indexAfter], [UndoMode.StashApply, null, true, null]);
+    assert.deepEqual([entry.undo, entry.stash, !Object.isNull(entry.indexBefore), entry.indexAfter], [UndoMode.StashApply, null, true, null]);
     assert.deepEqual([await statusOf(), await contentOf("a.txt"), (await stashesOf()).length], ["", "committed\n", 1]);
   });
 

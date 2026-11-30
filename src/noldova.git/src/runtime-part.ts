@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import "@noldova/context.core";
 import { Failure, FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration } from "@noldova/desktop.runtime";
 import {
@@ -133,7 +134,7 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = [WorktreeTable.migration];
 
   public get isActive(): boolean {
-    return this.context !== null;
+    return !Object.isNull(this.context);
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -265,7 +266,7 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: request => RuntimePart.answerAsync(async () => {
         const params = GitFolderParams.fromJson(request.payload);
         const top = watches.remove(request.connection, request.window, params.folder);
-        if (top !== null)
+        if (!Object.isNull(top))
           monitor.unwatch(top);
         return null;
       })
@@ -288,7 +289,7 @@ export class RuntimePart implements IRuntimePart {
       write: (params: T) => IGitWrite): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
-          if (request.client !== ShellClients.mainProcess || request.window === null)
+          if (request.client !== ShellClients.mainProcess || Object.isNull(request.window))
             throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
           const params = parse(request.payload);
           await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, write(params), null, request.signal);
@@ -342,7 +343,7 @@ export class RuntimePart implements IRuntimePart {
     const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
     const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
     const windowOf = (client: string, window: number | null): number => {
-      if (client !== ShellClients.mainProcess || window === null)
+      if (client !== ShellClients.mainProcess || Object.isNull(window))
         throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
       return window;
     };
@@ -363,7 +364,7 @@ export class RuntimePart implements IRuntimePart {
         })
       });
     registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), t => t.progress, (t, connection, window) => new CloneWriter(runner, context.log, t.url, t.folder, (phase, percent) => {
-      if (t.progress !== null)
+      if (!Object.isNull(t.progress))
         cloneProgress.publishTo(connection, window, new GitCloneProgress(t.progress, phase, percent).toJson());
     }));
     registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), () => null, t => new InitWriter(runner, repositories, t.folder));
