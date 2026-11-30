@@ -174,7 +174,18 @@ LICENSE file in the root directory of this source tree.
       </nol-section-header>
       @if (isOpen(resources.stashesLabel)) {
         @for (stash of items()?.stashes ?? []; track stash.id) {
-          <div class="row nested" [title]="stash.message"><span class="ms">{{ resources.stashIcon }}</span><span class="grow">{{ stash.message }}</span></div>
+          <button type="button" class="row nested stash" [title]="stash.message" [nolContextMenuTriggerFor]="stashMenu"><span class="ms">{{ resources.stashIcon }}</span><span
+            class="grow">{{ stash.message }}</span></button>
+          <ng-template #stashMenu>
+            @if (switchable(); as status) {
+              <nol-menu>
+                <button nol-menu-item [label]="resources.applyStashLabel" [icon]="resources.applyStashIcon" (triggered)="applyStash(path, stash.id, status)"></button>
+                <button nol-menu-item [label]="resources.popStashLabel" [icon]="resources.popStashIcon" (triggered)="popStash(path, stash.id, status)"></button>
+                <nol-menu-separator />
+                <button nol-menu-item [label]="resources.dropStashLabel" [icon]="resources.deleteIcon" (triggered)="dropStash(path, stash.id, status)"></button>
+              </nol-menu>
+            }
+          </ng-template>
         }
       }
 

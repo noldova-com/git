@@ -200,6 +200,7 @@ export class Resources {
   public static readonly indexBeforeField: string = "indexBefore";
   public static readonly indexAfterField: string = "indexAfter";
   public static readonly checkpointField: string = "checkpoint";
+  public static readonly stashField: string = "stash";
   public static readonly modeField: string = "mode";
   public static readonly expectedField: string = "expected";
   public static readonly maximumJournalEntries: number = 500;
@@ -210,8 +211,9 @@ export class Resources {
   public static readonly journalEntriesExpected: string = "at most 500 entries";
   public static readonly loggedCommandsExpected: string = "at most 200 commands";
   public static readonly exitCodeExpected: string = "a whole number, or null when the command ended without one";
-  public static readonly checkpointExpected: string = "a checkpoint and the paths it puts back exactly when the entry is undone by a checkpoint";
-  public static readonly indexTreesExpected: string = "a tree id before and after exactly when the entry is undone by the index";
+  public static readonly checkpointExpected: string = "a checkpoint and the paths it puts back exactly when the entry is undone by a checkpoint or by unapplying a stash";
+  public static readonly indexTreesExpected: string = "a tree id before and after exactly when the entry is undone by the index, and one before exactly when it unapplies a stash";
+  public static readonly stashExpected: string = "a dropped stash exactly when the entry is undone by storing it back";
   public static readonly maximumLineLength: number = 1000;
   public static readonly maximumAvatarLength: number = 90_000;
   public static readonly avatarImagePattern: RegExp = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u;

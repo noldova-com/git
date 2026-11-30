@@ -79,6 +79,9 @@ export class GitNames {
   public static readonly pullTool: string = "git_pull";
   public static readonly fetchMethod: string = "git.fetch";
   public static readonly stashMethod: string = "git.stash";
+  public static readonly stashApplyMethod: string = "git.stashApply";
+  public static readonly stashPopMethod: string = "git.stashPop";
+  public static readonly stashDropMethod: string = "git.stashDrop";
   public static readonly cloneMethod: string = "git.clone";
   public static readonly initMethod: string = "git.init";
   public static readonly cloneProgressEvent: string = "git.cloneProgress";

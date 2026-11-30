@@ -11,7 +11,7 @@ import { ApplicationRef, signal, type WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostAccount, HostingNames, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import { FailureCode, GitCode } from "@noldova/git.protocol";
@@ -150,10 +150,9 @@ async function untilAsync(done: () => boolean): Promise<void> {
   }
 }
 
-function open(context: FakeWindowPartContext, isFirst: boolean = true): Opened {
-  if (isFirst)
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+function open(context: FakeWindowPartContext): Opened {
   const dialog = TestBed.inject(DialogService).open(GitCloneDialogComponent, ".url");
+  dialog.componentRef?.setInput("context", context);
   opened.push(dialog);
   const answers: (string | null)[] = [];
   dialog.componentInstance?.answered.subscribe(t => answers.push(t));
@@ -304,7 +303,7 @@ describe("GitCloneDialogComponent", () => {
     new Requests(context, {});
     const first: Opened = open(context);
     first.click(".cancel");
-    const second: Opened = open(context, false);
+    const second: Opened = open(context);
     second.click(".nol-dialog-close");
 
     expect([first.answers, second.answers, context.callsOf("requestAsync")]).toEqual([[null], [null], []]);

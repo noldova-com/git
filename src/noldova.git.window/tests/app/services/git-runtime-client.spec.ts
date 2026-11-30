@@ -156,6 +156,23 @@ describe("GitRuntimeClient", () => {
     ]);
   });
 
+  it("applies, pops and drops a stash by its commit with the fingerprint each was based on", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.stashApply": null, "git.stashPop": null, "git.stashDrop": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const id: string = "0123456789abcdef0123456789abcdef01234567";
+
+    await client.applyStashAsync(folder, id, "f1");
+    await client.popStashAsync(folder, id, "f2");
+    await client.dropStashAsync(folder, id, "f3");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.stashApply", { folder, id, basedOn: "f1" }],
+      ["git.stashPop", { folder, id, basedOn: "f2" }],
+      ["git.stashDrop", { folder, id, basedOn: "f3" }]
+    ]);
+  });
+
   it("sends each write with the fingerprint it was based on, and watches and unwatches the folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {

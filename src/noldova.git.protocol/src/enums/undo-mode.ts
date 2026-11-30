@@ -14,7 +14,9 @@ export const UndoMode = {
   Keep: "Keep",
   Switch: "Switch",
   Checkpoint: "Checkpoint",
-  Stash: "Stash"
+  Stash: "Stash",
+  StashApply: "StashApply",
+  StashDrop: "StashDrop"
 } as const;
 
 export type UndoMode = (typeof UndoMode)[keyof typeof UndoMode];

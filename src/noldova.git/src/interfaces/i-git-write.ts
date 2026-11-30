@@ -16,6 +16,7 @@ export interface IGitWrite {
   readonly method: string;
   readonly undo: UndoMode;
   readonly checkpoint?: IWriteCheckpoint | null;
+  readonly dropped?: string | null;
 
   refuse(status: GitStatus): void;
 
