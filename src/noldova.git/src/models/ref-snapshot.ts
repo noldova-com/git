@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { GitRefMove } from "@noldova/git.protocol";
+import { GitRefMove, UndoMode } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
 
@@ -27,6 +27,10 @@ export class RefSnapshot {
 
   public valueOf(name: string): string | null {
     return name === Resources.headRevision ? this.head : this.refs.get(name) ?? null;
+  }
+
+  public static readsIndex(undo: UndoMode): boolean {
+    return undo === UndoMode.Index || undo === UndoMode.StashApply;
   }
 
   public static madeBranchesOf(moves: readonly GitRefMove[]): string[] {

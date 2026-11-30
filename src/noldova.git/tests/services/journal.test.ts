@@ -72,6 +72,20 @@ describe("Journal", () => {
     assert.deepEqual([other.undo, other.indexBefore], [UndoMode.Refs, null]);
   });
 
+  test("keeps a stash apply's tree before, its tree after only when git could write it, its checkpoint and the stash a pop dropped, or none of it when the tree before is unread", () => {
+    const journal = new Journal(clock);
+    const checkpoint = { id: "c-1", paths: ["a.txt"] };
+    const pop = journal.record("/r/.git", "/r/.git", "git.stashPop", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, c), checkpoint, a);
+    const conflicted = journal.record("/r/.git", "/r/.git", "git.stashApply", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, null), checkpoint);
+    const unread = journal.record("/r/.git", "/r/.git", "git.stashPop", UndoMode.StashApply, snapshot("main", a, {}, null), snapshot("main", a, {}, c), checkpoint, a);
+    const drop = journal.record("/r/.git", "/r/.git", "git.stashDrop", UndoMode.StashDrop, snapshot("main", a, {}, null), snapshot("main", a, {}, null), null, a);
+
+    assert.deepEqual([pop.undo, pop.indexBefore, pop.indexAfter, pop.checkpoint, pop.paths, pop.stash], [UndoMode.StashApply, b, c, "c-1", ["a.txt"], a]);
+    assert.deepEqual([conflicted.undo, conflicted.indexBefore, conflicted.indexAfter, conflicted.stash], [UndoMode.StashApply, b, null, null]);
+    assert.deepEqual([unread.undo, unread.indexBefore, unread.checkpoint, unread.paths, unread.stash], [UndoMode.None, null, null, [], null]);
+    assert.deepEqual([drop.undo, drop.indexBefore, drop.stash], [UndoMode.StashDrop, null, a]);
+  });
+
   test("keeps as many writes as the setting asks, and 50 when it isn't a whole number from 1 to 500", () => {
     let limit: JsonValue = 10;
     const journal = new Journal(clock, () => limit);

@@ -62,6 +62,7 @@ export class GitConflictsComponent {
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.instance() ? this.state.status() : null);
   protected readonly conflicted: Signal<readonly string[]> = computed(() => this.status()?.entries.filter(t => !Object.isNull(t.conflict)).map(t => t.path) ?? []);
+  protected readonly resolving: Signal<boolean> = computed(() => !Object.isNullOrUndefined(this.status()?.operation) || this.conflicted().length > 0);
   protected readonly resolved: Signal<readonly GitResolvedFile[]> = computed(() => {
     const conflicted: ReadonlySet<string> = new Set(this.conflicted());
     const recorded: ReadonlyMap<string, GitResolvedBy> = GitResolving.resolutionsOf(this.instance());
@@ -114,8 +115,7 @@ export class GitConflictsComponent {
       untracked(() => void this.readAsync(path));
     });
     effect(() => {
-      const status: GitStatus | null = this.status();
-      if (!Object.isNull(status) && Object.isNull(status.operation))
+      if (!Object.isNull(this.status()) && !this.resolving())
         untracked(() => GitResolving.forget(this.instance()));
     });
     effect(() => {
@@ -123,9 +123,8 @@ export class GitConflictsComponent {
       untracked(() => void this.readFirstConflictsAsync(operation));
     });
     effect(() => {
-      const status: GitStatus | null = this.status();
       const conflicted: ReadonlySet<string> = new Set(this.conflicted());
-      if (!Object.isNullOrUndefined(status?.operation))
+      if (this.resolving())
         untracked(() => void this.checkMarkersAsync(conflicted));
     });
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);

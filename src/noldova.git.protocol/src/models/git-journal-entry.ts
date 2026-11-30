@@ -16,7 +16,7 @@ import { GitRefMove } from "./git-ref-move.ts";
 export class GitJournalEntry {
   private static readonly FIELDS: readonly string[] = [
     Resources.idField, Resources.methodField, Resources.atField, Resources.branchField, Resources.branchAfterField, Resources.movesField, Resources.undoField,
-    Resources.indexBeforeField, Resources.indexAfterField, Resources.checkpointField, Resources.pathsField
+    Resources.indexBeforeField, Resources.indexAfterField, Resources.checkpointField, Resources.pathsField, Resources.stashField
   ];
 
   public readonly id: string;
@@ -30,6 +30,7 @@ export class GitJournalEntry {
   public readonly indexAfter: string | null;
   public readonly checkpoint: string | null;
   public readonly paths: readonly string[];
+  public readonly stash: string | null;
 
   public constructor(
     id: string,
@@ -43,6 +44,7 @@ export class GitJournalEntry {
     indexAfter: string | null,
     checkpoint: string | null = null,
     paths: readonly string[] = [],
+    stash: string | null = null,
     reader?: JsonReader) {
     FieldCheck.requireText(id, Resources.idField, reader);
     FieldCheck.requireLine(id, Resources.idField, reader);
@@ -58,17 +60,22 @@ export class GitJournalEntry {
       FieldCheck.requireObjectId(indexBefore, Resources.indexBeforeField, reader);
     if (!Object.isNull(indexAfter))
       FieldCheck.requireObjectId(indexAfter, Resources.indexAfterField, reader);
-    if ((undo === UndoMode.Index) !== (!Object.isNull(indexBefore) && !Object.isNull(indexAfter)) || (Object.isNull(indexBefore)) !== (Object.isNull(indexAfter)))
+    if (!GitJournalEntry.hasTrees(undo, indexBefore, indexAfter))
       FieldCheck.fail(Resources.indexAfterField, Resources.indexTreesExpected, reader);
     if (!Object.isNull(checkpoint)) {
       FieldCheck.requireText(checkpoint, Resources.checkpointField, reader);
       FieldCheck.requireLine(checkpoint, Resources.checkpointField, reader);
     }
     paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
-    if ((undo === UndoMode.Checkpoint || undo === UndoMode.Stash) !== (!Object.isNull(checkpoint)) || (undo === UndoMode.Checkpoint) !== (paths.length > 0))
+    const restores = undo === UndoMode.Checkpoint || undo === UndoMode.StashApply;
+    if ((restores || undo === UndoMode.Stash) !== !Object.isNull(checkpoint) || restores !== (paths.length > 0))
       FieldCheck.fail(Resources.checkpointField, Resources.checkpointExpected, reader);
     if (undo === UndoMode.Stash && !Object.isNull(checkpoint))
       FieldCheck.requireObjectId(checkpoint, Resources.checkpointField, reader);
+    if (!Object.isNull(stash))
+      FieldCheck.requireObjectId(stash, Resources.stashField, reader);
+    if ((undo === UndoMode.StashDrop && Object.isNull(stash)) || (!Object.isNull(stash) && undo !== UndoMode.StashDrop && undo !== UndoMode.StashApply))
+      FieldCheck.fail(Resources.stashField, Resources.stashExpected, reader);
 
     this.id = id;
     this.method = method;
@@ -81,6 +88,7 @@ export class GitJournalEntry {
     this.indexAfter = indexAfter;
     this.checkpoint = checkpoint;
     this.paths = paths;
+    this.stash = stash;
   }
 
   public static fromJson(value: unknown, path?: string): GitJournalEntry {
@@ -98,6 +106,7 @@ export class GitJournalEntry {
       reader.readNullableString(Resources.indexAfterField),
       reader.readNullableString(Resources.checkpointField),
       reader.readStringArray(Resources.pathsField),
+      reader.readNullableString(Resources.stashField),
       reader);
   }
 
@@ -113,7 +122,16 @@ export class GitJournalEntry {
       [Resources.indexBeforeField]: this.indexBefore,
       [Resources.indexAfterField]: this.indexAfter,
       [Resources.checkpointField]: this.checkpoint,
-      [Resources.pathsField]: [...this.paths]
+      [Resources.pathsField]: [...this.paths],
+      [Resources.stashField]: this.stash
     };
+  }
+
+  private static hasTrees(undo: UndoMode, indexBefore: string | null, indexAfter: string | null): boolean {
+    if (undo === UndoMode.Index)
+      return !Object.isNull(indexBefore) && !Object.isNull(indexAfter);
+    if (undo === UndoMode.StashApply)
+      return !Object.isNull(indexBefore);
+    return Object.isNull(indexBefore) && Object.isNull(indexAfter);
   }
 }
