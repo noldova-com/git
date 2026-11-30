@@ -248,7 +248,7 @@ export class GitWorkspaceComponent {
 
   private addAndOpen(folder: string): void {
     this.addFolders([folder]);
-    GitWorkspacePages.openRepository(this.context, folder);
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
   }
 
   private async addRepositoryAsync(): Promise<void> {
