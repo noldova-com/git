@@ -17,6 +17,7 @@ import { HostAccount, HostingNames, HostRepository, HostRepositoryList } from "@
 import { FailureCode, GitCode } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { GitCloneDialogComponent } from "../../../../src/app/components/git-clone-dialog/git-clone-dialog.component.ts";
 import { GitHostCardState } from "../../../../src/app/enums/git-host-card-state.ts";
@@ -105,8 +106,8 @@ class Opened {
     tick();
   }
 
-  public press(selector: string): void {
-    this.find(selector).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  public press(selector: string, key: string = "Enter"): void {
+    this.find(selector).dispatchEvent(new KeyboardEvent("keydown", { key, cancelable: true }));
     tick();
   }
 
@@ -368,6 +369,65 @@ describe("GitCloneDialogComponent", () => {
       [["git-github.readRepositories", { account: 7 }]], [["https://github.com/team/site.git", "/work/site"]], ["/work/site"]]);
   });
 
+  it("keeps the list one Tab stop on its filter, moves the pick with the arrow keys keeping it in view, clones it on Enter, and keeps the pick while cloning", async () => {
+    GitCloneFolders.remember("/work");
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    const many: readonly HostRepository[] = Array.from({ length: 30 }, (_, index) => new HostRepository(`team/repo${String(index)}`,
+      `https://github.com/team/repo${String(index)}.git`, false, null));
+    new Requests(host, { "git-github.readRepositories": new HostRepositoryList(many, false).toJson() });
+    provideAccounts(host, signal([signedIn("7", "octocat")]));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const clone: Held = new Requests(context, {}).hold("git.clone");
+    const dialog: Opened = open(context);
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.texts(".repository .name").length === 30);
+    const filter: HTMLInputElement = dialog.find<HTMLInputElement>(".filter");
+    const list: HTMLElement = dialog.find(".repositories");
+    const shown = (): readonly unknown[] => {
+      const row: Element | null = dialog.host.querySelector(".repository[aria-selected=true]");
+      const box: DOMRect = row?.getBoundingClientRect() ?? new DOMRect();
+      return [row?.querySelector(".name")?.textContent?.trim(), filter.getAttribute("aria-activedescendant") === row?.id,
+        box.top >= list.getBoundingClientRect().top && box.bottom <= list.getBoundingClientRect().bottom];
+    };
+    filter.focus();
+    const unpicked: readonly unknown[] = [filter.getAttribute("aria-activedescendant"), filter.getAttribute("role"), filter.getAttribute("aria-controls") === list.id];
+    const moves: (readonly unknown[])[] = [];
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "Home"]) {
+      dialog.press(".filter", key);
+      await untilAsync(() => shown()[2] === true);
+      moves.push(shown());
+    }
+    await userEvent.tab();
+    const next: boolean = document.activeElement === dialog.find(".choose");
+    dialog.press(".filter");
+    await untilAsync(() => dialog.cloneCalls().length === 1);
+    const disabled: readonly (string | null)[] = [...new Set([...dialog.host.querySelectorAll(".repository")].map(t => t.getAttribute("aria-disabled")))];
+    dialog.click(".repository:nth-child(5)");
+    const kept: readonly unknown[] = shown();
+    clone.resolve(null);
+    await untilAsync(() => dialog.answers.length === 1);
+
+    expect([unpicked, moves, next]).toEqual([[null, "combobox", true], [["team/repo29", true, true], ["team/repo0", true, true], ["team/repo1", true, true],
+      ["team/repo0", true, true], ["team/repo0", true, true]], true]);
+    expect([dialog.host.querySelectorAll(".repositories [tabindex], .repositories button").length, list.tabIndex, disabled, kept, dialog.cloneCalls().map(t => Object.isObject(t) && "url" in t ? t.url : null)])
+      .toEqual([0, -1, ["true"], ["team/repo0", true, true], ["https://github.com/team/repo0.git"]]);
+  });
+
+  it("moves nothing with the arrow keys while no repository matches the filter", async () => {
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    new Requests(host, { "git-github.readRepositories": new HostRepositoryList([site], false).toJson() });
+    provideAccounts(host, signal([signedIn("7", "octocat")]));
+    const dialog: Opened = open(new FakeWindowPartContext());
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.texts(".repository").length === 1);
+    dialog.type(".filter", "nothing");
+    dialog.press(".filter", "ArrowDown");
+    dialog.press(".filter", "ArrowUp");
+
+    expect([dialog.find(".filter").getAttribute("aria-activedescendant"), dialog.find<HTMLInputElement>(".name-field").value, dialog.text(".status")])
+      .toEqual([null, "", "No repository matches."]);
+  });
+
   it("says when an account's list can't be read, is signed out, is empty, matches nothing or holds only its first rows", async () => {
     const host: FakeWindowPartContext = new FakeWindowPartContext();
     const lists: Readonly<Record<number, JsonValue | Error>> = {
@@ -376,10 +436,11 @@ describe("GitCloneDialogComponent", () => {
       3: new Error("broken"),
       4: HostRepositoryList.signedOut().toJson(),
       5: new HostRepositoryList([], false).toJson(),
-      6: new HostRepositoryList([site, api], true).toJson()
+      6: new HostRepositoryList([site, api], true).toJson(),
+      7: new HostRepositoryList([site], false).toJson()
     };
     new Requests(host, { "git-github.readRepositories": params => lists[Object.isObject(params) && "account" in params && Object.isNumber(params["account"]) ? params["account"] : 0] ?? null });
-    provideAccounts(host, signal(["1", "2", "3", "4", "5", "6"].map(t => signedIn(t, `user${t}`))));
+    provideAccounts(host, signal(["1", "2", "3", "4", "5", "6", "7"].map(t => signedIn(t, `user${t}`))));
     const dialog: Opened = open(new FakeWindowPartContext());
 
     const texts: (string | null)[] = [];
@@ -389,12 +450,16 @@ describe("GitCloneDialogComponent", () => {
       texts.push(dialog.text(".status"));
     }
     dialog.type(".filter", "nothing");
+    const firstRows: string | null = dialog.text(".status");
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.text(".status") !== "Reading the repositories…");
+    dialog.type(".filter", "nothing");
 
     expect(texts.slice(0, 1)).toEqual(["GitHub isn't reachable."]);
     expect(texts[1]).toMatch(/^GitHub's rate limit/u);
     expect(texts.slice(2)).toEqual(["The repositories couldn't be read.", "Sign in to this account again to list its repositories.", "This account has no repositories.",
       "Showing the first 2; to clone another, enter its URL."]);
-    expect(dialog.text(".status")).toBe("No repository matches.");
+    expect([firstRows, dialog.text(".status")]).toEqual(["No repository among the first 2 matches; to clone another, enter its URL.", "No repository matches."]);
   });
 
   it("shows only the URL tab for a host without the list, and goes back to it once the chosen account signs out", async () => {

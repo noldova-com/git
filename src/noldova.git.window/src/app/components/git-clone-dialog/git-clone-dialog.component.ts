@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, inject, linkedSignal, output, type OutputEmitterRef, signal, type Signal, type WritableSignal } from "@angular/core";
+import {
+  afterNextRender, Component, computed, ElementRef, inject, Injector, linkedSignal, output, type OutputEmitterRef, signal, type Signal, type WritableSignal
+} from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
@@ -32,16 +34,21 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
   styleUrl: "./git-clone-dialog.component.css"
 })
 export class GitCloneDialogComponent {
+  private static lists: number = 0;
+
   public readonly answered: OutputEmitterRef<string | null> = output<string | null>();
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly lists: WritableSignal<ReadonlyMap<string, HostRepositoryList | string>> = signal<ReadonlyMap<string, HostRepositoryList | string>>(new Map());
   private readonly list: Signal<HostRepositoryList | string | null> = computed(() => this.lists().get(this.chosen()) ?? null);
   private isClosed: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly listId: string = Resources.formatCloneListId(++GitCloneDialogComponent.lists);
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly size: DialogSize = DialogSize.Medium;
   protected readonly cloning: WritableSignal<string | null> = signal<string | null>(null);
@@ -60,6 +67,10 @@ export class GitCloneDialogComponent {
     const text: string = this.filter().trim().toLowerCase();
     return list instanceof HostRepositoryList ? list.rows.filter(t => t.name.toLowerCase().includes(text)) : [];
   });
+  protected readonly activeId: Signal<string | null> = computed(() => {
+    const index: number = this.rows().findIndex(t => t === this.picked());
+    return index < 0 ? null : Resources.formatCloneOptionId(this.listId, index);
+  });
   protected readonly status: Signal<string | null> = computed(() => {
     const list: HostRepositoryList | string | null = this.list();
     if (Object.isNull(list))
@@ -71,7 +82,7 @@ export class GitCloneDialogComponent {
     if (list.rows.length === 0)
       return Resources.cloneListEmpty;
     if (this.rows().length === 0)
-      return Resources.cloneListNoMatches;
+      return list.hasMore ? Resources.formatCloneListNoMatchesMore(list.rows.length) : Resources.cloneListNoMatches;
     return list.hasMore ? Resources.formatCloneListMore(list.rows.length) : null;
   });
   protected readonly url: Signal<string> = computed(() => Object.isNull(this.source()) ? this.typed().trim() : this.picked()?.url ?? "");
@@ -100,8 +111,29 @@ export class GitCloneDialogComponent {
   }
 
   protected pick(repository: HostRepository): void {
+    if (!Object.isNull(this.cloning()))
+      return;
     this.picked.set(repository);
     this.failure.set(null);
+  }
+
+  protected onKey(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void this.cloneAsync();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp")
+      return;
+    event.preventDefault();
+    const rows: readonly HostRepository[] = this.rows();
+    const index: number = rows.findIndex(t => t === this.picked());
+    const next: HostRepository | undefined = event.key === "ArrowUp" && index < 0 ? rows.at(-1) : rows[(index + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length];
+    if (Object.isUndefined(next))
+      return;
+    this.pick(next);
+    const id: string = Resources.formatCloneOptionId(this.listId, rows.indexOf(next));
+    afterNextRender(() => this.host.querySelector(`#${id}`)?.scrollIntoView({ block: "nearest" }), { injector: this.injector });
   }
 
   protected async chooseParentAsync(): Promise<void> {

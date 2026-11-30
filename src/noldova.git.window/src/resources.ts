@@ -1351,6 +1351,18 @@ export class Resources {
     return `Showing the first ${count}; to clone another, enter its URL.`;
   }
 
+  public static formatCloneListNoMatchesMore(count: number): string {
+    return `No repository among the first ${count} matches; to clone another, enter its URL.`;
+  }
+
+  public static formatCloneListId(list: number): string {
+    return `git-clone-repositories-${list}`;
+  }
+
+  public static formatCloneOptionId(list: string, index: number): string {
+    return `${list}-${index}`;
+  }
+
   public static formatClonePhase(phase: ClonePhase, percent: number): string {
     return `${Resources.clonePhases[phase]} ${percent}%`;
   }
