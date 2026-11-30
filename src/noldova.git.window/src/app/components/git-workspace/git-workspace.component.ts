@@ -225,6 +225,7 @@ export class GitWorkspaceComponent {
 
   private clone(): void {
     const dialog = this.dialogs.open(GitCloneDialogComponent, ".url");
+    dialog.componentRef?.setInput("context", this.context);
     dialog.componentInstance?.answered.subscribe(folder => {
       dialog.close();
       if (!Object.isNull(folder))

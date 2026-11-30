@@ -569,6 +569,28 @@ describe("GitWorkspaceComponent", () => {
       [["git.history", "/work/site", "site"]]]);
   });
 
+  it("gives the Clone dialog its part's context, so the dialog opens where only the workspace's part provides that context, as in an app", async () => {
+    const workspace: GitWorkspace = fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, GitFixtures.watching);
+    GitFixtures.answerOpenDocuments(context);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
+    TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
+    const fixture: ComponentFixture<GitWorkspaceComponent> = TestBed.createComponent(GitWorkspaceComponent);
+    fixture.componentRef.setInput("instance", workspace.id);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-git-clone-dialog");
+    await GitFixtures.untilAsync(() => !Object.isNull(element.querySelector(".empty-clone")));
+    element.querySelector<HTMLButtonElement>(".empty-clone")?.click();
+    await GitFixtures.untilAsync(() => dialog()?.querySelector(".url") instanceof HTMLInputElement);
+    const titled: boolean = (dialog()?.textContent ?? "").includes("Clone a repository");
+    dialog()?.querySelector<HTMLButtonElement>(".cancel")?.click();
+    await GitFixtures.untilAsync(() => Object.isNull(dialog()));
+
+    expect(titled).toBe(true);
+  });
+
   it("initializes a folder chosen from the empty page, adding and opening it, and nothing when the person cancels or git refuses", async () => {
     const workspace: GitWorkspace = fresh();
     const refused: Error = GitFixtures.failure(FailureCode.Refused, GitCode.AlreadyRepository, "The folder is already in a repository.");
