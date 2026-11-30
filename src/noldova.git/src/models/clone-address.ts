@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 
 export class CloneAddress {
@@ -19,7 +21,7 @@ export class CloneAddress {
 
   public static of(typed: string): CloneAddress {
     const match = Resources.cloneUserinfoPattern.exec(typed);
-    if (match === null)
+    if (Object.isNull(match))
       return new CloneAddress(typed, false);
     const scheme = match[0].indexOf(Resources.cloneSchemeEnd) + Resources.cloneSchemeEnd.length;
     const userinfo = match[0].slice(scheme, -1);

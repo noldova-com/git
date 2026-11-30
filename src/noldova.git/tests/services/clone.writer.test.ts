@@ -310,7 +310,7 @@ describe("CloneWriter", () => {
     const clones = commands.filter(t => t.includes(" clone "));
     assert.deepEqual([
       clones.map(t => new SentAddress(t.includes(` -- ${url.replace("http://", "http://person@")} `), t.includes(` -- ${url} `), t.includes("s3cret") || t.includes("t0ken"))),
-      authorizations.filter(t => t !== undefined && /s3cret|t0ken/v.test(Buffer.from(t.replace(/^Basic /v, ""), "base64").toString("utf8"))),
+      authorizations.filter(t => !Object.isUndefined(t) && /s3cret|t0ken/v.test(Buffer.from(t.replace(/^Basic /v, ""), "base64").toString("utf8"))),
       await isMissingAsync(copy)
     ], [[new SentAddress(true, false, false), new SentAddress(false, true, false), new SentAddress(true, false, false)], [], true]);
   });

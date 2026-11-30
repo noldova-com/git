@@ -1141,7 +1141,6 @@ export class Resources {
     return `Left alone the worktree at ${folder}, which the module didn't make.`;
   }
 
-
   public static formatCloneCleanupFailed(folder: string, failure: string): string {
     return `Couldn't remove what a failed or cancelled clone left in ${folder}: ${failure}`;
   }
