@@ -579,12 +579,12 @@ describe("GitWorkspaceComponent", () => {
       localStorage.removeItem("git.cloneParent");
       GitCloneFolders.restore();
     });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
+    TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
     const failures: unknown[] = [];
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation((error: unknown) => {
       failures.push(error);
     });
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
-    TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
     const fixture: ComponentFixture<GitWorkspaceComponent> = TestBed.createComponent(GitWorkspaceComponent);
     fixture.componentRef.setInput("instance", workspace.id);
     fixture.autoDetectChanges();
