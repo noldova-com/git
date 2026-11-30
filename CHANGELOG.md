@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.12
+
+- Clone a repository… opens its dialog in an app, from a workspace's Add repository menu, its empty state and Search, rather than only the dialog's backdrop. The Clone dialog takes its window part's context from the workspace that opens it (#192).
+- Each stash in the Repository panel has a menu with Apply, Pop and Drop, and each one can be undone from the journal as other writes are. Pop drops the stash only after a clean apply. An apply or pop that conflicts leaves the files in conflict and opens the Conflicts screen. With no operation in progress, that screen heads the files "Resolving conflicts on <branch>", without Abort or Continue. The runtime's new `git.stashApply`, `git.stashPop` and `git.stashDrop` take `GitPickParams` with the stash's commit, for the app's main process only. `@noldova/git.protocol` adds `GitNames`' `stashApplyMethod`, `stashPopMethod` and `stashDropMethod`, `UndoMode`'s `StashApply` and `StashDrop`, and `GitJournalEntry`'s `stash`. A consumer's `Record` over `UndoMode` must now cover the two new modes. A consumer that constructs `GitJournalEntry` with a `reader` must pass `stash` before it, because the new parameter comes ahead of `reader` (#189).
+
 ## 0.0.11
 
 - The window clones a repository and starts one in a folder. Add repository, on the Dashboard's and a workspace's toolbar, is a menu with Add a local repository…, Clone a repository… and Initialize a repository…, and Search runs `git.cloneRepository` and `git.initRepository`, which start on the Dashboard. The Clone dialog takes a URL, or a repository from a signed-in GitHub or Azure DevOps account's list, filtered by name and picked with the arrow keys; a folder to clone into, which it remembers, and a name it takes from the address; it shows git's phase and percent, stops the clone on Cancel through the runtime's new `git.cancelClone`, and keeps a failure's own message in the dialog. A clone or an init goes onto the page it was started from and opens. `GitHostFeature` in `@noldova/git.window` adds `CloneList`, for a host module whose cards' accounts can list their repositories (#177).
