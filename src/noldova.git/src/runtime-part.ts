@@ -20,6 +20,7 @@ import {
   GitCommitDetailParams,
   GitFetchParams,
   GitStashParams,
+  GitCloneCancelParams,
   GitCloneParams,
   GitCloneProgress,
   GitFolderParams,
@@ -335,21 +336,44 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
     registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
-    const registerNew = <T>(name: string, parse: (payload: unknown) => T, write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
+    const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
+    const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
+    const windowOf = (client: string, window: number | null): number => {
+      if (client !== ShellClients.mainProcess || window === null)
+        throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
+      return window;
+    };
+    const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,
+      write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
-          const window = request.window;
-          if (request.client !== ShellClients.mainProcess || window === null)
-            throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
-          await writes.runNewAsync(write(parse(request.payload), request.connection, window), t => repositories.readAsync(t), request.signal);
+          const window = windowOf(request.client, request.window);
+          const params = parse(request.payload);
+          const entry = { key: keyOf(request.connection, progressOf(params)), cancel: new AbortController() };
+          running.add(entry);
+          try {
+            await writes.runNewAsync(write(params, request.connection, window), t => repositories.readAsync(t), AbortSignal.any([request.signal, entry.cancel.signal]));
+          } finally {
+            running.delete(entry);
+          }
           return null;
         })
       });
-    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), (t, connection, window) => new CloneWriter(runner, context.log, t.url, t.folder, (phase, percent) => {
+    registerNew(GitNames.cloneMethod, t => GitCloneParams.fromJson(t), t => t.progress, (t, connection, window) => new CloneWriter(runner, context.log, t.url, t.folder, (phase, percent) => {
       if (t.progress !== null)
         cloneProgress.publishTo(connection, window, new GitCloneProgress(t.progress, phase, percent).toJson());
     }));
-    registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), t => new InitWriter(runner, repositories, t.folder));
+    registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), () => null, t => new InitWriter(runner, repositories, t.folder));
+    context.registerMethod(GitNames.cancelCloneMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        const key = keyOf(request.connection, GitCloneCancelParams.fromJson(request.payload).progress);
+        for (const entry of running)
+          if (entry.key === key)
+            entry.cancel.abort(new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.cloneCancelled)));
+        return null;
+      })
+    });
     const tools = new GitTools({
       runner, repositories, statuses, diffs, logs, branchesReader: branches, hooks, filters, reads: this.reads, writes, sessionBranches: this.branches
     });

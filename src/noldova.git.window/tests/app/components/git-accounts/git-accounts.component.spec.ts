@@ -239,7 +239,8 @@ describe("GitAccountsComponent", () => {
       ["Builds on commits", "yes check Yes", "no remove No"],
       ["Work items", "no remove No", "yes check Yes"],
       ["Branch from item", "no remove No", "no remove No"],
-      ["Auto-complete", "no remove No", "no remove No"]
+      ["Auto-complete", "no remove No", "no remove No"],
+      ["Clone from a list", "no remove No", "no remove No"]
     ]);
   });
 

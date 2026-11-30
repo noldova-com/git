@@ -67,7 +67,8 @@
       "git.merge",
       "git.fetch",
       "git.clone",
-      "git.init"
+      "git.init",
+      "git.cancelClone"
     ],
     "events": ["git.changed", "git.cloneProgress"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
@@ -78,6 +79,8 @@
       "git.openConflicts",
       "git.openWorkspace",
       "git.openAcross",
+      "git.cloneRepository",
+      "git.initRepository",
       "git.fetchChanges",
       "git.pullChanges",
       "git.pushChanges",

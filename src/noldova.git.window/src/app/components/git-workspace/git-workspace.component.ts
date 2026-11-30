@@ -12,9 +12,11 @@ import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
-import { ButtonComponent, CheckboxComponent, DialogService, IconButtonComponent, TextFieldComponent, ToolbarButtonComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TextFieldComponent,
+  ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { GitAddKind } from "../../enums/git-add-kind.ts";
 import { GitAgentState } from "../../enums/git-agent-state.ts";
 import { GitWorkspaceView } from "../../enums/git-workspace-view.ts";
 import type { IGitWorkspaceAcrossPage } from "../../interfaces/i-git-workspace-across-page.ts";
@@ -34,6 +36,7 @@ import type { GitWorkspaceReviews } from "../../models/git-workspace-reviews.ts"
 import { GitWorkspaceRow } from "../../models/git-workspace-row.ts";
 import { GitWorkspaceRun } from "../../models/git-workspace-run.ts";
 import { GitWorkspaceSide } from "../../models/git-workspace-side.ts";
+import { GitAddRequests } from "../../services/git-add-requests.ts";
 import { GitAgents } from "../../services/git-agents.ts";
 import type { GitDetailView } from "../../services/git-detail-view.ts";
 import { GitPullRequests } from "../../services/git-pull-requests.ts";
@@ -48,13 +51,15 @@ import { GitWorkspacePullRequests } from "../../services/git-workspace-pull-requ
 import { GitWorkspaces } from "../../services/git-workspaces.ts";
 import { GitWorkspaceSides } from "../../services/git-workspace-sides.ts";
 import { GitBulkBranchDialogComponent } from "../git-bulk-branch-dialog/git-bulk-branch-dialog.component.ts";
+import { GitCloneDialogComponent } from "../git-clone-dialog/git-clone-dialog.component.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
 import { GitVisibleDirective } from "./git-visible.directive.ts";
 import { GitWorkspaceViewCount } from "../../models/git-workspace-view-count.ts";
 
 @Component({
   selector: "nol-git-workspace",
-  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, GitVisibleDirective, IconButtonComponent, TextFieldComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, GitVisibleDirective, IconButtonComponent, MenuComponent, MenuItemComponent,
+    MenuTriggerDirective, TextFieldComponent, ToolbarButtonComponent],
   templateUrl: "./git-workspace.component.html",
   styleUrl: "./git-workspace.component.css"
 })
@@ -62,6 +67,8 @@ export class GitWorkspaceComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly addKinds: typeof GitAddKind = GitAddKind;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly around: typeof GitReferencePart.around = GitReferencePart.around;
   protected readonly filter: WritableSignal<string> = signal("");
   protected readonly selected: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
@@ -124,6 +131,15 @@ export class GitWorkspaceComponent {
   private readonly nameField: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("nameField", { read: ElementRef<HTMLInputElement> });
 
   public constructor() {
+    effect(() => {
+      const kind: GitAddKind | null = GitAddRequests.asked();
+      if (Object.isNull(kind) || this.instance() !== Resources.openRepositoriesInstance)
+        return;
+      untracked(() => {
+        GitAddRequests.clear();
+        this.add(kind);
+      });
+    });
     effect(() => {
       const field: HTMLInputElement | undefined = this.nameField()?.nativeElement;
       field?.focus();
@@ -198,7 +214,44 @@ export class GitWorkspaceComponent {
     });
   }
 
-  protected async addRepositoryAsync(): Promise<void> {
+  protected add(kind: GitAddKind): void {
+    if (kind === GitAddKind.Clone)
+      this.clone();
+    else if (kind === GitAddKind.Init)
+      void this.initAsync();
+    else
+      void this.addRepositoryAsync();
+  }
+
+  private clone(): void {
+    const dialog = this.dialogs.open(GitCloneDialogComponent, ".url");
+    dialog.componentInstance?.answered.subscribe(folder => {
+      dialog.close();
+      if (!Object.isNull(folder))
+        this.addAndOpen(folder);
+    });
+  }
+
+  private async initAsync(): Promise<void> {
+    const folder: string | null = await this.context.chooseFolderAsync();
+    if (Object.isNull(folder))
+      return;
+    try {
+      await this.client.initAsync(folder);
+    }
+    catch (error) {
+      this.errors.handleError(error);
+      return;
+    }
+    this.addAndOpen(folder);
+  }
+
+  private addAndOpen(folder: string): void {
+    this.addFolders([folder]);
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
+  }
+
+  private async addRepositoryAsync(): Promise<void> {
     const folder: string | null = await this.context.chooseFolderAsync();
     if (Object.isNull(folder))
       return;

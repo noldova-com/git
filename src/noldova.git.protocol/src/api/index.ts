@@ -106,6 +106,7 @@ export { SigningFormat } from "../enums/signing-format.ts";
 export { GitPredictParams } from "../models/git-predict-params.ts";
 export { GitPrediction } from "../models/git-prediction.ts";
 export { GitFetchParams } from "../models/git-fetch-params.ts";
+export { GitCloneCancelParams } from "../models/git-clone-cancel-params.ts";
 export { GitCloneParams } from "../models/git-clone-params.ts";
 export { GitCloneProgress } from "../models/git-clone-progress.ts";
 export { GitStashParams } from "../models/git-stash-params.ts";
