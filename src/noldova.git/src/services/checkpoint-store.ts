@@ -36,7 +36,7 @@ export class CheckpointStore {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       return null;
-    const result = await checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), signal);
+    const result = await CheckpointStore.withinAsync(within => checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), within), signal);
     if (!result.outcome.isCaptured || Object.isNull(result.checkpoint))
       throw new CheckpointFailedException(Resources.formatCaptureFailed(result.outcome.value, result.contentLimit, change));
     return result.checkpoint.id;
@@ -53,6 +53,25 @@ export class CheckpointStore {
     const restore = await checkpoints.restoreAsync(new RestoreRequest(folder, preview.plan), signal);
     if (!restore.outcome.isRestored)
       throw new CheckpointFailedException(Resources.formatRestoreFailed(restore.outcome.value));
+  }
+
+  private static async withinAsync<T>(run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(new CheckpointFailedException(Resources.captureTimedOut)), Resources.captureDeadline);
+    const within = Object.isUndefined(signal) ? deadline.signal : AbortSignal.any([signal, deadline.signal]);
+    const { promise: stopped, reject } = Promise.withResolvers<never>();
+    const stop = (): void => reject(within.reason);
+    if (within.aborted)
+      stop();
+    else
+      within.addEventListener("abort", stop, { once: true });
+    try {
+      return await Promise.race([run(within), stopped]);
+    }
+    finally {
+      clearTimeout(timer);
+      within.removeEventListener("abort", stop);
+    }
   }
 
   private static folderOf(top: string): FolderReference {
