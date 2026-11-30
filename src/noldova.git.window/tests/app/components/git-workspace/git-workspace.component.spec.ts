@@ -102,7 +102,7 @@ describe("GitWorkspaceComponent", () => {
         queueMicrotask(() => Screen.checks.forEach(check => check()));
         return null;
       });
-      context.allow("openDocument");
+      context.answer("openDocument", () => queueMicrotask(() => Screen.checks.forEach(check => check())));
       context.allow("updateDocument");
       context.allow("closeDocument");
       const active: WritableSignal<boolean> = signal(true);
@@ -560,7 +560,7 @@ describe("GitWorkspaceComponent", () => {
     field.dispatchEvent(new Event("input"));
     TestBed.inject(ApplicationRef).tick();
     dialog.querySelector<HTMLButtonElement>(".clone")?.click();
-    await screen.untilAsync(() => dialogs().length === 0 && screen.rows().length === 2);
+    await screen.untilAsync(() => dialogs().length === 0 && screen.rows().length === 2 && screen.context.callsOf("openDocument").length > 0);
 
     expect([cancelled, GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([["/work/a"], ["/work/a", "/work/site"],
       [["git.history", "/work/site", "site"]]]);
@@ -581,7 +581,7 @@ describe("GitWorkspaceComponent", () => {
     screen.click(".empty-init");
     const failure: unknown = await handled;
     screen.click(".empty-init");
-    await screen.untilAsync(() => screen.rows().length === 1);
+    await screen.untilAsync(() => screen.rows().length === 1 && screen.context.callsOf("openDocument").length > 0);
 
     expect([failure, screen.folders("git.init"), GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([refused,
       ["/work/inside", "/work/fresh"], ["/work/fresh"], [["git.history", "/work/fresh", "fresh"]]]);
