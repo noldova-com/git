@@ -324,6 +324,43 @@ describe("GitFileGroupComponent", () => {
     ]);
   });
 
+  it("ends a hunk's header text before its action in a narrow panel, ellipsized and whole in its tooltip, and keeps the header in view while the code scrolls", async () => {
+    const header: string = "namespace Sample.Inventory.Orders.Shipping.Labels.Printing";
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(entries).toJson(),
+      "git.diff": GitFixtures.diffUnder("docs/c.md", header, new FixtureLine(LineKind.Context, "a"),
+        new FixtureLine(LineKind.Added, "const label = new ShippingLabel(order.address, order.weight, order.carrier, order.service, order.reference);")).toJson()
+    });
+    view.element.style.width = "16rem";
+    const rem = (pixels: number): number => pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
+    row.querySelector<HTMLElement>(".name")?.click();
+    await view.untilAsync(() => !Object.isNull(row.querySelector(".hunk-action")));
+    const diff: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .diff");
+    const text: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .hunk-text");
+    const action: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .hunk-action");
+    const measure = (): readonly unknown[] => {
+      const box: DOMRect = diff.getBoundingClientRect();
+      const textBox: DOMRect = text.getBoundingClientRect();
+      const actionBox: DOMRect = action.getBoundingClientRect();
+      return [rem(actionBox.left - textBox.right) >= 0.5, rem(textBox.left - box.left) > 0, rem(box.right - actionBox.right) >= 0];
+    };
+
+    const atStart: readonly unknown[] = measure();
+    const start: number = text.getBoundingClientRect().left;
+    const clipped: readonly unknown[] = [text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow, text.title];
+    diff.scrollLeft = diff.scrollWidth;
+    await view.untilAsync(() => diff.scrollLeft > 0);
+    const scrolled: readonly unknown[] = measure();
+    const moved: number = rem(Math.abs(text.getBoundingClientRect().left - start));
+
+    expect(diff.scrollWidth > diff.clientWidth).toBe(true);
+    expect([atStart, scrolled]).toEqual([[true, true, true], [true, true, true]]);
+    expect(moved).toBeLessThan(0.125);
+    expect(clipped).toEqual([true, "ellipsis", `@@ -1,1 +1,2 @@ ${header}`]);
+  });
+
   it("colors an open diff's code as the editor does, its signs plain and its lines on their added and removed backgrounds, reading only the open diff's lines", async () => {
     const read = vi.spyOn(TextMateTokenizer.prototype, "tokenizeLine");
     onTestFinished(() => read.mockRestore());
