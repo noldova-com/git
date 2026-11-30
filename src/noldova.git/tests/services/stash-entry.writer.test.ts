@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import "@noldova/context.core";
+import { PermissionDetailKind } from "@noldova/desktop.runtime";
 import { FailureCode, GitCode, GitNames, type GitJournalEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -232,6 +233,35 @@ describe("StashEntryWriter", () => {
       && error.message === "git stash drop failed; its output comes with the failure as untrusted text.");
 
     assert.deepEqual([(await stashesOf()).length, journal.read(folders.commonGitFolder).entries], [1, []]);
+  });
+
+  test("fails an apply whose paths git can't list with git's output, capturing and journaling nothing", async () => {
+    const id = await stashChangesAsync("Lanes");
+    runner.failing = "diff-tree";
+
+    await assert.rejects(runAsync(GitNames.stashApplyMethod, id), (error: unknown) => error instanceof GitFailedException
+      && error.message === "git diff-tree -r failed; its output comes with the failure as untrusted text.");
+
+    assert.deepEqual([await statusOf(), checkpoints.captures, journal.read(folders.commonGitFolder).entries], ["", [], []]);
+  });
+
+  test("fails a drop's undo whose message git can't read with git's output, storing nothing back", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashDropMethod, id);
+    runner.failing = `--format=%s ${id}`;
+
+    await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof GitFailedException && error.output?.source === UntrustedSource.Repository);
+
+    assert.deepEqual(await stashesOf(), []);
+  });
+
+  test("names the dropped stash's commit when an agent asks to undo a drop", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashDropMethod, id);
+
+    const request = await new UndoWriter(runner, snapshots, journal, store, entry.id).requestAsync(folders, await statuses.readAsync(folders), null);
+
+    assert.deepEqual([request?.title, request?.details], ["Undo git.stashDrop", [{ label: "Stash", kind: PermissionDetailKind.Code, value: id }]]);
   });
 
   test("never asks: each is the person's own click", async () => {

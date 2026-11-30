@@ -257,7 +257,7 @@ export class GitRepositoryComponent {
   }
 
   private async unstashAsync(folder: string, write: () => Promise<void>): Promise<void> {
-    if (await this.writeAsync(folder, write) && folder === this.folder() && (this.status()?.entries.some(t => !Object.isNull(t.conflict)) ?? false))
+    if (await this.writeAsync(folder, write) && folder === this.folder() && this.status()?.entries.some(t => !Object.isNull(t.conflict)) === true)
       this.context.openDocument(Resources.conflictsDocumentName, folder, Resources.formatConflictsTitle(folder));
   }
 
