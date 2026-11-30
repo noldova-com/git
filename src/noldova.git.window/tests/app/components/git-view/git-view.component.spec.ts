@@ -194,6 +194,30 @@ describe("GitViewComponent", () => {
     expect([count("git.watch"), count("git.unwatch"), view.state.watchFailure()]).toEqual([3, 1, null]);
   });
 
+  it.each([
+    ["accepted", null],
+    ["refused", GitFixtures.failure(FailureCode.NotRepository)]
+  ])("watches the folder no more once it was left while the init's watch waited on the window focus's, which is then %s", async (_name, answer) => {
+    const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(),
+      "git.watch": GitFixtures.failure(FailureCode.NotRepository), "git.status": GitFixtures.failure(FailureCode.NotRepository) };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
+    await view.untilAsync(() => view.all(".init-here").length === 1);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.init", "git.watch"], answers);
+    const count = (method: string): number => view.context.callsOf("requestAsync").filter(t => t[0] === method).length;
+    view.find(".init-here").click();
+    await view.untilAsync(() => count("git.init") === 1);
+    window.dispatchEvent(new Event("focus"));
+    await view.untilAsync(() => count("git.watch") === 2);
+    await held.answerAsync("git.init", null);
+    await Wait.drainedAsync();
+    view.folder.set(null);
+    await view.untilAsync(() => count("git.unwatch") === 1);
+    await held.answerAsync("git.watch", answer);
+    await Wait.drainedAsync();
+
+    expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 1]);
+  });
+
   it("shows Initialize busy while git starts the repository, and reports a failed init, keeping the state", async () => {
     const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "git.status": GitFixtures.failure(FailureCode.NotRepository) };
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");

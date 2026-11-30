@@ -18,6 +18,8 @@ interface FolderWatch {
 export class GitFolderWatch {
   private readonly client: GitRuntimeClient;
   private current: FolderWatch | null = null;
+  private last: string | null = null;
+  private moves: number = 0;
 
   public constructor(client: GitRuntimeClient) {
     this.client = client;
@@ -26,11 +28,15 @@ export class GitFolderWatch {
   public async watchAsync(folder: string): Promise<void> {
     const current: FolderWatch | null = this.current;
     if (current?.folder === folder) {
-      if (await GitFolderWatch.acceptedAsync(current) && this.current === current)
+      const moves: number = this.moves;
+      if (await GitFolderWatch.acceptedAsync(current) || moves !== this.moves)
         return;
       await this.watchAsync(folder);
       return;
     }
+    if (folder !== this.last)
+      this.moves++;
+    this.last = folder;
     const watch: FolderWatch = { folder, started: this.client.watchAsync(folder) };
     this.current = watch;
     try {
@@ -44,6 +50,7 @@ export class GitFolderWatch {
   }
 
   public async unwatchAsync(folder: string): Promise<void> {
+    this.moves++;
     if (this.current?.folder === folder)
       this.current = null;
     await this.client.unwatchAsync(folder);

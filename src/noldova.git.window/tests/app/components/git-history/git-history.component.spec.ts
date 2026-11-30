@@ -853,6 +853,30 @@ describe("GitHistoryComponent", () => {
       expect([count("git.watch"), count("git.unwatch")]).toEqual([3, 2]);
     });
 
+    it.each([
+      ["accepted", null],
+      ["refused", notRepository]
+    ])("watches the folder no more once the page left it while the init's watch waited on the one sent on coming back, which is then %s", async (_name, answer) => {
+      const [history, , fixture] = await renderHeldAsync();
+      const held: GitHeldRequests = new GitHeldRequests(history.context, ["git.init", "git.watch"], initAnswers(() => false));
+      const count = (method: string): number => callsOf(history, method).filter(t => Object.isObject(t) && "folder" in t && t.folder === "/work/group").length;
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      fixture.componentRef.setInput("instance", "/work/group");
+      await untilAsync(history.element, () => textOf(history).includes("/work/group") && count("git.watch") === 2);
+      await held.answerAsync("git.init", null);
+      await Wait.drainedAsync();
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other") && count("git.unwatch") === 2);
+      await held.answerAsync("git.watch", null);
+      await held.answerAsync("git.watch", answer);
+      await Wait.drainedAsync();
+
+      expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 2]);
+    });
+
     it.each(AppearanceFixture.modes)("draws Initialize repository under the message's text, on its edge, one row gap below it, and Open the repositories found… after it on its row, in %s mode", async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       onTestFinished(() => AppearanceFixture.reset());
