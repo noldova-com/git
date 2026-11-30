@@ -541,7 +541,10 @@ describe("GitWorkspaceComponent", () => {
   it("clones from the Add menu into the workspace and opens the repository it made, adding nothing when the dialog is cancelled", async () => {
     const workspace: GitWorkspace = fresh("/work/a");
     GitCloneFolders.remember("/work");
-    onTestFinished(() => GitCloneFolders.restore());
+    onTestFinished(() => {
+      localStorage.removeItem("git.cloneParent");
+      GitCloneFolders.restore();
+    });
     const screen: Screen = Screen.render(workspace.id, {}, Promise.resolve(), { "git.clone /work/site": null });
     const dialogs = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-git-clone-dialog")];
     const openAsync = async (): Promise<HTMLElement> => {

@@ -16,7 +16,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostAccount, HostingNames, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import { FailureCode, GitCode } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { GitCloneDialogComponent } from "../../../../src/app/components/git-clone-dialog/git-clone-dialog.component.ts";
 import { GitHostCardState } from "../../../../src/app/enums/git-host-card-state.ts";
@@ -177,6 +177,11 @@ const notes: HostRepository = new HostRepository("team/notes", "https://github.c
 const api: HostRepository = new HostRepository("kim/api", "https://github.com/kim/api.git", false, null);
 
 describe("GitCloneDialogComponent", () => {
+  beforeEach(() => {
+    localStorage.removeItem("git.cloneParent");
+    GitCloneFolders.restore();
+  });
+
   afterEach(() => {
     for (const dialog of opened.splice(0))
       dialog.close();
@@ -184,11 +189,12 @@ describe("GitCloneDialogComponent", () => {
     GitCloneFolders.restore();
   });
 
-  it("clones a typed address into the chosen folder under the name it takes from the address, showing git's progress, and answers the new folder", async () => {
+  it("clones a typed address into the chosen folder under the name it takes from the address, showing git's progress, and answers the new folder, keeping the folder when a later Choose is cancelled", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: Requests = new Requests(context, {});
     const clone: Held = requests.hold("git.clone");
-    context.answer("chooseFolderAsync", async () => "/work");
+    const folders: (string | null)[] = ["/work", null];
+    context.answer("chooseFolderAsync", async () => folders.shift() ?? null);
     const dialog: Opened = open(context);
 
     const pills: boolean = dialog.has("nol-choice-pills");
@@ -198,6 +204,8 @@ describe("GitCloneDialogComponent", () => {
     dialog.click(".choose");
     await untilAsync(() => dialog.text(".parent") === "/work");
     const chosen: readonly unknown[] = [dialog.isOff(".clone"), localStorage.getItem("git.cloneParent")];
+    dialog.click(".choose");
+    await untilAsync(() => context.callsOf("chooseFolderAsync").length === 2);
     dialog.click(".clone");
     await untilAsync(() => dialog.cloneCalls().length === 1);
     const id: string = dialog.progressId();
@@ -217,7 +225,7 @@ describe("GitCloneDialogComponent", () => {
     expect(dialog.cloneCalls()).toEqual([{ url: "https://github.com/team/site.git", folder: "/work/site", progress: id }]);
     expect([started, phases]).toEqual([["Starting the clone…", null, true, true, true],
       ["Receiving objects 45% 0.45", "Resolving deltas 10% 0.1", "Checking out files 100% 1"]]);
-    expect([dialog.answers, context.activeCallsOf("onEvent")]).toEqual([["/work/site"], []]);
+    expect([dialog.answers, context.activeCallsOf("onEvent"), localStorage.getItem("git.cloneParent")]).toEqual([["/work/site"], [], "[\"/work\"]"]);
   });
 
   it("keeps Clone off until there is an address, a folder and a name it can use, says why a name is refused, and clones on Enter once it can", async () => {

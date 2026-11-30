@@ -38,6 +38,7 @@ export class GitCloneDialogComponent {
   private readonly dates: TimeFormatService = inject(TimeFormatService);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly lists: WritableSignal<ReadonlyMap<string, HostRepositoryList | string>> = signal<ReadonlyMap<string, HostRepositoryList | string>>(new Map());
+  private readonly list: Signal<HostRepositoryList | string | null> = computed(() => this.lists().get(this.chosen()) ?? null);
   private isClosed: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
@@ -55,12 +56,12 @@ export class GitCloneDialogComponent {
   protected readonly filter: WritableSignal<string> = signal("");
   protected readonly picked: WritableSignal<HostRepository | null> = signal<HostRepository | null>(null);
   protected readonly rows: Signal<readonly HostRepository[]> = computed(() => {
-    const list: HostRepositoryList | string | null = this.listOf(this.source());
+    const list: HostRepositoryList | string | null = this.list();
     const text: string = this.filter().trim().toLowerCase();
     return list instanceof HostRepositoryList ? list.rows.filter(t => t.name.toLowerCase().includes(text)) : [];
   });
   protected readonly status: Signal<string | null> = computed(() => {
-    const list: HostRepositoryList | string | null = this.listOf(this.source());
+    const list: HostRepositoryList | string | null = this.list();
     if (Object.isNull(list))
       return Resources.cloneListReading;
     if (Object.isString(list))
@@ -155,10 +156,6 @@ export class GitCloneDialogComponent {
   private close(): void {
     this.isClosed = true;
     this.answered.emit(null);
-  }
-
-  private listOf(source: GitCloneSource | null): HostRepositoryList | string | null {
-    return Object.isNull(source) ? null : this.lists().get(source.key) ?? null;
   }
 
   private async readAsync(source: GitCloneSource): Promise<void> {
