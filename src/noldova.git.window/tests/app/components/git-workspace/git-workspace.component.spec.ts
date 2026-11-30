@@ -610,11 +610,12 @@ describe("GitWorkspaceComponent", () => {
     expect(screen.texts(".side [aria-current=page]")).toEqual(["dashboard Dashboard 2"]);
   });
 
-  it("opens a repository's history from its name, which puts it among the ones opened lately only once it reads it", () => {
+  it("opens a repository's history from its name, which puts it among the ones opened lately only once it reads it", async () => {
     const workspace: GitWorkspace = fresh("/work/site");
     const screen: Screen = Screen.render(workspace.id);
 
     screen.click(".name-cell");
+    await screen.untilAsync(() => screen.context.callsOf("openDocument").length > 0);
 
     expect([screen.context.callsOf("openDocument"), GitRecentRepositories.recent()]).toEqual([[["git.history", "/work/site", "site"]], []]);
   });

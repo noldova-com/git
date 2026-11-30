@@ -249,6 +249,7 @@ describe("GitRepositoryComponent", () => {
     const before: readonly unknown[] = looks();
     tags()[0]?.click();
     await fixture.whenStable();
+    await domAsync(() => context.callsOf("openDocument").length > 0);
     const view: GitBranchView | null = GitViewing.branchOf(GitFixtures.folder);
 
     expect([before, looks(), view?.commitId, view?.branch, context.callsOf("openDocument").at(-1)?.[0]]).toEqual([

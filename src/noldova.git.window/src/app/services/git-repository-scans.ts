@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ErrorHandler } from "@angular/core";
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
@@ -30,11 +31,11 @@ export class GitRepositoryScans {
     });
   }
 
-  public static offerAsTabs(dialogs: DialogService, context: IWindowPartContext, folder: string, scan: GitRepositoryScan): void {
+  public static offerAsTabs(dialogs: DialogService, context: IWindowPartContext, errors: ErrorHandler, folder: string, scan: GitRepositoryScan): void {
     GitRepositoryScans.offer(dialogs, folder, scan, chosen => {
       for (const repository of chosen) {
         GitRecentRepositories.remember(repository);
-        GitWorkspacePages.openRepository(context, repository);
+        GitWorkspacePages.openRepository(context, repository, errors);
       }
     });
   }
