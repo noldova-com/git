@@ -12,17 +12,19 @@ LICENSE file in the root directory of this source tree.
       (valueChange)="choose($event)" />
   }
   @if (source(); as current) {
-    <input nol-text-field class="filter" type="search" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
-      [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
-    <div class="repositories" role="listbox" [attr.aria-label]="current.label">
-      @for (repository of rows(); track repository.url) {
-        <button type="button" role="option" class="repository" [class.picked]="picked() === repository" [attr.aria-selected]="picked() === repository"
-          [disabled]="cloning() !== null" [title]="repository.url" (click)="pick(repository)">
+    <input nol-text-field class="filter" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" [attr.aria-controls]="listId"
+      [attr.aria-activedescendant]="activeId()" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
+      [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" (keydown)="onKey($event)" />
+    <div class="repositories" role="listbox" tabindex="-1" [id]="listId" [attr.aria-label]="current.label">
+      @for (repository of rows(); track repository.url; let index = $index) {
+        <div role="option" class="repository" [id]="resources.formatCloneOptionId(listId, index)" [class.picked]="picked() === repository"
+          [attr.aria-selected]="picked() === repository" [attr.aria-disabled]="cloning() !== null" [title]="repository.url" (pointerdown)="$event.preventDefault()"
+          (click)="pick(repository)">
           <span class="name">{{ repository.name }}</span>
           @if (repository.isPrivate) {
             <span class="small muted private">{{ resources.privateLabel }}</span>
           }
-        </button>
+        </div>
       }
     </div>
     @if (status(); as text) {
