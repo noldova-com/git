@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AccountQuery, HostRepository, HostRepositoryList, RepositorySearch } from "@noldova/git.hosting.protocol";
+import { HostRepository, HostRepositoryList, RepositoryListQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
@@ -54,7 +54,7 @@ describe("GitHubReads repositories", () => {
     rig.github.answer(FakeGitHub.json([repository(1, { private: true }), repository(2, { pushed_at: null, owner: { login: "monalisa" }, fork: true }),
       ...Array.from({ length: 98 }, (_t, i) => repository(i + 3))]), pageOf(101, 2));
 
-    const list = await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal);
+    const list = await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
 
     assert.deepEqual([list.rows.length, list.hasMore, list.isSignedIn, list.rows.at(-1)?.name], [102, false, true, "octocat/repository-102"]);
     assert.deepEqual(list.rows.slice(0, 2), [
@@ -68,7 +68,7 @@ describe("GitHubReads repositories", () => {
     const rig = new Rig();
     rig.github.answer(pageOf(1, 100), pageOf(101, 100), pageOf(201, 100));
 
-    const list = await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal);
+    const list = await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
 
     assert.deepEqual([list.rows.length, list.hasMore, rig.github.requests.length], [300, true, 3]);
   });
@@ -77,10 +77,20 @@ describe("GitHubReads repositories", () => {
     const rig = new Rig();
     rig.github.answer(pageOf(1, 100), pageOf(100, 3));
 
-    const list = await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal);
+    const list = await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
 
     assert.deepEqual([list.rows.length, list.hasMore, list.rows.filter(t => t.name === "octocat/repository-100").length, list.rows.at(-1)?.name],
       [102, false, 1, "octocat/repository-102"]);
+  });
+
+  it("reads the list from GitHub again on a fresh query, even within a minute of the last read, which an ordinary read answers from the kept pages", async () => {
+    const rig = new Rig();
+    rig.github.answer(pageOf(1, 2), pageOf(1, 3));
+
+    const lists = [await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal),
+      await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, true), signal)];
+
+    assert.deepEqual([lists.map(t => t.rows.length), rig.github.urls()], [[2, 2, 3], [listUrl, listUrl]]);
   });
 
   it("searches past the list's three pages, keeping the repositories whose name holds the text, until a page isn't full", async () => {
@@ -110,7 +120,7 @@ describe("GitHubReads repositories", () => {
     rig.signIn.servers.set("github.example.com", [new SignedInAccount(4, "mona", "ghe_mona")]);
     rig.github.answer(FakeGitHub.json([repository(1, { clone_url: "https://github.example.com/octocat/repository-1.git" })]), FakeGitHub.json({}, 404));
 
-    const lists = [await rig.reads.readRepositoriesAsync(new AccountQuery(4), signal), await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal)];
+    const lists = [await rig.reads.readRepositoriesAsync(new RepositoryListQuery(4, false), signal), await rig.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal)];
 
     assert.deepEqual(lists.map(t => [t.rows.map(r => r.url), t.hasMore, t.isSignedIn]), [[["https://github.example.com/octocat/repository-1.git"], false, true],
       [[], false, true]]);
@@ -124,10 +134,10 @@ describe("GitHubReads repositories", () => {
     const switched = new Rig();
     const release = switched.github.hold();
 
-    const reading = switched.reads.readRepositoriesAsync(new AccountQuery(1), signal);
+    const reading = switched.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
     switched.signIn.answer("token", "gho_other");
     release(FakeGitHub.json([]));
-    const lists = [await signedOut.reads.readRepositoriesAsync(new AccountQuery(1), signal), await rig.reads.readRepositoriesAsync(new AccountQuery(7), signal),
+    const lists = [await signedOut.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await rig.reads.readRepositoriesAsync(new RepositoryListQuery(7, false), signal),
       await reading];
 
     assert.deepEqual(lists, [HostRepositoryList.signedOut(), HostRepositoryList.signedOut(), HostRepositoryList.signedOut()]);
@@ -140,7 +150,7 @@ describe("GitHubReads repositories", () => {
     rigs[1]?.github.answer(FakeGitHub.json([repository(1, { clone_url: "http://github.com/a/b.git" })]));
     rigs[2]?.github.answer(FakeGitHub.json({ message: "not a list" }));
 
-    const failures = await Promise.all(rigs.map(t => t.reads.readRepositoriesAsync(new AccountQuery(1), signal).then(() => null, codeOf)));
+    const failures = await Promise.all(rigs.map(t => t.reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal).then(() => null, codeOf)));
 
     assert.deepEqual(failures, [FailureCode.Unauthorized, FailureCode.Unavailable, FailureCode.Unavailable]);
     assert.deepEqual(rigs.map(t => t.signIn.callsOf("refusedAsync")), [[["gho_token"]], [], []]);

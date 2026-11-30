@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AccountQuery, HostingNames, HostRepositoryList, RepositorySearch } from "@noldova/git.hosting.protocol";
+import { HostingNames, HostRepositoryList, RepositoryListQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources.ts";
 import type { IProvidedGitHostAccount } from "../interfaces/i-provided-git-host-account.ts";
@@ -28,9 +28,9 @@ export class GitCloneSource {
     this.account = account;
   }
 
-  public async readAsync(): Promise<HostRepositoryList> {
+  public async readAsync(isFresh: boolean): Promise<HostRepositoryList> {
     return HostRepositoryList.fromJson(await this.provided.context.requestAsync(this.methodOf(HostingNames.readRepositoriesMethod),
-      new AccountQuery(this.account).toJson()));
+      new RepositoryListQuery(this.account, isFresh).toJson()));
   }
 
   public async searchAsync(text: string): Promise<HostRepositoryList> {

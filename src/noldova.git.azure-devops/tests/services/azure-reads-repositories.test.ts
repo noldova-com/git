@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AccountQuery, HostRepository, HostRepositoryList, RepositorySearch } from "@noldova/git.hosting.protocol";
+import { HostRepository, HostRepositoryList, RepositoryListQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { AzureCredential } from "../../src/models/azure-credential.ts";
@@ -44,7 +44,7 @@ describe("AzureReads repositories", () => {
     azure.answer(FakeAzure.json({ count: 4, value: [repository("Website", "web"), repository("api", "Service", {}, "public"), repository("Website", "Archive", { isDisabled: true }),
       repository("Website", "docs", { isDisabled: false, isFork: true }, null)] }));
 
-    const list = await reads.readRepositoriesAsync(new AccountQuery(1), signal);
+    const list = await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
 
     assert.deepEqual(list, new HostRepositoryList([new HostRepository("api/Service", "https://dev.azure.com/fabrikam/api/_git/Service", false, null, "api", false),
       new HostRepository("Website/docs", "https://dev.azure.com/fabrikam/Website/_git/docs", true, null, "Website", true),
@@ -53,13 +53,25 @@ describe("AzureReads repositories", () => {
       monalisaToken.authorization]]);
   });
 
+  it("asks Azure DevOps on every read, fresh or not, as it keeps no answer", async () => {
+    const azure = new FakeAzure();
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+    azure.answer(FakeAzure.json({ value: [repository("Website", "web")] }), FakeAzure.json({ value: [repository("Website", "web"), repository("Website", "docs")] }),
+      FakeAzure.json({ value: [] }));
+
+    const lists = [await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await reads.readRepositoriesAsync(new RepositoryListQuery(1, true), signal),
+      await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal)];
+
+    assert.deepEqual([lists.map(t => t.rows.length), azure.requests.length], [[1, 2, 0], 3]);
+  });
+
   it("keeps the first 300 by name and tells there are more, and none from an answer the host doesn't find", async () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
     azure.answer(FakeAzure.json({ value: Array.from({ length: 301 }, (_t, i) => repository("Website", `repo-${String(i).padStart(3, "0")}`)) }),
       FakeAzure.json({}, 404));
 
-    const lists = [await reads.readRepositoriesAsync(new AccountQuery(1), signal), await reads.readRepositoriesAsync(new AccountQuery(1), signal)];
+    const lists = [await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal)];
 
     assert.deepEqual(lists.map(t => [t.rows.length, t.rows.at(-1)?.name, t.hasMore]), [[300, "Website/repo-299", true], [0, undefined, false]]);
   });
@@ -83,12 +95,12 @@ describe("AzureReads repositories", () => {
     const switched = new AzureReads(new AzureApi(azure.fetch), switching, new FakeModuleLog());
     const release = azure.hold();
 
-    const reading = switched.readRepositoriesAsync(new AccountQuery(1), signal);
+    const reading = switched.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
     await azure.askedAsync(1);
     switching.held = [];
     release(FakeAzure.json({ value: [repository("Website", "web")] }));
-    const lists = [await noOrganization.readRepositoriesAsync(new AccountQuery(1), signal), await signedOut.readRepositoriesAsync(new AccountQuery(1), signal),
-      await switched.readRepositoriesAsync(new AccountQuery(2), signal), await reading];
+    const lists = [await noOrganization.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await signedOut.readRepositoriesAsync(new RepositoryListQuery(1, false), signal),
+      await switched.readRepositoriesAsync(new RepositoryListQuery(2, false), signal), await reading];
 
     assert.deepEqual(lists, Array.from({ length: 4 }, () => HostRepositoryList.signedOut()));
     assert.equal(azure.requests.length, 1);
@@ -102,7 +114,7 @@ describe("AzureReads repositories", () => {
     const failures = await Promise.all(answers.map((answer, i) => {
       const azure = new FakeAzure();
       azure.answer(answer);
-      return new AzureReads(new AzureApi(azure.fetch), tokens[i] ?? new FakeToken(), new FakeModuleLog()).readRepositoriesAsync(new AccountQuery(1), signal)
+      return new AzureReads(new AzureApi(azure.fetch), tokens[i] ?? new FakeToken(), new FakeModuleLog()).readRepositoriesAsync(new RepositoryListQuery(1, false), signal)
         .then(() => null, codeOf);
     }));
 

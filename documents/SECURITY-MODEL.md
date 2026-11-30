@@ -215,7 +215,7 @@ The Clone dialog lists the repositories of one account the person picks, and sea
 
 | Read | What it sends and keeps |
 |---|---|
-| `git-github.readRepositories` | Up to three pages of `/user/repos` with that account's token, to the host that account signed in to, never another account's token; the answers are kept for a short while by the same cache as the module's other reads, per token. Only each repository's name, clone address, privacy, last push, owner and whether it is a fork reach the window. |
+| `git-github.readRepositories` | Up to three pages of `/user/repos` with that account's token, to the host that account signed in to, never another account's token; the answers are kept for a short while by the same cache as the module's other reads, per token, and a fresh read, which the Clone dialog's Refresh asks for, asks GitHub again with the same token. Only each repository's name, clone address, privacy, last push, owner and whether it is a fork reach the window. |
 | `git-github.searchRepositories` | The same reads as `readRepositories`, with the same token, host and cache, up to ten pages; the text never leaves the module, which matches it against the names itself, and only the matching rows reach the window. |
 | `git-azure-devops.readRepositories` | One read of the account's organization's `_apis/git/repositories` with that account's token; nothing is kept. Only each repository's project and name, web address, whether its project is public and whether it is a fork reach the window. |
 | `git-azure-devops.searchRepositories` | The same read as `readRepositories`; the text never leaves the module, and only the matching rows reach the window. |

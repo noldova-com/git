@@ -877,9 +877,10 @@ export declare class HostingNames {
   public static readonly readReviewRequestsMethod: string;
 
   /**
-   * The method that takes an `AccountQuery` as JSON and answers the repositories that account can clone as `HostRepositoryList` JSON, the most
-   * recently pushed first where the host tells when; for an account that isn't signed in, `HostRepositoryList.signedOut()`, having asked the host
-   * nothing.
+   * The method that takes a `RepositoryListQuery` as JSON and answers the repositories that account can clone as `HostRepositoryList` JSON, the
+   * most recently pushed first where the host tells when; a fresh query reads them from the host even when the module holds a recent answer. For an
+   * account that isn't signed in, `HostRepositoryList.signedOut()`, having asked the host nothing. An `AccountQuery`'s JSON reads as a query that
+   * isn't fresh.
    */
   public static readonly readRepositoriesMethod: string;
 
@@ -5357,6 +5358,75 @@ export declare class HostRepositoryList {
    * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
    *
    * console.log(HostRepositoryList.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A read of the repositories one of the accounts a module keeps can clone, from the host itself or from the module's recent answer.
+ *
+ * @example
+ * ```ts
+ * import { RepositoryListQuery } from "@noldova/git.hosting.protocol";
+ *
+ * const query = new RepositoryListQuery(2, true);
+ * ```
+ */
+export declare class RepositoryListQuery {
+  /**
+   * The account's id, which the module gave it when it was added; the first account is 1.
+   */
+  public readonly account: number;
+
+  /**
+   * Whether the module reads the list from the host even when it holds a recent answer, as when the person asks for the list again.
+   */
+  public readonly isFresh: boolean;
+
+  /**
+   * Makes the query from its parts.
+   *
+   * @param account The account's id, a positive whole number.
+   * @param isFresh Whether the module reads the list from the host even when it holds a recent answer.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when the account is out of its range, naming the field as the parameter, `account`.
+   * @throws {HostingFieldException} With a reader, when the account is out of its range, naming the field by its path, `$.account`.
+   * @example
+   * ```ts
+   * import { RepositoryListQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = new RepositoryListQuery(1, false);
+   * ```
+   */
+  public constructor(account: number, isFresh: boolean, reader?: JsonReader);
+
+  /**
+   * Reads it from its JSON.
+   *
+   * @param value The JSON, with the fields `toJson` writes; without `isFresh`, as an `AccountQuery` writes it, the query isn't fresh.
+   * @param path The JSON's path, `$` by default.
+   * @returns The query.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or the account is out of its range.
+   * @example
+   * ```ts
+   * import { RepositoryListQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = RepositoryListQuery.fromJson({ account: 2, isFresh: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RepositoryListQuery;
+
+  /**
+   * Writes it as JSON: `account` and `isFresh`.
+   *
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { RepositoryListQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const json = new RepositoryListQuery(2, false).toJson();
    * ```
    */
   public toJson(): JsonObject;

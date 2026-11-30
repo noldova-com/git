@@ -11,11 +11,11 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { type AccountQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
+import { BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
   HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
   HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates,
   HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
-  HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
+  HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
   WorkItemScope, type WorkItemsQuery } from "@noldova/git.hosting.protocol";
 
 import type { IAccountRead } from "../interfaces/i-account-read.ts";
@@ -391,7 +391,7 @@ export class AzureReads {
     return Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
   }
 
-  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+  public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {
     return await this.listRepositoriesAsync(query.account, () => true, signal);
   }
 

@@ -105,9 +105,10 @@ export declare class GitHubNames {
   public static readonly readReviewRequestsMethod: string;
 
   /**
-   * `git-github.readRepositories`: takes an `AccountQuery` as JSON and answers the repositories that account owns, collaborates on or reaches
-   * through its organizations, on the host it signed in to, as `HostRepositoryList` JSON, the most recently pushed first: at most 300, with
-   * `hasMore` when GitHub may have more. For an account that isn't signed in, the signed-out list, having asked the host nothing.
+   * `git-github.readRepositories`: takes a `RepositoryListQuery` as JSON and answers the repositories that account owns, collaborates on or
+   * reaches through its organizations, on the host it signed in to, as `HostRepositoryList` JSON, the most recently pushed first: at most 300, with
+   * `hasMore` when GitHub may have more. The module reuses its answer for a minute; a fresh query asks GitHub again, which confirms or replaces
+   * it. For an account that isn't signed in, the signed-out list, having asked the host nothing.
    */
   public static readonly readRepositoriesMethod: string;
 

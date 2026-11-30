@@ -16,7 +16,7 @@ import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@nold
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
   HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostThread,
-  PullRequestDraft, RepositoryAccount, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+  PullRequestDraft, RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -398,7 +398,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(1).toJson()),
-      await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(9).toJson()),
+      await Calls.callAsync(context, "git-github.readRepositories", new RepositoryListQuery(9, true).toJson()),
       await Calls.callAsync(context, "git-github.searchRepositories", new RepositorySearch(1, "hello").toJson()),
       await Calls.callAsync(context, "git-github.readCommitComments", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequest", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),

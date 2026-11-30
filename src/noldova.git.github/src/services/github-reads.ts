@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type AccountQuery, type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
+import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
   HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
-  type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
+  type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
@@ -96,12 +96,12 @@ export class GitHubReads {
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
-  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
-    return await this.listRepositoriesAsync(query.account, Resources.repositoryPages, () => true, signal);
+  public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    return await this.listRepositoriesAsync(query.account, Resources.repositoryPages, query.isFresh, () => true, signal);
   }
 
   public async searchRepositoriesAsync(search: RepositorySearch, signal: AbortSignal): Promise<HostRepositoryList> {
-    return await this.listRepositoriesAsync(search.account, Resources.repositorySearchPages, t => search.matches(t.name), signal);
+    return await this.listRepositoriesAsync(search.account, Resources.repositorySearchPages, false, t => search.matches(t.name), signal);
   }
 
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
@@ -361,7 +361,8 @@ export class GitHubReads {
     }
   }
 
-  private async listRepositoriesAsync(id: number, pages: number, keeps: (row: HostRepository) => boolean, signal: AbortSignal): Promise<HostRepositoryList> {
+  private async listRepositoriesAsync(id: number, pages: number, isFresh: boolean, keeps: (row: HostRepository) => boolean,
+    signal: AbortSignal): Promise<HostRepositoryList> {
     const host: string | null = this.tokens.hostOf(id);
     const account: SignedInAccount | undefined = Object.isNull(host) ? undefined : this.tokens.signedInOn(host).find(t => t.id === id);
     if (Object.isNull(host) || Object.isUndefined(account))
@@ -370,7 +371,7 @@ export class GitHubReads {
       const rows: HostRepository[] = [];
       const names: Set<string> = new Set();
       for (let page = 1; page <= pages; page++) {
-        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal);
+        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal, isFresh);
         const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
         for (const row of read.map(t => GitHubReads.repositoryOf(t))) {
           if (names.has(row.name) || !keeps(row))

@@ -254,10 +254,11 @@ export declare class AzureDevOpsNames {
   public static readonly readReviewRequestsMethod: string;
 
   /**
-   * `git-azure-devops.readRepositories`: takes an `AccountQuery` as JSON and answers the Git repositories of every project in the account's
-   * organization as `HostRepositoryList` JSON, by project and then name, each named `<project>/<repository>` and private unless its project is
-   * public, with no push time: at most 300, with `hasMore` when the organization has more. For an account that isn't signed in, or not yet to an
-   * organization, the signed-out list, having asked the host nothing.
+   * `git-azure-devops.readRepositories`: takes a `RepositoryListQuery` as JSON, and asks Azure DevOps on every read, fresh or not, as the module
+   * keeps no answer; it answers the Git repositories of every project in the account's organization as `HostRepositoryList` JSON, by project and
+   * then name, each named `<project>/<repository>` and private unless its project is public, with no push time: at most 300, with `hasMore` when
+   * the organization has more. For an account that isn't signed in, or not yet to an organization, the signed-out list, having asked the host
+   * nothing.
    */
   public static readonly readRepositoriesMethod: string;
 

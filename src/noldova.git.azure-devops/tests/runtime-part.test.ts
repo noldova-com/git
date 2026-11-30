@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
-import { AccountPick, AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
-  HostAccountEntry, HostAccountList, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryQuery, RepositorySearch, SignInFailure,
+import { AccountPick, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, HostAccount, HostAvatar, HostCommitComments, HostPullRequestHeads, HostPullRequestList,
+  HostAccountEntry, HostAccountList, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PersonQuery, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure,
   WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -289,7 +289,7 @@ describe("RuntimePart", () => {
       await callAsync(context, "git-azure-devops.readPersonAvatar", new PersonQuery("dev.azure.com", "fabrikam", "monalisa@fabrikam.test").toJson()),
       await callAsync(context, "git-azure-devops.readPullRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
       await callAsync(context, "git-azure-devops.readPullRequestHeads", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
-      await callAsync(context, "git-azure-devops.readRepositories", new AccountQuery(1).toJson()),
+      await callAsync(context, "git-azure-devops.readRepositories", new RepositoryListQuery(1, true).toJson()),
       await callAsync(context, "git-azure-devops.searchRepositories", new RepositorySearch(1, "site").toJson()),
       await callAsync(context, "git-azure-devops.readReviewRequests", new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site").toJson()),
       await callAsync(context, "git-azure-devops.readCommitComments", new CommitQuery("dev.azure.com", "fabrikam/web/_git/site", "a".repeat(40)).toJson()),

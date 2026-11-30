@@ -20,4 +20,9 @@ export class GitCloneGroup {
     this.rows = rows;
     this.first = first;
   }
+
+  public nameOf(repository: HostRepository): string {
+    const prefix: string = `${this.owner}/`;
+    return repository.name.startsWith(prefix) ? repository.name.slice(prefix.length) : repository.name;
+  }
 }

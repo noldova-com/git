@@ -161,14 +161,14 @@ export class GitCloneDialogComponent {
     this.failure.set(null);
     const source: GitCloneSource | null = this.source();
     if (!Object.isNull(source) && !this.lists().has(source.key))
-      void this.readAsync(source);
+      void this.readAsync(source, false);
   }
 
   protected refresh(source: GitCloneSource): void {
     this.lists.update(t => new Map([...t].filter(([key]) => key !== source.key)));
     this.found.set(null);
     this.picked.set(null);
-    void this.readAsync(source);
+    void this.readAsync(source, true);
   }
 
   protected pick(repository: HostRepository): void {
@@ -255,10 +255,10 @@ export class GitCloneDialogComponent {
     this.answered.emit(null);
   }
 
-  private async readAsync(source: GitCloneSource): Promise<void> {
+  private async readAsync(source: GitCloneSource, isFresh: boolean): Promise<void> {
     let answer: HostRepositoryList | string;
     try {
-      answer = await source.readAsync();
+      answer = await source.readAsync(isFresh);
     }
     catch (error) {
       answer = GitHostFailure.of(error, Resources.cloneListFailed).textOf(source.host, this.dates);
