@@ -7,12 +7,13 @@
  */
 
 import {
-  afterNextRender, Component, computed, ElementRef, inject, Injector, linkedSignal, output, type OutputEmitterRef, signal, type Signal, type WritableSignal
+  afterNextRender, Component, computed, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, signal, type Signal,
+  type WritableSignal
 } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
-import { type IWindowPartContext, RuntimeRequestException, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, RuntimeRequestException, TimeFormatService } from "@noldova/desktop.window";
 import { type HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import type { GitCloneProgress } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, ChoicePillsComponent, DialogComponent, DialogSize, ProgressComponent, SelectOption,
@@ -36,13 +37,13 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 export class GitCloneDialogComponent {
   private static lists: number = 0;
 
+  public readonly context: InputSignal<IWindowPartContext> = input.required<IWindowPartContext>();
   public readonly answered: OutputEmitterRef<string | null> = output<string | null>();
 
-  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
-  private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly client: Signal<GitRuntimeClient> = computed(() => new GitRuntimeClient(this.context()));
   private readonly lists: WritableSignal<ReadonlyMap<string, HostRepositoryList | string>> = signal<ReadonlyMap<string, HostRepositoryList | string>>(new Map());
   private readonly list: Signal<HostRepositoryList | string | null> = computed(() => this.lists().get(this.chosen()) ?? null);
   private isClosed: boolean = false;
@@ -137,7 +138,7 @@ export class GitCloneDialogComponent {
   }
 
   protected async chooseParentAsync(): Promise<void> {
-    const parent: string | null = await this.context.chooseFolderAsync();
+    const parent: string | null = await this.context().chooseFolderAsync();
     if (!Object.isNull(parent))
       GitCloneFolders.remember(parent);
   }
@@ -150,12 +151,12 @@ export class GitCloneDialogComponent {
     this.cloning.set(id);
     this.progress.set(null);
     this.failure.set(null);
-    const stop: () => void = this.client.onCloneProgress(t => {
+    const stop: () => void = this.client().onCloneProgress(t => {
       if (t.progress === id)
         this.progress.set(t);
     });
     try {
-      await this.client.cloneAsync(this.url(), folder, id);
+      await this.client().cloneAsync(this.url(), folder, id);
       if (!this.isClosed)
         this.answered.emit(folder);
     }
@@ -175,13 +176,13 @@ export class GitCloneDialogComponent {
       this.close();
       return;
     }
-    this.client.cancelCloneAsync(id).catch((error: unknown) => this.context.log(Resources.formatCloneCancelFailed(GitViewStateService.messageOf(error))));
+    this.client().cancelCloneAsync(id).catch((error: unknown) => this.context().log(Resources.formatCloneCancelFailed(GitViewStateService.messageOf(error))));
   }
 
   protected dismiss(): void {
     const id: string | null = this.cloning();
     if (!Object.isNull(id))
-      this.client.cancelCloneAsync(id).catch((error: unknown) => this.context.log(Resources.formatCloneCancelFailed(GitViewStateService.messageOf(error))));
+      this.client().cancelCloneAsync(id).catch((error: unknown) => this.context().log(Resources.formatCloneCancelFailed(GitViewStateService.messageOf(error))));
     this.close();
   }
 

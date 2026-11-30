@@ -11,7 +11,6 @@ import { ApplicationRef, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostAccount, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import { DefaultTheme, DialogService } from "@noldova/ui.components.angular";
@@ -79,8 +78,8 @@ describe("GitCloneDialogComponent in the kit's look", () => {
       features: [GitHostFeature.CloneList] }));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.answer("requestAsync", async () => clone);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const dialog = TestBed.inject(DialogService).open(GitCloneDialogComponent, ".url");
+    dialog.componentRef?.setInput("context", context);
     opened.push(dialog);
     const element: unknown = dialog.componentRef?.location.nativeElement;
     if (!(element instanceof HTMLElement))
