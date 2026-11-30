@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -22,7 +23,7 @@ export class HostRepository {
   public constructor(name: string, url: string, isPrivate: boolean, pushedAt: number | null, reader?: JsonReader) {
     FieldCheck.requireText(name, Resources.nameField, reader);
     FieldCheck.requireHttps(url, Resources.urlField, reader);
-    if (pushedAt !== null)
+    if (!Object.isNull(pushedAt))
       FieldCheck.requirePositive(pushedAt, Resources.pushedAtField, reader);
 
     this.name = name;

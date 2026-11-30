@@ -10,6 +10,7 @@ import type { RmOptions } from "node:fs";
 import { lstat, mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import type { IModuleLog } from "@noldova/desktop.runtime";
 import { type ClonePhase, GitNames, UntrustedSource } from "@noldova/git.protocol";
 
@@ -129,7 +130,7 @@ export class CloneWriter implements INewRepositoryWrite {
 
   private async removeAsync(parents: number | null): Promise<void> {
     try {
-      if (parents !== null) {
+      if (!Object.isNull(parents)) {
         await rm(this.folder, CloneWriter.REMOVE);
         let folder = path.dirname(this.folder);
         for (let left = parents; left > 0 && await rmdir(folder).then(() => true, () => false); left--)

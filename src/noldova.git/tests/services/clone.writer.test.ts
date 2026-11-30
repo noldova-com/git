@@ -13,6 +13,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, test, vi } from "vitest";
 
 import { ClonePhase, FailureCode, GitCode, GitNames, UntrustedSource } from "@noldova/git.protocol";
@@ -85,7 +86,7 @@ describe("CloneWriter", () => {
       server.close(() => resolve());
     }));
     const address = server.address();
-    assert.ok(address !== null && typeof address === "object");
+    assert.ok(Object.isObject(address));
     return `http://127.0.0.1:${String(address.port)}/team/repo.git`;
   };
   const failure = (type: abstract new (...args: never[]) => GitFailureException, gitCode: GitCode | null, code: FailureCode = FailureCode.Git): ((error: unknown) => boolean) =>
