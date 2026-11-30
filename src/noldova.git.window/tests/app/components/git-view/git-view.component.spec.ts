@@ -159,7 +159,7 @@ describe("GitViewComponent", () => {
     await view.untilAsync(() => count("git.init") === 1);
     created = true;
     window.dispatchEvent(new Event("focus"));
-    await view.untilAsync(() => view.all(".body").length === 1);
+    await view.untilAsync(() => count("git.watch") === 2 && view.state.phase() === GitViewPhase.Ready);
     const reads: number = count("git.status");
     await held.answerAsync("git.init", null);
     await view.untilAsync(() => count("git.status") > reads);
