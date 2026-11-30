@@ -209,6 +209,7 @@ export class Resources {
   public static readonly valueField: string = "value";
   public static readonly webUrlField: string = "webUrl";
   public static readonly isDisabledField: string = "isDisabled";
+  public static readonly isForkField: string = "isFork";
   public static readonly visibilityField: string = "visibility";
   public static readonly publicVisibility: string = "public";
   public static readonly repositoryNameSeparator: string = "/";

@@ -30,6 +30,13 @@ describe("GitCloneFolders", () => {
       false, true]);
   });
 
+  it("takes a path as full when it starts at a root, a drive's root or a network share, and its folder's name as the part after the last separator", () => {
+    const paths: readonly string[] = ["/work/site", "C:\\work\\site", "c:/work/site", "\\\\server\\share\\site", "work/site", "C:work", "site", "", "/work/site/", "C:\\", "/"];
+
+    expect(paths.map(t => GitCloneFolders.isFull(t))).toEqual([true, true, true, true, false, false, false, false, true, true, true]);
+    expect(paths.map(t => GitCloneFolders.leafOf(t))).toEqual(["site", "site", "site", "site", "site", "C:work", "site", "", "site", "C:", ""]);
+  });
+
   it("joins the name to a POSIX, drive or network folder with its own separator, once", () => {
     const joined: readonly string[] = [["/work", "site"], ["/", "site"], ["C:\\work", "site"], ["C:\\", "site"], ["\\\\server\\share", "site"]]
       .map(([parent = "", name = ""]) => GitCloneFolders.join(parent, name));

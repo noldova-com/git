@@ -26,7 +26,7 @@ export class GitHubApi {
     this.fetcher = fetcher;
   }
 
-  public async getAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
+  public async getAsync(host: string, path: string, token: string, signal: AbortSignal, isFresh: boolean = false): Promise<JsonReader | null> {
     let answers: Map<string, CachedAnswer> | undefined = this.answers.get(token);
     if (Object.isUndefined(answers)) {
       answers = new Map();
@@ -35,7 +35,7 @@ export class GitHubApi {
     const url: string = Resources.formatApiUrl(host) + path;
     const cached: CachedAnswer | undefined = answers.get(url);
     const now: number = Date.now();
-    if (!Object.isUndefined(cached) && now - cached.readAt < Resources.freshFor)
+    if (!isFresh && !Object.isUndefined(cached) && now - cached.readAt < Resources.freshFor)
       return this.reuse(url, cached, cached.readAt, token);
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;

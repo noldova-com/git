@@ -11,11 +11,11 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { type AccountQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
+import { BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
   HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
   HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates,
   HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
-  HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
+  HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
   WorkItemScope, type WorkItemsQuery } from "@noldova/git.hosting.protocol";
 
 import type { IAccountRead } from "../interfaces/i-account-read.ts";
@@ -391,19 +391,12 @@ export class AzureReads {
     return Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
   }
 
-  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
-    const account: SignedInAccount | undefined = this.signIn.signedIn.find(t => t.id === query.account);
-    if (Object.isUndefined(account))
-      return HostRepositoryList.signedOut();
-    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
-      const answer: JsonReader | null = await this.api.getAsync(Resources.formatRepositoriesUrl(account.organization), account.token, signal);
-      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField));
-      const rows: readonly HostRepository[] = AzureApi.read(() => read.filter(t => !t.hasField(Resources.isDisabledField) || !t.readBoolean(Resources.isDisabledField))
-        .map(t => AzureReads.repositoryOf(t)))
-        .toSorted((a, b) => a.name.localeCompare(b.name, Resources.sortLocale, { sensitivity: "base" }));
-      return new HostRepositoryList(rows.slice(0, HostRepositoryList.maximumRows), rows.length > HostRepositoryList.maximumRows);
-    });
-    return this.signIn.holds(account.token) ? list : HostRepositoryList.signedOut();
+  public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    return await this.listRepositoriesAsync(query.account, () => true, signal);
+  }
+
+  public async searchRepositoriesAsync(search: RepositorySearch, signal: AbortSignal): Promise<HostRepositoryList> {
+    return await this.listRepositoriesAsync(search.account, t => search.matches(t.name), signal);
   }
 
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
@@ -681,11 +674,27 @@ export class AzureReads {
     return id;
   }
 
+  private async listRepositoriesAsync(id: number, keeps: (row: HostRepository) => boolean, signal: AbortSignal): Promise<HostRepositoryList> {
+    const account: SignedInAccount | undefined = this.signIn.signedIn.find(t => t.id === id);
+    if (Object.isUndefined(account))
+      return HostRepositoryList.signedOut();
+    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
+      const answer: JsonReader | null = await this.api.getAsync(Resources.formatRepositoriesUrl(account.organization), account.token, signal);
+      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : AzureApi.read(() => answer.readObjectArray(Resources.valueField));
+      const rows: readonly HostRepository[] = AzureApi.read(() => read.filter(t => !t.hasField(Resources.isDisabledField) || !t.readBoolean(Resources.isDisabledField))
+        .map(t => AzureReads.repositoryOf(t)))
+        .filter(keeps)
+        .toSorted((a, b) => a.name.localeCompare(b.name, Resources.sortLocale, { sensitivity: "base" }));
+      return new HostRepositoryList(rows.slice(0, HostRepositoryList.maximumRows), rows.length > HostRepositoryList.maximumRows);
+    });
+    return this.signIn.holds(account.token) ? list : HostRepositoryList.signedOut();
+  }
+
   private static repositoryOf(item: JsonReader): HostRepository {
     const project: JsonReader = item.readObject(Resources.projectField);
     return new HostRepository(`${project.readString(Resources.nameField)}${Resources.repositoryNameSeparator}${item.readString(Resources.nameField)}`,
       item.readString(Resources.webUrlField), !project.hasField(Resources.visibilityField) || project.readString(Resources.visibilityField) !== Resources.publicVisibility,
-      null);
+      null, project.readString(Resources.nameField), item.hasField(Resources.isForkField) && item.readBoolean(Resources.isForkField));
   }
 
   private async askAsync<T>(token: AzureCredential, ask: () => Promise<T>, cannotRead: string | null = null): Promise<T> {

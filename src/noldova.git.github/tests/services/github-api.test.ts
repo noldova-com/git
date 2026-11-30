@@ -55,6 +55,20 @@ describe("GitHubApi", () => {
       ["Bearer gho_token", "application/vnd.github+json", null]);
   });
 
+  it("asks GitHub again within the minute for a fresh read, with the kept answer's tag, reusing it only when GitHub says nothing changed", async () => {
+    const github = new FakeGitHub();
+    const changed = { ...issue, title: "Found a bug, again" };
+    github.answer(tagged(issue, "\"a\""), new Response(null, { status: 304 }), tagged(changed, "\"b\""));
+    const api = new GitHubApi(github.fetch);
+
+    const answers: unknown[] = [];
+    for (const isFresh of [false, true, true, false])
+      answers.push((await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, isFresh))?.toJson());
+
+    assert.deepEqual(answers, [issue, issue, changed, changed]);
+    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, "\"a\"", "\"a\""]);
+  });
+
   it("asks again after a minute with the answer's tag, reuses the kept answer when nothing changed, and keeps a changed one", async () => {
     const github = new FakeGitHub();
     const changed = { ...issue, title: "Found a bug, again" };

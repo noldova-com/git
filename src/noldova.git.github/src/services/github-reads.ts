@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type AccountQuery, type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
+import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
   HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
-  type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryQuery, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
+  type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
@@ -96,29 +96,12 @@ export class GitHubReads {
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
-  public async readRepositoriesAsync(query: AccountQuery, signal: AbortSignal): Promise<HostRepositoryList> {
-    const host: string | null = this.tokens.hostOf(query.account);
-    const account: SignedInAccount | undefined = Object.isNull(host) ? undefined : this.tokens.signedInOn(host).find(t => t.id === query.account);
-    if (Object.isNull(host) || Object.isUndefined(account))
-      return HostRepositoryList.signedOut();
-    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
-      const rows: HostRepository[] = [];
-      const names: Set<string> = new Set();
-      for (let page = 1; page <= Resources.repositoryPages; page++) {
-        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal);
-        const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
-        for (const row of read.map(t => GitHubReads.repositoryOf(t))) {
-          if (names.has(row.name))
-            continue;
-          names.add(row.name);
-          rows.push(row);
-        }
-        if (read.length < Resources.repositoriesPageSize)
-          return new HostRepositoryList(rows, false);
-      }
-      return new HostRepositoryList(rows, true);
-    });
-    return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
+  public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {
+    return await this.listRepositoriesAsync(query.account, Resources.repositoryPages, query.isFresh, () => true, signal);
+  }
+
+  public async searchRepositoriesAsync(search: RepositorySearch, signal: AbortSignal): Promise<HostRepositoryList> {
+    return await this.listRepositoriesAsync(search.account, Resources.repositorySearchPages, false, t => search.matches(t.name), signal);
   }
 
   public async readReviewRequestsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostReviewRequestList> {
@@ -378,11 +361,39 @@ export class GitHubReads {
     }
   }
 
+  private async listRepositoriesAsync(id: number, pages: number, isFresh: boolean, keeps: (row: HostRepository) => boolean,
+    signal: AbortSignal): Promise<HostRepositoryList> {
+    const host: string | null = this.tokens.hostOf(id);
+    const account: SignedInAccount | undefined = Object.isNull(host) ? undefined : this.tokens.signedInOn(host).find(t => t.id === id);
+    if (Object.isNull(host) || Object.isUndefined(account))
+      return HostRepositoryList.signedOut();
+    const list: HostRepositoryList = await this.askAsync(account.token, async () => {
+      const rows: HostRepository[] = [];
+      const names: Set<string> = new Set();
+      for (let page = 1; page <= pages; page++) {
+        const answer: JsonReader | null = await this.api.getAsync(host, Resources.formatPagePath(Resources.repositoriesPath, page), account.token, signal, isFresh);
+        const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+        for (const row of read.map(t => GitHubReads.repositoryOf(t))) {
+          if (names.has(row.name) || !keeps(row))
+            continue;
+          if (rows.length === HostRepositoryList.maximumRows)
+            return new HostRepositoryList(rows, true);
+          names.add(row.name);
+          rows.push(row);
+        }
+        if (read.length < Resources.repositoriesPageSize)
+          return new HostRepositoryList(rows, false);
+      }
+      return new HostRepositoryList(rows, true);
+    });
+    return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
+  }
+
   private static repositoryOf(item: JsonReader): HostRepository {
     return GitHubApi.read(() => {
       const pushedAt: string | null = item.readNullableString(Resources.pushedAtField);
       return new HostRepository(item.readString(Resources.fullNameField), item.readString(Resources.cloneUrlField), item.readBoolean(Resources.privateField),
-        Object.isNull(pushedAt) ? null : Date.parse(pushedAt));
+        Object.isNull(pushedAt) ? null : Date.parse(pushedAt), item.readObject(Resources.ownerField).readString(Resources.loginField), item.readBoolean(Resources.forkField));
     });
   }
 

@@ -38,13 +38,24 @@ describe("GitCloneSources", () => {
     expect(sources.map(t => [t.key, t.label, t.host])).toEqual([["git-github.account 7", "octocat · GitHub", "GitHub"], ["git-github.account 8", "Kim · GitHub", "GitHub"]]);
   });
 
-  it("reads an account's repositories from its host's module, named by the part of the host's id before the dot", async () => {
+  it("reads an account's repositories from its host's module, named by the part of the host's id before the dot, fresh from the host when asked", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const list: HostRepositoryList = new HostRepositoryList([new HostRepository("team/site", "https://ghe.example.com/team/site.git", true, null)], false);
+    const list: HostRepositoryList = new HostRepositoryList([new HostRepository("team/site", "https://ghe.example.com/team/site.git", true, null, "team", false)], false);
     context.answer("requestAsync", async () => list.toJson());
     const [source] = GitCloneSources.of([providedOf(context, "git-github.enterprise", "GitHub Enterprise", [GitHostFeature.CloneList], [signedIn("12", "kim")])]);
 
-    expect(await source?.readAsync()).toEqual(list);
-    expect(context.callsOf("requestAsync")).toEqual([["git-github.readRepositories", { account: 12 }]]);
+    expect([await source?.readAsync(false), await source?.readAsync(true)]).toEqual([list, list]);
+    expect(context.callsOf("requestAsync")).toEqual([["git-github.readRepositories", { account: 12, isFresh: false }],
+      ["git-github.readRepositories", { account: 12, isFresh: true }]]);
+  });
+
+  it("searches an account's repositories through its host's module, sending the text as typed", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const list: HostRepositoryList = new HostRepositoryList([new HostRepository("team/website", "https://github.com/team/website.git", false, null, "team", true)], true);
+    context.answer("requestAsync", async () => list.toJson());
+    const [source] = GitCloneSources.of([providedOf(context, "git-github.account", "GitHub", [GitHostFeature.CloneList], [signedIn("7", "kim")])]);
+
+    expect(await source?.searchAsync("Web")).toEqual(list);
+    expect(context.callsOf("requestAsync")).toEqual([["git-github.searchRepositories", { account: 7, text: "Web" }]]);
   });
 });
