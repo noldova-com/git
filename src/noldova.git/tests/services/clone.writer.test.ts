@@ -46,6 +46,18 @@ class FailureCase {
   }
 }
 
+class SentAddress {
+  public readonly withUser: boolean;
+  public readonly bare: boolean;
+  public readonly holdsSecret: boolean;
+
+  public constructor(withUser: boolean, bare: boolean, holdsSecret: boolean) {
+    this.withUser = withUser;
+    this.bare = bare;
+    this.holdsSecret = holdsSecret;
+  }
+}
+
 describe("CloneWriter", () => {
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
@@ -276,8 +288,31 @@ describe("CloneWriter", () => {
   test("tells a sign-in Git can't give without a terminal", async () => {
     const url = await serveAsync((_request, response) => response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"repo\"" }).end());
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(), failure(CredentialsNeededException, GitCode.CredentialsNeeded));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(), (error: unknown) =>
+      failure(CredentialsNeededException, GitCode.CredentialsNeeded)(error) && error instanceof Error
+      && error.message === "The remote asked for a name or password, and Git has no credential helper to answer it without a terminal. Set one up, such as Git Credential Manager.");
     assert.ok(await isMissingAsync(copy));
+  });
+
+  test("never gives git, or the repository it makes, a password or token typed into the address, and points to signing in to the host when the host asks", async () => {
+    const authorizations: (string | undefined)[] = [];
+    const url = await serveAsync((request, response) => {
+      authorizations.push(request.headers.authorization);
+      response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"repo\"" }).end();
+    });
+    const typed = [url.replace("http://", "http://person:s3cret@"), url.replace("http://", "http://ghp_t0ken@"), ` \t${url.replace("http://", "http://person:s3cret@")} `];
+
+    for (const address of typed)
+      await assert.rejects(new CloneWriter(runner, supervisor.context.log, address, copy, unheard).runAsync(), (error: unknown) =>
+        failure(CredentialsNeededException, GitCode.CredentialsNeeded)(error) && error instanceof Error
+        && error.message === "Clone doesn't use or keep a password or token typed into the address, and the host asked Git to sign in. Sign in to the host through a Git credential helper, such as Git Credential Manager, then clone again.");
+
+    const clones = commands.filter(t => t.includes(" clone "));
+    assert.deepEqual([
+      clones.map(t => new SentAddress(t.includes(` -- ${url.replace("http://", "http://person@")} `), t.includes(` -- ${url} `), t.includes("s3cret") || t.includes("t0ken"))),
+      authorizations.filter(t => !Object.isUndefined(t) && /s3cret|t0ken/v.test(Buffer.from(t.replace(/^Basic /v, ""), "base64").toString("utf8"))),
+      await isMissingAsync(copy)
+    ], [[new SentAddress(true, false, false), new SentAddress(false, true, false), new SentAddress(true, false, false)], [], true]);
   });
 
   test("tells an unknown host key, a refused SSH key, a folder that filled meanwhile and any other failure from git's own output, scripted", async () => {
