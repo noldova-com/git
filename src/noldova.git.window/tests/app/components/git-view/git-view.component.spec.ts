@@ -170,6 +170,30 @@ describe("GitViewComponent", () => {
     expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 1]);
   });
 
+  it("watches the folder again after the init when the watch a window focus sent during it is refused, so it follows the new repository", async () => {
+    let initialized: boolean = false;
+    const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(),
+      "git.watch": GitFixtures.failure(FailureCode.NotRepository),
+      "git.status": () => initialized ? GitFixtures.status().toJson() : GitFixtures.failure(FailureCode.NotRepository) };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
+    await view.untilAsync(() => view.all(".init-here").length === 1);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.init", "git.watch"], answers);
+    const count = (method: string): number => view.context.callsOf("requestAsync").filter(t => t[0] === method).length;
+    view.find(".init-here").click();
+    await view.untilAsync(() => count("git.init") === 1);
+    window.dispatchEvent(new Event("focus"));
+    await view.untilAsync(() => count("git.watch") === 2);
+    initialized = true;
+    await held.answerAsync("git.init", null);
+    await held.answerAsync("git.watch", GitFixtures.failure(FailureCode.NotRepository));
+    await held.answerAsync("git.watch", null);
+    await view.untilAsync(() => view.state.phase() === GitViewPhase.Ready);
+    view.folder.set(null);
+    await view.untilAsync(() => count("git.unwatch") === 1);
+
+    expect([count("git.watch"), count("git.unwatch"), view.state.watchFailure()]).toEqual([3, 1, null]);
+  });
+
   it("shows Initialize busy while git starts the repository, and reports a failed init, keeping the state", async () => {
     const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(), "git.status": GitFixtures.failure(FailureCode.NotRepository) };
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");

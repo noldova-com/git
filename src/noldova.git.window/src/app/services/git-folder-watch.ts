@@ -10,36 +10,46 @@ import "@noldova/context.core";
 
 import type { GitRuntimeClient } from "./git-runtime-client.ts";
 
-interface HeldWatch {
+interface FolderWatch {
   readonly folder: string;
+  readonly started: Promise<void>;
 }
 
 export class GitFolderWatch {
   private readonly client: GitRuntimeClient;
-  private held: HeldWatch | null = null;
+  private current: FolderWatch | null = null;
 
   public constructor(client: GitRuntimeClient) {
     this.client = client;
   }
 
   public async watchAsync(folder: string): Promise<void> {
-    if (this.held?.folder === folder)
+    const current: FolderWatch | null = this.current;
+    if (current?.folder === folder) {
+      if (await GitFolderWatch.acceptedAsync(current) && this.current === current)
+        return;
+      await this.watchAsync(folder);
       return;
-    const watch: HeldWatch = { folder };
-    this.held = watch;
+    }
+    const watch: FolderWatch = { folder, started: this.client.watchAsync(folder) };
+    this.current = watch;
     try {
-      await this.client.watchAsync(folder);
+      await watch.started;
     }
     catch (error) {
-      if (this.held === watch)
-        this.held = null;
+      if (this.current === watch)
+        this.current = null;
       throw error;
     }
   }
 
   public async unwatchAsync(folder: string): Promise<void> {
-    if (this.held?.folder === folder)
-      this.held = null;
+    if (this.current?.folder === folder)
+      this.current = null;
     await this.client.unwatchAsync(folder);
+  }
+
+  private static async acceptedAsync(watch: FolderWatch): Promise<boolean> {
+    return await watch.started.then(() => true, () => false);
   }
 }
