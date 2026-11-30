@@ -130,13 +130,19 @@ export class FolderTreeWatch {
   }
 
   private async settleAsync(changed: string): Promise<void> {
+    let refused = false;
     const isFolder = await stat(path.join(this.worktree, changed)).then(t => t.isDirectory(), (error: unknown) => {
       if (FolderTreeWatch.isGone(error))
         return false;
-      throw error;
+      if (changed === "" || !FolderTreeWatch.isRefused(error))
+        throw error;
+      refused = true;
+      return false;
     });
     if (!isFolder) {
       this.forget(changed);
+      if (refused)
+        this.skipped.add(changed);
       return;
     }
     if (this.watchers.has(changed))
