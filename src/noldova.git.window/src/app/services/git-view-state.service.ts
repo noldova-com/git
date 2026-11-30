@@ -24,6 +24,7 @@ import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { Resources } from "../../resources.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
 import { GitFolder } from "./git-folder.ts";
+import { GitFolderWatch } from "./git-folder-watch.ts";
 import { GitNewBranch } from "./git-new-branch.ts";
 import { GitPendingSwitch } from "./git-pending-switch.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
@@ -33,6 +34,7 @@ import { GitSigningRead } from "../models/git-signing-read.ts";
 export class GitViewStateService {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly watch: GitFolderWatch = new GitFolderWatch(this.client);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly diffs: Map<string, Promise<GitDiff>> = new Map();
@@ -472,7 +474,7 @@ export class GitViewStateService {
   private async watchAsync(folder: string): Promise<void> {
     const opened: number = this.opened;
     try {
-      await this.client.watchAsync(folder);
+      await this.watch.watchAsync(folder);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -487,7 +489,7 @@ export class GitViewStateService {
 
   private async unwatchAsync(folder: string): Promise<void> {
     try {
-      await this.client.unwatchAsync(folder);
+      await this.watch.unwatchAsync(folder);
     }
     catch (error) {
       if (GitRuntimeClient.isFailure(error))

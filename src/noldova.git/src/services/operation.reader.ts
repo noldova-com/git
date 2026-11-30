@@ -8,6 +8,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { GitOperation, OperationKind } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
@@ -17,14 +18,14 @@ export class OperationReader {
   public static async readAsync(gitFolder: string): Promise<GitOperation | null> {
     for (const folder of Resources.rebaseFolders) {
       const headName = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.headNameFile));
-      if (headName === null)
+      if (Object.isNull(headName))
         continue;
       const editStop = await OperationReader.isEditStopAsync(gitFolder, folder);
       return new GitOperation(OperationKind.Rebase, OperationReader.branchOf(headName), null, undefined, editStop);
     }
     for (const head of Resources.operationHeads) {
       const from = await OperationReader.readLineAsync(path.join(gitFolder, head.file));
-      if (from !== null)
+      if (!Object.isNull(from))
         return new GitOperation(head.kind, from, await OperationReader.readLineAsync(path.join(gitFolder, Resources.mergeMessageFile)));
     }
     return null;
@@ -36,7 +37,7 @@ export class OperationReader {
     if (!Resources.editCommands.includes(step))
       return false;
     const amend = await OperationReader.readLineAsync(path.join(gitFolder, folder, Resources.amendFile));
-    return amend !== null && amend === await OperationReader.readLineAsync(path.join(gitFolder, Resources.headFile));
+    return !Object.isNull(amend) && amend === await OperationReader.readLineAsync(path.join(gitFolder, Resources.headFile));
   }
 
   private static async readLinesAsync(file: string): Promise<string[]> {

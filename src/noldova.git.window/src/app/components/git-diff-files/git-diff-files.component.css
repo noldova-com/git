@@ -12,7 +12,6 @@
   display: contents;
 }
 
-.files-header,
 .file-row {
   display: flex;
   align-items: center;
@@ -25,13 +24,17 @@
   gap: 0.125rem;
 }
 
-.files-header {
-  gap: 0.375rem;
-  height: 1.625rem;
+nol-section-header {
+  margin-inline: calc(-1 * var(--git-row-outset));
 }
 
-.files-header > .layout:last-child {
-  margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
+nol-git-file-layout-button {
+  display: flex;
+}
+
+.totals {
+  display: inline-flex;
+  gap: 0.375rem;
 }
 
 .file-row {
@@ -55,13 +58,6 @@
 
 .folder {
   cursor: pointer;
-}
-
-.caps {
-  color: var(--nol-text-muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 .added {

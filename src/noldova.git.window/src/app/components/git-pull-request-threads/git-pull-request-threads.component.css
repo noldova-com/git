@@ -18,7 +18,10 @@
   min-width: 0;
 }
 
-.threads-head,
+.threads-head {
+  margin-inline: calc(-1 * var(--nol-space-2));
+}
+
 .threads-notice,
 .thread-head,
 .fold,
@@ -27,14 +30,6 @@
   gap: var(--nol-space-2);
   align-items: center;
   min-width: 0;
-}
-
-.threads-title {
-  flex: 1;
-  margin: 0;
-  color: var(--nol-text-strong);
-  font-size: inherit;
-  font-weight: var(--nol-weight-strong);
 }
 
 .threads-notice {

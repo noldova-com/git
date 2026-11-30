@@ -24,13 +24,13 @@ export class InstalledPackageResources {
   public static readonly angularPrefix: string = "@angular/";
   public static readonly angularCoreName: string = "@angular/core";
   public static readonly contextPeers: readonly (readonly [string, readonly string[]])[] = [
-    ["@noldova/git", ["@noldova/context.exceptions", "@noldova/context.json"]],
-    ["@noldova/git.github", ["@noldova/context.exceptions", "@noldova/context.json"]],
-    ["@noldova/git.protocol", ["@noldova/context.exceptions", "@noldova/context.json"]],
-    ["@noldova/git.hosting.protocol", ["@noldova/context.exceptions", "@noldova/context.json"]],
+    ["@noldova/git", ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]],
+    ["@noldova/git.github", ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]],
+    ["@noldova/git.protocol", ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]],
+    ["@noldova/git.hosting.protocol", ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]],
     ["@noldova/git.window", ["@noldova/context.exceptions", "@noldova/context.json"]],
     ["@noldova/git.github.window", ["@noldova/context.json"]],
-    ["@noldova/git.azure-devops", ["@noldova/context.exceptions", "@noldova/context.json"]],
+    ["@noldova/git.azure-devops", ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]],
     ["@noldova/git.azure-devops.window", ["@noldova/context.json"]]
   ];
   public static readonly contextPrefix: string = "@noldova/context.";

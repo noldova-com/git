@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 
+import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
@@ -75,7 +76,7 @@ class Rig {
 
   public index(): unknown {
     const value = this.store.values.get("git-azure-devops.accounts");
-    return value === undefined ? undefined : JSON.parse(value);
+    return Object.isUndefined(value) ? undefined : JSON.parse(value);
   }
 
   public async savedAsync(): Promise<void> {
@@ -93,7 +94,7 @@ class Rig {
   }
 
   private change(id: number, signIn: HostSignIn): void {
-    this.changes.push(signIn.failure === null ? `${id} ${signIn.state}` : `${id} ${signIn.state} ${signIn.failure}`);
+    this.changes.push(Object.isNull(signIn.failure) ? `${id} ${signIn.state}` : `${id} ${signIn.state} ${signIn.failure}`);
     for (const waiter of this.waiters.filter(t => t.count <= this.changes.length)) {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
       waiter.resolve();
@@ -298,7 +299,7 @@ describe("AzureAccounts", () => {
       FakeAzure.json({ authenticatedUser: { id: person } }), voted());
 
     const [head] = (await reads.readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", pathOf("fabrikam", "x")), signal)).rows;
-    assert.ok(head !== undefined);
+    assert.ok(!Object.isUndefined(head));
     await writes.voteAsync(new PullRequestVote(head.reference, 10), signal);
     await writes.voteAsync(new PullRequestVote(new HostReference("git-azure-devops", "fabrikam", "5b0e1c2d-0000-0000-0000-000000000004", 7), 10), signal);
 
@@ -530,7 +531,7 @@ describe("AzureAccounts", () => {
     rig.keep([mona, hubot]);
     await rig.restoreAsync([mona, hubot]);
     const token = rig.accounts.tokenFor("contoso");
-    if (token === null)
+    if (Object.isNull(token))
       throw new Error("Contoso has no account.");
     rig.azure.answer(refused());
 

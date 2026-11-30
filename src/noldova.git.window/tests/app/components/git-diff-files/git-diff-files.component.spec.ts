@@ -87,7 +87,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     fixture.componentRef.setInput("scope", new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40)));
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    const header = (): string[] => [...element.querySelectorAll(".files-header > span")].map(t => t.textContent.trim());
+    const header = (): string[] => [...element.querySelectorAll("nol-section-header [role=heading], nol-section-header .totals > span")].map(t => t.textContent.trim());
     await Wait.until(() => !Object.isNull(element.querySelector(".file-row")));
     const cut: string[] = header();
     fixture.componentRef.setInput("scope", new DiffScope(DiffScopeKind.Range, "1".repeat(40), "9".repeat(40)));

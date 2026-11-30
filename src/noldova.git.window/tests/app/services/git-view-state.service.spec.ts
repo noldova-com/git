@@ -298,7 +298,7 @@ describe("GitViewStateService", () => {
     const answer = (value: JsonValue): (() => JsonValue | Error) => () => broken ? bug : value;
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching,
-      "git.status": answer(GitFixtures.status().toJson()), "git.watch": answer(null), "git.branches": answer(GitFixtures.branches("main", ["main"]).toJson()),
+      "git.status": answer(GitFixtures.status().toJson()), "git.watch": () => broken ? bug : GitFixtures.failure(FailureCode.NotRepository), "git.branches": answer(GitFixtures.branches("main", ["main"]).toJson()),
       "git.pullHooks": answer(new GitHooks([]).toJson()), "git.stage": answer(null)
     });
     const { state } = start(context);

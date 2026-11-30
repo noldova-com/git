@@ -11,6 +11,7 @@ import { type FSWatcher, type PathLike, type WatchListener, watch } from "node:f
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFailed, test, vi } from "vitest";
 
 import { Resources } from "../../src/resources.ts";
@@ -73,7 +74,7 @@ class WatchedTree {
   }
 
   public get paths(): IgnoredPaths {
-    if (this.lastPaths === null)
+    if (Object.isNull(this.lastPaths))
       throw new Error("The test's tree isn't made yet.");
     return this.lastPaths;
   }
@@ -86,7 +87,7 @@ class WatchedTree {
 
   public readonly openedOf = (folder: string): IOpened => {
     const found = this.opened.findLast(t => t.folder === folder);
-    assert.ok(found !== undefined);
+    assert.ok(!Object.isUndefined(found));
     return found;
   };
 
@@ -186,9 +187,9 @@ class WatchedTree {
     vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
       const relative = path.relative(repository.folder, String(folder)).replaceAll("\\", "/");
       const code = this.refusing(relative);
-      if (code !== null)
+      if (!Object.isNull(code))
         throw this.failure(code);
-      const watcher = this.realWatch(folder, { persistent: false }, listener === undefined ? undefined : (event, name) => {
+      const watcher = this.realWatch(folder, { persistent: false }, Object.isUndefined(listener) ? undefined : (event, name) => {
         if (!this.muted)
           listener(event, name);
       });
@@ -238,7 +239,7 @@ class WatchedTree {
   }
 
   private part(): IMadeTree {
-    if (this.made === null)
+    if (Object.isNull(this.made))
       throw new Error("The test's tree isn't made yet.");
     return this.made;
   }
@@ -585,7 +586,7 @@ describe("FolderTreeWatch", () => {
     let code: string | null = "EPERM";
     let attempts = 0;
     watched.refusing = folder => {
-      if (folder !== "src/deep" || code === null)
+      if (folder !== "src/deep" || Object.isNull(code))
         return null;
       attempts++;
       hear();
