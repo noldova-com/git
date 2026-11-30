@@ -295,11 +295,11 @@ describe("GitCloneDialogComponent", () => {
     expect([nothing, joined, localStorage.getItem("git.cloneParent")]).toEqual(["", "/first/site", "[\"/third\"]"]);
   });
 
-  it("keeps the dialog open with git's reason or the call's when the clone fails, a git too old and a sign-in each its own, clearing it once the address changes", async () => {
+  it("keeps the dialog open with git's reason or the call's when the clone fails, a missing git and a sign-in each its own, clearing it once the address changes", async () => {
     GitCloneFolders.remember("/work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository."),
-      GitFixtures.failure(FailureCode.Git, GitCode.GitTooOld, "Git 2.39.3 has a flaw that lets a cloned repository run code. Install Git 2.45.1 or later.", "2.39.3"),
+      GitFixtures.failure(FailureCode.Git, GitCode.GitMissing, "git isn't found or can't be started."),
       GitFixtures.failure(FailureCode.Git, GitCode.CredentialsNeeded, "Sign in to the host to clone this repository."), new Error("The runtime went away.")];
     new Requests(context, { "git.clone": () => failures.shift() ?? null });
     const dialog: Opened = open(context);
@@ -314,7 +314,7 @@ describe("GitCloneDialogComponent", () => {
     dialog.type(".url", "https://github.com/team/site.git");
 
     expect([texts, dialog.has(".failure"), dialog.has("nol-progress"), dialog.answers]).toEqual([["The host says there is no such repository.",
-      "Git 2.39.3 has a flaw that lets a cloned repository run code. Install Git 2.45.1 or later.", "Sign in to the host to clone this repository.", "The runtime went away."],
+      "git isn't found or can't be started.", "Sign in to the host to clone this repository.", "The runtime went away."],
       false, false, []]);
   });
 

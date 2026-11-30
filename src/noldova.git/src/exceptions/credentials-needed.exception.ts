@@ -17,8 +17,8 @@ export class CredentialsNeededException extends GitFailureException {
   public override readonly gitCode: GitCode | null = GitCode.CredentialsNeeded;
   public override readonly output: IUntrustedText | null;
 
-  public constructor(output: IUntrustedText) {
-    super(Resources.pushCredentialsNeeded);
+  public constructor(output: IUntrustedText, message: string = Resources.pushCredentialsNeeded) {
+    super(message);
 
     this.output = output;
   }

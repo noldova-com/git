@@ -23,6 +23,7 @@ import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { RepositoryNotFoundException } from "../exceptions/repository-not-found.exception.ts";
 import { UrlRefusedException } from "../exceptions/url-refused.exception.ts";
 import type { INewRepositoryWrite } from "../interfaces/i-new-repository-write.ts";
+import { CloneAddress } from "../models/clone-address.ts";
 import { CloneProgress } from "../models/clone-progress.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -47,7 +48,7 @@ export class CloneWriter implements INewRepositoryWrite {
   public constructor(runner: ProgramRunner, log: IModuleLog, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
     this.runner = runner;
     this.log = log;
-    this.url = url;
+    this.url = url.trim();
     this.folder = path.resolve(folder);
     this.onProgress = onProgress;
   }
@@ -56,13 +57,14 @@ export class CloneWriter implements INewRepositoryWrite {
     if (this.url.startsWith(Resources.optionPrefix) || this.url.includes(Resources.remoteHelperSeparator)
       || !Resources.clonedTransports.includes(RemoteUrl.toRemote(Resources.cloneRemoteName, this.url).transport))
       throw new UrlRefusedException();
+    const address = CloneAddress.of(this.url);
     const parents = await this.claimAsync();
     const progress = new CloneProgress(this.onProgress);
-    const gitArguments = new GitArguments([...Resources.cloneArguments, Resources.endOfRevisions, this.url, this.folder]);
+    const gitArguments = new GitArguments([...Resources.cloneArguments, Resources.endOfRevisions, address.url, this.folder]);
     try {
       const result = await this.runner.runAsync(ProgramRun.newGit(gitArguments, path.parse(this.folder).root, CloneWriter.LIMITS, t => progress.write(t), signal));
       if (result.exit.code !== 0)
-        CloneWriter.fail(progress.errors.length > 0 ? progress.errors : result.errors.toString(Resources.utf8Encoding));
+        CloneWriter.fail(progress.errors.length > 0 ? progress.errors : result.errors.toString(Resources.utf8Encoding), address);
     } catch (error) {
       if (!(error instanceof FolderNotEmptyException))
         await this.removeAsync(parents);
@@ -70,14 +72,14 @@ export class CloneWriter implements INewRepositoryWrite {
     }
   }
 
-  private static fail(errors: string): never {
+  private static fail(errors: string, address: CloneAddress): never {
     const output = new UntrustedText(errors, UntrustedSource.Repository);
     if (Resources.hostKeyFailedPattern.test(errors))
       throw new HostKeyUnknownException(output);
     if (Resources.keyRefusedPattern.test(errors))
       throw new KeyRefusedException(output);
     if (Resources.credentialsPattern.test(errors))
-      throw new CredentialsNeededException(output);
+      throw new CredentialsNeededException(output, address.heldSecret ? Resources.cloneSecretDropped : Resources.pushCredentialsNeeded);
     if (Resources.repositoryNotFoundPattern.test(errors))
       throw new RepositoryNotFoundException(output);
     if (Resources.hostUnreachablePattern.test(errors))
