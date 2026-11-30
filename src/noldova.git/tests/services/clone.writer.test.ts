@@ -22,14 +22,12 @@ import { CredentialsNeededException } from "../../src/exceptions/credentials-nee
 import { FolderNotEmptyException } from "../../src/exceptions/folder-not-empty.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
-import { GitTooOldException } from "../../src/exceptions/git-too-old.exception.ts";
 import { HostKeyUnknownException } from "../../src/exceptions/host-key-unknown.exception.ts";
 import { HostUnreachableException } from "../../src/exceptions/host-unreachable.exception.ts";
 import { KeyRefusedException } from "../../src/exceptions/key-refused.exception.ts";
 import { RepositoryNotFoundException } from "../../src/exceptions/repository-not-found.exception.ts";
 import { UrlRefusedException } from "../../src/exceptions/url-refused.exception.ts";
 import { CloneWriter } from "../../src/services/clone.writer.ts";
-import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
@@ -66,7 +64,6 @@ describe("CloneWriter", () => {
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
   let runner: ScriptedRunnerFixture;
-  let versions: GitVersionReader;
   let commands: string[];
   let copy: string;
 
@@ -84,7 +81,6 @@ describe("CloneWriter", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
-    versions = new GitVersionReader(runner);
     commands = [];
     runner.starting = command => commands.push(command);
     copy = path.join(repository.root, "copy");
@@ -119,7 +115,7 @@ describe("CloneWriter", () => {
 
   test("clones a repository by its file URL into a new folder, through only the transports it allows, publishing git's progress", async () => {
     const published: PublishedPercent[] = [];
-    const writer = new CloneWriter(runner, supervisor.context.log, versions, pathToFileURL(repository.folder).href, copy, (phase, percent) => published.push(new PublishedPercent(phase, percent)));
+    const writer = new CloneWriter(runner, supervisor.context.log, pathToFileURL(repository.folder).href, copy, (phase, percent) => published.push(new PublishedPercent(phase, percent)));
 
     await writer.runAsync();
 
@@ -133,14 +129,14 @@ describe("CloneWriter", () => {
   test("clones a repository by its path into an empty folder that exists", async () => {
     await mkdir(copy);
 
-    await new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync();
+    await new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync();
 
     assert.equal(await headAsync(copy), await headAsync(repository.folder));
   });
 
   test("refuses an option, a remote helper and a transport it doesn't allow before git runs", async () => {
     for (const url of ["-uecho", "--upload-pack=touch /tmp/x", "ext::sh -c touch% /tmp/x", "fd::17", "git://host.example/team/repo.git", "ftp://host.example/repo.git"])
-      await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, url, copy, unheard).runAsync(), failure(UrlRefusedException, GitCode.UrlRefused));
+      await assert.rejects(new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(), failure(UrlRefusedException, GitCode.UrlRefused));
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
   });
@@ -151,8 +147,8 @@ describe("CloneWriter", () => {
     const file = path.join(repository.root, "file");
     await writeFile(file, "mine\n");
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, file, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, file, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await readdir(copy)], [[], ["notes.txt"]]);
   });
@@ -160,7 +156,7 @@ describe("CloneWriter", () => {
   test("refuses a link at the folder's place whose target is missing, before git runs, and leaves it", async () => {
     await symlink(path.join(repository.root, "missing"), copy, "junction");
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), (await lstat(copy)).isSymbolicLink()], [[], true]);
   });
@@ -168,13 +164,10 @@ describe("CloneWriter", () => {
   test("keeps the person's files in a folder that filled between its check and git's run, the folder it made or the empty one it was given", async () => {
     const given = path.join(repository.root, "given");
     await mkdir(given);
-    runner.starting = command => {
-      if (command.includes(" clone "))
-        writeFileSync(path.join(command.endsWith(given) ? given : copy, "mine.txt"), "mine\n");
-    };
+    runner.starting = command => writeFileSync(path.join(command.endsWith(given) ? given : copy, "mine.txt"), "mine\n");
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, given, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, given, unheard).runAsync(), failure(FolderNotEmptyException, GitCode.FolderNotEmpty));
 
     assert.deepEqual([await readdir(copy), await readdir(given)], [["mine.txt"], ["mine.txt"]]);
   });
@@ -186,7 +179,7 @@ describe("CloneWriter", () => {
       vi.mocked(mkdir).mockReset();
     });
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), (error: unknown) => error === denied);
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), (error: unknown) => error === denied);
 
     assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
   });
@@ -200,9 +193,9 @@ describe("CloneWriter", () => {
     });
 
     vi.mocked(lstat).mockRejectedValue(missing);
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
     vi.mocked(lstat).mockRejectedValue(denied);
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
 
     assert.deepEqual([await isMissingAsync(copy), await isMissingAsync(repository.folder)], [true, false]);
   });
@@ -218,9 +211,9 @@ describe("CloneWriter", () => {
       vi.mocked(mkdir).mockReset();
     });
 
-    await new CloneWriter(runner, supervisor.context.log, versions, repository.folder, vanished, unheard).runAsync();
+    await new CloneWriter(runner, supervisor.context.log, repository.folder, vanished, unheard).runAsync();
     vi.mocked(mkdir).mockResolvedValueOnce(undefined).mockImplementationOnce(lost).mockResolvedValueOnce(undefined).mockImplementationOnce(lost);
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, gone, unheard).runAsync(), { code: "ENOENT" });
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, gone, unheard).runAsync(), { code: "ENOENT" });
 
     assert.deepEqual([await headAsync(vanished), commands.filter(t => t.includes(" clone ") && t.endsWith(gone))], [await headAsync(repository.folder), []]);
   });
@@ -230,7 +223,7 @@ describe("CloneWriter", () => {
     await mkdir(kept);
     runner.failing = "clone --progress";
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, path.join(kept, "new", "deeper", "repo"), unheard).runAsync(),
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, path.join(kept, "new", "deeper", "repo"), unheard).runAsync(),
       failure(GitFailedException, null, FailureCode.Unavailable));
 
     assert.deepEqual(await readdir(kept), []);
@@ -239,14 +232,12 @@ describe("CloneWriter", () => {
   test("keeps a leading folder it made once another clone's folder or the person's file came into it, removing only its own folder and the empty ones below, scripted", async () => {
     const made = path.join(repository.root, "new");
     runner.failing = "clone --progress";
-    runner.starting = command => {
-      if (!command.includes(" clone "))
-        return;
+    runner.starting = () => {
       mkdirSync(path.join(made, "other"));
       writeFileSync(path.join(made, "mine.txt"), "mine\n");
     };
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, path.join(made, "deeper", "repo"), unheard).runAsync(),
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, path.join(made, "deeper", "repo"), unheard).runAsync(),
       failure(GitFailedException, null, FailureCode.Unavailable));
 
     assert.deepEqual([(await readdir(made)).sort(), logged().filter(t => t.startsWith("Couldn't remove"))], [["mine.txt", "other"], []]);
@@ -261,10 +252,10 @@ describe("CloneWriter", () => {
       vi.mocked(rm).mockReset();
     });
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
     runner.failing = null;
     runner.throwing = ["clone --progress", reason];
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, other, unheard).runAsync(), (error: unknown) => error === reason);
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, other, unheard).runAsync(), (error: unknown) => error === reason);
 
     assert.deepEqual(vi.mocked(rm).mock.calls, [
       [copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }], [other, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }]
@@ -276,7 +267,7 @@ describe("CloneWriter", () => {
   });
 
   test("tells a host it can't reach, removing the folder the clone made", async () => {
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, "http://127.0.0.1:1/team/repo.git", copy, unheard).runAsync(), (error: unknown): boolean => {
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, "http://127.0.0.1:1/team/repo.git", copy, unheard).runAsync(), (error: unknown): boolean => {
       assert.ok(failure(HostUnreachableException, GitCode.HostUnreachable)(error) && error instanceof HostUnreachableException);
       assert.deepEqual([error.output?.source, (error.output?.text ?? "").includes("127.0.0.1")], [UntrustedSource.Repository, true]);
       return true;
@@ -289,7 +280,7 @@ describe("CloneWriter", () => {
     const url = await serveAsync((_request, response) => response.writeHead(404).end());
     await mkdir(copy);
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, url, copy, unheard).runAsync(), failure(RepositoryNotFoundException, GitCode.RepositoryNotFound));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(), failure(RepositoryNotFoundException, GitCode.RepositoryNotFound));
 
     assert.deepEqual(await readdir(copy), []);
   });
@@ -297,7 +288,7 @@ describe("CloneWriter", () => {
   test("tells a sign-in Git can't give without a terminal", async () => {
     const url = await serveAsync((_request, response) => response.writeHead(401, { "WWW-Authenticate": "Basic realm=\"repo\"" }).end());
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, url, copy, unheard).runAsync(), (error: unknown) =>
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(), (error: unknown) =>
       failure(CredentialsNeededException, GitCode.CredentialsNeeded)(error) && error instanceof Error
       && error.message === "The remote asked for a name or password, and Git has no credential helper to answer it without a terminal. Set one up, such as Git Credential Manager.");
     assert.ok(await isMissingAsync(copy));
@@ -312,7 +303,7 @@ describe("CloneWriter", () => {
     const typed = [url.replace("http://", "http://person:s3cret@"), url.replace("http://", "http://ghp_t0ken@"), ` \t${url.replace("http://", "http://person:s3cret@")} `];
 
     for (const address of typed)
-      await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, address, copy, unheard).runAsync(), (error: unknown) =>
+      await assert.rejects(new CloneWriter(runner, supervisor.context.log, address, copy, unheard).runAsync(), (error: unknown) =>
         failure(CredentialsNeededException, GitCode.CredentialsNeeded)(error) && error instanceof Error
         && error.message === "Clone doesn't use or keep a password or token typed into the address, and the host asked Git to sign in. Sign in to the host through a Git credential helper, such as Git Credential Manager, then clone again.");
 
@@ -322,19 +313,6 @@ describe("CloneWriter", () => {
       authorizations.filter(t => t !== undefined && /s3cret|t0ken/v.test(Buffer.from(t.replace(/^Basic /v, ""), "base64").toString("utf8"))),
       await isMissingAsync(copy)
     ], [[new SentAddress(true, false, false), new SentAddress(false, true, false), new SentAddress(true, false, false)], [], true]);
-  });
-
-  test("refuses to clone on a git CVE-2024-32004 affects before it makes a folder or runs the clone, saying which git to install, and clones on its fixed release", async () => {
-    runner.answering = ["version", "git version 2.39.3.windows.1\n"];
-
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), (error: unknown) =>
-      failure(GitTooOldException, GitCode.GitTooOld)(error) && error instanceof GitTooOldException && error.gitVersion === "2.39.3.windows.1"
-      && error.message === "Git 2.39.3.windows.1 can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git 2.45.1 or later, then clone again.");
-    assert.deepEqual([commands.filter(t => t.includes(" clone ")), await isMissingAsync(copy)], [[], true]);
-
-    runner.answering = ["version", "git version 2.39.4.windows.1\n"];
-    await new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync();
-    assert.deepEqual([await headAsync(copy), commands.filter(t => t === "version").length], [await headAsync(repository.folder), 2]);
   });
 
   test("tells an unknown host key, a refused SSH key, a folder that filled meanwhile and any other failure from git's own output, scripted", async () => {
@@ -349,7 +327,7 @@ describe("CloneWriter", () => {
 
     for (const { errors, check } of cases) {
       runner.failingErrors = errors;
-      await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, "ssh://git@host.example/team/repo.git", copy, unheard).runAsync(), check);
+      await assert.rejects(new CloneWriter(runner, supervisor.context.log, "ssh://git@host.example/team/repo.git", copy, unheard).runAsync(), check);
     }
   });
 
@@ -362,7 +340,7 @@ describe("CloneWriter", () => {
     const cancel = new AbortController();
     const reason = new Error("cancelled");
 
-    const cloning = new CloneWriter(runner, supervisor.context.log, versions, url, copy, unheard).runAsync(cancel.signal);
+    const cloning = new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(cancel.signal);
     await arrived;
     cancel.abort(reason);
 
@@ -380,7 +358,7 @@ describe("CloneWriter", () => {
     const reason = new Error("cancelled");
     await mkdir(copy);
 
-    const cloning = new CloneWriter(runner, supervisor.context.log, versions, url, copy, unheard).runAsync(cancel.signal);
+    const cloning = new CloneWriter(runner, supervisor.context.log, url, copy, unheard).runAsync(cancel.signal);
     await arrived;
     const left = await readdir(copy);
     cancel.abort(reason);
@@ -394,15 +372,13 @@ describe("CloneWriter", () => {
     await mkdir(given);
     runner.failing = "clone --progress";
     runner.starting = command => {
-      if (!command.includes(" clone "))
-        return;
       const folder = command.endsWith(given) ? given : copy;
       mkdirSync(path.join(folder, ".git", "objects"), { recursive: true });
       writeFileSync(path.join(folder, "half.txt"), "half\n");
     };
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, given, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, given, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
 
     assert.deepEqual([await isMissingAsync(copy), await readdir(given)], [true, []]);
   });
@@ -410,12 +386,9 @@ describe("CloneWriter", () => {
   test("passes the failure on when the empty folder it was given is gone by the time it cleans up, scripted", async () => {
     await mkdir(copy);
     runner.failing = "clone --progress";
-    runner.starting = command => {
-      if (command.includes(" clone "))
-        rmSync(copy, { recursive: true });
-    };
+    runner.starting = () => rmSync(copy, { recursive: true });
 
-    await assert.rejects(new CloneWriter(runner, supervisor.context.log, versions, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
+    await assert.rejects(new CloneWriter(runner, supervisor.context.log, repository.folder, copy, unheard).runAsync(), failure(GitFailedException, null, FailureCode.Unavailable));
     assert.ok(await isMissingAsync(copy));
   });
 });

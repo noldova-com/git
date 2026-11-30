@@ -474,9 +474,6 @@ export class Resources {
   public static readonly cloneSchemeEnd: string = "://";
   public static readonly clonePasswordSeparator: string = ":";
   public static readonly cloneTokenUserPattern: RegExp = /^(?:gh[pousr]_|github_pat_|glpat-)/v;
-  public static readonly cloneSafeGitVersion: string = "2.45.1";
-  public static readonly cloneVersionPattern: RegExp = /^git version 2\.(\d+)(?:\.(\d+))?/v;
-  public static readonly cloneUnsafePatches: ReadonlyMap<number, number> = new Map([[39, 4], [40, 2], [41, 1], [42, 2], [43, 4], [44, 1], [45, 1]]);
   public static readonly optionPrefix: string = "-";
   public static readonly remoteHelperSeparator: string = "::";
   public static readonly missingFileCode: string = "ENOENT";
@@ -1144,9 +1141,6 @@ export class Resources {
     return `Left alone the worktree at ${folder}, which the module didn't make.`;
   }
 
-  public static formatCloneGitUnsafe(version: string | null): string {
-    return `${version === null ? "This Git" : `Git ${version}`} can run code from a repository it clones (CVE-2024-32004), so Clone doesn't run it. Install Git ${Resources.cloneSafeGitVersion} or later, then clone again.`;
-  }
 
   public static formatCloneCleanupFailed(folder: string, failure: string): string {
     return `Couldn't remove what a failed or cancelled clone left in ${folder}: ${failure}`;

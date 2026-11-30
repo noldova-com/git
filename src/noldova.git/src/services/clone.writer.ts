@@ -31,7 +31,6 @@ import { ProgramRun } from "../models/program-run.ts";
 import { RemoteUrl } from "../models/remote-url.ts";
 import { UntrustedText } from "../models/untrusted-text.ts";
 import { Resources } from "../resources.ts";
-import type { GitVersionReader } from "./git-version.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class CloneWriter implements INewRepositoryWrite {
@@ -43,14 +42,12 @@ export class CloneWriter implements INewRepositoryWrite {
   };
   private readonly runner: ProgramRunner;
   private readonly log: IModuleLog;
-  private readonly versions: GitVersionReader;
   private readonly url: string;
   private readonly onProgress: (phase: ClonePhase, percent: number) => void;
 
-  public constructor(runner: ProgramRunner, log: IModuleLog, versions: GitVersionReader, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
+  public constructor(runner: ProgramRunner, log: IModuleLog, url: string, folder: string, onProgress: (phase: ClonePhase, percent: number) => void) {
     this.runner = runner;
     this.log = log;
-    this.versions = versions;
     this.url = url.trim();
     this.folder = path.resolve(folder);
     this.onProgress = onProgress;
@@ -60,7 +57,6 @@ export class CloneWriter implements INewRepositoryWrite {
     if (this.url.startsWith(Resources.optionPrefix) || this.url.includes(Resources.remoteHelperSeparator)
       || !Resources.clonedTransports.includes(RemoteUrl.toRemote(Resources.cloneRemoteName, this.url).transport))
       throw new UrlRefusedException();
-    await this.versions.requireCloneSafeAsync(path.parse(this.folder).root);
     const address = CloneAddress.of(this.url);
     const parents = await this.claimAsync();
     const progress = new CloneProgress(this.onProgress);
