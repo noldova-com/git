@@ -105,7 +105,7 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
     AppearanceFixture.expectPixels(header.getBoundingClientRect().height, px(1.75));
     AppearanceFixture.expectPixels(label.getBoundingClientRect().left, icon.left);
-    AppearanceFixture.expectPixels(RightEdge.endOf(layout), letter.right);
+    expect(RightEdge.missesOf(file, RightEdge.endOf(layout), [".letter"])).toEqual([]);
     AppearanceFixture.expectPixels(hint.left, icon.left);
     AppearanceFixture.expectPixels(cap.left + px(0.25), icon.left);
     await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });

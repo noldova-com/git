@@ -61,7 +61,7 @@
 }
 
 nol-section-header {
-  margin-inline: calc(-1 * var(--nol-space-1));
+  margin-inline: calc(-1 * var(--nol-space-1)) 0;
 }
 
 nol-git-file-layout-button {
