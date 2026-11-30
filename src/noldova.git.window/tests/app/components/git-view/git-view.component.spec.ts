@@ -147,22 +147,23 @@ describe("GitViewComponent", () => {
   });
 
   it("watches the folder once when a window focus watched it while the init ran, so leaving it unwatches every watch", async () => {
-    let created: boolean = false;
+    let watchable: boolean = false;
+    let initialized: boolean = false;
     const answers = { ...GitFixtures.watching, "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, []).toJson(),
-      "git.watch": () => created ? null : GitFixtures.failure(FailureCode.NotRepository),
-      "git.status": () => created ? GitFixtures.status().toJson() : GitFixtures.failure(FailureCode.NotRepository) };
+      "git.watch": () => watchable ? null : GitFixtures.failure(FailureCode.NotRepository),
+      "git.status": () => initialized ? GitFixtures.status().toJson() : GitFixtures.failure(FailureCode.NotRepository) };
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers, ".empty");
     await view.untilAsync(() => view.all(".init-here").length === 1);
     const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.init"], answers);
     const count = (method: string): number => view.context.callsOf("requestAsync").filter(t => t[0] === method).length;
     view.find(".init-here").click();
     await view.untilAsync(() => count("git.init") === 1);
-    created = true;
+    watchable = true;
     window.dispatchEvent(new Event("focus"));
-    await view.untilAsync(() => count("git.watch") === 2 && view.state.phase() === GitViewPhase.Ready);
-    const reads: number = count("git.status");
+    await view.untilAsync(() => count("git.watch") === 2 && count("git.status") === 2);
+    initialized = true;
     await held.answerAsync("git.init", null);
-    await view.untilAsync(() => count("git.status") > reads);
+    await view.untilAsync(() => view.state.phase() === GitViewPhase.Ready);
     view.folder.set(null);
     await view.untilAsync(() => count("git.unwatch") === 1);
 
