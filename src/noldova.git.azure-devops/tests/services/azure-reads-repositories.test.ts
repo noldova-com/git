@@ -25,15 +25,19 @@ const signal: AbortSignal = new AbortController().signal;
 const monalisaToken: AzureCredential = AzureCredential.ofToken("monalisa-token");
 const octocatToken: AzureCredential = AzureCredential.ofToken("octocat-token");
 
-function repository(project: string, name: string, overrides: Readonly<Record<string, unknown>> = {}, visibility: string | null = "private"): Readonly<Record<string, unknown>> {
-  return {
-    id: `${project}-${name}`, name, remoteUrl: `https://fabrikam@dev.azure.com/fabrikam/${project}/_git/${name}`,
-    webUrl: `https://dev.azure.com/fabrikam/${project}/_git/${name}`, project: { name: project, ...Object.isNull(visibility) ? {} : { visibility } }, ...overrides
-  };
+class Payloads {
+  public static repository(project: string, name: string, overrides: Readonly<Record<string, unknown>> = {}, visibility: string | null = "private"): Readonly<Record<string, unknown>> {
+    return {
+      id: `${project}-${name}`, name, remoteUrl: `https://fabrikam@dev.azure.com/fabrikam/${project}/_git/${name}`,
+      webUrl: `https://dev.azure.com/fabrikam/${project}/_git/${name}`, project: { name: project, ...Object.isNull(visibility) ? {} : { visibility } }, ...overrides
+    };
+  }
 }
 
-function codeOf(error: unknown): string | null {
-  return error instanceof MethodFailureException ? error.failure.code : null;
+class Failures {
+  public static codeOf(error: unknown): string | null {
+    return error instanceof MethodFailureException ? error.failure.code : null;
+  }
 }
 
 describe("AzureReads repositories", () => {
@@ -41,8 +45,8 @@ describe("AzureReads repositories", () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new SeveralAccounts([new SignedInAccount(1, "monalisa", "fabrikam", monalisaToken),
       new SignedInAccount(2, "octocat", "contoso", octocatToken)]), new FakeModuleLog());
-    azure.answer(FakeAzure.json({ count: 4, value: [repository("Website", "web"), repository("api", "Service", {}, "public"), repository("Website", "Archive", { isDisabled: true }),
-      repository("Website", "docs", { isDisabled: false, isFork: true }, null)] }));
+    azure.answer(FakeAzure.json({ count: 4, value: [Payloads.repository("Website", "web"), Payloads.repository("api", "Service", {}, "public"), Payloads.repository("Website", "Archive", { isDisabled: true }),
+      Payloads.repository("Website", "docs", { isDisabled: false, isFork: true }, null)] }));
 
     const list = await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
 
@@ -56,7 +60,7 @@ describe("AzureReads repositories", () => {
   it("asks Azure DevOps on every read, fresh or not, as it keeps no answer", async () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
-    azure.answer(FakeAzure.json({ value: [repository("Website", "web")] }), FakeAzure.json({ value: [repository("Website", "web"), repository("Website", "docs")] }),
+    azure.answer(FakeAzure.json({ value: [Payloads.repository("Website", "web")] }), FakeAzure.json({ value: [Payloads.repository("Website", "web"), Payloads.repository("Website", "docs")] }),
       FakeAzure.json({ value: [] }));
 
     const lists = [await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await reads.readRepositoriesAsync(new RepositoryListQuery(1, true), signal),
@@ -68,7 +72,7 @@ describe("AzureReads repositories", () => {
   it("keeps the first 300 by name and tells there are more, and none from an answer the host doesn't find", async () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
-    azure.answer(FakeAzure.json({ value: Array.from({ length: 301 }, (_t, i) => repository("Website", `repo-${String(i).padStart(3, "0")}`)) }),
+    azure.answer(FakeAzure.json({ value: Array.from({ length: 301 }, (_t, i) => Payloads.repository("Website", `repo-${String(i).padStart(3, "0")}`)) }),
       FakeAzure.json({}, 404));
 
     const lists = [await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await reads.readRepositoriesAsync(new RepositoryListQuery(1, false), signal)];
@@ -79,8 +83,8 @@ describe("AzureReads repositories", () => {
   it("searches the whole organization's list before its first 300, keeping the repositories whose name holds the text, ignoring case", async () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
-    azure.answer(FakeAzure.json({ value: [...Array.from({ length: 301 }, (_t, i) => repository("Website", `repo-${String(i).padStart(3, "0")}`)),
-      repository("Website", "zz-Portal"), repository("Website", "zz-old-portal", { isDisabled: true })] }));
+    azure.answer(FakeAzure.json({ value: [...Array.from({ length: 301 }, (_t, i) => Payloads.repository("Website", `repo-${String(i).padStart(3, "0")}`)),
+      Payloads.repository("Website", "zz-Portal"), Payloads.repository("Website", "zz-old-portal", { isDisabled: true })] }));
 
     const list = await reads.searchRepositoriesAsync(new RepositorySearch(1, "PORTAL"), signal);
 
@@ -98,7 +102,7 @@ describe("AzureReads repositories", () => {
     const reading = switched.readRepositoriesAsync(new RepositoryListQuery(1, false), signal);
     await azure.askedAsync(1);
     switching.held = [];
-    release(FakeAzure.json({ value: [repository("Website", "web")] }));
+    release(FakeAzure.json({ value: [Payloads.repository("Website", "web")] }));
     const lists = [await noOrganization.readRepositoriesAsync(new RepositoryListQuery(1, false), signal), await signedOut.readRepositoriesAsync(new RepositoryListQuery(1, false), signal),
       await switched.readRepositoriesAsync(new RepositoryListQuery(2, false), signal), await reading];
 
@@ -107,7 +111,7 @@ describe("AzureReads repositories", () => {
   });
 
   it("tells the sign-in when the host refuses the token, and fails as unavailable on an answer it can't read", async () => {
-    const answers = [FakeAzure.json({ message: "Unauthorized" }, 401), FakeAzure.json({ value: [repository("Website", "web", { webUrl: "http://dev.azure.com/x" })] }),
+    const answers = [FakeAzure.json({ message: "Unauthorized" }, 401), FakeAzure.json({ value: [Payloads.repository("Website", "web", { webUrl: "http://dev.azure.com/x" })] }),
       FakeAzure.json({ value: [{ name: "web" }] })];
     const tokens = answers.map(() => new FakeToken());
 
@@ -115,7 +119,7 @@ describe("AzureReads repositories", () => {
       const azure = new FakeAzure();
       azure.answer(answer);
       return new AzureReads(new AzureApi(azure.fetch), tokens[i] ?? new FakeToken(), new FakeModuleLog()).readRepositoriesAsync(new RepositoryListQuery(1, false), signal)
-        .then(() => null, codeOf);
+        .then(() => null, Failures.codeOf);
     }));
 
     assert.deepEqual(failures, [FailureCode.Unauthorized, FailureCode.Unavailable, FailureCode.Unavailable]);

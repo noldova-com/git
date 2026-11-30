@@ -28,46 +28,51 @@ import { FakeAzure, KeptSecrets } from "../fixtures/fake-azure.fixture.ts";
 const connectionUrl: string = "https://dev.azure.com/fabrikam/_apis/connectionData";
 const account: HostAccount = new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, []);
 const renamed: HostAccount = new HostAccount("monalisa@fabrikam.test", "Mona", null, []);
-const connection = (user: Readonly<Record<string, unknown>>): Response => FakeAzure.json({ authenticatedUser: user, instanceId: "d6245f20-2af8-44f4-9451-8107cb2767db" });
-const profile = (displayName: string = "Mona Lisa"): Response => connection({ id: "d6245f20-2af8-44f4-9451-8107cb2767db", providerDisplayName: displayName,
-  properties: { Account: { $type: "System.String", $value: "monalisa@fabrikam.test" } } });
-const anonymous = (): Response => connection({ id: "aa442948-ba01-4b5d-9b19-fbcb2c4ba0e9", providerDisplayName: "Anonymous", properties: {} });
-const refused = (): Response => new Response(null, { status: 401 });
-const failed = (): Response => new Response(null, { status: 500 });
 const signal: AbortSignal = new AbortController().signal;
-const basic = (token: string): string => `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
-const tokensOf = (signIn: AzureSignIn): IAzureTokens => ({
-  get isSignedIn(): boolean {
-    return !Object.isNull(signIn.token);
-  },
-  get signedIn(): readonly SignedInAccount[] {
-    const held = signIn.holding;
+
+class SignInTokens implements IAzureTokens {
+  private readonly signIn: AzureSignIn;
+
+  public constructor(signIn: AzureSignIn) {
+    this.signIn = signIn;
+  }
+
+  public get isSignedIn(): boolean {
+    return !Object.isNull(this.signIn.token);
+  }
+
+  public get signedIn(): readonly SignedInAccount[] {
+    const held = this.signIn.holding;
     return Object.isNull(held) ? [] : [new SignedInAccount(1, held.login, held.organization, held.token)];
-  },
-  tokenFor: () => signIn.token,
-  holds: t => signIn.token === t,
-  refusedAsync: t => signIn.refusedAsync(t),
-  readyAsync: () => signIn.readyAsync()
-});
+  }
 
-function heldOf(signIn: AzureSignIn): AzureCredential {
-  const token = signIn.token;
-  if (Object.isNull(token))
-    throw new Error("Nothing is signed in.");
-  return token;
-}
+  public tokenFor(): AzureCredential | null {
+    return this.signIn.token;
+  }
 
-function drainAsync(): Promise<void> {
-  return new Promise<void>(resolve => {
-    setImmediate(resolve);
-  });
+  public holds(token: AzureCredential): boolean {
+    return this.signIn.token === token;
+  }
+
+  public refusedAsync(token: AzureCredential): Promise<void> {
+    return this.signIn.refusedAsync(token);
+  }
+
+  public readyAsync(): Promise<void> {
+    return this.signIn.readyAsync();
+  }
 }
 
 const live: Rig[] = [];
 
-interface ICountWaiter {
-  readonly count: number;
-  readonly resolve: () => void;
+class CountWaiter {
+  public readonly count: number;
+  public readonly resolve: () => void;
+
+  public constructor(count: number, resolve: () => void) {
+    this.count = count;
+    this.resolve = resolve;
+  }
 }
 
 class Rig {
@@ -78,11 +83,11 @@ class Rig {
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: HostSignIn[] = [];
   public readonly signIn: AzureSignIn = new AzureSignIn(new AzureApi(this.azure.fetch), new EntraFlow(this.azure.fetch), this.secrets, this.appWindows, this.log, t => this.change(t));
-  private readonly waiters: ICountWaiter[] = [];
+  private readonly waiters: CountWaiter[] = [];
 
   public changedAsync(count: number): Promise<void> {
     return this.changes.length >= count ? Promise.resolve() : new Promise<void>(resolve => {
-      this.waiters.push({ count, resolve });
+      this.waiters.push(new CountWaiter(count, resolve));
     });
   }
 
@@ -116,6 +121,50 @@ class Rig {
   }
 }
 
+class Answers {
+  public static connection(user: Readonly<Record<string, unknown>>): Response {
+    return FakeAzure.json({ authenticatedUser: user, instanceId: "d6245f20-2af8-44f4-9451-8107cb2767db" });
+  }
+
+  public static profile(displayName: string = "Mona Lisa"): Response {
+    return Answers.connection({ id: "d6245f20-2af8-44f4-9451-8107cb2767db", providerDisplayName: displayName,
+      properties: { Account: { $type: "System.String", $value: "monalisa@fabrikam.test" } } });
+  }
+
+  public static anonymous(): Response {
+    return Answers.connection({ id: "aa442948-ba01-4b5d-9b19-fbcb2c4ba0e9", providerDisplayName: "Anonymous", properties: {} });
+  }
+
+  public static refused(): Response {
+    return new Response(null, { status: 401 });
+  }
+
+  public static failed(): Response {
+    return new Response(null, { status: 500 });
+  }
+}
+
+class Expected {
+  public static basic(token: string): string {
+    return `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
+  }
+
+  public static heldOf(signIn: AzureSignIn): AzureCredential {
+    const token = signIn.token;
+    if (Object.isNull(token))
+      throw new Error("Nothing is signed in.");
+    return token;
+  }
+}
+
+class EventLoop {
+  public static drainAsync(): Promise<void> {
+    return new Promise<void>(resolve => {
+      setImmediate(resolve);
+    });
+  }
+}
+
 describe("AzureSignIn", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -125,14 +174,14 @@ describe("AzureSignIn", () => {
     const rig = new Rig();
     const added = new AzureSignIn(new AzureApi(rig.azure.fetch), new EntraFlow(rig.azure.fetch), rig.secrets, rig.appWindows, rig.log, () => undefined,
       "git-azure-devops.account2", "git-azure-devops.microsoftAccount2");
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
     await added.signInWithTokenAsync("azure-token", "fabrikam", signal);
     const kept: readonly string[] = [...rig.store.values.keys()];
     rig.store.values.set("git-azure-devops.microsoftAccount2", JSON.stringify({ kind: "microsoft", token: "refresh", organization: "fabrikam", account: account.toJson() }));
     rig.store.values.delete("git-azure-devops.account2");
     const restored = new AzureSignIn(new AzureApi(rig.azure.fetch), new EntraFlow(rig.azure.fetch), rig.secrets, rig.appWindows, rig.log, () => undefined,
       "git-azure-devops.account2", "git-azure-devops.microsoftAccount2");
-    rig.azure.answer(failed());
+    rig.azure.answer(Answers.failed());
     await restored.restoreAsync();
     const organization: string | null = restored.organization;
     added.dispose();
@@ -144,7 +193,7 @@ describe("AzureSignIn", () => {
   it("names where it signs in, lowercase, from the organization it signs in to, and nothing before", async () => {
     const rig = new Rig();
     const before: string | null = rig.signIn.place;
-    rig.azure.answer(refused());
+    rig.azure.answer(Answers.refused());
     await rig.signIn.signInWithTokenAsync("azure-token", "Fabrikam", signal);
 
     assert.deepEqual([before, rig.signIn.place, rig.signIn.current.failure], [null, "dev.azure.com/fabrikam", SignInFailure.Refused]);
@@ -154,7 +203,7 @@ describe("AzureSignIn", () => {
     const rig = new Rig();
     await rig.signIn.alreadyKeptAsync();
     const signedOut: number = rig.changes.length;
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
     await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
 
     await rig.signIn.alreadyKeptAsync();
@@ -164,18 +213,18 @@ describe("AzureSignIn", () => {
 
   it("reads who the token is in its organization, keeps the token with the organization and account and signs in, logging the account and never the token", async () => {
     const rig = new Rig();
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
 
     const signedIn: HostSignIn = await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
 
     assert.deepEqual([signedIn, rig.signIn.token?.authorization ?? null, rig.signIn.organization, rig.kept(), rig.azure.urls()],
-      [HostSignIn.signedIn(account), basic("azure-token"), "fabrikam", { kind: "token", token: "azure-token", organization: "fabrikam", account: account.toJson() }, [connectionUrl]]);
+      [HostSignIn.signedIn(account), Expected.basic("azure-token"), "fabrikam", { kind: "token", token: "azure-token", organization: "fabrikam", account: account.toJson() }, [connectionUrl]]);
     assert.deepEqual([rig.states(), FakeAzure.linesOf(rig.log)], [["SignedIn"], ["Signed in to Azure DevOps as monalisa@fabrikam.test."]]);
   });
 
   it("ends signed out as Refused for a token its organization refuses, doesn't show or answers as anonymous, as Unreachable when it can't be reached, and keeps nothing", async () => {
     const rig = new Rig();
-    rig.azure.answer(refused(), new Response(null, { status: 404 }), anonymous(), failed());
+    rig.azure.answer(Answers.refused(), new Response(null, { status: 404 }), Answers.anonymous(), Answers.failed());
     rig.azure.fail(new TypeError("fetch failed"));
 
     const ended: HostSignIn[] = [];
@@ -193,7 +242,7 @@ describe("AzureSignIn", () => {
   it("ends signed out as Unkept when the token can't be kept, and passes on a save that fails other than as the secrets' failure", async () => {
     const rig = new Rig();
     const unexpected = new RangeError("Unexpected.");
-    rig.azure.answer(profile(), profile());
+    rig.azure.answer(Answers.profile(), Answers.profile());
     rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
 
     const unkept: HostSignIn = await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
@@ -216,7 +265,7 @@ describe("AzureSignIn", () => {
     errors.push(await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal));
     const cancelled = rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", cancel.signal).then(() => null, (t: unknown) => t);
     cancel.abort(new Error("Stopped."));
-    release(profile());
+    release(Answers.profile());
     errors.push(await cancelled);
 
     assert.deepEqual(errors, [unexpected, HostSignIn.signedOut(SignInFailure.Unreachable), new Error("Stopped.")]);
@@ -229,18 +278,18 @@ describe("AzureSignIn", () => {
 
     const first = rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
     const second: HostSignIn = await rig.signIn.signInWithTokenAsync("other-token", "fabrikam", signal);
-    release(profile());
+    release(Answers.profile());
     await first;
     const third: HostSignIn = await rig.signIn.signInWithTokenAsync("other-token", "fabrikam", signal);
 
-    assert.deepEqual([second, third, rig.signIn.token?.authorization ?? null, rig.azure.requests.length], [HostSignIn.signedOut(), HostSignIn.signedIn(account), basic("azure-token"), 1]);
+    assert.deepEqual([second, third, rig.signIn.token?.authorization ?? null, rig.azure.requests.length], [HostSignIn.signedOut(), HostSignIn.signedIn(account), Expected.basic("azure-token"), 1]);
   });
 
   it("forgets a token it kept after the person signed out of a sign-in restored meanwhile, and shows no failure that comes after the sign-out", async () => {
     const kept = new Rig();
     const releaseSave = kept.store.holdSave();
     kept.keep();
-    kept.azure.answer(profile());
+    kept.azure.answer(Answers.profile());
     const refusedLate = new Rig();
     refusedLate.keep();
 
@@ -254,7 +303,7 @@ describe("AzureSignIn", () => {
     const failing = refusedLate.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
     await refusedLate.signIn.restoreAsync();
     await refusedLate.signIn.signOutAsync();
-    releaseProfile(refused());
+    releaseProfile(Answers.refused());
 
     assert.deepEqual([ended, kept.kept(), kept.signIn.token?.authorization ?? null], [HostSignIn.signedOut(), undefined, null]);
     assert.deepEqual([await failing, refusedLate.signIn.current], [HostSignIn.signedOut(), HostSignIn.signedOut()]);
@@ -263,7 +312,7 @@ describe("AzureSignIn", () => {
   it("keeps the token it was saving when the app quits during the save, and does nothing once disposed", async () => {
     const rig = new Rig();
     const releaseSave = rig.store.holdSave();
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
 
     const signingIn = rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
     await rig.store.savedAsync();
@@ -280,23 +329,23 @@ describe("AzureSignIn", () => {
   it("shows the kept account at once, then the account Azure DevOps answers for its token", async () => {
     const rig = new Rig();
     rig.keep();
-    rig.azure.answer(profile("Mona"));
+    rig.azure.answer(Answers.profile("Mona"));
 
     await rig.signIn.restoreAsync();
     await rig.changedAsync(2);
 
     assert.deepEqual([rig.changes, rig.signIn.token?.authorization ?? null, rig.signIn.organization, rig.azure.urls()], [[HostSignIn.signedIn(account), HostSignIn.signedIn(renamed)],
-      basic("kept-token"), "Fabrikam", ["https://dev.azure.com/Fabrikam/_apis/connectionData"]]);
+      Expected.basic("kept-token"), "Fabrikam", ["https://dev.azure.com/Fabrikam/_apis/connectionData"]]);
     assert.equal(rig.azure.requests[0]?.header("Authorization"), `Basic ${Buffer.from(":kept-token").toString("base64")}`);
   });
 
   it("forgets a kept token Azure DevOps no longer accepts, keeps one it can't check now, and logs a check that fails in a way it doesn't know", async () => {
     const revoked = new Rig();
     revoked.keep();
-    revoked.azure.answer(refused());
+    revoked.azure.answer(Answers.refused());
     const unchecked = new Rig();
     unchecked.keep();
-    unchecked.azure.answer(failed());
+    unchecked.azure.answer(Answers.failed());
     const broken = new Rig();
     broken.keep();
     broken.azure.fail(new RangeError("Unexpected."));
@@ -307,7 +356,7 @@ describe("AzureSignIn", () => {
       await new Promise<void>(resolve => setImmediate(resolve));
 
     assert.deepEqual([revoked.states(), revoked.kept(), revoked.signIn.token?.authorization ?? null], [["SignedIn", "SignedOut Revoked"], undefined, null]);
-    assert.deepEqual([unchecked.signIn.current, unchecked.signIn.token?.authorization ?? null], [HostSignIn.signedIn(account), basic("kept-token")]);
+    assert.deepEqual([unchecked.signIn.current, unchecked.signIn.token?.authorization ?? null], [HostSignIn.signedIn(account), Expected.basic("kept-token")]);
     assert.deepEqual([FakeAzure.linesOf(unchecked.log), FakeAzure.linesOf(broken.log)], [["The kept Azure DevOps sign-in couldn't be checked now, so it stays: Azure DevOps refused the request (500)."],
       ["The Azure DevOps sign-in stopped on an unexpected failure: RangeError: Unexpected."]]);
   });
@@ -322,11 +371,11 @@ describe("AzureSignIn", () => {
 
     await signedOut.signIn.restoreAsync();
     await signedOut.signIn.signOutAsync();
-    releaseSignedOut(refused());
+    releaseSignedOut(Answers.refused());
     await disposed.signIn.restoreAsync();
     await disposed.azure.askedAsync(1);
     disposed.signIn.dispose();
-    await drainAsync();
+    await EventLoop.drainAsync();
 
     assert.deepEqual([signedOut.states(), disposed.states(), FakeAzure.linesOf(disposed.log)], [["SignedIn", "SignedOut"], ["SignedIn"], []]);
   });
@@ -360,7 +409,7 @@ describe("AzureSignIn", () => {
     const rig = new Rig();
     rig.keep();
     rig.store.readFailure = KeptSecrets.failure(SecretFailureReason.NotConnected);
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
 
     await rig.signIn.restoreAsync();
     await rig.signIn.restoreAsync();
@@ -396,7 +445,7 @@ describe("AzureSignIn", () => {
     const releaseWaiting = waiting.store.holdRead();
     const signedIn = new Rig();
     signedIn.keep();
-    signedIn.azure.answer(profile());
+    signedIn.azure.answer(Answers.profile());
     const releaseSignedIn = signedIn.store.holdRead();
 
     const restoring = [kept.signIn.restoreAsync(), waiting.signIn.restoreAsync()];
@@ -411,7 +460,7 @@ describe("AzureSignIn", () => {
     await restoringSignedIn;
 
     assert.deepEqual([kept.changes, kept.azure.requests.length, waiting.appWindows.activeCallsOf("onChanged").length, FakeAzure.linesOf(waiting.log)], [[], 0, 0, []]);
-    assert.deepEqual([signedIn.states(), signedIn.signIn.token?.authorization ?? null], [["SignedIn"], basic("azure-token")]);
+    assert.deepEqual([signedIn.states(), signedIn.signIn.token?.authorization ?? null], [["SignedIn"], Expected.basic("azure-token")]);
   });
 
   it("forgets the token on sign-out, and still signs out when the secrets can't remove it, saying so", async () => {
@@ -450,10 +499,10 @@ describe("AzureSignIn", () => {
   it("removes a kept Microsoft sign-in once a token sign-in is kept, and still signs in when it can't, logging it", async () => {
     const rig = new Rig();
     rig.keepMicrosoft("refresh-1");
-    rig.azure.answer(profile());
+    rig.azure.answer(Answers.profile());
     const unremoved = new Rig();
     unremoved.keepMicrosoft("refresh-1");
-    unremoved.azure.answer(profile());
+    unremoved.azure.answer(Answers.profile());
     unremoved.store.removeFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
 
     const signedIn: readonly HostSignIn[] = [await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal),
@@ -497,15 +546,15 @@ describe("AzureSignIn", () => {
     const rig = new Rig();
     rig.keep();
     rig.azure.hold();
-    rig.azure.answer(refused());
+    rig.azure.answer(Answers.refused());
 
     await rig.signIn.restoreAsync();
     await rig.signIn.refusedAsync(AzureCredential.ofToken("kept-token"));
     const before: string | null = rig.signIn.token?.authorization ?? null;
-    const held = heldOf(rig.signIn);
+    const held = Expected.heldOf(rig.signIn);
     await Promise.all([rig.signIn.refusedAsync(held), rig.signIn.refusedAsync(held)]);
 
-    assert.deepEqual([before, rig.signIn.token?.authorization ?? null, rig.signIn.organization, rig.states()], [basic("kept-token"), null, null, ["SignedIn", "SignedOut Revoked"]]);
+    assert.deepEqual([before, rig.signIn.token?.authorization ?? null, rig.signIn.organization, rig.states()], [Expected.basic("kept-token"), null, null, ["SignedIn", "SignedOut Revoked"]]);
     assert.deepEqual(rig.azure.urls(), ["https://dev.azure.com/Fabrikam/_apis/connectionData", "https://dev.azure.com/Fabrikam/_apis/connectionData"]);
   });
 
@@ -513,13 +562,13 @@ describe("AzureSignIn", () => {
     const scoped = new Rig();
     scoped.keep();
     scoped.azure.hold();
-    scoped.azure.answer(profile(), failed());
+    scoped.azure.answer(Answers.profile(), Answers.failed());
 
     await scoped.signIn.restoreAsync();
-    await scoped.signIn.refusedAsync(heldOf(scoped.signIn));
-    await scoped.signIn.refusedAsync(heldOf(scoped.signIn));
+    await scoped.signIn.refusedAsync(Expected.heldOf(scoped.signIn));
+    await scoped.signIn.refusedAsync(Expected.heldOf(scoped.signIn));
 
-    assert.deepEqual([scoped.signIn.token?.authorization ?? null, scoped.states(), scoped.azure.requests.length], [basic("kept-token"), ["SignedIn", "SignedIn"], 3]);
+    assert.deepEqual([scoped.signIn.token?.authorization ?? null, scoped.states(), scoped.azure.requests.length], [Expected.basic("kept-token"), ["SignedIn", "SignedIn"], 3]);
     assert.deepEqual(FakeAzure.linesOf(scoped.log), ["The kept Azure DevOps sign-in couldn't be checked now, so it stays: Azure DevOps refused the request (500)."]);
   });
 });
@@ -562,7 +611,7 @@ describe("AzureSignIn with Microsoft", () => {
 
   it("waits in the browser on Microsoft's address with a PKCE challenge, redeems the code the browser brings back and signs in, keeping the refresh token", async () => {
     const rig = new Rig();
-    rig.azure.answer(grant("access-1", "refresh-1"), profile());
+    rig.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
 
     const waiting: HostSignIn = await startAsync(rig);
     const address = new URL(String(waiting.address));
@@ -589,7 +638,7 @@ describe("AzureSignIn with Microsoft", () => {
   it("keeps a Microsoft sign-in over an unreadable kept token, removing the token, so the next launch restores the Microsoft sign-in", async () => {
     const rig = new Rig();
     rig.store.values.set("git-azure-devops.signIn", "{\"token\":");
-    rig.azure.answer(grant("access-1", "refresh-1"), profile());
+    rig.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
     const next = new Rig();
     next.azure.hold();
 
@@ -605,7 +654,7 @@ describe("AzureSignIn with Microsoft", () => {
 
   it("keeps a Microsoft sign-in under its own secret, which a build that reads only the token's never sees, and removes both on sign-out", async () => {
     const rig = new Rig();
-    rig.azure.answer(grant("access-1", "refresh-1"), profile());
+    rig.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
 
     await browse(await startAsync(rig), { code: "code-1" });
     await rig.changedAsync(2);
@@ -641,8 +690,8 @@ describe("AzureSignIn with Microsoft", () => {
   });
 
   it("ends signed out as Refused when Microsoft refuses the code or the organization refuses the account, as Unreachable when either can't be reached, and as Unkept", async () => {
-    const answers: readonly (readonly Response[])[] = [[refusedGrant()], [grant("access-1", "refresh-1"), refused()], [grant("access-1", "refresh-1"), anonymous()],
-      [new Response("<html>", { status: 400 })], [FakeAzure.json({ error: "server_error" }, 503)], [grant("access-1", "refresh-1"), failed()],
+    const answers: readonly (readonly Response[])[] = [[refusedGrant()], [grant("access-1", "refresh-1"), Answers.refused()], [grant("access-1", "refresh-1"), Answers.anonymous()],
+      [new Response("<html>", { status: 400 })], [FakeAzure.json({ error: "server_error" }, 503)], [grant("access-1", "refresh-1"), Answers.failed()],
       [FakeAzure.json({ access_token: "access-1" })]];
     const rigs: Rig[] = answers.map(t => {
       const rig = new Rig();
@@ -650,7 +699,7 @@ describe("AzureSignIn with Microsoft", () => {
       return rig;
     });
     const unkept = new Rig();
-    unkept.azure.answer(grant("access-1", "refresh-1"), profile());
+    unkept.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
     unkept.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
     const offline = new Rig();
     offline.azure.fail(new TypeError("fetch failed"));
@@ -687,12 +736,12 @@ describe("AzureSignIn with Microsoft", () => {
   it("drops a code redeemed after the person cancelled, forgetting what it kept, and drops one redeemed once disposed", async () => {
     const cancelled = new Rig();
     const releaseSave = cancelled.store.holdSave();
-    cancelled.azure.answer(grant("access-1", "refresh-1"), profile());
+    cancelled.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
     const disposed = new Rig();
     const releaseGrant = disposed.azure.hold();
     const savedLate = new Rig();
     const releaseLateSave = savedLate.store.holdSave();
-    savedLate.azure.answer(grant("access-1", "refresh-1"), profile());
+    savedLate.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
 
     const cancelledSaved = cancelled.store.savedAsync();
     await browse(await startAsync(cancelled), { code: "code-1" });
@@ -706,7 +755,7 @@ describe("AzureSignIn with Microsoft", () => {
     const unkeptLate = new Rig();
     const releaseUnkept = unkeptLate.store.holdSave();
     unkeptLate.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
-    unkeptLate.azure.answer(grant("access-1", "refresh-1"), profile());
+    unkeptLate.azure.answer(grant("access-1", "refresh-1"), Answers.profile());
     const unkeptSaved = unkeptLate.store.savedAsync();
     await browse(await startAsync(unkeptLate), { code: "code-1" });
     await unkeptSaved;
@@ -717,8 +766,8 @@ describe("AzureSignIn with Microsoft", () => {
     await lateSaved;
     savedLate.signIn.dispose();
     releaseLateSave();
-    await drainAsync();
-    await drainAsync();
+    await EventLoop.drainAsync();
+    await EventLoop.drainAsync();
 
     assert.deepEqual([cancelled.states(), cancelled.kept(), cancelled.signIn.token], [["Waiting", "SignedOut"], undefined, null]);
     assert.deepEqual([unkeptLate.states(), FakeAzure.linesOf(unkeptLate.log)], [["Waiting", "SignedOut"], ["The Azure DevOps sign-in ended signed out: Unkept."]]);
@@ -758,7 +807,7 @@ describe("AzureSignIn with Microsoft", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const rig = new Rig();
     rig.keepMicrosoft("refresh-1");
-    rig.azure.answer(grant("access-1", "refresh-2"), profile("Mona"), grant("access-2", "refresh-3", 600));
+    rig.azure.answer(grant("access-1", "refresh-2"), Answers.profile("Mona"), grant("access-2", "refresh-3", 600));
 
     await rig.signIn.restoreAsync();
     const restored = rig.signIn.token;
@@ -769,7 +818,7 @@ describe("AzureSignIn with Microsoft", () => {
     const early: number = rig.azure.requests.length;
     await vi.advanceTimersByTimeAsync(1);
     await rig.azure.askedAsync(3);
-    await drainAsync();
+    await EventLoop.drainAsync();
     rig.signIn.dispose();
 
     assert.deepEqual(first, ["Bearer access-1", keptMicrosoft("refresh-2")]);
@@ -782,8 +831,8 @@ describe("AzureSignIn with Microsoft", () => {
   it("holds a read made while a kept Microsoft sign-in restores until its first renewal, so the read sends the renewed access token", async () => {
     const rig = new Rig();
     rig.keepMicrosoft("refresh-1");
-    rig.azure.answer(grant("access-1", "refresh-2"), profile(), new Response(null, { status: 404 }));
-    const reads = new AzureReads(new AzureApi(rig.azure.fetch), tokensOf(rig.signIn), rig.log);
+    rig.azure.answer(grant("access-1", "refresh-2"), Answers.profile(), new Response(null, { status: 404 }));
+    const reads = new AzureReads(new AzureApi(rig.azure.fetch), new SignInTokens(rig.signIn), rig.log);
 
     await rig.signIn.restoreAsync();
     rig.disposeLater();
@@ -808,7 +857,7 @@ describe("AzureSignIn with Microsoft", () => {
   it("keeps a sign-in made before replies and votes when Microsoft asks to allow them, without code writes, and says to sign in again", async () => {
     const rig = new Rig();
     rig.keepMicrosoft("refresh-1");
-    rig.azure.answer(FakeAzure.json({ error: "invalid_grant", suberror: "consent_required" }, 400), grant("access-1", "refresh-2"), profile());
+    rig.azure.answer(FakeAzure.json({ error: "invalid_grant", suberror: "consent_required" }, 400), grant("access-1", "refresh-2"), Answers.profile());
 
     await rig.signIn.restoreAsync();
     await rig.azure.askedAsync(3);
@@ -824,12 +873,12 @@ describe("AzureSignIn with Microsoft", () => {
     const rig = new Rig();
     rig.keepMicrosoft("refresh-1");
     rig.azure.fail(new TypeError("fetch failed"));
-    rig.azure.answer(grant("access-1", "refresh-2"), profile());
+    rig.azure.answer(grant("access-1", "refresh-2"), Answers.profile());
 
     await rig.signIn.restoreAsync();
     await rig.azure.askedAsync(1);
-    await drainAsync();
-    const credential = heldOf(rig.signIn);
+    await EventLoop.drainAsync();
+    const credential = Expected.heldOf(rig.signIn);
     rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
     await Promise.all([rig.signIn.refusedAsync(credential), rig.signIn.refusedAsync(credential)]);
     rig.signIn.dispose();
@@ -857,8 +906,8 @@ describe("AzureSignIn with Microsoft", () => {
     await signedOut.signIn.signOutAsync();
     releaseSignedOut(grant("access-1", "refresh-2"));
     disposed.signIn.dispose();
-    await drainAsync();
-    await drainAsync();
+    await EventLoop.drainAsync();
+    await EventLoop.drainAsync();
 
     assert.deepEqual([signedOut.states(), signedOut.kept(), signedOut.azure.requests.length], [["SignedIn", "SignedOut"], undefined, 1]);
     assert.deepEqual([disposed.states(), FakeAzure.linesOf(disposed.log)], [["SignedIn"], []]);
