@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import "@noldova/context.core";
 import { CaptureRequest, FolderReference, PreviewRequest, RestoreRequest } from "@noldova/checkpoints.protocol";
 
+import type { CapturedChange } from "../enums/captured-change.ts";
 import { CheckpointFailedException } from "../exceptions/checkpoint-failed.exception.ts";
 import { UndoNotPossibleException } from "../exceptions/undo-not-possible.exception.ts";
 import type { ICheckpoints } from "../interfaces/i-checkpoints.ts";
@@ -31,13 +32,13 @@ export class CheckpointStore {
     return Resources.checkpointsMethods.every(t => Object.isFunction(Reflect.get(service, t)));
   }
 
-  public async captureAsync(top: string, label: string, signal?: AbortSignal): Promise<string | null> {
+  public async captureAsync(top: string, label: string, paths: readonly string[], change: CapturedChange, signal?: AbortSignal): Promise<string | null> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       return null;
-    const result = await checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label), signal);
+    const result = await checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), signal);
     if (!result.outcome.isCaptured || Object.isNull(result.checkpoint))
-      throw new CheckpointFailedException(Resources.formatCaptureFailed(result.outcome.value));
+      throw new CheckpointFailedException(Resources.formatCaptureFailed(result.outcome.value, result.contentLimit, change));
     return result.checkpoint.id;
   }
 

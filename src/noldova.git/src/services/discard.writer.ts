@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { CapturedChange } from "../enums/captured-change.ts";
 import { DiscardRefusedException } from "../exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -22,6 +23,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { StoredNamesReader } from "./stored-names.reader.ts";
 
 export class DiscardWriter implements IGitWrite {
   public readonly method: string = GitNames.discardMethod;
@@ -31,6 +33,7 @@ export class DiscardWriter implements IGitWrite {
   private readonly runner: ProgramRunner;
   private readonly paths: readonly string[];
   private readonly checkpoints: CheckpointStore;
+  private readonly names: StoredNamesReader;
 
   public checkpoint: IWriteCheckpoint | null = null;
 
@@ -38,6 +41,7 @@ export class DiscardWriter implements IGitWrite {
     this.runner = runner;
     this.paths = paths;
     this.checkpoints = checkpoints;
+    this.names = new StoredNamesReader(runner);
   }
 
   public get undo(): UndoMode {
@@ -57,8 +61,12 @@ export class DiscardWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), signal);
-    this.checkpoint = Object.isNull(id) ? null : { id, paths: this.paths };
+    if (this.checkpoints.isAvailable) {
+      const present = new Set(status.entries.filter(t => t.worktree !== FileState.Deleted).map(t => t.path));
+      const stored = await this.names.readAsync(folders.top, this.paths, present, signal);
+      const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), stored, CapturedChange.Discard, signal);
+      this.checkpoint = Object.isNull(id) ? null : { id, paths: stored };
+    }
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
     await this.runEachAsync(DiscardWriter.RESTORE, this.paths.filter(t => !untracked.has(t)), folders, signal);
     await this.runEachAsync(DiscardWriter.CLEAN, this.paths.filter(t => untracked.has(t)), folders, signal);

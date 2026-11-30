@@ -15,10 +15,23 @@ import {
 import { FailureCode } from "@noldova/git.protocol";
 import { describe, test } from "vitest";
 
+import { CapturedChange } from "../../src/enums/captured-change.ts";
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
+
+class CaptureFailure {
+  public readonly result: CaptureResult;
+  public readonly change: CapturedChange;
+  public readonly advice: string;
+
+  public constructor(result: CaptureResult, change: CapturedChange, advice: string) {
+    this.result = result;
+    this.change = change;
+    this.advice = advice;
+  }
+}
 
 describe("CheckpointStore", () => {
   const top = path.resolve("work", "project");
@@ -29,30 +42,43 @@ describe("CheckpointStore", () => {
   test("takes nothing and can't put anything back while the checkpoints module is missing or off", async () => {
     const store = new CheckpointStore(() => null);
 
-    assert.equal(await store.captureAsync(top, "Before"), null);
+    assert.equal(await store.captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard), null);
     await assert.rejects(store.restoreAsync(top, id, ["a.txt"]), UndoNotPossibleException);
   });
 
-  test("takes a checkpoint of the working folder under an identity of its path, and answers its id", async () => {
+  test("takes a checkpoint of only the given paths in the working folder, under an identity of its path, and answers its id", async () => {
     const checkpoints = new FakeCheckpoints();
     const other = new FakeCheckpoints();
 
-    const taken = await new CheckpointStore(() => checkpoints).captureAsync(top, "Before discarding 1 file in Git");
-    await new CheckpointStore(() => other).captureAsync(path.resolve("work", "other"), "Before");
+    const taken = await new CheckpointStore(() => checkpoints).captureAsync(top, "Before discarding 2 files in Git", ["a.txt", "src/b.ts"], CapturedChange.Discard);
+    await new CheckpointStore(() => other).captureAsync(path.resolve("work", "other"), "Before", ["a.txt"], CapturedChange.Discard);
 
     const [request] = checkpoints.captures;
     assert.equal(taken, FakeCheckpoints.id);
     assert.ok(request instanceof CaptureRequest);
-    assert.deepEqual([request.folder.path, request.label, request.folder.identity.startsWith("git-"), request.folder.identity.length], [top, "Before discarding 1 file in Git", true, 44]);
+    assert.deepEqual([request.folder.path, request.label, request.paths, request.asOf, request.folder.identity.startsWith("git-"), request.folder.identity.length],
+      [top, "Before discarding 2 files in Git", ["a.txt", "src/b.ts"], null, true, 44]);
     assert.notEqual(other.captures[0]?.folder.identity, request.folder.identity);
   });
 
-  test("fails, naming why, when the module couldn't take the checkpoint", async () => {
-    const checkpoints = new FakeCheckpoints();
-    checkpoints.capture = new CaptureResult(CaptureOutcome.LowDiskSpace, null, 1, 2);
+  test("fails, saying what to do, when the module couldn't take the checkpoint", async () => {
+    const lead = "The checkpoint before this change couldn't be taken, so nothing was changed.";
+    const cases: readonly CaptureFailure[] = [
+      new CaptureFailure(new CaptureResult(CaptureOutcome.TooLarge, null, null, null, 2 * 1024 * 1024 * 1024, 512 * 1024 * 1024), CapturedChange.Discard,
+        "The files it changes are over 512 MiB together: choose fewer files, or move the large ones out of the repository's folder first."),
+      new CaptureFailure(new CaptureResult(CaptureOutcome.TooLarge, null, null, null, 3 * 1024 * 1024 * 1024, 2 * 1024 * 1024 * 1024), CapturedChange.StashApply,
+        "The files the stash changes are over 2 GiB together: move the large ones out of the repository's folder first, then apply the stash again."),
+      new CaptureFailure(new CaptureResult(CaptureOutcome.LowDiskSpace, null, 1, 2), CapturedChange.StashApply, "The disk is too full for it: free some space, then try again."),
+      new CaptureFailure(new CaptureResult(CaptureOutcome.HeldUp, null, null, null), CapturedChange.Discard, "A restore of this folder is running: try again once it's done."),
+      new CaptureFailure(new CaptureResult(CaptureOutcome.FolderMissing, null, null, null), CapturedChange.Discard,
+        "The repository's folder is missing or was moved: open it again, then try again.")
+    ];
 
-    await assert.rejects(new CheckpointStore(() => checkpoints).captureAsync(top, "Before"),
-      failed("The checkpoint before the discard couldn't be taken (LowDiskSpace), so nothing was discarded."));
+    for (const failure of cases) {
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.capture = failure.result;
+      await assert.rejects(new CheckpointStore(() => checkpoints).captureAsync(top, "Before", ["a.txt"], failure.change), failed(`${lead} ${failure.advice}`));
+    }
   });
 
   test("puts only the given paths back, restoring the plan its preview made for them", async () => {

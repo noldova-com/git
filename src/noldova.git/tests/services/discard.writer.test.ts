@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -19,6 +19,7 @@ import { FailureCode, FileState, GitNames, GitStatus, StatusEntry, SubmoduleStat
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -100,8 +101,8 @@ describe("DiscardWriter", () => {
 
     await write.runAsync(folders, status);
 
-    assert.deepEqual([before, write.undo, write.checkpoint, seen, checkpoints.captures.map(t => [t.label, t.folder.path])],
-      [UndoMode.None, UndoMode.Checkpoint, { id: FakeCheckpoints.id, paths: ["a.txt"] }, ["edited\n"], [["Before discarding 1 file in Git", folders.top]]]);
+    assert.deepEqual([before, write.undo, write.checkpoint, seen, checkpoints.captures.map(t => [t.label, t.folder.path, t.paths])],
+      [UndoMode.None, UndoMode.Checkpoint, { id: FakeCheckpoints.id, paths: ["a.txt"] }, ["edited\n"], [["Before discarding 1 file in Git", folders.top, ["a.txt"]]]]);
     assert.equal(await contentAsync("a.txt"), "a\n");
   });
 
@@ -114,9 +115,143 @@ describe("DiscardWriter", () => {
     const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
 
     await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof CheckpointFailedException
-      && error.message === "The checkpoint before the discard couldn't be taken (HeldUp), so nothing was discarded.");
+      && error.message === "The checkpoint before this change couldn't be taken, so nothing was changed. A restore of this folder is running: try again once it's done.");
 
     assert.deepEqual([write.undo, write.checkpoint, await contentAsync("a.txt"), isThere("new.txt")], [UndoMode.None, null, "edited\n", true]);
+  });
+
+  test("discards in a working folder too large to checkpoint whole, its checkpoint holding only the paths it discards", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    await repository.writeAsync("new.txt", "new\n");
+    const { folders, status } = await readAsync();
+    const checkpoints = new FakeCheckpoints();
+    checkpoints.refusesWholeFolder = true;
+    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
+
+    await write.runAsync(folders, status);
+
+    assert.deepEqual([write.checkpoint, checkpoints.captures.map(t => t.paths), await contentAsync("a.txt"), isThere("new.txt")],
+      [{ id: FakeCheckpoints.id, paths: ["a.txt", "new.txt"] }, [["a.txt", "new.txt"]], "a\n", false]);
+  });
+
+  test("checkpoints each file by the name the folder stores it under when git names it otherwise, so the checkpoint holds it", async () => {
+    const composed = "café.txt".normalize("NFC");
+    const decomposed = composed.normalize("NFD");
+    await repository.writeAsync(composed, "cafe\n");
+    await repository.writeAsync("Readme.md", "readme\n");
+    await repository.runGitAsync(["add", composed, "Readme.md"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "names"]);
+    await rm(path.join(repository.folder, composed));
+    await repository.writeAsync(decomposed, "edited\n");
+    await rename(path.join(repository.folder, "Readme.md"), path.join(repository.folder, "README.md"));
+    await repository.writeAsync("README.md", "edited\n");
+    await repository.runGitAsync(["config", "core.ignorecase", "true"]);
+    await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
+    const { folders, status } = await readAsync();
+    const asGitNamesThem = withEntries(status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, [composed, "Readme.md"], new CheckpointStore(() => checkpoints));
+
+    await write.runAsync(folders, asGitNamesThem);
+
+    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held, write.checkpoint],
+      [[[decomposed, "README.md"]], [decomposed, "README.md"], { id: FakeCheckpoints.id, paths: [decomposed, "README.md"] }]);
+  });
+
+  test("keeps git's name for a deleted file when the repository doesn't set git to precompose names, so another spelling stored beside it isn't taken for it", async () => {
+    const composed = "café.txt".normalize("NFC");
+    const decomposed = composed.normalize("NFD");
+    await repository.writeAsync(composed, "cafe\n");
+    await repository.runGitAsync(["add", composed]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "name"]);
+    await rm(path.join(repository.folder, composed));
+    await repository.writeAsync(decomposed, "other\n");
+    await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
+    await repository.runGitAsync(["config", "--unset", "core.precomposeUnicode"]);
+    const { folders, status } = await readAsync();
+    const deleted = withEntries(status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints));
+
+    await write.runAsync(folders, deleted);
+
+    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[[composed]], []]);
+  });
+
+  test("refuses, before anything runs, a path git lists as in the working folder that no name stored there matches", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const { folders, status } = await readAsync();
+    const ghost = withEntries(status, [new StatusEntry("ghost.txt", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, ["ghost.txt", "a.txt"], new CheckpointStore(() => checkpoints));
+
+    await assert.rejects(write.runAsync(folders, withEntries(ghost, [...ghost.entries, ...status.entries])), (error: unknown) => error instanceof StoredNameUnmatchedException
+      && error.code === FailureCode.Refused && error.message.startsWith("ghost.txt isn't stored in the folder under one name that matches it"));
+
+    assert.deepEqual([checkpoints.captures, write.checkpoint, await contentAsync("a.txt")], [[], null, "edited\n"]);
+  });
+
+  test.skipIf(process.platform === "darwin")("refuses a path two stored names match once case and composition are ignored, where the file system keeps both (not on macOS)", async () => {
+    const upper = "Café.txt".normalize("NFC");
+    const decomposed = "café.txt".normalize("NFD");
+    const asGitNamesIt = "café.txt".normalize("NFC");
+    await repository.writeAsync(upper, "upper\n");
+    await repository.writeAsync(decomposed, "decomposed\n");
+    await repository.runGitAsync(["config", "core.ignorecase", "true"]);
+    await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
+    const { folders, status } = await readAsync();
+    const listed = withEntries(status, [new StatusEntry(asGitNamesIt, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, [asGitNamesIt], new CheckpointStore(() => checkpoints));
+
+    await assert.rejects(write.runAsync(folders, listed), StoredNameUnmatchedException);
+
+    assert.deepEqual([checkpoints.captures, await contentAsync(upper), await contentAsync(decomposed)], [[], "upper\n", "decomposed\n"]);
+  });
+
+  test("checkpoints a path through a folder stored in another case, and keeps git's name for a path through a file that replaced its folder", async () => {
+    await mkdir(path.join(repository.folder, "Docs"));
+    await repository.writeAsync(path.join("Docs", "guide.md"), "guide\n");
+    await repository.writeAsync("notes", "now a file\n");
+    await repository.runGitAsync(["config", "core.ignorecase", "true"]);
+    const { folders, status } = await readAsync();
+    const listed = withEntries(status, [
+      new StatusEntry("docs/guide.md", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null),
+      new StatusEntry("notes/a.md", undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)
+    ]);
+    const checkpoints = new FakeCheckpoints();
+    checkpoints.onCapture = async () => {
+      throw new Error("Captured.");
+    };
+    const write = new DiscardWriter(runner, ["docs/guide.md", "notes/a.md"], new CheckpointStore(() => checkpoints));
+
+    await assert.rejects(write.runAsync(folders, listed), /Captured\./v);
+
+    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[["Docs/guide.md", "notes/a.md"]], ["Docs/guide.md"]]);
+  });
+
+  test("fails with git's output, before anything runs, when git can't read whether names ignore case", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const { folders, status } = await readAsync();
+    await repository.runGitAsync(["config", "core.ignorecase", "maybe"]);
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints));
+
+    await assert.rejects(write.runAsync(folders, status), failed("config"));
+
+    assert.deepEqual([checkpoints.captures, await contentAsync("a.txt")], [[], "edited\n"]);
+  });
+
+  test("discards without a checkpoint, so it can't be undone, when the checkpoints module goes away before its capture", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const { folders, status } = await readAsync();
+    const checkpoints = new FakeCheckpoints();
+    const found: FakeCheckpoints[] = [checkpoints];
+    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => found.shift() ?? null));
+
+    await write.runAsync(folders, status);
+
+    assert.deepEqual([write.checkpoint, write.undo, checkpoints.captures, await contentAsync("a.txt")], [null, UndoMode.None, [], "a\n"]);
   });
 
   test("puts a tracked file back to its staged content, keeping what is staged, and brings back a deleted one", async () => {
