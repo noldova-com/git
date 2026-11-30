@@ -764,14 +764,14 @@ describe("GitHistoryComponent", () => {
     };
     const callsOf = (history: RenderedHistory, method: string): readonly unknown[] => history.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
 
-    it("initializes the folder from its empty state, once however often it's clicked, then watches it and shows its history", async () => {
+    it("initializes the folder from its empty state, once however often it's clicked, then watches it and shows its history even when that watch fails", async () => {
       onTestFinished(() => GitRecentRepositories.forget(new Set(["/work/group"])));
       let initialized: boolean = false;
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       GitFixtures.answerWith(context, { ...initAnswers(() => initialized), "git.init": () => {
         initialized = true;
         return null;
-      } });
+      }, "git.watch": () => initialized ? GitFixtures.failure(FailureCode.Git, null, "Watch broke.") : null });
       GitFixtures.setUp(context);
       const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
       fixture.componentRef.setInput("instance", "/work/group");
