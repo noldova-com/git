@@ -66,26 +66,27 @@ export class StashEntryWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const entry = Resources.formatStashEntry(await this.indexAsync(folders, signal));
     if (this.isDrop) {
-      await this.dropAsync(folders, entry, signal);
+      await this.dropAsync(folders, signal);
       return;
     }
+    await this.indexAsync(folders, signal);
     const paths = await this.pathsAsync(folders, signal);
     const checkpoint = paths.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, signal);
     this.restorable = !Object.isNull(checkpoint);
     this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths };
-    const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, entry], signal);
+    const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal);
     if (applied.exit.code !== 0) {
       if (await this.isConflictedAsync(folders, signal))
         return;
       throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
     }
     if (this.method === GitNames.stashPopMethod)
-      await this.dropAsync(folders, entry, signal);
+      await this.dropAsync(folders, signal);
   }
 
-  private async dropAsync(folders: RepositoryFolders, entry: string, signal?: AbortSignal): Promise<void> {
+  private async dropAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
+    const entry = Resources.formatStashEntry(await this.indexAsync(folders, signal));
     const dropped = await this.writeAsync(folders, [...Resources.stashDropArguments, entry], signal);
     if (dropped.exit.code !== 0)
       throw StashEntryWriter.failureOf(Resources.stashDropArguments, dropped);

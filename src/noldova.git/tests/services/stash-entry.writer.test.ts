@@ -149,6 +149,22 @@ describe("StashEntryWriter", () => {
     assert.deepEqual([await statusOf(), await stashesOf(), listed], ["", listed, [`${id} On main: Lanes`]]);
   });
 
+  test("pops the person's stash by its commit when another stash is pushed while its checkpoint is taken, and keeps the other one listed", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const capture = checkpoints.onCapture;
+    checkpoints.onCapture = async () => {
+      await capture();
+      await repository.writeAsync("a.txt", "agent\n");
+      await repository.runGitAsync(["stash", "push", "--quiet", "--message", "Agent"]);
+    };
+
+    const entry = await runAsync(GitNames.stashPopMethod, id);
+    const agent = await stashIdOf();
+
+    assert.deepEqual([await statusOf(), await contentOf("a.txt")], [" M a.txt\n?? new.txt\n", "staged and more\n"]);
+    assert.deepEqual([await stashesOf(), entry.stash], [[`${agent} On main: Agent`], id]);
+  });
+
   test("drops a stash below the newest by its commit, and its undo stores it back as the newest with its message", async () => {
     const older = await stashChangesAsync("Older");
     await repository.writeAsync("b.txt", "b\n");
@@ -162,6 +178,18 @@ describe("StashEntryWriter", () => {
     assert.deepEqual(dropped, [`${newer} On main: Newer`]);
     assert.deepEqual([entry.undo, entry.stash, entry.checkpoint, entry.paths, entry.indexBefore, checkpoints.captures], [UndoMode.StashDrop, older, null, [], null, []]);
     assert.deepEqual([await stashesOf(), await statusOf()], [[`${older} On main: Older`, `${newer} On main: Newer`], ""]);
+  });
+
+  test("undoes a drop from a worktree on another branch, since the stash list is the repository's", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashDropMethod, id);
+    const other = path.join(path.dirname(repository.folder), "other");
+    await repository.runGitAsync(["worktree", "add", "--quiet", "-b", "elsewhere", other, "HEAD"]);
+    const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
+
+    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, entry.id), null);
+
+    assert.deepEqual(await stashesOf(), [`${id} On main: Lanes`]);
   });
 
   test("leaves a stash that conflicts in conflict with no operation, keeps it on a pop, and its undo takes the conflict back out", async () => {

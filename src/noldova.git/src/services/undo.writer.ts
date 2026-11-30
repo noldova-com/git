@@ -267,9 +267,13 @@ export class UndoWriter implements IGitWrite {
   }
 
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {
-    return now.branch === entry.branchAfter
+    return (!UndoWriter.isOfBranch(entry) || now.branch === entry.branchAfter)
       && entry.moves.every(t => now.valueOf(t.name) === t.after)
       && (!RefSnapshot.readsIndex(entry.undo) || now.index === entry.indexAfter);
+  }
+
+  private static isOfBranch(entry: GitJournalEntry): boolean {
+    return UndoWriter.isOfWorktree(entry) || !Object.isNull(UndoWriter.headMoveOf(entry));
   }
 
   private static headMoveOf(entry: GitJournalEntry): GitRefMove | null {

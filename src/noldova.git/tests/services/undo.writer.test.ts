@@ -552,6 +552,17 @@ describe("UndoWriter", () => {
       [[made, made], "", made, "A  c.txt\n"]);
   });
 
+  test("undoes a branch made at a commit from a worktree on another branch, since the write moved no HEAD", async () => {
+    const other = path.join(path.dirname(repository.folder), "other");
+    await repository.runGitAsync(["worktree", "add", "--quiet", "-b", "elsewhere", other, "HEAD"]);
+    const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
+    const at = await writeAsync(new BranchAtWriter(runner, "at-side", await idOf("side")));
+
+    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, at.id), null);
+
+    assert.equal(await repository.runGitAsync(["branch", "--list", "at-side"]), "");
+  });
+
   test("refuses to undo a branch one worktree made at a commit while another has it checked out, naming that worktree, and undoes it once that worktree has left it", async () => {
     const other = path.join(path.dirname(repository.folder), "other");
     await repository.runGitAsync(["worktree", "add", "--quiet", "--detach", other, "HEAD"]);
