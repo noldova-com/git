@@ -50,11 +50,14 @@ LICENSE file in the root directory of this source tree.
     <span class="empty-icon material-symbols-rounded" aria-hidden="true">{{ resources.noFolderIcon }}</span>
     <h2 class="heading">{{ resources.notRepositoryHeading }}</h2>
     <p class="text">{{ look.text() }}</p>
-    @if (foundIn(look); as scan) {
-      <span class="actions">
-        <button nol-button type="button" class="open-found" [attr.aria-disabled]="look.checking()" [attr.aria-busy]="look.checking()" (click)="openFound(look, scan)">{{ resources.openFoundLabel }}</button>
-      </span>
-    }
+    <span class="actions">
+      <button nol-button type="button" class="init-here" [attr.aria-disabled]="look.initializing()" [attr.aria-busy]="look.initializing()"
+        (click)="initAsync(look)">{{ resources.initHereLabel }}</button>
+      @if (foundIn(look); as scan) {
+        <button nol-button type="button" class="open-found" [variant]="secondary" [attr.aria-disabled]="look.checking()" [attr.aria-busy]="look.checking()"
+          (click)="openFound(look, scan)">{{ resources.openFoundLabel }}</button>
+      }
+    </span>
   </div>
 } @else {
   @if (actionFailure(); as message) {

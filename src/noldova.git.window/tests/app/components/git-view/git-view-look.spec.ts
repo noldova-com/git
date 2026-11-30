@@ -457,7 +457,7 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-${name}-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("draws the not-repository state's Open the repositories found… under its text, on the text's edge, one row gap below it, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws the not-repository state's Initialize repository under its text, on the text's edge, one row gap below it, and Open the repositories found… after it inside the view, wrapping under it in a narrow one, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
       "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api"]).toJson() }, ".empty");
@@ -472,12 +472,19 @@ describe("GitViewComponent in the kit's look", () => {
     await view.fixture.whenStable();
 
     const text: DOMRect = box(view.find(".text"));
-    const button: DOMRect = box(view.find(".open-found"));
+    const init: DOMRect = box(view.find(".init-here"));
     const gap: number = parseFloat(getComputedStyle(view.find(".empty")).rowGap);
-    expect([rem(button.left - text.left), rem(button.top - text.bottom) === rem(gap), rem(gap) > 0, button.right <= box(view.find(".empty")).right])
-      .toEqual([0, true, true, true]);
-
+    const between: number = parseFloat(getComputedStyle(view.find(".empty .actions")).rowGap);
+    const fits: boolean = [init, box(view.find(".open-found"))].every(t => t.right <= box(view.find(".empty")).right);
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-not-repository-found-${mode}.png` });
+    view.element.style.width = "16rem";
+    await view.fixture.whenStable();
+    const narrowInit: DOMRect = box(view.find(".init-here"));
+    const narrowFound: DOMRect = box(view.find(".open-found"));
+
+    expect([rem(init.left - text.left), rem(init.top - text.bottom) === rem(gap), rem(gap) > 0, fits, rem(narrowFound.left - box(view.find(".text")).left),
+      rem(narrowFound.top - narrowInit.bottom) === rem(between), rem(between) > 0, narrowFound.right <= box(view.find(".empty")).right])
+      .toEqual([0, true, true, true, 0, true, true, true]);
   });
 
   it.each(AppearanceFixture.modes)("draws the folder-failed state's icon, heading and text on one edge, in that order, with no action, in %s mode", async mode => {
