@@ -11,6 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { PointerFixture } from "@noldova/ui.components.angular/testing";
 import { GitCommitDetailViewComponent } from "../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
 import { GitViewComponent } from "../../src/app/components/git-view/git-view.component.ts";
 import { GitCommitDetails } from "../../src/app/services/git-commit-details.ts";
@@ -117,7 +118,37 @@ export class GitViewFixture {
     await this.fixture.whenStable();
   }
 
+  public rem(pixels: number): number {
+    return pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
+
+  public hunkGapsOf(group: string): readonly [number, number, number] {
+    const diff: DOMRect = this.find(`${group} .diff`).getBoundingClientRect();
+    const text: DOMRect = this.find(`${group} .hunk-text`).getBoundingClientRect();
+    const action: DOMRect = this.find(`${group} .hunk-action`).getBoundingClientRect();
+    return [this.rem(action.left - text.right), this.rem(text.left - diff.left), this.rem(diff.right - action.right)];
+  }
+
+  public async tooltipsWhileHoveringAsync(targets: readonly HTMLElement[], last: string): Promise<readonly string[]> {
+    const seen: string[] = [];
+    const observer: MutationObserver = new MutationObserver(() => {
+      const shown: string = GitViewFixture.shownTooltip();
+      if (shown !== "" && seen.at(-1) !== shown)
+        seen.push(shown);
+    });
+    observer.observe(document.body, { attributes: true, characterData: true, childList: true, subtree: true });
+    for (const target of targets)
+      await PointerFixture.hoverAsync(target);
+    await this.untilAsync(() => GitViewFixture.shownTooltip() === last);
+    observer.disconnect();
+    return seen;
+  }
+
   public requested(method: string): readonly unknown[] {
     return this.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
+  }
+
+  private static shownTooltip(): string {
+    return document.querySelector("nol-tooltip")?.textContent?.trim() ?? "";
   }
 }

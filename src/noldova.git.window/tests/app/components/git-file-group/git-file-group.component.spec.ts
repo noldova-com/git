@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ConflictKind, FailureCode, FileState, GitDiff, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { GitFileGroupComponent } from "../../../../src/app/components/git-file-group/git-file-group.component.ts";
@@ -324,41 +325,44 @@ describe("GitFileGroupComponent", () => {
     ]);
   });
 
-  it("ends a hunk's header text before its action in a narrow panel, ellipsized and whole in its tooltip, and keeps the header in view while the code scrolls", async () => {
+  it("ends a hunk's header text before its action in a narrow panel, ellipsized with the whole header in the kit's tooltip only while cut, and keeps the header in view while the code scrolls", async () => {
     const header: string = "namespace Sample.Inventory.Orders.Shipping.Labels.Printing";
+    const full: string = `@@ -1,1 +1,2 @@ ${header}`;
+    const group: string = "nol-git-file-group:nth-of-type(3)";
+    const tolerance: number = 1 / 64;
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status(entries).toJson(),
       "git.diff": GitFixtures.diffUnder("docs/c.md", header, new FixtureLine(LineKind.Context, "a"),
         new FixtureLine(LineKind.Added, "const label = new ShippingLabel(order.address, order.weight, order.carrier, order.service, order.reference);")).toJson()
-    });
+    }, ".body", [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     view.element.style.width = "16rem";
-    const rem = (pixels: number): number => pixels / parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
-    row.querySelector<HTMLElement>(".name")?.click();
-    await view.untilAsync(() => !Object.isNull(row.querySelector(".hunk-action")));
-    const diff: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .diff");
-    const text: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .hunk-text");
-    const action: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .hunk-action");
-    const measure = (): readonly unknown[] => {
-      const box: DOMRect = diff.getBoundingClientRect();
-      const textBox: DOMRect = text.getBoundingClientRect();
-      const actionBox: DOMRect = action.getBoundingClientRect();
-      return [rem(actionBox.left - textBox.right) >= 0.5, rem(textBox.left - box.left) > 0, rem(box.right - actionBox.right) >= 0];
-    };
+    const name: HTMLElement = view.find(`${group} li:has(.file) .name`);
+    name.click();
+    await view.waitForAsync(`${group} .hunk-action`);
+    const diff: HTMLElement = view.find(`${group} .diff`);
+    const text: HTMLElement = view.find(`${group} .hunk-text`);
 
-    const atStart: readonly unknown[] = measure();
+    const overflows: boolean = diff.scrollWidth > diff.clientWidth;
+    const [gap, inset, end] = view.hunkGapsOf(group);
     const start: number = text.getBoundingClientRect().left;
-    const clipped: readonly unknown[] = [text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow, text.title];
+    AppearanceFixture.expectTruncates(text);
+    const cut: readonly string[] = await view.tooltipsWhileHoveringAsync([text], full);
+    const ellipsis: string = getComputedStyle(text).textOverflow;
     diff.scrollLeft = diff.scrollWidth;
     await view.untilAsync(() => diff.scrollLeft > 0);
-    const scrolled: readonly unknown[] = measure();
-    const moved: number = rem(Math.abs(text.getBoundingClientRect().left - start));
+    const [scrolledGap, scrolledInset, scrolledEnd] = view.hunkGapsOf(group);
+    const moved: number = view.rem(Math.abs(text.getBoundingClientRect().left - start));
+    await view.tooltipsWhileHoveringAsync([name], "docs/c.md");
+    view.element.style.width = "60rem";
+    await view.untilAsync(() => text.scrollWidth <= text.clientWidth);
+    const fitting: readonly string[] = await view.tooltipsWhileHoveringAsync([text, name], "docs/c.md");
 
-    expect(diff.scrollWidth > diff.clientWidth).toBe(true);
-    expect([atStart, scrolled]).toEqual([[true, true, true], [true, true, true]]);
+    expect(overflows).toBe(true);
+    expect([gap >= 0.5 - tolerance, inset > 0, end >= 0, scrolledGap >= 0.5 - tolerance, scrolledInset > 0, scrolledEnd >= 0]).toEqual([true, true, true, true, true, true]);
     expect(moved).toBeLessThan(0.125);
-    expect(clipped).toEqual([true, "ellipsis", `@@ -1,1 +1,2 @@ ${header}`]);
+    expect([cut, ellipsis, fitting.includes(full)]).toEqual([[full], "ellipsis", false]);
   });
 
   it("colors an open diff's code as the editor does, its signs plain and its lines on their added and removed backgrounds, reading only the open diff's lines", async () => {

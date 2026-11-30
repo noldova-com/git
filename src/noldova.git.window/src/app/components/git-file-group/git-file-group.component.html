@@ -64,7 +64,7 @@ LICENSE file in the root directory of this source tree.
               @let hunkLines = linesOf(row, line);
               @let hunkLabel = hunkLabelOf(row, line);
               <div class="line meta-line hunk">
-                <span class="hunk-text" [title]="line.text">{{ line.text }}</span>
+                <span class="hunk-text" data-truncates [nolTooltip]="line.text" [nolTooltipTruncated]="true">{{ line.text }}</span>
                 <button type="button" class="hunk-action" [disabled]="state.busy()" (click)="stageLines(row, hunkLines)">{{ hunkLabel }}</button>
               </div>
             } @else {
