@@ -665,6 +665,22 @@ describe("FolderTreeWatch", () => {
     assert.deepEqual([skipped, rechecked, failures.map(String)], [[["", "src"], 0], ["bin", "src/deep"], ["Error: EPERM"]]);
   });
 
+  test("forgets at a recheck a changed file Windows refused to look at while its deletion was pending, though the file came back, never watching it as a folder", async () => {
+    const { tree, repository, failures, live, openedOf, askedOf, checkedAsync, untilAsync, failNextStat } = state;
+    await repository.writeAsync("src/a.ts", "a\n");
+    const asked = askedOf();
+    await tree.startAsync();
+    failNextStat("EPERM");
+    openedOf("src").watcher.emit("change", "rename", "a.ts");
+    await checkedAsync();
+    const before = asked.folders.length;
+    tree.recheck();
+    await untilAsync(() => asked.folders.length > before);
+    await checkedAsync();
+
+    assert.deepEqual([asked.folders[before], live(), failures], [["bin"], ["", "src", "src/deep"], []]);
+  });
+
   test("drops the watches of a folder and those in it once the folder above says it went", async () => {
     const { tree, failures, live, openedOf, checkedAsync, untilAsync, failNextStat } = state;
     await tree.startAsync();
