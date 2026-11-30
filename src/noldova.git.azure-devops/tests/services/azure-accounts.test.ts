@@ -25,12 +25,6 @@ import { EntraFlow } from "../../src/services/entra-flow.ts";
 import { FakeAzure, KeptSecrets } from "../fixtures/fake-azure.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
-const accountOf = (login: string): HostAccount => new HostAccount(login, null, null, []);
-const keptOf = (login: string, organization: string): string => JSON.stringify({ token: `pat-${login}`, organization, account: accountOf(login).toJson() });
-const profileOf = (login: string): Response => FakeAzure.json({ authenticatedUser: { id: "d6245f20-2af8-44f4-9451-8107cb2767db", providerDisplayName: login,
-  properties: { Account: { $type: "System.String", $value: login } } } });
-const refused = (): Response => new Response(null, { status: 401 });
-const pathOf = (organization: string, name: string = "web"): string => `${organization}/shop/_git/${name}`;
 
 class Kept {
   public readonly login: string;
@@ -39,6 +33,16 @@ class Kept {
   public constructor(login: string, organization: string) {
     this.login = login;
     this.organization = organization;
+  }
+}
+
+class CountWaiter {
+  public readonly count: number;
+  public readonly resolve: () => void;
+
+  public constructor(count: number, resolve: () => void) {
+    this.count = count;
+    this.resolve = resolve;
   }
 }
 
@@ -51,17 +55,17 @@ class Rig {
   public readonly changes: string[] = [];
   public readonly accounts: AzureAccounts = new AzureAccounts(new AzureApi(this.azure.fetch), new EntraFlow(this.azure.fetch), this.secrets, this.appWindows,
     this.log, (id, t) => this.change(id, t));
-  private readonly waiters: { readonly count: number; readonly resolve: () => void }[] = [];
+  private readonly waiters: CountWaiter[] = [];
 
   public keep(kept: readonly Kept[], picks: readonly AccountPick[] = []): void {
-    kept.forEach((t, index) => this.store.values.set(index === 0 ? "git-azure-devops.signIn" : `git-azure-devops.account${index + 1}`, keptOf(t.login, t.organization)));
+    kept.forEach((t, index) => this.store.values.set(index === 0 ? "git-azure-devops.signIn" : `git-azure-devops.account${index + 1}`, Payloads.keptOf(t.login, t.organization)));
     this.store.values.set("git-azure-devops.accounts", JSON.stringify({
       accounts: kept.slice(1).map((t, index) => ({ id: index + 2, organization: t.organization, login: t.login })), picks: picks.map(t => t.toJson())
     }));
   }
 
   public async restoreAsync(kept: readonly Kept[]): Promise<void> {
-    this.azure.answer(...kept.map(t => profileOf(t.login)));
+    this.azure.answer(...kept.map(t => Answers.profileOf(t.login)));
     await this.accounts.restoreAsync();
     await this.azure.askedAsync(kept.length);
     await this.changedAsync(kept.length * 2);
@@ -70,7 +74,7 @@ class Rig {
 
   public changedAsync(count: number): Promise<void> {
     return this.changes.length >= count ? Promise.resolve() : new Promise<void>(resolve => {
-      this.waiters.push({ count, resolve });
+      this.waiters.push(new CountWaiter(count, resolve));
     });
   }
 
@@ -102,10 +106,42 @@ class Rig {
   }
 }
 
-const basic = (token: string): string => `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
 const mona: Kept = new Kept("mona@fabrikam.test", "Fabrikam");
 const hubot: Kept = new Kept("hubot@contoso.test", "contoso");
 const octo: Kept = new Kept("octo@fabrikam.test", "fabrikam");
+
+class Answers {
+  public static profileOf(login: string): Response {
+    return FakeAzure.json({ authenticatedUser: { id: "d6245f20-2af8-44f4-9451-8107cb2767db", providerDisplayName: login,
+      properties: { Account: { $type: "System.String", $value: login } } } });
+  }
+
+  public static refused(): Response {
+    return new Response(null, { status: 401 });
+  }
+}
+
+class Payloads {
+  public static keptOf(login: string, organization: string): string {
+    return JSON.stringify({ token: `pat-${login}`, organization, account: Expected.accountOf(login).toJson() });
+  }
+}
+
+class Expected {
+  public static accountOf(login: string): HostAccount {
+    return new HostAccount(login, null, null, []);
+  }
+
+  public static basic(token: string): string {
+    return `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
+  }
+}
+
+class Paths {
+  public static repositoryOf(organization: string, name: string = "web"): string {
+    return `${organization}/shop/_git/${name}`;
+  }
+}
 
 describe("AzureAccounts", () => {
   afterEach(() => {
@@ -114,7 +150,7 @@ describe("AzureAccounts", () => {
 
   it("restores a sign-in an earlier version kept as the first account, its place naming its organization, and writes no index while it is the only one", async () => {
     const rig = new Rig();
-    rig.store.values.set("git-azure-devops.signIn", keptOf(mona.login, mona.organization));
+    rig.store.values.set("git-azure-devops.signIn", Payloads.keptOf(mona.login, mona.organization));
 
     await rig.restoreAsync([mona]);
     await rig.savedAsync();
@@ -146,7 +182,7 @@ describe("AzureAccounts", () => {
     const twin: Kept = new Kept(mona.login, "fabrikam");
     rig.keep([mona, twin]);
     rig.store.removeFailure = new RangeError("Unexpected.");
-    rig.azure.answer(profileOf(mona.login), profileOf(twin.login));
+    rig.azure.answer(Answers.profileOf(mona.login), Answers.profileOf(twin.login));
 
     await rig.accounts.restoreAsync();
     while (!rig.changes.includes("2 SignedOut AlreadyKept"))
@@ -173,14 +209,14 @@ describe("AzureAccounts", () => {
     rig.keep([mona, hubot]);
     rig.store.readFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
     rig.store.readFailureName = "git-azure-devops.account2";
-    rig.azure.answer(profileOf(mona.login));
+    rig.azure.answer(Answers.profileOf(mona.login));
     await rig.accounts.restoreAsync();
     await rig.changedAsync(2);
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 1));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 1));
     await rig.savedAsync();
 
     assert.deepEqual([rig.entries(), rig.index()], [[[1, mona.login, "dev.azure.com/fabrikam"], [2, null, null]], {
-      accounts: [{ id: 2, organization: null, login: null }], picks: [{ host: "dev.azure.com", path: pathOf("fabrikam"), account: 1 }]
+      accounts: [{ id: 2, organization: null, login: null }], picks: [{ host: "dev.azure.com", path: Paths.repositoryOf("fabrikam"), account: 1 }]
     }]);
   });
 
@@ -205,7 +241,7 @@ describe("AzureAccounts", () => {
     await waiting.accounts.restoreAsync();
     const before = [waiting.entries(), waiting.appWindows.activeCallsOf("onChanged").length];
     waiting.store.readFailure = null;
-    waiting.azure.answer(profileOf(mona.login), profileOf(hubot.login));
+    waiting.azure.answer(Answers.profileOf(mona.login), Answers.profileOf(hubot.login));
     waiting.appWindows.raiseChanged();
     await waiting.changedAsync(4);
 
@@ -227,10 +263,10 @@ describe("AzureAccounts", () => {
       await signing;
       return t.signInWithTokenAsync("pat-octo", "northwind", signal);
     });
-    rig.azure.answer(profileOf(mona.login), profileOf(hubot.login));
+    rig.azure.answer(Answers.profileOf(mona.login), Answers.profileOf(hubot.login));
     read();
     await restoring;
-    rig.azure.answer(profileOf(octo.login));
+    rig.azure.answer(Answers.profileOf(octo.login));
     signIn();
     const entry = await adding;
     const waiting = new Rig();
@@ -256,9 +292,9 @@ describe("AzureAccounts", () => {
 
     const adding = rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-hubot", "contoso", signal));
     await rig.azure.askedAsync(2);
-    restored(profileOf(mona.login));
+    restored(Answers.profileOf(mona.login));
     await restoring;
-    signedIn(profileOf(hubot.login));
+    signedIn(Answers.profileOf(hubot.login));
     const entry = await adding;
     await rig.savedAsync();
 
@@ -274,7 +310,7 @@ describe("AzureAccounts", () => {
 
     const refusal = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-hubot", "contoso", signal))
       .then(() => null, (error: unknown) => error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null);
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 1));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 1));
     await rig.savedAsync();
 
     assert.deepEqual([refusal, rig.store.values.get("git-azure-devops.accounts"), rig.store.values.has("git-azure-devops.account2")], [[FailureCode.Unavailable,
@@ -285,8 +321,8 @@ describe("AzureAccounts", () => {
     const rig = new Rig();
     rig.keep([mona, octo]);
     await rig.restoreAsync([mona, octo]);
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", "x"), 2));
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", "y"), 1));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "x"), 2));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "y"), 1));
     const api = new AzureApi(rig.azure.fetch);
     const reads = new AzureReads(api, rig.accounts, rig.log);
     const writes = new AzureWrites(api, rig.accounts, reads);
@@ -298,19 +334,19 @@ describe("AzureAccounts", () => {
     rig.azure.answer(FakeAzure.json({ value: [pull] }), FakeAzure.json({ authenticatedUser: { id: person } }), voted(),
       FakeAzure.json({ authenticatedUser: { id: person } }), voted());
 
-    const [head] = (await reads.readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", pathOf("fabrikam", "x")), signal)).rows;
+    const [head] = (await reads.readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", Paths.repositoryOf("fabrikam", "x")), signal)).rows;
     assert.ok(!Object.isUndefined(head));
     await writes.voteAsync(new PullRequestVote(head.reference, 10), signal);
     await writes.voteAsync(new PullRequestVote(new HostReference("git-azure-devops", "fabrikam", "5b0e1c2d-0000-0000-0000-000000000004", 7), 10), signal);
 
-    assert.deepEqual(rig.azure.requests.map(t => t.header("Authorization")), [...Array(3).fill(basic(`pat-${octo.login}`)), ...Array(2).fill(basic(`pat-${mona.login}`))]);
+    assert.deepEqual(rig.azure.requests.map(t => t.header("Authorization")), [...Array(3).fill(Expected.basic(`pat-${octo.login}`)), ...Array(2).fill(Expected.basic(`pat-${mona.login}`))]);
   });
 
   it("adds an account signed in with a token under the next id, keeping it in its own secret and in the index", async () => {
     const rig = new Rig();
     rig.keep([mona]);
     await rig.restoreAsync([mona]);
-    rig.azure.answer(profileOf(hubot.login));
+    rig.azure.answer(Answers.profileOf(hubot.login));
 
     const entry = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-hubot", "contoso", signal));
     await rig.savedAsync();
@@ -323,7 +359,7 @@ describe("AzureAccounts", () => {
   it("answers an added account whose token the organization refuses signed out with the failure, and lets it leave the list", async () => {
     const rig = new Rig();
     await rig.restoreAsync([]);
-    rig.azure.answer(refused());
+    rig.azure.answer(Answers.refused());
 
     const entry = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-hubot", "contoso", signal));
 
@@ -335,7 +371,7 @@ describe("AzureAccounts", () => {
     const rig = new Rig();
     rig.keep([mona]);
     await rig.restoreAsync([mona]);
-    rig.azure.answer(profileOf(mona.login));
+    rig.azure.answer(Answers.profileOf(mona.login));
 
     const entry = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-again", "fabrikam", signal));
 
@@ -348,7 +384,7 @@ describe("AzureAccounts", () => {
     const rig = new Rig();
     rig.keep([mona]);
     await rig.restoreAsync([mona]);
-    rig.azure.answer(profileOf(mona.login));
+    rig.azure.answer(Answers.profileOf(mona.login));
 
     const entry = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-contoso", "contoso", signal));
 
@@ -360,7 +396,7 @@ describe("AzureAccounts", () => {
     rig.keep([new Kept("other@fabrikam.test", "fabrikam"), hubot]);
     await rig.restoreAsync([new Kept("other@fabrikam.test", "fabrikam"), hubot]);
     await rig.accounts.signOutAsync(1);
-    rig.azure.answer(profileOf(hubot.login));
+    rig.azure.answer(Answers.profileOf(hubot.login));
 
     await rig.accounts.signInOf(1).signInWithTokenAsync("pat-first", "contoso", signal);
     await rig.changedAsync(rig.changes.length + 1);
@@ -370,14 +406,14 @@ describe("AzureAccounts", () => {
 
   it("signs out an added account while the first stays signed in, forgetting its secret and its picks", async () => {
     const rig = new Rig();
-    rig.keep([mona, octo], [new AccountPick("dev.azure.com", pathOf("fabrikam"), 2)]);
+    rig.keep([mona, octo], [new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2)]);
     await rig.restoreAsync([mona, octo]);
 
     const signedOut = await rig.accounts.signOutAsync(2);
     await rig.savedAsync();
 
     assert.deepEqual([signedOut.state, rig.entries(), rig.store.values.has("git-azure-devops.account2"), rig.index(), rig.authorizationOf("fabrikam")],
-      [SignInState.SignedOut, [[1, mona.login, "dev.azure.com/fabrikam"]], false, { accounts: [], picks: [] }, basic(`pat-${mona.login}`)]);
+      [SignInState.SignedOut, [[1, mona.login, "dev.azure.com/fabrikam"]], false, { accounts: [], picks: [] }, Expected.basic(`pat-${mona.login}`)]);
   });
 
   it("keeps a first account that signs out in the list, signed out, while an added one stays signed in", async () => {
@@ -388,7 +424,7 @@ describe("AzureAccounts", () => {
     await rig.accounts.signOutAsync(1);
 
     assert.deepEqual([rig.entries(), rig.accounts.isSignedIn, rig.authorizationOf("contoso")], [[[1, null, "dev.azure.com/fabrikam"],
-      [2, hubot.login, "dev.azure.com/contoso"]], true, basic(`pat-${hubot.login}`)]);
+      [2, hubot.login, "dev.azure.com/contoso"]], true, Expected.basic(`pat-${hubot.login}`)]);
   });
 
   it("lists each signed-in account with its login, organization and token, the first first, and leaves out one that signs out while the other stays", async () => {
@@ -400,15 +436,15 @@ describe("AzureAccounts", () => {
     const all = listed();
     await rig.accounts.signOutAsync(1);
 
-    assert.deepEqual([all, listed()], [[[1, mona.login, mona.organization, basic(`pat-${mona.login}`)], [2, octo.login, octo.organization, basic(`pat-${octo.login}`)],
-      [3, hubot.login, hubot.organization, basic(`pat-${hubot.login}`)]], [[2, octo.login, octo.organization, basic(`pat-${octo.login}`)],
-      [3, hubot.login, hubot.organization, basic(`pat-${hubot.login}`)]]]);
+    assert.deepEqual([all, listed()], [[[1, mona.login, mona.organization, Expected.basic(`pat-${mona.login}`)], [2, octo.login, octo.organization, Expected.basic(`pat-${octo.login}`)],
+      [3, hubot.login, hubot.organization, Expected.basic(`pat-${hubot.login}`)]], [[2, octo.login, octo.organization, Expected.basic(`pat-${octo.login}`)],
+      [3, hubot.login, hubot.organization, Expected.basic(`pat-${hubot.login}`)]]]);
   });
 
   it("keeps an added account its organization revoked in the list with its failure, and drops it when the person signs it out", async () => {
     const rig = new Rig();
     rig.keep([mona, hubot]);
-    rig.azure.answer(profileOf(mona.login), refused());
+    rig.azure.answer(Answers.profileOf(mona.login), Answers.refused());
     await rig.accounts.restoreAsync();
     await rig.changedAsync(4);
     const revoked = rig.entries();
@@ -423,7 +459,7 @@ describe("AzureAccounts", () => {
     const rig = new Rig();
     await rig.restoreAsync([]);
 
-    for (const run of [() => rig.accounts.signInOf(2), () => rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2))])
+    for (const run of [() => rig.accounts.signInOf(2), () => rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2))])
       assert.throws(run, (error: unknown) => error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound);
   });
 
@@ -432,7 +468,7 @@ describe("AzureAccounts", () => {
     rig.keep([mona]);
     await rig.restoreAsync([mona]);
 
-    assert.deepEqual([rig.accounts.accountFor("dev.azure.com", pathOf("contoso")), rig.accounts.accountFor("dev.azure.com", "fabrikam/web"),
+    assert.deepEqual([rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("contoso")), rig.accounts.accountFor("dev.azure.com", "fabrikam/web"),
       rig.accounts.accountFor("github.com", "fabrikam/web"), rig.authorizationOf("contoso")], [null, null, null, null]);
   });
 
@@ -441,24 +477,24 @@ describe("AzureAccounts", () => {
     rig.keep([mona, hubot]);
     await rig.restoreAsync([mona, hubot]);
 
-    assert.deepEqual([rig.accounts.accountFor("dev.azure.com", pathOf("contoso")), rig.accounts.accountFor("ssh.dev.azure.com", "v3/contoso/shop/web"),
-      rig.accounts.accountFor("contoso.visualstudio.com", "shop/_git/web"), rig.accounts.accountFor("dev.azure.com", pathOf("Fabrikam")),
-      rig.authorizationOf("CONTOSO")], [2, 2, 2, 1, basic(`pat-${hubot.login}`)]);
+    assert.deepEqual([rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("contoso")), rig.accounts.accountFor("ssh.dev.azure.com", "v3/contoso/shop/web"),
+      rig.accounts.accountFor("contoso.visualstudio.com", "shop/_git/web"), rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("Fabrikam")),
+      rig.authorizationOf("CONTOSO")], [2, 2, 2, 1, Expected.basic(`pat-${hubot.login}`)]);
   });
 
   it("reads with the first account of two in one organization until the person picks the other, remembering the pick in the index", async () => {
     const rig = new Rig();
     rig.keep([mona, octo]);
     await rig.restoreAsync([mona, octo]);
-    const before = rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam"));
+    const before = rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam"));
 
-    const picked = rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
+    const picked = rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
     await rig.savedAsync();
 
-    assert.deepEqual([before, picked, rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam")), rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam", "api")),
-      rig.authorizationOf("fabrikam", "dev.azure.com", pathOf("fabrikam")), rig.authorizationOf("fabrikam", "dev.azure.com", pathOf("fabrikam", "api")),
-      rig.index()], [1, 2, 2, 1, basic(`pat-${octo.login}`), basic(`pat-${mona.login}`), {
-      accounts: [{ id: 2, organization: "fabrikam", login: octo.login }], picks: [{ host: "dev.azure.com", path: pathOf("fabrikam"), account: 2 }]
+    assert.deepEqual([before, picked, rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam")), rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam", "api")),
+      rig.authorizationOf("fabrikam", "dev.azure.com", Paths.repositoryOf("fabrikam")), rig.authorizationOf("fabrikam", "dev.azure.com", Paths.repositoryOf("fabrikam", "api")),
+      rig.index()], [1, 2, 2, 1, Expected.basic(`pat-${octo.login}`), Expected.basic(`pat-${mona.login}`), {
+      accounts: [{ id: 2, organization: "fabrikam", login: octo.login }], picks: [{ host: "dev.azure.com", path: Paths.repositoryOf("fabrikam"), account: 2 }]
     }]);
   });
 
@@ -468,11 +504,11 @@ describe("AzureAccounts", () => {
     await rig.restoreAsync([mona, octo, hubot]);
     const before = rig.authorizationOf("fabrikam");
 
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("contoso"), 3));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("contoso"), 3));
 
-    assert.deepEqual([before, rig.authorizationOf("fabrikam"), rig.authorizationOf("contoso")], [basic(`pat-${mona.login}`), basic(`pat-${octo.login}`),
-      basic(`pat-${hubot.login}`)]);
+    assert.deepEqual([before, rig.authorizationOf("fabrikam"), rig.authorizationOf("contoso")], [Expected.basic(`pat-${mona.login}`), Expected.basic(`pat-${octo.login}`),
+      Expected.basic(`pat-${hubot.login}`)]);
   });
 
   it("answers an organization's account as a read through a reference takes it: the last pick there, else its first, else none", async () => {
@@ -481,7 +517,7 @@ describe("AzureAccounts", () => {
     await rig.restoreAsync([mona, octo, hubot]);
     const before = [rig.accounts.accountIn("fabrikam"), rig.accounts.accountIn("contoso"), rig.accounts.accountIn("northwind")];
 
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
     const picked = [rig.accounts.accountIn("fabrikam"), rig.accounts.accountIn("FABRIKAM"), rig.accounts.accountIn("contoso")];
     await rig.accounts.signOutAsync(2);
 
@@ -493,23 +529,23 @@ describe("AzureAccounts", () => {
     rig.keep([mona, octo]);
     await rig.restoreAsync([mona, octo]);
 
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", "docs"), 2));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "docs"), 2));
 
-    assert.deepEqual([rig.accounts.accountIn("fabrikam", "dev.azure.com", pathOf("fabrikam", "site")), rig.accounts.accountIn("fabrikam", "dev.azure.com",
-      pathOf("fabrikam", "docs")), rig.accounts.accountIn("fabrikam"), rig.authorizationOf("fabrikam", "dev.azure.com", pathOf("fabrikam", "site"))],
-    [1, 2, 2, basic(`pat-${mona.login}`)]);
+    assert.deepEqual([rig.accounts.accountIn("fabrikam", "dev.azure.com", Paths.repositoryOf("fabrikam", "site")), rig.accounts.accountIn("fabrikam", "dev.azure.com",
+      Paths.repositoryOf("fabrikam", "docs")), rig.accounts.accountIn("fabrikam"), rig.authorizationOf("fabrikam", "dev.azure.com", Paths.repositoryOf("fabrikam", "site"))],
+    [1, 2, 2, Expected.basic(`pat-${mona.login}`)]);
   });
 
   it("passes over a pick whose account is signed out or signed in to another organization, and matches a pick whatever the case", async () => {
     const rig = new Rig();
-    rig.keep([mona, octo, hubot], [new AccountPick("DEV.azure.com", pathOf("Fabrikam"), 2), new AccountPick("dev.azure.com", pathOf("fabrikam", "api"), 3)]);
+    rig.keep([mona, octo, hubot], [new AccountPick("DEV.azure.com", Paths.repositoryOf("Fabrikam"), 2), new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "api"), 3)]);
     await rig.restoreAsync([mona, octo, hubot]);
-    const picked = rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam"));
-    const elsewhere = rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam", "api"));
+    const picked = rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam"));
+    const elsewhere = rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam", "api"));
 
     await rig.accounts.signOutAsync(2);
 
-    assert.deepEqual([picked, elsewhere, rig.accounts.accountFor("dev.azure.com", pathOf("fabrikam"))], [2, 1, 1]);
+    assert.deepEqual([picked, elsewhere, rig.accounts.accountFor("dev.azure.com", Paths.repositoryOf("fabrikam"))], [2, 1, 1]);
   });
 
   it("keeps the newest 200 picks, a repository picked again counting as new", async () => {
@@ -518,12 +554,12 @@ describe("AzureAccounts", () => {
     await rig.restoreAsync([mona]);
 
     for (let index = 0; index < 201; index++)
-      rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", `web${index}`), 1));
-    rig.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam", "web1"), 1));
+      rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", `web${index}`), 1));
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "web1"), 1));
     await rig.savedAsync();
     const picks = (rig.index() as { picks: { path: string }[] }).picks.map(t => t.path);
 
-    assert.deepEqual([picks.length, picks[0], picks.at(-1)], [200, pathOf("fabrikam", "web2"), pathOf("fabrikam", "web1")]);
+    assert.deepEqual([picks.length, picks[0], picks.at(-1)], [200, Paths.repositoryOf("fabrikam", "web2"), Paths.repositoryOf("fabrikam", "web1")]);
   });
 
   it("holds and passes a refusal to every account's token, and waits on every account's check", async () => {
@@ -533,7 +569,7 @@ describe("AzureAccounts", () => {
     const token = rig.accounts.tokenFor("contoso");
     if (Object.isNull(token))
       throw new Error("Contoso has no account.");
-    rig.azure.answer(refused());
+    rig.azure.answer(Answers.refused());
 
     const held: boolean = rig.accounts.holds(token);
     await rig.accounts.refusedAsync(token);
@@ -548,13 +584,13 @@ describe("AzureAccounts", () => {
     refusing.keep([mona, octo]);
     await refusing.restoreAsync([mona, octo]);
     refusing.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
-    const picked = refusing.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
+    const picked = refusing.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
     await refusing.savedAsync();
     const broken = new Rig();
     broken.keep([mona, octo]);
     await broken.restoreAsync([mona, octo]);
     broken.store.saveFailure = new RangeError("Unexpected.");
-    broken.accounts.pick(new AccountPick("dev.azure.com", pathOf("fabrikam"), 2));
+    broken.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
     await broken.savedAsync();
 
     assert.deepEqual([picked, FakeAzure.linesOf(refusing.log).at(-1)], [2,
@@ -580,7 +616,7 @@ describe("AzureAccounts", () => {
     const picked = rig.accounts.pick(new AccountPick("github.com", "fabrikam/web", 2));
 
     assert.deepEqual([picked, rig.authorizationOf("fabrikam"), rig.authorizationOf("fabrikam", "github.com", "fabrikam/web")],
-      [null, basic(`pat-${mona.login}`), basic(`pat-${mona.login}`)]);
+      [null, Expected.basic(`pat-${mona.login}`), Expected.basic(`pat-${mona.login}`)]);
   });
 
   it("passes on a read of the index, or a reading of it, that fails other than as the secrets' or the JSON's failure", async () => {

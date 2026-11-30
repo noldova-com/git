@@ -20,6 +20,7 @@ import { PeopleQuery } from "./models/people-query.ts";
 import { PullRequestCompletion } from "./models/pull-request-completion.ts";
 import { PullRequestAbandonment } from "./models/pull-request-abandonment.ts";
 import { PullRequestVote } from "./models/pull-request-vote.ts";
+import type { RepositoryAddress } from "./models/repository-address.ts";
 import { ReviewerAddition } from "./models/reviewer-addition.ts";
 import { ThreadChange } from "./models/thread-change.ts";
 import { ThreadReply } from "./models/thread-reply.ts";
@@ -91,8 +92,9 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(AzureDevOpsNames.readReferenceAccountMethod, {
       handleAsync: request => {
         const reference: HostReference = RuntimePart.read(request, HostReference.fromJson);
-        const [host, path] = reads.repositoryOf(reference) ?? [null, null];
-        return Promise.resolve(new RepositoryAccount(Resources.isOwnReference(reference) ? accounts.accountIn(reference.owner, host, path) : null).toJson());
+        const repository: RepositoryAddress | null = reads.repositoryOf(reference);
+        return Promise.resolve(new RepositoryAccount(Resources.isOwnReference(reference) ? accounts.accountIn(reference.owner, repository?.host, repository?.path)
+          : null).toJson());
       }
     });
     context.registerMethod(AzureDevOpsNames.pickAccountMethod, {

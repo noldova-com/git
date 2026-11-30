@@ -47,13 +47,39 @@ import { detailOf, itemOf, story } from "../../fixtures/work-items-page.fixture.
 
 const signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
 const browserNote: string = "Finish signing in with Microsoft in the browser; this page updates once you're done.";
-const signedOutCard = (id: number): GitHostCard => new GitHostCard("Azure DevOps", signedOutNote, GitHostCardState.SignedOut, "Sign in", String(id));
-const signedInCard = (login: string, id: number): GitHostCard => new GitHostCard(`Azure DevOps · ${login}`,
-  `Signed in on this computer as ${login} in dev.azure.com/fabrikam`, GitHostCardState.SignedIn, "Signed in", String(id));
-const waitingCard = (id: number): GitHostCard => new GitHostCard("Azure DevOps", browserNote, GitHostCardState.Waiting, "Waiting for the browser", String(id));
-const signedOutCards: GitHostCard[] = [signedOutCard(1)];
-const signedInCards: GitHostCard[] = [signedInCard("monalisa@example.com", 1)];
-const otherCards: GitHostCard[] = [signedInCard("octocat@example.com", 1)];
+
+class Cards {
+  public static signedOutCard(id: number): GitHostCard {
+    return new GitHostCard("Azure DevOps", signedOutNote, GitHostCardState.SignedOut, "Sign in", String(id));
+  }
+
+  public static signedInCard(login: string, id: number): GitHostCard {
+    return new GitHostCard(`Azure DevOps · ${login}`,
+      `Signed in on this computer as ${login} in dev.azure.com/fabrikam`, GitHostCardState.SignedIn, "Signed in", String(id));
+  }
+
+  public static waitingCard(id: number): GitHostCard {
+    return new GitHostCard("Azure DevOps", browserNote, GitHostCardState.Waiting, "Waiting for the browser", String(id));
+  }
+}
+
+class Accounts {
+  public static listOf(...signIns: HostSignIn[]): HostAccountList {
+    return new HostAccountList(signIns.map((t, i) => new HostAccountEntry(i + 1, t, t.state === SignInState.SignedOut ? null : "dev.azure.com/fabrikam")));
+  }
+
+  public static accountOf(): IProvidedGitHostAccount | null {
+    return GitHostAccounts.accounts().find(t => t.account.id === "git-azure-devops.account") ?? null;
+  }
+
+  public static cardsOf(): readonly GitHostCard[] | null {
+    return Accounts.accountOf()?.account.cards() ?? null;
+  }
+}
+
+const signedOutCards: GitHostCard[] = [Cards.signedOutCard(1)];
+const signedInCards: GitHostCard[] = [Cards.signedInCard("monalisa@example.com", 1)];
+const otherCards: GitHostCard[] = [Cards.signedInCard("octocat@example.com", 1)];
 const unreadCards: GitHostCard[] = [
   new GitHostCard("Azure DevOps", "Azure DevOps' sign-in couldn't be read; the app's log has the details.", GitHostCardState.Failed, "Sign in", "1")
 ];
@@ -61,25 +87,14 @@ const signedIn: HostSignIn = HostSignIn.signedIn(new HostAccount("monalisa@examp
 const otherSignedIn: HostSignIn = HostSignIn.signedIn(new HostAccount("octocat@example.com", null, null, []));
 const waiting: HostSignIn = HostSignIn.waitingInBrowser("https://login.microsoftonline.com/example");
 
-function listOf(...signIns: HostSignIn[]): HostAccountList {
-  return new HostAccountList(signIns.map((t, i) => new HostAccountEntry(i + 1, t, t.state === SignInState.SignedOut ? null : "dev.azure.com/fabrikam")));
-}
-
-const signedOutList: HostAccountList = listOf(HostSignIn.signedOut());
-
-function accountOf(): IProvidedGitHostAccount | null {
-  return GitHostAccounts.accounts().find(t => t.account.id === "git-azure-devops.account") ?? null;
-}
-
-function cardsOf(): readonly GitHostCard[] | null {
-  return accountOf()?.account.cards() ?? null;
-}
+const signedOutList: HostAccountList = Accounts.listOf(HostSignIn.signedOut());
 
 @Component({
   selector: "nol-git-azure-devops-message",
   imports: [MarkdownViewComponent],
   template: "<nol-markdown-view [text]=\"text()\" [references]=\"references\" (linkOpen)=\"open($event)\" />"
 })
+
 class MessageComponent {
   private readonly injector: Injector = inject(Injector);
 
@@ -278,9 +293,9 @@ describe("AzureDevOpsWindowPart", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     new RequestAnswers(context).answer(AzureDevOpsNames.readAccountsMethod, signedOutList.toJson());
 
-    const before: IProvidedGitHostAccount | null = accountOf();
+    const before: IProvidedGitHostAccount | null = Accounts.accountOf();
     await part.activateAsync(context);
-    const provided: IProvidedGitHostAccount | null = accountOf();
+    const provided: IProvidedGitHostAccount | null = Accounts.accountOf();
     await part.deactivateAsync();
     await part.deactivateAsync();
 
@@ -289,7 +304,7 @@ describe("AzureDevOpsWindowPart", () => {
     expect(provided?.account).toEqual(expect.objectContaining({ host: "Azure DevOps", column: "Azure", mark: "Az", markColor: "#0067b8", signIn: AzureDevOpsAccountsComponent,
       features: [GitHostFeature.PullRequests, GitHostFeature.VotesAndPolicies, GitHostFeature.BuildsOnCommits, GitHostFeature.WorkItems,
         GitHostFeature.BranchFromItem, GitHostFeature.AutoComplete, GitHostFeature.CloneList] }));
-    expect([accountOf(), context.callsOf("registerSettingsPage"), context.callsOf("setSettingsRows")]).toEqual([null, [], []]);
+    expect([Accounts.accountOf(), context.callsOf("registerSettingsPage"), context.callsOf("setSettingsRows")]).toEqual([null, [], []]);
   });
 
   it("registers the pull request and My work items documents, whose components are the pull request page and the work item list, without padding", async () => {
@@ -500,9 +515,9 @@ describe("AzureDevOpsWindowPart", () => {
     const release = new RequestAnswers(context).hold(AzureDevOpsNames.readAccountsMethod);
 
     await part.activateAsync(context);
-    const first: readonly GitHostCard[] | null = cardsOf();
-    release(listOf(signedIn, otherSignedIn).toJson());
-    await Wait.until(() => expect(cardsOf()).toEqual([signedInCard("monalisa@example.com", 1), signedInCard("octocat@example.com", 2)]));
+    const first: readonly GitHostCard[] | null = Accounts.cardsOf();
+    release(Accounts.listOf(signedIn, otherSignedIn).toJson());
+    await Wait.until(() => expect(Accounts.cardsOf()).toEqual([Cards.signedInCard("monalisa@example.com", 1), Cards.signedInCard("octocat@example.com", 2)]));
     await part.deactivateAsync();
 
     expect(context.callsOf("requestAsync")).toEqual([[AzureDevOpsNames.readAccountsMethod, null]]);
@@ -517,9 +532,9 @@ describe("AzureDevOpsWindowPart", () => {
 
     await part.activateAsync(context);
     await Promise.allSettled(requests.answered);
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
     context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([]).toJson());
-    const cards: readonly GitHostCard[] | null = cardsOf();
+    const cards: readonly GitHostCard[] | null = Accounts.cardsOf();
     await part.deactivateAsync();
 
     expect(cards).toEqual(signedOutCards);
@@ -543,13 +558,13 @@ describe("AzureDevOpsWindowPart", () => {
     await until(GitPullRequestsState.SignedOut);
 
     context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn.toJson());
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
-    const cardsOnSignIn: readonly GitHostCard[] | null = cardsOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
+    const cardsOnSignIn: readonly GitHostCard[] | null = Accounts.cardsOf();
     await until(GitPullRequestsState.Ready);
     const titlesOnSignIn = list?.()?.rows.map(t => t.title);
     context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
     context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, signedOutList.toJson());
-    const cardsOnSignOut: readonly GitHostCard[] | null = cardsOf();
+    const cardsOnSignOut: readonly GitHostCard[] | null = Accounts.cardsOf();
     await until(GitPullRequestsState.SignedOut);
     await part.deactivateAsync();
 
@@ -564,38 +579,38 @@ describe("AzureDevOpsWindowPart", () => {
 
     await part.activateAsync(context);
     await Promise.allSettled(requests.answered);
-    const account: IProvidedGitHostAccount | null = accountOf();
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn, waiting).toJson());
-    const whileWaiting: readonly GitHostCard[] | null = cardsOf();
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn, otherSignedIn).toJson());
-    const afterSignIn: readonly GitHostCard[] | null = cardsOf();
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(HostSignIn.signedOut(SignInFailure.Revoked), otherSignedIn).toJson());
-    const afterRevoke: readonly GitHostCard[] | null = cardsOf();
+    const account: IProvidedGitHostAccount | null = Accounts.accountOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn, waiting).toJson());
+    const whileWaiting: readonly GitHostCard[] | null = Accounts.cardsOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn, otherSignedIn).toJson());
+    const afterSignIn: readonly GitHostCard[] | null = Accounts.cardsOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(HostSignIn.signedOut(SignInFailure.Revoked), otherSignedIn).toJson());
+    const afterRevoke: readonly GitHostCard[] | null = Accounts.cardsOf();
     await part.deactivateAsync();
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
 
     expect([context.callsOf("onEvent").map(t => t[0]), context.activeCallsOf("onEvent")]).toEqual([[AzureDevOpsNames.signInChangedEvent, AzureDevOpsNames.signInChangedEvent,
       AzureDevOpsNames.signInChangedEvent, AzureDevOpsNames.accountsChangedEvent, GitNames.changedEvent, AzureDevOpsNames.accountsChangedEvent], []]);
-    expect([whileWaiting, afterSignIn, afterRevoke, account?.account.cards()]).toEqual([[signedInCard("monalisa@example.com", 1), waitingCard(2)],
-      [signedInCard("monalisa@example.com", 1), signedInCard("octocat@example.com", 2)], [signedOutCard(1), signedInCard("octocat@example.com", 2)],
-      [signedOutCard(1), signedInCard("octocat@example.com", 2)]]);
+    expect([whileWaiting, afterSignIn, afterRevoke, account?.account.cards()]).toEqual([[Cards.signedInCard("monalisa@example.com", 1), Cards.waitingCard(2)],
+      [Cards.signedInCard("monalisa@example.com", 1), Cards.signedInCard("octocat@example.com", 2)], [Cards.signedOutCard(1), Cards.signedInCard("octocat@example.com", 2)],
+      [Cards.signedOutCard(1), Cards.signedInCard("octocat@example.com", 2)]]);
   });
 
   it("gives the host rows the account list it reads and each change of it while it is active, and none once it deactivates", async () => {
     const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: RequestAnswers = new RequestAnswers(context);
-    requests.answer(AzureDevOpsNames.readAccountsMethod, listOf(signedIn).toJson());
+    requests.answer(AzureDevOpsNames.readAccountsMethod, Accounts.listOf(signedIn).toJson());
     const list = AzureDevOpsAccountList.of(context);
 
     await part.activateAsync(context);
     await Promise.allSettled(requests.answered);
     const read = list()?.toJson();
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn, otherSignedIn).toJson());
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn, otherSignedIn).toJson());
     const changed = list()?.toJson();
     await part.deactivateAsync();
 
-    expect([read, changed, list()]).toEqual([listOf(signedIn).toJson(), listOf(signedIn, otherSignedIn).toJson(), null]);
+    expect([read, changed, list()]).toEqual([Accounts.listOf(signedIn).toJson(), Accounts.listOf(signedIn, otherSignedIn).toJson(), null]);
   });
 
   it("drops the accounts it read once a change arrived while the read was on its way, so the newer cards stay", async () => {
@@ -605,10 +620,10 @@ describe("AzureDevOpsWindowPart", () => {
     const release = requests.hold(AzureDevOpsNames.readAccountsMethod);
 
     await part.activateAsync(context);
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
     release(signedOutList.toJson());
     await Promise.allSettled(requests.answered);
-    const cards: readonly GitHostCard[] | null = cardsOf();
+    const cards: readonly GitHostCard[] | null = Accounts.cardsOf();
     await part.deactivateAsync();
 
     expect(requests.answered).toHaveLength(1);
@@ -621,7 +636,7 @@ describe("AzureDevOpsWindowPart", () => {
     new RequestAnswers(context).fail(AzureDevOpsNames.readAccountsMethod, new WindowFailure("The host is gone."));
 
     await part.activateAsync(context);
-    await Wait.until(() => expect(cardsOf()).toEqual(unreadCards));
+    await Wait.until(() => expect(Accounts.cardsOf()).toEqual(unreadCards));
     await part.deactivateAsync();
 
     expect(context.callsOf("log")).toEqual([[`The Azure DevOps module's ${AzureDevOpsNames.readAccountsMethod} request failed: WindowFailure: The host is gone.`]]);
@@ -636,7 +651,7 @@ describe("AzureDevOpsWindowPart", () => {
 
     await part.activateAsync(context);
     const error = await rejected;
-    const cards: readonly GitHostCard[] | null = cardsOf();
+    const cards: readonly GitHostCard[] | null = Accounts.cardsOf();
     await part.deactivateAsync();
 
     expect(error).toBe(unexpected);
@@ -649,10 +664,10 @@ describe("AzureDevOpsWindowPart", () => {
     const reject = new RequestAnswers(context).holdFailure(AzureDevOpsNames.readAccountsMethod);
 
     await part.activateAsync(context);
-    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(signedIn).toJson());
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
     reject(new WindowFailure("The host is gone."));
     await Wait.until(() => expect(context.callsOf("log")).toHaveLength(1));
-    const cards: readonly GitHostCard[] | null = cardsOf();
+    const cards: readonly GitHostCard[] | null = Accounts.cardsOf();
     await part.deactivateAsync();
 
     expect(cards).toEqual(signedInCards);
@@ -669,12 +684,12 @@ describe("AzureDevOpsWindowPart", () => {
     await part.activateAsync(first);
     await part.deactivateAsync();
     await part.activateAsync(second);
-    release(listOf(signedIn).toJson());
+    release(Accounts.listOf(signedIn).toJson());
     await Promise.allSettled(firstRequests.answered);
-    const afterStaleRead: readonly GitHostCard[] | null = cardsOf();
-    reread(listOf(otherSignedIn).toJson());
-    await Wait.until(() => expect(cardsOf()).toEqual(otherCards));
-    const provider = accountOf()?.context;
+    const afterStaleRead: readonly GitHostCard[] | null = Accounts.cardsOf();
+    reread(Accounts.listOf(otherSignedIn).toJson());
+    await Wait.until(() => expect(Accounts.cardsOf()).toEqual(otherCards));
+    const provider = Accounts.accountOf()?.context;
     await part.deactivateAsync();
 
     expect([afterStaleRead, provider]).toEqual([signedOutCards, second]);

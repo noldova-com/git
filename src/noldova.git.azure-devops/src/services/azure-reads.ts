@@ -32,6 +32,7 @@ import { LineCounts } from "../models/line-counts.ts";
 import type { PeopleQuery } from "../models/people-query.ts";
 import { QueriedIds } from "../models/queried-ids.ts";
 import { RanBuild } from "../models/ran-build.ts";
+import { RepositoryAddress } from "../models/repository-address.ts";
 import type { SignedInAccount } from "../models/signed-in-account.ts";
 import { WorkItemTypeStates } from "../models/work-item-type-states.ts";
 import { Resources } from "../resources.ts";
@@ -44,7 +45,7 @@ export class AzureReads {
   private static readonly unstopped: AbortSignal = new AbortController().signal;
   private readonly types: Map<AzureCredential, Map<string, Promise<WorkItemTypeStates>>> = new Map();
   private reviewers: readonly KnownReviewer[] = [];
-  private readonly repositories: Map<string, readonly [string, string]> = new Map();
+  private readonly repositories: Map<string, RepositoryAddress> = new Map();
   private named: (reference: HostReference, host: string, path: string) => void = () => undefined;
 
   public constructor(api: AzureApi, signIn: IAzureTokens, log: IModuleLog) {
@@ -737,19 +738,19 @@ export class AzureReads {
     this.named = named;
   }
 
-  public repositoryOf(reference: HostReference): readonly [string, string] | null {
+  public repositoryOf(reference: HostReference): RepositoryAddress | null {
     return this.repositories.get(AzureReads.keyOf(reference)) ?? null;
   }
 
   private tokenOf(reference: HostReference): AzureCredential | null {
-    const [host, path] = this.repositoryOf(reference) ?? [null, null];
-    return Resources.isOwnReference(reference) ? this.signIn.tokenFor(reference.owner, host, path) : null;
+    const repository: RepositoryAddress | null = this.repositoryOf(reference);
+    return Resources.isOwnReference(reference) ? this.signIn.tokenFor(reference.owner, repository?.host, repository?.path) : null;
   }
 
   private noted<T extends { readonly reference: HostReference }>(host: string, path: string, read: T): T {
     const key: string = AzureReads.keyOf(read.reference);
     const isNew: boolean = !this.repositories.has(key);
-    this.repositories.set(key, [host, path]);
+    this.repositories.set(key, new RepositoryAddress(host, path));
     if (isNew)
       this.named(read.reference, host, path);
     return read;

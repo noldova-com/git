@@ -18,6 +18,7 @@ import type { BranchLink } from "../models/branch-link.ts";
 import type { PullRequestAbandonment } from "../models/pull-request-abandonment.ts";
 import type { PullRequestCompletion } from "../models/pull-request-completion.ts";
 import type { PullRequestVote } from "../models/pull-request-vote.ts";
+import type { RepositoryAddress } from "../models/repository-address.ts";
 import type { ReviewerAddition } from "../models/reviewer-addition.ts";
 import type { SignedInAccount } from "../models/signed-in-account.ts";
 import type { ThreadChange } from "../models/thread-change.ts";
@@ -172,8 +173,8 @@ export class AzureWrites {
     });
   }
 
-  private tokenFor(organization: string | null, repository: readonly [string, string] | null = null): AzureCredential {
-    const token: AzureCredential | null = Object.isNull(organization) ? null : this.signIn.tokenFor(organization, ...(repository ?? [null, null]));
+  private tokenFor(organization: string | null, repository: RepositoryAddress | null = null): AzureCredential {
+    const token: AzureCredential | null = Object.isNull(organization) ? null : this.signIn.tokenFor(organization, repository?.host, repository?.path);
     if (Object.isNull(token))
       throw AzureApi.failure(FailureCode.Unauthorized, Resources.signedOutMessage);
     return token;
