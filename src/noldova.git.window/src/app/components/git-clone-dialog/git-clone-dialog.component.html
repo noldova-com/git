@@ -12,17 +12,29 @@ LICENSE file in the root directory of this source tree.
       (valueChange)="choose($event)" />
   }
   @if (source(); as current) {
-    <input nol-text-field class="filter" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" [attr.aria-controls]="listId"
-      [attr.aria-activedescendant]="activeId()" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
-      [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" (keydown)="onKey($event)" />
+    <div class="search">
+      <input nol-text-field class="filter" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" [attr.aria-controls]="listId"
+        [attr.aria-activedescendant]="activeId()" [attr.aria-label]="resources.filterRepositoriesLabel" [placeholder]="resources.filterRepositoriesLabel"
+        [disabled]="cloning() !== null" [ngModel]="filter()" (ngModelChange)="filter.set($event)" (keydown)="onKey($event)" />
+      <button nol-icon-button type="button" class="refresh" [icon]="resources.refreshIcon" [label]="resources.refreshRepositoriesLabel"
+        [nolTooltip]="resources.refreshRepositoriesLabel" [disabled]="isReading() || cloning() !== null" (click)="refresh(current)"></button>
+    </div>
     <div class="repositories" role="listbox" tabindex="-1" [id]="listId" [attr.aria-label]="current.label">
-      @for (repository of rows(); track repository.url; let index = $index) {
-        <div role="option" class="repository" [id]="resources.formatCloneOptionId(listId, index)" [class.picked]="picked() === repository"
-          [attr.aria-selected]="picked() === repository" [attr.aria-disabled]="cloning() !== null" [title]="repository.url" (pointerdown)="$event.preventDefault()"
-          (click)="pick(repository)">
-          <span class="name">{{ repository.name }}</span>
-          @if (repository.isPrivate) {
-            <span class="small muted private">{{ resources.privateLabel }}</span>
+      @for (group of groups(); track group.owner) {
+        <div role="group" class="group" [attr.aria-labelledby]="group.id">
+          <div role="presentation" class="small owner" [id]="group.id">{{ group.owner }}</div>
+          @for (repository of group.rows; track repository.url; let index = $index) {
+            <div role="option" class="repository" [id]="resources.formatCloneOptionId(listId, group.first + index)" [class.picked]="picked()?.url === repository.url"
+              [attr.aria-selected]="picked()?.url === repository.url" [attr.aria-disabled]="cloning() !== null" [title]="repository.url" (pointerdown)="$event.preventDefault()"
+              (click)="pick(repository)">
+              <span class="name">{{ repository.name }}</span>
+              @if (repository.isFork) {
+                <span class="small muted fork">{{ resources.forkLabel }}</span>
+              }
+              @if (repository.isPrivate) {
+                <span class="small muted private">{{ resources.privateLabel }}</span>
+              }
+            </div>
           }
         </div>
       }
@@ -36,15 +48,13 @@ LICENSE file in the root directory of this source tree.
     <p class="small muted hint">{{ resources.cloneUrlHint }}</p>
   }
   <div class="destination">
-    <span class="small label">{{ resources.cloneParentLabel }}</span>
-    <span class="parent" [class.muted]="parent() === null" [title]="parent() ?? ''">{{ parent() ?? resources.cloneParentNone }}</span>
+    <label class="small label" [for]="pathId">{{ resources.clonePathLabel }}</label>
+    <input nol-text-field class="path" type="text" name="path" [id]="pathId" [placeholder]="resources.clonePathPlaceholder" [attr.aria-invalid]="pathProblem() !== null"
+      [disabled]="cloning() !== null" [ngModel]="path()" (ngModelChange)="path.set($event)" (keydown.enter)="cloneAsync()" />
     <button nol-button type="button" class="choose" [variant]="secondary" [disabled]="cloning() !== null" (click)="chooseParentAsync()">{{ resources.chooseLabel }}</button>
-    <label class="small label" for="git-clone-name">{{ resources.cloneNameLabel }}</label>
-    <input nol-text-field id="git-clone-name" class="name-field" type="text" name="name" [attr.aria-invalid]="!isName()" [disabled]="cloning() !== null"
-      [ngModel]="name()" (ngModelChange)="name.set($event)" (keydown.enter)="cloneAsync()" />
   </div>
-  @if (!isName()) {
-    <p class="small refused" role="alert">{{ resources.cloneNameRefused }}</p>
+  @if (pathProblem(); as text) {
+    <p class="small refused" role="alert">{{ text }}</p>
   }
   @if (cloning() !== null) {
     <nol-progress class="progress" [label]="progressText()" [value]="progress() === null ? null : (progress()?.percent ?? 0) / 100" />

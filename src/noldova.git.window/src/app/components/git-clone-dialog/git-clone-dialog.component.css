@@ -10,8 +10,16 @@
   margin-bottom: 0.75rem;
 }
 
+.search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .filter,
-.url {
+.url,
+.path {
   width: 100%;
 }
 
@@ -24,6 +32,17 @@
   overflow-y: auto;
   border: var(--nol-border-width) solid var(--nol-widget-border);
   border-radius: var(--nol-radius-medium);
+}
+
+.owner {
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .repository {
@@ -50,8 +69,13 @@
   text-overflow: ellipsis;
 }
 
+.fork,
 .private {
   flex: none;
+}
+
+.fork,
+.name + .private {
   margin-inline-start: auto;
 }
 
@@ -66,17 +90,6 @@
   gap: 0.5rem;
   align-items: center;
   margin-top: 0.75rem;
-}
-
-.parent {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.name-field {
-  grid-column: 2 / -1;
-  width: 100%;
 }
 
 .refused {

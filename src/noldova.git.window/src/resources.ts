@@ -1335,11 +1335,19 @@ export class Resources {
   public static readonly cloneListEmpty: string = "This account has no repositories.";
   public static readonly cloneListNoMatches: string = "No repository matches.";
   public static readonly cloneListFailed: string = "The repositories couldn't be read.";
+  public static readonly cloneListSearching: string = "Searching all of the account's repositories…";
+  public static readonly cloneSearchNoMatchesMore: string = "No repository among the ones searched matches; to clone another, enter its URL.";
+  public static readonly cloneSearchDelayMilliseconds: number = 400;
+  public static readonly refreshRepositoriesLabel: string = "Refresh the list";
+  public static readonly refreshIcon: IconName = "refresh";
+  public static readonly forkLabel: string = "Fork";
   public static readonly privateLabel: string = "Private";
-  public static readonly cloneParentLabel: string = "In";
-  public static readonly cloneParentNone: string = "Choose a folder";
+  public static readonly clonePathLabel: string = "Local path";
+  public static readonly clonePathPlaceholder: string = "Choose a folder, or type a full path";
+  public static readonly clonePathNotFull: string = "Enter a full path, such as /home/kim/site or C:\\Projects\\site.";
+  public static readonly clonePathFullPattern: RegExp = /^(?:[a-z]:)?[\\/]/iu;
+  public static readonly clonePathEndPattern: RegExp = /(?<=.)[\\/]+$/u;
   public static readonly chooseLabel: string = "Choose…";
-  public static readonly cloneNameLabel: string = "Name";
   public static readonly cloneNameRefused: string = "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..";
   public static readonly cloneLabel: string = "Clone";
   public static readonly cloneStarting: string = "Starting the clone…";
@@ -1361,12 +1369,16 @@ export class Resources {
     return `Showing the first ${count}; to clone another, enter its URL.`;
   }
 
-  public static formatCloneListNoMatchesMore(count: number): string {
-    return `No repository among the first ${count} matches; to clone another, enter its URL.`;
-  }
-
   public static formatCloneListId(list: number): string {
     return `git-clone-repositories-${list}`;
+  }
+
+  public static formatClonePathId(list: string): string {
+    return `${list}-path`;
+  }
+
+  public static formatCloneGroupId(list: string, index: number): string {
+    return `${list}-owner-${index}`;
   }
 
   public static formatCloneOptionId(list: string, index: number): string {

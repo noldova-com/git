@@ -116,6 +116,19 @@ class Opened {
     tick();
   }
 
+  public clickRow(index: number): void {
+    const row: HTMLElement | undefined = [...this.host.querySelectorAll<HTMLElement>(".repository")][index];
+    if (Object.isUndefined(row))
+      throw new Error(`No row ${String(index)}.`);
+    row.click();
+    tick();
+  }
+
+  public value(selector: string): string {
+    return this.find<HTMLInputElement>(selector).value;
+  }
+
+
   public isOff(selector: string): boolean {
     return this.find<HTMLButtonElement>(selector).disabled;
   }
@@ -134,6 +147,10 @@ class Opened {
 }
 
 const opened: DialogRef<unknown, GitCloneDialogComponent>[] = [];
+
+function searchesOf(host: FakeWindowPartContext): readonly unknown[] {
+  return host.callsOf("requestAsync").filter(t => t[0] === "git-github.searchRepositories").map(t => t[1]);
+}
 
 function tick(): void {
   TestBed.inject(ApplicationRef).tick();
@@ -172,9 +189,9 @@ function signedIn(account: string, login: string): GitHostCard {
   return new GitHostCard(login, "Signed in", GitHostCardState.SignedIn, "Signed in", account, new HostAccount(login, null, null, []));
 }
 
-const site: HostRepository = new HostRepository("team/site", "https://github.com/team/site.git", false, 1_700_000_000_000);
-const notes: HostRepository = new HostRepository("team/notes", "https://github.com/team/notes.git", true, null);
-const api: HostRepository = new HostRepository("kim/api", "https://github.com/kim/api.git", false, null);
+const site: HostRepository = new HostRepository("team/site", "https://github.com/team/site.git", false, 1_700_000_000_000, "team", false);
+const notes: HostRepository = new HostRepository("team/notes", "https://github.com/team/notes.git", true, null, "team", true);
+const api: HostRepository = new HostRepository("kim/api", "https://github.com/kim/api.git", false, null, "kim", false);
 
 describe("GitCloneDialogComponent", () => {
   beforeEach(() => {
@@ -189,7 +206,7 @@ describe("GitCloneDialogComponent", () => {
     GitCloneFolders.restore();
   });
 
-  it("clones a typed address into the chosen folder under the name it takes from the address, showing git's progress, and answers the new folder, keeping the folder when a later Choose is cancelled", async () => {
+  it("clones a typed address into one path, the chosen folder joined to the address's name, showing git's progress, and answers the new folder, keeping the path when a later Choose is cancelled", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: Requests = new Requests(context, {});
     const clone: Held = requests.hold("git.clone");
@@ -199,10 +216,9 @@ describe("GitCloneDialogComponent", () => {
 
     const pills: boolean = dialog.has("nol-choice-pills");
     dialog.type(".url", "https://github.com/team/site.git");
-    await untilAsync(() => dialog.find<HTMLInputElement>(".name-field").value.length > 0);
-    const named: readonly unknown[] = [dialog.find<HTMLInputElement>(".name-field").value, dialog.text(".parent"), dialog.isOff(".clone")];
+    const named: readonly unknown[] = [dialog.value(".path"), dialog.find(".path").getAttribute("placeholder"), dialog.text(".destination .label"), dialog.isOff(".clone")];
     dialog.click(".choose");
-    await untilAsync(() => dialog.text(".parent") === "/work");
+    await untilAsync(() => dialog.value(".path") === "/work/site");
     const chosen: readonly unknown[] = [dialog.isOff(".clone"), localStorage.getItem("git.cloneParent")];
     dialog.click(".choose");
     await untilAsync(() => context.callsOf("chooseFolderAsync").length === 2);
@@ -221,14 +237,14 @@ describe("GitCloneDialogComponent", () => {
     clone.resolve(null);
     await untilAsync(() => dialog.answers.length === 1);
 
-    expect([pills, named, chosen]).toEqual([false, ["site", "Choose a folder", true], [false, "[\"/work\"]"]]);
+    expect([pills, named, chosen]).toEqual([false, ["", "Choose a folder, or type a full path", "Local path", true], [false, "[\"/work\"]"]]);
     expect(dialog.cloneCalls()).toEqual([{ url: "https://github.com/team/site.git", folder: "/work/site", progress: id }]);
     expect([started, phases]).toEqual([["Starting the clone…", null, true, true, true],
       ["Receiving objects 45% 0.45", "Resolving deltas 10% 0.1", "Checking out files 100% 1"]]);
     expect([dialog.answers, context.activeCallsOf("onEvent"), localStorage.getItem("git.cloneParent")]).toEqual([["/work/site"], [], "[\"/work\"]"]);
   });
 
-  it("keeps Clone off until there is an address, a folder and a name it can use, says why a name is refused, and clones on Enter once it can", async () => {
+  it("keeps Clone off until there is an address and a full path ending in a name it can use, says why a path is refused, and clones on Enter once it can", async () => {
     GitCloneFolders.remember("C:\\work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     new Requests(context, { "git.clone": null });
@@ -237,18 +253,46 @@ describe("GitCloneDialogComponent", () => {
     dialog.press(".url");
     const empty: readonly unknown[] = [dialog.isOff(".clone"), dialog.cloneCalls().length];
     dialog.type(".url", "git@github.com:team/site.git");
-    const typed: boolean = dialog.isOff(".clone");
-    dialog.type(".name-field", "a/b");
-    const refused: readonly unknown[] = [dialog.isOff(".clone"), dialog.text(".refused"), dialog.find(".name-field").getAttribute("aria-invalid")];
-    dialog.type(".name-field", "");
-    const blank: readonly unknown[] = [dialog.isOff(".clone"), dialog.has(".refused")];
-    dialog.type(".name-field", "my site");
-    dialog.press(".name-field");
+    await untilAsync(() => dialog.value(".path").length > 0);
+    const typed: readonly unknown[] = [dialog.value(".path"), dialog.isOff(".clone"), dialog.find(".path").getAttribute("aria-invalid")];
+    const refusals: (readonly unknown[])[] = [];
+    for (const path of ["C:\\work\\a*b", "work\\site", "C:\\", ""]) {
+      dialog.type(".path", path);
+      refusals.push([dialog.isOff(".clone"), dialog.text(".refused"), dialog.find(".path").getAttribute("aria-invalid")]);
+    }
+    dialog.type(".path", "D:\\clones\\my site\\");
+    dialog.press(".path");
     await untilAsync(() => dialog.answers.length === 1);
 
-    expect([empty, typed, refused, blank]).toEqual([[true, 0], false,
-      [true, "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..", "true"], [true, false]]);
-    expect([dialog.cloneCalls().map(t => Object.isObject(t) && "folder" in t ? t.folder : null), dialog.answers]).toEqual([["C:\\work\\my site"], ["C:\\work\\my site"]]);
+    const name: string = "A folder name can't start or end with a space, hold / \\ : * ? \" < > |, or be . or ..";
+    expect([empty, typed]).toEqual([[true, 0], ["C:\\work\\site", false, "false"]]);
+    expect(refusals).toEqual([[true, name, "true"], [true, "Enter a full path, such as /home/kim/site or C:\\Projects\\site.", "true"], [true, name, "true"],
+      [true, null, "false"]]);
+    expect([dialog.cloneCalls().map(t => Object.isObject(t) && "folder" in t ? t.folder : null), dialog.answers]).toEqual([["D:\\clones\\my site\\"],
+      ["D:\\clones\\my site\\"]]);
+  });
+
+  it("keeps the path's own name when Choose picks another folder, and joins the address's name, or nothing, while the path is empty", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new Requests(context, {});
+    const folders: string[] = ["/first", "/second", "/third"];
+    context.answer("chooseFolderAsync", async () => folders.shift() ?? null);
+    const dialog: Opened = open(context);
+
+    dialog.click(".choose");
+    await untilAsync(() => localStorage.getItem("git.cloneParent") === "[\"/first\"]");
+    const nothing: string = dialog.value(".path");
+    dialog.type(".url", "https://github.com/team/site.git");
+    await untilAsync(() => dialog.value(".path").length > 0);
+    const joined: string = dialog.value(".path");
+    dialog.type(".path", "/elsewhere/my site");
+    dialog.click(".choose");
+    await untilAsync(() => dialog.value(".path") === "/second/my site");
+    dialog.type(".path", "");
+    dialog.click(".choose");
+    await untilAsync(() => dialog.value(".path") === "/third/site");
+
+    expect([nothing, joined, localStorage.getItem("git.cloneParent")]).toEqual(["", "/first/site", "[\"/third\"]"]);
   });
 
   it("keeps the dialog open with git's reason or the call's when the clone fails, a git too old and a sign-in each its own, clearing it once the address changes", async () => {
@@ -329,11 +373,12 @@ describe("GitCloneDialogComponent", () => {
     expect([dialog.answers, context.callsOf("log")]).toEqual([[null], [["The Clone dialog couldn't cancel the clone: The runtime is restarting."]]]);
   });
 
-  it("lists a signed-in account's repositories in its own tab, read once, filters them by name, and clones the picked one", async () => {
+  it("lists a signed-in account's repositories in its own tab, read once, grouped by owner with the account's own first and a fork marked, filters them by name, and clones the picked one", async () => {
     GitCloneFolders.remember("/work");
     const host: FakeWindowPartContext = new FakeWindowPartContext();
     const read: Held = new Requests(host, {}).hold(HostingNames.nameOf("git-github", HostingNames.readRepositoriesMethod));
-    provideAccounts(host, signal([signedIn("7", "octocat")]));
+    provideAccounts(host, signal([signedIn("7", "team")]));
+    const tools: HostRepository = new HostRepository("Acme/tools", "https://github.com/Acme/tools.git", false, null, "Acme", false);
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const clone: Held = new Requests(context, {}).hold("git.clone");
     const dialog: Opened = open(context);
@@ -341,15 +386,18 @@ describe("GitCloneDialogComponent", () => {
     const pills: readonly string[] = dialog.texts("[role=radio]");
     dialog.click("[data-nol-value='git-github.account 7']");
     const reading: readonly unknown[] = [dialog.text(".status"), dialog.has(".url"), dialog.isOff(".clone")];
-    read.resolve(new HostRepositoryList([site, notes, api], false).toJson());
-    await untilAsync(() => dialog.texts(".repository .name").length === 3);
-    const listed: readonly unknown[] = [dialog.texts(".repository .name"), dialog.texts(".repository .private"), dialog.has(".status"),
-      dialog.find(".repositories").getAttribute("aria-label")];
+    read.resolve(new HostRepositoryList([api, site, tools, notes], false).toJson());
+    await untilAsync(() => dialog.texts(".repository .name").length === 4);
+    const listed: readonly unknown[] = [dialog.texts(".repository .name"), dialog.texts(".repository .private"), dialog.texts(".repository:has(.fork) .name"),
+      dialog.texts(".repository:has(.fork) .fork"), dialog.has(".status"), dialog.find(".repositories").getAttribute("aria-label")];
+    const groups: readonly unknown[] = [...dialog.host.querySelectorAll(".repositories [role=group]")].map(t => [t.getAttribute("aria-labelledby") === t.querySelector(".owner")?.id,
+      (t.querySelector(".owner")?.textContent ?? "").trim(), [...t.querySelectorAll("[role=option]")].length]);
+    const ids: readonly string[] = [...dialog.host.querySelectorAll("[role=option]")].map(t => t.id.slice(t.id.lastIndexOf("-") + 1));
     dialog.type(".filter", " TEAM/ ");
     const filtered: readonly string[] = dialog.texts(".repository .name");
-    dialog.click(".repository:nth-child(2)");
-    await untilAsync(() => dialog.find<HTMLInputElement>(".name-field").value.length > 0);
-    const picked: readonly unknown[] = [dialog.texts(".repository[aria-selected=true] .name"), dialog.find<HTMLInputElement>(".name-field").value, dialog.isOff(".clone")];
+    dialog.clickRow(1);
+    await untilAsync(() => dialog.value(".path").length > 0);
+    const picked: readonly unknown[] = [dialog.texts(".repository[aria-selected=true] .name"), dialog.value(".path"), dialog.isOff(".clone")];
     dialog.click("[data-nol-value=url]");
     const back: readonly unknown[] = [dialog.has(".url"), dialog.isOff(".clone")];
     dialog.click("[data-nol-value='git-github.account 7']");
@@ -361,9 +409,10 @@ describe("GitCloneDialogComponent", () => {
     clone.resolve(null);
     await untilAsync(() => dialog.answers.length === 1);
 
-    expect([pills, reading, listed, filtered]).toEqual([["URL", "octocat · GitHub"], ["Reading the repositories…", false, true],
-      [["team/site", "team/notes", "kim/api"], ["Private"], false, "octocat · GitHub"], ["team/site", "team/notes"]]);
-    expect([picked, back, cloning]).toEqual([[["team/notes"], "notes", false], [true, true], ["true", "true"]]);
+    expect([pills, reading, listed, filtered]).toEqual([["URL", "team · GitHub"], ["Reading the repositories…", false, true],
+      [["team/site", "team/notes", "Acme/tools", "kim/api"], ["Private"], ["team/notes"], ["Fork"], false, "team · GitHub"], ["team/site", "team/notes"]]);
+    expect([groups, ids]).toEqual([[[true, "team", 2], [true, "Acme", 1], [true, "kim", 1]], ["0", "1", "2", "3"]]);
+    expect([picked, back, cloning]).toEqual([[["team/notes"], "/work/notes", false], [true, true], ["true", "true"]]);
     expect([host.callsOf("requestAsync"), dialog.cloneCalls().map(t => Object.isObject(t) && "url" in t && "folder" in t ? [t.url, t.folder] : null), dialog.answers]).toEqual([
       [["git-github.readRepositories", { account: 7 }]], [["https://github.com/team/site.git", "/work/site"]], ["/work/site"]]);
   });
@@ -372,7 +421,7 @@ describe("GitCloneDialogComponent", () => {
     GitCloneFolders.remember("/work");
     const host: FakeWindowPartContext = new FakeWindowPartContext();
     const many: readonly HostRepository[] = Array.from({ length: 30 }, (_, index) => new HostRepository(`team/repo${String(index)}`,
-      `https://github.com/team/repo${String(index)}.git`, false, null));
+      `https://github.com/team/repo${String(index)}.git`, false, null, "team", false));
     new Requests(host, { "git-github.readRepositories": new HostRepositoryList(many, false).toJson() });
     provideAccounts(host, signal([signedIn("7", "octocat")]));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -397,7 +446,7 @@ describe("GitCloneDialogComponent", () => {
       moves.push(shown());
     }
     await userEvent.tab();
-    const next: boolean = document.activeElement === dialog.find(".choose");
+    const next: boolean = document.activeElement === dialog.find(".refresh");
     dialog.press(".filter");
     await untilAsync(() => dialog.cloneCalls().length === 1);
     const disabled: readonly (string | null)[] = [...new Set([...dialog.host.querySelectorAll(".repository")].map(t => t.getAttribute("aria-disabled")))];
@@ -423,7 +472,7 @@ describe("GitCloneDialogComponent", () => {
     dialog.press(".filter", "ArrowDown");
     dialog.press(".filter", "ArrowUp");
 
-    expect([dialog.find(".filter").getAttribute("aria-activedescendant"), dialog.find<HTMLInputElement>(".name-field").value, dialog.text(".status")])
+    expect([dialog.find(".filter").getAttribute("aria-activedescendant"), dialog.value(".path"), dialog.text(".status")])
       .toEqual([null, "", "No repository matches."]);
   });
 
@@ -449,7 +498,7 @@ describe("GitCloneDialogComponent", () => {
       texts.push(dialog.text(".status"));
     }
     dialog.type(".filter", "nothing");
-    const firstRows: string | null = dialog.text(".status");
+    const searching: string | null = dialog.text(".status");
     dialog.click("[data-nol-value='git-github.account 7']");
     await untilAsync(() => dialog.text(".status") !== "Reading the repositories…");
     dialog.type(".filter", "nothing");
@@ -458,7 +507,99 @@ describe("GitCloneDialogComponent", () => {
     expect(texts[1]).toMatch(/^GitHub's rate limit/u);
     expect(texts.slice(2)).toEqual(["The repositories couldn't be read.", "Sign in to this account again to list its repositories.", "This account has no repositories.",
       "Showing the first 2; to clone another, enter its URL."]);
-    expect([firstRows, dialog.text(".status")]).toEqual(["No repository among the first 2 matches; to clone another, enter its URL.", "No repository matches."]);
+    expect([searching, dialog.text(".status")]).toEqual(["Searching all of the account's repositories…", "No repository matches."]);
+  });
+
+  it("reads the list again on Refresh, off while it reads, dropping the pick", async () => {
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: Requests = new Requests(host, { "git-github.readRepositories": new HostRepositoryList([site, api], false).toJson() });
+    provideAccounts(host, signal([signedIn("7", "team")]));
+    const dialog: Opened = open(new FakeWindowPartContext());
+    const first: Held = requests.hold("git-github.readRepositories");
+    dialog.click("[data-nol-value='git-github.account 7']");
+    const reading: boolean = dialog.isOff(".refresh");
+    first.resolve(new HostRepositoryList([site], false).toJson());
+    await untilAsync(() => dialog.texts(".repository").length === 1);
+    dialog.clickRow(0);
+    const picked: readonly unknown[] = [dialog.isOff(".refresh"), dialog.find(".refresh").getAttribute("aria-label"), dialog.texts(".repository[aria-selected=true] .name")];
+
+    dialog.click(".refresh");
+    const again: readonly unknown[] = [dialog.isOff(".refresh"), dialog.text(".status"), dialog.texts(".repository").length];
+    await untilAsync(() => dialog.texts(".repository").length === 2);
+
+    expect([reading, picked, again]).toEqual([true, [false, "Refresh the list", ["team/site"]], [true, "Reading the repositories…", 0]]);
+    expect([dialog.texts(".repository .name"), dialog.texts(".repository[aria-selected=true]"), dialog.value(".path"), host.callsOf("requestAsync").length])
+      .toEqual([["team/site", "kim/api"], [], "", 2]);
+  });
+
+  it("searches the account's whole list for a filter once its first rows may not hold every repository, after a pause in the typing, keeping the pick and the latest text's answer", async () => {
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    const website: HostRepository = new HostRepository("team/website", "https://github.com/team/website.git", false, null, "team", true);
+    const answers: Readonly<Record<string, JsonValue | Error>> = {
+      site: new HostRepositoryList([new HostRepository("team/site", "https://github.com/team/site.git", false, null, "team", false)], false).toJson(),
+      web: new HostRepositoryList([website], false).toJson(),
+      gone: new HostRepositoryList([], true).toJson(),
+      fail: new RuntimeRequestException(DesktopCode.Unavailable, "GitHub isn't reachable."),
+      more: new HostRepositoryList([website], true).toJson()
+    };
+    const requests: Requests = new Requests(host, { "git-github.readRepositories": new HostRepositoryList([site, api], true).toJson(),
+      "git-github.searchRepositories": params => answers[Object.isObject(params) && "text" in params && Object.isString(params["text"]) ? params["text"] : ""] ?? null });
+    provideAccounts(host, signal([signedIn("7", "team")]));
+    const dialog: Opened = open(new FakeWindowPartContext());
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.texts(".repository").length === 2);
+    dialog.clickRow(0);
+
+    dialog.type(".filter", "s");
+    dialog.type(".filter", "site");
+    const searching: readonly unknown[] = [dialog.text(".status"), dialog.texts(".repository .name"), searchesOf(host).length];
+    await untilAsync(() => Object.isNull(dialog.text(".status")));
+    const found: readonly unknown[] = [dialog.texts(".repository .name"), dialog.texts(".repository[aria-selected=true] .name")];
+    const stale: Held = requests.hold("git-github.searchRepositories");
+    dialog.type(".filter", "we");
+    await untilAsync(() => searchesOf(host).length === 2);
+    dialog.type(".filter", "web");
+    await untilAsync(() => dialog.texts(".repository .name").includes("team/website"));
+    stale.resolve(new HostRepositoryList([site], false).toJson());
+    await stale.promise;
+    tick();
+    const latest: readonly unknown[] = [dialog.texts(".repository .name"), dialog.texts(".repository .fork")];
+    const statuses: (string | null)[] = [];
+    for (const text of ["gone", "fail", "more"]) {
+      dialog.type(".filter", text);
+      await untilAsync(() => dialog.text(".status") !== "Searching all of the account's repositories…");
+      statuses.push(dialog.text(".status"));
+    }
+
+    expect([searching, found, latest]).toEqual([["Searching all of the account's repositories…", ["team/site"], 0], [["team/site"], ["team/site"]],
+      [["team/website"], ["Fork"]]]);
+    expect(statuses).toEqual(["No repository among the ones searched matches; to clone another, enter its URL.", "GitHub isn't reachable.",
+      "Showing the first 1; to clone another, enter its URL."]);
+    expect(searchesOf(host)).toEqual(["site", "we", "web", "gone", "fail", "more"].map(text => ({ account: 7, text })));
+  });
+
+  it("searches nothing for a list that holds every repository, and drops an answer that comes once another account is chosen", async () => {
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: Requests = new Requests(host, { "git-github.readRepositories": params => new HostRepositoryList([site],
+      Object.isObject(params) && "account" in params && params["account"] === 7).toJson() });
+    provideAccounts(host, signal([signedIn("7", "team"), signedIn("8", "kim")]));
+    const dialog: Opened = open(new FakeWindowPartContext());
+    dialog.click("[data-nol-value='git-github.account 8']");
+    await untilAsync(() => dialog.texts(".repository").length === 1);
+    dialog.type(".filter", "nothing");
+    const whole: string | null = dialog.text(".status");
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.texts(".repository").length === 0);
+    const held: Held = requests.hold("git-github.searchRepositories");
+    await untilAsync(() => searchesOf(host).length === 1);
+    dialog.click("[data-nol-value='git-github.account 8']");
+    held.resolve(new HostRepositoryList([api], false).toJson());
+    await held.promise;
+    tick();
+    dialog.click("[data-nol-value='git-github.account 7']");
+
+    expect([whole, dialog.text(".status"), dialog.texts(".repository"), searchesOf(host)]).toEqual(["No repository matches.",
+      "Searching all of the account's repositories…", [], [{ account: 7, text: "nothing" }]]);
   });
 
   it("shows only the URL tab for a host without the list, and goes back to it once the chosen account signs out", async () => {

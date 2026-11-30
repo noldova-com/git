@@ -609,7 +609,7 @@ describe("GitWorkspaceComponent", () => {
     await settledAsync(() => dialog()?.querySelector(".url") instanceof HTMLInputElement);
     const titled: boolean = (dialog()?.textContent ?? "").includes("Clone a repository");
     dialog()?.querySelector<HTMLButtonElement>(".choose")?.click();
-    await settledAsync(() => dialog()?.querySelector(".parent")?.textContent === "/work/chosen" || failures.length > 0);
+    await settledAsync(() => localStorage.getItem("git.cloneParent") === "[\"/work/chosen\"]" || failures.length > 0);
     const asked: number = context.callsOf("chooseFolderAsync").length;
     dialog()?.querySelector<HTMLButtonElement>(".cancel")?.click();
     await settledAsync(() => Object.isNull(dialog()));

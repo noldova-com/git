@@ -69,9 +69,9 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     GitCloneFolders.remember("/home/example-user/projects");
     const host: FakeWindowPartContext = new FakeWindowPartContext();
     host.answer("requestAsync", async () => new HostRepositoryList([
-      new HostRepository("example-user/site", "https://github.com/example-user/site.git", false, null),
-      new HostRepository("example-org/a-repository-with-a-long-name-that-the-row-cuts-with-an-ellipsis", "https://github.com/example-org/long.git", true, null),
-      new HostRepository("example-org/notes", "https://github.com/example-org/notes.git", true, null)
+      new HostRepository("example-user/site", "https://github.com/example-user/site.git", false, null, "example-user", false),
+      new HostRepository("example-org/a-repository-with-a-long-name-that-the-row-cuts-with-an-ellipsis", "https://github.com/example-org/long.git", true, null, "example-org", false),
+      new HostRepository("example-org/notes", "https://github.com/example-org/notes.git", true, null, "example-org", true)
     ], false).toJson());
     onTestFinished(GitHostAccounts.provide(host, { id: "git-github.account", host: "GitHub", column: "GitHub", mark: "GH", markColor: "#24292f", signIn: Object,
       cards: signal([new GitHostCard("example-user", "Signed in", GitHostCardState.SignedIn, "Signed in", "7", new HostAccount("example-user", null, null, []))]),
@@ -92,23 +92,36 @@ describe("GitCloneDialogComponent in the kit's look", () => {
     return element;
   }
 
-  it.each(AppearanceFixture.modes)("lines the tabs, the filter, the list and the destination up on the dialog's content edges, with each row's name and Private inset 0.5rem, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("lines the tabs, the filter and Refresh, the list and the one-path destination up on the dialog's content edges, with each owner, row name, Fork and Private inset 0.5rem, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await openAsync(new Promise(() => undefined));
     const surface: HTMLElement = element.querySelector<HTMLElement>("nol-dialog") ?? element;
-    const [pills = new DOMRect(), filter = new DOMRect(), list = new DOMRect(), label = new DOMRect(), parent = new DOMRect(), choose = new DOMRect(),
-      name = new DOMRect()] = [".sources", ".filter", ".repositories", ".destination .label", ".parent", ".choose", ".name-field"]
-      .map(t => box(element.querySelector(t)));
+    const [pills = new DOMRect(), filter = new DOMRect(), refresh = new DOMRect(), list = new DOMRect(), label = new DOMRect(), path = new DOMRect(),
+      choose = new DOMRect()] = [".sources", ".filter", ".refresh", ".repositories", ".destination .label", ".path", ".choose"].map(t => box(element.querySelector(t)));
     const rows: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".repository")];
     const row: DOMRect = box(rows[1] ?? null);
     const rowName: DOMRect = box(rows[1]?.querySelector(".name") ?? null);
     const privateText: DOMRect = box(rows[1]?.querySelector(".private") ?? null);
+    const [forkRow = new DOMRect(), forkName = new DOMRect(), fork = new DOMRect(), forkPrivate = new DOMRect()] = [rows[2] ?? null, rows[2]?.querySelector(".name"),
+      rows[2]?.querySelector(".fork"), rows[2]?.querySelector(".private")].map(t => box(t ?? null));
+    const owners: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".owner")];
+    const ownerText = (owner: HTMLElement | undefined): DOMRect => {
+      const range: Range = document.createRange();
+      range.selectNodeContents(owner ?? element);
+      return range.getBoundingClientRect();
+    };
+    const firstRow: DOMRect = box(rows[0] ?? null);
 
     expect([filter, list, label].map(t => rem(t.left - pills.left))).toEqual([0, 0, 0]);
-    expect([rem(choose.right - list.right), rem(name.right - list.right), rem(name.left - parent.left),
-      rem(filter.width - list.width)]).toEqual([0, 0, 0, 0]);
+    expect([rem(refresh.right - list.right), rem(refresh.left - filter.right), rem(choose.right - list.right), rem(choose.left - path.right),
+      rem(path.left - label.right), rem(path.top + path.height / 2 - (label.top + label.height / 2)), rem(choose.top + choose.height / 2 - (path.top + path.height / 2))])
+      .toEqual([0, 0.5, 0, 0.5, 0.5, 0, 0]);
     expect([rem(list.top - filter.bottom), rem(list.height), rem(row.height), rem(rowName.left - row.left), rem(row.right - privateText.right),
       rem(rowName.right - privateText.left) <= -0.5]).toEqual([0.5, 14.125, 1.75, 0.5, 0.5, true]);
+    expect([owners.map(t => (t.textContent ?? "").trim()), owners.map(t => rem(ownerText(t).left - box(t).left)),
+      rem(box(owners[0] ?? null).height), rem(firstRow.top - box(owners[0] ?? null).bottom), getComputedStyle(owners[0] ?? element).fontWeight])
+      .toEqual([["example-user", "example-org"], [0.5, 0.5], 1.75, 0, "600"]);
+    expect([rem(fork.left - forkName.right) >= 0.5, rem(forkPrivate.left - fork.right), rem(forkRow.right - forkPrivate.right)]).toEqual([true, 0.5, 0.5]);
     expect([getComputedStyle(rows[2] ?? element).backgroundColor, rows[2]?.getAttribute("aria-selected"), getComputedStyle(rows[1]?.querySelector(".name") ?? element).textOverflow])
       .toEqual([resolve("var(--nol-selected)"), "true", "ellipsis"]);
     expect(GitLayout.problemsOf(surface)).toEqual([]);

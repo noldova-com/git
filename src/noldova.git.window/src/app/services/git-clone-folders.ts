@@ -37,6 +37,15 @@ export class GitCloneFolders {
     return name.trim() === name && !Resources.cloneNameRefusedPattern.test(name) && name !== "." && name !== "..";
   }
 
+  public static isFull(path: string): boolean {
+    return Resources.clonePathFullPattern.test(path);
+  }
+
+  public static leafOf(path: string): string {
+    const text: string = path.replace(Resources.clonePathEndPattern, "");
+    return text.slice(Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\")) + 1);
+  }
+
   public static join(parent: string, name: string): string {
     const separator: string = parent.includes("\\") ? "\\" : "/";
     return parent.endsWith(separator) ? `${parent}${name}` : `${parent}${separator}${name}`;
