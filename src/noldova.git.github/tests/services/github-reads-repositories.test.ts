@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AccountQuery, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
+import { AccountQuery, HostRepository, HostRepositoryList, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
@@ -37,7 +37,7 @@ class Rig {
 
 function repository(index: number, overrides: Readonly<Record<string, unknown>> = {}): Readonly<Record<string, unknown>> {
   return { full_name: `octocat/repository-${index}`, clone_url: `https://github.com/octocat/repository-${index}.git`, private: false, pushed_at: pushed,
-    ssh_url: `git@github.com:octocat/repository-${index}.git`, ...overrides };
+    ssh_url: `git@github.com:octocat/repository-${index}.git`, owner: { login: "octocat", id: 1 }, fork: false, ...overrides };
 }
 
 function pageOf(first: number, count: number): Response {
@@ -51,14 +51,15 @@ function codeOf(error: unknown): string | null {
 describe("GitHubReads repositories", () => {
   it("reads the account's repositories page by page, the most recently pushed first as GitHub sorts them, until a page isn't full", async () => {
     const rig = new Rig();
-    rig.github.answer(FakeGitHub.json([repository(1, { private: true }), repository(2, { pushed_at: null }),
+    rig.github.answer(FakeGitHub.json([repository(1, { private: true }), repository(2, { pushed_at: null, owner: { login: "monalisa" }, fork: true }),
       ...Array.from({ length: 98 }, (_t, i) => repository(i + 3))]), pageOf(101, 2));
 
     const list = await rig.reads.readRepositoriesAsync(new AccountQuery(1), signal);
 
     assert.deepEqual([list.rows.length, list.hasMore, list.isSignedIn, list.rows.at(-1)?.name], [102, false, true, "octocat/repository-102"]);
-    assert.deepEqual(list.rows.slice(0, 2), [new HostRepository("octocat/repository-1", "https://github.com/octocat/repository-1.git", true, Date.parse(pushed)),
-      new HostRepository("octocat/repository-2", "https://github.com/octocat/repository-2.git", false, null)]);
+    assert.deepEqual(list.rows.slice(0, 2), [
+      new HostRepository("octocat/repository-1", "https://github.com/octocat/repository-1.git", true, Date.parse(pushed), "octocat", false),
+      new HostRepository("octocat/repository-2", "https://github.com/octocat/repository-2.git", false, null, "monalisa", true)]);
     assert.deepEqual(rig.github.urls(), [listUrl, `${listUrl}&page=2`]);
     assert.equal(rig.github.requests[0]?.header("Authorization"), "Bearer gho_token");
   });
@@ -80,6 +81,28 @@ describe("GitHubReads repositories", () => {
 
     assert.deepEqual([list.rows.length, list.hasMore, list.rows.filter(t => t.name === "octocat/repository-100").length, list.rows.at(-1)?.name],
       [102, false, 1, "octocat/repository-102"]);
+  });
+
+  it("searches past the list's three pages, keeping the repositories whose name holds the text, until a page isn't full", async () => {
+    const rig = new Rig();
+    rig.github.answer(pageOf(1, 100), pageOf(101, 100), pageOf(201, 100), FakeGitHub.json([repository(301, { full_name: "octocat/Website" }), repository(302)]));
+
+    const list = await rig.reads.searchRepositoriesAsync(new RepositorySearch(1, "website"), signal);
+
+    assert.deepEqual([list.rows.map(t => t.name), list.hasMore, rig.github.urls().at(-1)], [["octocat/Website"], false, `${listUrl}&page=4`]);
+  });
+
+  it("stops a search after ten full pages, or at 300 matches, and tells GitHub may have more", async () => {
+    const pages = new Rig();
+    pages.github.answer(...Array.from({ length: 10 }, (_t, i) => pageOf(i * 100 + 1, 100)));
+    const matches = new Rig();
+    matches.github.answer(...Array.from({ length: 4 }, (_t, i) => pageOf(i * 100 + 1, 100)));
+
+    const lists = [await pages.reads.searchRepositoriesAsync(new RepositorySearch(1, "nothing"), signal),
+      await matches.reads.searchRepositoriesAsync(new RepositorySearch(1, "repository"), signal)];
+
+    assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore]), [[0, true], [300, true]]);
+    assert.deepEqual([pages.github.requests.length, matches.github.requests.length], [10, 4]);
   });
 
   it("reads an account on a GitHub Enterprise server from that server's API with that account's token, and none from an answer GitHub doesn't find", async () => {

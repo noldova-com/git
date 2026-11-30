@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AccountQuery, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
+import { AccountQuery, HostRepository, HostRepositoryList, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { AzureCredential } from "../../src/models/azure-credential.ts";
@@ -37,18 +37,18 @@ function codeOf(error: unknown): string | null {
 }
 
 describe("AzureReads repositories", () => {
-  it("reads the Git repositories of every project in the account's organization by project and name, leaving out disabled ones", async () => {
+  it("reads the Git repositories of every project in the account's organization by project and name, each owned by its project with its fork mark, leaving out disabled ones", async () => {
     const azure = new FakeAzure();
     const reads = new AzureReads(new AzureApi(azure.fetch), new SeveralAccounts([new SignedInAccount(1, "monalisa", "fabrikam", monalisaToken),
       new SignedInAccount(2, "octocat", "contoso", octocatToken)]), new FakeModuleLog());
     azure.answer(FakeAzure.json({ count: 4, value: [repository("Website", "web"), repository("api", "Service", {}, "public"), repository("Website", "Archive", { isDisabled: true }),
-      repository("Website", "docs", { isDisabled: false }, null)] }));
+      repository("Website", "docs", { isDisabled: false, isFork: true }, null)] }));
 
     const list = await reads.readRepositoriesAsync(new AccountQuery(1), signal);
 
-    assert.deepEqual(list, new HostRepositoryList([new HostRepository("api/Service", "https://dev.azure.com/fabrikam/api/_git/Service", false, null),
-      new HostRepository("Website/docs", "https://dev.azure.com/fabrikam/Website/_git/docs", true, null),
-      new HostRepository("Website/web", "https://dev.azure.com/fabrikam/Website/_git/web", true, null)], false));
+    assert.deepEqual(list, new HostRepositoryList([new HostRepository("api/Service", "https://dev.azure.com/fabrikam/api/_git/Service", false, null, "api", false),
+      new HostRepository("Website/docs", "https://dev.azure.com/fabrikam/Website/_git/docs", true, null, "Website", true),
+      new HostRepository("Website/web", "https://dev.azure.com/fabrikam/Website/_git/web", true, null, "Website", false)], false));
     assert.deepEqual(azure.requests.map(t => [t.url, t.header("Authorization")]), [["https://dev.azure.com/fabrikam/_apis/git/repositories?api-version=7.1",
       monalisaToken.authorization]]);
   });
@@ -62,6 +62,17 @@ describe("AzureReads repositories", () => {
     const lists = [await reads.readRepositoriesAsync(new AccountQuery(1), signal), await reads.readRepositoriesAsync(new AccountQuery(1), signal)];
 
     assert.deepEqual(lists.map(t => [t.rows.length, t.rows.at(-1)?.name, t.hasMore]), [[300, "Website/repo-299", true], [0, undefined, false]]);
+  });
+
+  it("searches the whole organization's list before its first 300, keeping the repositories whose name holds the text, ignoring case", async () => {
+    const azure = new FakeAzure();
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+    azure.answer(FakeAzure.json({ value: [...Array.from({ length: 301 }, (_t, i) => repository("Website", `repo-${String(i).padStart(3, "0")}`)),
+      repository("Website", "zz-Portal"), repository("Website", "zz-old-portal", { isDisabled: true })] }));
+
+    const list = await reads.searchRepositoriesAsync(new RepositorySearch(1, "PORTAL"), signal);
+
+    assert.deepEqual([list.rows.map(t => t.name), list.hasMore], [["Website/zz-Portal"], false]);
   });
 
   it("answers signed out without asking the host for an account that isn't signed in to an organization, and once the account changed while it read", async () => {

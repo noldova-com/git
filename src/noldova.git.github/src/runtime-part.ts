@@ -11,7 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostAvatar, HostingProtocolException, HostReference, PullRequestDraft,
-  RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
+  RepositoryAccount, RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
 
@@ -76,6 +76,9 @@ export class RuntimePart implements IRuntimePart {
     });
     context.registerMethod(GitHubNames.readRepositoriesMethod, {
       handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, AccountQuery.fromJson), request.signal)).toJson()
+    });
+    context.registerMethod(GitHubNames.searchRepositoriesMethod, {
+      handleAsync: async request => (await reads.searchRepositoriesAsync(RuntimePart.read(request, RepositorySearch.fromJson), request.signal)).toJson()
     });
     context.registerMethod(GitHubNames.readReviewRequestsMethod, {
       handleAsync: async request => (await reads.readReviewRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()

@@ -122,6 +122,8 @@ export class Resources {
   public static readonly htmlUrlField: string = "html_url";
   public static readonly fullNameField: string = "full_name";
   public static readonly cloneUrlField: string = "clone_url";
+  public static readonly ownerField: string = "owner";
+  public static readonly forkField: string = "fork";
   public static readonly privateField: string = "private";
   public static readonly pushedAtField: string = "pushed_at";
   public static readonly createdAtField: string = "created_at";
@@ -247,6 +249,7 @@ export class Resources {
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
   public static readonly repositoryPages: number = 3;
+  public static readonly repositorySearchPages: number = 10;
   public static readonly checkRunsPageSize: number = 100;
   public static readonly reviewsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
