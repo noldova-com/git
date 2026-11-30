@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.13
+
+- A discard, or a stash apply or pop, checkpoints only the paths it changes, rather than the whole working folder, so a repository with large untracked files no longer refuses it. It names each path as the folder stores it, so a name stored decomposed on macOS, or in another case where names ignore case, is still held and the change can be undone; a path Git lists that no single stored name matches is refused before anything changes. When the checkpoint before it is refused, the message says nothing was changed and what to do: choose fewer files, or move large ones out, when they are over the checkpoints module's size limit, which the message names; free disk space; wait for a restore that is running; or open a moved repository again. Git needs checkpoints 0.0.5 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.5 (#209, #210).
+- Clone drops a password typed into an https or http address, and a host token typed as its user name, so neither reaches git's command line or the new repository's remote address or reflog. When the host then asks for a sign-in, the failure is `CredentialsNeeded` and says the address's secret wasn't used. Clone runs on any installed Git, with no version refusal. `CredentialsNeededException` takes an optional message (#173).
+- The Clone dialog's account tab groups repositories by owner and marks forks; the list can be refreshed, a filter finds repositories the first read didn't load, and the destination is one path the person can edit (#197).
+- A commit author on a GitHub Enterprise server gets their picture from that server, and falls back to Gravatar only while Settings → Git → Show Gravatar pictures (`git.gravatar`) is on (#198).
+- In a narrow Changes panel, a hunk's header text ends in an ellipsis before its Stage or Unstage action, with the whole header in a tooltip while it is cut, and stays in view while the code scrolls sideways (#204).
+- Every package needs Noldova Desktop 0.0.21 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.21, and the window packages pin Noldova Desktop 0.0.21's packages (#201).
+
 ## 0.0.12
 
 - Clone a repository… opens its dialog in an app, from a workspace's Add repository menu, its empty state and Search, rather than only the dialog's backdrop. The Clone dialog takes its window part's context from the workspace that opens it (#192).
