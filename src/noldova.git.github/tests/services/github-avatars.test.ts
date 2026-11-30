@@ -225,7 +225,7 @@ describe("GitHubAvatars", () => {
     assert.deepEqual(rig.github.requests.map(t => t.header("Authorization")), ["Bearer ghe_mona", "Bearer ghe_mona", null, null]);
   });
 
-  it("answers null without asking for an Enterprise avatar off its server or on another port, and without the token leaving the server on a redirect", async () => {
+  it("answers null without asking for an Enterprise avatar off its server, on another port or for a server name that isn't one, and without the token leaving the server on a redirect", async () => {
     const rig = new Rig();
     rig.github.answer(image(), redirect("https://example.com/u/2"));
     const read = (address: string, server: string = "ghe.example.com"): Promise<string | null> => rig.avatars.readAsync(address, signal, server, "ghe_mona");
@@ -234,10 +234,11 @@ describe("GitHubAvatars", () => {
     for (const address of ["https://avatars.githubusercontent.com/u/1", "https://other.example.com/avatars/u/1", "http://ghe.example.com/avatars/u/1",
       "https://ghe.example.com:8443/avatars/u/1", "https://ghe.example.com.example.org/avatars/u/1", "https://a:b@ghe.example.com/avatars/u/1"])
       refused.push(await read(address));
+    const unnamed: string | null = await read("https://ghe.example.com/avatars/u/1", "ghe example.com");
     const ported: string | null = await read("https://ghe.example.com:8443/avatars/u/1", "ghe.example.com:8443");
     const away: string | null = await read("https://ghe.example.com/avatars/u/2");
 
-    assert.deepEqual([refused, ported, away], [Array.from({ length: 6 }, () => null), dataOf(), null]);
+    assert.deepEqual([refused, unnamed, ported, away], [Array.from({ length: 6 }, () => null), null, dataOf(), null]);
     assert.deepEqual(rig.github.urls(), ["https://ghe.example.com:8443/avatars/u/1?s=64", "https://ghe.example.com/avatars/u/2?s=64"]);
     assert.deepEqual(rig.github.requests.map(t => t.header("Authorization")), ["Bearer ghe_mona", "Bearer ghe_mona"]);
   });
