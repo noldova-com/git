@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ErrorHandler } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 
@@ -13,6 +14,16 @@ import type { GitWorkspace } from "../../../src/app/models/git-workspace.ts";
 import { GitRecentRepositories } from "../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspacePages } from "../../../src/app/services/git-workspace-pages.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
+import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
+
+class RecordedErrors extends ErrorHandler {
+  public readonly handled: unknown[] = [];
+
+  public override handleError(error: unknown): void {
+    this.handled.push(error);
+  }
+}
 
 describe("GitWorkspacePages", () => {
   const fresh = (): void => {
@@ -48,14 +59,69 @@ describe("GitWorkspacePages", () => {
     expect(context.callsOf("openDocument")).toEqual([["git.workspace", "open", "Dashboard"], ["git.workspace", "open", "Dashboard"]]);
   });
 
-  it("opens a repository's history named for its folder, leaving the repositories opened lately as they were until the history reads it", () => {
+  it("opens a repository's history named for its folder, leaving the repositories opened lately as they were until the history reads it", async () => {
     fresh();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     GitRecentRepositories.remember("/work/site");
     GitRecentRepositories.remember("/work/api");
 
-    GitWorkspacePages.openRepository(context, "/work/site");
+    await GitWorkspacePages.openRepositoryAsync(context, "/work/site");
 
     expect([context.callsOf("openDocument"), GitRecentRepositories.recent().slice(0, 2)]).toEqual([[["git.history", "/work/site", "site"]], ["/work/api", "/work/site"]]);
+  });
+
+  it("opens one tab per repository whatever the folder's separators, trailing separators or, where the system ignores it, letter case", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
+    const ignoresCase: boolean = /Windows|Macintosh/u.test(navigator.userAgent);
+
+    await Promise.all(["C:\\Work\\Site", "C:/Work/Site/", "C:\\Work\\Site\\\\", "c:\\work\\site"].map(t => GitWorkspacePages.openRepositoryAsync(context, t)));
+    await GitWorkspacePages.openRepositoryAsync(context, "/work/api/");
+    await GitWorkspacePages.openRepositoryAsync(context, "D:\\");
+    await GitWorkspacePages.openRepositoryAsync(context, "//");
+
+    expect(context.callsOf("openDocument")).toEqual([
+      ["git.history", "C:\\Work\\Site", "Site"],
+      ["git.history", "C:\\Work\\Site", "Site"],
+      ["git.history", "C:\\Work\\Site", "Site"],
+      ignoresCase ? ["git.history", "C:\\Work\\Site", "Site"] : ["git.history", "c:\\work\\site", "site"],
+      ["git.history", "/work/api", "api"],
+      ["git.history", "D:\\", "D:"],
+      ["git.history", "/", "History"]
+    ]);
+  });
+
+  it("passes on a failure to list the open tabs, and still opens the next folder, trimmed, when they can't be listed", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let listed: number = 0;
+    context.answer("listOpenDocumentsAsync", async () => {
+      listed++;
+      if (listed === 1)
+        throw new Error("The part deactivated.");
+      return null;
+    });
+
+    await expect(GitWorkspacePages.openRepositoryAsync(context, "/work/site")).rejects.toThrow("The part deactivated.");
+    await GitWorkspacePages.openRepositoryAsync(context, "/work/site/");
+
+    expect(context.callsOf("openDocument")).toEqual([["git.history", "/work/site", "site"]]);
+  });
+
+  it("hands a failed open from a page's click to the page's error handler, and opens nothing", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const failure: Error = new Error("The part deactivated.");
+    context.answer("listOpenDocumentsAsync", async () => {
+      throw failure;
+    });
+    const errors: RecordedErrors = new RecordedErrors();
+
+    GitWorkspacePages.openRepository(context, "/work/site", errors);
+    await Wait.until(() => errors.handled.length === 1);
+
+    expect([errors.handled, context.callsOf("openDocument")]).toEqual([[failure], []]);
   });
 });

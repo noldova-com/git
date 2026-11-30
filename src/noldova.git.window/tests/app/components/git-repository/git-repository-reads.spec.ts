@@ -116,10 +116,28 @@ describe("GitRepositoryComponent reads and writes", () => {
     await domAsync(element, () => find(element, "[title='origin/main']").classList.contains("sel"));
     [...element.querySelectorAll<HTMLElement>("button.row")].find(t => t.textContent?.includes("History"))?.click();
     const history: readonly unknown[] = ["git.history", GitFixtures.folder, "project"];
+    await Wait.until(() => context.callsOf("openDocument").length === 3);
 
     expect([local, GitViewing.branch(), find(element, "button[title=feature]").classList.contains("sel")])
       .toEqual([new GitBranchView(GitFixtures.folder, "feature", false), new GitBranchView(GitFixtures.folder, "origin/main", true), false]);
     expect(context.callsOf("openDocument")).toEqual([history, history, history]);
+  });
+
+  it("shows a clicked branch in a history tab restored with another spelling of the folder, opening that tab", async () => {
+    onTestFinished(() => GitViewing.branch.set(null));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.allow("openDocument");
+    GitFixtures.answerWith(context, answers);
+    const { element } = mount(context);
+    const restored: string = `${GitFixtures.folder}/`;
+    context.answer("listOpenDocumentsAsync", async () => [restored]);
+    await domAsync(element, () => !Object.isNull(element.querySelector("button[title=feature]")));
+
+    find(element, "button[title=feature]").click();
+    await Wait.until(() => context.callsOf("openDocument").length === 1);
+
+    expect([context.callsOf("openDocument"), GitViewing.branchOf(restored)])
+      .toEqual([[["git.history", restored, "project"]], new GitBranchView(GitFixtures.folder, "feature", false)]);
   });
 
   describe("with the history open", () => {

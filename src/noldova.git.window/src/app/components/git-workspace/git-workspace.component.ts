@@ -317,7 +317,7 @@ export class GitWorkspaceComponent {
   }
 
   protected open(folder: string): void {
-    GitWorkspacePages.openRepository(this.context, folder);
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
   }
 
   protected fetchedOf(row: GitWorkspaceRow): string {

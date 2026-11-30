@@ -30,6 +30,7 @@ import { GitBranchTree } from "../../services/git-branch-tree.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
+import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { Resources } from "../../../resources.ts";
 import { GitTrackCounts } from "../../models/git-track-counts.ts";
 
@@ -184,7 +185,7 @@ export class GitRepositoryComponent {
   }
 
   protected history(folder: string): void {
-    this.context.openDocument(Resources.historyDocumentName, folder, Resources.formatHistoryTitle(folder));
+    GitWorkspacePages.openRepository(this.context, folder, this.errors);
   }
 
   protected localNameOf(branch: string): string {

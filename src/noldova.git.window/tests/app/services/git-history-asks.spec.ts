@@ -32,6 +32,13 @@ describe("GitHistoryAsks", () => {
     expect([before, GitHistoryAsks.askedOf(garden)?.commitId, GitHistoryAsks.askedOf(api)]).toEqual([null, "a91c40e", null]);
   });
 
+  it("gives the ask to the folder's history whatever the spelling the ask and the tab use for it", () => {
+    GitHistoryAsks.ask(`${garden}/`, "a91c40e");
+
+    expect([GitHistoryAsks.askedOf(garden)?.commitId, GitHistoryAsks.askedOf(garden.replaceAll("/", "\\"))?.commitId, GitHistoryAsks.askedOf(`${garden}-old`)])
+      .toEqual(["a91c40e", "a91c40e", null]);
+  });
+
   it("keeps only the last ask, so a newer one for another folder replaces it", () => {
     GitHistoryAsks.ask(garden, "a91c40e");
     GitHistoryAsks.ask(api, "5f02b7d");
