@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { describe, test } from "vitest";
 
+import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
 import { NameMatching } from "../../src/models/name-matching.ts";
 
 describe("NameMatching", () => {
@@ -39,5 +40,19 @@ describe("NameMatching", () => {
     const matching = new NameMatching(true, true);
 
     assert.deepEqual([matching.keyOf(decomposed), matching.keyOf(composed)], [lowerComposed, lowerComposed]);
+  });
+
+  test("takes the stored name git gives exactly, else the one stored name that matches it, else none", () => {
+    const matching = new NameMatching(true, true);
+
+    assert.deepEqual([matching.storedOf([composed, decomposed], composed, "x/Café.txt"), matching.storedOf(["other.txt", decomposed], lowerComposed, "x/café.txt"),
+      matching.storedOf(["other.txt"], lowerComposed, "x/café.txt")], [composed, decomposed, null]);
+  });
+
+  test("refuses a name two stored names match, naming the whole path", () => {
+    const matching = new NameMatching(true, true);
+
+    assert.throws(() => matching.storedOf([composed, decomposed], lowerComposed, "x/café.txt"), (error: unknown) => error instanceof StoredNameUnmatchedException
+      && error.message.startsWith("x/café.txt isn't stored in the folder under one name that matches it"));
   });
 });

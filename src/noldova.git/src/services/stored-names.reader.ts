@@ -60,22 +60,12 @@ export class StoredNamesReader {
     for (const part of parts) {
       const entries = await StoredNamesReader.entriesAsync(path.join(top, ...names), folders);
       const candidates = names.length === parts.length - 1 ? entries : entries.filter(t => t.isDirectory());
-      const name = StoredNamesReader.matchOf(candidates.map(t => t.name), part, matching, file);
+      const name = matching.storedOf(candidates.map(t => t.name), part, file);
       if (Object.isNull(name))
         return null;
       names.push(name);
     }
     return names.join(Resources.posixSeparator);
-  }
-
-  private static matchOf(entries: readonly string[], part: string, matching: NameMatching, file: string): string | null {
-    if (entries.includes(part))
-      return part;
-    const key = matching.keyOf(part);
-    const matches = entries.filter(t => matching.keyOf(t) === key);
-    if (matches.length > 1)
-      throw new StoredNameUnmatchedException(file);
-    return matches[0] ?? null;
   }
 
   private static async entriesAsync(folder: string, folders: Map<string, readonly Dirent[]>): Promise<readonly Dirent[]> {

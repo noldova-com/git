@@ -158,7 +158,7 @@ describe("DiscardWriter", () => {
       [[[decomposed, "README.md"]], [decomposed, "README.md"], { id: FakeCheckpoints.id, paths: [decomposed, "README.md"] }]);
   });
 
-  test("keeps git's name for a deleted file when git doesn't precompose names, so another spelling stored beside it isn't taken for it", async () => {
+  test("keeps git's name for a deleted file when the repository doesn't set git to precompose names, so another spelling stored beside it isn't taken for it", async () => {
     const composed = "café.txt".normalize("NFC");
     const decomposed = composed.normalize("NFD");
     await repository.writeAsync(composed, "cafe\n");
@@ -166,7 +166,8 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["commit", "--quiet", "-m", "name"]);
     await rm(path.join(repository.folder, composed));
     await repository.writeAsync(decomposed, "other\n");
-    await repository.runGitAsync(["config", "core.precomposeUnicode", "false"]);
+    await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
+    await repository.runGitAsync(["config", "--unset", "core.precomposeUnicode"]);
     const { folders, status } = await readAsync();
     const deleted = withEntries(status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
