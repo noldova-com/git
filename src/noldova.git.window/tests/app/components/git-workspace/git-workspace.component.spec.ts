@@ -581,12 +581,22 @@ describe("GitWorkspaceComponent", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-git-clone-dialog");
-    await GitFixtures.untilAsync(() => !Object.isNull(element.querySelector(".empty-clone")));
+    const settledAsync = async (done: () => boolean): Promise<void> => {
+      for (;;) {
+        TestBed.inject(ApplicationRef).tick();
+        if (done())
+          return;
+        await new Promise(resolve => {
+          setTimeout(resolve);
+        });
+      }
+    };
+    await settledAsync(() => !Object.isNull(element.querySelector(".empty-clone")));
     element.querySelector<HTMLButtonElement>(".empty-clone")?.click();
-    await GitFixtures.untilAsync(() => dialog()?.querySelector(".url") instanceof HTMLInputElement);
+    await settledAsync(() => dialog()?.querySelector(".url") instanceof HTMLInputElement);
     const titled: boolean = (dialog()?.textContent ?? "").includes("Clone a repository");
     dialog()?.querySelector<HTMLButtonElement>(".cancel")?.click();
-    await GitFixtures.untilAsync(() => Object.isNull(dialog()));
+    await settledAsync(() => Object.isNull(dialog()));
 
     expect(titled).toBe(true);
   });
