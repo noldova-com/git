@@ -14,7 +14,7 @@ import { HostingFieldException, HostRepository, HostRepositoryList } from "../..
 
 function rowsOf(count: number): HostRepository[] {
   return Array.from({ length: count }, (_t, i) => new HostRepository(`octocat/repository-${i + 1}`, `https://github.com/octocat/repository-${i + 1}.git`, false,
-    1_700_000_000_000 - i));
+    1_700_000_000_000 - i, "octocat", false));
 }
 
 describe("HostRepositoryList", () => {

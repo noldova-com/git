@@ -77,6 +77,7 @@ describe("The hosting protocol package's API", () => {
       "ReferenceState",
       "RepositoryAccount",
       "RepositoryQuery",
+      "RepositorySearch",
       "ReviewDecision",
       "SignInFailure",
       "SignInState",

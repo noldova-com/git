@@ -884,6 +884,14 @@ export declare class HostingNames {
   public static readonly readRepositoriesMethod: string;
 
   /**
+   * The method that takes a `RepositorySearch` as JSON and answers the repositories that account can clone whose name holds the search's text,
+   * ignoring case, as `HostRepositoryList` JSON, in the order `readRepositoriesMethod` gives them; it looks past the repositories that method
+   * answers, through as many as the host lets it read in one search, and `hasMore` says when it stopped before the account's last. For an account
+   * that isn't signed in, `HostRepositoryList.signedOut()`, having asked the host nothing.
+   */
+  public static readonly searchRepositoriesMethod: string;
+
+  /**
    * The method that takes a `CommitQuery` as JSON and answers the review comments on that commit as `HostCommitComments` JSON: their count, whether
    * a page of the host's answer was full, and the page that shows them; `HostCommitComments.none()` when signed out, for another host, or when the host
    * has nothing that counts them.
@@ -5198,12 +5206,25 @@ export declare class HostRepository {
   public readonly pushedAt: number | null;
 
   /**
+   * Who the repository belongs to on the host, by which a list groups it: the owner's login on GitHub, such as `octocat`, and the project on Azure
+   * DevOps, such as `Fabrikam`.
+   */
+  public readonly owner: string;
+
+  /**
+   * Whether the repository is a fork of another.
+   */
+  public readonly isFork: boolean;
+
+  /**
    * Makes a repository from its parts.
    *
    * @param name The name, not empty.
    * @param url The https clone address.
    * @param isPrivate Whether it is private.
    * @param pushedAt When it was last pushed to, a positive number of milliseconds since 1970, or null.
+   * @param owner Who it belongs to, not empty.
+   * @param isFork Whether it is a fork.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `url`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.url`.
@@ -5211,10 +5232,10 @@ export declare class HostRepository {
    * ```ts
    * import { HostRepository } from "@noldova/git.hosting.protocol";
    *
-   * const repository = new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, 1_700_000_000_000);
+   * const repository = new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, 1_700_000_000_000, "octocat", false);
    * ```
    */
-  public constructor(name: string, url: string, isPrivate: boolean, pushedAt: number | null, reader?: JsonReader);
+  public constructor(name: string, url: string, isPrivate: boolean, pushedAt: number | null, owner: string, isFork: boolean, reader?: JsonReader);
 
   /**
    * Reads a repository from its JSON.
@@ -5229,20 +5250,20 @@ export declare class HostRepository {
    * import { HostRepository } from "@noldova/git.hosting.protocol";
    *
    * const repository = HostRepository.fromJson({ name: "octocat/hello-world", url: "https://github.com/octocat/hello-world.git", isPrivate: false,
-   *   pushedAt: null });
+   *   pushedAt: null, owner: "octocat", isFork: false });
    * ```
    */
   public static fromJson(value: unknown, path?: string): HostRepository;
 
   /**
-   * Writes the repository as JSON: `name`, `url`, `isPrivate` and `pushedAt`.
+   * Writes the repository as JSON: `name`, `url`, `isPrivate`, `pushedAt`, `owner` and `isFork`.
    *
    * @returns The JSON.
    * @example
    * ```ts
    * import { HostRepository } from "@noldova/git.hosting.protocol";
    *
-   * console.log(new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, null).toJson());
+   * console.log(new HostRepository("octocat/hello-world", "https://github.com/octocat/hello-world.git", false, null, "octocat", false).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -5336,6 +5357,89 @@ export declare class HostRepositoryList {
    * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
    *
    * console.log(HostRepositoryList.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A search of the repositories one of the accounts a module keeps can clone, by a text their names hold.
+ *
+ * @example
+ * ```ts
+ * import { RepositorySearch } from "@noldova/git.hosting.protocol";
+ *
+ * const search = new RepositorySearch(2, "hello");
+ * ```
+ */
+export declare class RepositorySearch {
+  /**
+   * The account's id, which the module gave it when it was added; the first account is 1.
+   */
+  public readonly account: number;
+
+  /**
+   * The text a repository's name holds, ignoring case and the text's leading and trailing spaces.
+   */
+  public readonly text: string;
+
+  /**
+   * Makes the search from its parts.
+   *
+   * @param account The account's id, a positive whole number.
+   * @param text The text, not blank.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `text`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.text`.
+   * @example
+   * ```ts
+   * import { RepositorySearch } from "@noldova/git.hosting.protocol";
+   *
+   * const search = new RepositorySearch(1, "website");
+   * ```
+   */
+  public constructor(account: number, text: string, reader?: JsonReader);
+
+  /**
+   * Reads it from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The search.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { RepositorySearch } from "@noldova/git.hosting.protocol";
+   *
+   * const search = RepositorySearch.fromJson({ account: 2, text: "hello" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RepositorySearch;
+
+  /**
+   * Whether a repository's name holds the search's text, ignoring case.
+   *
+   * @param name The repository's name, such as `octocat/hello-world`.
+   * @returns Whether it matches.
+   * @example
+   * ```ts
+   * import { RepositorySearch } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new RepositorySearch(1, "Hello").matches("octocat/hello-world"));
+   * ```
+   */
+  public matches(name: string): boolean;
+
+  /**
+   * Writes it as JSON: `account` and `text`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { RepositorySearch } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new RepositorySearch(2, "hello").toJson());
    * ```
    */
   public toJson(): JsonObject;

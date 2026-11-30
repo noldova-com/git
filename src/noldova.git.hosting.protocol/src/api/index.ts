@@ -76,6 +76,7 @@ export { PersonQuery } from "../models/person-query.ts";
 export { PullRequestDraft } from "../models/pull-request-draft.ts";
 export { RepositoryAccount } from "../models/repository-account.ts";
 export { RepositoryQuery } from "../models/repository-query.ts";
+export { RepositorySearch } from "../models/repository-search.ts";
 export { WorkItemQuery } from "../models/work-item-query.ts";
 export { WorkItemUpdate } from "../models/work-item-update.ts";
 export { WorkItemsQuery } from "../models/work-items-query.ts";
