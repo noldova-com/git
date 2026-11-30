@@ -6,15 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 
-import type { ReportedHookContext, Reporter, TestCase, TestModule, TestSuite, Vitest } from "vitest/node";
+import type { ReportedHookContext, Reporter, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
 
 import { Resources } from "../resources.ts";
 import { HeardModule } from "./heard-module.ts";
 
 export default class StuckTestReporter implements Reporter {
   private readonly modules: Map<string, HeardModule> = new Map();
+  private readonly unfinished: Map<string, TestSpecification> = new Map();
+  private heard: number = performance.now();
   private vitest: Vitest | null = null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -24,12 +28,25 @@ export default class StuckTestReporter implements Reporter {
     this.timer.unref();
   }
 
-  public onTestModuleCollected(testModule: TestModule): void {
+  public onTestRunStart(specifications: readonly TestSpecification[]): void {
+    for (const specification of specifications)
+      this.unfinished.set(specification.moduleId, specification);
+    this.heard = performance.now();
+  }
+
+  public onTestModuleQueued(testModule: TestModule): void {
     this.modules.set(testModule.id, new HeardModule(testModule, performance.now()));
+    this.heard = performance.now();
+  }
+
+  public onTestModuleCollected(testModule: TestModule): void {
+    this.hear(testModule);
   }
 
   public onTestModuleEnd(testModule: TestModule): void {
     this.modules.delete(testModule.id);
+    this.unfinished.delete(testModule.moduleId);
+    this.heard = performance.now();
   }
 
   public onTestSuiteReady(testSuite: TestSuite): void {
@@ -59,6 +76,7 @@ export default class StuckTestReporter implements Reporter {
   public onTestRunEnd(): void {
     this.stop();
     this.modules.clear();
+    this.unfinished.clear();
   }
 
   private static moduleOf(entity: TestCase | TestSuite | TestModule): TestModule {
@@ -81,6 +99,7 @@ export default class StuckTestReporter implements Reporter {
   }
 
   private hear(testModule: TestModule): void {
+    this.heard = performance.now();
     const module: HeardModule | undefined = this.modules.get(testModule.id);
     if (!Object.isUndefined(module))
       module.heard = performance.now();
@@ -88,13 +107,21 @@ export default class StuckTestReporter implements Reporter {
 
   private check(): void {
     const now: number = performance.now();
-    const stuck: readonly string[] = [...this.modules.values()].filter(t => StuckTestReporter.isQuiet(t, now)).map(t => StuckTestReporter.nameOf(t.module));
+    const quiet: readonly string[] = [...this.modules.values()].filter(t => StuckTestReporter.isQuiet(t, now)).map(t => StuckTestReporter.nameOf(t.module));
+    const stuck: readonly string[] = quiet.length === 0 && this.isSilent(now)
+      ? [...this.unfinished.values()].map(t => path.relative(t.project.config.root, t.moduleId).replaceAll(path.sep, Resources.pathSeparator))
+      : quiet;
     if (stuck.length === 0 || Object.isNull(this.vitest))
       return;
     this.stop();
     console.error(Resources.formatStuckTests(stuck, Resources.stuckMarginMilliseconds));
     process.exitCode = Resources.failureExitCode;
     void this.vitest.exit(true);
+  }
+
+  private isSilent(now: number): boolean {
+    const limits: readonly number[] = [...this.unfinished.values()].flatMap(t => [t.project.config.testTimeout, t.project.config.hookTimeout]);
+    return limits.length > 0 && now - this.heard > Math.max(...limits) + Resources.stuckMarginMilliseconds;
   }
 
   private stop(): void {
