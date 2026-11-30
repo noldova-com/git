@@ -16,7 +16,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostAccount, HostingNames, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import { FailureCode, GitCode } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { GitCloneDialogComponent } from "../../../../src/app/components/git-clone-dialog/git-clone-dialog.component.ts";
@@ -577,6 +577,30 @@ describe("GitCloneDialogComponent", () => {
     expect(statuses).toEqual(["No repository among the ones searched matches; to clone another, enter its URL.", "No repository matches.", "GitHub isn't reachable.",
       "Showing the first 1; to clone another, enter its URL."]);
     expect(searchesOf(host)).toEqual(["site", "we", "web", "gone", "none", "fail", "more"].map(text => ({ account: 7, text })));
+  });
+
+  it("asks for the search only once the filter has rested for 400 ms, starting the wait again at each change", async () => {
+    const host: FakeWindowPartContext = new FakeWindowPartContext();
+    new Requests(host, { "git-github.readRepositories": new HostRepositoryList([site, api], true).toJson(),
+      "git-github.searchRepositories": new HostRepositoryList([], false).toJson() });
+    provideAccounts(host, signal([signedIn("7", "team")]));
+    const dialog: Opened = open(new FakeWindowPartContext());
+    dialog.click("[data-nol-value='git-github.account 7']");
+    await untilAsync(() => dialog.texts(".repository").length === 2);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    dialog.type(".filter", "s");
+    vi.advanceTimersByTime(399);
+    const early: number = searchesOf(host).length;
+    dialog.type(".filter", "si");
+    vi.advanceTimersByTime(399);
+    const restarted: number = searchesOf(host).length;
+    vi.advanceTimersByTime(1);
+
+    expect([early, restarted, searchesOf(host)]).toEqual([0, 0, [{ account: 7, text: "si" }]]);
   });
 
   it("searches nothing for a list that holds every repository, and drops an answer that comes once another account is chosen", async () => {
