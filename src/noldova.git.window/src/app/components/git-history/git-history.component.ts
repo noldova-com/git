@@ -37,6 +37,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
+import { GitFolderWatch } from "../../services/git-folder-watch.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
@@ -74,6 +75,7 @@ interface DroppedBranch {
 export class GitHistoryComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly watch: GitFolderWatch = new GitFolderWatch(this.client);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly commits: WritableSignal<readonly GitGraphCommit[]> = signal<readonly GitGraphCommit[]>([]);
@@ -147,9 +149,9 @@ export class GitHistoryComponent {
         this.pathsMissed = new Set();
         this.leaveLook();
         void this.readAsync(folder);
-        void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
+        void this.watch.watchAsync(folder).catch((error: unknown) => this.report(error));
       });
-      onCleanup(() => void this.client.unwatchAsync(folder).catch((error: unknown) => this.report(error)));
+      onCleanup(() => void this.watch.unwatchAsync(folder).catch((error: unknown) => this.report(error)));
     });
     effect(() => {
       const folder: string = this.instance();
@@ -251,7 +253,7 @@ export class GitHistoryComponent {
     }
     if (folder !== this.instance())
       return;
-    void this.client.watchAsync(folder).catch((error: unknown) => this.report(error));
+    void this.watch.watchAsync(folder).catch((error: unknown) => this.report(error));
     await this.readAsync(folder);
   }
 

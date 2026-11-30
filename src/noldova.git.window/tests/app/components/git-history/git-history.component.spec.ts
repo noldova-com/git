@@ -771,7 +771,7 @@ describe("GitHistoryComponent", () => {
       GitFixtures.answerWith(context, { ...initAnswers(() => initialized), "git.init": () => {
         initialized = true;
         return null;
-      }, "git.watch": () => initialized ? GitFixtures.failure(FailureCode.Git, null, "Watch broke.") : null });
+      }, "git.watch": () => initialized ? GitFixtures.failure(FailureCode.Git, null, "Watch broke.") : notRepository });
       GitFixtures.setUp(context);
       const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
       fixture.componentRef.setInput("instance", "/work/group");
@@ -813,6 +813,24 @@ describe("GitHistoryComponent", () => {
       await Wait.drainedAsync();
 
       expect([callsOf(history, "git.graph").length - reads, callsOf(history, "git.watch")]).toEqual([0, [{ folder: "/work/group" }, { folder: "/work/other" }]]);
+    });
+
+    it("watches the folder once when the page left it and came back while the init ran, so closing it unwatches every watch", async () => {
+      const [history, held, fixture] = await renderHeldAsync();
+      const count = (method: string): number => callsOf(history, method).filter(t => Object.isObject(t) && "folder" in t && t.folder === "/work/group").length;
+      history.element.querySelector<HTMLButtonElement>(".init-here")?.click();
+      await Wait.until(() => callsOf(history, "git.init").length === 1);
+      fixture.componentRef.setInput("instance", "/work/other");
+      await untilAsync(history.element, () => textOf(history).includes("/work/other"));
+      fixture.componentRef.setInput("instance", "/work/group");
+      await untilAsync(history.element, () => textOf(history).includes("/work/group"));
+      const reads: number = callsOf(history, "git.graph").length;
+      await held.answerAsync("git.init", null);
+      await Wait.until(() => callsOf(history, "git.graph").length > reads);
+      fixture.destroy();
+      await Wait.until(() => count("git.unwatch") === 2);
+
+      expect([count("git.watch"), count("git.unwatch")]).toEqual([2, 2]);
     });
 
     it.each(AppearanceFixture.modes)("draws Initialize repository under the message's text, on its edge, one row gap below it, and Open the repositories found… after it on its row, in %s mode", async mode => {
