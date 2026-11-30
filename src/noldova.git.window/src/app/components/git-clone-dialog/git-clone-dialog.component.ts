@@ -77,11 +77,13 @@ export class GitCloneDialogComponent {
   protected readonly picked: WritableSignal<HostRepository | null> = signal<HostRepository | null>(null);
   protected readonly groups: Signal<readonly GitCloneGroup[]> = computed(() => {
     const list: HostRepositoryList | string | null = this.list();
+    const source: GitCloneSource | null = this.source();
+    if (!(list instanceof HostRepositoryList) || Object.isNull(source))
+      return [];
     const found: HostRepositoryList | string | null = this.search()?.answer ?? null;
     const text: string = this.filter().trim().toLowerCase();
-    const rows: readonly HostRepository[] = found instanceof HostRepositoryList ? found.rows
-      : list instanceof HostRepositoryList ? list.rows.filter(t => t.name.toLowerCase().includes(text)) : [];
-    const login: string = this.source()?.login ?? "";
+    const rows: readonly HostRepository[] = found instanceof HostRepositoryList ? found.rows : list.rows.filter(t => t.name.toLowerCase().includes(text));
+    const login: string = source.login;
     const owners: readonly string[] = [...new Set(rows.map(t => t.owner))]
       .sort((a, b) => Number(b === login) - Number(a === login) || a.localeCompare(b, undefined, { sensitivity: "base" }));
     let first: number = 0;

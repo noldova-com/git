@@ -539,6 +539,7 @@ describe("GitCloneDialogComponent", () => {
       site: new HostRepositoryList([new HostRepository("team/site", "https://github.com/team/site.git", false, null, "team", false)], false).toJson(),
       web: new HostRepositoryList([website], false).toJson(),
       gone: new HostRepositoryList([], true).toJson(),
+      none: new HostRepositoryList([], false).toJson(),
       fail: new RuntimeRequestException(DesktopCode.Unavailable, "GitHub isn't reachable."),
       more: new HostRepositoryList([website], true).toJson()
     };
@@ -565,7 +566,7 @@ describe("GitCloneDialogComponent", () => {
     tick();
     const latest: readonly unknown[] = [dialog.texts(".repository .name"), dialog.texts(".repository .fork")];
     const statuses: (string | null)[] = [];
-    for (const text of ["gone", "fail", "more"]) {
+    for (const text of ["gone", "none", "fail", "more"]) {
       dialog.type(".filter", text);
       await untilAsync(() => dialog.text(".status") !== "Searching all of the account's repositories…");
       statuses.push(dialog.text(".status"));
@@ -573,9 +574,9 @@ describe("GitCloneDialogComponent", () => {
 
     expect([searching, found, latest]).toEqual([["Searching all of the account's repositories…", ["team/site"], 0], [["team/site"], ["team/site"]],
       [["team/website"], ["Fork"]]]);
-    expect(statuses).toEqual(["No repository among the ones searched matches; to clone another, enter its URL.", "GitHub isn't reachable.",
+    expect(statuses).toEqual(["No repository among the ones searched matches; to clone another, enter its URL.", "No repository matches.", "GitHub isn't reachable.",
       "Showing the first 1; to clone another, enter its URL."]);
-    expect(searchesOf(host)).toEqual(["site", "we", "web", "gone", "fail", "more"].map(text => ({ account: 7, text })));
+    expect(searchesOf(host)).toEqual(["site", "we", "web", "gone", "none", "fail", "more"].map(text => ({ account: 7, text })));
   });
 
   it("searches nothing for a list that holds every repository, and drops an answer that comes once another account is chosen", async () => {
