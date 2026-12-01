@@ -11,7 +11,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostPolicy, HostPullRequest, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PolicyState, WorkItemCategory, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitCommit, GitGraph, GitGraphCommit, GitGraphParams, GitNames } from "@noldova/git.protocol";
-import { GitFolder } from "@noldova/git.window";
+import { GitFolder, GitPart, GitViewOptions } from "@noldova/git.window";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
@@ -355,6 +355,21 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
     expect([page.context.callsOf("runCommandAsync"), page.logs, page.find(".history .commit").getAttribute("aria-label")]).toEqual([
       [["git.openHistory", { folder: "/work/garden-web" }], ["git.openHistory", { folder: "/work/garden-web" }]],
       ["The Azure DevOps module's git.openHistory request failed: WindowFailure: No Git module."], "Show Read local times AB#7531 and AB#7402 in the history"]);
+  });
+
+  it("lists the linked commits unlinked, opening nothing, while the app doesn't take the Git module's History", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    onTestFinished(GitFolder.provide(new FakeWindowPartContext(), signal("/work/garden-web")));
+    const page = new Page().answerMine();
+    page.requests.answer(GitNames.statusMethod, azureStatus.toJson());
+    page.requests.answer(GitNames.graphMethod, history.toJson());
+    page.requests.answer(GitNames.messageReferencesMethod, noMessages);
+    await page.openAsync();
+
+    await Wait.until(() => expect(page.texts(".history .commit")).toHaveLength(1));
+
+    expect([page.element.querySelectorAll(".history button.commit").length, page.element.querySelectorAll(".history div.commit").length]).toEqual([0, 1]);
   });
 
   it("rethrows a failure to open the history that isn't the window's", async () => {

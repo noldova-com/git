@@ -26,6 +26,7 @@ import { GitViewComponent } from "../../../src/app/components/git-view/git-view.
 import { GitWorkspaceComponent } from "../../../src/app/components/git-workspace/git-workspace.component.ts";
 import { GitWorkspaceAcrossViewComponent } from "../../../src/app/components/git-workspace-across-view/git-workspace-across-view.component.ts";
 import { GitHostFeature } from "../../../src/app/enums/git-host-feature.ts";
+import { GitPart } from "../../../src/app/enums/git-part.ts";
 import type { IGitHostAccount } from "../../../src/app/interfaces/i-git-host-account.ts";
 import { GitAddRequests } from "../../../src/app/services/git-add-requests.ts";
 import { GitAvatars } from "../../../src/app/services/git-avatars.ts";
@@ -34,6 +35,8 @@ import { GitHostAccounts } from "../../../src/app/services/git-host-accounts.ts"
 import { GitRebaseTarget, GitRebasing } from "../../../src/app/services/git-rebasing.ts";
 import { GitRecentRepositories } from "../../../src/app/services/git-recent-repositories.ts";
 import { GitStatusBar } from "../../../src/app/services/git-status-bar.ts";
+import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
+import { GitViewOptions } from "../../../src/app/services/git-view-options.ts";
 import { GitWindowPart } from "../../../src/app/services/git-window-part.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
@@ -110,6 +113,80 @@ describe("GitWindowPart", () => {
 
     expect([views, documents, commands]).toEqual([manifest.contributes.views, manifest.contributes.documents, manifest.contributes.commands]);
     expect([views.includes("git.workspaceAcross"), documents.includes("git.workspaceAcross")]).toEqual([false, true]);
+  });
+
+  it("registers only the Git view, with its commands, the conflicts it opens and the command log the status bar opens, while the app takes the Git view alone, so History, the Commit view, Rebase, the Repository and Workspaces views, the Dashboard, Across repositories, Clone and Init never reach the layout, a menu or Search, and the branch's status-bar item opens nothing", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.allow("provideUndo");
+    const views: string[] = [];
+    const documents: string[] = [];
+    const commands: string[] = [];
+    context.answer("registerView", t => {
+      views.push(t.name);
+    });
+    context.answer("registerDocument", t => {
+      documents.push(t.name);
+    });
+    context.answer("registerCommand", t => {
+      commands.push(t.name);
+    });
+    context.allow("registerSettingsPage");
+    context.allow("setSettingsRows");
+    context.allow("onViewClosed");
+    context.allow("onEvent");
+    context.allow("onSettingChanged");
+    context.beStrict();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
+      [Resources.viewName, Resources.commandLogViewName, Resources.conflictDetailViewName],
+      [Resources.conflictsDocumentName],
+      [Resources.openCommandLogCommand, Resources.openConflictsCommand, ...GitViewCommands.contributions().map(t => t.name)],
+      null
+    ]);
+  });
+
+  it("registers History with the Commit view, Rebase and its preview it opens, and the parts every app keeps, while the app takes History alone, so the branch's status-bar item still opens it", async () => {
+    GitViewOptions.parts.set([GitPart.History]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.allow("provideUndo");
+    const views: string[] = [];
+    const documents: string[] = [];
+    const commands: string[] = [];
+    context.answer("registerView", t => {
+      views.push(t.name);
+    });
+    context.answer("registerDocument", t => {
+      documents.push(t.name);
+    });
+    context.answer("registerCommand", t => {
+      commands.push(t.name);
+    });
+    context.allow("registerSettingsPage");
+    context.allow("setSettingsRows");
+    context.allow("onViewClosed");
+    context.allow("onEvent");
+    context.allow("onSettingChanged");
+    context.beStrict();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
+      [Resources.commandLogViewName, Resources.commitDetailViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
+      [Resources.historyDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName],
+      [Resources.openHistoryCommand, Resources.openCommandLogCommand, Resources.openConflictsCommand],
+      Resources.openHistoryCommand
+    ]);
   });
 
   it("gives the Git view Gravatar's pictures as the fallback while it is active", async () => {

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, DestroyRef, effect, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
   type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
@@ -36,7 +37,7 @@ import { AzureDevOpsPersonAvatarComponent } from "../azure-devops-person-avatar/
   selector: "nol-git-azure-devops-work-item-detail",
   templateUrl: "./azure-devops-work-item-detail.component.html",
   styleUrl: "./azure-devops-work-item-detail.component.css",
-  imports: [AzureDevOpsPersonAvatarComponent, ButtonComponent, IconButtonComponent, SectionHeaderComponent, SectionHeaderDetailDirective]
+  imports: [AzureDevOpsPersonAvatarComponent, ButtonComponent, IconButtonComponent, NgTemplateOutlet, SectionHeaderComponent, SectionHeaderDetailDirective]
 })
 export class AzureDevOpsWorkItemDetailComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -47,6 +48,7 @@ export class AzureDevOpsWorkItemDetailComponent {
   private readonly dates: TimeFormatService = inject(TimeFormatService);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly showsHistory: boolean = GitHistorySelection.isAvailable();
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly choice: Signal<WorkItemChoice | null> = WorkItemSelection.of(this.context).choice;

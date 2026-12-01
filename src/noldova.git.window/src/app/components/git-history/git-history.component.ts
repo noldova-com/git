@@ -19,6 +19,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { GitHistoryAction } from "../../enums/git-history-action.ts";
+import { GitPart } from "../../enums/git-part.ts";
 import { GitBranchDrop } from "../../models/git-branch-drop.ts";
 
 import { GitBranchView } from "../../models/git-branch-view.ts";
@@ -43,6 +44,7 @@ import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitHistoryRows } from "../../services/git-history-rows.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
+import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
 import type { GitGraphLine } from "../../models/git-graph-line.ts";
 import type { GitHistoryRow } from "../../models/git-history-row.ts";
@@ -203,7 +205,7 @@ export class GitHistoryComponent {
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     destroyed.onDestroy(GitFolder.follow(this.instance, active));
     effect(() => {
-      if (active())
+      if (active() && GitViewOptions.takes(GitPart.Repository))
         untracked(() => this.context.showView(Resources.repositoryViewName));
     });
     const details: GitDetailView<GitCommitView> = GitCommitDetails.of(inject(WindowPartTokens.context));
@@ -262,10 +264,10 @@ export class GitHistoryComponent {
     GitViewing.branch.set(null);
     this.show(row.id);
     const shown: GitCommitView | null = GitViewing.commitOf(this.instance());
-    if (Object.isNull(shown))
-      this.context.showView(Resources.viewName);
-    else
+    if (!Object.isNull(shown))
       GitCommitDetails.of(this.context).showInFront(shown);
+    else if (GitViewOptions.takes(GitPart.View))
+      this.context.showView(Resources.viewName);
   }
 
   protected move(event: KeyboardEvent): void {
@@ -512,7 +514,7 @@ export class GitHistoryComponent {
 
   private lookBelow(folder: string): void {
     if (Object.isNull(this.notRepository()))
-      this.notRepository.set(GitFolderLooks.join(folder, this.client, this.offer, error => this.report(error)));
+      this.notRepository.set(GitFolderLooks.join(folder, this.client, this.offer, error => this.report(error), true));
   }
 
   private leaveLook(): void {

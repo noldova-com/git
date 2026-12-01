@@ -16,12 +16,17 @@ import { GitRuntimeClient } from "./git-runtime-client.ts";
 export class GitFolderLooks {
   private static readonly looks: Map<string, GitFolderLook> = new Map();
 
-  public static join(folder: string, client: GitRuntimeClient, offer: (folder: string, scan: GitRepositoryScan) => void, report: (error: unknown) => void): GitFolderLook {
+  public static join(
+    folder: string, client: GitRuntimeClient, offer: (folder: string, scan: GitRepositoryScan) => void, report: (error: unknown) => void, looksBelow: boolean
+  ): GitFolderLook {
     let look: GitFolderLook | undefined = GitFolderLooks.looks.get(folder);
     if (Object.isUndefined(look)) {
       look = new GitFolderLook(folder);
       GitFolderLooks.looks.set(folder, look);
-      void GitFolderLooks.lookAsync(look, client, report);
+      if (looksBelow)
+        void GitFolderLooks.lookAsync(look, client, report);
+      else
+        look.text.set(Resources.formatNotInside(folder));
     }
     look.offers.add(offer);
     return look;

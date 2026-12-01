@@ -8,6 +8,7 @@
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
+import { GitPart } from "../../../src/app/enums/git-part.ts";
 import { GitViewOptions } from "../../../src/app/services/git-view-options.ts";
 
 describe("GitViewOptions", () => {
@@ -25,5 +26,18 @@ describe("GitViewOptions", () => {
     GitViewOptions.showsAiFeatures.set(true);
 
     expect([GitViewOptions.showsBranch(), GitViewOptions.showsAiFeatures()]).toEqual([false, true]);
+  });
+
+  it("takes every part by default, and only the chosen ones once an app chooses, with History whenever the Repository view or Workspaces is taken", () => {
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const all: readonly GitPart[] = [GitPart.View, GitPart.History, GitPart.Repository, GitPart.Workspaces];
+    const taken = (parts: readonly GitPart[] | null): readonly GitPart[] => {
+      GitViewOptions.parts.set(parts);
+      return all.filter(t => GitViewOptions.takes(t));
+    };
+
+    expect([taken(null), taken([GitPart.View]), taken([GitPart.View, GitPart.Repository]), taken([GitPart.Workspaces]), taken([])]).toEqual([
+      all, [GitPart.View], [GitPart.View, GitPart.History, GitPart.Repository], [GitPart.History, GitPart.Workspaces], []
+    ]);
   });
 });

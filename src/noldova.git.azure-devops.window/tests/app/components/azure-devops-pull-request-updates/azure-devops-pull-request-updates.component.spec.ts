@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostPerson, HostPullRequestUpdate, HostPullRequestUpdates, HostReference } from "@noldova/git.hosting.protocol";
 import { GitNames, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
-import { GitFolder } from "@noldova/git.window";
+import { GitFolder, GitPart, GitViewOptions } from "@noldova/git.window";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { AzureDevOpsPullRequestUpdatesComponent } from "../../../../src/app/components/azure-devops-pull-request-updates/azure-devops-pull-request-updates.component.ts";
@@ -169,6 +169,19 @@ describe("AzureDevOpsPullRequestUpdatesComponent", () => {
     expect([tab.context.callsOf("runCommandAsync"), tab.logs, tab.element.querySelector("button.row")?.getAttribute("aria-label")]).toEqual([
       [["git.openHistory", { folder: "/work/site" }], ["git.openHistory", { folder: "/work/site" }]],
       ["The Azure DevOps module's git.openHistory request failed: WindowFailure: No Git module."], "Show update 1 in the history"]);
+  });
+
+  it("lists the pushes as plain rows, opening nothing, while the app doesn't take the Git module's History, though the open repository's remote is in the organization", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    onTestFinished(GitFolder.provide(new FakeWindowPartContext(), signal("/work/site")));
+    const tab = new Tab();
+    tab.requests.answer(AzureDevOpsNames.readPullRequestUpdatesMethod, updatesOf(1).toJson());
+    tab.requests.answer(GitNames.statusMethod, azureStatus.toJson());
+
+    await tab.openAsync();
+
+    expect([tab.texts(".row").length, tab.element.querySelectorAll("button.row").length, tab.requests.methods.includes(GitNames.statusMethod)]).toEqual([1, 0, true]);
   });
 
   it("rethrows a failure to open the history that isn't the window's", async () => {
