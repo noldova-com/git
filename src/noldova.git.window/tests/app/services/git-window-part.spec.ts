@@ -18,6 +18,7 @@ import { GitRebaseComponent } from "../../../src/app/components/git-rebase/git-r
 import { GitRebasePreviewComponent } from "../../../src/app/components/git-rebase-preview/git-rebase-preview.component.ts";
 import { GitCommandLogComponent } from "../../../src/app/components/git-command-log/git-command-log.component.ts";
 import { GitCommitDetailViewComponent } from "../../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
+import { GitCommitDocumentComponent } from "../../../src/app/components/git-commit-document/git-commit-document.component.ts";
 import { GitConflictDetailComponent } from "../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
 import { GitHistoryComponent } from "../../../src/app/components/git-history/git-history.component.ts";
 import { GitRepositoryComponent } from "../../../src/app/components/git-repository/git-repository.component.ts";
@@ -164,8 +165,10 @@ describe("GitWindowPart", () => {
     context.answer("registerView", t => {
       views.push(t.name);
     });
+    let commitDocument: DocumentContribution | undefined;
     context.answer("registerDocument", t => {
       documents.push(t.name);
+      commitDocument = t.name === Resources.commitDocumentName ? t : commitDocument;
     });
     context.answer("registerCommand", t => {
       commands.push(t.name);
@@ -188,6 +191,7 @@ describe("GitWindowPart", () => {
       [Resources.openHistoryCommand, Resources.openCommandLogCommand, Resources.openConflictsCommand],
       Resources.openHistoryCommand
     ]);
+    expect([commitDocument?.padding, await commitDocument?.loadComponent()]).toEqual([ContentPadding.None, GitCommitDocumentComponent]);
   });
 
   it("registers History with the Commit view and no Commit document while the app takes the Commit view, which takes History too", async () => {
