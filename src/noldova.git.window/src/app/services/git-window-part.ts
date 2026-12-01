@@ -13,6 +13,7 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
 import { GitFolderParams, GitNames, type JsonValue } from "@noldova/git.protocol";
 
 import { GitAddKind } from "../enums/git-add-kind.ts";
+import { GitPart } from "../enums/git-part.ts";
 import type { IProvidedGitHostAccount } from "../interfaces/i-provided-git-host-account.ts";
 import { Resources } from "../../resources.ts";
 import { GitAddRequests } from "./git-add-requests.ts";
@@ -31,6 +32,7 @@ import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitStatusBar } from "./git-status-bar.ts";
 import { GitStatusFollower } from "./git-status-follower.ts";
 import { GitViewCommands } from "./git-view-commands.ts";
+import { GitViewOptions } from "./git-view-options.ts";
 import { GitWindowContext } from "./git-window-context.ts";
 import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
@@ -57,46 +59,63 @@ export class GitWindowPart implements IWindowPart {
     this.context = context;
     this.withdrawContext = GitWindowContext.provide(context);
     this.withdrawGravatars = GitAvatars.provideFallback(new GitGravatars(new GitRuntimeClient(context)));
-    context.registerView(new ViewContribution(Resources.viewName, Resources.viewTitle, Resources.viewIcon, DockSide.Right, true,
-      () => import("../components/git-view/git-view.component.ts").then(t => t.GitViewComponent), ContentPadding.None,
-      { defaultGroup: Resources.viewDefaultGroup, defaultOrder: Resources.viewDefaultOrder }));
-    context.registerView(new ViewContribution(Resources.repositoryViewName, Resources.repositoryViewTitle, Resources.repositoryViewIcon, DockSide.Left, true,
-      () => import("../components/git-repository/git-repository.component.ts").then(t => t.GitRepositoryComponent), ContentPadding.None,
-      { defaultGroup: Resources.repositoryViewDefaultGroup, defaultOrder: Resources.repositoryViewDefaultOrder }));
-    context.registerView(new ViewContribution(Resources.workspacesViewName, Resources.workspacesHeading, Resources.dashboardIcon, DockSide.Left, true,
-      () => import("../components/git-workspaces/git-workspaces.component.ts").then(t => t.GitWorkspacesComponent), ContentPadding.None,
-      { defaultGroup: Resources.workspacesViewDefaultGroup, defaultOrder: Resources.workspacesViewDefaultOrder }));
-    context.registerDocument(new DocumentContribution(Resources.historyDocumentName,
-      () => import("../components/git-history/git-history.component.ts").then(t => t.GitHistoryComponent), ContentPadding.None));
+    if (GitViewOptions.takes(GitPart.View)) {
+      context.registerView(new ViewContribution(Resources.viewName, Resources.viewTitle, Resources.viewIcon, DockSide.Right, true,
+        () => import("../components/git-view/git-view.component.ts").then(t => t.GitViewComponent), ContentPadding.None,
+        { defaultGroup: Resources.viewDefaultGroup, defaultOrder: Resources.viewDefaultOrder }));
+    }
+    if (GitViewOptions.takes(GitPart.Repository)) {
+      context.registerView(new ViewContribution(Resources.repositoryViewName, Resources.repositoryViewTitle, Resources.repositoryViewIcon, DockSide.Left, true,
+        () => import("../components/git-repository/git-repository.component.ts").then(t => t.GitRepositoryComponent), ContentPadding.None,
+        { defaultGroup: Resources.repositoryViewDefaultGroup, defaultOrder: Resources.repositoryViewDefaultOrder }));
+    }
+    if (GitViewOptions.takes(GitPart.Workspaces)) {
+      context.registerView(new ViewContribution(Resources.workspacesViewName, Resources.workspacesHeading, Resources.dashboardIcon, DockSide.Left, true,
+        () => import("../components/git-workspaces/git-workspaces.component.ts").then(t => t.GitWorkspacesComponent), ContentPadding.None,
+        { defaultGroup: Resources.workspacesViewDefaultGroup, defaultOrder: Resources.workspacesViewDefaultOrder }));
+    }
+    const takesHistory: boolean = GitViewOptions.takes(GitPart.History);
+    if (takesHistory) {
+      context.registerDocument(new DocumentContribution(Resources.historyDocumentName,
+        () => import("../components/git-history/git-history.component.ts").then(t => t.GitHistoryComponent), ContentPadding.None));
+    }
     context.registerDocument(new DocumentContribution(Resources.conflictsDocumentName,
       () => import("../components/git-conflicts/git-conflicts.component.ts").then(t => t.GitConflictsComponent), ContentPadding.None));
-    context.registerDocument(new DocumentContribution(Resources.rebaseDocumentName,
-      () => import("../components/git-rebase/git-rebase.component.ts").then(t => t.GitRebaseComponent), ContentPadding.None));
+    if (takesHistory) {
+      context.registerDocument(new DocumentContribution(Resources.rebaseDocumentName,
+        () => import("../components/git-rebase/git-rebase.component.ts").then(t => t.GitRebaseComponent), ContentPadding.None));
+    }
     context.registerView(new ViewContribution(Resources.commandLogViewName, Resources.commandLogLabel, Resources.commandLogIcon, DockSide.Bottom, false,
       () => import("../components/git-command-log/git-command-log.component.ts").then(t => t.GitCommandLogComponent), ContentPadding.None,
       { hasInstances: true, defaultGroup: Resources.commandLogDefaultGroup, defaultOrder: Resources.commandLogDefaultOrder }));
-    context.registerView(new ViewContribution(Resources.commitDetailViewName, Resources.commitDetailLabel, Resources.commitDetailIcon, DockSide.Right, true,
-      () => import("../components/git-commit-detail-view/git-commit-detail-view.component.ts").then(t => t.GitCommitDetailViewComponent), ContentPadding.None,
-      { defaultGroup: Resources.commitDetailDefaultGroup, defaultOrder: Resources.commitDetailDefaultOrder }));
+    if (takesHistory) {
+      context.registerView(new ViewContribution(Resources.commitDetailViewName, Resources.commitDetailLabel, Resources.commitDetailIcon, DockSide.Right, true,
+        () => import("../components/git-commit-detail-view/git-commit-detail-view.component.ts").then(t => t.GitCommitDetailViewComponent), ContentPadding.None,
+        { defaultGroup: Resources.commitDetailDefaultGroup, defaultOrder: Resources.commitDetailDefaultOrder }));
+    }
     context.registerView(new ViewContribution(Resources.conflictDetailViewName, Resources.conflictDetailLabel, Resources.conflictIcon, DockSide.Right, false,
       () => import("../components/git-conflict-detail/git-conflict-detail.component.ts").then(t => t.GitConflictDetailComponent), ContentPadding.None,
       { hasInstances: true, defaultGroup: Resources.conflictDetailDefaultGroup, defaultOrder: Resources.conflictDetailDefaultOrder }));
-    context.registerView(new ViewContribution(Resources.rebasePreviewViewName, Resources.rebasePreviewLabel, Resources.rebasePreviewIcon, DockSide.Right, false,
-      () => import("../components/git-rebase-preview/git-rebase-preview.component.ts").then(t => t.GitRebasePreviewComponent), ContentPadding.None,
-      { hasInstances: true, defaultGroup: Resources.rebasePreviewDefaultGroup, defaultOrder: Resources.rebasePreviewDefaultOrder }));
-    const withdrawCommitDetail: () => void = GitCommitDetails.of(context).listen();
+    if (takesHistory) {
+      context.registerView(new ViewContribution(Resources.rebasePreviewViewName, Resources.rebasePreviewLabel, Resources.rebasePreviewIcon, DockSide.Right, false,
+        () => import("../components/git-rebase-preview/git-rebase-preview.component.ts").then(t => t.GitRebasePreviewComponent), ContentPadding.None,
+        { hasInstances: true, defaultGroup: Resources.rebasePreviewDefaultGroup, defaultOrder: Resources.rebasePreviewDefaultOrder }));
+    }
+    const withdrawCommitDetail: () => void = takesHistory ? GitCommitDetails.of(context).listen() : () => undefined;
     const withdrawConflictDetail: () => void = GitConflictDetails.of(context).listen();
-    const withdrawRebasePreview: () => void = GitRebasePreviews.of(context).listen();
+    const withdrawRebasePreview: () => void = takesHistory ? GitRebasePreviews.of(context).listen() : () => undefined;
     this.withdrawDetailViews = () => {
       withdrawCommitDetail();
       withdrawConflictDetail();
       withdrawRebasePreview();
     };
-    context.registerCommand(new CommandContribution(Resources.openHistoryCommand, Resources.openHistoryTitle, Resources.historyIcon, null,
-      async (commandArguments: JsonValue) => {
-        await GitWorkspacePages.openRepositoryAsync(context, GitFolderParams.fromJson(commandArguments).folder);
-        return null;
-      }));
+    if (takesHistory) {
+      context.registerCommand(new CommandContribution(Resources.openHistoryCommand, Resources.openHistoryTitle, Resources.historyIcon, null,
+        async (commandArguments: JsonValue) => {
+          await GitWorkspacePages.openRepositoryAsync(context, GitFolderParams.fromJson(commandArguments).folder);
+          return null;
+        }));
+    }
     context.registerCommand(new CommandContribution(Resources.openCommandLogCommand, Resources.openCommandLogTitle, Resources.commandLogIcon, null,
       async (commandArguments: JsonValue) => {
         GitCommandLogs.open(context, GitFolderParams.fromJson(commandArguments).folder);
@@ -113,28 +132,32 @@ export class GitWindowPart implements IWindowPart {
     GitCloneFolders.restore();
     GitWorkspaces.restore();
     GitRebasing.restore();
-    context.registerDocument(new DocumentContribution(Resources.workspaceDocumentName,
-      () => import("../components/git-workspace/git-workspace.component.ts").then(t => t.GitWorkspaceComponent), ContentPadding.None));
-    context.registerDocument(new DocumentContribution(Resources.workspaceAcrossDocumentName,
-      () => import("../components/git-workspace-across-view/git-workspace-across-view.component.ts").then(t => t.GitWorkspaceAcrossViewComponent), ContentPadding.None));
-    context.registerCommand(new CommandContribution(Resources.openWorkspaceCommand, Resources.openDashboardTitle, Resources.dashboardIcon, null,
-      async (commandArguments: JsonValue) => {
-        GitWorkspacePages.open(context, Object.isNull(commandArguments) ? null : JsonReader.fromValue(commandArguments).readNullableString("id"));
+    if (GitViewOptions.takes(GitPart.Workspaces)) {
+      context.registerDocument(new DocumentContribution(Resources.workspaceDocumentName,
+        () => import("../components/git-workspace/git-workspace.component.ts").then(t => t.GitWorkspaceComponent), ContentPadding.None));
+      context.registerDocument(new DocumentContribution(Resources.workspaceAcrossDocumentName,
+        () => import("../components/git-workspace-across-view/git-workspace-across-view.component.ts").then(t => t.GitWorkspaceAcrossViewComponent), ContentPadding.None));
+      context.registerCommand(new CommandContribution(Resources.openWorkspaceCommand, Resources.openDashboardTitle, Resources.dashboardIcon, null,
+        async (commandArguments: JsonValue) => {
+          GitWorkspacePages.open(context, Object.isNull(commandArguments) ? null : JsonReader.fromValue(commandArguments).readNullableString("id"));
+          return null;
+        }));
+      context.registerCommand(new CommandContribution(Resources.openAcrossCommand, Resources.acrossHeading, Resources.workspaceAcrossIcon, null, async () => {
+        GitWorkspaceAcrossViews.open(context);
         return null;
       }));
-    context.registerCommand(new CommandContribution(Resources.openAcrossCommand, Resources.acrossHeading, Resources.workspaceAcrossIcon, null, async () => {
-      GitWorkspaceAcrossViews.open(context);
-      return null;
-    }));
-    for (const [name, title, icon, kind] of [[Resources.cloneCommand, Resources.cloneCommandTitle, Resources.cloneIcon, GitAddKind.Clone],
-      [Resources.initCommand, Resources.initCommandTitle, Resources.initIcon, GitAddKind.Init]] as const)
-      context.registerCommand(new CommandContribution(name, title, icon, null, async () => {
-        GitWorkspacePages.open(context, null);
-        GitAddRequests.ask(kind);
-        return null;
-      }));
-    for (const command of GitViewCommands.contributions())
-      context.registerCommand(command);
+      for (const [name, title, icon, kind] of [[Resources.cloneCommand, Resources.cloneCommandTitle, Resources.cloneIcon, GitAddKind.Clone],
+        [Resources.initCommand, Resources.initCommandTitle, Resources.initIcon, GitAddKind.Init]] as const)
+        context.registerCommand(new CommandContribution(name, title, icon, null, async () => {
+          GitWorkspacePages.open(context, null);
+          GitAddRequests.ask(kind);
+          return null;
+        }));
+    }
+    if (GitViewOptions.takes(GitPart.View)) {
+      for (const command of GitViewCommands.contributions())
+        context.registerCommand(command);
+    }
     context.registerSettingsPage(new SettingsPageContribution(Resources.accountsPage,
       () => import("../components/git-accounts/git-accounts.component.ts").then(t => t.GitAccountsComponent)));
     this.unfollowAccounts = GitHostAccounts.follow(accounts => {

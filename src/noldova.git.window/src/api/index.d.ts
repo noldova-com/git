@@ -813,6 +813,26 @@ export declare class GitFolder {
 }
 
 /**
+ * A part of the module an app may take, through {@link GitViewOptions.parts}.
+ */
+export declare enum GitPart {
+  /** The Git view, with its Fetch, Pull, Push, Stash, Stage all, Commit and New branch commands and their shortcuts. */
+  View = "View",
+  /** A repository's History document, the command that opens it, and the Commit view, Rebase and Rebase preview that History opens. */
+  History = "History",
+  /**
+   * The Repository view; History shows it beside a repository only while it is taken. It opens repositories in History, so an app that takes it
+   * takes History too.
+   */
+  Repository = "Repository",
+  /**
+   * The Workspaces view, the Dashboard and Across documents and the commands that open them, Clone and Init. It opens repositories in History, so
+   * an app that takes it takes History too.
+   */
+  Workspaces = "Workspaces"
+}
+
+/**
  * How an app wants the Git view laid out.
  * @example
  * ```ts
@@ -842,6 +862,26 @@ export declare class GitViewOptions {
    * ```
    */
   public static readonly showsAiFeatures: WritableSignal<boolean>;
+  /**
+   * The parts the module registers, `null` by default for every part. An app sets it before the window part activates; a part left out never
+   * registers its views, documents or commands, so it reaches no layout, Reset layout, menu, Search or shortcut, and no part taken opens it. The
+   * Conflicts document with its Conflict view, the command log, the accounts settings page and the status bar stay with every choice; the status
+   * bar's branch opens History only while History is taken.
+   * @example
+   * ```ts
+   * import { GitPart, GitViewOptions } from "@noldova/git.window";
+   *
+   * export function takeGitViewOnly(): void {
+   *   GitViewOptions.parts.set([GitPart.View]);
+   * }
+   * ```
+   */
+  public static readonly parts: WritableSignal<readonly GitPart[] | null>;
+  /**
+   * Whether the module registers `part`: true while {@link GitViewOptions.parts} is `null` or holds it.
+   * @param part The part asked about.
+   */
+  public static takes(part: GitPart): boolean;
 }
 
 /**

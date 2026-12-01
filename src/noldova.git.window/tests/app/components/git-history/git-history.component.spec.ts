@@ -18,6 +18,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
+import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitBranchView } from "../../../../src/app/models/git-branch-view.ts";
 import type { GitCommitView } from "../../../../src/app/models/git-commit-view.ts";
 import { GitAvatars } from "../../../../src/app/services/git-avatars.ts";
@@ -26,6 +27,7 @@ import type { GitDetailView } from "../../../../src/app/services/git-detail-view
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitPendingSwitch } from "../../../../src/app/services/git-pending-switch.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -426,6 +428,48 @@ describe("GitHistoryComponent", () => {
     await fixture.whenStable();
 
     expect([behind, context.callsOf("showView")]).toEqual([0, [["git.repository"], ["git.repository"]]]);
+  });
+
+  it("brings no Repository view forward as its tab becomes the window's active document while the app takes the Git view and History only", async () => {
+    GitViewOptions.parts.set([GitPart.View, GitPart.History]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const active: WritableSignal<boolean> = signal(false);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.graph": graph.toJson() });
+    GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: active }]);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+
+    active.set(true);
+    await fixture.whenStable();
+
+    expect([active(), context.callsOf("showView")]).toEqual([true, []]);
+  });
+
+  it("brings no Git view forward when the person clicks the changes row while the app takes History without the Git view", async () => {
+    GitViewOptions.parts.set([GitPart.History]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const options = (): readonly HTMLElement[] => [...element.querySelectorAll<HTMLElement>("[role=option]")];
+    await untilAsync(element, () => options().length === 3);
+    options()[1]?.click();
+    await untilAsync(element, () => !Object.isNull(GitViewing.commitOf(GitFixtures.folder)));
+    const before: number = context.callsOf("showView").length;
+
+    options()[0]?.click();
+    await untilAsync(element, () => Object.isNull(GitViewing.commitOf(GitFixtures.folder)));
+
+    expect(context.callsOf("showView").slice(before)).toEqual([]);
   });
 
   it("puts its repository first among the repositories opened lately once its first read finds it, as a tab restored with the window or opened from the panel does", async () => {
