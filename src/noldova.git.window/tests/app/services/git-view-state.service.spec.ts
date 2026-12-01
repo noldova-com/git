@@ -387,6 +387,29 @@ describe("GitViewStateService", () => {
       .toEqual([["Fix it", null], ["Fix it", "The hook refused."], "The runtime stopped.", ["", null]]);
   });
 
+  it("shows why an undo was refused when the status or a ref it would put back moved, though a commit keeps a moved status quiet, so an Undo never looks done when nothing was undone", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entry: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-30T17:46:00Z", "develop", "develop", [], UndoMode.Checkpoint, null, null, "c-1", ["src/b.ts"]);
+    const statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
+    const undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change.";
+    let undo: JsonValue | Error = GitFixtures.failure(FailureCode.Stale, null, statusMoved);
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commit": GitFixtures.failure(FailureCode.Stale), "git.undo": () => undo });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    await state.commitAsync("Fix it");
+    const afterCommit: string | null = state.failure();
+    await state.undoEntryAsync(entry);
+    const afterStatus: string | null = state.failure();
+    undo = GitFixtures.failure(FailureCode.Stale, null, undoMoved);
+    await state.undoEntryAsync(entry);
+    const afterRef: string | null = state.failure();
+    undo = null;
+    await state.undoEntryAsync(entry);
+
+    expect([afterCommit, afterStatus, afterRef, state.failure(), state.busy()]).toEqual([null, statusMoved, undoMoved, null, false]);
+  });
+
   it("writes nothing without a status or while another write runs", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let finish: () => void = () => undefined;

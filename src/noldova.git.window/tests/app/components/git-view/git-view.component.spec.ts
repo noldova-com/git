@@ -635,6 +635,23 @@ describe("GitViewComponent", () => {
     expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "7", basedOn: "f1" }]);
   });
 
+  it("passes an undo of a discard that fails outside Git to the window's error handler", async () => {
+    const discard: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", ["b.ts"]);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.discard": null, "git.undo": () => new Error("undo broke"), "git.journal": new GitJournal([discard], true).toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    });
+    const handled: string[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(String(error)));
+
+    await view.state.discardAsync(["b.ts"]);
+    await view.fixture.whenStable();
+    await view.clickAsync(".discarded .undo");
+    await Wait.until(() => handled.length === 1);
+
+    expect(handled).toEqual(["Error: undo broke"]);
+  });
+
   it("shows a refused write as an alert until it is dismissed", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,

@@ -28,6 +28,7 @@ import { RequestDeniedException } from "../../src/exceptions/request-denied.exce
 import { RequestExpiredException } from "../../src/exceptions/request-expired.exception.ts";
 import { RequestMovedException } from "../../src/exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../../src/exceptions/request-withdrawn.exception.ts";
+import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
@@ -161,7 +162,7 @@ describe("WriteRunner", () => {
     writing = [];
     written = [];
     journal = new Journal();
-    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t));
+    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false);
     shown = [];
   });
 
@@ -357,14 +358,27 @@ describe("WriteRunner", () => {
     assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [["git.test", UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
   });
 
+  test("refuses a write, running nothing and telling no folder is being written, while an undo's restore it stopped waiting for still runs in the repository", async () => {
+    const restoring: string[] = [];
+    const held = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), t => {
+      restoring.push(t);
+      return true;
+    });
+    const write = new RecordingWrite();
+
+    await rejectsAsync(RestoreRunningException, held.runAsync(folders, await basedOnAsync(), write, null), FailureCode.Refused);
+
+    assert.deepEqual([write.ran, writing, written, restoring, journal.read(folders.commonGitFolder).entries], [[], [], [], [folders.top], []]);
+  });
+
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {
     const unreadable = new FailingAfterReader(runner);
     unreadable.failure = new GitFailedException("for-each-ref", { text: "failed\n", source: UntrustedSource.Repository });
-    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null);
+    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
 
     const broken = new FailingAfterReader(runner);
-    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
+    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
       { message: "unread" });
   });
 
@@ -380,7 +394,7 @@ describe("WriteRunner", () => {
 
   test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
     const refusing = new RefusingReader(runner);
-    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined);
+    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false);
     const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     refusing.failure = new NothingStagedException();
 

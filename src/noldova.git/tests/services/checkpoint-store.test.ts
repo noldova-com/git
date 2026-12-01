@@ -152,6 +152,87 @@ describe("CheckpointStore", () => {
     });
   });
 
+  describe("its limit on an undo from a checkpoint", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("fails a preview still running 2 minutes on, and not a millisecond before, saying nothing was undone, tells the module to stop, and restores nothing", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onPreview = () => new Promise<void>(() => undefined);
+      let settled = false;
+
+      const restore = new CheckpointStore(() => checkpoints).restoreAsync(top, FakeCheckpoints.id, ["a.txt"]).finally(() => {
+        settled = true;
+      });
+      const rejected = assert.rejects(restore, failed("The checkpoint to undo from didn't answer within 2 minutes, so nothing was undone. Try again; if it happens again, restart the app."));
+      await vi.advanceTimersByTimeAsync(119_999);
+      const before = [settled, checkpoints.previewSignals[0]?.aborted];
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+
+      assert.deepEqual([before, checkpoints.previewSignals[0]?.aborted, checkpoints.restores.length, vi.getTimerCount()], [[false, false], true, 0, 0]);
+    });
+
+    test("fails a restore still running 2 minutes after its preview answered, and not a millisecond before, saying it may still be putting files back, tells the module to stop, and holds the repository until the module's restore ends", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      const { promise: ended, resolve: end } = Promise.withResolvers<void>();
+      checkpoints.onPreview = () => new Promise<void>(t => setTimeout(t, 90_000));
+      checkpoints.onRestore = () => ended;
+      const store = new CheckpointStore(() => checkpoints);
+      let settled = false;
+
+      const restore = store.restoreAsync(top, FakeCheckpoints.id, ["a.txt"]).finally(() => {
+        settled = true;
+      });
+      const rejected = assert.rejects(restore, failed("Putting the files back from the checkpoint didn't finish within 2 minutes, and it may still be putting files back. "
+        + "Git holds this repository's writes until it ends; check the files then."));
+      await vi.advanceTimersByTimeAsync(90_000 + 119_999);
+      const before = [settled, checkpoints.restoreSignals[0]?.aborted, store.isRestoring(top)];
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+      const stopped = [checkpoints.restoreSignals[0]?.aborted, store.isRestoring(top), store.isRestoring(path.resolve("work", "other"))];
+      end();
+      await vi.advanceTimersByTimeAsync(0);
+
+      assert.deepEqual([before, checkpoints.previewSignals[0]?.aborted, stopped, store.isRestoring(top), vi.getTimerCount()],
+        [[false, false, false], false, [true, true, false], false, 0]);
+    });
+
+    test("holds the repository when the request is cancelled while the module restores, until the module's restore fails", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      const { promise: ended, reject: fail } = Promise.withResolvers<void>();
+      const { promise: restoring, resolve: started } = Promise.withResolvers<void>();
+      checkpoints.onRestore = () => {
+        started();
+        return ended;
+      };
+      const store = new CheckpointStore(() => checkpoints);
+      const cancel = new AbortController();
+
+      const restore = store.restoreAsync(top, FakeCheckpoints.id, ["a.txt"], cancel.signal);
+      await restoring;
+      cancel.abort(new Error("The window went away."));
+      await assert.rejects(restore, /The window went away\./u);
+      const held = store.isRestoring(top);
+      fail(new Error("The module's restore failed."));
+      await vi.advanceTimersByTimeAsync(0);
+
+      assert.deepEqual([held, store.isRestoring(top)], [true, false]);
+    });
+
+    test("leaves the repository free when the module's restore answers within the limit", async () => {
+      const store = new CheckpointStore(() => new FakeCheckpoints());
+
+      await store.restoreAsync(top, FakeCheckpoints.id, ["a.txt"]);
+
+      assert.equal(store.isRestoring(top), false);
+    });
+  });
+
   test("knows the checkpoints module's service by its methods", () => {
     assert.deepEqual([
       CheckpointStore.isCheckpoints(new FakeCheckpoints()),

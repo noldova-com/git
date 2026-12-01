@@ -54,7 +54,7 @@ export class GitUndoMenuComponent {
   }
 
   protected undo(entry: GitJournalEntry): void {
-    void this.state.undoEntryAsync(entry);
+    void this.state.undoEntryAsync(entry).catch((error: unknown) => this.errors.handleError(error));
   }
 
   private keepFocus(): void {

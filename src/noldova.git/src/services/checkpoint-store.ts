@@ -19,6 +19,7 @@ import { Resources } from "../resources.ts";
 
 export class CheckpointStore {
   private readonly find: () => ICheckpoints | null;
+  private readonly restoring: Map<string, Promise<void>> = new Map();
 
   public constructor(find: () => ICheckpoints | null) {
     this.find = find;
@@ -26,6 +27,10 @@ export class CheckpointStore {
 
   public get isAvailable(): boolean {
     return !Object.isNull(this.find());
+  }
+
+  public isRestoring(top: string): boolean {
+    return this.restoring.has(top);
   }
 
   public static isCheckpoints(service: object): service is ICheckpoints {
@@ -36,28 +41,39 @@ export class CheckpointStore {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       return null;
-    const result = await CheckpointStore.withinAsync(within => checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), within), signal);
+    const result = await CheckpointStore.withinAsync(within => checkpoints.captureAsync(new CaptureRequest(CheckpointStore.folderOf(top), label, null, paths), within),
+      Resources.captureTimedOut, signal);
     if (!result.outcome.isCaptured || Object.isNull(result.checkpoint))
       throw new CheckpointFailedException(Resources.formatCaptureFailed(result.outcome.value, result.contentLimit, change));
     return result.checkpoint.id;
   }
 
-  public async restoreAsync(top: string, checkpoint: string, paths: readonly string[], signal?: AbortSignal): Promise<void> {
+  public async restoreAsync(top: string, checkpoint: string, paths: readonly string[], signal?: AbortSignal, beforeRestore?: () => Promise<void>): Promise<void> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       throw new UndoNotPossibleException();
     const folder = CheckpointStore.folderOf(top);
-    const preview = await checkpoints.previewRestoreAsync(new PreviewRequest(folder, checkpoint, paths), signal);
+    const preview = await CheckpointStore.withinAsync(within => checkpoints.previewRestoreAsync(new PreviewRequest(folder, checkpoint, paths), within),
+      Resources.previewTimedOut, signal);
     if (!preview.outcome.isPlanned || Object.isNull(preview.plan))
       throw new CheckpointFailedException(Resources.formatRestoreFailed(preview.outcome.value));
-    const restore = await checkpoints.restoreAsync(new RestoreRequest(folder, preview.plan), signal);
+    const plan = preview.plan;
+    await beforeRestore?.();
+    const restore = await CheckpointStore.withinAsync(within => checkpoints.restoreAsync(new RestoreRequest(folder, plan), within), Resources.restoreTimedOut, signal,
+      running => this.holdUntilSettled(top, running));
     if (!restore.outcome.isRestored)
       throw new CheckpointFailedException(Resources.formatRestoreFailed(restore.outcome.value));
   }
 
-  private static async withinAsync<T>(run: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  private holdUntilSettled(top: string, running: Promise<unknown>): void {
+    this.restoring.set(top, running.then(() => undefined, () => undefined).finally(() => this.restoring.delete(top)));
+  }
+
+  private static async withinAsync<T>(
+    run: (signal: AbortSignal) => Promise<T>, timedOut: string, signal?: AbortSignal, onLeft?: (running: Promise<T>) => void
+  ): Promise<T> {
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(new CheckpointFailedException(Resources.captureTimedOut)), Resources.captureDeadline);
+    const timer = setTimeout(() => deadline.abort(new CheckpointFailedException(timedOut)), Resources.checkpointDeadline);
     const within = Object.isUndefined(signal) ? deadline.signal : AbortSignal.any([signal, deadline.signal]);
     const { promise: stopped, reject } = Promise.withResolvers<never>();
     const stop = (): void => reject(within.reason);
@@ -65,8 +81,14 @@ export class CheckpointStore {
       stop();
     else
       within.addEventListener("abort", stop, { once: true });
+    const running: Promise<T> = run(within);
     try {
-      return await Promise.race([run(within), stopped]);
+      return await Promise.race([running, stopped]);
+    }
+    catch (error) {
+      if (within.aborted)
+        onLeft?.(running);
+      throw error;
     }
     finally {
       clearTimeout(timer);

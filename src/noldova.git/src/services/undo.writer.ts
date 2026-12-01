@@ -9,7 +9,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
@@ -18,10 +18,12 @@ import { UndoDuringOperationException } from "../exceptions/undo-during-operatio
 import { UndoMovedException } from "../exceptions/undo-moved.exception.ts";
 import { UndoNotPossibleException } from "../exceptions/undo-not-possible.exception.ts";
 import { UndoOtherWorktreeException } from "../exceptions/undo-other-worktree.exception.ts";
+import { UndoPathsChangedException } from "../exceptions/undo-paths-changed.exception.ts";
 import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { UndoUnknownException } from "../exceptions/undo-unknown.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import { NameMatching } from "../models/name-matching.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -34,6 +36,7 @@ import { FilePresence } from "./file-presence.ts";
 import type { Journal } from "./journal.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
+import { StatusReader } from "./status.reader.ts";
 import { WorktreesReader } from "./worktrees.reader.ts";
 
 export class UndoWriter implements IGitWrite {
@@ -46,6 +49,7 @@ export class UndoWriter implements IGitWrite {
   private readonly journal: Journal;
   private readonly checkpoints: CheckpointStore;
   private readonly worktrees: WorktreesReader;
+  private readonly statuses: StatusReader;
   private readonly id: string;
 
   public readonly method: string = GitNames.undoMethod;
@@ -57,7 +61,12 @@ export class UndoWriter implements IGitWrite {
     this.journal = journal;
     this.checkpoints = checkpoints;
     this.worktrees = new WorktreesReader(runner);
+    this.statuses = new StatusReader(runner);
     this.id = id;
+  }
+
+  public isBasedOnStatus(folders: RepositoryFolders): boolean {
+    return this.journal.find(folders.commonGitFolder, this.id)?.undo !== UndoMode.Checkpoint;
   }
 
   public refuse(status: GitStatus): void {
@@ -78,6 +87,16 @@ export class UndoWriter implements IGitWrite {
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const entry = this.entryOf(folders, status);
+    if (entry.undo === UndoMode.Checkpoint) {
+      if (UndoWriter.hasChangedPaths(entry, status))
+        throw new UndoPathsChangedException();
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, async () => {
+        if (UndoWriter.hasChangedPaths(entry, await this.statuses.readAsync(folders, signal)))
+          throw new UndoPathsChangedException();
+      });
+      this.journal.remove(folders.commonGitFolder, entry.id);
+      return;
+    }
     const now = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(entry.undo), signal);
     if (!UndoWriter.isUnmoved(entry, now))
       throw new UndoMovedException();
@@ -100,8 +119,6 @@ export class UndoWriter implements IGitWrite {
     await this.refuseCheckedOutAsync(folders, rest, entry.branchAfter, signal);
     if (entry.undo === UndoMode.Index)
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
-    if (entry.undo === UndoMode.Checkpoint)
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal);
     if (!Object.isNull(rename))
       await this.runGitAsync(folders, rename, signal);
     else if (entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep)
@@ -264,6 +281,12 @@ export class UndoWriter implements IGitWrite {
   private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<ProgramResult> {
     const run = ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
     return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
+  }
+
+  private static hasChangedPaths(entry: GitJournalEntry, status: GitStatus): boolean {
+    const names = new NameMatching(true, true);
+    const paths = new Set(entry.paths.map(t => names.keyOf(t)));
+    return status.entries.some(t => t.worktree !== FileState.Unmodified && paths.has(names.keyOf(t.path)));
   }
 
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {

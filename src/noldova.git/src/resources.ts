@@ -163,9 +163,15 @@ export class Resources {
   public static readonly gravatarTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
   public static readonly gravatarUserAgent: string = "Noldova-Git";
   public static readonly gravatarDeadline: number = 5_000;
-  public static readonly captureDeadline: number = 120_000;
+  public static readonly checkpointDeadline: number = 120_000;
   public static readonly captureTimedOut: string =
     "The checkpoint before this change didn't finish within 2 minutes, so nothing was changed. Try again; if it happens again, restart the app.";
+  public static readonly previewTimedOut: string =
+    "The checkpoint to undo from didn't answer within 2 minutes, so nothing was undone. Try again; if it happens again, restart the app.";
+  public static readonly restoreTimedOut: string =
+    "Putting the files back from the checkpoint didn't finish within 2 minutes, and it may still be putting files back. Git holds this repository's writes until it ends; check the files then.";
+  public static readonly restoreStillRunning: string =
+    "An undo is still putting files back from a checkpoint in this repository, so nothing was changed. Try again once it ends.";
   public static readonly maximumGravatarBytes: number = 65_536;
   public static readonly gravatarCacheSize: number = 500;
   public static readonly acceptHeader: string = "Accept";
@@ -737,6 +743,7 @@ export class Resources {
   public static readonly rebasePlanMoved: string = "The branch has moved since its rebase plan was read, so its steps no longer match the commits to rebase; read the plan again.";
   public static readonly rebaseRangeArguments: readonly string[] = ["rev-list", "--no-merges", "--right-only"];
   public static readonly undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change.";
+  public static readonly undoPathsChanged: string = "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.";
   public static readonly undoOtherWorktree: string = "The write was made in another worktree of this repository, so it can only be undone there.";
   public static readonly checkpointsService: string = "checkpoints.service";
   public static readonly checkpointsMethods: readonly string[] = ["captureAsync", "previewRestoreAsync", "restoreAsync"];

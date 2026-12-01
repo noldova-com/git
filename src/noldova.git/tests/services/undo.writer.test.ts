@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -20,6 +20,7 @@ import type { GitFailureException } from "../../src/exceptions/git-failure.excep
 import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
 import { UndoDuringOperationException } from "../../src/exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
+import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
 import { UndoBranchCheckedOutException } from "../../src/exceptions/undo-branch-checked-out.exception.ts";
 import { UndoOtherWorktreeException } from "../../src/exceptions/undo-other-worktree.exception.ts";
@@ -100,7 +101,7 @@ describe("UndoWriter", () => {
     filters = new FilterOptionsReader(runner);
     journal = new Journal();
     checkpoints = new FakeCheckpoints();
-    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined);
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false);
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
   });
 
@@ -509,6 +510,71 @@ describe("UndoWriter", () => {
     assert.deepEqual([discard.undo, discard.checkpoint, discard.paths, discarded], [UndoMode.Checkpoint, FakeCheckpoints.id, ["a.txt", "new.txt"], ""]);
     assert.deepEqual(fake.previews.map(t => [t.checkpoint, t.paths, t.folder.path]), [[FakeCheckpoints.id, ["a.txt", "new.txt"], folders.top]]);
     assert.deepEqual([await statusOf(), journal.find(folders.commonGitFolder, discard.id)], [" M a.txt\n?? b.txt\n?? new.txt\n", null]);
+  });
+
+  test("undoes a discard though another branch moved during it and again since, putting back only its paths and leaving that branch where it is now", async () => {
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    const main = await idOf("main");
+    const side = await idOf("side");
+    await repository.writeAsync("a.txt", "edited\n");
+    fake.onCapture = async () => {
+      await repository.runGitAsync(["update-ref", "refs/heads/side", main]);
+    };
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    await repository.runGitAsync(["update-ref", "refs/heads/side", side]);
+    fake.onRestore = async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+    };
+
+    await undoAsync(discard);
+
+    assert.deepEqual(discard.moves.map(t => t.name), ["refs/heads/side"]);
+    assert.deepEqual([fake.restores.length, await statusOf(), await idOf("side"), journal.find(folders.commonGitFolder, discard.id)], [1, " M a.txt\n", side, null]);
+  });
+
+  test("undoes a discard of a file with staged changes, which the discard leaves staged, though another file changed after the status the undo was based on", async () => {
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    await repository.writeAsync("a.txt", "staged\n");
+    await repository.runGitAsync(["add", "a.txt"]);
+    await repository.writeAsync("a.txt", "edited\n");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const basedOn = (await statuses.readAsync(folders)).fingerprint;
+    await repository.writeAsync("b.txt", "later\n");
+    fake.onRestore = async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+    };
+
+    await writes.runAsync(folders, basedOn, new UndoWriter(runner, snapshots, journal, store, discard.id), null);
+
+    assert.deepEqual([fake.restores.length, await statusOf(), journal.find(folders.commonGitFolder, discard.id)], [1, "MM a.txt\n?? b.txt\n", null]);
+  });
+
+  test("refuses to undo a discard once a path it put back changed since, saying why, restoring nothing and keeping its entry", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    await repository.writeAsync("a.txt", "edited again\n");
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+
+    await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoPathsChangedException && error.code === FailureCode.Stale
+      && error.message === "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.");
+
+    assert.deepEqual([fake.previews.length, fake.restores.length, await statusOf(), journal.find(folders.commonGitFolder, discard.id)?.id], [0, 0, " M a.txt\n", discard.id]);
+  });
+
+  test("refuses to undo a discard when a path it put back changes while the checkpoint's preview runs, restoring nothing and keeping the change and the entry", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    fake.onPreview = () => repository.writeAsync("a.txt", "edited during the preview\n");
+
+    await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoPathsChangedException && error.code === FailureCode.Stale);
+
+    assert.deepEqual([fake.previews.length, fake.restores.length, await readFile(path.join(repository.folder, "a.txt"), "utf8"), journal.find(folders.commonGitFolder, discard.id)?.id],
+      [1, 0, "edited during the preview\n", discard.id]);
   });
 
   test("can't undo a discard once the checkpoints module is off, and keeps its entry", async () => {

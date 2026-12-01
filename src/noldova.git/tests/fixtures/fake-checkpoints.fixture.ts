@@ -23,7 +23,9 @@ export class FakeCheckpoints implements ICheckpoints {
   public readonly captures: CaptureRequest[] = [];
   public readonly captureSignals: (AbortSignal | undefined)[] = [];
   public readonly previews: PreviewRequest[] = [];
+  public readonly previewSignals: (AbortSignal | undefined)[] = [];
   public readonly restores: RestoreRequest[] = [];
+  public readonly restoreSignals: (AbortSignal | undefined)[] = [];
   private static readonly TOO_LARGE: CaptureResult = new CaptureResult(CaptureOutcome.TooLarge, null, null, null, 2 * 1024 * 1024 * 1024, 1024 * 1024 * 1024);
   private static readonly CHECKPOINT: Checkpoint = new Checkpoint(FakeCheckpoints.id, new Date("2026-11-22T12:00:00.000Z"), CaptureMode.EveryFile, null, []);
 
@@ -33,6 +35,7 @@ export class FakeCheckpoints implements ICheckpoints {
   public refusesWholeFolder: boolean = false;
   public readonly held: string[] = [];
   public onCapture: () => Promise<void> = () => Promise.resolve();
+  public onPreview: () => Promise<void> = () => Promise.resolve();
   public onRestore: (request: RestoreRequest) => Promise<void> = () => Promise.resolve();
 
   public async captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult> {
@@ -43,13 +46,16 @@ export class FakeCheckpoints implements ICheckpoints {
     return this.refusesWholeFolder && Object.isNull(request.paths) ? FakeCheckpoints.TOO_LARGE : this.capture;
   }
 
-  public previewRestoreAsync(request: PreviewRequest): Promise<PreviewResult> {
+  public async previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult> {
     this.previews.push(request);
-    return Promise.resolve(this.preview);
+    this.previewSignals.push(signal);
+    await this.onPreview();
+    return this.preview;
   }
 
-  public async restoreAsync(request: RestoreRequest): Promise<RestoreResult> {
+  public async restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult> {
     this.restores.push(request);
+    this.restoreSignals.push(signal);
     await this.onRestore(request);
     return this.restore;
   }

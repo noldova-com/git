@@ -17,6 +17,7 @@ import { userEvent } from "vitest/browser";
 import { GitUndoMenuComponent } from "../../../../src/app/components/git-undo-menu/git-undo-menu.component.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 const AT: string = "2026-11-22T20:15:00Z";
 const time: string = DatePattern.format(new Date(AT), "MMM d, h:mm a");
@@ -33,6 +34,7 @@ class Menu {
   public readonly handled: unknown[] = [];
   public reads: number = 0;
   public failure: Error | null = null;
+  public undoFailure: Error | null = null;
   public journal: Promise<readonly GitJournalEntry[]> | null = null;
   public readonly fixture: ComponentFixture<GitUndoMenuComponent>;
 
@@ -45,6 +47,8 @@ class Menu {
         this.recentActions.set(await this.journal);
     }, undoEntryAsync: async (entry: GitJournalEntry): Promise<void> => {
       this.undone.push(entry);
+      if (!Object.isNull(this.undoFailure))
+        throw this.undoFailure;
     } };
     TestBed.configureTestingModule({ providers: [{ provide: GitViewStateService, useValue: state },
       { provide: ErrorHandler, useValue: { handleError: (error: unknown) => this.handled.push(error) } }] });
@@ -197,6 +201,18 @@ describe("GitUndoMenuComponent", () => {
     await menu.settleAsync();
 
     expect(menu.undone).toEqual([stage]);
+  });
+
+  it("passes an undo that fails outside Git to the window's error handler", async () => {
+    const menu: Menu = new Menu();
+    menu.undoFailure = new Error("The runtime went away.");
+    menu.recentActions.set([entryOf("6", "git.stage", "main", UndoMode.Index)]);
+    await menu.openAsync();
+
+    menu.items[0]?.click();
+    await Wait.until(() => menu.handled.length === 1);
+
+    expect(menu.handled).toEqual([menu.undoFailure]);
   });
 
   it("passes a read that fails to the window's error handler", async () => {
