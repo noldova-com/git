@@ -26,7 +26,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <section class="list" [attr.aria-label]="resources.updatesTab">
     @for (update of list.updates; track update.number) {
-      @if (folder(); as folder) {
+      @if (showsHistory && folder(); as folder) {
         <button type="button" class="row" [attr.aria-label]="resources.formatShowUpdate(update.number)" (click)="open(folder, update)">
           <ng-container *ngTemplateOutlet="parts; context: { $implicit: update }" />
         </button>

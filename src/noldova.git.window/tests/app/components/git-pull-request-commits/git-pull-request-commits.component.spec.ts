@@ -16,7 +16,9 @@ import { HostPullRequestCommit, HostPullRequestCommits, HostReference } from "@n
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitPullRequestCommitsComponent } from "../../../../src/app/components/git-pull-request-commits/git-pull-request-commits.component.ts";
+import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
@@ -157,6 +159,20 @@ describe("GitPullRequestCommitsComponent", () => {
     expect([tab.context.callsOf("openLinkAsync"), tab.context.callsOf("runCommandAsync"), tab.host.asked]).toEqual([[[`${URL}/commits/${FIRST}`]], [], [URL]]);
   });
 
+
+  it("opens a commit's page on the host, never History, while the app doesn't take History, though the open repository is the pull request's", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const tab = new Tab();
+    tab.host.folder = "/work/site";
+    tab.requests.answer(TestPullRequestHost.commitsMethod, commitsOf(1).toJson());
+    tab.context.answer("openLinkAsync", async () => undefined);
+    await tab.openAsync();
+
+    await tab.clickAsync(".row");
+
+    expect([tab.context.callsOf("openLinkAsync"), tab.context.callsOf("runCommandAsync")]).toEqual([[[`${URL}/commits/${FIRST}`]], []]);
+  });
 
   it("shows a commit in the Git module's history when the open repository is the pull request's, and logs a history it can't open", async () => {
     const tab = new Tab();

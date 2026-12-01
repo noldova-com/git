@@ -8,7 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 
-import type { GitPart } from "../enums/git-part.ts";
+import { GitPart } from "../enums/git-part.ts";
 
 export class GitViewOptions {
   public static readonly showsBranch: WritableSignal<boolean> = signal(true);
@@ -17,6 +17,8 @@ export class GitViewOptions {
 
   public static takes(part: GitPart): boolean {
     const parts: readonly GitPart[] | null = GitViewOptions.parts();
-    return Object.isNull(parts) || parts.includes(part);
+    if (Object.isNull(parts) || parts.includes(part))
+      return true;
+    return part === GitPart.History && (parts.includes(GitPart.Repository) || parts.includes(GitPart.Workspaces));
   }
 }

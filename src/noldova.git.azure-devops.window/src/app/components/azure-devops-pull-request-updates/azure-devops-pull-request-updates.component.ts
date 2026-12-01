@@ -31,6 +31,7 @@ export class AzureDevOpsPullRequestUpdatesComponent {
   private readonly dates: TimeFormatService = inject(TimeFormatService);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly showsHistory: boolean = GitHistorySelection.isAvailable();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly list: WritableSignal<HostPullRequestUpdates | null> = signal<HostPullRequestUpdates | null>(null);
   protected readonly folder: WritableSignal<string | null> = signal<string | null>(null);
