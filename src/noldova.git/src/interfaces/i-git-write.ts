@@ -20,6 +20,9 @@ export interface IGitWrite {
 
   refuse(status: GitStatus): void;
 
+  /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
+  isBasedOnStatus?(folders: RepositoryFolders): boolean;
+
   requestAsync(folders: RepositoryFolders, status: GitStatus, call: IWriteCall, signal?: AbortSignal): Promise<IPermissionRequest | null>;
 
   runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;

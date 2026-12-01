@@ -152,6 +152,49 @@ describe("CheckpointStore", () => {
     });
   });
 
+  describe("its limit on an undo from a checkpoint", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("fails a preview still running 2 minutes on, and not a millisecond before, saying nothing was undone, tells the module to stop, and restores nothing", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onPreview = () => new Promise<void>(() => undefined);
+      let settled = false;
+
+      const restore = new CheckpointStore(() => checkpoints).restoreAsync(top, FakeCheckpoints.id, ["a.txt"]).finally(() => {
+        settled = true;
+      });
+      const rejected = assert.rejects(restore, failed("The checkpoint to undo from didn't answer within 2 minutes, so nothing was undone. Try again; if it happens again, restart the app."));
+      await vi.advanceTimersByTimeAsync(119_999);
+      const before = [settled, checkpoints.previewSignals[0]?.aborted];
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+
+      assert.deepEqual([before, checkpoints.previewSignals[0]?.aborted, checkpoints.restores.length, vi.getTimerCount()], [[false, false], true, 0, 0]);
+    });
+
+    test("fails a restore still running 2 minutes after its preview answered, and not a millisecond before, saying to check the files, and tells the module to stop", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onPreview = () => new Promise<void>(t => setTimeout(t, 90_000));
+      checkpoints.onRestore = () => new Promise<void>(() => undefined);
+      let settled = false;
+
+      const restore = new CheckpointStore(() => checkpoints).restoreAsync(top, FakeCheckpoints.id, ["a.txt"]).finally(() => {
+        settled = true;
+      });
+      const rejected = assert.rejects(restore, failed("Putting the files back from the checkpoint didn't finish within 2 minutes, so it was stopped; check the files before you try again."));
+      await vi.advanceTimersByTimeAsync(90_000 + 119_999);
+      const before = [settled, checkpoints.restoreSignals[0]?.aborted];
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+
+      assert.deepEqual([before, checkpoints.previewSignals[0]?.aborted, checkpoints.restoreSignals[0]?.aborted, vi.getTimerCount()], [[false, false], false, true, 0]);
+    });
+  });
+
   test("knows the checkpoints module's service by its methods", () => {
     assert.deepEqual([
       CheckpointStore.isCheckpoints(new FakeCheckpoints()),

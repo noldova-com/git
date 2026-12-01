@@ -103,7 +103,7 @@ export class GitViewComponent {
   }
 
   protected undoDiscard(): void {
-    void this.state.undoDiscardAsync();
+    void this.state.undoDiscardAsync().catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected forcePush(offer: GitForcePushOffer): void {

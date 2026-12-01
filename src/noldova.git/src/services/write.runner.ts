@@ -118,7 +118,7 @@ export class WriteRunner {
 
   private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal): Promise<GitStatus> {
     const status = await this.statuses.readAsync(folders, signal);
-    if (status.fingerprint !== basedOn)
+    if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);
     return status;

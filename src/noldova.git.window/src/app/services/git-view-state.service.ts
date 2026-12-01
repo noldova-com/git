@@ -277,7 +277,7 @@ export class GitViewStateService {
   }
 
   public undoEntryAsync(entry: GitJournalEntry): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.undoAsync(folder, entry.id, basedOn));
+    return this.writeAsync((folder, basedOn) => this.client.undoAsync(folder, entry.id, basedOn), true);
   }
 
   public async readRecentActionsAsync(): Promise<void> {
@@ -510,7 +510,7 @@ export class GitViewStateService {
     }
   }
 
-  private async writeAsync(write: (folder: string, basedOn: string) => Promise<void>): Promise<void> {
+  private async writeAsync(write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false): Promise<void> {
     const folder: string | null = this.folder();
     const status: GitStatus | null = this.status();
     if (Object.isNull(folder) || Object.isNull(status) || this.busy())
@@ -527,7 +527,7 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (opened === this.opened && GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale)
+      if (opened === this.opened && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
         this.failure.set(GitViewStateService.messageOf(error));
     }
     finally {
