@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.17
+
+- Git needs checkpoints 0.0.10 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.10. Its comparison of two checkpoints lists only the files that differ, its capture of given paths writes only what changed since the store's newest checkpoint, and its preview and restore of a few paths of a large checkpoint take far less time (#250).
+
 ## 0.0.16
 
 - The Commit view is its own part, `GitPart.Commit`, so an app can take History without it. History is taken while the Repository view, Workspaces or the Commit view is, and the Commit view while the Repository view or Workspaces is; `null` still takes every part. Without the Commit view, a click on a commit in History opens it in the new Commit document, `git.commitDocument`, one per repository, which shows the commit History has chosen in the same commit detail and titles its tab by it, such as "Commit 0123456: site", or "Commit: site" while none is chosen (#239).
