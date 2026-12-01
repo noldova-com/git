@@ -70,7 +70,7 @@ describe("StashEntryWriter", () => {
     statuses = new StatusReader(runner);
     snapshots = new RefSnapshotReader(runner);
     journal = new Journal();
-    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined);
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false);
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
     checkpoints = new FakeCheckpoints();
     store = new CheckpointStore(() => checkpoints);

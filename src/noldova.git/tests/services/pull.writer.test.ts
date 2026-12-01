@@ -121,7 +121,7 @@ describe("PullWriter", () => {
   };
   const fingerprintAsync = async (): Promise<string> => (await new StatusReader(runner).readAsync(folders)).fingerprint;
   const pullAsync = async (through: ProgramRunner = runner, signal?: AbortSignal, basedOn?: string): Promise<void> =>
-    await new WriteRunner(new StatusReader(through), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined).runAsync(folders, basedOn ?? await fingerprintAsync(), new PullWriter(through, new CheckoutRisksReader(new HooksReader(through), new FilterOptionsReader(through))), null, signal);
+    await new WriteRunner(new StatusReader(through), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false).runAsync(folders, basedOn ?? await fingerprintAsync(), new PullWriter(through, new CheckoutRisksReader(new HooksReader(through), new FilterOptionsReader(through))), null, signal);
   const refusal = (type: abstract new (...args: never[]) => GitFailureException, code: FailureCode, gitCode: GitCode | null, message: string): ((error: unknown) => boolean) => (error: unknown): boolean => {
     assert.ok(error instanceof type);
     assert.deepEqual([error.code, error.gitCode, error.message], [code, gitCode, message]);

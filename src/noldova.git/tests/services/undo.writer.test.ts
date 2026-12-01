@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -101,7 +101,7 @@ describe("UndoWriter", () => {
     filters = new FilterOptionsReader(runner);
     journal = new Journal();
     checkpoints = new FakeCheckpoints();
-    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined);
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false);
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
   });
 
@@ -562,6 +562,22 @@ describe("UndoWriter", () => {
       && error.message === "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.");
 
     assert.deepEqual([fake.previews.length, fake.restores.length, await statusOf(), journal.find(folders.commonGitFolder, discard.id)?.id], [0, 0, " M a.txt\n", discard.id]);
+  });
+
+  test("refuses to undo a discard when a path it put back changes while the checkpoint's preview runs, restoring nothing and keeping the change and the entry", async () => {
+    await repository.writeAsync("a.txt", "edited
+");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    fake.onPreview = () => repository.writeAsync("a.txt", "edited during the preview
+");
+
+    await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoPathsChangedException && error.code === FailureCode.Stale);
+
+    assert.deepEqual([fake.previews.length, fake.restores.length, await readFile(path.join(repository.folder, "a.txt"), "utf8"), journal.find(folders.commonGitFolder, discard.id)?.id],
+      [1, 0, "edited during the preview
+", discard.id]);
   });
 
   test("can't undo a discard once the checkpoints module is off, and keeps its entry", async () => {

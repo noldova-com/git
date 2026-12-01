@@ -36,6 +36,7 @@ import { FilePresence } from "./file-presence.ts";
 import type { Journal } from "./journal.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
+import { StatusReader } from "./status.reader.ts";
 import { WorktreesReader } from "./worktrees.reader.ts";
 
 export class UndoWriter implements IGitWrite {
@@ -48,6 +49,7 @@ export class UndoWriter implements IGitWrite {
   private readonly journal: Journal;
   private readonly checkpoints: CheckpointStore;
   private readonly worktrees: WorktreesReader;
+  private readonly statuses: StatusReader;
   private readonly id: string;
 
   public readonly method: string = GitNames.undoMethod;
@@ -59,6 +61,7 @@ export class UndoWriter implements IGitWrite {
     this.journal = journal;
     this.checkpoints = checkpoints;
     this.worktrees = new WorktreesReader(runner);
+    this.statuses = new StatusReader(runner);
     this.id = id;
   }
 
@@ -87,7 +90,10 @@ export class UndoWriter implements IGitWrite {
     if (entry.undo === UndoMode.Checkpoint) {
       if (UndoWriter.hasChangedPaths(entry, status))
         throw new UndoPathsChangedException();
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal);
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, async () => {
+        if (UndoWriter.hasChangedPaths(entry, await this.statuses.readAsync(folders, signal)))
+          throw new UndoPathsChangedException();
+      });
       this.journal.remove(folders.commonGitFolder, entry.id);
       return;
     }

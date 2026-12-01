@@ -19,6 +19,7 @@ import { Resources } from "../resources.ts";
 
 export class CheckpointStore {
   private readonly find: () => ICheckpoints | null;
+  private readonly restoring: Map<string, Promise<void>> = new Map();
 
   public constructor(find: () => ICheckpoints | null) {
     this.find = find;
@@ -26,6 +27,10 @@ export class CheckpointStore {
 
   public get isAvailable(): boolean {
     return !Object.isNull(this.find());
+  }
+
+  public isRestoring(top: string): boolean {
+    return this.restoring.has(top);
   }
 
   public static isCheckpoints(service: object): service is ICheckpoints {
@@ -43,7 +48,7 @@ export class CheckpointStore {
     return result.checkpoint.id;
   }
 
-  public async restoreAsync(top: string, checkpoint: string, paths: readonly string[], signal?: AbortSignal): Promise<void> {
+  public async restoreAsync(top: string, checkpoint: string, paths: readonly string[], signal?: AbortSignal, beforeRestore?: () => Promise<void>): Promise<void> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
       throw new UndoNotPossibleException();
@@ -53,12 +58,20 @@ export class CheckpointStore {
     if (!preview.outcome.isPlanned || Object.isNull(preview.plan))
       throw new CheckpointFailedException(Resources.formatRestoreFailed(preview.outcome.value));
     const plan = preview.plan;
-    const restore = await CheckpointStore.withinAsync(within => checkpoints.restoreAsync(new RestoreRequest(folder, plan), within), Resources.restoreTimedOut, signal);
+    await beforeRestore?.();
+    const restore = await CheckpointStore.withinAsync(within => checkpoints.restoreAsync(new RestoreRequest(folder, plan), within), Resources.restoreTimedOut, signal,
+      running => this.holdUntilSettled(top, running));
     if (!restore.outcome.isRestored)
       throw new CheckpointFailedException(Resources.formatRestoreFailed(restore.outcome.value));
   }
 
-  private static async withinAsync<T>(run: (signal: AbortSignal) => Promise<T>, timedOut: string, signal?: AbortSignal): Promise<T> {
+  private holdUntilSettled(top: string, running: Promise<unknown>): void {
+    this.restoring.set(top, running.then(() => undefined, () => undefined).finally(() => this.restoring.delete(top)));
+  }
+
+  private static async withinAsync<T>(
+    run: (signal: AbortSignal) => Promise<T>, timedOut: string, signal?: AbortSignal, onLeft?: (running: Promise<T>) => void
+  ): Promise<T> {
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(new CheckpointFailedException(timedOut)), Resources.checkpointDeadline);
     const within = Object.isUndefined(signal) ? deadline.signal : AbortSignal.any([signal, deadline.signal]);
@@ -68,8 +81,14 @@ export class CheckpointStore {
       stop();
     else
       within.addEventListener("abort", stop, { once: true });
+    const running: Promise<T> = run(within);
     try {
-      return await Promise.race([run(within), stopped]);
+      return await Promise.race([running, stopped]);
+    }
+    catch (error) {
+      if (within.aborted)
+        onLeft?.(running);
+      throw error;
     }
     finally {
       clearTimeout(timer);

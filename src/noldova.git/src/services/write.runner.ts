@@ -16,6 +16,7 @@ import { RequestDeniedException } from "../exceptions/request-denied.exception.t
 import { RequestExpiredException } from "../exceptions/request-expired.exception.ts";
 import { RequestMovedException } from "../exceptions/request-moved.exception.ts";
 import { RequestWithdrawnException } from "../exceptions/request-withdrawn.exception.ts";
+import { RestoreRunningException } from "../exceptions/restore-running.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { UndoSettingsKeptException } from "../exceptions/undo-settings-kept.exception.ts";
 import { WriteOutcomeUnknownException } from "../exceptions/write-outcome-unknown.exception.ts";
@@ -33,21 +34,28 @@ export class WriteRunner {
   private readonly statuses: StatusReader;
   private readonly onWriting: (top: string) => void;
   private readonly onWritten: (top: string) => void;
+  private readonly isRestoring: (top: string) => boolean;
   private readonly snapshots: RefSnapshotReader;
   private readonly journal: Journal;
   private readonly queue: WriteQueue = new WriteQueue();
 
-  public constructor(statuses: StatusReader, snapshots: RefSnapshotReader, journal: Journal, onWriting: (top: string) => void, onWritten: (top: string) => void) {
+  public constructor(
+    statuses: StatusReader, snapshots: RefSnapshotReader, journal: Journal, onWriting: (top: string) => void, onWritten: (top: string) => void,
+    isRestoring: (top: string) => boolean
+  ) {
     this.statuses = statuses;
     this.snapshots = snapshots;
     this.journal = journal;
     this.onWriting = onWriting;
     this.onWritten = onWritten;
+    this.isRestoring = isRestoring;
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     await this.queue.runAsync(folders.commonGitFolder, async () => {
+      if (this.isRestoring(folders.top))
+        throw new RestoreRunningException();
       const status = await this.readAsync(folders, basedOn, write, signal);
       if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, signal), asked.request))
         throw new RequestMovedException();

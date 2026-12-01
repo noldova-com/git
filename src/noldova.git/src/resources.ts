@@ -169,7 +169,9 @@ export class Resources {
   public static readonly previewTimedOut: string =
     "The checkpoint to undo from didn't answer within 2 minutes, so nothing was undone. Try again; if it happens again, restart the app.";
   public static readonly restoreTimedOut: string =
-    "Putting the files back from the checkpoint didn't finish within 2 minutes, so it was stopped; check the files before you try again.";
+    "Putting the files back from the checkpoint didn't finish within 2 minutes, and it may still be putting files back. Git holds this repository's writes until it ends; check the files then.";
+  public static readonly restoreStillRunning: string =
+    "An undo is still putting files back from a checkpoint in this repository, so nothing was changed. Try again once it ends.";
   public static readonly maximumGravatarBytes: number = 65_536;
   public static readonly gravatarCacheSize: number = 500;
   public static readonly acceptHeader: string = "Accept";
