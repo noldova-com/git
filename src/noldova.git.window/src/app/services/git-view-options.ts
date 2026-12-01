@@ -19,6 +19,9 @@ export class GitViewOptions {
     const parts: readonly GitPart[] | null = GitViewOptions.parts();
     if (Object.isNull(parts) || parts.includes(part))
       return true;
-    return part === GitPart.History && (parts.includes(GitPart.Repository) || parts.includes(GitPart.Workspaces));
+    const opensCommits: boolean = parts.includes(GitPart.Repository) || parts.includes(GitPart.Workspaces);
+    if (part === GitPart.Commit)
+      return opensCommits;
+    return part === GitPart.History && (opensCommits || parts.includes(GitPart.Commit));
   }
 }
