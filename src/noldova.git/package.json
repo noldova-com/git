@@ -30,7 +30,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.8",
+    "@noldova/checkpoints.protocol": "0.0.9",
     "@noldova/git.protocol": "0.0.15",
     "@noldova/git.window": "0.0.15"
   },
