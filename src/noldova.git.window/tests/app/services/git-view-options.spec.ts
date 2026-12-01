@@ -28,16 +28,20 @@ describe("GitViewOptions", () => {
     expect([GitViewOptions.showsBranch(), GitViewOptions.showsAiFeatures()]).toEqual([false, true]);
   });
 
-  it("takes every part by default, and only the chosen ones once an app chooses, with History whenever the Repository view or Workspaces is taken", () => {
+  it("takes every part by default, and only the chosen ones once an app chooses, with History and the Commit view whenever the Repository view or Workspaces is taken, and History whenever the Commit view is", () => {
     onTestFinished(() => GitViewOptions.parts.set(null));
-    const all: readonly GitPart[] = [GitPart.View, GitPart.History, GitPart.Repository, GitPart.Workspaces];
+    const all: readonly GitPart[] = [GitPart.View, GitPart.History, GitPart.Commit, GitPart.Repository, GitPart.Workspaces];
     const taken = (parts: readonly GitPart[] | null): readonly GitPart[] => {
       GitViewOptions.parts.set(parts);
       return all.filter(t => GitViewOptions.takes(t));
     };
 
-    expect([taken(null), taken([GitPart.View]), taken([GitPart.View, GitPart.Repository]), taken([GitPart.Workspaces]), taken([])]).toEqual([
-      all, [GitPart.View], [GitPart.View, GitPart.History, GitPart.Repository], [GitPart.History, GitPart.Workspaces], []
+    expect([
+      taken(null), taken([GitPart.View]), taken([GitPart.View, GitPart.History]), taken([GitPart.Commit]), taken([GitPart.View, GitPart.Repository]),
+      taken([GitPart.Workspaces]), taken([])
+    ]).toEqual([
+      all, [GitPart.View], [GitPart.View, GitPart.History], [GitPart.History, GitPart.Commit], [GitPart.View, GitPart.History, GitPart.Commit, GitPart.Repository],
+      [GitPart.History, GitPart.Commit, GitPart.Workspaces], []
     ]);
   });
 });

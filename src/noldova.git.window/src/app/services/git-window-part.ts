@@ -75,9 +75,14 @@ export class GitWindowPart implements IWindowPart {
         { defaultGroup: Resources.workspacesViewDefaultGroup, defaultOrder: Resources.workspacesViewDefaultOrder }));
     }
     const takesHistory: boolean = GitViewOptions.takes(GitPart.History);
+    const takesCommit: boolean = GitViewOptions.takes(GitPart.Commit);
     if (takesHistory) {
       context.registerDocument(new DocumentContribution(Resources.historyDocumentName,
         () => import("../components/git-history/git-history.component.ts").then(t => t.GitHistoryComponent), ContentPadding.None));
+    }
+    if (takesHistory && !takesCommit) {
+      context.registerDocument(new DocumentContribution(Resources.commitDocumentName,
+        () => import("../components/git-commit-document/git-commit-document.component.ts").then(t => t.GitCommitDocumentComponent), ContentPadding.None));
     }
     context.registerDocument(new DocumentContribution(Resources.conflictsDocumentName,
       () => import("../components/git-conflicts/git-conflicts.component.ts").then(t => t.GitConflictsComponent), ContentPadding.None));
@@ -88,7 +93,7 @@ export class GitWindowPart implements IWindowPart {
     context.registerView(new ViewContribution(Resources.commandLogViewName, Resources.commandLogLabel, Resources.commandLogIcon, DockSide.Bottom, false,
       () => import("../components/git-command-log/git-command-log.component.ts").then(t => t.GitCommandLogComponent), ContentPadding.None,
       { hasInstances: true, defaultGroup: Resources.commandLogDefaultGroup, defaultOrder: Resources.commandLogDefaultOrder }));
-    if (takesHistory) {
+    if (takesCommit) {
       context.registerView(new ViewContribution(Resources.commitDetailViewName, Resources.commitDetailLabel, Resources.commitDetailIcon, DockSide.Right, true,
         () => import("../components/git-commit-detail-view/git-commit-detail-view.component.ts").then(t => t.GitCommitDetailViewComponent), ContentPadding.None,
         { defaultGroup: Resources.commitDetailDefaultGroup, defaultOrder: Resources.commitDetailDefaultOrder }));
@@ -101,7 +106,7 @@ export class GitWindowPart implements IWindowPart {
         () => import("../components/git-rebase-preview/git-rebase-preview.component.ts").then(t => t.GitRebasePreviewComponent), ContentPadding.None,
         { hasInstances: true, defaultGroup: Resources.rebasePreviewDefaultGroup, defaultOrder: Resources.rebasePreviewDefaultOrder }));
     }
-    const withdrawCommitDetail: () => void = takesHistory ? GitCommitDetails.of(context).listen() : () => undefined;
+    const withdrawCommitDetail: () => void = takesCommit ? GitCommitDetails.of(context).listen() : () => undefined;
     const withdrawConflictDetail: () => void = GitConflictDetails.of(context).listen();
     const withdrawRebasePreview: () => void = takesHistory ? GitRebasePreviews.of(context).listen() : () => undefined;
     this.withdrawDetailViews = () => {

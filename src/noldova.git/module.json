@@ -75,7 +75,7 @@
     ],
     "events": ["git.changed", "git.cloneProgress"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
-    "documents": ["git.history", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
+    "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
     "commands": [
       "git.openHistory",
       "git.openCommandLog",

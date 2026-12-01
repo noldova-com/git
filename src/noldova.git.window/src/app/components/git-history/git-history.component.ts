@@ -208,13 +208,15 @@ export class GitHistoryComponent {
       if (active() && GitViewOptions.takes(GitPart.Repository))
         untracked(() => this.context.showView(Resources.repositoryViewName));
     });
-    const details: GitDetailView<GitCommitView> = GitCommitDetails.of(inject(WindowPartTokens.context));
-    const chosen: Signal<GitCommitView | null> = computed(() => GitViewing.commitOf(this.instance()));
-    const settled: Signal<boolean> = computed(() => {
-      const view: GitBranchView | null = GitViewing.branchOf(this.instance());
-      return !this.isLoading() && (Object.isNull(view) || view === this.jumped());
-    });
-    details.follow(chosen, active, inject(Injector), settled);
+    if (GitViewOptions.takes(GitPart.Commit)) {
+      const details: GitDetailView<GitCommitView> = GitCommitDetails.of(inject(WindowPartTokens.context));
+      const chosen: Signal<GitCommitView | null> = computed(() => GitViewing.commitOf(this.instance()));
+      const settled: Signal<boolean> = computed(() => {
+        const view: GitBranchView | null = GitViewing.branchOf(this.instance());
+        return !this.isLoading() && (Object.isNull(view) || view === this.jumped());
+      });
+      details.follow(chosen, active, inject(Injector), settled);
+    }
     afterNextRender(() => {
       const row: HTMLElement = this.row().nativeElement;
       const observer: ResizeObserver = new ResizeObserver(() => this.fit(row));
@@ -264,8 +266,10 @@ export class GitHistoryComponent {
     GitViewing.branch.set(null);
     this.show(row.id);
     const shown: GitCommitView | null = GitViewing.commitOf(this.instance());
-    if (!Object.isNull(shown))
+    if (!Object.isNull(shown) && GitViewOptions.takes(GitPart.Commit))
       GitCommitDetails.of(this.context).showInFront(shown);
+    else if (!Object.isNull(shown))
+      this.context.openDocument(Resources.commitDocumentName, shown.folder, Resources.formatCommitDocumentTitle(shown.folder, shown.commit.commit.id));
     else if (GitViewOptions.takes(GitPart.View))
       this.context.showView(Resources.viewName);
   }

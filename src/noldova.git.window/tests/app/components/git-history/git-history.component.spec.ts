@@ -448,6 +448,33 @@ describe("GitHistoryComponent", () => {
     expect([active(), context.callsOf("showView")]).toEqual([true, []]);
   });
 
+  it("opens the Commit document of its repository, titled by the commit, for each commit the person clicks while the app takes History without the Commit view, and never the Commit view", async () => {
+    GitViewOptions.parts.set([GitPart.View, GitPart.History]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const options = (): readonly HTMLElement[] => [...element.querySelectorAll<HTMLElement>("[role=option]")];
+    await untilAsync(element, () => options().length === 3);
+
+    options()[1]?.click();
+    await untilAsync(element, () => GitViewing.commitOf(GitFixtures.folder)?.commit.commit.id === "a".repeat(40));
+    options()[2]?.click();
+    await untilAsync(element, () => GitViewing.commitOf(GitFixtures.folder)?.commit.commit.id === "b".repeat(40));
+
+    expect([context.callsOf("openDocument"), context.callsOf("showView").filter(t => t[0] === Resources.commitDetailViewName),
+      GitCommitDetails.of(context).shown()]).toEqual([[
+      [Resources.commitDocumentName, GitFixtures.folder, Resources.formatCommitDocumentTitle(GitFixtures.folder, "a".repeat(40))],
+      [Resources.commitDocumentName, GitFixtures.folder, Resources.formatCommitDocumentTitle(GitFixtures.folder, "b".repeat(40))]
+    ], [], null]);
+  });
+
   it("brings no Git view forward when the person clicks the changes row while the app takes History without the Git view", async () => {
     GitViewOptions.parts.set([GitPart.History]);
     onTestFinished(() => GitViewOptions.parts.set(null));
