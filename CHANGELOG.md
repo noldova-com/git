@@ -7,6 +7,7 @@ Each version's section is written by the pull request that changes the version, 
 ## 0.0.17
 
 - Git needs checkpoints 0.0.10 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.10. Its comparison of two checkpoints lists only the files that differ, its capture of given paths writes only what changed since the store's newest checkpoint, and its preview and restore of a few paths of a large checkpoint take far less time (#250).
+- Git needs terminal 0.0.11 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.11, so an app that ships terminal 0.0.11 builds with Git (#252).
 
 ## 0.0.16
 
