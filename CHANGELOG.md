@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.14
+
+- A discard, or a stash apply or pop, waits at most 2 minutes for the checkpoint before it. Past that it stops the capture and changes nothing, and the message says the checkpoint didn't finish within 2 minutes, to try again, and to restart the app if it happens again. A capture that never answered held the change for good before (#217).
+- Git needs checkpoints 0.0.7 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.7. Its capture, preview and restore of given paths, such as a discard's, read only those paths and the folders above them, rather than the whole folder (#215).
+
 ## 0.0.13
 
 - A discard, or a stash apply or pop, checkpoints only the paths it changes, rather than the whole working folder, so a repository with large untracked files no longer refuses it. It names each path as the folder stores it, so a name stored decomposed on macOS, or in another case where names ignore case, is still held and the change can be undone; a path Git lists that no single stored name matches is refused before anything changes. When the checkpoint before it is refused, the message says nothing was changed and what to do: choose fewer files, or move large ones out, when they are over the checkpoints module's size limit, which the message names; free disk space; wait for a restore that is running; or open a moved repository again. Git needs checkpoints 0.0.5 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.5 (#209, #210).
