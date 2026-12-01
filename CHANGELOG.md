@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.16
+
+- The Commit view is its own part, `GitPart.Commit`, so an app can take History without it. History is taken while the Repository view, Workspaces or the Commit view is, and the Commit view while the Repository view or Workspaces is; `null` still takes every part. Without the Commit view, a click on a commit in History opens it in the new Commit document, `git.commitDocument`, one per repository, which shows the commit History has chosen in the same commit detail and titles its tab by it, such as "Commit 0123456: site", or "Commit: site" while none is chosen (#239).
+- Git needs checkpoints 0.0.9 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.9. Its preview, plan and restore of given paths, such as a discard's, and its read of one path list only those paths of a large checkpoint, so they take far less time (#241).
+- Every package needs Noldova Desktop 0.0.24 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.24, and the window packages pin Noldova Desktop 0.0.24's packages and `@noldova/ui.components.angular` 0.0.50 (#219, #221).
+- The code editor's packages, the window package's optional peers, start at 0.0.3 (#223).
+
 ## 0.0.15
 
 - An undo of a discard, or of a stash apply or pop, waits at most 2 minutes for the checkpoint's preview and 2 minutes for its restore, and the Git view is never held longer. A preview past that undoes nothing, saying to try again; a restore past that, or a cancelled one, frees the view at once and says the checkpoint may still be putting files back. Git then refuses every write to that repository, saying an undo is still putting files back, until the restore ends. An undo that never answered held the Git view busy for good before (#229).
