@@ -10,6 +10,7 @@ export { GitFolderProvidedException } from "../app/exceptions/git-folder-provide
 export { GitWindowException } from "../app/exceptions/git-window.exception.ts";
 export { GitHostCardState } from "../app/enums/git-host-card-state.ts";
 export { GitHostFeature } from "../app/enums/git-host-feature.ts";
+export { GitPart } from "../app/enums/git-part.ts";
 export type { IGitHostAccount } from "../app/interfaces/i-git-host-account.ts";
 export type { IGitHostRow } from "../app/interfaces/i-git-host-row.ts";
 export type { IGitAvatars } from "../app/interfaces/i-git-avatars.ts";

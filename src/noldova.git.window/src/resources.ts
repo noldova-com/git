@@ -329,6 +329,10 @@ export class Resources {
     return `This folder, ${folder}, isn't inside a Git repository. Looking for repositories under it…`;
   }
 
+  public static formatNotInside(folder: string): string {
+    return `This folder, ${folder}, isn't inside a Git repository. Open a folder inside a repository, or initialize one here.`;
+  }
+
   public static formatChooseBelow(folder: string): string {
     return `This folder, ${folder}, isn't inside a Git repository. Choose from the repositories under it.`;
   }

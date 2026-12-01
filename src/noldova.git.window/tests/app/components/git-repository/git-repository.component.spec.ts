@@ -18,6 +18,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitRepositoryComponent } from "../../../../src/app/components/git-repository/git-repository.component.ts";
 import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
+import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
 import type { GitBranchView } from "../../../../src/app/models/git-branch-view.ts";
 import { GitRepositoryLink } from "../../../../src/app/models/git-repository-link.ts";
@@ -203,6 +204,15 @@ describe("GitRepositoryComponent", () => {
       expect([[...element.querySelectorAll(".panel > *")].map(t => t.className), element.querySelectorAll("button, .note").length, rem(boxOf(".path").left - boxOf(".name").left),
         rem(boxOf(".path").top - boxOf(".name").bottom) >= 0]).toEqual([["row head"], 0, 0, true]);
     });
+
+  it("leaves out the Changes row, which shows the Git view, while the app doesn't take the Git view, keeping History", async () => {
+    GitViewOptions.parts.set([GitPart.Repository]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+
+    const { element } = await renderAsync([], new Error("unused"));
+
+    expect([element.querySelectorAll(".row.changes").length, element.querySelectorAll(".row.history").length]).toEqual([0, 1]);
+  });
 
   it("counts the tags, stashes and submodules, and lists each one when its section opens", async () => {
     const id: string = "0123456789abcdef0123456789abcdef01234567";

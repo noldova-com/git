@@ -21,6 +21,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
+import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
@@ -99,6 +100,19 @@ describe("GitViewComponent", () => {
     expect([view.texts(".heading, .text"), scans, GitRecentRepositories.recent().filter(t => t.startsWith("/work/project")), view.context.callsOf("openDocument").map(t => [t[0], t[1]])])
       .toEqual([["Not a Git repository", "This folder, /work/project, isn't inside a Git repository. Choose from the repositories under it."], 1, ["/work/project/api"],
         [[Resources.historyDocumentName, "/work/project/api"]]]);
+  });
+
+  it("never looks under a folder that isn't a repository while the app doesn't take History, which is where the found repositories would open, and offers only Initialize", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.NotRepository),
+      "git.scanRepositories": new GitRepositoryScan(ScanEnd.Complete, ["/work/project/api"]).toJson() }, ".empty");
+    view.fixture.detectChanges();
+    const scans: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
+
+    expect([view.texts(".heading, .text"), view.texts(".empty button"), scans, document.querySelectorAll("nol-git-repository-scan-dialog").length])
+      .toEqual([["Not a Git repository", "This folder, /work/project, isn't inside a Git repository. Open a folder inside a repository, or initialize one here."],
+        ["Initialize repository"], 0, 0]);
   });
 
   it("offers the repositories found again from the empty state once the dialog was cancelled, with no second look, less one removed since", async () => {

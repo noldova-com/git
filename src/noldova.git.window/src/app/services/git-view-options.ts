@@ -8,7 +8,17 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 
+import { GitPart } from "../enums/git-part.ts";
+
 export class GitViewOptions {
   public static readonly showsBranch: WritableSignal<boolean> = signal(true);
   public static readonly showsAiFeatures: WritableSignal<boolean> = signal(false);
+  public static readonly parts: WritableSignal<readonly GitPart[] | null> = signal(null);
+
+  public static takes(part: GitPart): boolean {
+    const parts: readonly GitPart[] | null = GitViewOptions.parts();
+    if (Object.isNull(parts) || parts.includes(part))
+      return true;
+    return part === GitPart.History && (parts.includes(GitPart.Repository) || parts.includes(GitPart.Workspaces));
+  }
 }

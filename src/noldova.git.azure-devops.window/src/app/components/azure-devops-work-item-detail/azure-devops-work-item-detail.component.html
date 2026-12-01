@@ -113,30 +113,37 @@ LICENSE file in the root directory of this source tree.
         <section class="history" [attr.aria-label]="resources.linkedHistoryTitle">
           <h2 class="strong history-title">{{ resources.linkedHistoryTitle }}</h2>
           <p class="muted small history-note">{{ resources.formatLinkedHistoryNote(detail.item.id) }}</p>
-          @for (commit of linkedOf(detail.item); track commit.id) {
-            <button type="button" class="commit" [attr.aria-label]="resources.formatShowCommit(commit.subject)" (click)="showCommit(folder, commit)">
-              <span class="subject">
-                @for (part of partsOf(commit); track $index) {
-                  @if (part.id === null) {
-                    {{ part.text }}
-                  } @else {
-                    <span class="chip ref">
-                      @if (chipItemOf(shown, part.id); as item) {
-                        @if (imageOf(item); as image) {
-                          <img class="material-symbols-rounded wi chip-icon type-image" [src]="image" alt="" aria-hidden="true">
-                        } @else {
-                          <span class="material-symbols-rounded wi chip-icon" aria-hidden="true" [style.color]="colorOf(item)">{{ iconOf(item) }}</span>
-                        }
+          <ng-template #commitParts let-commit>
+            <span class="subject">
+              @for (part of partsOf(commit); track $index) {
+                @if (part.id === null) {
+                  {{ part.text }}
+                } @else {
+                  <span class="chip ref">
+                    @if (chipItemOf(shown, part.id); as item) {
+                      @if (imageOf(item); as image) {
+                        <img class="material-symbols-rounded wi chip-icon type-image" [src]="image" alt="" aria-hidden="true">
                       } @else {
-                        <span class="material-symbols-rounded wi chip-icon muted" aria-hidden="true">{{ resources.workItemFallbackIcon }}</span>
+                        <span class="material-symbols-rounded wi chip-icon" aria-hidden="true" [style.color]="colorOf(item)">{{ iconOf(item) }}</span>
                       }
-                      {{ part.text }}
-                    </span>
-                  }
+                    } @else {
+                      <span class="material-symbols-rounded wi chip-icon muted" aria-hidden="true">{{ resources.workItemFallbackIcon }}</span>
+                    }
+                    {{ part.text }}
+                  </span>
                 }
-              </span>
-              <span class="muted small byline"><span class="sha">{{ shortOf(commit) }}</span> · {{ commit.author }} · {{ ageOf(commit) }}</span>
-            </button>
+              }
+            </span>
+            <span class="muted small byline"><span class="sha">{{ shortOf(commit) }}</span> · {{ commit.author }} · {{ ageOf(commit) }}</span>
+          </ng-template>
+          @for (commit of linkedOf(detail.item); track commit.id) {
+            @if (showsHistory) {
+              <button type="button" class="commit" [attr.aria-label]="resources.formatShowCommit(commit.subject)" (click)="showCommit(folder, commit)">
+                <ng-container *ngTemplateOutlet="commitParts; context: { $implicit: commit }" />
+              </button>
+            } @else {
+              <div class="commit"><ng-container *ngTemplateOutlet="commitParts; context: { $implicit: commit }" /></div>
+            }
           } @empty {
             <p class="muted small history-empty">{{ resources.formatNoLinkedCommits(detail.item.id) }}</p>
           }

@@ -12,6 +12,7 @@ import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
+import { GitPart } from "../../enums/git-part.ts";
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import type { GitForcePushOffer } from "../../models/git-force-push-offer.ts";
 import { GitEmptyState } from "../../models/git-empty-state.ts";
@@ -161,7 +162,7 @@ export class GitViewComponent {
     this.look.set(Object.isNull(folder) ? null : GitFolderLooks.join(folder, new GitRuntimeClient(this.context), this.offer, error => {
       if (!GitRuntimeClient.isFailure(error))
         this.errors.handleError(error);
-    }));
+    }, GitViewOptions.takes(GitPart.History)));
   }
 
   private emptyOf(phase: GitViewPhase, lookText: string): GitEmptyState | null {

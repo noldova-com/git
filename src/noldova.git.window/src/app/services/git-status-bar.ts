@@ -10,8 +10,10 @@ import "@noldova/context.core";
 import { type IWindowPartContext, type StatusBarItem, StatusBarItemState, type TimeFormatService } from "@noldova/desktop.window";
 import { type GitCommand, GitFolderParams, type GitStatus } from "@noldova/git.protocol";
 
+import { GitPart } from "../enums/git-part.ts";
 import { Resources } from "../../resources.ts";
 import { GitStatusBarItems } from "../models/git-status-bar-items.ts";
+import { GitViewOptions } from "./git-view-options.ts";
 
 export class GitStatusBar {
   private static readonly HIDDEN: StatusBarItemState = new StatusBarItemState("", { isHidden: true });
@@ -70,8 +72,7 @@ export class GitStatusBar {
     return new StatusBarItemState(text, {
       icon: Object.isNull(status.branch) ? Resources.detachedHeadIcon : Resources.statusBarBranchIcon,
       tooltip: Resources.formatStatusBarTooltip(name, upstream?.name ?? null, upstream?.ahead ?? 0, upstream?.behind ?? 0),
-      command: Resources.openHistoryCommand,
-      commandArguments: new GitFolderParams(folder).toJson()
+      ...(GitViewOptions.takes(GitPart.History) ? { command: Resources.openHistoryCommand, commandArguments: new GitFolderParams(folder).toJson() } : {})
     });
   }
 

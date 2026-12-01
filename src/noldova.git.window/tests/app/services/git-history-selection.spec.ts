@@ -8,10 +8,12 @@
 
 import "@noldova/context.core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
+import { GitPart } from "../../../src/app/enums/git-part.ts";
 import { GitHistoryAsks } from "../../../src/app/services/git-history-asks.ts";
 import { GitHistorySelection } from "../../../src/app/services/git-history-selection.ts";
+import { GitViewOptions } from "../../../src/app/services/git-view-options.ts";
 
 describe("GitHistorySelection", () => {
   it("keeps the newest ask when an older one is taken, and drops an ask once it's taken", async () => {
@@ -40,5 +42,15 @@ describe("GitHistorySelection", () => {
       GitHistoryAsks.take(asked);
 
     expect([failure instanceof Error ? failure.message : null, asked?.commitId]).toEqual(["The Git module isn't active.", "c".repeat(40)]);
+  });
+
+  it("is available while the app takes History, by itself or through the Repository view, and not while it takes the Git view alone", () => {
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const available = (parts: readonly GitPart[] | null): boolean => {
+      GitViewOptions.parts.set(parts);
+      return GitHistorySelection.isAvailable();
+    };
+
+    expect([available(null), available([GitPart.History]), available([GitPart.Repository]), available([GitPart.View])]).toEqual([true, true, true, false]);
   });
 });

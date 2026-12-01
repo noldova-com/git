@@ -200,10 +200,13 @@
   font: inherit;
   text-align: start;
   white-space: nowrap;
+}
+
+button.commit {
   cursor: pointer;
 }
 
-.commit:hover {
+button.commit:hover {
   background-color: var(--nol-hover);
 }
 

@@ -15,6 +15,7 @@ import { ContextMenuTriggerDirective, DialogService, IconButtonComponent, MenuCo
 import { FormsModule } from "@angular/forms";
 import type { GitBranches, GitBranchTrack, GitRemote, GitRemoteTracks, GitRepositoryItems, GitStatus, GitTag, GitWorktrees } from "@noldova/git.protocol";
 
+import { GitPart } from "../../enums/git-part.ts";
 import { GitBranchMenuItem } from "../../models/git-branch-menu-item.ts";
 import type { GitBranchRow } from "../../models/git-branch-row.ts";
 import type { GitRepositoryLink } from "../../models/git-repository-link.ts";
@@ -28,6 +29,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryLinks } from "../../services/git-repository-links.ts";
 import { GitBranchTree } from "../../services/git-branch-tree.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
@@ -57,6 +59,7 @@ export class GitRepositoryComponent {
   protected readonly newName: WritableSignal<string> = signal("");
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly takesView: boolean = GitViewOptions.takes(GitPart.View);
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);

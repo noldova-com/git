@@ -34,7 +34,7 @@ describe("GitFolderLooks", () => {
     }
 
     public join(offer: (folder: string, scan: GitRepositoryScan) => void): GitFolderLook {
-      return GitFolderLooks.join(folder, this.client, offer, error => this.reported.push(error));
+      return GitFolderLooks.join(folder, this.client, offer, error => this.reported.push(error), true);
     }
 
     public get scans(): number {

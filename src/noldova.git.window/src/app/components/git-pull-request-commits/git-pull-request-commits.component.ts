@@ -80,7 +80,7 @@ export class GitPullRequestCommitsComponent {
   }
 
   private async openAsync(commit: HostPullRequestCommit): Promise<void> {
-    const folder: string | null = this.folder();
+    const folder: string | null = GitHistorySelection.isAvailable() ? this.folder() : null;
     const url: string = this.host().commitPageOf(this.url(), commit.id);
     try {
       if (Object.isNull(folder))
