@@ -6,8 +6,8 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.16
 
-- Git needs checkpoints 0.0.9 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.9. Its capture, preview and restore of given paths, such as a discard's, read the listing of a large checkpoint in far less time (#PINS).
-- The window packages pin `@noldova/ui.components.angular` 0.0.50 (#221).
+- Git needs checkpoints 0.0.9 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.9. Its capture, preview and restore of given paths, such as a discard's, read the listing of a large checkpoint in far less time (#241).
+- Every package needs Noldova Desktop 0.0.24 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.24, and the window packages pin Noldova Desktop 0.0.24's packages and `@noldova/ui.components.angular` 0.0.50 (#219, #221).
 - The code editor's packages, the window package's optional peers, start at 0.0.3 (#223).
 
 ## 0.0.15
