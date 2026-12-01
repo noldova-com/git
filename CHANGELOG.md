@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.15
+
+- An undo of a discard waits at most 2 minutes for the checkpoint's preview and 2 minutes for its restore, and the Git view is never held longer. A preview past that undoes nothing, saying to try again; a restore past that, or a cancelled one, frees the view at once and says the checkpoint may still be putting files back. Git then refuses every write to that repository, saying an undo is still putting files back, until the restore ends. An undo that never answered held the Git view busy for good before (#229).
+- An undo of a discard checks only the paths it puts back, before and again after the preview: a branch, tag or other file that changed since no longer refuses it, and a put-back path that changed refuses it, restoring nothing. The Git view now shows why an undo was refused, and passes an undo that fails outside Git to the error handler, rather than looking done (#229).
+- Git needs checkpoints 0.0.8 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.8, whose preview of given paths no longer reads the whole folder (#231).
+
 ## 0.0.14
 
 - A discard, or a stash apply or pop, waits at most 2 minutes for the checkpoint before it. Past that it stops the capture and changes nothing, and the message says the checkpoint didn't finish within 2 minutes, to try again, and to restart the app if it happens again. A capture that never answered held the change for good before (#217).
