@@ -78,7 +78,7 @@ LICENSE file in the root directory of this source tree.
           </span>
           <span role="cell" class="ic">
             <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
-            <button type="button" class="link name-cell" [title]="row.name" (click)="open(row.folder)">{{ row.name }}</button>
+            <button type="button" class="link name-cell" [title]="row.name" (click)="open(row.folder)">{{ row.name }}@if (twins().has(row.name.toLowerCase())) {<span class="place">{{ row.parent }}</span>}</button>
           </span>
           @if (!row.isRepository()) {
             <span role="cell" class="not-repository small">

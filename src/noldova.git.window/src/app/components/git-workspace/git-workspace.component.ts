@@ -79,15 +79,16 @@ export class GitWorkspaceComponent {
   protected readonly renaming: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly workspace: Signal<GitWorkspace | null> = computed(() => GitWorkspaces.find(this.instance()));
   protected readonly title: Signal<string> = computed(() => this.workspace()?.name ?? Resources.dashboardTitle);
-  protected readonly folders: Signal<readonly string[]> = computed(() => this.workspace()?.folders ?? GitRecentRepositories.recent());
+  protected readonly folders: Signal<readonly string[]> = computed(() => this.workspace()?.folders ?? GitRecentRepositories.opened());
   protected readonly chosen: Signal<ReadonlySet<string>> = computed(() => new Set(this.folders().filter(t => this.selected().has(t))));
   protected readonly allRows: Signal<readonly GitWorkspaceRow[]> = computed(() => {
     const kept: Map<string, GitWorkspaceRow> = new Map();
     for (const folder of this.folders())
       kept.set(folder, this.made.get(folder) ?? this.rowOf(folder));
     this.made = kept;
-    return [...kept.values()];
+    return Object.isNull(this.workspace()) ? GitWorkspaceOverview.byNameOf([...kept.values()]) : [...kept.values()];
   });
+  protected readonly twins: Signal<ReadonlySet<string>> = computed(() => GitWorkspaceOverview.twinsOf(this.allRows()));
   protected readonly chosenRows: Signal<readonly GitWorkspaceRow[]> = computed(() => this.allRows().filter(t => this.chosen().has(t.folder)));
   protected readonly chosenBehind: Signal<readonly GitWorkspaceRow[]> = computed(() => GitWorkspaceOverview.behindOf(this.chosenRows()));
   private readonly chosenView: WritableSignal<GitWorkspaceView | null> = signal<GitWorkspaceView | null>(null);

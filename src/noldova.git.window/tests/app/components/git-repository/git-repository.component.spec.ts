@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, signal, type WritableSignal } from "@angular/core";
+import { ErrorHandler, type Signal, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -14,7 +14,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { ConflictKind, FailureCode, FileState, GitBranchTrack, GitCode, GitRemote, GitRepositoryItems, GitStash, GitSubmodule, GitTag, GitWorktrees, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitRepositoryComponent } from "../../../../src/app/components/git-repository/git-repository.component.ts";
 import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
@@ -110,8 +110,8 @@ describe("GitRepositoryComponent", () => {
   const currentOf = (element: HTMLElement): readonly string[] =>
     [...element.querySelectorAll(".row .current, .row .current ~ .strong")].map(t => (t.textContent ?? "").trim());
 
-  it("shows the target branch with a spinner while Git switches, then the old branch and Git's reason when Git refuses", async () => {
-    const { element, requests } = await renderAsync(["git.switchBranch"], new Error("unused"));
+  it("shows the target branch with a spinner while Git switches, then the old branch, posting Git's reason as an error notification when Git refuses", async () => {
+    const { element, requests, context } = await renderAsync(["git.switchBranch"], new Error("unused"));
     const before: readonly string[] = currentOf(element);
 
     element.querySelector<HTMLElement>("button[title=feature]")?.dispatchEvent(new MouseEvent("dblclick"));
@@ -119,21 +119,44 @@ describe("GitRepositoryComponent", () => {
     const during: readonly unknown[] = [currentOf(element), element.querySelector(".spin")?.getAttribute("aria-label") ?? null];
     await requests.answerAsync("git.switchBranch",
       GitFixtures.failure(FailureCode.Git, GitCode.ChangesInTheWay, "Your local changes to package-lock.json would be overwritten by checkout."));
-    await domAsync(() => !Object.isNull(element.querySelector("[role=alert]")) && Object.isNull(element.querySelector(".spin")));
+    await domAsync(() => context.callsOf("postNotificationAsync").length === 1 && Object.isNull(element.querySelector(".spin")));
 
     expect([before, during, currentOf(element)]).toEqual([["check", "main"], [["progress_activity", "feature"], "Switching"], ["check", "main"]]);
-    expect((element.querySelector("[role=alert]")?.textContent ?? "").trim()).toBe("Your local changes to package-lock.json would be overwritten by checkout.");
+    expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]")])
+      .toEqual([[[GitFixtures.failedNotice("Switch branch", "Your local changes to package-lock.json would be overwritten by checkout.")]], null]);
     expect(element.querySelector<HTMLButtonElement>("button[title=feature]")?.disabled).toBe(false);
   });
 
-  it("puts the old branch back and says why when a hook refuses the switch", async () => {
-    const { element } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused."));
+  it("reports a notification Desktop fails to post for a refused switch", async () => {
+    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused."));
+    const handled: string[] = [];
+    const reported: Promise<void> = new Promise(resolve => {
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => {
+        handled.push(String(error));
+        resolve();
+      });
+    });
+    context.answer("postNotificationAsync", async () => await Promise.reject(new Error("posting broke")));
 
     element.querySelector<HTMLElement>("button[title=feature]")?.dispatchEvent(new MouseEvent("dblclick"));
-    await domAsync(() => !Object.isNull(element.querySelector("[role=alert]")) && Object.isNull(element.querySelector(".spin")));
+    await reported;
+    await domAsync(() => Object.isNull(element.querySelector(".spin")));
+
+    expect([handled, context.callsOf("postNotificationAsync")]).toEqual([["Error: posting broke"],
+      [[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.")]]]);
+  });
+
+  it("puts the old branch back and posts why as an error notification when a hook refuses the switch", async () => {
+    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused."));
+    const noticed: Promise<void> = GitFixtures.noticedAsync(context, 1);
+
+    element.querySelector<HTMLElement>("button[title=feature]")?.dispatchEvent(new MouseEvent("dblclick"));
+    await noticed;
+    await domAsync(() => Object.isNull(element.querySelector(".spin")) && currentOf(element)[1] === "main");
 
     expect(currentOf(element)).toEqual(["check", "main"]);
-    expect((element.querySelector("[role=alert]")?.textContent ?? "").trim()).toBe("The post-checkout hook refused.");
+    expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]")])
+      .toEqual([[[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.")]], null]);
   });
 
   it("opens a remote, a level in from its section like a local branch, into its folders and branches, each level stepping in by an icon and its gap, and closes it again", async () => {
@@ -474,7 +497,7 @@ describe("GitRepositoryComponent", () => {
       expect(requested(context, "git.deleteBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", basedOn: GitFixtures.status().fingerprint }]);
     });
 
-    it("renames a branch in a field in its row, as wide as the row, and keeps the field with Git's refusal when the name is taken", async () => {
+    it("renames a branch in a field in its row, as wide as the row, and keeps the field, posting Git's refusal as an error notification, when the name is taken", async () => {
       const { element, context } = await renderWithAsync({
         "git.renameBranch": GitFixtures.failure(FailureCode.Refused, null, "The branch main already exists. Choose a new name.")
       });
@@ -490,13 +513,15 @@ describe("GitRepositoryComponent", () => {
       const shape: readonly unknown[] = [field?.value, field?.getAttribute("aria-label"), rem(form.left - rowBox.left), rem(form.width - rowBox.width),
         fieldBox.left > form.left, fieldBox.right <= form.right, fieldBox.bottom <= form.bottom];
       typeInto(field, "main");
+      const noticed: Promise<void> = GitFixtures.noticedAsync(context, 1);
       element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
-      await domAsync(() => !Object.isNull(element.querySelector("[role=alert]")));
+      await noticed;
+      await domAsync(() => element.querySelector<HTMLInputElement>(".rename input")?.disabled !== true);
 
       expect(shape).toEqual(["feature", "New name for feature", 0, 0, true, true, true]);
       expect(requested(context, "git.renameBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", newName: "main", basedOn: GitFixtures.status().fingerprint }]);
-      expect([(element.querySelector("[role=alert]")?.textContent ?? "").trim(), element.querySelectorAll(".rename input").length])
-        .toEqual(["The branch main already exists. Choose a new name.", 1]);
+      expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]"), element.querySelectorAll(".rename input").length])
+        .toEqual([[[GitFixtures.failedNotice("Rename branch", "The branch main already exists. Choose a new name.")]], null, 1]);
     });
 
     it("renames a branch by its trimmed new name, closing the field, closes it without a request on Escape or an unchanged name, and keeps it for a blank one", async () => {
@@ -637,7 +662,7 @@ describe("GitRepositoryComponent", () => {
         .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint }]]);
     });
 
-    it("keeps the current branch and says why when Git refuses a remote branch's switch", async () => {
+    it("keeps the current branch and posts why as an error notification when Git refuses a remote branch's switch", async () => {
       const panel: RenderedPanel = await renderWithAsync({
         "git.switchBranch": GitFixtures.failure(FailureCode.Git, GitCode.ChangesInTheWay, "Your local changes to package-lock.json would be overwritten by checkout."),
         "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/next"]).toJson()
@@ -645,11 +670,14 @@ describe("GitRepositoryComponent", () => {
       const { element } = panel;
       await panel.openRemoteAsync(2);
 
+      const noticed: Promise<void> = GitFixtures.noticedAsync(panel.context, 1);
       panel.remoteRowOf("origin/next").querySelector<HTMLButtonElement>(".switch")?.click();
-      await domAsync(() => !Object.isNull(element.querySelector("[role=alert]")) && Object.isNull(element.querySelector(".spin")));
+      await noticed;
+      await domAsync(() => Object.isNull(element.querySelector(".spin")) && currentOf(element)[1] === "main");
 
       expect(currentOf(element)).toEqual(["check", "main"]);
-      expect((element.querySelector("[role=alert]")?.textContent ?? "").trim()).toBe("Your local changes to package-lock.json would be overwritten by checkout.");
+      expect([panel.context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]")])
+        .toEqual([[[GitFixtures.failedNotice("Switch branch", "Your local changes to package-lock.json would be overwritten by checkout.")]], null]);
     });
   });
 

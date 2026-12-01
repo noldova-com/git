@@ -61,6 +61,22 @@ export class GitWorkspaceOverview {
     return stacks;
   }
 
+  public static byNameOf(rows: readonly GitWorkspaceRow[]): readonly GitWorkspaceRow[] {
+    return [...rows].sort((a, b) => GitWorkspaceOverview.compare(a.name, b.name) || GitWorkspaceOverview.compare(a.parent, b.parent));
+  }
+
+  public static twinsOf(rows: readonly GitWorkspaceRow[]): ReadonlySet<string> {
+    const seen: Set<string> = new Set();
+    const twins: Set<string> = new Set();
+    for (const row of rows) {
+      const name: string = row.name.toLowerCase();
+      if (seen.has(name))
+        twins.add(name);
+      seen.add(name);
+    }
+    return twins;
+  }
+
   public static conflictedOf(rows: readonly GitWorkspaceRow[]): readonly GitWorkspaceRow[] {
     return rows.filter(t => t.hasConflicts());
   }
@@ -122,5 +138,9 @@ export class GitWorkspaceOverview {
   public static resultLinesOf(verb: string, result: GitBulkResult): readonly string[] {
     return [...result.done.length === 0 ? [] : [Resources.formatBulkDone(verb, result.done)], ...result.skipped.map(t => Resources.formatBulkSkipped(t.repository, t.reason)),
       ...result.failed.map(t => Resources.formatBulkFailed(t.repository, t.reason))];
+  }
+
+  private static compare(a: string, b: string): number {
+    return a.localeCompare(b, undefined, { sensitivity: "base" });
   }
 }

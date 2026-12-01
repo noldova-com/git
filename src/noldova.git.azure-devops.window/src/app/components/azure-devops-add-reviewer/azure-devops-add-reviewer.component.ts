@@ -11,6 +11,7 @@ import { afterNextRender, Component, ElementRef, inject, input, type InputSignal
 import { type IWindowPartContext, RuntimeRequestException, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { type HostReference, HostReviewer } from "@noldova/git.hosting.protocol";
+import { GitActionNotices } from "@noldova/git.window";
 import { TextFieldBoxComponent, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -25,6 +26,7 @@ import { AzureDevOpsPersonAvatarComponent } from "../azure-devops-person-avatar/
 })
 export class AzureDevOpsAddReviewerComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("field", { read: ElementRef });
   private generation: number = 0;
@@ -73,7 +75,6 @@ export class AzureDevOpsAddReviewerComponent {
     const generation: number = this.generation;
     const finished = this.tasks.add();
     this.adding.set(person.descriptor);
-    this.failure.set(null);
     try {
       const reviewer: HostReviewer = HostReviewer.fromJson(await this.context.requestAsync(AzureDevOpsNames.addReviewerMethod,
         { reference: this.reference().toJson(), descriptor: person.descriptor }));
@@ -85,7 +86,7 @@ export class AzureDevOpsAddReviewerComponent {
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.addReviewerMethod, String(error)));
       if (generation === this.generation)
-        this.failure.set(error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
+        await this.notices.failAsync(Resources.addReviewerLabel, error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
     }
     finally {
       if (generation === this.generation)

@@ -9,17 +9,6 @@ LICENSE file in the root directory of this source tree.
 @for (account of shown(); track account) {
   <nol-git-github-sign-in [account]="account" [opensCode]="account === added()" />
 }
-@if (failure(); as failure) {
-  <div class="nol-git-github-setting">
-    <div class="nol-git-github-banner" role="alert">
-      <span class="material-symbols-rounded nol-git-github-banner-icon" aria-hidden="true">{{ resources.failureIcon }}</span>
-      <span class="nol-git-github-banner-text">
-        <span class="nol-git-github-strong">{{ failure }}</span>
-        <span class="nol-git-github-muted">{{ resources.requestFailedHint }}</span>
-      </span>
-    </div>
-  </div>
-}
 @if (canAdd()) {
   <div class="nol-git-github-setting">
     <div class="nol-git-github-row">

@@ -149,27 +149,11 @@
   flex: none;
 }
 
-.vote-failure,
-.pull-failure,
-.pull-note {
-  display: flex;
-  gap: var(--nol-space-1);
-  align-items: center;
-  margin: 0;
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-label);
-}
-
 .vote-confirm {
   display: flex;
   gap: var(--nol-space-2);
   align-items: center;
   font-size: var(--nol-text-label);
-}
-
-.vote-failure .material-symbols-rounded,
-.pull-failure .material-symbols-rounded {
-  color: var(--nol-status-failed);
 }
 
 .meta {

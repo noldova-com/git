@@ -22,6 +22,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { AzureDevOpsCompleteComponent } from "../../../../src/app/components/azure-devops-complete/azure-devops-complete.component.ts";
 import type { PullAfter } from "../../../../src/app/models/pull-after.ts";
+import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -74,6 +75,10 @@ class Panel {
   public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
   public fixture: ComponentFixture<HostComponent> | null = null;
+
+  public constructor() {
+    void ActionNotices.answerAsync(this.context);
+  }
 
   public get host(): HostComponent {
     const host = this.fixture?.componentInstance;
@@ -355,8 +360,9 @@ describe("AzureDevOpsCompleteComponent", () => {
     expect([panel.payloadsOf(AzureDevOpsNames.abandonPullRequestMethod), panel.completions]).toEqual([[{ reference: reference.toJson(), sourceCommit: COMMIT }], []]);
   });
 
-  it("shows a write's failure in the panel and asks for nothing else while a write runs", async () => {
+  it("posts a write's failure as an error notification titled by the action and asks for nothing else while a write runs", async () => {
     const panel = new Panel();
+    const noticed: Promise<void> = ActionNotices.answerAsync(panel.context, 1);
     panel.requests.answer(AzureDevOpsNames.readMergeTypesMethod, ALL);
     const fail = panel.requests.holdFailure(AzureDevOpsNames.abandonPullRequestMethod);
     await panel.openAsync();
@@ -366,10 +372,11 @@ describe("AzureDevOpsCompleteComponent", () => {
     await panel.untilAsync(() => !Object.isNull(panel.element.querySelector(".abandon[disabled]")));
     const held: boolean[] = [panel.isDisabled(".complete-merge"), panel.isDisabled(".set-auto-complete")];
     fail(new RuntimeRequestException(FailureCode.Conflict, "The pull request isn't active any more; read it again."));
-    await panel.untilAsync(() => !Object.isNull(panel.element.querySelector(".failure")));
+    await noticed;
+    await panel.untilAsync(() => !panel.isDisabled(".abandon"));
 
-    expect([held, panel.texts(".failure"), panel.isDisabled(".abandon"), panel.host.completions()]).toEqual([[true, true],
-      ["error The pull request isn't active any more; read it again."], false, 0]);
+    expect([held, ActionNotices.posted(panel.context), panel.element.querySelector(".failure"), panel.isDisabled(".abandon"), panel.host.completions()]).toEqual([[true, true],
+      [ActionNotices.failed("Abandon", "The pull request isn't active any more; read it again.")], null, false, 0]);
   });
 
   it("offers to pull the target branch only in an open folder that clones this repository on that branch tracking it, and names it after Complete merge", async () => {
@@ -458,8 +465,9 @@ describe("AzureDevOpsCompleteComponent", () => {
       ["error 1 policy blocks completion Comment requirements"]]);
   });
 
-  it("shows the runtime's sentence, or that Azure DevOps didn't answer, in the panel, never trying again by itself", async () => {
+  it("posts the runtime's sentence, or that Azure DevOps didn't answer, as an error notification titled Complete, never trying again by itself", async () => {
     const panel = new Panel();
+    const refused: Promise<void> = ActionNotices.answerAsync(panel.context, 1);
     const stale = "The pull request has new commits since the page read it; read it again before completing it.";
     panel.requests.answer(AzureDevOpsNames.readMergeTypesMethod, ALL);
     panel.requests.fail(AzureDevOpsNames.completePullRequestMethod, new RuntimeRequestException(FailureCode.Conflict, stale));
@@ -467,13 +475,15 @@ describe("AzureDevOpsCompleteComponent", () => {
     await panel.openAsync();
 
     await panel.completeAsync();
-    await panel.untilAsync(() => !Object.isNull(panel.element.querySelector(".failure")));
-    const refused: string[] = panel.texts(".failure");
+    await refused;
+    await panel.untilAsync(() => !panel.isDisabled(".complete-merge"));
+    const unanswered: Promise<void> = ActionNotices.answerAsync(panel.context, 2);
     await panel.completeAsync();
-    await panel.untilAsync(() => panel.texts(".failure")[0] !== refused[0]);
+    await unanswered;
+    await panel.untilAsync(() => !panel.isDisabled(".complete-merge"));
 
-    expect([refused, panel.texts(".failure"), panel.completions.length, panel.host.completions(), panel.isDisabled(".complete-merge")]).toEqual([[`error ${stale}`],
-      ["error Azure DevOps didn't answer, so nothing changed. Try again."], 2, 0, false]);
+    expect([ActionNotices.posted(panel.context), panel.element.querySelector(".failure"), panel.completions.length, panel.host.completions(), panel.isDisabled(".complete-merge")])
+      .toEqual([[ActionNotices.failed("Complete", stale), ActionNotices.failed("Complete", "Azure DevOps didn't answer, so nothing changed. Try again.")], null, 2, 0, false]);
     expect(panel.context.callsOf("log").map(t => t[0])).toEqual([
       `The Azure DevOps module's git-azure-devops.completePullRequest request failed: RuntimeRequestException: ${stale}`,
       "The Azure DevOps module's git-azure-devops.completePullRequest request failed: WindowFailure: The runtime stopped."]);
@@ -514,7 +524,7 @@ describe("AzureDevOpsCompleteComponent", () => {
     finish();
     await panel.settleAsync();
 
-    expect([panel.host.completions(), panel.element.querySelector(".failure"), panel.isDisabled(".complete-merge"), panel.texts(".choice.on")]).toEqual([0, null, false,
+    expect([panel.host.completions(), ActionNotices.posted(panel.context), panel.isDisabled(".complete-merge"), panel.texts(".choice.on")]).toEqual([0, [], false,
       ["Squash commit One commit on main, history kept in the PR"]]);
     expect(panel.requests.payloads.filter((_, i) => panel.requests.methods[i] === AzureDevOpsNames.readMergeTypesMethod)).toEqual([reference.toJson(),
       new HostReference("git-azure-devops", "fabrikam", REPOSITORY, 7).toJson()]);

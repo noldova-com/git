@@ -32,6 +32,7 @@ export { GitPullRequestRow } from "../app/models/git-pull-request-row.ts";
 export { GitBranchPullRequest } from "../app/models/git-branch-pull-request.ts";
 export { GitCommitComments } from "../app/models/git-commit-comments.ts";
 export { GitHostCard } from "../app/models/git-host-card.ts";
+export { GitActionNotices } from "../app/services/git-action-notices.ts";
 export { GitFolder } from "../app/services/git-folder.ts";
 export { GitViewOptions } from "../app/services/git-view-options.ts";
 export { GitHostRows } from "../app/services/git-host-rows.ts";

@@ -8,6 +8,7 @@
 
 import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
+import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
@@ -15,6 +16,7 @@ import {
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
+import { GitForcePushDialogComponent } from "../components/git-force-push-dialog/git-force-push-dialog.component.ts";
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileLayout } from "../enums/git-file-layout.ts";
 import { GitViewPhase } from "../enums/git-view-phase.ts";
@@ -22,6 +24,7 @@ import { StatusMissingException } from "../exceptions/status-missing.exception.t
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { Resources } from "../../resources.ts";
+import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
 import { GitFolder } from "./git-folder.ts";
 import { GitFolderWatch } from "./git-folder-watch.ts";
@@ -37,6 +40,7 @@ export class GitViewStateService {
   private readonly watch: GitFolderWatch = new GitFolderWatch(this.client);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.gitModule);
   private readonly diffs: Map<string, Promise<GitDiff>> = new Map();
   private reads: number = 0;
   private opened: number = 0;
@@ -58,8 +62,6 @@ export class GitViewStateService {
   public readonly gitVersion: WritableSignal<string | null> = signal(null);
   public readonly busy: WritableSignal<boolean> = signal(false);
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
-  public readonly forcePushOffer: WritableSignal<GitForcePushOffer | null> = signal(null);
-  public readonly fetchOffered: WritableSignal<boolean> = signal(false);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Folders);
   public readonly message: WritableSignal<string> = signal("");
@@ -239,45 +241,45 @@ export class GitViewStateService {
     return Object.isNull(folder) ? Promise.reject(new StatusMissingException()) : this.client.markerCheckAsync(folder);
   }
 
-  public resolveConflictAsync(path: string, resolution: ConflictResolution, text: string | null): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.resolveConflictAsync(folder, path, resolution, text, basedOn));
+  public resolveConflictAsync(path: string, resolution: ConflictResolution, text: string | null): Promise<boolean> {
+    return this.writeAsync(Resources.resolveConflictTitle, (folder, basedOn) => this.client.resolveConflictAsync(folder, path, resolution, text, basedOn));
   }
 
-  public continueOperationAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.continueOperationAsync(folder, basedOn));
+  public continueOperationAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.continueOperationTitle, (folder, basedOn) => this.client.continueOperationAsync(folder, basedOn));
   }
 
-  public abortOperationAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.abortOperationAsync(folder, basedOn));
+  public abortOperationAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.abortOperationTitle, (folder, basedOn) => this.client.abortOperationAsync(folder, basedOn));
   }
 
-  public skipOperationAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.skipOperationAsync(folder, basedOn));
+  public skipOperationAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.skipOperationTitle, (folder, basedOn) => this.client.skipOperationAsync(folder, basedOn));
   }
 
-  public stageAsync(paths: readonly string[]): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
+  public stageAsync(paths: readonly string[]): Promise<boolean> {
+    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
   }
 
-  public unstageAsync(paths: readonly string[]): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
+  public unstageAsync(paths: readonly string[]): Promise<boolean> {
+    return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
   }
 
-  public discardAsync(paths: readonly string[]): Promise<void> {
-    return this.writeAsync(async (folder, basedOn) => {
+  public discardAsync(paths: readonly string[]): Promise<boolean> {
+    return this.writeAsync(Resources.discardLabel, async (folder, basedOn) => {
       await this.client.discardAsync(folder, paths, basedOn);
       const entry: GitJournalEntry | null = (await this.readJournalAsync(folder))?.entries.at(-1) ?? null;
       this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
     });
   }
 
-  public undoDiscardAsync(): Promise<void> {
+  public undoDiscardAsync(): Promise<boolean> {
     const entry: GitJournalEntry | null = this.discarded();
-    return Object.isNull(entry) ? Promise.resolve() : this.undoEntryAsync(entry);
+    return Object.isNull(entry) ? Promise.resolve(false) : this.undoEntryAsync(entry);
   }
 
-  public undoEntryAsync(entry: GitJournalEntry): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.undoAsync(folder, entry.id, basedOn), true);
+  public undoEntryAsync(entry: GitJournalEntry): Promise<boolean> {
+    return this.writeAsync(Resources.undoLabel, (folder, basedOn) => this.client.undoAsync(folder, entry.id, basedOn), true);
   }
 
   public async readRecentActionsAsync(): Promise<void> {
@@ -292,47 +294,56 @@ export class GitViewStateService {
     return !Object.isNull(folder) && (await this.readJournalAsync(folder))?.checkpoints === true;
   }
 
-  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean): Promise<void> {
-    return this.writeAsync((folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn));
+  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel, (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn));
   }
 
   public async switchBranchAsync(name: string): Promise<void> {
     const folder: string | null = this.folder();
     if (Object.isNull(folder))
       return;
-    await GitPendingSwitch.runAsync(folder, name, () => this.writeAsync((at, basedOn) => this.client.switchBranchAsync(at, name, basedOn)));
-  }
-
-  public createBranchAsync(name: string): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn));
-  }
-
-  public pushAsync(): Promise<void> {
-    const offer: GitForcePushOffer | null = GitForcePushOffer.of(this.status());
-    return this.writeAsync(async (folder, basedOn) => {
-      const opened: number = this.opened;
-      try {
-        await this.client.pushAsync(folder, basedOn);
-      }
-      catch (error) {
-        if (opened === this.opened && GitRuntimeClient.failureOf(error)?.gitCode === GitCode.PushBehind) {
-          this.forcePushOffer.set(offer);
-          this.fetchOffered.set(Object.isNull(offer));
-        }
-        throw error;
-      }
+    await GitPendingSwitch.runAsync(folder, name, async () => {
+      await this.writeAsync(Resources.switchBranchTitle, (at, basedOn) => this.client.switchBranchAsync(at, name, basedOn));
     });
   }
 
-  public fetchAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.fetchAsync(folder, basedOn));
+  public createBranchAsync(name: string): Promise<boolean> {
+    return this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn));
   }
 
-  public stashAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.stashAsync(folder, null, true, basedOn));
+  // A push refused as behind offers Force push, a lease on the upstream's commit the status read, when the status shows the upstream
+  // ahead with that commit, and Fetch otherwise, as the notification's action.
+  public pushAsync(): Promise<boolean> {
+    const folder: string | null = this.folder();
+    const offer: GitForcePushOffer | null = Object.isNull(folder) ? null : GitForcePushOffer.of(folder, this.status());
+    return this.writeAsync(Resources.pushLabel, (at, basedOn) => this.client.pushAsync(at, basedOn), false,
+      error => GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
+        ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), null))
+        : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))]);
   }
 
-  public stageAllAsync(): Promise<void> {
+  // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does, and
+  // only for the folder this view shows.
+  public async offerForcePushAsync(offer: GitForcePushOffer): Promise<void> {
+    if (offer.folder !== this.folder())
+      return;
+    const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
+    dialog.componentRef?.setInput("offer", offer);
+    const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));
+    dialog.close();
+    if (isForced)
+      await this.forcePushAsync(offer);
+  }
+
+  public fetchAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.fetchOfferLabel, (folder, basedOn) => this.client.fetchAsync(folder, basedOn));
+  }
+
+  public stashAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.stashActionTitle, (folder, basedOn) => this.client.stashAsync(folder, null, true, basedOn));
+  }
+
+  public stageAllAsync(): Promise<boolean> {
     return this.stageAsync(this.groups().filter(t => t.kind === GitFileGroupKind.Changes).flatMap(t => t.rows.map(row => row.path)));
   }
 
@@ -342,35 +353,20 @@ export class GitViewStateService {
       await this.createBranchAsync(name);
   }
 
-  public forcePushAsync(offer: GitForcePushOffer): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.forcePushAsync(folder, offer.expected, basedOn));
+  public forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
+    return this.writeAsync(Resources.forcePushLabel, (folder, basedOn) => this.client.forcePushAsync(folder, offer.expected, basedOn));
   }
 
-  public async createBranchAtAsync(name: string, id: string): Promise<boolean> {
-    let made: boolean = false;
-    await this.writeAsync(async (folder, basedOn) => {
-      await this.client.createBranchAtAsync(folder, name, id, basedOn);
-      made = true;
-    });
-    return made;
+  public createBranchAtAsync(name: string, id: string): Promise<boolean> {
+    return this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAtAsync(folder, name, id, basedOn));
   }
 
-  public async rebaseAsync(onto: string, steps: readonly RebaseStep[], updateRefs: boolean): Promise<boolean> {
-    let ran: boolean = false;
-    await this.writeAsync(async (folder, basedOn) => {
-      await this.client.rebaseAsync(folder, onto, steps, updateRefs, basedOn);
-      ran = true;
-    });
-    return ran;
+  public rebaseAsync(onto: string, steps: readonly RebaseStep[], updateRefs: boolean): Promise<boolean> {
+    return this.writeAsync(Resources.rebaseTitle, (folder, basedOn) => this.client.rebaseAsync(folder, onto, steps, updateRefs, basedOn));
   }
 
-  public async createTagAsync(name: string, id: string): Promise<boolean> {
-    let made: boolean = false;
-    await this.writeAsync(async (folder, basedOn) => {
-      await this.client.createTagAsync(folder, name, id, basedOn);
-      made = true;
-    });
-    return made;
+  public createTagAsync(name: string, id: string): Promise<boolean> {
+    return this.writeAsync(Resources.createTagTitle, (folder, basedOn) => this.client.createTagAsync(folder, name, id, basedOn));
   }
 
   public async setAmendingAsync(amending: boolean): Promise<void> {
@@ -395,20 +391,20 @@ export class GitViewStateService {
     }
   }
 
-  public cherryPickAsync(id: string): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.cherryPickAsync(folder, id, basedOn));
+  public cherryPickAsync(id: string): Promise<boolean> {
+    return this.writeAsync(Resources.cherryPickLabel, (folder, basedOn) => this.client.cherryPickAsync(folder, id, basedOn));
   }
 
-  public mergeAsync(id: string): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.mergeAsync(folder, id, basedOn));
+  public mergeAsync(id: string): Promise<boolean> {
+    return this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, id, basedOn));
   }
 
-  public revertAsync(id: string): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.revertAsync(folder, id, basedOn));
+  public revertAsync(id: string): Promise<boolean> {
+    return this.writeAsync(Resources.revertLabel, (folder, basedOn) => this.client.revertAsync(folder, id, basedOn));
   }
 
-  public pullAsync(): Promise<void> {
-    return this.writeAsync((folder, basedOn) => this.client.pullAsync(folder, basedOn));
+  public pullAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.pullLabel, (folder, basedOn) => this.client.pullAsync(folder, basedOn));
   }
 
   public async followAgainAsync(): Promise<void> {
@@ -422,12 +418,9 @@ export class GitViewStateService {
 
   public async commitAsync(message: string): Promise<boolean> {
     const opened: number = this.opened;
-    let committed: boolean = false;
     const amending: boolean = this.amending();
-    await this.writeAsync(async (folder, basedOn) => {
-      await (amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
-      committed = true;
-    });
+    const committed: boolean = await this.writeAsync(amending ? Resources.amendCommitLabel : Resources.commitLabel,
+      (folder, basedOn) => amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
     if (!committed || opened !== this.opened)
       return false;
     this.amending.set(false);
@@ -458,8 +451,6 @@ export class GitViewStateService {
     this.failure.set(null);
     this.watchFailure.set(null);
     this.discarded.set(null);
-    this.forcePushOffer.set(null);
-    this.fetchOffered.set(false);
     this.recentActions.set([]);
     this.message.set("");
     this.diffs.clear();
@@ -510,34 +501,36 @@ export class GitViewStateService {
     }
   }
 
-  private async writeAsync(write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false): Promise<void> {
+  // Whether the write went through; a refusal or failure posts an error notification titled by the action.
+  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false,
+    actionsOf: (error: unknown) => readonly NotificationAction[] = () => []): Promise<boolean> {
     const folder: string | null = this.folder();
     const status: GitStatus | null = this.status();
     if (Object.isNull(folder) || Object.isNull(status) || this.busy())
-      return;
+      return false;
+    let isWritten: boolean = false;
     const opened: number = this.opened;
     this.busy.set(true);
-    this.failure.set(null);
     this.discarded.set(null);
-    this.forcePushOffer.set(null);
-    this.fetchOffered.set(false);
     try {
       await write(folder, status.fingerprint);
+      isWritten = true;
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       if (opened === this.opened && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
-        this.failure.set(GitViewStateService.messageOf(error));
+        await this.notices.failAsync(action, GitViewStateService.messageOf(error), actionsOf(error));
     }
     finally {
       this.busy.set(false);
     }
     if (opened !== this.opened)
-      return;
+      return isWritten;
     this.branchLoads++;
     this.branches.set(null);
     await this.refreshAsync();
+    return isWritten;
   }
 
   private show(phase: GitViewPhase, status: GitStatus | null): void {

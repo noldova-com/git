@@ -12,6 +12,7 @@ import type { CommandContribution } from "@noldova/desktop.window";
 import { FileState, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitForcePushOffer } from "../../../src/app/models/git-force-push-offer.ts";
 import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
 import { GitViewStateService } from "../../../src/app/services/git-view-state.service.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
@@ -21,6 +22,7 @@ import { Wait } from "../../fixtures/wait.fixture.ts";
 describe("GitViewCommands", () => {
   const changed = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified), GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)],
     new StatusUpstream("origin/main", 1, 1, false));
+  const id: string = "89abcdef0123456789abcdef0123456789abcdef";
   const writes: Readonly<Record<string, null>> = { "git.fetch": null, "git.pull": null, "git.push": null, "git.stash": null, "git.stage": null, "git.commit": null, "git.createBranch": null };
 
   const commandOf = (name: string): CommandContribution => {
@@ -40,7 +42,8 @@ describe("GitViewCommands", () => {
       ["git.stashChanges", "Git: Stash", "inventory_2", "Mod+Shift+S"],
       ["git.stageAll", "Git: Stage all", "add", null],
       ["git.commitChanges", "Git: Commit", "check", null],
-      ["git.newBranch", "Git: New branch", "call_split", "Mod+Shift+N"]
+      ["git.newBranch", "Git: New branch", "call_split", "Mod+Shift+N"],
+      ["git.forcePushChanges", "Force push", "arrow_upward", null]
     ]);
   });
 
@@ -117,6 +120,45 @@ describe("GitViewCommands", () => {
     view.state.busy.set(true);
 
     expect([before, typed, enabled()]).toEqual([false, [true, true], []]);
+  });
+
+  it("leaves Force push off and throws before pushing anything when run without the offer a push-refused notification carries", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.forcePush": null, "git.status": changed.toJson() });
+
+    const isEnabled: boolean = commandOf("git.forcePushChanges").isEnabled(null);
+    await expect(commandOf("git.forcePushChanges").runAsync(null)).rejects.toThrow();
+
+    expect([isEnabled, commandOf("git.forcePushChanges").isEnabled(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id).toJson()),
+      view.requested("git.forcePush"), document.querySelector("nol-git-force-push-dialog")]).toEqual([false, true, [], null]);
+  });
+
+  it("asks before force pushing an offer, and force pushes with its commit only on Force push", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.forcePush": null, "git.status": changed.toJson() });
+    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id);
+    const answerAsync = async (selector: string): Promise<void> => {
+      await view.untilAsync(() => !Object.isNull(document.querySelector("nol-git-force-push-dialog " + selector)));
+      document.querySelector<HTMLButtonElement>("nol-git-force-push-dialog " + selector)?.click();
+    };
+
+    const cancelled: Promise<unknown> = commandOf("git.forcePushChanges").runAsync(offer.toJson());
+    await answerAsync(".cancel");
+    await cancelled;
+    await view.untilAsync(() => Object.isNull(document.querySelector("nol-git-force-push-dialog")));
+    const none: readonly unknown[] = view.requested("git.forcePush");
+    const forced: Promise<unknown> = commandOf("git.forcePushChanges").runAsync(offer.toJson());
+    await answerAsync(".force");
+    await forced;
+    await view.untilAsync(() => Object.isNull(document.querySelector("nol-git-force-push-dialog")));
+
+    expect([none, view.requested("git.forcePush")]).toEqual([[], [{ folder: GitFixtures.folder, expected: id, basedOn: "f1" }]]);
+  });
+
+  it("neither asks nor force pushes for an offer made in a folder the Git view no longer shows", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.forcePush": null, "git.status": changed.toJson() });
+
+    await commandOf("git.forcePushChanges").runAsync(new GitForcePushOffer("/work/other", "main", "origin/main", id).toJson());
+
+    expect([view.requested("git.forcePush"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
   });
 
   it("does nothing once the Git view closes, and keeps following the view that opened last when an earlier one closes", async () => {

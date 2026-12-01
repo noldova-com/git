@@ -560,15 +560,17 @@ describe("GitRebaseComponent", () => {
     expect(screen.texts(".check-text")).toEqual(["Applies cleanly", "Applies cleanly", "Applies cleanly", "Left out"]);
   });
 
-  it("stays open with git's refusal when the rebase fails, and closes on Cancel", async () => {
+  it("stays open and posts git's refusal as an error notification titled Rebase when the rebase fails, and closes on Cancel", async () => {
     const screen: Screen = Screen.render({
       "git.rebasePlan": plan.toJson(), "git.rebaseCheck": () => checks(clean, clean, clean, clean), "git.rebase": GitFixtures.failure(FailureCode.Git, null, "Git refused the rebase.")
     });
     await screen.readyAsync();
 
+    const noticed: Promise<void> = GitFixtures.noticedAsync(screen.context, 1);
     screen.find<HTMLButtonElement>(".start").click();
-    await Wait.until(() => screen.texts(".options .failure").length > 0);
-    expect(screen.texts(".options .failure")).toEqual(["Git refused the rebase."]);
+    await noticed;
+    await screen.fixture.whenStable();
+    expect([screen.texts(".options .failure"), screen.context.callsOf("postNotificationAsync")]).toEqual([[], [[GitFixtures.failedNotice("Rebase", "Git refused the rebase.")]]]);
     expect(screen.context.callsOf("closeDocument")).toEqual([]);
 
     screen.find<HTMLButtonElement>(".cancel").click();
@@ -616,8 +618,10 @@ describe("GitRebaseComponent", () => {
     const button = (): HTMLButtonElement => screen.find<HTMLButtonElement>(".show-conflict");
     const statusReads = (folder: string): number => screen.requested("git.status").filter(t => JSON.stringify(t).includes(JSON.stringify(folder))).length;
 
+    const noticed: Promise<void> = GitFixtures.noticedAsync(screen.context, 1);
     screen.find<HTMLButtonElement>(".start").click();
-    await Wait.until(() => screen.texts(".options .failure").length > 0);
+    await noticed;
+    await screen.fixture.whenStable();
     const atEdit: boolean = button().disabled;
     conflicted = true;
     onTestFinished(GitFolder.show("/work/other"));

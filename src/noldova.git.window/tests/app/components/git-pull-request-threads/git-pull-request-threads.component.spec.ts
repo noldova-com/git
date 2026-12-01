@@ -8,8 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { DatePattern, FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { DatePattern, FailureCode, NotificationPost } from "@noldova/desktop.protocol";
+import { NotificationHandle, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostComment, HostPerson, HostPullRequestThreads, HostReference, HostThread, ThreadStatus } from "@noldova/git.hosting.protocol";
 import type { LinkOpenEvent } from "@noldova/ui.components.angular";
@@ -81,6 +81,7 @@ class Threads {
   }
 
   public create(): void {
+    this.context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, provideMarkdown()] });
     this.fixture = TestBed.createComponent(GitPullRequestThreadsComponent);
     this.fixture.componentRef.setInput("host", this.host);
@@ -108,6 +109,12 @@ class Threads {
     await this.fixture?.whenStable();
     this.fixture?.detectChanges();
     await this.fixture?.whenStable();
+  }
+
+  // The title and text of each error notification posted.
+  public notices(): string[][] {
+    return this.context.callsOf("postNotificationAsync").map(t => t[0]).filter(t => t instanceof NotificationPost)
+      .map(t => [t.kind.toString(), t.severity, t.title, t.text ?? ""]);
   }
 
   public texts(selector: string): string[] {
@@ -448,25 +455,22 @@ describe("GitPullRequestThreadsComponent", () => {
     expect([threads.draft().disabled, threads.button(".change").disabled, threads.button(".send").disabled, threads.draft().value]).toEqual([false, false, false, "Fixed."]);
   });
 
-  it("writes when a used-up rate limit resets under the thread a write failed on, by the date and time format setting, and again when it changes", async () => {
-    const until: number = 1_800_003_600_000;
-    const threads = await new Threads().answer(onLine).openAsync();
-    threads.requests.fail(TestPullRequestHost.replyMethod, new RuntimeRequestException(FailureCode.Unavailable, "used up until 2027-01-15T09:00:00.000Z.",
-      { rateLimitedUntil: until }));
-    await threads.typeAsync("Local times apply.");
-    threads.button(".send").click();
-    await threads.settleAsync();
-    const twelve: string[] = threads.texts(".answer-failure");
-    TimeFormatsFixture.use24Hour();
-    await threads.settleAsync();
+  it.each([[false, TimeFormatsFixture.dateTime], [true, TimeFormatsFixture.dateTime24]])(
+    "posts when a used-up rate limit resets for a write that failed on it, by the date and time format setting (24-hour: %s)", async (is24Hour, format) => {
+      const until: number = 1_800_003_600_000;
+      if (is24Hour)
+        TimeFormatsFixture.use24Hour();
+      const threads = await new Threads().answer(onLine).openAsync();
+      threads.requests.fail(TestPullRequestHost.replyMethod, new RuntimeRequestException(FailureCode.Unavailable, "used up until 2027-01-15T09:00:00.000Z.",
+        { rateLimitedUntil: until }));
+      await threads.typeAsync("Local times apply.");
+      threads.button(".send").click();
+      await threads.settleAsync();
 
-    expect([twelve, threads.texts(".answer-failure")]).toEqual([
-      [`error Example's rate limit for this account is used up until ${DatePattern.format(new Date(until), TimeFormatsFixture.dateTime)}.`],
-      [`error Example's rate limit for this account is used up until ${DatePattern.format(new Date(until), TimeFormatsFixture.dateTime24)}.`]
-    ]);
-  });
+      expect(threads.notices()).toEqual([["git.actionFailed", "Error", "Reply", `Example's rate limit for this account is used up until ${DatePattern.format(new Date(until), format)}.`]]);
+    });
 
-  it("shows a write's failure under its thread, the runtime's message or that the host didn't answer, keeps the draft, sends nothing again and logs no text", async () => {
+  it("posts a write's failure as an error notification titled by the action, the runtime's message or that the host didn't answer, keeps the draft, sends nothing again and logs no text", async () => {
     const threads = await new Threads().answer(onLine).openAsync();
     const cannotWrite = "The token can't write comments.";
     threads.requests.fail(TestPullRequestHost.replyMethod, new RuntimeRequestException(FailureCode.Unauthorized, cannotWrite));
@@ -475,11 +479,11 @@ describe("GitPullRequestThreadsComponent", () => {
 
     threads.button(".send").click();
     await threads.settleAsync();
-    const replyFailure: string[] = threads.texts(".answer-failure");
     threads.button(".change").click();
     await threads.settleAsync();
 
-    expect([replyFailure, threads.texts(".answer-failure")]).toEqual([[`error ${cannotWrite}`], ["error Example didn't answer, so nothing changed. Try again."]]);
+    expect([threads.notices(), threads.texts("[role=alert]")]).toEqual([[["git.actionFailed", "Error", "Reply", cannotWrite],
+      ["git.actionFailed", "Error", "Resolve", "Example didn't answer, so nothing changed. Try again."]], []]);
     expect([threads.draft().value, threads.texts(".thread-state"), threads.texts(".comment").length]).toEqual(["Local times apply.", ["Active"], 2]);
     expect(threads.requests.methods.slice(1)).toEqual([TestPullRequestHost.replyMethod, TestPullRequestHost.changeMethod]);
     const logs: string[] = threads.context.callsOf("log").map(t => String(t[0]));

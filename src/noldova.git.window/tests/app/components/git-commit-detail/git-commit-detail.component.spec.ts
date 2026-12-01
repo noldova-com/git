@@ -424,7 +424,7 @@ describe("GitCommitDetailComponent", () => {
     expect(view.context.callsOf("openDocument")).toEqual([["git.interactiveRebase", GitFixtures.folder, expect.any(String)]]);
   });
 
-  it("reverts the commit, and shows Git's refusal under its actions, where the commit stays", async () => {
+  it("reverts the commit, and posts Git's refusal as an error notification titled Revert, with no alert where the commit stays", async () => {
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     GitViewing.show(new GitCommitView(GitFixtures.folder, commitOf(["d".repeat(40)])));
     const view: GitViewFixture = await GitViewFixture.renderCommitAsync({
@@ -433,12 +433,15 @@ describe("GitCommitDetailComponent", () => {
       "git.revert": GitFixtures.failure(FailureCode.Git, null, "Git stopped on conflicts.")
     }, ".detail");
     await view.waitForAsync(".files");
+    const noticed: Promise<void> = GitFixtures.noticedAsync(view.context, 1);
 
     await view.clickAsync(".revert");
-    await view.waitForAsync(".detail [role=alert]");
+    await noticed;
+    await view.fixture.whenStable();
 
     expect(view.requested("git.revert")).toEqual([{ folder: GitFixtures.folder, id: "c".repeat(40), basedOn: GitFixtures.status().fingerprint }]);
-    expect([view.texts(".detail [role=alert]"), view.panel.querySelectorAll("[role=alert]").length]).toEqual([["Git stopped on conflicts."], 0]);
+    expect([view.context.callsOf("postNotificationAsync"), view.all(".detail [role=alert]").length, view.panel.querySelectorAll("[role=alert]").length])
+      .toEqual([[[GitFixtures.failedNotice("Revert", "Git stopped on conflicts.")]], 0, 0]);
   });
 
   const typeName = async (view: GitViewFixture, name: string): Promise<void> => {
@@ -517,7 +520,7 @@ describe("GitCommitDetailComponent", () => {
     expect(writes.mock.calls).toEqual([["c".repeat(40)]]);
   });
 
-  it("keeps the row with Git's refusal under it when the name is taken, and closes it on Escape or Cancel", async () => {
+  it("keeps the row and posts Git's refusal as an error notification titled Create branch when the name is taken, and closes the row on Escape or Cancel", async () => {
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     GitViewing.show(new GitCommitView(GitFixtures.folder, commitOf(["d".repeat(40)])));
     const view: GitViewFixture = await GitViewFixture.renderCommitAsync({
@@ -530,13 +533,15 @@ describe("GitCommitDetailComponent", () => {
     await view.clickAsync(".branch-here");
     await view.waitForAsync(".branch-form");
     await typeName(view, "main");
+    const noticed: Promise<void> = GitFixtures.noticedAsync(view.context, 1);
     view.find<HTMLFormElement>(".branch-form").requestSubmit();
-    await view.waitForAsync(".detail [role=alert]");
-    expect([view.all(".branch-form").length, view.texts(".detail [role=alert]")]).toEqual([1, ["The branch main already exists. Choose a new name."]]);
+    await noticed;
+    await view.fixture.whenStable();
+    expect([view.all(".branch-form").length, view.all(".detail [role=alert]").length, view.context.callsOf("postNotificationAsync")])
+      .toEqual([1, 0, [[GitFixtures.failedNotice("Create branch", "The branch main already exists. Choose a new name.")]]]);
 
     view.find(".branch-name").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await view.untilAsync(() => view.all(".branch-form").length === 0);
-    expect(view.all(".detail [role=alert]")).toHaveLength(0);
     await view.clickAsync(".branch-here");
     await view.waitForAsync(".branch-form");
     await view.clickAsync(".branch-form .cancel");

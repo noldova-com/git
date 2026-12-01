@@ -22,6 +22,7 @@ import type { GitRepositoryLink } from "../../models/git-repository-link.ts";
 import { GitBranchView } from "../../models/git-branch-view.ts";
 import { GitAgentsComponent } from "../git-agents/git-agents.component.ts";
 import { GitPullRequestsComponent } from "../git-pull-requests/git-pull-requests.component.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCommitDetails } from "../../services/git-commit-details.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitNewBranch } from "../../services/git-new-branch.ts";
@@ -45,6 +46,7 @@ import { GitTrackCounts } from "../../models/git-track-counts.ts";
 })
 export class GitRepositoryComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.gitModule);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -203,7 +205,7 @@ export class GitRepositoryComponent {
   }
 
   private async switchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await GitPendingSwitch.runAsync(folder, name, async () => { await this.writeAsync(folder, () => this.client.switchBranchAsync(folder, name, basedOn)); });
+    await GitPendingSwitch.runAsync(folder, name, async () => { await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchBranchAsync(folder, name, basedOn)); });
   }
 
   protected startRename(branch: string): void {
@@ -225,48 +227,48 @@ export class GitRepositoryComponent {
       this.renaming.set(null);
       return;
     }
-    if (await this.writeAsync(folder, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
+    if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
       this.renaming.set(null);
   }
 
   protected async newBranchAsync(folder: string, status: GitStatus): Promise<void> {
     const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(folder));
     if (!Object.isNull(name))
-      await this.writeAsync(folder, () => this.client.createBranchAsync(folder, name, status.fingerprint));
+      await this.writeAsync(folder, Resources.createBranchTitle, () => this.client.createBranchAsync(folder, name, status.fingerprint));
   }
 
   protected fetchAll(folder: string, status: GitStatus): void {
-    void this.writeAsync(folder, () => this.client.fetchAsync(folder, status.fingerprint, true));
+    void this.writeAsync(folder, Resources.fetchAllLabel, () => this.client.fetchAsync(folder, status.fingerprint, true));
   }
 
   protected deleteBranch(folder: string, branch: string, status: GitStatus): void {
-    void this.writeAsync(folder, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint));
+    void this.writeAsync(folder, Resources.deleteBranchTitle, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint));
   }
 
   protected deleteTag(folder: string, tag: string, status: GitStatus): void {
-    void this.writeAsync(folder, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
+    void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
   }
 
   protected applyStash(folder: string, id: string, status: GitStatus): void {
-    void this.unstashAsync(folder, () => this.client.applyStashAsync(folder, id, status.fingerprint));
+    void this.unstashAsync(folder, Resources.applyStashTitle, () => this.client.applyStashAsync(folder, id, status.fingerprint));
   }
 
   protected popStash(folder: string, id: string, status: GitStatus): void {
-    void this.unstashAsync(folder, () => this.client.popStashAsync(folder, id, status.fingerprint));
+    void this.unstashAsync(folder, Resources.popStashTitle, () => this.client.popStashAsync(folder, id, status.fingerprint));
   }
 
   protected dropStash(folder: string, id: string, status: GitStatus): void {
-    void this.writeAsync(folder, () => this.client.dropStashAsync(folder, id, status.fingerprint));
+    void this.writeAsync(folder, Resources.dropStashTitle, () => this.client.dropStashAsync(folder, id, status.fingerprint));
   }
 
-  private async unstashAsync(folder: string, write: () => Promise<void>): Promise<void> {
-    if (await this.writeAsync(folder, write) && folder === this.folder() && this.status()?.entries.some(t => !Object.isNull(t.conflict)) === true)
+  private async unstashAsync(folder: string, action: string, write: () => Promise<void>): Promise<void> {
+    if (await this.writeAsync(folder, action, write) && folder === this.folder() && this.status()?.entries.some(t => !Object.isNull(t.conflict)) === true)
       this.context.openDocument(Resources.conflictsDocumentName, folder, Resources.formatConflictsTitle(folder));
   }
 
-  private async writeAsync(folder: string, write: () => Promise<void>): Promise<boolean> {
+  // Whether the write went through; a refusal or failure posts an error notification titled by the action.
+  private async writeAsync(folder: string, action: string, write: () => Promise<void>): Promise<boolean> {
     this.busy.set(true);
-    this.failure.set(null);
     let done: boolean = false;
     try {
       await write();
@@ -275,7 +277,7 @@ export class GitRepositoryComponent {
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        this.failure.set(GitViewStateService.messageOf(error));
+        await this.notices.failAsync(action, GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
     }
     finally {
       this.busy.set(false);

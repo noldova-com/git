@@ -23,7 +23,6 @@ import { cdp, page, userEvent } from "vitest/browser";
 
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
-import { GitForcePushOffer } from "../../../../src/app/models/git-force-push-offer.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -306,22 +305,19 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-card-undo-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("puts Force push before Dismiss in the refused push's alert, a gap apart and the same height, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends a failed read's alert with its only action, Dismiss, a gap after the text and at the banner's inset, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
     view.element.style.width = "25rem";
-    view.state.failure.set("The branch is behind its upstream.");
-    view.state.forcePushOffer.set(new GitForcePushOffer("main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef"));
+    view.state.failure.set("The index is locked.");
     await view.fixture.whenStable();
 
     const banner: HTMLElement = view.find("[role=alert]");
-    const force: DOMRect = box(view.find("[role=alert] .force-push"));
-    const dismiss: DOMRect = box(view.find("[role=alert] .force-push + .banner-action"));
+    const dismiss: DOMRect = box(view.find("[role=alert] .banner-action"));
     const text: DOMRect = box(view.find("[role=alert] .banner-text"));
-    expect([rem(dismiss.left - force.right), rem(box(banner).right - banner.clientLeft - dismiss.right), rem(force.left - text.right)]).toEqual([0.5, 0.625, 0.5]);
-    expect(rem(force.height)).toBe(rem(dismiss.height));
+    expect([view.texts("[role=alert] .banner-action"), rem(box(banner).right - banner.clientLeft - dismiss.right), rem(dismiss.left - text.right)]).toEqual([["Dismiss"], 0.625, 0.5]);
 
-    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-force-push-${mode}.png` });
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failure-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("lays the operation's actions in a row under its text, from the text's start, Resolve conflicts first and Abort last, a gap apart and the same height, in %s mode", async mode => {

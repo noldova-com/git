@@ -13,15 +13,19 @@ import { GitRecentRepositories } from "../../../src/app/services/git-recent-repo
 
 describe("GitRecentRepositories", () => {
   const key: string = "git.recentRepositories";
-  const start = (kept: string | null): void => {
+  const openedKey: string = "git.openedRepositories";
+  const start = (kept: string | null, opened: string | null = null): void => {
     onTestFinished(() => {
       localStorage.removeItem(key);
+      localStorage.removeItem(openedKey);
       GitRecentRepositories.restore();
     });
-    if (Object.isNull(kept))
-      localStorage.removeItem(key);
-    else
+    localStorage.removeItem(key);
+    localStorage.removeItem(openedKey);
+    if (!Object.isNull(kept))
       localStorage.setItem(key, kept);
+    if (!Object.isNull(opened))
+      localStorage.setItem(openedKey, opened);
     GitRecentRepositories.restore();
   };
 
@@ -34,7 +38,24 @@ describe("GitRecentRepositories", () => {
   it("starts empty when nothing is kept", () => {
     start(null);
 
-    expect(GitRecentRepositories.recent()).toEqual([]);
+    expect([GitRecentRepositories.recent(), GitRecentRepositories.opened()]).toEqual([[], []]);
+  });
+
+  it("restores the opened set's folders, then the recent ones it doesn't hold, and drops what isn't a folder", () => {
+    start("[\"/work/c\", \"/work/a\"]", "[\"/work/a\", 7, \"/work/b\"]");
+
+    expect(GitRecentRepositories.opened()).toEqual(["/work/a", "/work/b", "/work/c"]);
+  });
+
+  it("keeps every remembered folder in the opened set, past twenty, first and once, in storage", () => {
+    start(JSON.stringify(Array.from({ length: 20 }, (_, i) => `/work/${i}`)));
+
+    GitRecentRepositories.remember("/work/new");
+    GitRecentRepositories.remember("/work/3");
+    const kept: readonly string[] = (localStorage.getItem(openedKey) ?? "").split(",");
+
+    expect([GitRecentRepositories.opened().length, GitRecentRepositories.opened().slice(0, 2), GitRecentRepositories.opened().at(-1), kept.length,
+      GitRecentRepositories.recent().length]).toEqual([21, ["/work/3", "/work/new"], "/work/19", 21, 20]);
   });
 
   it("puts a remembered folder first, once, and keeps the list in storage", () => {
@@ -60,7 +81,8 @@ describe("GitRecentRepositories", () => {
 
     GitRecentRepositories.forget(new Set(["/work/b", "/work/x"]));
 
-    expect([GitRecentRepositories.recent(), localStorage.getItem(key)]).toEqual([["/work/c", "/work/a"], "[\"/work/c\",\"/work/a\"]"]);
+    expect([GitRecentRepositories.recent(), localStorage.getItem(key), GitRecentRepositories.opened(), localStorage.getItem(openedKey)])
+      .toEqual([["/work/c", "/work/a"], "[\"/work/c\",\"/work/a\"]", ["/work/c", "/work/a"], "[\"/work/c\",\"/work/a\"]"]);
   });
 
   it.each([

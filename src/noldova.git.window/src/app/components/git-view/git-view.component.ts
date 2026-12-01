@@ -14,7 +14,6 @@ import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitPart } from "../../enums/git-part.ts";
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
-import type { GitForcePushOffer } from "../../models/git-force-push-offer.ts";
 import { GitEmptyState } from "../../models/git-empty-state.ts";
 import type { GitFolderLook } from "../../models/git-folder-look.ts";
 import { GitOperationName } from "../../models/git-operation-name.ts";
@@ -31,7 +30,6 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitBranchCardComponent } from "../git-branch-card/git-branch-card.component.ts";
 import { GitCommitCardComponent } from "../git-commit-card/git-commit-card.component.ts";
 import { GitFileGroupComponent } from "../git-file-group/git-file-group.component.ts";
-import { GitForcePushDialogComponent } from "../git-force-push-dialog/git-force-push-dialog.component.ts";
 import { GitHostRowComponent } from "../git-host-row/git-host-row.component.ts";
 import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.ts";
 
@@ -105,20 +103,6 @@ export class GitViewComponent {
 
   protected undoDiscard(): void {
     void this.state.undoDiscardAsync().catch((error: unknown) => this.errors.handleError(error));
-  }
-
-  protected forcePush(offer: GitForcePushOffer): void {
-    const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("offer", offer);
-    dialog.componentInstance?.answered.subscribe(isForced => {
-      dialog.close();
-      if (isForced)
-        void this.state.forcePushAsync(offer);
-    });
-  }
-
-  protected fetch(): void {
-    void this.state.fetchAsync();
   }
 
   protected dismissFailure(): void {

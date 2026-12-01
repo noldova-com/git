@@ -143,16 +143,6 @@
   font-size: var(--nol-text-label);
 }
 
-.answer-failure {
-  display: inline-flex;
-  flex: 1;
-  gap: var(--nol-space-1);
-  align-items: center;
-  min-width: 0;
-  color: var(--nol-text-muted);
-  overflow-wrap: anywhere;
-}
-
 .name {
   flex: none;
   color: var(--nol-text-strong);

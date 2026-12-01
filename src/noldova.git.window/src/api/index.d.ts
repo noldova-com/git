@@ -753,6 +753,52 @@ export interface IProvidedGitHostAccount {
 }
 
 /**
+ * Posts a Git action's result as one of Desktop's notifications, which toasts and stays in the notification list until the person dismisses it.
+ * Each module posts its own kinds, `<module>.actionFailed`, `<module>.actionWarning` and `<module>.actionDone`, which its manifest declares under
+ * `contributes.notifications`.
+ */
+export declare class GitActionNotices {
+  /**
+   * @param context The window part's context, which posts the notifications.
+   * @param module The id of the module that posts them, which names their kinds.
+   */
+  public constructor(context: IWindowPartContext, module: string);
+
+  /**
+   * Posts an action that was refused or failed, as an error.
+   * @param action The action, as its control names it, which titles the notification.
+   * @param message What went wrong.
+   * @returns A promise that settles once Desktop took the notification.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitActionNotices } from "@noldova/git.window";
+   *
+   * export async function voteFailedAsync(context: IWindowPartContext, message: string): Promise<void> {
+   *   await new GitActionNotices(context, "git-azure-devops").failAsync("Approve", message);
+   * }
+   * ```
+   */
+  public failAsync(action: string, message: string): Promise<void>;
+
+  /**
+   * Posts an action that went through with something to look at, as a warning.
+   * @param action The action, as its control names it, which titles the notification.
+   * @param message What to look at.
+   * @returns A promise that settles once Desktop took the notification.
+   */
+  public warnAsync(action: string, message: string): Promise<void>;
+
+  /**
+   * Posts an action that went through and whose end shows nowhere else, as a success.
+   * @param action The action, as its control names it, which titles the notification.
+   * @param message What it did, or `null` for the title alone.
+   * @returns A promise that settles once Desktop took the notification.
+   */
+  public succeedAsync(action: string, message: string | null): Promise<void>;
+}
+
+/**
  * The folder the Git view shows, which the app provides.
  */
 export declare class GitFolder {
@@ -1327,7 +1373,7 @@ export declare class GitWorkspaces {
 
 /**
  * The repositories opened lately, newest first, kept in the window's storage. The Git module's `git.openHistory` command puts the repository it
- * opens first, and the workspace page lists them as its open repositories.
+ * opens first. The recent list keeps the newest twenty; the opened set keeps every repository until it's forgotten, and the Dashboard lists it.
  * @example
  * ```ts
  * import { computed, type Signal } from "@angular/core";
@@ -1340,17 +1386,20 @@ export declare class GitRecentRepositories {
   /** The repositories' absolute folders, newest first, at most twenty. */
   public static readonly recent: Signal<readonly string[]>;
 
-  /** Reads the list kept in the window's storage again, keeping only its folders. */
+  /** Every repository remembered and not forgotten, newest first, with no limit: the Dashboard's repositories. */
+  public static readonly opened: Signal<readonly string[]>;
+
+  /** Reads the recent list and the opened set kept in the window's storage again, keeping only their folders; the opened set takes in any recent folder it lacks. */
   public static restore(): void;
 
   /**
-   * Puts a repository first, and drops the oldest past twenty.
+   * Puts a repository first in the recent list, dropping the oldest past twenty, and first in the opened set, which drops none.
    * @param folder The repository's absolute folder.
    */
   public static remember(folder: string): void;
 
   /**
-   * Takes repositories off the list.
+   * Takes repositories off the recent list and the opened set.
    * @param folders The repositories' absolute folders.
    */
   public static forget(folders: ReadonlySet<string>): void;

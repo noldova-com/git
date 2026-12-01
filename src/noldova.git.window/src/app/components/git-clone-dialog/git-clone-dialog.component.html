@@ -44,7 +44,7 @@ LICENSE file in the root directory of this source tree.
     }
   } @else {
     <input nol-text-field class="url" type="text" name="url" [attr.aria-label]="resources.cloneUrlLabel" [placeholder]="resources.cloneUrlLabel"
-      [disabled]="cloning() !== null" [ngModel]="typed()" (ngModelChange)="typed.set($event); failure.set(null)" (keydown.enter)="cloneAsync()" />
+      [disabled]="cloning() !== null" [ngModel]="typed()" (ngModelChange)="typed.set($event)" (keydown.enter)="cloneAsync()" />
     <p class="small muted hint">{{ resources.cloneUrlHint }}</p>
   }
   <div class="destination">
@@ -59,9 +59,6 @@ LICENSE file in the root directory of this source tree.
   @if (cloning() !== null) {
     <nol-progress class="progress" [label]="progressText()" [value]="progress() === null ? null : (progress()?.percent ?? 0) / 100" />
     <p class="small muted progress-text" aria-live="polite">{{ progressText() }}</p>
-  }
-  @if (failure(); as text) {
-    <p class="small refused failure" role="alert">{{ text }}</p>
   }
   <button nol-button nolDialogAction type="button" class="clone" [disabled]="!canClone()" (click)="cloneAsync()">{{ resources.cloneLabel }}</button>
   <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="cancel()">{{ resources.cancelLabel }}</button>

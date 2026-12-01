@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BranchRequest } from "../../../../src/app/models/branch-request.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { AzureDevOpsCommitPrefixes } from "../../../../src/app/services/azure-devops-commit-prefixes.ts";
+import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { BranchDialog, BranchDialogData, BranchDialogReads } from "../../../fixtures/branch-dialog.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -278,7 +279,7 @@ describe("AzureDevOpsBranchComponent", () => {
   it.each([
     new Step(GitNames.createBranchAtMethod, "the parent's branch"),
     new Step(GitNames.createBranchMethod, "the current branch")
-  ])("says plainly that $method couldn't make the branch from $shown when the window fails, logs why, keeps no prefix, and stays open",
+  ])("posts plainly that $method couldn't make the branch from $shown when the window fails, logs why, keeps no prefix, and stays open",
     async (step: Step) => {
       const dialog = await new BranchDialog().openAsync(readsWith(t => {
         if (step.method === GitNames.createBranchMethod)
@@ -288,22 +289,22 @@ describe("AzureDevOpsBranchComponent", () => {
 
       await dialog.clickAsync("Create and switch");
 
-      expect([dialog.texts.at(-1), dialog.logs, dialog.closes, dialog.field.disabled, new AzureDevOpsCommitPrefixes().prefixFor("/repository", name)])
-        .toEqual(["The branch couldn't be created; the app's log has the details.",
+      expect([dialog.notices, dialog.logs, dialog.closes, dialog.field.disabled, new AzureDevOpsCommitPrefixes().prefixFor("/repository", name)])
+        .toEqual([[ActionNotices.failed("Create branch", "The branch couldn't be created; the app's log has the details.")],
           [`The Azure DevOps branch dialog's ${step.method} failed: WindowFailure: Not connected.`], 0, false, null]);
     });
 
   it.each([
     new Step(GitNames.statusMethod, "The repository couldn't be read; the app's log has the details."),
     new Step(GitNames.switchBranchMethod, "It couldn't be checked out; the app's log has the details.")
-  ])("says the branch made at the base's tip is created but that $method failed, and on a second try checks it out and goes on", async (step: Step) => {
+  ])("posts that the branch made at the base's tip is created but that $method failed, and on a second try checks it out and goes on", async (step: Step) => {
     const dialog = await new BranchDialog().openAsync();
     dialog.requests.answer(GitNames.createBranchAtMethod, null);
     if (step.method === GitNames.switchBranchMethod)
       dialog.requests.answer(GitNames.statusMethod, BranchDialogData.statusOf(BranchDialogData.azure).toJson());
     dialog.requests.fail(step.method, new WindowFailure("Not connected."));
     await dialog.clickAsync("Create and switch");
-    const shown = [dialog.texts.at(-1), dialog.closes];
+    const shown = [dialog.notices, dialog.closes];
     dialog.requests.answer(GitNames.statusMethod, BranchDialogData.statusOf(BranchDialogData.azure).toJson());
     dialog.requests.answer(GitNames.switchBranchMethod, null);
     dialog.requests.answer(AzureDevOpsNames.linkBranchMethod, null);
@@ -312,7 +313,7 @@ describe("AzureDevOpsBranchComponent", () => {
 
     await dialog.clickAsync("Create and switch");
 
-    expect(shown).toEqual([`${name} is created. ${step.shown}`, 0]);
+    expect(shown).toEqual([[ActionNotices.failed("Create branch", `${name} is created. ${step.shown}`)], 0]);
     expect([dialog.requests.methods.slice(asked), dialog.closes]).toEqual([[GitNames.statusMethod, GitNames.switchBranchMethod,
       AzureDevOpsNames.linkBranchMethod, AzureDevOpsNames.updateWorkItemMethod], 1]);
   });
@@ -322,7 +323,7 @@ describe("AzureDevOpsBranchComponent", () => {
     new Step(GitNames.pushMethod, "The branch couldn't be pushed; the app's log has the details."),
     new Step(AzureDevOpsNames.linkBranchMethod, "The branch couldn't be linked; the app's log has the details."),
     new Step(AzureDevOpsNames.updateWorkItemMethod, "The work item couldn't be updated; the app's log has the details.")
-  ])("says the branch is made and that $method failed, and on a second try does only what is left, reading the status again before a push", async (step: Step) => {
+  ])("posts that the branch is made and that $method failed, and on a second try does only what is left, reading the status again before a push", async (step: Step) => {
     const dialog = await new BranchDialog().openAsync(readsWith(t => {
       t.parents = BranchDialogData.noParents;
     }));
@@ -334,7 +335,7 @@ describe("AzureDevOpsBranchComponent", () => {
       dialog.requests.answer(method, method === GitNames.statusMethod ? BranchDialogData.statusOf(BranchDialogData.azure, name).toJson() : null);
     dialog.requests.fail(step.method, new WindowFailure("Not connected."));
     await dialog.clickAsync("Create and switch");
-    const shown = [dialog.texts.at(-1), dialog.field.disabled, dialog.base, dialog.closes];
+    const shown = [dialog.notices, dialog.field.disabled, dialog.base, dialog.closes];
     const again = step.method === GitNames.pushMethod ? [GitNames.statusMethod, ...later.slice(failing)] : later.slice(failing);
     for (const method of again)
       dialog.requests.answer(method, method === GitNames.statusMethod ? BranchDialogData.statusOf(BranchDialogData.azure, name).toJson() : null);
@@ -342,11 +343,11 @@ describe("AzureDevOpsBranchComponent", () => {
 
     await dialog.clickAsync("Create and switch");
 
-    expect(shown).toEqual([`${name} is created and checked out. ${step.shown}`, true, failing === 0 ? "main" : name, 0]);
+    expect(shown).toEqual([[ActionNotices.failed("Create branch", `${name} is created and checked out. ${step.shown}`)], true, failing === 0 ? "main" : name, 0]);
     expect([dialog.requests.methods.slice(asked), dialog.closes]).toEqual([again, 1]);
   });
 
-  it("shows the runtime's message when a write is refused, and logs it", async () => {
+  it("posts the runtime's message as an error notification titled Create branch when a write is refused, and logs it", async () => {
     const dialog = await new BranchDialog().openAsync(readsWith(t => {
       t.parents = BranchDialogData.noParents;
     }));
@@ -354,7 +355,8 @@ describe("AzureDevOpsBranchComponent", () => {
 
     await dialog.clickAsync("Create and switch");
 
-    expect([dialog.texts.at(-1), dialog.logs, dialog.button("Create and switch").disabled]).toEqual([`A branch named ${name} already exists.`,
+    expect([dialog.notices, dialog.element.querySelector("[role=alert]"), dialog.logs, dialog.button("Create and switch").disabled]).toEqual([
+      [ActionNotices.failed("Create branch", `A branch named ${name} already exists.`)], null,
       [`The Azure DevOps branch dialog's git.createBranch failed: RuntimeRequestException: A branch named ${name} already exists.`], false]);
   });
 

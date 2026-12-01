@@ -32,6 +32,27 @@ export class Resources {
   public static readonly relativeFolder: string = "the folder isn't an absolute path";
 
   public static readonly viewName: string = "git.view";
+  public static readonly gitModule: string = "git";
+  public static readonly qualifiedNameSeparator: string = ".";
+  public static readonly actionFailedKind: string = "actionFailed";
+  public static readonly actionWarningKind: string = "actionWarning";
+  public static readonly actionDoneKind: string = "actionDone";
+  public static readonly undoCommitPushedTitle: string = "The last commit is already on the branch's upstream, so undoing it would change pushed history.";
+  public static readonly undoCommitNoCommitTitle: string = "The branch has no commit yet.";
+  public static readonly resolveConflictTitle: string = "Resolve conflict";
+  public static readonly continueOperationTitle: string = "Continue";
+  public static readonly abortOperationTitle: string = "Abort";
+  public static readonly skipOperationTitle: string = "Skip";
+  public static readonly switchBranchTitle: string = "Switch branch";
+  public static readonly createBranchTitle: string = "Create branch";
+  public static readonly stashActionTitle: string = "Stash";
+  public static readonly createTagTitle: string = "Create tag";
+  public static readonly renameBranchTitle: string = "Rename branch";
+  public static readonly deleteBranchTitle: string = "Delete branch";
+  public static readonly deleteTagTitle: string = "Delete tag";
+  public static readonly applyStashTitle: string = "Apply stash";
+  public static readonly popStashTitle: string = "Pop stash";
+  public static readonly dropStashTitle: string = "Drop stash";
   public static readonly viewTitle: string = "Git";
   public static readonly viewIcon: IconName = "account_tree";
   public static readonly viewDefaultGroup: number = 0;
@@ -695,6 +716,11 @@ export class Resources {
   public static readonly pullCommand: string = "git.pullChanges";
   public static readonly pullTitle: string = "Git: Pull";
   public static readonly pushCommand: string = "git.pushChanges";
+  public static readonly forcePushChangesCommand: string = "git.forcePushChanges";
+  public static readonly forcePushFolderField: string = "folder";
+  public static readonly forcePushBranchField: string = "branch";
+  public static readonly forcePushUpstreamField: string = "upstream";
+  public static readonly forcePushExpectedField: string = "expected";
   public static readonly pushTitle: string = "Git: Push";
   public static readonly pushKey: string = "Mod+P";
   public static readonly stashCommand: string = "git.stashChanges";
@@ -798,6 +824,10 @@ export class Resources {
   public static formatHistoryTitle(folder: string): string {
     const name: string = folder.replace(/[\\/]+$/u, "").replace(/^.*[\\/]/u, "");
     return name.length === 0 ? Resources.historyTitleFallback : name;
+  }
+
+  public static formatParentFolder(folder: string): string {
+    return folder.replace(/[\\/]+$/u, "").replace(/[\\/]+[^\\/]*$/u, "");
   }
 
   public static formatAgeMinutes(minutes: number): string {

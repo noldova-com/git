@@ -8,7 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { NotificationHandle, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountQuery, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostSignIn } from "@noldova/git.hosting.protocol";
@@ -172,8 +173,9 @@ describe("GitHubAccountsComponent", () => {
     expect(shown).toEqual([expected, expected]);
   });
 
-  it("says and logs that GitHub didn't add the account, and keeps the list as it was", async () => {
+  it("posts an error notification titled Add account saying GitHub didn't add it, logs why, and keeps the list as it was", async () => {
     const page = new Page();
+    page.context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     page.requests.answer(GitHubNames.readAccountsMethod, listOf(kim).toJson());
     page.requests.answer(GitHubNames.readSignInMethod, kim.toJson());
     page.requests.fail(GitHubNames.addAccountMethod, new WindowFailure("Not connected."));
@@ -181,8 +183,9 @@ describe("GitHubAccountsComponent", () => {
 
     await page.clickAsync("Add another GitHub account");
 
-    expect([page.texts("[role=alert] .nol-git-github-banner-text > span"), page.texts("h3"), page.logs]).toEqual([["GitHub didn't add the account.",
-      "Try again; the app's log has the details."], ["kim"], [`The GitHub module's ${GitHubNames.addAccountMethod} request failed: WindowFailure: Not connected.`]]);
+    expect([page.context.callsOf("postNotificationAsync"), page.element.querySelector("[role=alert]"), page.texts("h3"), page.logs]).toEqual([
+      [[new NotificationPost(QualifiedName.parse("git-github.actionFailed"), null, "Add account", "GitHub didn't add the account. Try again; the app's log has the details.",
+        NotificationSeverity.Error, null, [], null)]], null, ["kim"], [`The GitHub module's ${GitHubNames.addAccountMethod} request failed: WindowFailure: Not connected.`]]);
   });
 
   it("passes on a failure to add an account that isn't the window's, rather than saying GitHub didn't add it", async () => {
@@ -197,7 +200,7 @@ describe("GitHubAccountsComponent", () => {
     page.button("Add another GitHub account").click();
 
     expect(await rejected).toBe(unexpected);
-    expect([page.logs, page.element.querySelector("[role=alert]")]).toEqual([[], null]);
+    expect([page.logs, page.element.querySelector("[role=alert]"), page.context.callsOf("postNotificationAsync")]).toEqual([[], null, []]);
   });
 
   it("shows the first account alone, and logs why, when the accounts can't be read", async () => {

@@ -19,6 +19,7 @@ import { DialogService } from "@noldova/ui.components.angular";
 
 import { AzureDevOpsBranchComponent } from "../../src/app/components/azure-devops-branch/azure-devops-branch.component.ts";
 import { BranchRequest } from "../../src/app/models/branch-request.ts";
+import { ActionNotices } from "./action-notices.fixture.ts";
 import { RequestAnswers } from "./request-answers.fixture.ts";
 
 export class BranchDialogData {
@@ -83,6 +84,14 @@ export class BranchDialog {
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
   public closes: number = 0;
   private host: HTMLElement | null = null;
+
+  public constructor() {
+    void ActionNotices.answerAsync(this.context);
+  }
+
+  public get notices(): readonly unknown[] {
+    return ActionNotices.posted(this.context);
+  }
 
   public get element(): HTMLElement {
     if (Object.isNull(this.host) || !this.host.isConnected)

@@ -19,6 +19,7 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 import type { IGitPullRequestHost } from "../../interfaces/i-git-pull-request-host.ts";
 import { GitHostFailure } from "../../models/git-host-failure.ts";
 import { ThreadLine } from "../../models/thread-line.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { Resources } from "../../../resources.ts";
 import { GitPersonAvatarComponent } from "../git-person-avatar/git-person-avatar.component.ts";
 
@@ -31,6 +32,7 @@ import { GitPersonAvatarComponent } from "../git-person-avatar/git-person-avatar
 })
 export class GitPullRequestThreadsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.gitModule);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly injector: Injector = inject(Injector);
   private readonly attempt: WritableSignal<number> = signal<number>(0);
@@ -51,7 +53,6 @@ export class GitPullRequestThreadsComponent {
   protected readonly drafts: WritableSignal<ReadonlyMap<number, string>> = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly replying: WritableSignal<ReadonlySet<number>> = signal<ReadonlySet<number>>(new Set());
   protected readonly busy: WritableSignal<ReadonlySet<number>> = signal<ReadonlySet<number>>(new Set());
-  protected readonly writeFailures: WritableSignal<ReadonlyMap<number, GitHostFailure>> = signal<ReadonlyMap<number, GitHostFailure>>(new Map());
   protected readonly confirming: WritableSignal<number | null> = signal<number | null>(null);
   protected readonly openCount: Signal<number> = computed(() => this.threads().filter(t => Resources.openThreadStates.includes(t.state)).length);
 
@@ -87,7 +88,6 @@ export class GitPullRequestThreadsComponent {
         this.drafts.set(new Map());
         this.replying.set(new Set());
         this.busy.set(new Set());
-        this.writeFailures.set(new Map());
         this.confirming.set(null);
         void this.readAsync(reference, () => isCurrent);
       });
@@ -150,7 +150,7 @@ export class GitPullRequestThreadsComponent {
   protected async replyAsync(thread: HostThread, method: string): Promise<void> {
     const body: string = this.draftOf(thread);
     const reply: JsonValue = { reference: this.reference().toJson(), thread: thread.id, parent: Math.min(...thread.comments.map(t => t.id)), body, ...this.loginField() };
-    await this.writeAsync(thread, method, reply, answer => {
+    await this.writeAsync(Resources.replyAction, thread, method, reply, answer => {
       const comment: HostComment = HostComment.fromJson(answer);
       this.replace(thread.id, t => new HostThread(t.id, t.state, t.path, t.line, [...t.comments, comment]));
       this.drafts.update(t => new Map([...t].filter(([id]) => id !== thread.id)));
@@ -177,7 +177,7 @@ export class GitPullRequestThreadsComponent {
 
   private async changeAsync(thread: HostThread, method: string): Promise<void> {
     const state: ThreadStatus = this.isOpen(thread) ? ThreadStatus.Resolved : ThreadStatus.Active;
-    await this.writeAsync(thread, method, { reference: this.reference().toJson(), thread: thread.id, state, ...this.loginField() }, () => {
+    await this.writeAsync(state === ThreadStatus.Resolved ? Resources.resolveThread : Resources.reactivateThread, thread, method, { reference: this.reference().toJson(), thread: thread.id, state, ...this.loginField() }, () => {
       this.unfold(thread);
       this.replace(thread.id, t => new HostThread(t.id, state, t.path, t.line, t.comments));
     });
@@ -192,11 +192,11 @@ export class GitPullRequestThreadsComponent {
     this.threads.update(threads => threads.map(t => t.id === id ? change(t) : t));
   }
 
-  private async writeAsync(thread: HostThread, method: string, payload: JsonValue, done: (answer: unknown) => void): Promise<void> {
+  // A refused or unanswered write posts an error notification titled by the action.
+  private async writeAsync(action: string, thread: HostThread, method: string, payload: JsonValue, done: (answer: unknown) => void): Promise<void> {
     const generation: number = this.generation;
     const finished = this.tasks.add();
     this.busy.update(t => new Set([...t, thread.id]));
-    this.writeFailures.update(t => new Map([...t].filter(([id]) => id !== thread.id)));
     try {
       const answer = await this.context.requestAsync(method, payload);
       if (generation === this.generation)
@@ -207,7 +207,7 @@ export class GitPullRequestThreadsComponent {
         throw error;
       this.context.log(Resources.formatHostRequestFailed(this.host().name, method, String(error)));
       if (generation === this.generation)
-        this.writeFailures.update(t => new Map([...t, [thread.id, GitHostFailure.of(error, Resources.formatThreadWriteUnanswered(this.host().name))]]));
+        await this.notices.failAsync(action, this.textOf(GitHostFailure.of(error, Resources.formatThreadWriteUnanswered(this.host().name))));
     }
     finally {
       if (generation === this.generation)

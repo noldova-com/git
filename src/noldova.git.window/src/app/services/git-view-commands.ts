@@ -10,6 +10,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { CommandContribution } from "@noldova/desktop.window";
 
+import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { Resources } from "../../resources.ts";
 import type { GitViewStateService } from "./git-view-state.service.ts";
 
@@ -33,8 +34,20 @@ export class GitViewCommands {
       GitViewCommands.of(Resources.stageAllCommand, Resources.stageAllTitle, Resources.stageIcon, null, t => t.canStageAll(), t => t.stageAllAsync()),
       GitViewCommands.of(Resources.commitCommand, Resources.commitTitle, Resources.commitIcon, null, t => t.canCommit(), t => t.commitAsync(t.commitMessage())),
       GitViewCommands.of(Resources.newBranchCommand, Resources.newBranchTitle, Resources.statusBarBranchIcon, Resources.newBranchKey, t => t.canWrite(),
-        t => t.newBranchAsync())
+        t => t.newBranchAsync()),
+      GitViewCommands.forcePush()
     ];
+  }
+
+  // Only a push-refused notification's Force push runs it, with the offer as its arguments: it is disabled without them, so
+  // command search leaves it out, no menu or agent tool names it, and a run without them throws before anything is pushed.
+  // It asks first, as the view's own offer did, and pushes only for the folder the front view shows.
+  private static forcePush(): CommandContribution {
+    return new CommandContribution(Resources.forcePushChangesCommand, Resources.forcePushLabel, Resources.pushIcon, null, async commandArguments => {
+      const offer: GitForcePushOffer = GitForcePushOffer.fromJson(commandArguments);
+      await GitViewCommands.front()?.offerForcePushAsync(offer);
+      return null;
+    }, commandArguments => !Object.isNull(commandArguments));
   }
 
   private static of(name: string, title: string, icon: string, key: string | null, can: (state: GitViewStateService) => boolean,

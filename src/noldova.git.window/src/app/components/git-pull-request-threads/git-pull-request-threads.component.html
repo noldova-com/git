@@ -74,11 +74,6 @@ LICENSE file in the root directory of this source tree.
                 }
               }
               <div class="answer-actions">
-                @if (writeFailures().get(thread.id); as writeFailure) {
-                  <span class="answer-failure" role="alert">
-                    <span class="material-symbols-rounded failed" aria-hidden="true">{{ resources.failureIcon }}</span>{{ textOf(writeFailure) }}
-                  </span>
-                }
                 @if (host().changeThreadMethod; as changeMethod) {
                   <button type="button" nol-button class="change" [variant]="secondary" [disabled]="busy().has(thread.id)" (click)="askChange(thread, changeMethod)">
                     {{ isOpen(thread) ? resources.resolveThread : resources.reactivateThread }}

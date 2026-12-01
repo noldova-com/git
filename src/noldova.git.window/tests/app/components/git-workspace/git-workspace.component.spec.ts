@@ -760,8 +760,38 @@ describe("GitWorkspaceComponent", () => {
     const actions: boolean[] = [screen.has(".move-up"), screen.has(".rename"), screen.has(".remove-workspace")];
     screen.click(".toolbar .remove");
 
-    expect([screen.texts(".toolbar .name"), actions, GitRecentRepositories.recent()]).toEqual([["Dashboard"], [false, false, false], ["/work/c", "/work/b"]]);
+    expect([screen.texts(".toolbar .name"), actions, GitRecentRepositories.recent(), GitRecentRepositories.opened()])
+      .toEqual([["Dashboard"], [false, false, false], ["/work/c", "/work/a"], ["/work/c", "/work/a"]]);
     expect(screen.texts(".side [aria-current=page]")).toEqual(["dashboard Dashboard 2"]);
+  });
+
+  it("lists every repository opened on the Dashboard, past the recent list's twenty, by name, then by parent folder, each twin showing its parent folder", async () => {
+    fresh();
+    const many: readonly string[] = Array.from({ length: 22 }, (_, i) => `/work/r${String(i).padStart(2, "0")}`);
+    for (const folder of [...many, "/work/b/site", "/work/a/Site", "/work/app"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open");
+
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 25);
+
+    expect([screen.texts(".name-cell").slice(0, 3), screen.texts(".name-cell .place"), screen.texts(".toolbar .count-text"), GitRecentRepositories.recent().length])
+      .toEqual([["app", "r00", "r01"], ["/work/a", "/work/b"], ["25 repositories"], 20]);
+    expect(screen.texts(".name-cell").slice(-2)).toEqual(["Site /work/a", "site /work/b"]);
+  });
+
+  it("keeps a workspace's own order, and shows a twin's parent folder there too", async () => {
+    const workspace: GitWorkspace = fresh("/work/z", "/work/b/site", "/work/a/site");
+    const screen: Screen = Screen.render(workspace.id);
+
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 3);
+
+    const twin: HTMLElement = screen.all<HTMLElement>(".name-cell")[1] ?? screen.find(".name-cell");
+    const name: Range = document.createRange();
+    name.selectNodeContents(twin.firstChild ?? twin);
+    const size: number = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const gap: number = Math.round((screen.find(".name-cell .place").getBoundingClientRect().left - name.getBoundingClientRect().right) / size * 100) / 100;
+
+    expect([screen.texts(".name-cell"), gap]).toEqual([["z", "site /work/b", "site /work/a"], 0.5]);
   });
 
   it("opens a repository's history from its name, which puts it among the ones opened lately only once it reads it", async () => {

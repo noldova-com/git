@@ -8,7 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
+import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { LinkPlace, NotificationHandle, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck,
@@ -825,8 +826,9 @@ describe("GitHubHostRowComponent", () => {
     expect(await rejected).toBe(unexpected);
   });
 
-  it("says GitHub didn't switch the account, and logs why, when the pick fails, and passes on a failure that isn't the window's", async () => {
+  it("posts an error notification titled Switch account saying GitHub didn't switch it, and logs why, when the pick fails, and passes on a failure that isn't the window's", async () => {
     const page = new Page();
+    page.context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     GitHubAccountList.show(page.context, accountsOf(signedIn, lee));
     page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson());
     page.requests.answer(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
@@ -842,13 +844,13 @@ describe("GitHubHostRowComponent", () => {
     };
 
     await pick();
-    const failed = [page.texts("[role=alert] .notice-text"), page.logs];
-    page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson());
-    await page.clickAsync("Try again");
+    const failed = [page.context.callsOf("postNotificationAsync"), page.element.querySelector("[role=alert]"), page.logs];
     const rejected = UnhandledRejections.nextAsync();
     await pick();
 
-    expect(failed).toEqual([["GitHub didn't switch the account. Try again."], [`The GitHub module's ${GitHubNames.pickAccountMethod} request failed: WindowFailure: Not connected.`]]);
+    expect(failed).toEqual([[[new NotificationPost(QualifiedName.parse("git-github.actionFailed"), null, "Switch account", "GitHub didn't switch the account. Try again.",
+      NotificationSeverity.Error, null, [], null)]], null, [`The GitHub module's ${GitHubNames.pickAccountMethod} request failed: WindowFailure: Not connected.`]]);
     expect(await rejected).toBe(unexpected);
+    expect(page.context.callsOf("postNotificationAsync")).toHaveLength(1);
   });
 });

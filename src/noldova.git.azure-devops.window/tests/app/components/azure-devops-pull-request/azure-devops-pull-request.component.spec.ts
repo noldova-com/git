@@ -32,6 +32,7 @@ import { AzureDevOpsPullRequestDetailComponent }
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { PullRequestPages } from "../../../../src/app/services/pull-request-pages.ts";
 import { PullRequestSelection } from "../../../../src/app/services/pull-request-selection.ts";
+import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
@@ -114,6 +115,7 @@ class Page {
   public constructor(threads: readonly HostThread[] = [], signIn: HostSignIn | Error = HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, []))) {
     const answer: JsonValue = new HostPullRequestThreads(threads, false).toJson();
     const types: JsonValue = ["noFastForward", "squash", "rebase", "rebaseMerge"];
+    void ActionNotices.answerAsync(this.context);
     this.requests.answer(AzureDevOpsNames.readPullRequestThreadsMethod, answer, answer, answer);
     if (signIn instanceof Error)
       this.requests.fail(AzureDevOpsNames.readSignInMethod, signIn);
@@ -1206,48 +1208,51 @@ describe("AzureDevOpsPullRequestComponent", () => {
     expect([held, page.query(".set-auto-complete, .cancel-auto-complete")]).toEqual([true, null]);
   });
 
-  it("pulls the target branch in the folder the person named once the pull request reads as merged, and says it pulled", async () => {
+  it("pulls the target branch in the folder the person named once the pull request reads as merged, and posts that it pulled", async () => {
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, opened.toJson(), merged.toJson());
     page.requests.answer(AzureDevOpsNames.completePullRequestMethod, null);
     page.requests.answer(GitNames.statusMethod, cloneStatus(), cloneStatus());
     page.requests.answer(GitNames.pullMethod, null);
+    const noticed: Promise<void> = ActionNotices.answerAsync(page.context, 1);
 
     await page.completeWithPullAsync();
-    await page.untilAsync(() => !Object.isNull(page.query(".pull-note")));
+    await noticed;
 
-    expect([page.texts(".pull-note"), page.payloadsOf(GitNames.pullMethod), page.query(".pull-failure")]).toEqual([["Pulled main here."],
+    expect([ActionNotices.posted(page.context), page.payloadsOf(GitNames.pullMethod), page.query("[role=alert]")]).toEqual([[ActionNotices.done("Pull", "Pulled main here.")],
       [new GitPullParams("/work/site", "f-main").toJson()], null]);
   });
 
-  it("pulls nothing when Azure DevOps hasn't merged the pull request yet, and says so", async () => {
+  it("pulls nothing when Azure DevOps hasn't merged the pull request yet, and posts a warning saying so", async () => {
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, opened.toJson(), opened.toJson());
     page.requests.answer(AzureDevOpsNames.completePullRequestMethod, null);
     page.requests.answer(GitNames.statusMethod, cloneStatus(), cloneStatus());
+    const noticed: Promise<void> = ActionNotices.answerAsync(page.context, 1);
 
     await page.completeWithPullAsync();
-    await page.untilAsync(() => !Object.isNull(page.query(".pull-note")));
+    await noticed;
 
-    expect([page.texts(".pull-note"), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([["Azure DevOps hasn't merged it yet, so main wasn't pulled here."],
-      false]);
+    expect([ActionNotices.posted(page.context), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([
+      [ActionNotices.warned("Pull", "Azure DevOps hasn't merged it yet, so main wasn't pulled here.")], false]);
   });
 
   it.each([["is on another branch", cloneStatus("feature")],
-    ["no longer tracks the target branch", cloneStatus("main", "origin/release")]] as const)("pulls nothing when the folder %s since Complete merge, and says so", async (_, status) => {
+    ["no longer tracks the target branch", cloneStatus("main", "origin/release")]] as const)("pulls nothing when the folder %s since Complete merge, and posts why", async (_, status) => {
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, opened.toJson(), merged.toJson());
     page.requests.answer(AzureDevOpsNames.completePullRequestMethod, null);
     page.requests.answer(GitNames.statusMethod, cloneStatus(), status);
+    const noticed: Promise<void> = ActionNotices.answerAsync(page.context, 1);
 
     await page.completeWithPullAsync();
-    await page.untilAsync(() => !Object.isNull(page.query(".pull-failure")));
+    await noticed;
 
-    expect([page.texts(".pull-failure"), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([["error The folder isn't on main any more, so it wasn't pulled."],
-      false]);
+    expect([ActionNotices.posted(page.context), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([
+      [ActionNotices.failed("Pull", "The folder isn't on main any more, so it wasn't pulled.")], false]);
   });
 
-  it("pulls nothing when the open folder changed since Complete merge, and says so", async () => {
+  it("pulls nothing when the open folder changed since Complete merge, and posts why", async () => {
     const page = new Page();
     const folder = signal<string | null>("/work/site");
     onTestFinished(GitFolder.provide(new FakeWindowPartContext(), folder));
@@ -1262,27 +1267,29 @@ describe("AzureDevOpsPullRequestComponent", () => {
     await page.clickAsync("Complete merge");
     page.find(".confirm-action").click();
     await page.untilAsync(() => !Object.isNull(page.query(".complete-merge[disabled]")));
+    const noticed: Promise<void> = ActionNotices.answerAsync(page.context, 1);
     folder.set("/work/other");
     release(null);
-    await page.untilAsync(() => !Object.isNull(page.query(".pull-failure")));
+    await noticed;
 
-    expect([page.texts(".pull-failure"), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([
-      ["error The open folder changed since Complete merge, so main wasn't pulled."], false]);
+    expect([ActionNotices.posted(page.context), page.requests.methods.includes(GitNames.pullMethod)]).toEqual([
+      [ActionNotices.failed("Pull", "The open folder changed since Complete merge, so main wasn't pulled.")], false]);
   });
 
   it.each([["the runtime's sentence", new RuntimeRequestException(FailureCode.Conflict, "Pull failed: local changes would be overwritten."),
-    "error Pull failed: local changes would be overwritten."], ["that Git didn't answer", new WindowFailure("The runtime stopped."),
-    "error Git didn't answer, so main may not be pulled here."]] as const)("shows %s when the pull fails, never pulling again by itself", async (_, error, shown) => {
+    "Pull failed: local changes would be overwritten."], ["that Git didn't answer", new WindowFailure("The runtime stopped."),
+    "Git didn't answer, so main may not be pulled here."]] as const)("posts %s as an error notification titled Pull when the pull fails, never pulling again by itself", async (_, error, shown) => {
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, opened.toJson(), merged.toJson());
     page.requests.answer(AzureDevOpsNames.completePullRequestMethod, null);
     page.requests.answer(GitNames.statusMethod, cloneStatus(), cloneStatus());
     page.requests.fail(GitNames.pullMethod, error);
+    const noticed: Promise<void> = ActionNotices.answerAsync(page.context, 1);
 
     await page.completeWithPullAsync();
-    await page.untilAsync(() => !Object.isNull(page.query(".pull-failure")));
+    await noticed;
 
-    expect([page.texts(".pull-failure"), page.payloadsOf(GitNames.pullMethod).length, page.context.callsOf("log").map(t => t[0])]).toEqual([[shown], 1,
+    expect([ActionNotices.posted(page.context), page.payloadsOf(GitNames.pullMethod).length, page.context.callsOf("log").map(t => t[0])]).toEqual([[ActionNotices.failed("Pull", shown)], 1,
       [`The Azure DevOps module's git.pull request failed: ${String(error)}`]]);
   });
 
@@ -1300,7 +1307,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     release(null);
     await page.settleAsync();
 
-    expect([page.query(".pull-note"), page.query(".pull-failure")]).toEqual([null, null]);
+    expect([ActionNotices.posted(page.context), page.query("[role=alert]")]).toEqual([[], null]);
   });
 
   it("pulls nothing for a pull request the page left before its read after Complete merge came", async () => {
@@ -1318,8 +1325,8 @@ describe("AzureDevOpsPullRequestComponent", () => {
     release(merged.toJson());
     await page.settleAsync();
 
-    expect([page.payloadsOf(GitNames.statusMethod).length, page.requests.methods.includes(GitNames.pullMethod), page.query(".pull-note")])
-      .toEqual([1, false, null]);
+    expect([page.payloadsOf(GitNames.statusMethod).length, page.requests.methods.includes(GitNames.pullMethod), ActionNotices.posted(page.context)])
+      .toEqual([1, false, []]);
   });
 
   it("rethrows a pull's failure that isn't the window's", async () => {
@@ -1383,7 +1390,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     expect(page.texts(".reviewer")).toEqual(["O schedule octocat@fabrikam.test Waiting for the author"]);
   });
 
-  it("shows the runtime's sentence, or that Azure DevOps didn't answer, beside the menu, and clears it on the next vote", async () => {
+  it("posts the runtime's sentence, or that Azure DevOps didn't answer, as an error notification titled by the vote, and nothing for a vote that goes through", async () => {
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
     const cannotVote = "The Azure DevOps token can't vote on pull requests; it needs the Code (Read & write) scope.";
@@ -1392,16 +1399,19 @@ describe("AzureDevOpsPullRequestComponent", () => {
     page.requests.answer(AzureDevOpsNames.voteMethod, new HostReviewer(new HostPerson("monalisa@fabrikam.test", null, null), 0, "No vote", false).toJson());
     await page.openAsync();
 
+    const refused: Promise<void> = ActionNotices.answerAsync(page.context, 1);
     await page.voteAsync("Reject");
-    await page.untilAsync(() => !Object.isNull(page.query(".vote-failure")));
-    const refused: string[] = page.texts(".vote-failure");
+    await refused;
+    await page.untilAsync(() => !page.find(".vote-menu").hasAttribute("disabled"));
+    const unanswered: Promise<void> = ActionNotices.answerAsync(page.context, 2);
     await page.voteAsync("Reset vote");
-    await page.untilAsync(() => page.texts(".vote-failure")[0] !== refused[0]);
-    const unanswered: string[] = page.texts(".vote-failure");
+    await unanswered;
+    await page.untilAsync(() => !page.find(".vote-menu").hasAttribute("disabled"));
     await page.voteAsync("Reset vote");
-    await page.untilAsync(() => Object.isNull(page.query(".vote-failure")));
+    await page.untilAsync(() => page.payloadsOf(AzureDevOpsNames.voteMethod).length === 3 && !page.find(".vote-menu").hasAttribute("disabled"));
 
-    expect([refused, unanswered]).toEqual([[`error ${cannotVote}`], ["error Azure DevOps didn't answer, so nothing changed. Try again."]]);
+    expect([ActionNotices.posted(page.context), page.query("[role=alert]")]).toEqual([[ActionNotices.failed("Reject", cannotVote),
+      ActionNotices.failed("Reset vote", "Azure DevOps didn't answer, so nothing changed. Try again.")], null]);
   });
 
   it.each([["answer", false], ["failure", true]] as const)("drops a vote's %s for a document instance it left", async (_, isFailure) => {
@@ -1426,8 +1436,8 @@ describe("AzureDevOpsPullRequestComponent", () => {
     read(pullRequest.toJson());
     await page.untilAsync(() => !Object.isNull(page.query(".page")));
 
-    expect([page.texts(".reviewer").at(-1), page.query(".vote-failure"), page.find(".vote-menu").hasAttribute("disabled")])
-      .toEqual(["M close monalisa@fabrikam.test Rejected", null, false]);
+    expect([page.texts(".reviewer").at(-1), ActionNotices.posted(page.context), page.find(".vote-menu").hasAttribute("disabled")])
+      .toEqual(["M close monalisa@fabrikam.test Rejected", [], false]);
   });
 
   it("opens a search under Reviewers from its button, lists the reviewer it adds and closes, and closes on another click or document", async () => {

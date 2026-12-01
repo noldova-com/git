@@ -14,7 +14,7 @@ import { type IWindowPartContext, RuntimeRequestException, WindowException, Wind
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { type HostChanges, type HostPolicy, type HostPullRequest, PolicyState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
-import { GitFolder } from "@noldova/git.window";
+import { GitActionNotices, GitFolder } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, RadioComponent, RadioGroupComponent, SpinnerComponent, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -33,6 +33,7 @@ import { PullRequestClone } from "../../models/pull-request-clone.ts";
 })
 export class AzureDevOpsCompleteComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly attempt: WritableSignal<number> = signal<number>(0);
   private readonly key: Signal<string> = computed(() => JSON.stringify(this.pullRequest().item.reference.toJson()));
@@ -49,7 +50,6 @@ export class AzureDevOpsCompleteComponent {
   protected readonly clone: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly pullAfter: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly pending: WritableSignal<PendingMerge | PendingCancel | null> = signal<PendingMerge | PendingCancel | null>(null);
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly mergeType: Signal<MergeTypeChoice | null> = computed(() => {
     const allowed: readonly MergeTypeChoice[] = Resources.mergeTypeChoices.filter(t => (this.allowed() ?? []).includes(t.type));
     return allowed.find(t => t.type === this.choice()) ?? allowed[0] ?? null;
@@ -81,7 +81,6 @@ export class AzureDevOpsCompleteComponent {
         this.typesFailure.set(null);
         this.pending.set(null);
         this.writing.set(false);
-        this.failure.set(null);
         void this.readTypesAsync(() => isCurrent);
       });
     });
@@ -181,22 +180,21 @@ export class AzureDevOpsCompleteComponent {
       case CompleteAction.Complete: {
         const clone: string | null = this.clone();
         const pull: PullAfter | null = !Object.isNull(clone) && this.pullAfter() ? new PullAfter(clone, this.changes().baseBranch) : null;
-        void this.writeAsync(AzureDevOpsNames.completePullRequestMethod, this.completionOf(reference, sourceCommit, pending.mergeType.type), pull);
+        void this.writeAsync(Resources.completeTitle, AzureDevOpsNames.completePullRequestMethod, this.completionOf(reference, sourceCommit, pending.mergeType.type), pull);
         return;
       }
       case CompleteAction.SetAutoComplete:
-        void this.writeAsync(AzureDevOpsNames.setAutoCompleteMethod, this.completionOf(reference, sourceCommit, pending.mergeType.type), null);
+        void this.writeAsync(Resources.setAutoCompleteAction, AzureDevOpsNames.setAutoCompleteMethod, this.completionOf(reference, sourceCommit, pending.mergeType.type), null);
         return;
       case CompleteAction.CancelAutoComplete:
-        void this.writeAsync(AzureDevOpsNames.cancelAutoCompleteMethod, reference, null);
+        void this.writeAsync(Resources.cancelAutoCompleteAction, AzureDevOpsNames.cancelAutoCompleteMethod, reference, null);
         return;
       case CompleteAction.Abandon:
-        void this.writeAsync(AzureDevOpsNames.abandonPullRequestMethod, { reference, sourceCommit }, null);
+        void this.writeAsync(Resources.abandonAction, AzureDevOpsNames.abandonPullRequestMethod, { reference, sourceCommit }, null);
     }
   }
 
   private ask(pending: PendingMerge | PendingCancel): void {
-    this.failure.set(null);
     this.pending.set(pending);
   }
 
@@ -245,11 +243,11 @@ export class AzureDevOpsCompleteComponent {
     }
   }
 
-  private async writeAsync(method: string, payload: JsonValue, pull: PullAfter | null): Promise<void> {
+  // A refused or unanswered write posts an error notification titled by the action.
+  private async writeAsync(action: string, method: string, payload: JsonValue, pull: PullAfter | null): Promise<void> {
     const key: string = this.key();
     const done = this.tasks.add();
     this.writing.set(true);
-    this.failure.set(null);
     try {
       await this.context.requestAsync(method, payload);
       if (key === this.key())
@@ -260,7 +258,7 @@ export class AzureDevOpsCompleteComponent {
         throw error;
       this.context.log(Resources.formatRequestFailed(method, String(error)));
       if (key === this.key())
-        this.failure.set(error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
+        await this.notices.failAsync(action, error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
     }
     finally {
       if (key === this.key())

@@ -461,7 +461,7 @@ describe("AzureDevOpsWindowPart", () => {
         "Open an Azure DevOps repository in Git to see your work items.", null, NotificationSeverity.Info, null, [], null);
       expect([ran, context.callsOf("openDocument"), context.callsOf("postNotificationAsync"), context.callsOf("log").map(t => t[0])]).toEqual([[null, null, null], [],
         [[missing], [missing], [missing]], ["The Azure DevOps module's git.status request failed: WindowFailure: The runtime stopped."]]);
-      expect(manifest.contributes.notifications).toEqual(["git-azure-devops.noProject"]);
+      expect(manifest.contributes.notifications).toEqual(["git-azure-devops.actionFailed", "git-azure-devops.actionWarning", "git-azure-devops.actionDone", "git-azure-devops.noProject"]);
     });
 
   it("fails Open my work items run without arguments with the error a status read fails with when it isn't a window failure, opening and posting nothing", async () => {
