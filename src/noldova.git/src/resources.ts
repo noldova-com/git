@@ -163,6 +163,9 @@ export class Resources {
   public static readonly gravatarTypes: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
   public static readonly gravatarUserAgent: string = "Noldova-Git";
   public static readonly gravatarDeadline: number = 5_000;
+  public static readonly captureDeadline: number = 120_000;
+  public static readonly captureTimedOut: string =
+    "The checkpoint before this change didn't finish within 2 minutes, so nothing was changed. Try again; if it happens again, restart the app.";
   public static readonly maximumGravatarBytes: number = 65_536;
   public static readonly gravatarCacheSize: number = 500;
   public static readonly acceptHeader: string = "Accept";

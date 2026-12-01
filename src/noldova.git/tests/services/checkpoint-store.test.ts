@@ -13,7 +13,7 @@ import {
   CaptureOutcome, CaptureRequest, CaptureResult, PreviewOutcome, PreviewRequest, PreviewResult, RestoreOutcome, RestoreRequest, RestoreResult
 } from "@noldova/checkpoints.protocol";
 import { FailureCode } from "@noldova/git.protocol";
-import { describe, test } from "vitest";
+import { afterEach, describe, test, vi } from "vitest";
 
 import { CapturedChange } from "../../src/enums/captured-change.ts";
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
@@ -105,6 +105,51 @@ describe("CheckpointStore", () => {
     await assert.rejects(new CheckpointStore(() => unrestored).restoreAsync(top, id, ["a.txt"]),
       failed("The discarded files couldn't be put back from their checkpoint (MovedOn)."));
     assert.deepEqual([planless.restores, unrestored.restores.length], [[], 1]);
+  });
+
+  describe("its limit on a checkpoint before a change", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("fails a capture still running 2 minutes on, and not a millisecond before, saying nothing was changed, and tells the module to stop", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onCapture = () => new Promise<void>(() => undefined);
+      let settled = false;
+
+      const capture = new CheckpointStore(() => checkpoints).captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard).finally(() => {
+        settled = true;
+      });
+      const rejected = assert.rejects(capture, failed("The checkpoint before this change didn't finish within 2 minutes, so nothing was changed. Try again; if it happens again, restart the app."));
+      await vi.advanceTimersByTimeAsync(119_999);
+      const before = [settled, checkpoints.captureSignals[0]?.aborted];
+      await vi.advanceTimersByTimeAsync(1);
+      await rejected;
+
+      assert.deepEqual([before, checkpoints.captureSignals[0]?.aborted], [[false, false], true]);
+    });
+
+    test("ends the wait at once with the caller's reason when the caller cancels, before or during the capture, and leaves no timer then or after a capture that finishes or fails", async () => {
+      vi.useFakeTimers();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onCapture = () => new Promise<void>(() => undefined);
+      const finished = new FakeCheckpoints();
+      const failing = new FakeCheckpoints();
+      failing.onCapture = () => Promise.reject(new Error("The module failed."));
+      const reason = new Error("cancelled by the caller");
+      const during = new AbortController();
+      const store = new CheckpointStore(() => checkpoints);
+
+      const cancelled = assert.rejects(store.captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard, during.signal), reason);
+      during.abort(reason);
+      await cancelled;
+      await assert.rejects(store.captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard, AbortSignal.abort(reason)), reason);
+      await new CheckpointStore(() => finished).captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard);
+      await assert.rejects(new CheckpointStore(() => failing).captureAsync(top, "Before", ["a.txt"], CapturedChange.Discard), new Error("The module failed."));
+
+      assert.deepEqual([checkpoints.captureSignals.map(u => u?.aborted), vi.getTimerCount()], [[true, true], 0]);
+    });
   });
 
   test("knows the checkpoints module's service by its methods", () => {

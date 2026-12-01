@@ -21,6 +21,7 @@ export class FakeCheckpoints implements ICheckpoints {
   private static readonly STATE: string = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
   public readonly captures: CaptureRequest[] = [];
+  public readonly captureSignals: (AbortSignal | undefined)[] = [];
   public readonly previews: PreviewRequest[] = [];
   public readonly restores: RestoreRequest[] = [];
   private static readonly TOO_LARGE: CaptureResult = new CaptureResult(CaptureOutcome.TooLarge, null, null, null, 2 * 1024 * 1024 * 1024, 1024 * 1024 * 1024);
@@ -34,8 +35,9 @@ export class FakeCheckpoints implements ICheckpoints {
   public onCapture: () => Promise<void> = () => Promise.resolve();
   public onRestore: (request: RestoreRequest) => Promise<void> = () => Promise.resolve();
 
-  public async captureAsync(request: CaptureRequest): Promise<CaptureResult> {
+  public async captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult> {
     this.captures.push(request);
+    this.captureSignals.push(signal);
     this.held.push(...(request.paths ?? []).filter(t => FakeCheckpoints.isStored(request.folder.path, t)));
     await this.onCapture();
     return this.refusesWholeFolder && Object.isNull(request.paths) ? FakeCheckpoints.TOO_LARGE : this.capture;
