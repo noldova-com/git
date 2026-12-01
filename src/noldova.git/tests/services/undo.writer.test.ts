@@ -565,19 +565,16 @@ describe("UndoWriter", () => {
   });
 
   test("refuses to undo a discard when a path it put back changes while the checkpoint's preview runs, restoring nothing and keeping the change and the entry", async () => {
-    await repository.writeAsync("a.txt", "edited
-");
+    await repository.writeAsync("a.txt", "edited\n");
     const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
     const fake = checkpoints;
     assert.ok(!Object.isNull(fake));
-    fake.onPreview = () => repository.writeAsync("a.txt", "edited during the preview
-");
+    fake.onPreview = () => repository.writeAsync("a.txt", "edited during the preview\n");
 
     await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoPathsChangedException && error.code === FailureCode.Stale);
 
     assert.deepEqual([fake.previews.length, fake.restores.length, await readFile(path.join(repository.folder, "a.txt"), "utf8"), journal.find(folders.commonGitFolder, discard.id)?.id],
-      [1, 0, "edited during the preview
-", discard.id]);
+      [1, 0, "edited during the preview\n", discard.id]);
   });
 
   test("can't undo a discard once the checkpoints module is off, and keeps its entry", async () => {
