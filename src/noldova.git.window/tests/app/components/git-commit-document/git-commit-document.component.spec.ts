@@ -23,7 +23,7 @@ describe("GitCommitDocumentComponent", () => {
     "git.commitDetail": new GitCommitDetail("c".repeat(40), "", "Sample Author", "author@example.com", "2026-11-20T14:02:00Z", false).toJson()
   };
 
-  it("says how to choose a commit, then shows each commit its repository's History chooses, titling its tab by it, and how to choose one again once none is", async () => {
+  it("says how to choose a commit, then shows each commit its repository's History chooses, titling its tab by it, and how to choose one again once none is, titling its tab by the repository alone", async () => {
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     const view: GitViewFixture = await GitViewFixture.renderCommitDocumentAsync(answers, ".empty-view");
     const empty: readonly string[] = view.texts(".empty-view");
@@ -38,13 +38,16 @@ describe("GitCommitDocumentComponent", () => {
 
     expect([empty, first, view.all(".detail").length, view.texts(".empty-view"), view.context.callsOf("updateDocument")]).toEqual([
       ["Choose a commit to see its details"], ["Follow renames"], 0, ["Choose a commit to see its details"], [
+        [Resources.commitDocumentName, GitFixtures.folder, { title: "Commit: project" }],
         [Resources.commitDocumentName, GitFixtures.folder, { title: Resources.formatCommitDocumentTitle(GitFixtures.folder, "c".repeat(40)) }],
-        [Resources.commitDocumentName, GitFixtures.folder, { title: Resources.formatCommitDocumentTitle(GitFixtures.folder, "e".repeat(40)) }]
+        [Resources.commitDocumentName, GitFixtures.folder, { title: Resources.formatCommitDocumentTitle(GitFixtures.folder, "e".repeat(40)) }],
+        [Resources.commitDocumentName, GitFixtures.folder, { title: "Commit: project" }]
       ]
     ]);
   });
 
-  it("titles its tab by the commit's short id and its repository's name", () => {
-    expect(Resources.formatCommitDocumentTitle("/work/site/", "0123456789abcdef0123456789abcdef01234567")).toBe("Commit 0123456: site");
+  it("titles its tab by the commit's short id and its repository's name, and by its repository's name alone while none is chosen", () => {
+    expect([Resources.formatCommitDocumentTitle("/work/site/", "0123456789abcdef0123456789abcdef01234567"), Resources.formatCommitDocumentTitle("/work/site/", null)])
+      .toEqual(["Commit 0123456: site", "Commit: site"]);
   });
 });

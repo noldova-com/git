@@ -30,10 +30,10 @@ export class GitCommitDocumentComponent {
 
   public constructor() {
     effect(() => {
+      const folder: string = this.instance();
       const view: GitCommitView | null = this.shown();
-      if (!Object.isNull(view))
-        untracked(() => this.context.updateDocument(Resources.commitDocumentName, view.folder,
-          { title: Resources.formatCommitDocumentTitle(view.folder, view.commit.commit.id) }));
+      const title: string = Resources.formatCommitDocumentTitle(folder, Object.isNull(view) ? null : view.commit.commit.id);
+      untracked(() => this.context.updateDocument(Resources.commitDocumentName, folder, { title }));
     });
   }
 }
