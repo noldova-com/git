@@ -46,7 +46,7 @@ A part is not the gate either: `npm run test:merge -- <folder> <parts>` (`script
 
 ### Running CI's other steps
 
-These steps of "Build and test" aren't part of `npm test`; each runs locally after `npm run build` on a clean checkout, with the pipelines tool the shared workflow pins, `@noldova/tools.pipelines.github@0.0.20`, installed with `npm install --prefix <folder> @noldova/tools.pipelines.github@0.0.20`, whose `node_modules/.bin/pipelines` runs them:
+These steps of "Build and test" aren't part of `npm test`; each runs locally after `npm run build` on a clean checkout, with the pipelines tool the shared workflow pins, `@noldova/tools.pipelines.github@0.0.30`, installed with `npm install --prefix <folder> @noldova/tools.pipelines.github@0.0.30`, whose `node_modules/.bin/pipelines` runs them:
 
 - `pipelines toolchain 26.14.0 11.21.3`: Node.js and npm are the versions the repository pins.
 - `pipelines line-endings`: every tracked text file uses LF line endings.
