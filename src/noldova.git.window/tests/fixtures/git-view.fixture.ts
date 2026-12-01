@@ -13,6 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { PointerFixture } from "@noldova/ui.components.angular/testing";
 import { GitCommitDetailViewComponent } from "../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
+import { GitCommitDocumentComponent } from "../../src/app/components/git-commit-document/git-commit-document.component.ts";
 import { GitViewComponent } from "../../src/app/components/git-view/git-view.component.ts";
 import { GitCommitDetails } from "../../src/app/services/git-commit-details.ts";
 import { GitViewStateService } from "../../src/app/services/git-view-state.service.ts";
@@ -62,6 +63,22 @@ export class GitViewFixture {
     const panel: ComponentFixture<GitViewComponent> = TestBed.createComponent(GitViewComponent);
     panel.autoDetectChanges();
     const fixture: ComponentFixture<GitCommitDetailViewComponent> = TestBed.createComponent(GitCommitDetailViewComponent);
+    fixture.autoDetectChanges();
+    document.body.append(panel.nativeElement);
+    const view: GitViewFixture = new GitViewFixture(context, fixture, folder, panel.nativeElement);
+    await view.waitForAsync(selector);
+    return view;
+  }
+
+  public static async renderCommitDocumentAsync(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>,
+    selector: string = ".detail"): Promise<GitViewFixture> {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, answers);
+    const folder: WritableSignal<string | null> = GitFixtures.setUp(context);
+    const panel: ComponentFixture<GitViewComponent> = TestBed.createComponent(GitViewComponent);
+    panel.autoDetectChanges();
+    const fixture: ComponentFixture<GitCommitDocumentComponent> = TestBed.createComponent(GitCommitDocumentComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
     fixture.autoDetectChanges();
     document.body.append(panel.nativeElement);
     const view: GitViewFixture = new GitViewFixture(context, fixture, folder, panel.nativeElement);

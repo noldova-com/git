@@ -9,6 +9,7 @@
 export enum GitPart {
   View = "View",
   History = "History",
+  Commit = "Commit",
   Repository = "Repository",
   Workspaces = "Workspaces"
 }

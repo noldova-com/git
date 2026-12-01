@@ -954,6 +954,11 @@ export class Resources {
   public static readonly commitDetailIcon: IconName = "commit";
   public static readonly commitDetailDefaultGroup: number = 0;
   public static readonly commitDetailDefaultOrder: number = 45;
+  public static readonly commitDocumentName: string = "git.commitDocument";
+  public static formatCommitDocumentTitle(folder: string, id: string | null): string {
+    const commit: string = Object.isNull(id) ? Resources.commitDetailLabel : Resources.formatCommitLabel(id.slice(0, Resources.shortIdLength));
+    return `${commit}: ${Resources.formatHistoryTitle(folder)}`;
+  }
   public static readonly commitDetailEmpty: string = "Choose a commit to see its details";
   public static readonly conflictDetailLabel: string = "Conflict";
   public static readonly conflictDetailViewName: string = "git.conflictDetail";

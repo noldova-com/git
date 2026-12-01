@@ -18,6 +18,7 @@ import { GitRebaseComponent } from "../../../src/app/components/git-rebase/git-r
 import { GitRebasePreviewComponent } from "../../../src/app/components/git-rebase-preview/git-rebase-preview.component.ts";
 import { GitCommandLogComponent } from "../../../src/app/components/git-command-log/git-command-log.component.ts";
 import { GitCommitDetailViewComponent } from "../../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
+import { GitCommitDocumentComponent } from "../../../src/app/components/git-commit-document/git-commit-document.component.ts";
 import { GitConflictDetailComponent } from "../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
 import { GitHistoryComponent } from "../../../src/app/components/git-history/git-history.component.ts";
 import { GitRepositoryComponent } from "../../../src/app/components/git-repository/git-repository.component.ts";
@@ -84,7 +85,7 @@ describe("GitWindowPart", () => {
     expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length]).toEqual([0, 0, 0]);
   });
 
-  it("registers only the views, documents and commands its module declares, Across repositories as a document and no longer as a view, so the app keeps a saved layout's old dock tab of it hidden", async () => {
+  it("registers only the views, documents and commands its module declares, every one of them but the Commit document, which the Commit view stands for, and Across repositories as a document and no longer as a view, so the app keeps a saved layout's old dock tab of it hidden", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.allow("provideUndo");
     const views: string[] = [];
@@ -111,7 +112,8 @@ describe("GitWindowPart", () => {
     await part.activateAsync(context);
     onTestFinished(() => part.deactivateAsync());
 
-    expect([views, documents, commands]).toEqual([manifest.contributes.views, manifest.contributes.documents, manifest.contributes.commands]);
+    expect([views, documents, commands]).toEqual([manifest.contributes.views, manifest.contributes.documents.filter(t => t !== Resources.commitDocumentName),
+      manifest.contributes.commands]);
     expect([views.includes("git.workspaceAcross"), documents.includes("git.workspaceAcross")]).toEqual([false, true]);
   });
 
@@ -152,7 +154,7 @@ describe("GitWindowPart", () => {
     ]);
   });
 
-  it("registers History with the Commit view, Rebase and its preview it opens, and the parts every app keeps, while the app takes History alone, so the branch's status-bar item still opens it", async () => {
+  it("registers History with the Commit document in place of the Commit view, Rebase and its preview it opens, and the parts every app keeps, while the app takes History alone, so the branch's status-bar item still opens it", async () => {
     GitViewOptions.parts.set([GitPart.History]);
     onTestFinished(() => GitViewOptions.parts.set(null));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -163,8 +165,10 @@ describe("GitWindowPart", () => {
     context.answer("registerView", t => {
       views.push(t.name);
     });
+    let commitDocument: DocumentContribution | undefined;
     context.answer("registerDocument", t => {
       documents.push(t.name);
+      commitDocument = t.name === Resources.commitDocumentName ? t : commitDocument;
     });
     context.answer("registerCommand", t => {
       commands.push(t.name);
@@ -182,10 +186,43 @@ describe("GitWindowPart", () => {
     onTestFinished(() => part.deactivateAsync());
 
     expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
-      [Resources.commandLogViewName, Resources.commitDetailViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
-      [Resources.historyDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName],
+      [Resources.commandLogViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
+      [Resources.historyDocumentName, Resources.commitDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName],
       [Resources.openHistoryCommand, Resources.openCommandLogCommand, Resources.openConflictsCommand],
       Resources.openHistoryCommand
+    ]);
+    expect([commitDocument?.padding, await commitDocument?.loadComponent()]).toEqual([ContentPadding.None, GitCommitDocumentComponent]);
+  });
+
+  it("registers History with the Commit view and no Commit document while the app takes the Commit view, which takes History too", async () => {
+    GitViewOptions.parts.set([GitPart.View, GitPart.Commit]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.allow("provideUndo");
+    const views: string[] = [];
+    const documents: string[] = [];
+    context.answer("registerView", t => {
+      views.push(t.name);
+    });
+    context.answer("registerDocument", t => {
+      documents.push(t.name);
+    });
+    context.allow("registerCommand");
+    context.allow("registerSettingsPage");
+    context.allow("setSettingsRows");
+    context.allow("onViewClosed");
+    context.allow("onEvent");
+    context.allow("onSettingChanged");
+    context.beStrict();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    expect([views, documents]).toEqual([
+      [Resources.viewName, Resources.commandLogViewName, Resources.commitDetailViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
+      [Resources.historyDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName]
     ]);
   });
 

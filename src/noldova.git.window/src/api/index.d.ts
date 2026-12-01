@@ -818,16 +818,26 @@ export declare class GitFolder {
 export declare enum GitPart {
   /** The Git view, with its Fetch, Pull, Push, Stash, Stage all, Commit and New branch commands and their shortcuts. */
   View = "View",
-  /** A repository's History document, the command that opens it, and the Commit view, Rebase and Rebase preview that History opens. */
+  /**
+   * A repository's History document, the command that opens it, and Rebase and Rebase preview, which History opens. Without the Commit view,
+   * choosing a commit in History opens the Commit document, one per repository, which shows the commit History has chosen, as the Commit view
+   * would, and takes its title from it.
+   */
   History = "History",
   /**
-   * The Repository view; History shows it beside a repository only while it is taken. It opens repositories in History, so an app that takes it
-   * takes History too, and its Changes row, which shows the Git view, appears only while the Git view is taken.
+   * The Commit view, in the right dock, which shows the commit chosen in History or the Repository view. Only those fill it, so an app that
+   * takes it takes History too.
+   */
+  Commit = "Commit",
+  /**
+   * The Repository view; History shows it beside a repository only while it is taken. It opens repositories in History and their commits in the
+   * Commit view, so an app that takes it takes History and the Commit view too, and its Changes row, which shows the Git view, appears only
+   * while the Git view is taken.
    */
   Repository = "Repository",
   /**
    * The Workspaces view, the Dashboard and Across documents and the commands that open them, Clone and Init. It opens repositories in History, so
-   * an app that takes it takes History too.
+   * an app that takes it takes History and the Commit view too.
    */
   Workspaces = "Workspaces"
 }
@@ -878,8 +888,9 @@ export declare class GitViewOptions {
    */
   public static readonly parts: WritableSignal<readonly GitPart[] | null>;
   /**
-   * Whether the module registers `part`: true while {@link GitViewOptions.parts} is `null` or holds it, and for History also while it holds
-   * Repository or Workspaces, which open repositories in History.
+   * Whether the module registers `part`: true while {@link GitViewOptions.parts} is `null` or holds it; for History also while it holds
+   * Repository, Workspaces or Commit, and for Commit also while it holds Repository or Workspaces, which open repositories in History and
+   * their commits in the Commit view.
    * @param part The part asked about.
    */
   public static takes(part: GitPart): boolean;
