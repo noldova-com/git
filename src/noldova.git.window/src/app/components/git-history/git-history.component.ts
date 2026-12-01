@@ -514,7 +514,7 @@ export class GitHistoryComponent {
 
   private lookBelow(folder: string): void {
     if (Object.isNull(this.notRepository()))
-      this.notRepository.set(GitFolderLooks.join(folder, this.client, this.offer, error => this.report(error)));
+      this.notRepository.set(GitFolderLooks.join(folder, this.client, this.offer, error => this.report(error), true));
   }
 
   private leaveLook(): void {
