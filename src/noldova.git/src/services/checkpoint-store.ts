@@ -9,10 +9,11 @@
 import { createHash } from "node:crypto";
 
 import "@noldova/context.core";
-import { CaptureRequest, FolderReference, PreviewRequest, RestoreRequest } from "@noldova/checkpoints.protocol";
+import { CaptureRequest, FolderReference, PreviewOutcome, PreviewRequest, RestoreOutcome, RestoreRequest } from "@noldova/checkpoints.protocol";
 
 import type { CapturedChange } from "../enums/captured-change.ts";
 import { CheckpointFailedException } from "../exceptions/checkpoint-failed.exception.ts";
+import { CheckpointGoneException } from "../exceptions/checkpoint-gone.exception.ts";
 import { UndoNotPossibleException } from "../exceptions/undo-not-possible.exception.ts";
 import type { ICheckpoints } from "../interfaces/i-checkpoints.ts";
 import { Resources } from "../resources.ts";
@@ -55,12 +56,16 @@ export class CheckpointStore {
     const folder = CheckpointStore.folderOf(top);
     const preview = await CheckpointStore.withinAsync(within => checkpoints.previewRestoreAsync(new PreviewRequest(folder, checkpoint, paths), within),
       Resources.previewTimedOut, signal);
+    if (preview.outcome.value === PreviewOutcome.CheckpointMissing.value)
+      throw new CheckpointGoneException();
     if (!preview.outcome.isPlanned || Object.isNull(preview.plan))
       throw new CheckpointFailedException(Resources.formatRestoreFailed(preview.outcome.value));
     const plan = preview.plan;
     await beforeRestore?.();
     const restore = await CheckpointStore.withinAsync(within => checkpoints.restoreAsync(new RestoreRequest(folder, plan), within), Resources.restoreTimedOut, signal,
       running => this.holdUntilSettled(top, running));
+    if (restore.outcome.value === RestoreOutcome.CheckpointMissing.value)
+      throw new CheckpointGoneException();
     if (!restore.outcome.isRestored)
       throw new CheckpointFailedException(Resources.formatRestoreFailed(restore.outcome.value));
   }

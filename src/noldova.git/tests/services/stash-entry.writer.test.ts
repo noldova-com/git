@@ -14,9 +14,11 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import "@noldova/context.core";
+import { RestoreOutcome, RestoreResult } from "@noldova/checkpoints.protocol";
 import { PermissionDetailKind } from "@noldova/desktop.runtime";
 import { FailureCode, GitCode, GitNames, type GitJournalEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { CheckpointGoneException } from "../../src/exceptions/checkpoint-gone.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../../src/exceptions/pick-during-operation.exception.ts";
 import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
@@ -434,6 +436,17 @@ describe("StashEntryWriter", () => {
 
     assert.deepEqual([trees, checkpoints.previews.length, checkpoints.restores.length, await contentOf("new.txt"), journal.find(folders.commonGitFolder, entry.id)?.id],
       [1, 0, 0, "new\n", entry.id]);
+  });
+
+  test("refuses an apply's undo once its checkpoint is gone at the restore, and drops its entry so Undo no longer offers it", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashApplyMethod, id);
+    checkpoints.restore = new RestoreResult(RestoreOutcome.CheckpointMissing, null, null);
+    checkpoints.onRestore = () => Promise.resolve();
+
+    await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof CheckpointGoneException && error.code === FailureCode.Refused);
+
+    assert.deepEqual([await contentOf("new.txt"), journal.find(folders.commonGitFolder, entry.id)], ["new\n", null]);
   });
 
   test("undoes an apply whose paths are as it left them, a conflicted one included", async () => {
