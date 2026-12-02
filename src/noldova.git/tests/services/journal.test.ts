@@ -99,9 +99,10 @@ describe("Journal", () => {
     const heldAfterRemove = [journal.appliedOf(trimmed.id), journal.appliedOf(removed.id), journal.appliedOf(other.id)];
     journal.record("/r/.git", "/r/.git", "git.commit", UndoMode.Refs, snapshot("main", a, {}), snapshot("main", b, {}));
 
-    assert.deepEqual(held, [applied, applied, null]);
-    assert.deepEqual(heldAfterRemove, [applied, null, null]);
-    assert.deepEqual([journal.appliedOf(trimmed.id), journal.read("/r/.git").entries.map(t => t.id)], [null, [unread.id, other.id, "5"]]);
+    assert.deepEqual(held.map(t => t.size), [2, 2, 0]);
+    assert.equal(held[0], applied);
+    assert.deepEqual(heldAfterRemove.map(t => t.size), [2, 0, 0]);
+    assert.deepEqual([journal.appliedOf(trimmed.id).size, journal.read("/r/.git").entries.map(t => t.id)], [0, [unread.id, other.id, "5"]]);
   });
 
   test("keeps as many writes as the setting asks, and 50 when it isn't a whole number from 1 to 500", () => {

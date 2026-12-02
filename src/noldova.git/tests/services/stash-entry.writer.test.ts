@@ -304,6 +304,18 @@ describe("StashEntryWriter", () => {
     assert.deepEqual([checkpoints.restores.length, await contentOf("a.txt"), journal.find(folders.commonGitFolder, entry.id)?.id], [0, "edited during the preview\n", entry.id]);
   });
 
+  test("refuses undoing an apply once more than one path it applied changed since, naming each", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashApplyMethod, id);
+    await repository.writeAsync("a.txt", "edited after the apply\n");
+    await repository.writeAsync("new.txt", "edited after the apply\n");
+
+    await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof UndoPathsChangedException
+      && error.message === "a.txt, new.txt changed since the stash was applied, so undoing the apply would lose those changes. Nothing was undone.");
+
+    assert.equal(checkpoints.restores.length, 0);
+  });
+
   test("refuses undoing a conflicted apply once its conflicted path changed since, restoring nothing", async () => {
     const id = await conflictAsync();
     const entry = await runAsync(GitNames.stashApplyMethod, id);
