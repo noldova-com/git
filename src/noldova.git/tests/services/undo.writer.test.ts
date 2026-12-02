@@ -12,9 +12,12 @@ import path from "node:path";
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { PreviewOutcome, PreviewResult, RestoreOutcome, RestoreResult } from "@noldova/checkpoints.protocol";
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FailureCode, GitNames, type GitJournalEntry, RebaseAction, RebaseStep, ResetMode, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
+import { CheckpointGoneException } from "../../src/exceptions/checkpoint-gone.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
@@ -575,6 +578,30 @@ describe("UndoWriter", () => {
 
     assert.deepEqual([fake.previews.length, fake.restores.length, await readFile(path.join(repository.folder, "a.txt"), "utf8"), journal.find(folders.commonGitFolder, discard.id)?.id],
       [1, 0, "edited during the preview\n", discard.id]);
+  });
+
+  test("refuses a discard's undo once its checkpoint is gone, restoring nothing, and drops its entry so Undo no longer offers it", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    fake.preview = new PreviewResult(PreviewOutcome.CheckpointMissing, null);
+
+    await refusedAsync(undoAsync(discard), CheckpointGoneException, FailureCode.Refused);
+
+    assert.deepEqual([fake.restores.length, await statusOf(), journal.find(folders.commonGitFolder, discard.id)], [0, "", null]);
+  });
+
+  test("keeps a discard's entry when its restore fails for any other reason, so its undo can be tried again", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const fake = checkpoints;
+    assert.ok(!Object.isNull(fake));
+    fake.restore = new RestoreResult(RestoreOutcome.LowDiskSpace, null, null);
+
+    await refusedAsync(undoAsync(discard), CheckpointFailedException, FailureCode.Unavailable);
+
+    assert.equal(journal.find(folders.commonGitFolder, discard.id)?.id, discard.id);
   });
 
   test("can't undo a discard once the checkpoints module is off, and keeps its entry", async () => {
