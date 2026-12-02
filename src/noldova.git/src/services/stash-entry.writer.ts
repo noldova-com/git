@@ -21,6 +21,7 @@ import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { PathFingerprints } from "./path-fingerprints.ts";
@@ -80,12 +81,12 @@ export class StashEntryWriter implements IGitWrite {
     const stored = paths.length === 0 || !this.checkpoints.isAvailable ? [] : await this.names.readAsync(folders.top, paths, new Set(), signal);
     const checkpoint = stored.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, stored, CapturedChange.StashApply, signal);
     this.restorable = !Object.isNull(checkpoint);
-    this.checkpoint = Object.isNull(checkpoint) ? null : { id: checkpoint, paths: stored };
+    this.checkpoint = Object.isNull(checkpoint) ? null : new WriteCheckpoint(checkpoint, stored);
     const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal);
     if (applied.exit.code !== 0 && !await this.isConflictedAsync(folders, signal))
       throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
     if (!Object.isNull(this.checkpoint))
-      this.checkpoint = { ...this.checkpoint, applied: await PathFingerprints.readAsync(folders.top, stored, signal) };
+      this.checkpoint = new WriteCheckpoint(this.checkpoint.id, this.checkpoint.paths, await PathFingerprints.readAsync(folders.top, stored, signal));
     if (applied.exit.code !== 0)
       return;
     if (this.method === GitNames.stashPopMethod)

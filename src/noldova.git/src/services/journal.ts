@@ -63,8 +63,8 @@ export class Journal {
     const list = this.entries.get(commonGitFolder) ?? [];
     list.push(entry);
     this.worktrees.set(entry.id, gitFolder);
-    const applied = checkpoint?.applied;
-    if (kept && !Object.isUndefined(applied))
+    const applied = checkpoint?.applied ?? null;
+    if (kept && !Object.isNull(applied))
       this.applied.set(entry.id, applied);
     const made = RefSnapshot.madeBranchesOf(entry.moves);
     const had = before.settings;

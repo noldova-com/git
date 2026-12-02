@@ -100,6 +100,14 @@ describe("PathFingerprints", () => {
     assert.deepEqual([before.get("a.txt"), await PathFingerprints.changedAsync(folder, before)], [Resources.unreadFingerprint, ["a.txt"]]);
   });
 
+  test("fails with an error that isn't the file system's refusal, rather than noting the path unread", async () => {
+    await writeFile(path.join(folder, "a.txt"), "alpha\n");
+    const failure = new Error("Not the file system's");
+    vi.mocked(lstat).mockRejectedValueOnce(failure);
+
+    await assert.rejects(PathFingerprints.readAsync(folder, ["a.txt"]), failure);
+  });
+
   test("reads every path as unread once the signal aborts, and stops a check of what changed with the abort", async () => {
     await writeFile(path.join(folder, "a.txt"), "alpha\n");
     const before = await PathFingerprints.readAsync(folder, ["a.txt", "gone.txt"]);

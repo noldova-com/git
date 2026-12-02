@@ -55,9 +55,11 @@ export class PathFingerprints {
       for await (const part of parts)
         hash.update(part);
       return Resources.formatPathFingerprint(Resources.formatFileFingerprintKind(entry.mode & Resources.ownerExecuteMode), name, hash.digest("hex"));
-    } catch {
-      // A path that can't be read, or a read the signal cut short, never fails the caller: it counts as changed.
-      return Resources.unreadFingerprint;
+    } catch (error) {
+      // A path the file system won't read, or a read the signal cut short, never fails the caller: it counts as changed.
+      if (FilePresence.isUnreadable(error) || signal?.aborted === true)
+        return Resources.unreadFingerprint;
+      throw error;
     }
   }
 

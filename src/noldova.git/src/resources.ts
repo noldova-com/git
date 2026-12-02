@@ -1168,6 +1168,10 @@ export class Resources {
     return `${kind}${Resources.recordSeparator}${name}${Resources.recordSeparator}${detail}`;
   }
 
+  public static formatUndoApplyPathsUnread(paths: readonly string[]): string {
+    return `${paths.join(Resources.listSeparator)} couldn't be read when the stash was applied, so undoing the apply could lose a change made since. Nothing was undone.`;
+  }
+
   public static formatUndoApplyPathsChanged(paths: readonly string[]): string {
     return `${paths.join(Resources.listSeparator)} changed since the stash was applied, so undoing the apply would lose ${paths.length === 1 ? "that change" : "those changes"}. Nothing was undone.`;
   }

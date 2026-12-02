@@ -189,6 +189,9 @@ export class UndoWriter implements IGitWrite {
   }
 
   private static async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<void> {
+    const unread = [...applied].filter(([, fingerprint]) => fingerprint === Resources.unreadFingerprint).map(([relative]) => relative);
+    if (unread.length > 0)
+      throw new UndoPathsChangedException(Resources.formatUndoApplyPathsUnread(unread));
     const changed = await PathFingerprints.changedAsync(top, applied, signal);
     if (changed.length > 0)
       throw new UndoPathsChangedException(Resources.formatUndoApplyPathsChanged(changed));

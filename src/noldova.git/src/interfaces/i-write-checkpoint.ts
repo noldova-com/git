@@ -9,5 +9,5 @@
 export interface IWriteCheckpoint {
   readonly id: string;
   readonly paths: readonly string[];
-  readonly applied?: ReadonlyMap<string, string | null>;
+  readonly applied: ReadonlyMap<string, string | null> | null;
 }
