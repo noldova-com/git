@@ -86,6 +86,24 @@ describe("Journal", () => {
     assert.deepEqual([drop.undo, drop.indexBefore, drop.stash], [UndoMode.StashDrop, null, a]);
   });
 
+  test("keeps what a stash apply's paths held after it while its entry is kept, none for an unread one or another write, and forgets it with the entry", () => {
+    const journal = new Journal(clock, () => 3);
+    const applied = new Map<string, string | null>([["a.txt", "file:1"], ["gone.txt", null]]);
+    const checkpoint = { id: "c-1", paths: ["a.txt", "gone.txt"], applied };
+    const trimmed = journal.record("/r/.git", "/r/.git", "git.stashPop", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, c), checkpoint, a);
+    const removed = journal.record("/r/.git", "/r/.git", "git.stashApply", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, c), checkpoint);
+    const unread = journal.record("/r/.git", "/r/.git", "git.stashApply", UndoMode.StashApply, snapshot("main", a, {}, null), snapshot("main", a, {}, c), checkpoint);
+    const held = [journal.appliedOf(trimmed.id), journal.appliedOf(removed.id), journal.appliedOf(unread.id)];
+    journal.remove("/r/.git", removed.id);
+    const other = journal.record("/r/.git", "/r/.git", "git.discard", UndoMode.Checkpoint, snapshot("main", a, {}), snapshot("main", a, {}), { id: "c-2", paths: ["a.txt"] });
+    const heldAfterRemove = [journal.appliedOf(trimmed.id), journal.appliedOf(removed.id), journal.appliedOf(other.id)];
+    journal.record("/r/.git", "/r/.git", "git.commit", UndoMode.Refs, snapshot("main", a, {}), snapshot("main", b, {}));
+
+    assert.deepEqual(held, [applied, applied, null]);
+    assert.deepEqual(heldAfterRemove, [applied, null, null]);
+    assert.deepEqual([journal.appliedOf(trimmed.id), journal.read("/r/.git").entries.map(t => t.id)], [null, [unread.id, other.id, "5"]]);
+  });
+
   test("keeps as many writes as the setting asks, and 50 when it isn't a whole number from 1 to 500", () => {
     let limit: JsonValue = 10;
     const journal = new Journal(clock, () => limit);

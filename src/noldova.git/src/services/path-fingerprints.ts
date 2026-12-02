@@ -40,8 +40,9 @@ export class PathFingerprints {
     if (!entry.isFile())
       return Resources.folderFingerprint;
     const hash = createHash(Resources.fingerprintHash);
-    for await (const chunk of createReadStream(file))
-      hash.update(chunk as Buffer);
+    const parts: AsyncIterable<Buffer> = createReadStream(file);
+    for await (const part of parts)
+      hash.update(part);
     return `${Resources.fileFingerprintPrefix}${hash.digest("hex")}`;
   }
 }
