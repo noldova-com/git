@@ -744,6 +744,10 @@ export class Resources {
   public static readonly rebaseRangeArguments: readonly string[] = ["rev-list", "--no-merges", "--right-only"];
   public static readonly undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change.";
   public static readonly undoPathsChanged: string = "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.";
+  public static readonly linkFingerprintPrefix: string = "link:";
+  public static readonly fileFingerprintPrefix: string = "file:";
+  public static readonly folderFingerprint: string = "folder";
+  public static readonly fingerprintHash: string = "sha256";
   public static readonly undoOtherWorktree: string = "The write was made in another worktree of this repository, so it can only be undone there.";
   public static readonly checkpointsService: string = "checkpoints.service";
   public static readonly checkpointsMethods: readonly string[] = ["captureAsync", "previewRestoreAsync", "restoreAsync"];
@@ -1152,6 +1156,10 @@ export class Resources {
 
   public static formatBranchKept(branch: string): string {
     return `The worktree was removed, but git kept its branch ${branch}; git's output says why.`;
+  }
+
+  public static formatUndoApplyPathsChanged(paths: readonly string[]): string {
+    return `${paths.join(Resources.listSeparator)} changed since the stash was applied, so undoing the apply would lose ${paths.length === 1 ? "that change" : "those changes"}. Nothing was undone.`;
   }
 
   public static formatUndoSettingsKept(branches: readonly string[]): string {

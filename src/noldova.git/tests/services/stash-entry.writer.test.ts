@@ -22,6 +22,7 @@ import { PickDuringOperationException } from "../../src/exceptions/pick-during-o
 import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
 import { UndoDuringOperationException } from "../../src/exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
+import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -274,6 +275,42 @@ describe("StashEntryWriter", () => {
     await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof UndoMovedException);
 
     assert.equal(await statusOf(), "M  a.txt\n?? new.txt\n");
+  });
+
+  test("refuses undoing an apply or a pop once a path it applied changed since, naming it, restoring nothing and keeping its entry", async () => {
+    for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod]) {
+      await repository.runGitAsync(["reset", "--quiet", "--hard"]);
+      await repository.runGitAsync(["clean", "--quiet", "-fd"]);
+      const id = await stashChangesAsync("Lanes");
+      const entry = await runAsync(method, id);
+      await repository.writeAsync("new.txt", "edited after the apply\n");
+
+      await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof UndoPathsChangedException && error.code === FailureCode.Stale
+        && error.message === "new.txt changed since the stash was applied, so undoing the apply would lose that change. Nothing was undone.", method);
+
+      assert.deepEqual([checkpoints.restores.length, await contentOf("new.txt"), await contentOf("a.txt"), journal.find(folders.commonGitFolder, entry.id)?.id],
+        [0, "edited after the apply\n", "staged and more\n", entry.id], method);
+    }
+  });
+
+  test("refuses undoing an apply when a path it applied changes while the checkpoint's preview runs, restoring nothing", async () => {
+    const id = await stashChangesAsync("Lanes");
+    const entry = await runAsync(GitNames.stashApplyMethod, id);
+    checkpoints.onPreview = () => repository.writeAsync("a.txt", "edited during the preview\n");
+
+    await assert.rejects(undoAsync(entry), (error: unknown) => error instanceof UndoPathsChangedException
+      && error.message === "a.txt changed since the stash was applied, so undoing the apply would lose that change. Nothing was undone.");
+
+    assert.deepEqual([checkpoints.restores.length, await contentOf("a.txt"), journal.find(folders.commonGitFolder, entry.id)?.id], [0, "edited during the preview\n", entry.id]);
+  });
+
+  test("undoes an apply whose paths are as it left them, a conflicted one included", async () => {
+    const id = await conflictAsync();
+    const entry = await runAsync(GitNames.stashApplyMethod, id);
+
+    await undoAsync(entry);
+
+    assert.deepEqual([checkpoints.restores.length, journal.find(folders.commonGitFolder, entry.id)], [1, null]);
   });
 
   test("fails a drop git refuses with git's output, journaling nothing", async () => {

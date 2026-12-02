@@ -34,6 +34,7 @@ import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { Journal } from "./journal.ts";
+import { PathFingerprints } from "./path-fingerprints.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import { StatusReader } from "./status.reader.ts";
@@ -187,6 +188,14 @@ export class UndoWriter implements IGitWrite {
     }
   }
 
+  private static async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null> | null): Promise<void> {
+    if (Object.isNull(applied))
+      return;
+    const changed = await PathFingerprints.changedAsync(top, applied);
+    if (changed.length > 0)
+      throw new UndoPathsChangedException(Resources.formatUndoApplyPathsChanged(changed));
+  }
+
   private async refuseCheckedOutAsync(folders: RepositoryFolders, moves: readonly GitRefMove[], own: string | null, signal?: AbortSignal): Promise<void> {
     const branches = moves.filter(t => t.name.startsWith(Resources.branchRefsPrefix)).map(t => t.name.slice(Resources.branchRefsPrefix.length));
     if (branches.length === 0)
@@ -199,7 +208,9 @@ export class UndoWriter implements IGitWrite {
 
   private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
     if (entry.undo === UndoMode.StashApply) {
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal);
+      const applied = this.journal.appliedOf(entry.id);
+      await UndoWriter.refuseChangedSinceAsync(folders.top, applied);
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied));
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     }
     if (Object.isNull(entry.stash))
