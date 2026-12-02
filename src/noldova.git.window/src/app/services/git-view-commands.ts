@@ -8,6 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { CommandContribution } from "@noldova/desktop.window";
 
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
@@ -27,7 +28,8 @@ export class GitViewCommands {
 
   public static contributions(): readonly CommandContribution[] {
     return [
-      GitViewCommands.of(Resources.fetchCommand, Resources.fetchTitle, Resources.historyActionIcons.Fetch, null, t => t.canWrite(), t => t.fetchAsync()),
+      GitViewCommands.of(Resources.fetchCommand, Resources.fetchTitle, Resources.historyActionIcons.Fetch, null, t => t.canWrite(),
+        (t, commandArguments) => t.fetchAsync(Object.isNull(commandArguments) ? null : JsonReader.fromValue(commandArguments).readString(Resources.fetchFolderField))),
       GitViewCommands.of(Resources.pullCommand, Resources.pullTitle, Resources.pullIcon, null, t => t.canPull(), t => t.pullAsync()),
       GitViewCommands.of(Resources.pushCommand, Resources.pushTitle, Resources.pushIcon, Resources.pushKey, t => t.canPush(), t => t.pushAsync()),
       GitViewCommands.of(Resources.stashCommand, Resources.stashTitle, Resources.stashIcon, Resources.stashKey, t => t.canStash(), t => t.stashAsync()),
@@ -41,7 +43,8 @@ export class GitViewCommands {
 
   // Only a push-refused notification's Force push runs it, with the offer as its arguments: it is disabled without them, so
   // command search leaves it out, no menu or agent tool names it, and a run without them throws before anything is pushed.
-  // It asks first, as the view's own offer did, and pushes only for the folder the front view shows.
+  // It asks first, as the view's own offer did, and pushes only for the folder the front view shows. Fetch takes the folder a
+  // push-refused notification offered it for, as `{ folder }`, and fetches only while the front view shows it.
   private static forcePush(): CommandContribution {
     return new CommandContribution(Resources.forcePushChangesCommand, Resources.forcePushLabel, Resources.pushIcon, null, async commandArguments => {
       const offer: GitForcePushOffer = GitForcePushOffer.fromJson(commandArguments);
@@ -51,15 +54,15 @@ export class GitViewCommands {
   }
 
   private static of(name: string, title: string, icon: string, key: string | null, can: (state: GitViewStateService) => boolean,
-    run: (state: GitViewStateService) => Promise<unknown>): CommandContribution {
+    run: (state: GitViewStateService, commandArguments: unknown) => Promise<unknown>): CommandContribution {
     const ready = (): GitViewStateService | null => {
       const state: GitViewStateService | null = GitViewCommands.front();
       return !Object.isNull(state) && can(state) ? state : null;
     };
-    return new CommandContribution(name, title, icon, key, async () => {
+    return new CommandContribution(name, title, icon, key, async commandArguments => {
       const state: GitViewStateService | null = ready();
       if (!Object.isNull(state))
-        await run(state);
+        await run(state, commandArguments);
       return null;
     }, () => !Object.isNull(ready()));
   }

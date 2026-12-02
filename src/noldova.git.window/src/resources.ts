@@ -1137,6 +1137,18 @@ export class Resources {
   };
 
   public static readonly fetchOfferLabel: string = "Fetch";
+  public static readonly fetchFolderField: string = "folder";
+
+  public static formatRepositoryAction(action: string, folder: string): string {
+    return `${action}: ${Resources.formatHistoryTitle(folder)}`;
+  }
+
+  public static formatShowRepositoryFirst(verb: string, folder: string): string {
+    return `Show ${Resources.formatHistoryTitle(folder)} in the Git view to ${verb} it.`;
+  }
+
+  public static readonly fetchVerb: string = "fetch";
+  public static readonly forcePushVerb: string = "force push";
   public static formatForcePushText(branch: string, upstream: string, shortId: string): string {
     return `This replaces the commits ${upstream} has that ${branch} doesn't with ${branch}'s, only while ${upstream} still points at ${shortId}, `
       + `as the last fetch saw it. If anyone pushed since, the remote refuses it and nothing changes.`;
