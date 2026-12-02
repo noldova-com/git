@@ -9,6 +9,7 @@
 import { computed, ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
+import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
@@ -197,7 +198,7 @@ describe("GitViewStateService", () => {
     expect(failed).toEqual(["No chat is shown.", null]);
   });
 
-  it("shows No folder, with no failure, when the app gives no folder", async () => {
+  it("shows No folder, with no failure, when the app gives no folder, and pushes nothing then", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     const { state, chosen } = start(context);
@@ -206,7 +207,9 @@ describe("GitViewStateService", () => {
     TestBed.tick();
 
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NoFolder);
-    expect(state.readFailure()).toBe("");
+    const pushed: boolean = await state.pushAsync();
+
+    expect([state.readFailure(), pushed, context.callsOf("requestAsync").some(t => t[0] === "git.push"), context.callsOf("postNotificationAsync")]).toEqual(["", false, false, []]);
   });
 
   it("reads the status again when its folder changes on disk, and ignores another folder's change", async () => {
@@ -363,7 +366,7 @@ describe("GitViewStateService", () => {
     expect(methods(context).filter(t => t === "git.status")).toHaveLength(10);
   });
 
-  it("clears the message after a commit, keeps it when the status moved, and shows any other refusal", async () => {
+  it("clears the message after a commit, keeps it when the status moved, and posts any other refusal as an error notification titled Commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let commit: JsonValue | Error = null;
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commit": () => commit });
@@ -372,22 +375,22 @@ describe("GitViewStateService", () => {
 
     state.message.set("Fix it");
     commit = GitFixtures.failure(FailureCode.Stale);
-    await state.commitAsync("Fix it");
-    const afterStale: readonly unknown[] = [state.message(), state.failure()];
+    const isStaleCommitted: boolean = await state.commitAsync("Fix it");
+    const afterStale: readonly unknown[] = [state.message(), context.callsOf("postNotificationAsync").length];
     commit = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.");
-    await state.commitAsync("Fix it");
-    const afterRefusal: readonly unknown[] = [state.message(), state.failure()];
+    const isRefusedCommitted: boolean = await state.commitAsync("Fix it");
+    const afterRefusal: string = state.message();
     commit = GitFixtures.lost("The runtime stopped.");
     await state.commitAsync("Fix it");
-    const afterError: string | null = state.failure();
     commit = null;
-    await state.commitAsync("Fix it");
+    const isCommitted: boolean = await state.commitAsync("Fix it");
 
-    expect([afterStale, afterRefusal, afterError, [state.message(), state.failure()]])
-      .toEqual([["Fix it", null], ["Fix it", "The hook refused."], "The runtime stopped.", ["", null]]);
+    expect([isStaleCommitted, afterStale, isRefusedCommitted, afterRefusal, isCommitted, state.message(), state.failure()])
+      .toEqual([false, ["Fix it", 0], false, "Fix it", true, "", null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Commit", "The hook refused.")], [GitFixtures.failedNotice("Commit", "The runtime stopped.")]]);
   });
 
-  it("shows why an undo was refused when the status or a ref it would put back moved, though a commit keeps a moved status quiet, so an Undo never looks done when nothing was undone", async () => {
+  it("posts why an undo was refused when the status or a ref it would put back moved, though a commit keeps a moved status quiet, so an Undo never looks done when nothing was undone", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const entry: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-30T17:46:00Z", "develop", "develop", [], UndoMode.Checkpoint, null, null, "c-1", ["src/b.ts"]);
     const statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
@@ -398,16 +401,15 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
     await state.commitAsync("Fix it");
-    const afterCommit: string | null = state.failure();
-    await state.undoEntryAsync(entry);
-    const afterStatus: string | null = state.failure();
+    const afterCommit: number = context.callsOf("postNotificationAsync").length;
+    const undid: boolean[] = [await state.undoEntryAsync(entry)];
     undo = GitFixtures.failure(FailureCode.Stale, null, undoMoved);
-    await state.undoEntryAsync(entry);
-    const afterRef: string | null = state.failure();
+    undid.push(await state.undoEntryAsync(entry));
     undo = null;
-    await state.undoEntryAsync(entry);
+    undid.push(await state.undoEntryAsync(entry));
 
-    expect([afterCommit, afterStatus, afterRef, state.failure(), state.busy()]).toEqual([null, statusMoved, undoMoved, null, false]);
+    expect([afterCommit, undid, state.failure(), state.busy()]).toEqual([0, [false, false, true], null, false]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Undo", statusMoved)], [GitFixtures.failedNotice("Undo", undoMoved)]]);
   });
 
   it("writes nothing without a status or while another write runs", async () => {
@@ -422,7 +424,7 @@ describe("GitViewStateService", () => {
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     await state.refreshAsync();
     context.answer("requestAsync", async method => method === "git.push" ? pending : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() }, method));
-    const first: Promise<void> = state.pushAsync();
+    const first: Promise<boolean> = state.pushAsync();
     await state.pushAsync();
     finish();
     await first;
@@ -469,7 +471,7 @@ describe("GitViewStateService", () => {
     const afterSwitching: readonly unknown[] = [state.branches(), state.failure()];
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
     const superseded: Promise<void> = state.loadBranchesAsync();
-    const push: Promise<void> = state.pushAsync();
+    const push: Promise<boolean> = state.pushAsync();
     await held.answerAsync("git.push", null);
     await push;
     await held.answerAsync("git.branches", GitFixtures.branches("main", ["before the push"]).toJson());
@@ -578,12 +580,12 @@ describe("GitViewStateService", () => {
     const { state, chosen } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
-    const push: Promise<void> = state.pushAsync();
+    const push: Promise<boolean> = state.pushAsync();
     chosen.set("/work/other");
     TestBed.tick();
     await held.answerAsync("git.push", GitFixtures.failure(FailureCode.Git, GitCode.PushRejected, "The remote refused the push."));
     await push;
-    const failureAfterSwitch: string | null = state.failure();
+    const failureAfterSwitch: readonly unknown[] = [state.failure(), context.callsOf("postNotificationAsync")];
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
     state.message.set("Fix the header");
     const commit: Promise<boolean> = state.commitAsync("Fix the header");
@@ -594,7 +596,7 @@ describe("GitViewStateService", () => {
     await held.answerAsync("git.commit", null);
     await commit;
 
-    expect([failureAfterSwitch, messageAfterSwitch, state.message()]).toEqual([null, "", "Typed for this folder"]);
+    expect([failureAfterSwitch, messageAfterSwitch, state.message()]).toEqual([[null, []], "", "Typed for this folder"]);
   });
 
   it("reads the folder's leftover conflict markers and refuses the read without a folder", async () => {
@@ -788,7 +790,7 @@ describe("GitViewStateService", () => {
     expect([before, [state.conflicts(), state.staged()]]).toEqual([[0, 0], [1, 1]]);
   });
 
-  it("offers a force push over the upstream's commit after a push refused as behind, sends it with that commit, and drops the offer on the next write", async () => {
+  it("posts a push refused as behind with a Force push action leasing the upstream's commit the status read, other push failures with none, and force pushes with that commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const id: string = "89abcdef0123456789abcdef0123456789abcdef";
     const behind: Error = GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The branch is behind its upstream.");
@@ -800,45 +802,40 @@ describe("GitViewStateService", () => {
     const { state } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
-    await state.pushAsync();
-    const offered: readonly unknown[] = [state.forcePushOffer(), state.failure(), state.fetchOffered()];
+    const pushed: boolean[] = [await state.pushAsync()];
     push = GitFixtures.failure(FailureCode.Git, GitCode.PushRejected, "The remote refused the push.");
-    await state.pushAsync();
-    const rejected: GitForcePushOffer | null = state.forcePushOffer();
+    pushed.push(await state.pushAsync());
     push = GitFixtures.lost("The runtime stopped.");
-    await state.pushAsync();
-    const lost: GitForcePushOffer | null = state.forcePushOffer();
-    push = behind;
-    await state.pushAsync();
-    await state.forcePushAsync(new GitForcePushOffer("main", "origin/main", id));
+    pushed.push(await state.pushAsync());
+    const isForced: boolean = await state.forcePushAsync(new GitForcePushOffer(folder, "main", "origin/main", id));
+    const forcePush: NotificationAction = new NotificationAction("Force push\u2026",
+      new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", id).toJson()));
 
-    expect([offered, rejected, lost, state.forcePushOffer()])
-      .toEqual([[new GitForcePushOffer("main", "origin/main", id), "The branch is behind its upstream.", false], null, null, null]);
+    expect([pushed, isForced, state.failure()]).toEqual([[false, false, false], true, null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.", [forcePush])],
+      [GitFixtures.failedNotice("Push: project", "The remote refused the push.")], [GitFixtures.failedNotice("Push: project", "The runtime stopped.")]]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.forcePush")).toEqual([["git.forcePush", { folder, expected: id, basedOn: "f9" }]]);
   });
 
-  it("offers a fetch, never a force push, when the remote refused a push for commits the last fetch hadn't seen, and drops it on the next write or folder", async () => {
+  it("posts a Fetch action, never a Force push, when the remote refused a push for commits the last fetch hadn't seen", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.fetch": null, "git.push": GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The remote has commits this branch doesn't."),
       "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false, "89abcdef0123456789abcdef0123456789abcdef"), { fingerprint: "f9" }).toJson()
     });
-    const { state, chosen } = start(context);
+    const { state } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
     await state.pushAsync();
-    const offered: readonly unknown[] = [state.fetchOffered(), state.forcePushOffer()];
-    await state.fetchAsync();
-    const fetched: boolean = state.fetchOffered();
-    await state.pushAsync();
-    chosen.set("/work/other");
-    TestBed.tick();
+    const isFetched: boolean = await state.fetchAsync();
 
-    expect([offered, fetched, state.fetchOffered()]).toEqual([[true, null], false, false]);
+    expect(isFetched).toBe(true);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The remote has commits this branch doesn't.",
+      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), { folder: GitFixtures.folder }))])]]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.fetch")).toEqual([["git.fetch", { folder, basedOn: "f9" }]]);
   });
 
-  it("offers no force push for a refusal that arrives after the view left the folder, and drops an offer on another folder", async () => {
+  it("posts nothing for a push refusal that arrives after the view left the folder, and leases the force push for the folder the push ran in", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const upstream: StatusUpstream = new StatusUpstream("origin/main", 1, 2, false, "89abcdef0123456789abcdef0123456789abcdef");
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], { ...GitFixtures.watching, "git.status": GitFixtures.status([], upstream).toJson() });
@@ -846,21 +843,20 @@ describe("GitViewStateService", () => {
     const { state, chosen } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
-    const left: Promise<void> = state.pushAsync();
+    const left: Promise<boolean> = state.pushAsync();
     chosen.set("/work/other");
     TestBed.tick();
     await held.answerAsync("git.push", behind);
     await left;
-    const afterLeaving: GitForcePushOffer | null = state.forcePushOffer();
+    const afterLeaving: number = context.callsOf("postNotificationAsync").length;
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
-    const push: Promise<void> = state.pushAsync();
+    const push: Promise<boolean> = state.pushAsync();
     await held.answerAsync("git.push", behind);
     await push;
-    const offered: boolean = !Object.isNull(state.forcePushOffer());
-    chosen.set(folder);
-    TestBed.tick();
+    const offer: GitForcePushOffer = new GitForcePushOffer("/work/other", "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef");
 
-    expect([afterLeaving, offered, state.forcePushOffer()]).toEqual([null, true, null]);
+    expect([afterLeaving, context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: other", "The branch is behind its upstream.",
+      [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])]]]);
   });
 
   it("lists every write the journal keeps newest first, keeps the list when the journal can't be read, drops it for another folder, and undoes one by its id", async () => {

@@ -49,6 +49,7 @@ import { GitViewing } from "../../services/git-viewing.ts";
 import type { GitGraphLine } from "../../models/git-graph-line.ts";
 import type { GitHistoryRow } from "../../models/git-history-row.ts";
 import type { GitRefChip } from "../../models/git-ref-chip.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitAvatars } from "../../services/git-avatars.ts";
 import { Resources } from "../../../resources.ts";
 import { GitBranchDropComponent } from "../git-branch-drop/git-branch-drop.component.ts";
@@ -76,6 +77,7 @@ interface DroppedBranch {
 })
 export class GitHistoryComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.gitModule);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly watch: GitFolderWatch = new GitFolderWatch(this.client);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
@@ -116,7 +118,6 @@ export class GitHistoryComponent {
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
-  protected readonly actionFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly notLoaded: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
   protected readonly selectedId: WritableSignal<string | null> = signal<string | null>(null);
@@ -311,7 +312,15 @@ export class GitHistoryComponent {
     if (action === GitHistoryAction.Terminal)
       return true;
     const status: GitStatus | null = this.writable();
-    return !Object.isNull(status) && (action !== GitHistoryAction.Stash || status.entries.length > 0);
+    return !Object.isNull(status) && (action !== GitHistoryAction.Stash || status.entries.length > 0) &&
+      (action !== GitHistoryAction.UndoCommit || Object.isNull(GitHistoryComponent.undoRefusalOf(status)));
+  }
+
+  // The tooltip says why Undo commit is unavailable; the main process still refuses it.
+  protected tooltipOf(action: GitHistoryAction): string {
+    const status: GitStatus | null = this.status();
+    const refusal: string | null = action === GitHistoryAction.UndoCommit && !Object.isNull(status) ? GitHistoryComponent.undoRefusalOf(status) : null;
+    return refusal ?? this.labelOf(action);
   }
 
   protected run(action: GitHistoryAction): void {
@@ -324,7 +333,7 @@ export class GitHistoryComponent {
       void this.newBranchAsync();
       return;
     }
-    void this.writeAsync((folder, basedOn) => {
+    void this.writeAsync(Resources.historyActionLabels[action], (folder, basedOn) => {
       if (action === GitHistoryAction.UndoCommit)
         return this.client.undoCommitAsync(folder, basedOn);
       if (action === GitHistoryAction.Fetch)
@@ -369,14 +378,14 @@ export class GitHistoryComponent {
 
   protected mergeDropped(drop: GitBranchDrop): void {
     this.dropped.set(null);
-    void this.writeAsync((folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn));
+    void this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn));
   }
 
   protected switchMergeDropped(drop: GitBranchDrop): void {
     this.dropped.set(null);
     const status: GitStatus | null = this.writable();
     if (!Object.isNull(status) && status.entries.length > 0) {
-      this.actionFailure.set(Resources.formatSwitchMergeChanges(drop.target));
+      void this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target)).catch((error: unknown) => this.report(error));
       return;
     }
     const dialog = this.dialogs.open(GitSwitchMergeDialogComponent, ".cancel");
@@ -384,7 +393,7 @@ export class GitHistoryComponent {
     dialog.componentInstance?.answered.subscribe(isAccepted => {
       dialog.close();
       if (isAccepted)
-        void this.writeAsync(async (folder, basedOn) => {
+        void this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
           await this.client.switchBranchAsync(folder, drop.target, basedOn);
           const switched: GitStatus = await this.client.statusAsync(folder);
           await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
@@ -581,22 +590,22 @@ export class GitHistoryComponent {
   private async newBranchAsync(): Promise<void> {
     const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(this.instance()));
     if (!Object.isNull(name))
-      await this.writeAsync((folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn));
+      await this.writeAsync(Resources.historyActionLabels[GitHistoryAction.Branch], (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn));
   }
 
-  private async writeAsync(write: (folder: string, basedOn: string) => Promise<void>): Promise<void> {
+  // Runs an action, and posts what refused or failed it as an error notification titled by the action.
+  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>): Promise<void> {
     const status: GitStatus | null = this.writable();
     if (Object.isNull(status))
       return;
     this.busy.set(true);
-    this.actionFailure.set(null);
     try {
       await write(this.instance(), status.fingerprint);
     }
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        this.actionFailure.set(GitViewStateService.messageOf(error));
+        await this.notices.failAsync(action, GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
     }
     finally {
       this.busy.set(false);
@@ -634,5 +643,13 @@ export class GitHistoryComponent {
   private report(error: unknown): void {
     if (!GitRuntimeClient.isFailure(error))
       this.errors.handleError(error);
+  }
+
+  // Why Undo commit can only be refused for this status, as the main process refuses it: before the first commit, or
+  // while the last commit is already on the branch's upstream.
+  private static undoRefusalOf(status: GitStatus): string | null {
+    if (Object.isNull(status.head))
+      return Resources.undoCommitNoCommitTitle;
+    return !Object.isNull(status.upstream) && !status.upstream.gone && status.upstream.ahead === 0 ? Resources.undoCommitPushedTitle : null;
   }
 }

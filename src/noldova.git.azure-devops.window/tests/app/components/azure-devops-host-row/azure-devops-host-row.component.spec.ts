@@ -8,7 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
+import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { LinkPlace, NotificationHandle, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem,
@@ -720,8 +721,9 @@ describe("AzureDevOpsHostRowComponent", () => {
     expect(await rejected).toBe(unexpected);
   });
 
-  it("says Azure DevOps didn't switch the account, and logs why, when the pick fails, and passes on a failure that isn't the window's", async () => {
+  it("posts an error notification titled Switch account saying Azure DevOps didn't switch it, and logs why, when the pick fails, and passes on a failure that isn't the window's", async () => {
     const page = new Page();
+    page.context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     AzureDevOpsAccountList.show(page.context, accountsOf([signedIn, "fabrikam"], [lee, "fabrikam"]));
     page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
     page.requests.answer(AzureDevOpsNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
@@ -737,14 +739,14 @@ describe("AzureDevOpsHostRowComponent", () => {
     };
 
     await pick();
-    const failed = [page.texts("[role=alert] .notice-text"), page.logs];
-    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
-    await page.clickAsync("Try again");
+    const failed = [page.context.callsOf("postNotificationAsync"), page.element.querySelector("[role=alert]"), page.logs];
     const rejected = UnhandledRejections.nextAsync();
     await pick();
 
-    expect(failed).toEqual([["Azure DevOps didn't switch the account. Try again."],
-      [`The Azure DevOps module's ${AzureDevOpsNames.pickAccountMethod} request failed: WindowFailure: Not connected.`]]);
+    expect(failed).toEqual([[[new NotificationPost(QualifiedName.parse("git-azure-devops.actionFailed"), null, "Switch account",
+      "Azure DevOps didn't switch the account. Try again.", NotificationSeverity.Error, null, [], null)]], null,
+    [`The Azure DevOps module's ${AzureDevOpsNames.pickAccountMethod} request failed: WindowFailure: Not connected.`]]);
     expect(await rejected).toBe(unexpected);
+    expect(page.context.callsOf("postNotificationAsync")).toHaveLength(1);
   });
 });

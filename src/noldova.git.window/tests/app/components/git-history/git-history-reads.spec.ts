@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ErrorHandler, signal, type WritableSignal } from "@angular/core";
+import { type EnvironmentProviders, ErrorHandler, type Provider, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, FileState, GitCommit, GitCommitPath, GitCommitPaths, GitGraph, GitGraphCommit, GitGraphParams, GitRef, RefKind, StatusUpstream } from "@noldova/git.protocol";
+import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
@@ -61,8 +62,8 @@ class HistoryPage {
     });
   }
 
-  public static mount(context: FakeWindowPartContext): MountedHistory {
-    GitFixtures.setUp(context);
+  public static mount(context: FakeWindowPartContext, providers: readonly (Provider | EnvironmentProviders)[] = []): MountedHistory {
+    GitFixtures.setUp(context, providers);
     const handled: WritableSignal<string[]> = signal<string[]>([]);
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.update(t => [...t, String(error)]));
     const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
@@ -255,10 +256,10 @@ describe("GitHistoryComponent reads and writes", () => {
     expect([paths.some(t => t.includes("C")), paths.some(t => t.includes("V"))]).toEqual([true, true]);
   });
 
-  it("fetches, pulls and pushes on the status it read, runs one write at a time, and shows Git's refusal but reports a failure outside Git", async () => {
+  it("fetches, pulls and pushes on the status it read, runs one write at a time, and posts Git's refusal as an error notification titled by the action, with no line in the view, but reports a failure outside Git", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], {
-      ...GitFixtures.watching, "git.fetch": null, "git.pull": null, "git.graph": twoCommits.toJson(), "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.push", "git.pull", "git.fetch"], {
+      ...GitFixtures.watching, "git.graph": twoCommits.toJson(), "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
     });
     const { element, handled } = HistoryPage.mount(context);
     await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Push"));
@@ -266,11 +267,15 @@ describe("GitHistoryComponent reads and writes", () => {
     HistoryPage.button(element, "Push").click();
     HistoryPage.button(element, "Push").click();
     await held.answerAsync("git.push", GitFixtures.failure(FailureCode.Git, null, "Push refused."));
-    await HistoryPage.untilAsync(element, () => HistoryPage.alert(element) === "Push refused." && !HistoryPage.unavailable(element, "Pull"));
+    await HistoryPage.untilAsync(element, () => context.callsOf("postNotificationAsync").length === 1 && !HistoryPage.unavailable(element, "Pull"));
+    const refusedAlert: string = HistoryPage.alert(element);
     HistoryPage.button(element, "Pull").click();
-    await HistoryPage.untilAsync(element, () => HistoryPage.alert(element) === "" && !HistoryPage.unavailable(element, "Fetch"));
+    await HistoryPage.untilAsync(element, () => HistoryPage.unavailable(element, "Fetch"));
+    await held.answerAsync("git.pull", null);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Fetch"));
     HistoryPage.button(element, "Fetch").click();
-    await GitFixtures.untilAsync(() => context.callsOf("requestAsync").some(t => t[0] === "git.fetch"));
+    await HistoryPage.untilAsync(element, () => HistoryPage.unavailable(element, "Push"));
+    await held.answerAsync("git.fetch", null);
     await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Push"));
     HistoryPage.button(element, "Push").click();
     await held.answerAsync("git.push", new Error("push broke"));
@@ -278,8 +283,10 @@ describe("GitHistoryComponent reads and writes", () => {
     await GitFixtures.untilAsync(() => handled().length > 0);
     const calls = context.callsOf("requestAsync");
 
-    expect([calls.filter(t => t[0] === "git.push").length, calls.find(t => t[0] === "git.pull")?.[1], calls.find(t => t[0] === "git.fetch")?.[1], handled(), HistoryPage.alert(element)])
-      .toEqual([2, { folder: GitFixtures.folder, basedOn: "f1" }, { folder: GitFixtures.folder, basedOn: "f1" }, ["Error: push broke"], ""]);
+    expect([calls.filter(t => t[0] === "git.push").length, calls.find(t => t[0] === "git.pull")?.[1], calls.find(t => t[0] === "git.fetch")?.[1], handled(), refusedAlert,
+      HistoryPage.alert(element), context.callsOf("postNotificationAsync")])
+      .toEqual([2, { folder: GitFixtures.folder, basedOn: "f1" }, { folder: GitFixtures.folder, basedOn: "f1" }, ["Error: push broke"], "", "",
+        [[GitFixtures.failedNotice("Push", "Push refused.")]]]);
   });
 
   it("undoes the last commit on the status it read", async () => {
@@ -292,6 +299,26 @@ describe("GitHistoryComponent reads and writes", () => {
     await GitFixtures.untilAsync(() => context.callsOf("requestAsync").some(t => t[0] === "git.undoCommit"));
 
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.undoCommit").map(t => t[1])).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
+  });
+
+  it.each([
+    ["no commit", GitFixtures.status([], null, { head: null }), true, "The branch has no commit yet."],
+    ["the last commit on the upstream", GitFixtures.status([], new StatusUpstream("origin/main", 0, 2, false)), true,
+      "The last commit is already on the branch's upstream, so undoing it would change pushed history."],
+    ["a commit ahead of the upstream", GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)), false, "Undo commit"],
+    ["an upstream that's gone", GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, true)), false, "Undo commit"]
+  ] as const)("holds Undo commit only with no commit or once the last commit is on the upstream, saying why in its tooltip: %s", async (_case, status, isHeld, tooltip) => {
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    const shown = (): string => document.querySelector("nol-tooltip")?.textContent?.trim() ?? "";
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": twoCommits.toJson(), "git.status": status.toJson() });
+    const { element } = HistoryPage.mount(context, [TooltipFixture.atOnce]);
+    await HistoryPage.untilAsync(element, () => !HistoryPage.unavailable(element, "Fetch"));
+
+    await PointerFixture.hoverAsync(HistoryPage.button(element, "UndoCommit"));
+    await HistoryPage.untilAsync(document.body, () => shown() !== "");
+
+    expect([HistoryPage.unavailable(element, "UndoCommit"), shown()]).toEqual([isHeld, tooltip]);
   });
 
   it("stashes the changes with their untracked files on the status it read, and holds Stash while the folder has none", async () => {

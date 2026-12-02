@@ -844,6 +844,8 @@ export class Resources {
   public static readonly openWorkItemsCommand: string = "git-azure-devops.openWorkItems";
   public static readonly openWorkItemsTitle: string = "Open my work items";
   public static readonly noProjectNotification: string = "git-azure-devops.noProject";
+  public static readonly azureDevOpsModule: string = "git-azure-devops";
+  public static readonly pullTitle: string = "Pull";
   public static readonly noProjectForWorkItems: string = "Open an Azure DevOps repository in Git to see your work items.";
   public static readonly workItemsIcon: IconName = "checklist";
   public static readonly myWorkItemsTitle: string = "My work items";

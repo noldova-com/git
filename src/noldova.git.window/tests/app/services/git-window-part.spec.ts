@@ -37,6 +37,7 @@ import { GitRebaseTarget, GitRebasing } from "../../../src/app/services/git-reba
 import { GitRecentRepositories } from "../../../src/app/services/git-recent-repositories.ts";
 import { GitStatusBar } from "../../../src/app/services/git-status-bar.ts";
 import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
+import { GitActionNotices } from "../../../src/app/services/git-action-notices.ts";
 import { GitViewOptions } from "../../../src/app/services/git-view-options.ts";
 import { GitWindowPart } from "../../../src/app/services/git-window-part.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
@@ -80,7 +81,7 @@ describe("GitWindowPart", () => {
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
     expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
-      "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(9).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
+      "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "provideUndo", "onEvent"]);
     expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length]).toEqual([0, 0, 0]);
   });
@@ -149,7 +150,7 @@ describe("GitWindowPart", () => {
     expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
       [Resources.viewName, Resources.commandLogViewName, Resources.conflictDetailViewName],
       [Resources.conflictsDocumentName],
-      [Resources.openCommandLogCommand, Resources.openConflictsCommand, ...GitViewCommands.contributions().map(t => t.name)],
+      [Resources.openCommandLogCommand, Resources.openConflictsCommand, ...GitViewCommands.contributions(new GitActionNotices(new FakeWindowPartContext(), "git")).map(t => t.name)],
       null
     ]);
   });

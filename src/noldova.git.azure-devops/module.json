@@ -22,7 +22,7 @@
       "git-azure-devops.readRepositoryAccount", "git-azure-devops.pickAccount", "git-azure-devops.readOrganizationAccount",
       "git-azure-devops.readReferenceAccount", "git-azure-devops.readRepositories",
       "git-azure-devops.searchRepositories"],
-    "notifications": ["git-azure-devops.noProject"],
+    "notifications": ["git-azure-devops.actionFailed", "git-azure-devops.actionWarning", "git-azure-devops.actionDone", "git-azure-devops.noProject"],
     "events": ["git-azure-devops.signInChanged", "git-azure-devops.accountsChanged"],
     "views": ["git-azure-devops.workItemDetail", "git-azure-devops.pullRequestDetail"],
     "documents": ["git-azure-devops.pullRequest", "git-azure-devops.workItems"],

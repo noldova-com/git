@@ -52,7 +52,7 @@ describe("GitForcePushDialogComponent", () => {
   });
 
   it("says what a force push replaces and that it holds only while the upstream is still at the commit the last fetch saw, by its short id", () => {
-    const dialog: Dialog = new Dialog(new GitForcePushOffer("feature/kit", "origin/feature/kit", "0123456789abcdef0123456789abcdef01234567"));
+    const dialog: Dialog = new Dialog(new GitForcePushOffer("/work/app", "feature/kit", "origin/feature/kit", "0123456789abcdef0123456789abcdef01234567"));
 
     expect([dialog.texts(".nol-dialog-title"), dialog.texts(".text"), dialog.texts("button[nolDialogAction]")]).toEqual([["Force push with lease?"],
       ["This replaces the commits origin/feature/kit has that feature/kit doesn't with feature/kit's, only while origin/feature/kit still points at 0123456, "
@@ -60,7 +60,7 @@ describe("GitForcePushDialogComponent", () => {
   });
 
   it("answers true for Force push and false for Cancel", () => {
-    const dialog: Dialog = new Dialog(new GitForcePushOffer("main", "origin/main", "abcdef0"));
+    const dialog: Dialog = new Dialog(new GitForcePushOffer("/work/app", "main", "origin/main", "abcdef0"));
 
     dialog.click(".force");
     dialog.click(".cancel");

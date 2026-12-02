@@ -23,6 +23,7 @@ import type { GitRepositorySummary } from "./git-repository-summary.ts";
 export class GitWorkspaceRow {
   public readonly folder: string;
   public readonly name: string;
+  public readonly parent: string;
   public readonly summary: Signal<GitRepositorySummary | null>;
   public readonly branch: Signal<string>;
   public readonly sync: Signal<string>;
@@ -48,6 +49,7 @@ export class GitWorkspaceRow {
     opened: Signal<GitPullRequestList | null | undefined> = signal(undefined)) {
     this.folder = folder;
     this.name = Resources.formatHistoryTitle(folder);
+    this.parent = Resources.formatParentFolder(folder);
     this.summary = summary;
     this.failure = computed(() => summary()?.failure ?? null);
     this.isRepository = computed(() => summary()?.isRepository ?? true);

@@ -81,12 +81,6 @@ LICENSE file in the root directory of this source tree.
       <div class="banner" role="alert">
         <span class="banner-icon failed material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>
         <span class="banner-text">{{ failure }}</span>
-        @if (state.forcePushOffer(); as offer) {
-          <button nol-button type="button" class="banner-action force-push" [variant]="secondary" [disabled]="state.busy()" (click)="forcePush(offer)">{{ resources.forcePushOfferLabel }}</button>
-        }
-        @if (state.fetchOffered()) {
-          <button nol-button type="button" class="banner-action fetch" [variant]="secondary" [disabled]="state.busy()" (click)="fetch()">{{ resources.fetchOfferLabel }}</button>
-        }
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="dismissFailure()">{{ resources.dismissLabel }}</button>
       </div>
     }

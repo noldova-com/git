@@ -204,7 +204,7 @@ describe("GitHistoryComponent branch drops", () => {
       [{ folder: GitFixtures.folder, id: "b".repeat(40), basedOn: "f2" }]]);
   });
 
-  it("switches nothing to merge while the folder has local changes, and says so", async () => {
+  it("switches nothing to merge while the folder has local changes, and says so in an error notification", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean,
       "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson() });
@@ -214,11 +214,32 @@ describe("GitHistoryComponent branch drops", () => {
     drag(element, "feature", "topic");
     await until(() => !Object.isNull(element.querySelector(".drop")));
     element.querySelector<HTMLButtonElement>(".option.merge")?.click();
-    await until(() => !Object.isNull(element.querySelector("[role=alert]")));
+    await until(() => context.callsOf("postNotificationAsync").length > 0 && Object.isNull(element.querySelector(".drop")));
 
-    expect([element.querySelector("[role=alert]")?.textContent?.trim(), document.querySelector("nol-git-switch-merge-dialog"), element.querySelector(".drop"),
+    expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]"), document.querySelector("nol-git-switch-merge-dialog"), element.querySelector(".drop"),
       context.callsOf("requestAsync").filter(t => t[0] === "git.switchBranch")])
-      .toEqual(["Commit or stash your changes first: switching to topic to merge would carry them along.", null, null, []]);
+      .toEqual([[[GitFixtures.failedNotice("Switch and merge", "Commit or stash your changes first: switching to topic to merge would carry them along.")]], null, null, null, []]);
+  });
+
+  it.each([
+    ["main", "git.merge", false, GitFixtures.failedNotice("Merge", "Git refused the merge.")],
+    ["topic", "git.switchBranch", true, GitFixtures.failedNotice("Switch and merge", "Commit or stash your changes first: switching to topic to merge would carry them along.")]
+  ])("reports a notification Desktop fails to post, for the merge onto %s it refused", async (target, refused, isChanged, notice) => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean,
+      [refused]: GitFixtures.failure(FailureCode.Git, null, "Git refused the merge."),
+      "git.status": GitFixtures.status(isChanged ? [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)] : []).toJson() });
+    const { element, handled } = mount(context);
+    context.answer("postNotificationAsync", async () => await Promise.reject(new Error("posting broke")));
+    await readyAsync(element, context);
+    await until(() => chip(element, "main").getAttribute("draggable") === "true");
+
+    drag(element, "feature", target);
+    await until(() => !Object.isNull(element.querySelector(".option.merge")));
+    element.querySelector<HTMLButtonElement>(".option.merge")?.click();
+    await until(() => handled().length > 0);
+
+    expect([handled(), context.callsOf("postNotificationAsync")]).toEqual([["Error: posting broke"], [[notice]]]);
   });
 
   it("takes no drop before the status is read, drops a prediction for a closed dialog, and reports one that fails outside Git", async () => {

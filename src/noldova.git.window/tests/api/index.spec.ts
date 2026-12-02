@@ -46,6 +46,7 @@ import { GitRepositoryLink } from "../../src/app/models/git-repository-link.ts";
 import { GitRepositoryLinks } from "../../src/app/services/git-repository-links.ts";
 import { GitHistorySelection } from "../../src/app/services/git-history-selection.ts";
 import { GitDetailView } from "../../src/app/services/git-detail-view.ts";
+import { GitActionNotices } from "../../src/app/services/git-action-notices.ts";
 import { GitRecentRepositories } from "../../src/app/services/git-recent-repositories.ts";
 import { GitWindowPart, windowPart } from "../../src/app/services/git-window-part.ts";
 import { GitWorkspaces } from "../../src/app/services/git-workspaces.ts";
@@ -58,7 +59,7 @@ describe("api", () => {
 
   it("exports the folder provider, the host rows and accounts, the agent runs, the commit prefixes, the counts' words, the focus keeper, the pull request lists, branch pull requests and commit comments, the repository panel's host rows, the workspaces, the repositories opened lately, the history selection, the detail view, the Dashboard for a host's placeholder, the diff's files view, the pull request page's Commits, Files and Conflicts tabs and the file line its Files tab reveals, its comment threads and the thread line they go to, the parts an app may take, the provider's exception and the exceptions' base, and nothing else", () => {
     expect(Object.fromEntries(Object.entries(api))).toEqual({
-      FocusKeeper, GitAgentRow, GitAgentState, GitAgents, GitAvatars, GitBranchPullRequest, GitCommitComments, GitCommitPrefixes, GitCounts, GitDashboardComponent, GitDetailView, GitDiffFilesComponent, GitFileLine, GitFolder, GitFolderProvidedException, GitHistorySelection, GitHostAccounts, GitHostCard,
+      FocusKeeper, GitActionNotices, GitAgentRow, GitAgentState, GitAgents, GitAvatars, GitBranchPullRequest, GitCommitComments, GitCommitPrefixes, GitCounts, GitDashboardComponent, GitDetailView, GitDiffFilesComponent, GitFileLine, GitFolder, GitFolderProvidedException, GitHistorySelection, GitHostAccounts, GitHostCard,
       GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPart, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent,
       GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequests, GitPullRequestsState, GitRecentRepositories,
       GitPullRequestThreadsComponent, GitRepositoryLink, GitRepositoryLinks, GitViewOptions, GitWindowException, GitWorkspaces, ThreadLine, windowPart

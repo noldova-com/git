@@ -163,8 +163,8 @@ export class GitConflictsComponent {
 
   protected resolve(conflict: GitConflict, resolution: ConflictResolution, text: string | null = null): void {
     const by: GitResolvedBy = GitConflictsComponent.resolvedBy(resolution, this.conflictStates());
-    void this.state.resolveConflictAsync(conflict.path, resolution, text).then(() => {
-      if (Object.isNull(this.state.failure()))
+    void this.state.resolveConflictAsync(conflict.path, resolution, text).then(isResolved => {
+      if (isResolved)
         GitResolving.record(this.instance(), conflict.path, by);
     }).catch((error: unknown) => this.errors.handleError(error));
   }

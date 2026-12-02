@@ -16,6 +16,7 @@ import { HostPerson, HostReference, HostReviewer } from "@noldova/git.hosting.pr
 import { describe, expect, it } from "vitest";
 
 import { AzureDevOpsAddReviewerComponent } from "../../../../src/app/components/azure-devops-add-reviewer/azure-devops-add-reviewer.component.ts";
+import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -183,8 +184,9 @@ describe("AzureDevOpsAddReviewerComponent", () => {
       { reference: reference.toJson(), descriptor: "aad.TW9uYQ" }]);
   });
 
-  it("shows the runtime's sentence or that Azure DevOps didn't answer the addition, logs each, adds nothing and keeps the rows", async () => {
+  it("posts the runtime's sentence or that Azure DevOps didn't answer the addition as an error notification titled Add reviewer, logs each, adds nothing and keeps the rows", async () => {
     const search = await new Search().openAsync();
+    const refused: Promise<void> = ActionNotices.answerAsync(search.context, 1);
     search.requests.answer(AzureDevOpsNames.searchPeopleMethod, [mona]);
     const cannot = "The Azure DevOps token can't add reviewers; it needs the Code (Read & write) scope.";
     search.requests.fail(AzureDevOpsNames.addReviewerMethod, new RuntimeRequestException(FailureCode.Unauthorized, cannot));
@@ -192,13 +194,15 @@ describe("AzureDevOpsAddReviewerComponent", () => {
     await search.typeAsync("mon");
 
     search.people()[0]?.click();
-    await search.untilAsync(() => !Object.isNull(search.element.querySelector("[role=alert]")));
-    const refused: string[] = search.texts("[role=alert]");
+    await refused;
+    await search.untilAsync(() => !search.field.disabled);
+    const unanswered: Promise<void> = ActionNotices.answerAsync(search.context, 2);
     search.people()[0]?.click();
-    await search.untilAsync(() => search.texts("[role=alert]")[0] !== refused[0]);
+    await unanswered;
+    await search.untilAsync(() => !search.field.disabled);
 
-    expect([refused, search.texts("[role=alert]"), search.added, search.people().length]).toEqual([[`error ${cannot}`],
-      ["error Azure DevOps didn't answer, so nothing changed. Try again."], [], 1]);
+    expect([ActionNotices.posted(search.context), search.element.querySelector("[role=alert]"), search.added, search.people().length]).toEqual([
+      [ActionNotices.failed("Add reviewer", cannot), ActionNotices.failed("Add reviewer", "Azure DevOps didn't answer, so nothing changed. Try again.")], null, [], 1]);
     expect(search.context.callsOf("log").map(t => String(t[0]).includes("git-azure-devops.addReviewer"))).toEqual([true, true]);
   });
 
@@ -216,7 +220,7 @@ describe("AzureDevOpsAddReviewerComponent", () => {
     failing(new WindowFailure("The runtime stopped."));
     await search.settleAsync();
 
-    expect([search.closed, search.added, search.element.querySelector("[role=alert]"), search.field.disabled]).toEqual([1, [], null, true]);
+    expect([search.closed, search.added, search.element.querySelector("[role=alert]"), search.field.disabled, ActionNotices.posted(search.context)]).toEqual([1, [], null, true, []]);
   });
 
   it("rethrows a search's or an addition's failure that isn't the window's", async () => {

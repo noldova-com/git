@@ -613,7 +613,7 @@ describe("GitConflictsComponent", () => {
     expect(screen.texts(".note-line")).toEqual(["Git reused a recorded resolution of this conflict. Check it before you keep it."]);
   });
 
-  it("shows why a conflict couldn't be read, reads it again on its row's click, and keeps the resolution out of Resolved when Git refuses it", async () => {
+  it("shows why a conflict couldn't be read, reads it again on its row's click, and keeps the resolution out of Resolved, posting Git's refusal as an error notification", async () => {
     let refuse: boolean = true;
     const screen: Screen = Screen.render({
       "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(),
@@ -626,10 +626,14 @@ describe("GitConflictsComponent", () => {
     refuse = false;
     screen.find<HTMLButtonElement>(".file.conflicted").click();
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".take-ours")));
+    const noticed: Promise<void> = GitFixtures.noticedAsync(screen.context, 1);
     screen.find<HTMLButtonElement>(".take-ours").click();
-    await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(":scope > .failure")));
+    await noticed;
+    await GitFixtures.untilAsync(() => !screen.state.busy());
+    await screen.fixture.whenStable();
 
-    expect([screen.texts(":scope > .failure"), screen.texts(".group")]).toEqual([["Git refused the resolution."], ["Conflicts 1"]]);
+    expect([screen.texts(":scope > .failure"), screen.texts(".group"), screen.context.callsOf("postNotificationAsync")])
+      .toEqual([[], ["Conflicts 1"], [[GitFixtures.failedNotice("Resolve conflict", "Git refused the resolution.")]]]);
     expect(GitResolving.resolutionsOf(GitFixtures.folder).size).toBe(0);
   });
 

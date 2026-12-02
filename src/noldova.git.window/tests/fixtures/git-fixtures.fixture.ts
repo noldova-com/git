@@ -10,8 +10,9 @@ import { type EffectRef, effect, type EnvironmentProviders, Injector, type Provi
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { type NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
   type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, type GitOperation, GitPrediction,
@@ -100,6 +101,11 @@ export class GitFixtures {
     return new FailedRequest(message);
   }
 
+  // The error notification Git posts for an action it refused or that failed, with what the person may do next.
+  public static failedNotice(action: string, message: string, actions: readonly NotificationAction[] = []): NotificationPost {
+    return new NotificationPost(QualifiedName.parse("git.actionFailed"), null, action, message, NotificationSeverity.Error, null, actions, null);
+  }
+
   public static setUp(context: FakeWindowPartContext, providers: readonly (Provider | EnvironmentProviders)[] = []): WritableSignal<string | null> {
     const folder: WritableSignal<string | null> = signal(GitFixtures.folder);
     const unregister: () => void = GitFolder.provide(context, folder);
@@ -107,10 +113,11 @@ export class GitFixtures {
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.activeDocument, useValue: signal(true) }, ...providers]
     });
     GitFixtures.answerOpenDocuments(context);
+    context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     onTestFinished(unregister);
     onTestFinished(() => GitPendingSwitch.target.set(null));
-    const recent: readonly string[] = GitRecentRepositories.recent();
-    onTestFinished(() => GitRecentRepositories.forget(new Set(GitRecentRepositories.recent().filter(t => !recent.includes(t)))));
+    const opened: readonly string[] = GitRecentRepositories.opened();
+    onTestFinished(() => GitRecentRepositories.forget(new Set(GitRecentRepositories.opened().filter(t => !opened.includes(t)))));
     return folder;
   }
 
@@ -142,6 +149,19 @@ export class GitFixtures {
         watch.destroy();
         resolve();
       }, { injector });
+    });
+  }
+
+  // Resolves once `count` notifications have been posted, answering each as setUp does.
+  public static noticedAsync(context: FakeWindowPartContext, count: number): Promise<void> {
+    return new Promise(resolve => {
+      if (context.callsOf("postNotificationAsync").length >= count)
+        resolve();
+      context.answer("postNotificationAsync", async () => {
+        if (context.callsOf("postNotificationAsync").length >= count)
+          resolve();
+        return await Promise.resolve(new NotificationHandle("n1", () => undefined));
+      });
     });
   }
 

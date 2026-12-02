@@ -14,7 +14,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
   SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { FocusKeeper } from "@noldova/git.window";
+import { FocusKeeper, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -48,6 +48,7 @@ export class GitHubHostRowComponent implements OnInit {
   private shownQuery: BranchQuery | null = null;
   private signInEvents: number = 0;
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
@@ -218,7 +219,7 @@ export class GitHubHostRowComponent implements OnInit {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.pickAccountMethod, String(error)));
       if (this.readerQuery() === query)
-        this.failure.set(Resources.accountNotSwitched);
+        await this.notices.failAsync(Resources.switchAccount, Resources.accountNotSwitched);
     }
     finally {
       this.isBusy.set(false);

@@ -11,7 +11,7 @@ import { ApplicationRef, signal, type WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException } from "@noldova/desktop.window";
+import { NotificationHandle, RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { HostAccount, HostingNames, HostRepository, HostRepositoryList } from "@noldova/git.hosting.protocol";
 import { FailureCode, GitCode } from "@noldova/git.protocol";
@@ -295,9 +295,10 @@ describe("GitCloneDialogComponent", () => {
     expect([nothing, joined, localStorage.getItem("git.cloneParent")]).toEqual(["", "/first/site", "[\"/third\"]"]);
   });
 
-  it("keeps the dialog open with git's reason or the call's when the clone fails, a missing git and a sign-in each its own, clearing it once the address changes", async () => {
+  it("keeps the dialog open and posts git's reason or the call's as an error notification titled Clone when the clone fails, a missing git and a sign-in each its own", async () => {
     GitCloneFolders.remember("/work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository."),
       GitFixtures.failure(FailureCode.Git, GitCode.GitMissing, "git isn't found or can't be started."),
       GitFixtures.failure(FailureCode.Git, GitCode.CredentialsNeeded, "Sign in to the host to clone this repository."), new Error("The runtime went away.")];
@@ -305,17 +306,14 @@ describe("GitCloneDialogComponent", () => {
     const dialog: Opened = open(context);
     dialog.type(".url", "https://github.com/team/gone.git");
 
-    const failAsync = async (): Promise<string | null> => {
+    for (let tries = 1; tries <= 4; tries++) {
       dialog.click(".clone");
-      await untilAsync(() => dialog.has(".failure") && !dialog.isOff(".clone") && dialog.cloneCalls().length === 4 - failures.length);
-      return dialog.text(".failure");
-    };
-    const texts: readonly (string | null)[] = [await failAsync(), await failAsync(), await failAsync(), await failAsync()];
-    dialog.type(".url", "https://github.com/team/site.git");
+      await untilAsync(() => context.callsOf("postNotificationAsync").length === tries && !dialog.isOff(".clone"));
+    }
 
-    expect([texts, dialog.has(".failure"), dialog.has("nol-progress"), dialog.answers]).toEqual([["The host says there is no such repository.",
-      "git isn't found or can't be started.", "Sign in to the host to clone this repository.", "The runtime went away."],
-      false, false, []]);
+    expect([context.callsOf("postNotificationAsync"), dialog.has("[role=alert]"), dialog.has("nol-progress"), dialog.answers]).toEqual([
+      ["The host says there is no such repository.", "git isn't found or can't be started.", "Sign in to the host to clone this repository.", "The runtime went away."]
+        .map(t => [GitFixtures.failedNotice("Clone", t)]), false, false, []]);
   });
 
   it("cancels the running clone by its progress id and stays open without a reason, and logs a cancel that fails", async () => {
@@ -339,7 +337,7 @@ describe("GitCloneDialogComponent", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.cancelClone").map(t => t[1])).toEqual([{ progress: dialog.progressId() },
       { progress: dialog.progressId() }]);
     expect(context.callsOf("log")).toEqual([["The Clone dialog couldn't cancel the clone: The runtime is restarting."]]);
-    expect([dialog.has(".failure"), dialog.has("nol-progress"), dialog.answers]).toEqual([false, false, []]);
+    expect([context.callsOf("postNotificationAsync"), dialog.has("nol-progress"), dialog.answers]).toEqual([[], false, []]);
   });
 
   it("answers nothing on Cancel or on closing while no clone runs, sending no cancel", () => {

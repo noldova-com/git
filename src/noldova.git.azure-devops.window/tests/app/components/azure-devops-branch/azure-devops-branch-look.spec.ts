@@ -8,14 +8,12 @@
 
 import type {} from "@vitest/browser-playwright";
 import "@noldova/context.core";
-import { GitNames } from "@noldova/git.protocol";
 import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, it } from "vitest";
 import { page } from "vitest/browser";
 
-import { BranchDialog } from "../../../fixtures/branch-dialog.fixture.ts";
-import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
+import { BranchDialog, BranchDialogData, BranchDialogReads } from "../../../fixtures/branch-dialog.fixture.ts";
 
 const screenshots: string = "../../../../../../_build/azure-devops-window/screenshots";
 
@@ -73,8 +71,16 @@ describe("AzureDevOpsBranchComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(prefix.top - active.bottom, px(0.5));
     AppearanceFixture.expectPixels(push.top - prefix.bottom, px(0.5));
     await page.screenshot({ element: frame, path: `${screenshots}/branch-${mode}.png` });
+  });
 
-    dialog.requests.fail(GitNames.createBranchAtMethod, new WindowFailure("Not connected."));
+  it.each(AppearanceFixture.modes)("puts the line saying why nothing was created under the choices, at the dialog text's start, in %s mode", async (mode: ThemeMode) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const reads = new BranchDialogReads();
+    reads.branches = BranchDialogData.untippedBranchesOf("main", BranchDialogData.parentBranch);
+    const dialog = await new BranchDialog().openAsync(reads);
+    const root = dialog.element;
+    const frame = dialog.find("nol-dialog", HTMLElement);
+
     await dialog.clickAsync("Create and switch");
     const failure = box(root, ".nol-git-azure-devops-branch-failure");
     const moved = box(root, ".nol-git-azure-devops-branch");

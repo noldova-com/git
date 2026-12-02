@@ -24,6 +24,7 @@ import { GitHostFailure } from "../../models/git-host-failure.ts";
 import { GitCloneGroup } from "../../models/git-clone-group.ts";
 import { GitCloneSearch } from "../../models/git-clone-search.ts";
 import type { GitCloneSource } from "../../models/git-clone-source.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCloneFolders } from "../../services/git-clone-folders.ts";
 import { GitCloneSources } from "../../services/git-clone-sources.ts";
 import { GitHostAccounts } from "../../services/git-host-accounts.ts";
@@ -141,7 +142,6 @@ export class GitCloneDialogComponent {
     const progress: GitCloneProgress | null = this.progress();
     return Object.isNull(progress) ? Resources.cloneStarting : Resources.formatClonePhase(progress.phase, progress.percent);
   });
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly canClone: Signal<boolean> = computed(() => this.url().length > 0 && !Object.isNull(this.folder()) && Object.isNull(this.cloning()));
 
   public constructor() {
@@ -158,7 +158,6 @@ export class GitCloneDialogComponent {
   protected choose(key: string): void {
     this.chosen.set(key);
     this.picked.set(null);
-    this.failure.set(null);
     const source: GitCloneSource | null = this.source();
     if (!Object.isNull(source) && !this.lists().has(source.key))
       void this.readAsync(source, false);
@@ -175,7 +174,6 @@ export class GitCloneDialogComponent {
     if (!Object.isNull(this.cloning()))
       return;
     this.picked.set(repository);
-    this.failure.set(null);
   }
 
   protected onKey(event: KeyboardEvent): void {
@@ -214,7 +212,6 @@ export class GitCloneDialogComponent {
     const id: string = crypto.randomUUID();
     this.cloning.set(id);
     this.progress.set(null);
-    this.failure.set(null);
     const stop: () => void = this.client().onCloneProgress(t => {
       if (t.progress === id)
         this.progress.set(t);
@@ -226,7 +223,7 @@ export class GitCloneDialogComponent {
     }
     catch (error) {
       if (!GitCloneDialogComponent.isCancelled(error))
-        this.failure.set(GitViewStateService.messageOf(error));
+        await new GitActionNotices(this.context(), Resources.gitModule).failAsync(Resources.cloneLabel, GitViewStateService.messageOf(error));
     }
     finally {
       stop();

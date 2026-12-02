@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostAccountEntry, HostAccountList, SignInState } from "@noldova/git.hosting.protocol";
-import { GitHostAccounts } from "@noldova/git.window";
+import { GitActionNotices, GitHostAccounts } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -27,6 +27,7 @@ import { GitHubSignInComponent } from "../github-sign-in/github-sign-in.componen
 })
 export class GitHubAccountsComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly chosen: number | null = GitHubAccountsComponent.idOf(inject(GitHostAccounts.chosenAccount, { optional: true }) ?? null);
@@ -38,7 +39,6 @@ export class GitHubAccountsComponent implements OnInit {
   protected readonly isRead: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly added: WritableSignal<number | null> = signal<number | null>(null);
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly shown: Signal<readonly number[]> = computed(() => {
     if (!this.isRead())
       return [];
@@ -65,7 +65,6 @@ export class GitHubAccountsComponent implements OnInit {
   protected async addAsync(): Promise<void> {
     const done = this.tasks.add();
     this.isBusy.set(true);
-    this.failure.set(null);
     try {
       const entry = HostAccountEntry.fromJson(await this.context.requestAsync(GitHubNames.addAccountMethod, null));
       this.added.set(entry.id);
@@ -75,7 +74,7 @@ export class GitHubAccountsComponent implements OnInit {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.addAccountMethod, String(error)));
-      this.failure.set(Resources.addAccountUnanswered);
+      await this.notices.failAsync(Resources.addAccountTitle, `${Resources.addAccountUnanswered} ${Resources.requestFailedHint}`);
     }
     finally {
       this.isBusy.set(false);

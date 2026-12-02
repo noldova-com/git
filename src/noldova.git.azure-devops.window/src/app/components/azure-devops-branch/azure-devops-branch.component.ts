@@ -14,6 +14,7 @@ import { type IWindowPartContext, RuntimeRequestException, WindowException } fro
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { type HostAccountList, HostSignIn, HostWorkItem, type HostWorkItemDetail, HostWorkItemList, WorkItemCategory, WorkItemQuery, WorkItemScope, WorkItemsQuery, WorkItemUpdate } from "@noldova/git.hosting.protocol";
 import { GitBranchAtParams, GitBranches, GitBranchParams, type GitBranchTip, GitFolderParams, GitNames, GitPushParams, type GitRemote, GitStatus } from "@noldova/git.protocol";
+import { GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, SelectComponent, SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { AzureDevOpsRemote } from "../../models/azure-devops-remote.ts";
@@ -192,7 +193,8 @@ export class AzureDevOpsBranchComponent implements OnInit {
       this.context().log(Resources.formatBranchFailed(step, String(error)));
       const message = error instanceof RuntimeRequestException ? error.message : AzureDevOpsBranchComponent.unansweredOf(step);
       const branch = this.created();
-      this.failure.set(Object.isNull(branch) ? message : Resources.formatBranchKept(branch, this.finished.has(GitNames.switchBranchMethod), message));
+      await new GitActionNotices(this.context(), Resources.azureDevOpsModule).failAsync(Resources.newBranch,
+        Object.isNull(branch) ? message : Resources.formatBranchKept(branch, this.finished.has(GitNames.switchBranchMethod), message));
     }
     finally {
       this.isBusy.set(false);

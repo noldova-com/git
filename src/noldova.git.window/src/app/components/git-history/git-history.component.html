@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
           @let label = labelOf(action);
           <button type="button" nol-toolbar-button nolToolbarItem [attr.data-action]="action" [label]="label" [icon]="resources.historyActionIcons[action]"
             [isShowingLabel]="isWide() && resources.labeledHistoryActions.includes(action)" [isUnavailable]="!canRun(action)"
-            [nolTooltip]="label" (click)="run(action)"></button>
+            [nolTooltip]="tooltipOf(action)" (click)="run(action)"></button>
         }
       </div>
     }
@@ -60,9 +60,6 @@ LICENSE file in the root directory of this source tree.
     </span>
   </div>
 } @else {
-  @if (actionFailure(); as message) {
-    <p class="note error" role="alert">{{ message }}</p>
-  }
   @if (notLoaded(); as message) {
     <p class="note not-loaded" role="status">{{ message }}</p>
   }

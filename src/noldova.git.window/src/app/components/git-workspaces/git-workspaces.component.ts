@@ -33,7 +33,7 @@ export class GitWorkspacesComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly workspaces: Signal<readonly GitWorkspace[]> = GitWorkspaces.list;
-  protected readonly recentCount: Signal<number> = computed(() => GitRecentRepositories.recent().length);
+  protected readonly recentCount: Signal<number> = computed(() => GitRecentRepositories.opened().length);
   protected readonly side: Signal<GitWorkspaceSide | null> = GitWorkspaceSides.of(this.context).shown;
   protected readonly chosenPage: Signal<string | null | undefined> = computed(() => {
     const side: GitWorkspaceSide | null = this.side();

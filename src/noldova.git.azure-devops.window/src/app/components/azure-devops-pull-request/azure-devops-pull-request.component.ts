@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
+  type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, RuntimeRequestException, TimeFormatService, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
@@ -14,7 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { HostAccountList, HostPullRequest, HostPullRequestFiles, HostPullRequestUpdates, type HostReference, HostReviewer, HostSignIn, ReferenceState, SignInState }
   from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitPullParams, GitStatus } from "@noldova/git.protocol";
-import { GitFileLine, GitFolder, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent, GitPullRequestThreadsComponent,
+import { GitActionNotices, GitFileLine, GitFolder, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent, GitPullRequestThreadsComponent,
   type ThreadLine } from "@noldova/git.window";
 import { AvatarSize, ButtonComponent, ButtonVariant, type ILinkReferenceSource, type LinkOpenEvent, MenuComponent,
   MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, SpinnerComponent } from "@noldova/ui.components.angular";
@@ -52,6 +53,7 @@ import { Resources } from "../../../resources.ts";
 })
 export class AzureDevOpsPullRequestComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly attempt: WritableSignal<number> = signal<number>(0);
 
@@ -84,10 +86,7 @@ export class AzureDevOpsPullRequestComponent {
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly voteFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
-  protected readonly pullNote: WritableSignal<string | null> = signal<string | null>(null);
-  protected readonly pullFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly overviewTab: PullRequestTab = PullRequestTab.Overview;
   protected readonly updatesTab: PullRequestTab = PullRequestTab.Updates;
   protected readonly commitsTab: PullRequestTab = PullRequestTab.Commits;
@@ -155,10 +154,7 @@ export class AzureDevOpsPullRequestComponent {
         this.generation++;
         this.votes.set(new Map());
         this.isVoting.set(false);
-        this.voteFailure.set(null);
         this.pendingVote.set(null);
-        this.pullNote.set(null);
-        this.pullFailure.set(null);
         this.tab.set(PullRequestTab.Overview);
         this.opened.set(new Set());
         this.counts.set(new Map());
@@ -279,7 +275,6 @@ export class AzureDevOpsPullRequestComponent {
     const generation: number = this.generation;
     const finished = this.tasks.add();
     this.isVoting.set(true);
-    this.voteFailure.set(null);
     try {
       const reviewer: HostReviewer = HostReviewer.fromJson(await this.context.requestAsync(AzureDevOpsNames.voteMethod,
         AzureDevOpsPullRequestComponent.voteOf(reference, vote, this.listedFor())));
@@ -291,7 +286,8 @@ export class AzureDevOpsPullRequestComponent {
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.voteMethod, String(error)));
       if (generation === this.generation)
-        this.voteFailure.set(error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
+        await this.notices.failAsync(Resources.voteChoices.find(t => t.vote === vote)?.label ?? Resources.resetVote.label,
+          error instanceof RuntimeRequestException ? error.message : Resources.writeUnanswered);
     }
     finally {
       if (generation === this.generation)
@@ -426,7 +422,7 @@ export class AzureDevOpsPullRequestComponent {
     if (pullRequest?.item.state === ReferenceState.Merged)
       void this.pullAsync(pending.pull, pullRequest.item.url);
     else
-      this.pullNote.set(Resources.formatPullNotMerged(pending.pull.branch));
+      void this.notices.warnAsync(Resources.pullTitle, Resources.formatPullNotMerged(pending.pull.branch));
   }
 
   private async pullAsync(pull: PullAfter, url: string): Promise<void> {
@@ -434,10 +430,8 @@ export class AzureDevOpsPullRequestComponent {
     const done = this.tasks.add();
     try {
       const outcome: PullOutcome = await this.pullOutcomeAsync(pull, url);
-      if (generation === this.generation) {
-        this.pullNote.set(outcome.note);
-        this.pullFailure.set(outcome.failure);
-      }
+      if (generation === this.generation)
+        await (Object.isNull(outcome.failure) ? this.notices.succeedAsync(Resources.pullTitle, outcome.note) : this.notices.failAsync(Resources.pullTitle, outcome.failure));
     }
     finally {
       done();

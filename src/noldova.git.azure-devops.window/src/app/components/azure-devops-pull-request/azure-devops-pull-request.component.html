@@ -119,19 +119,6 @@ LICENSE file in the root directory of this source tree.
             <button type="button" nol-button class="confirm" (click)="confirmVote(pullRequest.item.reference, pending)">{{ resources.approveAnyway }}</button>
           </div>
         }
-        @if (pullNote(); as pullNote) {
-          <p class="pull-note" role="status">{{ pullNote }}</p>
-        }
-        @if (pullFailure(); as pullFailure) {
-          <p class="pull-failure" role="alert">
-            <span class="material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>{{ pullFailure }}
-          </p>
-        }
-        @if (voteFailure(); as voteFailure) {
-          <p class="vote-failure" role="alert">
-            <span class="material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>{{ voteFailure }}
-          </p>
-        }
         <div class="vote-line">
           <span class="vote-note grow">{{ voteNoteOf(pullRequest) }}</span>
           <span class="vote-split">

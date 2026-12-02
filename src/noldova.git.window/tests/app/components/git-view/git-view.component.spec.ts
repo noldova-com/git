@@ -9,7 +9,7 @@
 import { ApplicationRef, computed, ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { DatePattern } from "@noldova/desktop.protocol";
+import { CommandRun, DatePattern, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
@@ -23,9 +23,12 @@ import { userEvent } from "vitest/browser";
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
 import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
+import { GitForcePushOffer } from "../../../../src/app/models/git-force-push-offer.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
+import { GitViewCommands } from "../../../../src/app/services/git-view-commands.ts";
+import { GitActionNotices } from "../../../../src/app/services/git-action-notices.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -541,7 +544,7 @@ describe("GitViewComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
     const requests: GitHeldRequests = new GitHeldRequests(view.context, ["git.continueOperation"], answers);
 
-    const continuing: Promise<void> = view.state.continueOperationAsync();
+    const continuing: Promise<boolean> = view.state.continueOperationAsync();
     await view.untilAsync(() => view.find<HTMLButtonElement>(".banner .continue-operation").disabled);
     expect(view.all(".banner .continue-operation, .banner .skip-operation").map(t => t instanceof HTMLButtonElement && t.disabled)).toEqual([true, true]);
     await requests.answerAsync("git.continueOperation", null);
@@ -575,7 +578,7 @@ describe("GitViewComponent", () => {
     expect(view.texts(".title > span")).toEqual(["Changes", "on main"]);
   });
 
-  it("titles the changes with the target branch while Git switches, then the old branch and Git's reason when Git refuses", async () => {
+  it("titles the changes with the target branch while Git switches, then the old branch, posting Git's reason as an error notification when Git refuses", async () => {
     GitViewOptions.showsBranch.set(false);
     onTestFinished(() => GitViewOptions.showsBranch.set(true));
     const answers: Readonly<Record<string, JsonValue>> = { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() };
@@ -587,10 +590,11 @@ describe("GitViewComponent", () => {
     await requests.answerAsync("git.switchBranch",
       GitFixtures.failure(FailureCode.Git, GitCode.ChangesInTheWay, "Your local changes to package-lock.json would be overwritten by checkout."));
     await switching;
-    await view.waitForAsync("[role=alert]");
+    await view.untilAsync(() => view.texts(".title > span")[1] === "on main");
 
-    expect(view.texts(".title > span")).toEqual(["Changes", "on main"]);
-    expect(view.texts("[role=alert] > *")).toEqual(["error", "Your local changes to package-lock.json would be overwritten by checkout.", "Dismiss"]);
+    expect([view.texts(".title > span"), view.all("[role=alert]").length]).toEqual([["Changes", "on main"], 0]);
+    expect(view.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Switch branch",
+      "Your local changes to package-lock.json would be overwritten by checkout.")]]);
   });
 
   it("says there are no changes in a clean folder", async () => {
@@ -666,30 +670,30 @@ describe("GitViewComponent", () => {
     expect(handled).toEqual(["Error: undo broke"]);
   });
 
-  it("shows a refused write as an alert until it is dismissed", async () => {
+  it("posts a refused write as an error notification titled by its action, with no alert in the view", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)]).toJson(),
       "git.unstage": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.")
     });
+    const noticed: Promise<void> = GitFixtures.noticedAsync(view.context, 1);
 
     await view.clickAsync(".move");
-    await view.waitForAsync("[role=alert]");
-    const alert: readonly string[] = view.texts("[role=alert] > *");
-    await view.clickAsync(".banner-action");
+    await noticed;
+    await view.fixture.whenStable();
 
-    expect(alert).toEqual(["error", "The index is locked.", "Dismiss"]);
-    expect(view.all("[role=alert]")).toHaveLength(0);
+    expect([view.context.callsOf("postNotificationAsync"), view.all("[role=alert]").length]).toEqual([[[GitFixtures.failedNotice("Unstage", "The index is locked.")]], 0]);
   });
 
-  it("moves the focus to the control after a dismissed alert, never to the page", async () => {
+  it("shows a failed read as an alert, and moves the focus to the control after it once it is dismissed, never to the page", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)]).toJson(),
-      "git.unstage": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.")
+      "git.branches": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.")
     });
-    await view.clickAsync(".move");
+    await view.state.loadBranchesAsync();
     await view.waitForAsync("[role=alert]");
+    const alert: readonly string[] = view.texts("[role=alert] > *");
     const dismiss: HTMLElement = view.find("[role=alert] .banner-action");
     const controls: readonly HTMLElement[] = view.all("button:not(:disabled), a[href], input:not(:disabled)");
     const next: HTMLElement | undefined = controls[controls.indexOf(dismiss) + 1];
@@ -697,40 +701,42 @@ describe("GitViewComponent", () => {
     dismiss.focus();
     await view.clickAsync("[role=alert] .banner-action");
 
-    expect([view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([0, true]);
+    expect([alert, view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([["error", "The index is locked.", "Dismiss"], 0, true]);
   });
 
   it.each([
     [GitCode.NoUpstream, "This branch has no upstream to pull from, or its upstream is gone. Publish it first."],
     [GitCode.Conflict, "Finish the merge or other operation in progress, and resolve and stage its conflicts, before pulling."],
     [GitCode.Diverged, "This branch and its upstream each have commits the other doesn't, so a pull can't fast-forward it. Merge or rebase it: in History, drag the upstream onto the branch."]
-  ])("shows a pull refused as %s as an alert, and pulls again once it is dismissed", async (code, message) => {
+  ])("posts a pull refused as %s as an error notification titled Pull, with no alert in the view, and pulls again on Pull", async (code, message) => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false)).toJson(),
       "git.pull": GitFixtures.failure(FailureCode.Git, code, message)
     });
+    const noticed: Promise<void> = GitFixtures.noticedAsync(view.context, 2);
 
     await view.clickAsync(".pull");
-    await view.waitForAsync("[role=alert]");
-    const alert: readonly string[] = view.texts("[role=alert] > *");
-    await view.clickAsync(".banner-action");
-    const dismissed: number = view.all("[role=alert]").length;
+    await view.untilAsync(() => view.context.callsOf("postNotificationAsync").length === 1 && !view.find<HTMLButtonElement>(".pull").disabled);
+    const alerts: number = view.all("[role=alert]").length;
     await view.clickAsync(".pull");
+    await noticed;
 
-    expect([alert, dismissed]).toEqual([["error", message, "Dismiss"], 0]);
+    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Pull", message)], [GitFixtures.failedNotice("Pull", message)]]]);
     expect(view.requested("git.pull")).toHaveLength(2);
   });
 
-  it("offers a force push on a push refused as behind, asks first naming the commit the lease holds, and force pushes only on Force push", async () => {
+  it("posts a push refused as behind with a Force push action whose offer asks first, naming the commit the lease holds, and force pushes only on Force push", async () => {
     const id: string = "89abcdef0123456789abcdef0123456789abcdef";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.forcePush": null, "git.push": GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The branch is behind its upstream."),
       "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id)).toJson()
     });
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-force-push-dialog");
+    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id);
+    let offering: Promise<void> = Promise.resolve();
     const askAsync = async (): Promise<string> => {
-      await view.clickAsync("[role=alert] .force-push");
+      offering = view.state.offerForcePushAsync(offer);
       await view.untilAsync(() => (dialog()?.querySelector(".text")?.textContent ?? "") !== "");
       return [dialog()?.querySelector(".nol-dialog-title")?.textContent, dialog()?.querySelector(".text")?.textContent].join("|");
     };
@@ -742,16 +748,18 @@ describe("GitViewComponent", () => {
 
     await view.state.pushAsync();
     await view.fixture.whenStable();
-    const alert: readonly string[] = view.texts("[role=alert] > *");
+    const alerts: number = view.all("[role=alert]").length;
     const asked: string = await askAsync();
     const focused: boolean = document.activeElement?.matches("nol-git-force-push-dialog .cancel") ?? false;
     await answerAsync(".cancel");
+    await offering;
     const cancelled: number = view.requested("git.forcePush").length;
     await askAsync();
     await answerAsync(".force");
-    await view.untilAsync(() => view.all("[role=alert]").length === 0);
+    await offering;
 
-    expect(alert).toEqual(["error", "The branch is behind its upstream.", "Force push\u2026", "Dismiss"]);
+    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.",
+      [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])]]]);
     expect([asked, focused, cancelled]).toEqual([
       "Force push with lease?|This replaces the commits origin/main has that main doesn't with main's, only while origin/main still points at 89abcde, "
       + "as the last fetch saw it. If anyone pushed since, the remote refuses it and nothing changes.", true, 0
@@ -759,19 +767,19 @@ describe("GitViewComponent", () => {
     expect(view.requested("git.forcePush")).toEqual([{ folder: GitFixtures.folder, expected: id, basedOn: "f1" }]);
   });
 
-  it("offers a fetch, not a force push, for a push the remote refused for commits the last fetch hadn't seen, and fetches on Fetch", async () => {
+  it("posts a Fetch action, not a Force push, for a push the remote refused for commits the last fetch hadn't seen, and fetches on its command", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.fetch": null, "git.push": GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The remote has commits this branch doesn't."),
       "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false, "89abcdef0123456789abcdef0123456789abcdef")).toJson()
     });
 
     await view.state.pushAsync();
-    await view.waitForAsync("[role=alert]");
-    const alert: readonly string[] = view.texts("[role=alert] > *");
-    await view.clickAsync("[role=alert] .fetch");
-    await view.untilAsync(() => view.all("[role=alert]").length === 0);
+    await view.fixture.whenStable();
+    const alerts: number = view.all("[role=alert]").length;
+    await GitViewCommands.contributions(new GitActionNotices(view.context, "git")).find(t => t.name === "git.fetchChanges")?.runAsync(null);
 
-    expect(alert).toEqual(["error", "The remote has commits this branch doesn't.", "Fetch", "Dismiss"]);
+    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: project", "The remote has commits this branch doesn't.",
+      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), { folder: GitFixtures.folder }))])]]]);
     expect(view.requested("git.fetch")).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
   });
 
