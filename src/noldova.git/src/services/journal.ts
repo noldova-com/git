@@ -17,7 +17,6 @@ export class Journal {
   private readonly entries: Map<string, GitJournalEntry[]> = new Map();
   private readonly worktrees: Map<string, string> = new Map();
   private readonly settled: Map<string, readonly string[] | null> = new Map();
-  private static readonly NOTHING_APPLIED: ReadonlyMap<string, string | null> = new Map();
 
   private readonly applied: Map<string, ReadonlyMap<string, string | null>> = new Map();
   private readonly now: () => Date;
@@ -99,9 +98,9 @@ export class Journal {
   }
 
   // What each path a stash's apply or pop changed held just after it, for its undo to tell whether one changed since;
-  // empty for any other entry.
-  public appliedOf(id: string): ReadonlyMap<string, string | null> {
-    return this.applied.get(id) ?? Journal.NOTHING_APPLIED;
+  // null for any other entry, or when the apply's checkpoint noted nothing.
+  public appliedOf(id: string): ReadonlyMap<string, string | null> | null {
+    return this.applied.get(id) ?? null;
   }
 
   public remove(commonGitFolder: string, id: string): void {

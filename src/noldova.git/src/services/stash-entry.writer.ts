@@ -85,7 +85,7 @@ export class StashEntryWriter implements IGitWrite {
     if (applied.exit.code !== 0 && !await this.isConflictedAsync(folders, signal))
       throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
     if (!Object.isNull(this.checkpoint))
-      this.checkpoint = { ...this.checkpoint, applied: await PathFingerprints.readAsync(folders.top, stored) };
+      this.checkpoint = { ...this.checkpoint, applied: await PathFingerprints.readAsync(folders.top, stored, signal) };
     if (applied.exit.code !== 0)
       return;
     if (this.method === GitNames.stashPopMethod)

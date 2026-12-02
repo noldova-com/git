@@ -744,9 +744,11 @@ export class Resources {
   public static readonly rebaseRangeArguments: readonly string[] = ["rev-list", "--no-merges", "--right-only"];
   public static readonly undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change.";
   public static readonly undoPathsChanged: string = "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.";
-  public static readonly linkFingerprintPrefix: string = "link:";
-  public static readonly fileFingerprintPrefix: string = "file:";
-  public static readonly folderFingerprint: string = "folder";
+  public static readonly linkFingerprintKind: string = "link";
+  public static readonly folderFingerprintKind: string = "folder";
+  public static readonly unreadFingerprint: string = "\0unread";
+  public static readonly ownerExecuteMode: number = 0o100;
+  public static readonly undoApplyUnread: string = "What the apply left in its paths was not noted, so undoing it could lose a change made since. Nothing was undone.";
   public static readonly fingerprintHash: string = "sha256";
   public static readonly undoOtherWorktree: string = "The write was made in another worktree of this repository, so it can only be undone there.";
   public static readonly checkpointsService: string = "checkpoints.service";
@@ -1156,6 +1158,14 @@ export class Resources {
 
   public static formatBranchKept(branch: string): string {
     return `The worktree was removed, but git kept its branch ${branch}; git's output says why.`;
+  }
+
+  public static formatFileFingerprintKind(execute: number): string {
+    return `file:${execute}`;
+  }
+
+  public static formatPathFingerprint(kind: string, name: string, detail: string): string {
+    return `${kind}${Resources.recordSeparator}${name}${Resources.recordSeparator}${detail}`;
   }
 
   public static formatUndoApplyPathsChanged(paths: readonly string[]): string {

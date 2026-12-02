@@ -188,8 +188,8 @@ export class UndoWriter implements IGitWrite {
     }
   }
 
-  private static async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null>): Promise<void> {
-    const changed = await PathFingerprints.changedAsync(top, applied);
+  private static async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<void> {
+    const changed = await PathFingerprints.changedAsync(top, applied, signal);
     if (changed.length > 0)
       throw new UndoPathsChangedException(Resources.formatUndoApplyPathsChanged(changed));
   }
@@ -207,8 +207,10 @@ export class UndoWriter implements IGitWrite {
   private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
     if (entry.undo === UndoMode.StashApply) {
       const applied = this.journal.appliedOf(entry.id);
-      await UndoWriter.refuseChangedSinceAsync(folders.top, applied);
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied));
+      if (Object.isNull(applied))
+        throw new UndoPathsChangedException(Resources.undoApplyUnread);
+      await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal));
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     }
     if (Object.isNull(entry.stash))

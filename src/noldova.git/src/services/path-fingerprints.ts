@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readlink } from "node:fs/promises";
+import { readdir, readlink } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -16,33 +16,58 @@ import "@noldova/context.core";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 
-// What each path holds, as a short text that differs when its content, its kind or a link's target changes, or null
-// when nothing is there, so a later read tells whether a path changed since.
+// What each path holds, as a short text that differs when its name as its folder lists it, its kind, a file's
+// content or owner-execute bit, or a link's target changes, or null when nothing is there, so a later read tells
+// whether a path changed since. A path that can't be read, or holds anything but a file, a folder or a link, reads
+// as unread, which always counts as changed.
 export class PathFingerprints {
-  public static async readAsync(top: string, paths: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+  public static async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
     const read = new Map<string, string | null>();
+    const listings = new Map<string, readonly string[]>();
     for (const relative of paths)
-      read.set(relative, await PathFingerprints.ofAsync(path.join(top, relative)));
+      read.set(relative, await PathFingerprints.ofAsync(path.join(top, relative), listings, signal));
     return read;
   }
 
-  public static async changedAsync(top: string, before: ReadonlyMap<string, string | null>): Promise<readonly string[]> {
-    const now = await PathFingerprints.readAsync(top, [...before.keys()]);
-    return [...before].filter(([relative, fingerprint]) => now.get(relative) !== fingerprint).map(([relative]) => relative);
+  public static async changedAsync(top: string, before: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<readonly string[]> {
+    const now = await PathFingerprints.readAsync(top, [...before.keys()], signal);
+    signal?.throwIfAborted();
+    return [...before]
+      .filter(([relative, fingerprint]) => fingerprint === Resources.unreadFingerprint || now.get(relative) !== fingerprint)
+      .map(([relative]) => relative);
   }
 
-  private static async ofAsync(file: string): Promise<string | null> {
-    const entry = await FilePresence.entryAsync(file);
-    if (Object.isNull(entry))
-      return null;
-    if (entry.isSymbolicLink())
-      return `${Resources.linkFingerprintPrefix}${await readlink(file)}`;
-    if (!entry.isFile())
-      return Resources.folderFingerprint;
-    const hash = createHash(Resources.fingerprintHash);
-    const parts: AsyncIterable<Buffer> = createReadStream(file);
-    for await (const part of parts)
-      hash.update(part);
-    return `${Resources.fileFingerprintPrefix}${hash.digest("hex")}`;
+  private static async ofAsync(file: string, listings: Map<string, readonly string[]>, signal?: AbortSignal): Promise<string | null> {
+    try {
+      signal?.throwIfAborted();
+      const entry = await FilePresence.entryAsync(file);
+      if (Object.isNull(entry))
+        return null;
+      const name = await PathFingerprints.listedNameAsync(file, listings);
+      if (entry.isSymbolicLink())
+        return Resources.formatPathFingerprint(Resources.linkFingerprintKind, name, await readlink(file));
+      if (entry.isDirectory())
+        return Resources.formatPathFingerprint(Resources.folderFingerprintKind, name, "");
+      if (!entry.isFile())
+        return Resources.unreadFingerprint;
+      const hash = createHash(Resources.fingerprintHash);
+      const parts: AsyncIterable<Buffer> = createReadStream(file, { signal });
+      for await (const part of parts)
+        hash.update(part);
+      return Resources.formatPathFingerprint(Resources.formatFileFingerprintKind(entry.mode & Resources.ownerExecuteMode), name, hash.digest("hex"));
+    } catch {
+      // A path that can't be read, or a read the signal cut short, never fails the caller: it counts as changed.
+      return Resources.unreadFingerprint;
+    }
+  }
+
+  // The names the path's folder lists that match it once case is ignored: on a file system that ignores case the
+  // listed name can differ from the name asked for, so a rename by case alone changes the fingerprint.
+  private static async listedNameAsync(file: string, listings: Map<string, readonly string[]>): Promise<string> {
+    const folder = path.dirname(file);
+    const name = path.basename(file);
+    const listing = listings.get(folder) ?? await readdir(folder);
+    listings.set(folder, listing);
+    return listing.filter(t => t.toLowerCase() === name.toLowerCase()).join(Resources.posixSeparator);
   }
 }
