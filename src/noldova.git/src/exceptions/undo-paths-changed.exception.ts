@@ -17,7 +17,7 @@ export class UndoPathsChangedException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor() {
-    super(Resources.undoPathsChanged);
+  public constructor(message: string = Resources.undoPathsChanged) {
+    super(message);
   }
 }

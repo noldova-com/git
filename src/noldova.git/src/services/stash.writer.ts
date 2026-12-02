@@ -18,6 +18,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -60,7 +61,7 @@ export class StashWriter implements IGitWrite {
     const id: string | null = await this.readAsync(folders, StashWriter.STASH_ID, signal);
     if (Object.isNull(id) || id === before || await this.readAsync(folders, new GitArguments(Resources.formatStashBaseArguments(id)), signal) !== status.head)
       throw new NothingToStashException();
-    this.checkpoint = { id, paths: [] };
+    this.checkpoint = new WriteCheckpoint(id, []);
   }
 
   private takes(entry: StatusEntry): boolean {
