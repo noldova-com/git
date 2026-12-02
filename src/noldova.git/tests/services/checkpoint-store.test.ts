@@ -17,6 +17,7 @@ import { afterEach, describe, test, vi } from "vitest";
 
 import { CapturedChange } from "../../src/enums/captured-change.ts";
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
+import { CheckpointGoneException } from "../../src/exceptions/checkpoint-gone.exception.ts";
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
@@ -94,14 +95,27 @@ describe("CheckpointStore", () => {
     assert.equal(checkpoints.restores[0]?.folder.identity, preview.folder.identity);
   });
 
+  test("refuses as gone, naming why, when the module no longer holds the checkpoint at the preview or at the restore", async () => {
+    const unplanned = new FakeCheckpoints();
+    unplanned.preview = new PreviewResult(PreviewOutcome.CheckpointMissing, null);
+    const unrestored = new FakeCheckpoints();
+    unrestored.restore = new RestoreResult(RestoreOutcome.CheckpointMissing, null, null);
+    const gone = (error: unknown): boolean => error instanceof CheckpointGoneException && error.code === FailureCode.Refused
+      && error.message === "The checkpoint this undo needs is gone, so the write can't be undone. Undo no longer offers it.";
+
+    await assert.rejects(new CheckpointStore(() => unplanned).restoreAsync(top, id, ["a.txt"]), gone);
+    await assert.rejects(new CheckpointStore(() => unrestored).restoreAsync(top, id, ["a.txt"]), gone);
+    assert.deepEqual([unplanned.restores, unrestored.restores.length], [[], 1]);
+  });
+
   test("fails, naming why, when the module can't plan the restore or carry it out", async () => {
     const planless = new FakeCheckpoints();
-    planless.preview = new PreviewResult(PreviewOutcome.CheckpointMissing, null);
+    planless.preview = new PreviewResult(PreviewOutcome.FolderMissing, null);
     const unrestored = new FakeCheckpoints();
     unrestored.restore = new RestoreResult(RestoreOutcome.MovedOn, null, null);
 
     await assert.rejects(new CheckpointStore(() => planless).restoreAsync(top, id, ["a.txt"]),
-      failed("The discarded files couldn't be put back from their checkpoint (CheckpointMissing)."));
+      failed("The discarded files couldn't be put back from their checkpoint (FolderMissing)."));
     await assert.rejects(new CheckpointStore(() => unrestored).restoreAsync(top, id, ["a.txt"]),
       failed("The discarded files couldn't be put back from their checkpoint (MovedOn)."));
     assert.deepEqual([planless.restores, unrestored.restores.length], [[], 1]);

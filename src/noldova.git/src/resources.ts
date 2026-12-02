@@ -757,6 +757,7 @@ export class Resources {
   public static readonly checkpointIdentityHash: string = "sha256";
   public static readonly checkpointIdentityLength: number = 40;
   public static readonly undoNotPossible: string = "This write can't be undone.";
+  public static readonly checkpointGone: string = "The checkpoint this undo needs is gone, so the write can't be undone. Undo no longer offers it.";
   public static readonly undoDuringOperation: string = "Finish or abort the merge, rebase, cherry-pick or revert in progress before undoing a write.";
   public static readonly resetDuringOperation: string = "Finish or abort the merge, rebase, cherry-pick or revert in progress before resetting.";
   public static readonly resetNoCommit: string = "The branch has no commit yet.";

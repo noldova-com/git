@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FailureCode, FileState, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { CheckpointGoneException } from "../exceptions/checkpoint-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { UndoBranchCheckedOutException } from "../exceptions/undo-branch-checked-out.exception.ts";
@@ -91,7 +92,7 @@ export class UndoWriter implements IGitWrite {
     if (entry.undo === UndoMode.Checkpoint) {
       if (UndoWriter.hasChangedPaths(entry, status))
         throw new UndoPathsChangedException();
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, async () => {
+      await this.restoreAsync(folders, entry, signal, async () => {
         if (UndoWriter.hasChangedPaths(entry, await this.statuses.readAsync(folders, signal)))
           throw new UndoPathsChangedException();
       });
@@ -207,13 +208,25 @@ export class UndoWriter implements IGitWrite {
         throw new UndoBranchCheckedOutException(worktree.branch, worktree.path);
   }
 
+  // Puts the entry's paths back from its checkpoint; once the checkpoint is gone, the entry can never be undone, so it
+  // leaves the journal and Undo no longer offers it.
+  private async restoreAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal: AbortSignal | undefined, beforeRestore: () => Promise<void>): Promise<void> {
+    try {
+      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, beforeRestore);
+    } catch (error) {
+      if (error instanceof CheckpointGoneException)
+        this.journal.remove(folders.commonGitFolder, entry.id);
+      throw error;
+    }
+  }
+
   private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
     if (entry.undo === UndoMode.StashApply) {
       const applied = this.journal.appliedOf(entry.id);
       if (Object.isNull(applied))
         throw new UndoPathsChangedException(Resources.undoApplyUnread);
       await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
-      await this.checkpoints.restoreAsync(folders.top, String(entry.checkpoint), entry.paths, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal));
+      await this.restoreAsync(folders, entry, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal));
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     }
     if (Object.isNull(entry.stash))
