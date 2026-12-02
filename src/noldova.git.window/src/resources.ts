@@ -1444,6 +1444,11 @@ export class Resources {
   public static readonly pullRequestColumn: string = "Pull request";
   public static readonly checksColumn: string = "Checks";
   public static readonly openColumn: string = "Open";
+  public static readonly ascendingSort: string = "ascending";
+  public static readonly descendingSort: string = "descending";
+  public static readonly ascendingIcon: IconName = "arrow_upward";
+  public static readonly descendingIcon: IconName = "arrow_downward";
+  public static readonly workspaceRowSelector: string = ".tr:not(.th)";
   public static readonly noPullRequest: string = "None";
   public static readonly pullRequestSignedOut: string = "Sign in";
   public static readonly pullRequestUnavailable: string = "Unavailable";

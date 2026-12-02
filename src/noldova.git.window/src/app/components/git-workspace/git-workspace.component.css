@@ -211,6 +211,31 @@
   gap: 0.25rem;
 }
 
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover {
+  color: var(--nol-link);
+}
+
+.sort:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+}
+
+.arrow {
+  font-size: 0.875rem;
+}
+
 .link {
   min-width: 0;
   overflow: hidden;

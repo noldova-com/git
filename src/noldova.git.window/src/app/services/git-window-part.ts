@@ -37,6 +37,7 @@ import { GitWindowContext } from "./git-window-context.ts";
 import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
 import { GitWorkspaces } from "./git-workspaces.ts";
+import { GitWorkspaceSorts } from "./git-workspace-sorts.ts";
 
 export class GitWindowPart implements IWindowPart {
   private context: IWindowPartContext | null = null;
@@ -136,6 +137,7 @@ export class GitWindowPart implements IWindowPart {
     GitRecentRepositories.restore();
     GitCloneFolders.restore();
     GitWorkspaces.restore();
+    GitWorkspaceSorts.restore();
     GitRebasing.restore();
     if (GitViewOptions.takes(GitPart.Workspaces)) {
       context.registerDocument(new DocumentContribution(Resources.workspaceDocumentName,

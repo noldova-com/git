@@ -202,6 +202,35 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-workspace-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the header's colour, the title where it was, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync();
+    const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".th [role=columnheader]")];
+    const repository: HTMLElement = headers[1] ?? element;
+    const fetched: HTMLElement = headers.at(-1) ?? element;
+    const title = (header: HTMLElement): DOMRect => {
+      const range: Range = document.createRange();
+      range.selectNodeContents(header.querySelector(".sort")?.firstChild ?? header);
+      return range.getBoundingClientRect();
+    };
+    const sortBy = async (header: HTMLElement): Promise<HTMLElement> => {
+      header.querySelector<HTMLElement>(".sort")?.click();
+      await untilAsync(header, () => !Object.isNull(header.querySelector(".arrow")));
+      return header.querySelector<HTMLElement>(".arrow") ?? header;
+    };
+    const before: number = rem(title(repository).left - box(repository).left);
+    const placed = (header: HTMLElement, arrow: HTMLElement): readonly unknown[] => [rem(box(arrow).left - title(header).right),
+      Math.abs(box(arrow).top + box(arrow).bottom - title(header).top - title(header).bottom) / 2 < 1, getComputedStyle(arrow).color === getComputedStyle(header).color];
+
+    const repositoryArrow: HTMLElement = await sortBy(repository);
+    const atRepository: readonly unknown[] = [...placed(repository, repositoryArrow), rem(title(repository).left - box(repository).left) === before];
+    const fetchedArrow: HTMLElement = await sortBy(fetched);
+
+    expect([atRepository, [...placed(fetched, fetchedArrow), rem(box(fetched).right - box(fetchedArrow).right)]]).toEqual([[0.125, true, true, true], [0.125, true, true, 0]]);
+
+    await page.screenshot({ element: element.querySelector<HTMLElement>(".th") ?? element, path: `${screenshots}/git-workspace-sorted-header-${mode}.png` });
+  });
+
   it.each(AppearanceFixture.modes)("draws the Across repositories document across the middle's 60rem with no background of its own, its change card raised 0.75rem in, and its rows' icons in their states' colours, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
