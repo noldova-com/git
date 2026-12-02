@@ -20,6 +20,7 @@ import { CheckpointFailedException } from "../../src/exceptions/checkpoint-faile
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
+import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -102,7 +103,7 @@ describe("DiscardWriter", () => {
     await write.runAsync(folders, status);
 
     assert.deepEqual([before, write.undo, write.checkpoint, seen, checkpoints.captures.map(t => [t.label, t.folder.path, t.paths])],
-      [UndoMode.None, UndoMode.Checkpoint, { id: FakeCheckpoints.id, paths: ["a.txt"] }, ["edited\n"], [["Before discarding 1 file in Git", folders.top, ["a.txt"]]]]);
+      [UndoMode.None, UndoMode.Checkpoint, new WriteCheckpoint(FakeCheckpoints.id, ["a.txt"]), ["edited\n"], [["Before discarding 1 file in Git", folders.top, ["a.txt"]]]]);
     assert.equal(await contentAsync("a.txt"), "a\n");
   });
 
@@ -131,7 +132,7 @@ describe("DiscardWriter", () => {
     await write.runAsync(folders, status);
 
     assert.deepEqual([write.checkpoint, checkpoints.captures.map(t => t.paths), await contentAsync("a.txt"), isThere("new.txt")],
-      [{ id: FakeCheckpoints.id, paths: ["a.txt", "new.txt"] }, [["a.txt", "new.txt"]], "a\n", false]);
+      [new WriteCheckpoint(FakeCheckpoints.id, ["a.txt", "new.txt"]), [["a.txt", "new.txt"]], "a\n", false]);
   });
 
   test("checkpoints each file by the name the folder stores it under when git names it otherwise, so the checkpoint holds it", async () => {
@@ -155,7 +156,7 @@ describe("DiscardWriter", () => {
     await write.runAsync(folders, asGitNamesThem);
 
     assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held, write.checkpoint],
-      [[[decomposed, "README.md"]], [decomposed, "README.md"], { id: FakeCheckpoints.id, paths: [decomposed, "README.md"] }]);
+      [[[decomposed, "README.md"]], [decomposed, "README.md"], new WriteCheckpoint(FakeCheckpoints.id, [decomposed, "README.md"])]);
   });
 
   test("keeps git's name for a deleted file when the repository doesn't set git to precompose names, so another spelling stored beside it isn't taken for it", async () => {

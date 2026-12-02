@@ -13,6 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { GitRefMove, UndoMode } from "@noldova/git.protocol";
 
 import { RefSnapshot } from "../../src/models/ref-snapshot.ts";
+import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
 import { Journal } from "../../src/services/journal.ts";
 
 describe("Journal", () => {
@@ -74,7 +75,7 @@ describe("Journal", () => {
 
   test("keeps a stash apply's tree before, its tree after only when git could write it, its checkpoint and the stash a pop dropped, or none of it when the tree before is unread", () => {
     const journal = new Journal(clock);
-    const checkpoint = { id: "c-1", paths: ["a.txt"] };
+    const checkpoint = new WriteCheckpoint("c-1", ["a.txt"]);
     const pop = journal.record("/r/.git", "/r/.git", "git.stashPop", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, c), checkpoint, a);
     const conflicted = journal.record("/r/.git", "/r/.git", "git.stashApply", UndoMode.StashApply, snapshot("main", a, {}, b), snapshot("main", a, {}, null), checkpoint);
     const unread = journal.record("/r/.git", "/r/.git", "git.stashPop", UndoMode.StashApply, snapshot("main", a, {}, null), snapshot("main", a, {}, c), checkpoint, a);

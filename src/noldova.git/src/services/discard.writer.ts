@@ -20,6 +20,7 @@ import { PathBatches } from "../models/path-batches.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -65,7 +66,7 @@ export class DiscardWriter implements IGitWrite {
       const present = new Set(status.entries.filter(t => t.worktree !== FileState.Deleted).map(t => t.path));
       const stored = await this.names.readAsync(folders.top, this.paths, present, signal);
       const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), stored, CapturedChange.Discard, signal);
-      this.checkpoint = Object.isNull(id) ? null : { id, paths: stored };
+      this.checkpoint = Object.isNull(id) ? null : new WriteCheckpoint(id, stored);
     }
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
     await this.runEachAsync(DiscardWriter.RESTORE, this.paths.filter(t => !untracked.has(t)), folders, signal);
