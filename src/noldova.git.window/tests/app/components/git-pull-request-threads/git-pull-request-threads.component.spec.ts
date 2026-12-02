@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { GitPullRequestThreadsComponent } from "../../../../src/app/components/git-pull-request-threads/git-pull-request-threads.component.ts";
 import { ThreadLine } from "../../../../src/app/models/thread-line.ts";
+import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
@@ -111,10 +112,9 @@ class Threads {
     await this.fixture?.whenStable();
   }
 
-  // The title and text of each error notification posted.
-  public notices(): string[][] {
-    return this.context.callsOf("postNotificationAsync").map(t => t[0]).filter(t => t instanceof NotificationPost)
-      .map(t => [t.kind.toString(), t.severity, t.title, t.text ?? ""]);
+  // Each notification posted.
+  public notices(): NotificationPost[] {
+    return this.context.callsOf("postNotificationAsync").map(t => t[0]).filter(t => t instanceof NotificationPost);
   }
 
   public texts(selector: string): string[] {
@@ -467,7 +467,7 @@ describe("GitPullRequestThreadsComponent", () => {
       threads.button(".send").click();
       await threads.settleAsync();
 
-      expect(threads.notices()).toEqual([["git.actionFailed", "Error", "Reply", `Example's rate limit for this account is used up until ${DatePattern.format(new Date(until), format)}.`]]);
+      expect(threads.notices()).toEqual([GitFixtures.failedNotice("Reply", `Example's rate limit for this account is used up until ${DatePattern.format(new Date(until), format)}.`)]);
     });
 
   it("posts a write's failure as an error notification titled by the action, the runtime's message or that the host didn't answer, keeps the draft, sends nothing again and logs no text", async () => {
@@ -482,8 +482,8 @@ describe("GitPullRequestThreadsComponent", () => {
     threads.button(".change").click();
     await threads.settleAsync();
 
-    expect([threads.notices(), threads.texts("[role=alert]")]).toEqual([[["git.actionFailed", "Error", "Reply", cannotWrite],
-      ["git.actionFailed", "Error", "Resolve", "Example didn't answer, so nothing changed. Try again."]], []]);
+    expect([threads.notices(), threads.texts("[role=alert]")]).toEqual([[GitFixtures.failedNotice("Reply", cannotWrite),
+      GitFixtures.failedNotice("Resolve", "Example didn't answer, so nothing changed. Try again.")], []]);
     expect([threads.draft().value, threads.texts(".thread-state"), threads.texts(".comment").length]).toEqual(["Local times apply.", ["Active"], 2]);
     expect(threads.requests.methods.slice(1)).toEqual([TestPullRequestHost.replyMethod, TestPullRequestHost.changeMethod]);
     const logs: string[] = threads.context.callsOf("log").map(t => String(t[0]));

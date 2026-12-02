@@ -313,20 +313,21 @@ export class GitViewStateService {
 
   // A push refused as behind offers Force push, a lease on the upstream's commit the status read, when the status shows the upstream
   // ahead with that commit, and Fetch otherwise, as the notification's action.
+  // The notification names the repository, since it stays in the list after another repository shows, and its action
+  // carries the folder, so it acts only on that repository.
   public pushAsync(): Promise<boolean> {
     const folder: string | null = this.folder();
-    const offer: GitForcePushOffer | null = Object.isNull(folder) ? null : GitForcePushOffer.of(folder, this.status());
-    return this.writeAsync(Resources.pushLabel, (at, basedOn) => this.client.pushAsync(at, basedOn), false,
+    if (Object.isNull(folder))
+      return Promise.resolve(false);
+    const offer: GitForcePushOffer | null = GitForcePushOffer.of(folder, this.status());
+    return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), (at, basedOn) => this.client.pushAsync(at, basedOn), false,
       error => GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
-        ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), null))
+        ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), { [Resources.fetchFolderField]: folder }))
         : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))]);
   }
 
-  // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does, and
-  // only for the folder this view shows.
+  // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does.
   public async offerForcePushAsync(offer: GitForcePushOffer): Promise<void> {
-    if (offer.folder !== this.folder())
-      return;
     const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
     dialog.componentRef?.setInput("offer", offer);
     const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));

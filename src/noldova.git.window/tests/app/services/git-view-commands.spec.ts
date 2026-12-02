@@ -8,11 +8,15 @@
 
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import type { CommandContribution } from "@noldova/desktop.window";
+import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { type CommandContribution, NotificationHandle } from "@noldova/desktop.window";
+import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FileState, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitViewPhase } from "../../../src/app/enums/git-view-phase.ts";
 import { GitForcePushOffer } from "../../../src/app/models/git-force-push-offer.ts";
+import { GitActionNotices } from "../../../src/app/services/git-action-notices.ts";
 import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
 import { GitViewStateService } from "../../../src/app/services/git-view-state.service.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
@@ -25,17 +29,24 @@ describe("GitViewCommands", () => {
   const id: string = "89abcdef0123456789abcdef0123456789abcdef";
   const writes: Readonly<Record<string, null>> = { "git.fetch": null, "git.pull": null, "git.push": null, "git.stash": null, "git.stage": null, "git.commit": null, "git.createBranch": null };
 
-  const commandOf = (name: string): CommandContribution => {
-    const found: CommandContribution | undefined = GitViewCommands.contributions().find(t => t.name === name);
+  const commandOf = (name: string, context: FakeWindowPartContext = new FakeWindowPartContext()): CommandContribution => {
+    const found: CommandContribution | undefined = GitViewCommands.contributions(new GitActionNotices(context, "git")).find(t => t.name === name);
     if (Object.isUndefined(found))
       throw new Error(`No command ${name}.`);
     return found;
   };
-  const enabled = (): readonly string[] => GitViewCommands.contributions().filter(t => t.isEnabled(null)).map(t => t.name);
+  const warning = (title: string, text: string): NotificationPost[] =>
+    [new NotificationPost(QualifiedName.parse("git.actionWarning"), null, title, text, NotificationSeverity.Warning, null, [], null)];
+  const noticeContext = (): FakeWindowPartContext => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
+    return context;
+  };
+  const enabled = (): readonly string[] => GitViewCommands.contributions(new GitActionNotices(new FakeWindowPartContext(), "git")).filter(t => t.isEnabled(null)).map(t => t.name);
   const disabled = (view: GitViewFixture, selector: string): boolean | null => view.all(selector).map(t => t instanceof HTMLButtonElement && t.disabled)[0] ?? null;
 
   it("names each of the Git view's actions as a command with its button's words, icon and, where a Git client's convention names one, its key", () => {
-    expect(GitViewCommands.contributions().map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
+    expect(GitViewCommands.contributions(new GitActionNotices(new FakeWindowPartContext(), "git")).map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
       ["git.fetchChanges", "Git: Fetch", "download", null],
       ["git.pullChanges", "Git: Pull", "arrow_downward", null],
       ["git.pushChanges", "Git: Push", "arrow_upward", "Mod+P"],
@@ -50,7 +61,7 @@ describe("GitViewCommands", () => {
   it("leaves every command off while no Git view is open, so Search lists none, and lists Fetch for fetch once one shows a repository", async () => {
     const before: readonly string[] = enabled();
     await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": changed.toJson() });
-    const found: readonly string[] = GitViewCommands.contributions().filter(t => t.isEnabled(null) && t.title.toLowerCase().includes("fetch")).map(t => t.title);
+    const found: readonly string[] = GitViewCommands.contributions(new GitActionNotices(new FakeWindowPartContext(), "git")).filter(t => t.isEnabled(null) && t.title.toLowerCase().includes("fetch")).map(t => t.title);
 
     expect([before, found]).toEqual([[], ["Git: Fetch"]]);
   });
@@ -153,12 +164,69 @@ describe("GitViewCommands", () => {
     expect([none, view.requested("git.forcePush")]).toEqual([[], [{ folder: GitFixtures.folder, expected: id, basedOn: "f1" }]]);
   });
 
-  it("neither asks nor force pushes for an offer made in a folder the Git view no longer shows", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.forcePush": null, "git.status": changed.toJson() });
+  it("neither asks, force pushes nor fetches for a push-refused notification of a repository the Git view no longer shows, and says to show it first", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.forcePush": null, "git.status": changed.toJson() });
+    const context: FakeWindowPartContext = noticeContext();
 
-    await commandOf("git.forcePushChanges").runAsync(new GitForcePushOffer("/work/other", "main", "origin/main", id).toJson());
+    await commandOf("git.forcePushChanges", context).runAsync(new GitForcePushOffer("/work/other", "main", "origin/main", id).toJson());
+    await commandOf("git.fetchChanges", context).runAsync({ folder: "/work/other" });
 
-    expect([view.requested("git.forcePush"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
+    expect([view.requested("git.forcePush"), view.requested("git.fetch"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], [], null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([warning("Force push: other", "Show other in the Git view to force push it."),
+      warning("Fetch: other", "Show other in the Git view to fetch it.")]);
+  });
+
+  it("says to show the repository first when a push-refused notification's action runs with no Git view open, which turns its Fetch on", async () => {
+    const context: FakeWindowPartContext = noticeContext();
+    const isEnabled: readonly boolean[] = [commandOf("git.fetchChanges").isEnabled(null), commandOf("git.fetchChanges").isEnabled({ folder: GitFixtures.folder })];
+
+    await commandOf("git.forcePushChanges", context).runAsync(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id).toJson());
+    await commandOf("git.fetchChanges", context).runAsync({ folder: GitFixtures.folder });
+
+    expect(isEnabled).toEqual([false, true]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([warning("Force push: project", "Show project in the Git view to force push it."),
+      warning("Fetch: project", "Show project in the Git view to fetch it.")]);
+  });
+
+  it("says Git is busy when a push-refused notification's action runs while the Git view shows its repository mid-action, and asks and fetches nothing", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.forcePush": null, "git.status": changed.toJson() });
+    const context: FakeWindowPartContext = noticeContext();
+    view.state.busy.set(true);
+
+    await commandOf("git.forcePushChanges", context).runAsync(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id).toJson());
+    await commandOf("git.fetchChanges", context).runAsync({ folder: GitFixtures.folder });
+
+    expect([view.requested("git.fetch"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([warning("Force push: project", "Git is busy in project. Try to force push it again once that ends."),
+      warning("Fetch: project", "Git is busy in project. Try to fetch it again once that ends.")]);
+  });
+
+  it("says Git is busy while the Git view reads the repository, and that Git couldn't read it after a read failed, and asks and fetches nothing", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.forcePush": null, "git.status": changed.toJson() });
+    const context: FakeWindowPartContext = noticeContext();
+    view.state.status.set(null);
+    const phases: readonly GitViewPhase[] = [GitViewPhase.Loading, GitViewPhase.NotRepository, GitViewPhase.FolderUnreadable, GitViewPhase.GitMissing, GitViewPhase.GitTooOld];
+
+    for (const phase of phases) {
+      view.state.phase.set(phase);
+      await commandOf("git.fetchChanges", context).runAsync({ folder: GitFixtures.folder });
+    }
+    view.state.phase.set(GitViewPhase.Failed);
+    await commandOf("git.forcePushChanges", context).runAsync(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id).toJson());
+
+    const unread: NotificationPost[] = warning("Fetch: project", "Git couldn't read project, so it can't fetch it. The Git view says why.");
+    expect([view.requested("git.fetch"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([warning("Fetch: project", "Git is busy in project. Try to fetch it again once that ends."),
+      unread, unread, unread, unread, warning("Force push: project", "Git couldn't read project, so it can't force push it. The Git view says why.")]);
+  });
+
+  it("fetches the repository a push-refused notification's Fetch names while the Git view shows it", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.status": changed.toJson() });
+    const context: FakeWindowPartContext = noticeContext();
+
+    await commandOf("git.fetchChanges", context).runAsync({ folder: GitFixtures.folder });
+
+    expect([view.requested("git.fetch"), context.callsOf("postNotificationAsync")]).toEqual([[{ folder: GitFixtures.folder, basedOn: "f1" }], []]);
   });
 
   it("does nothing once the Git view closes, and keeps following the view that opened last when an earlier one closes", async () => {

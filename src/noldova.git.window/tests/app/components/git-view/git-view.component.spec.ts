@@ -28,6 +28,7 @@ import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
 import { GitViewCommands } from "../../../../src/app/services/git-view-commands.ts";
+import { GitActionNotices } from "../../../../src/app/services/git-action-notices.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -757,7 +758,7 @@ describe("GitViewComponent", () => {
     await answerAsync(".force");
     await offering;
 
-    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push", "The branch is behind its upstream.",
+    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.",
       [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])]]]);
     expect([asked, focused, cancelled]).toEqual([
       "Force push with lease?|This replaces the commits origin/main has that main doesn't with main's, only while origin/main still points at 89abcde, "
@@ -775,10 +776,10 @@ describe("GitViewComponent", () => {
     await view.state.pushAsync();
     await view.fixture.whenStable();
     const alerts: number = view.all("[role=alert]").length;
-    await GitViewCommands.contributions().find(t => t.name === "git.fetchChanges")?.runAsync(null);
+    await GitViewCommands.contributions(new GitActionNotices(view.context, "git")).find(t => t.name === "git.fetchChanges")?.runAsync(null);
 
-    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push", "The remote has commits this branch doesn't.",
-      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), null))])]]]);
+    expect([alerts, view.context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: project", "The remote has commits this branch doesn't.",
+      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), { folder: GitFixtures.folder }))])]]]);
     expect(view.requested("git.fetch")).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
   });
 

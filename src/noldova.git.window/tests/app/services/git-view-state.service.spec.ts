@@ -198,7 +198,7 @@ describe("GitViewStateService", () => {
     expect(failed).toEqual(["No chat is shown.", null]);
   });
 
-  it("shows No folder, with no failure, when the app gives no folder", async () => {
+  it("shows No folder, with no failure, when the app gives no folder, and pushes nothing then", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     const { state, chosen } = start(context);
@@ -207,7 +207,9 @@ describe("GitViewStateService", () => {
     TestBed.tick();
 
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NoFolder);
-    expect(state.readFailure()).toBe("");
+    const pushed: boolean = await state.pushAsync();
+
+    expect([state.readFailure(), pushed, context.callsOf("requestAsync").some(t => t[0] === "git.push"), context.callsOf("postNotificationAsync")]).toEqual(["", false, false, []]);
   });
 
   it("reads the status again when its folder changes on disk, and ignores another folder's change", async () => {
@@ -810,8 +812,8 @@ describe("GitViewStateService", () => {
       new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", id).toJson()));
 
     expect([pushed, isForced, state.failure()]).toEqual([[false, false, false], true, null]);
-    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push", "The branch is behind its upstream.", [forcePush])],
-      [GitFixtures.failedNotice("Push", "The remote refused the push.")], [GitFixtures.failedNotice("Push", "The runtime stopped.")]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.", [forcePush])],
+      [GitFixtures.failedNotice("Push: project", "The remote refused the push.")], [GitFixtures.failedNotice("Push: project", "The runtime stopped.")]]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.forcePush")).toEqual([["git.forcePush", { folder, expected: id, basedOn: "f9" }]]);
   });
 
@@ -828,8 +830,8 @@ describe("GitViewStateService", () => {
     const isFetched: boolean = await state.fetchAsync();
 
     expect(isFetched).toBe(true);
-    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push", "The remote has commits this branch doesn't.",
-      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), null))])]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The remote has commits this branch doesn't.",
+      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), { folder: GitFixtures.folder }))])]]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.fetch")).toEqual([["git.fetch", { folder, basedOn: "f9" }]]);
   });
 
@@ -853,7 +855,7 @@ describe("GitViewStateService", () => {
     await push;
     const offer: GitForcePushOffer = new GitForcePushOffer("/work/other", "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef");
 
-    expect([afterLeaving, context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push", "The branch is behind its upstream.",
+    expect([afterLeaving, context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: other", "The branch is behind its upstream.",
       [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])]]]);
   });
 

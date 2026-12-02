@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ErrorHandler, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
+import { Component, computed, DestroyRef, effect, inject, Injector, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
   type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, RuntimeRequestException, TimeFormatService, WindowException, WindowPartTokens } from "@noldova/desktop.window";
@@ -54,7 +54,6 @@ import { Resources } from "../../../resources.ts";
 export class AzureDevOpsPullRequestComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
-  private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly attempt: WritableSignal<number> = signal<number>(0);
 
@@ -423,7 +422,7 @@ export class AzureDevOpsPullRequestComponent {
     if (pullRequest?.item.state === ReferenceState.Merged)
       void this.pullAsync(pending.pull, pullRequest.item.url);
     else
-      void this.notices.warnAsync(Resources.pullTitle, Resources.formatPullNotMerged(pending.pull.branch)).catch((error: unknown) => this.errors.handleError(error));
+      void this.notices.warnAsync(Resources.pullTitle, Resources.formatPullNotMerged(pending.pull.branch));
   }
 
   private async pullAsync(pull: PullAfter, url: string): Promise<void> {
