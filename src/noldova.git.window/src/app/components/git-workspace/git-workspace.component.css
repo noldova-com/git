@@ -211,6 +211,36 @@
   gap: 0.25rem;
 }
 
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover {
+  color: var(--nol-link);
+}
+
+.sort:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+}
+
+.arrow {
+  font-size: 0.875rem;
+}
+
+/* An unsorted header keeps its arrow's space, so a right-aligned title doesn't move when its column is sorted. */
+.arrow.unsorted {
+  visibility: hidden;
+}
+
 .link {
   min-width: 0;
   overflow: hidden;

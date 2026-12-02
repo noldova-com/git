@@ -32,8 +32,10 @@ LICENSE file in the root directory of this source tree.
         [isUnavailable]="isScanning()" [nolMenuTriggerFor]="addMenu"></button>
       @if (chosen().size > 0) {
         @if (workspace(); as current) {
-          <button type="button" nol-toolbar-button class="move-up" [icon]="resources.moveUpIcon" [label]="resources.moveUpTitle" (click)="moveChosen(current, -1)"></button>
-          <button type="button" nol-toolbar-button class="move-down" [icon]="resources.moveDownIcon" [label]="resources.moveDownTitle" (click)="moveChosen(current, 1)"></button>
+          @if (!sort()) {
+            <button type="button" nol-toolbar-button class="move-up" [icon]="resources.moveUpIcon" [label]="resources.moveUpTitle" (click)="moveChosen(current, -1)"></button>
+            <button type="button" nol-toolbar-button class="move-down" [icon]="resources.moveDownIcon" [label]="resources.moveDownTitle" (click)="moveChosen(current, 1)"></button>
+          }
         }
         <button type="button" nol-toolbar-button class="remove" [icon]="resources.removeIcon" [label]="resources.formatRemoveRepositories(chosen().size)" [isShowingLabel]="true"
           (click)="removeChosen()"></button>
@@ -61,14 +63,12 @@ LICENSE file in the root directory of this source tree.
     <div class="table" role="table" [attr.aria-label]="title()">
       <div class="tr th" role="row">
         <span role="columnheader"><span class="visually-hidden">{{ resources.selectRepositoryLabel }}</span></span>
-        <span role="columnheader">{{ resources.repositoryColumn }}</span>
-        <span role="columnheader">{{ resources.branchColumn }}</span>
-        <span role="columnheader" class="sync-head">{{ resources.syncColumn }}</span>
-        <span role="columnheader" class="changes-head">{{ resources.changesColumn }}</span>
-        <span role="columnheader" class="pull-request-head">{{ resources.pullRequestColumn }}</span>
-        <span role="columnheader">{{ resources.checksColumn }}</span>
-        <span role="columnheader" class="open-head">{{ resources.openColumn }}</span>
-        <span role="columnheader" class="fetched-head">{{ resources.fetchedColumn }}</span>
+        @for (header of headers; track header.column) {
+          @let sorted = ariaSortOf(header.column);
+          <span role="columnheader" [class]="header.className" [attr.aria-sort]="sorted">
+            <button type="button" class="sort" (click)="sortBy(header.column)">{{ header.title }}<span class="material-symbols-rounded arrow" [class.unsorted]="!sorted" aria-hidden="true">{{ sorted === resources.descendingSort ? resources.descendingIcon : resources.ascendingIcon }}</span></button>
+          </span>
+        }
       </div>
       @for (row of rows(); track row.folder) {
         @let isChosen = chosen().has(row.folder);

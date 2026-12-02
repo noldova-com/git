@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked, viewChild,
+import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
@@ -18,6 +18,7 @@ import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogService, IconB
 import { Resources } from "../../../resources.ts";
 import { GitAddKind } from "../../enums/git-add-kind.ts";
 import { GitAgentState } from "../../enums/git-agent-state.ts";
+import { GitWorkspaceColumn } from "../../enums/git-workspace-column.ts";
 import { GitWorkspaceView } from "../../enums/git-workspace-view.ts";
 import type { IGitWorkspaceAcrossPage } from "../../interfaces/i-git-workspace-across-page.ts";
 import type { GitAgentRow } from "../../models/git-agent-row.ts";
@@ -29,12 +30,14 @@ import { GitReferencePart } from "../../models/git-reference-part.ts";
 import type { GitRepositorySummary } from "../../models/git-repository-summary.ts";
 import type { GitWorkspace } from "../../models/git-workspace.ts";
 import { GitWorkspaceAcross } from "../../models/git-workspace-across.ts";
+import { GitWorkspaceHeader } from "../../models/git-workspace-header.ts";
 import { GitWorkspaceHost } from "../../models/git-workspace-host.ts";
 import { GitWorkspaceOverview } from "../../models/git-workspace-overview.ts";
 import type { GitWorkspaceReview } from "../../models/git-workspace-review.ts";
 import type { GitWorkspaceReviews } from "../../models/git-workspace-reviews.ts";
 import { GitWorkspaceRow } from "../../models/git-workspace-row.ts";
 import { GitWorkspaceRun } from "../../models/git-workspace-run.ts";
+import { GitWorkspaceSort } from "../../models/git-workspace-sort.ts";
 import { GitWorkspaceSide } from "../../models/git-workspace-side.ts";
 import { GitAddRequests } from "../../services/git-add-requests.ts";
 import { GitAgents } from "../../services/git-agents.ts";
@@ -49,6 +52,7 @@ import { GitWorkspaceBulk } from "../../services/git-workspace-bulk.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { GitWorkspacePullRequests } from "../../services/git-workspace-pull-requests.ts";
 import { GitWorkspaces } from "../../services/git-workspaces.ts";
+import { GitWorkspaceSorts } from "../../services/git-workspace-sorts.ts";
 import { GitWorkspaceSides } from "../../services/git-workspace-sides.ts";
 import { GitBulkBranchDialogComponent } from "../git-bulk-branch-dialog/git-bulk-branch-dialog.component.ts";
 import { GitCloneDialogComponent } from "../git-clone-dialog/git-clone-dialog.component.ts";
@@ -67,6 +71,7 @@ export class GitWorkspaceComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly headers: readonly GitWorkspaceHeader[] = GitWorkspaceHeader.all;
   protected readonly addKinds: typeof GitAddKind = GitAddKind;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly around: typeof GitReferencePart.around = GitReferencePart.around;
@@ -86,7 +91,7 @@ export class GitWorkspaceComponent {
     for (const folder of this.folders())
       kept.set(folder, this.made.get(folder) ?? this.rowOf(folder));
     this.made = kept;
-    return Object.isNull(this.workspace()) ? GitWorkspaceOverview.byNameOf([...kept.values()]) : [...kept.values()];
+    return [...kept.values()];
   });
   protected readonly twins: Signal<ReadonlySet<string>> = computed(() => GitWorkspaceOverview.twinsOf(this.allRows()));
   protected readonly chosenRows: Signal<readonly GitWorkspaceRow[]> = computed(() => this.allRows().filter(t => this.chosen().has(t.folder)));
@@ -96,10 +101,14 @@ export class GitWorkspaceComponent {
     const view: GitWorkspaceView | null = this.chosenView();
     return this.views().some(t => t.view === view) ? view : null;
   });
+  private readonly sortPage: Signal<string> = computed(() => this.workspace()?.id ?? Resources.openRepositoriesInstance);
+  protected readonly sort: Signal<GitWorkspaceSort | null> = computed(() =>
+    GitWorkspaceSorts.chosen().get(this.sortPage()) ?? (Object.isNull(this.workspace()) ? GitWorkspaceSort.byName : null));
   protected readonly rows: Signal<readonly GitWorkspaceRow[]> = computed(() => {
     const filter: string = this.filter().trim().toLowerCase();
     const view: GitWorkspaceView | null = this.view();
-    return this.allRows().filter(t => (filter.length === 0 || t.folder.toLowerCase().includes(filter)) && (Object.isNull(view) || t.views().has(view)));
+    const sort: GitWorkspaceSort | null = this.sort();
+    return (Object.isNull(sort) ? this.allRows() : sort.apply(this.allRows())).filter(t => (filter.length === 0 || t.folder.toLowerCase().includes(filter)) && (Object.isNull(view) || t.views().has(view)));
   });
   protected readonly views: Signal<readonly GitWorkspaceViewCount[]> = computed(() =>
     Object.values(GitWorkspaceView).filter(view => view !== GitWorkspaceView.AgentsAtWork || GitAgents.all().length > 0)
@@ -129,9 +138,31 @@ export class GitWorkspaceComponent {
   };
   protected readonly reviews: Signal<GitWorkspaceReviews> = this.pullRequests.reviewsOf(this.allRows);
   protected readonly across: Signal<GitWorkspaceAcross> = computed(() => new GitWorkspaceAcross(this.instance(), this.allRows(), this.runs(), this.reviews(), this.page));
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef<HTMLElement>);
+  private rowFocus: HTMLElement | null = null;
+  private rowFocusPlace: number = -1;
   private readonly nameField: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("nameField", { read: ElementRef<HTMLInputElement> });
 
   public constructor() {
+    // A row that moves as the order changes keeps its focus, which the browser drops as the row's element moves: the
+    // control focused in a row, and the row's place, are noted before the rows render, and after, the control is focused
+    // again and, only when its row moved, scrolled into sight. A row the filter hides takes its focus with it.
+    effect(() => {
+      this.rows();
+      const focused: Element | null = document.activeElement;
+      this.rowFocus = focused instanceof HTMLElement && this.host.nativeElement.contains(focused) && !Object.isNull(focused.closest(Resources.workspaceRowSelector)) ? focused
+        : null;
+      this.rowFocusPlace = Object.isNull(this.rowFocus) ? -1 : this.placeOf(this.rowFocus);
+    });
+    afterRenderEffect(() => {
+      this.rows();
+      const kept: HTMLElement | null = this.rowFocus;
+      if (Object.isNull(kept) || !kept.isConnected)
+        return;
+      kept.focus({ preventScroll: true });
+      if (this.placeOf(kept) !== this.rowFocusPlace)
+        kept.scrollIntoView({ block: "nearest" });
+    });
     effect(() => {
       const kind: GitAddKind | null = GitAddRequests.asked();
       if (Object.isNull(kind) || this.instance() !== Resources.openRepositoriesInstance)
@@ -308,6 +339,27 @@ export class GitWorkspaceComponent {
       GitRecentRepositories.forget(folders);
     else
       GitWorkspaces.removeFolders(workspace.id, folders);
+  }
+
+  // The place among the rows of the row that holds an element.
+  private placeOf(element: HTMLElement): number {
+    return [...this.host.nativeElement.querySelectorAll(Resources.workspaceRowSelector)].findIndex(t => t.contains(element));
+  }
+
+  // A header's click sorts by its column, and a second one reverses it; on a workspace a third returns it to its own order.
+  protected sortBy(column: GitWorkspaceColumn): void {
+    const sort: GitWorkspaceSort | null = this.sort();
+    if (!Object.isNull(this.workspace()) && sort?.column === column && sort.isDescending)
+      GitWorkspaceSorts.clear(this.sortPage());
+    else
+      GitWorkspaceSorts.choose(this.sortPage(), Object.isNull(sort) ? new GitWorkspaceSort(column, false) : sort.next(column));
+  }
+
+  protected ariaSortOf(column: GitWorkspaceColumn): string | null {
+    const sort: GitWorkspaceSort | null = this.sort();
+    if (sort?.column !== column)
+      return null;
+    return sort.isDescending ? Resources.descendingSort : Resources.ascendingSort;
   }
 
   protected only(folder: string): ReadonlySet<string> {

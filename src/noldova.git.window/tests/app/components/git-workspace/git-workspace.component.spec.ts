@@ -25,17 +25,20 @@ import { GitWorkspacesComponent } from "../../../../src/app/components/git-works
 import { GitAddKind } from "../../../../src/app/enums/git-add-kind.ts";
 import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
 import { GitPullRequestState } from "../../../../src/app/enums/git-pull-request-state.ts";
+import { GitWorkspaceColumn } from "../../../../src/app/enums/git-workspace-column.ts";
 import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
 import { GitBranchPullRequest } from "../../../../src/app/models/git-branch-pull-request.ts";
 import { GitPullRequestList } from "../../../../src/app/models/git-pull-request-list.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import type { GitWorkspace } from "../../../../src/app/models/git-workspace.ts";
+import { GitWorkspaceSort } from "../../../../src/app/models/git-workspace-sort.ts";
 import { GitAddRequests } from "../../../../src/app/services/git-add-requests.ts";
 import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitCloneFolders } from "../../../../src/app/services/git-clone-folders.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
+import { GitWorkspaceSorts } from "../../../../src/app/services/git-workspace-sorts.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitWorkspaceComponent", () => {
@@ -201,10 +204,12 @@ describe("GitWorkspaceComponent", () => {
     localStorage.clear();
     GitWorkspaces.restore();
     GitRecentRepositories.restore();
+    GitWorkspaceSorts.restore();
     onTestFinished(() => {
       localStorage.clear();
       GitWorkspaces.restore();
       GitRecentRepositories.restore();
+      GitWorkspaceSorts.restore();
     });
     const workspace: GitWorkspace = GitWorkspaces.create("Noldova");
     for (const folder of folders)
@@ -253,7 +258,8 @@ describe("GitWorkspaceComponent", () => {
     expect(rem(row.children[6] ?? row).width).toBeCloseTo(5, 2);
     expect(rem(row.children[7] ?? row).width).toBeCloseTo(6.5, 2);
     expect(rem(row.children[8] ?? row).width).toBeCloseTo(5.5, 2);
-    expect(screen.texts(".th [role=columnheader]")).toEqual(["Select", "Repository", "Branch", "Sync", "Changes", "Pull request", "Checks", "Open", "Fetched"]);
+    expect(screen.all(".th [role=columnheader]").map(t => t.querySelector(".sort")?.firstChild?.textContent ?? Screen.textOf(t)))
+      .toEqual(["Select", "Repository", "Branch", "Sync", "Changes", "Pull request", "Checks", "Open", "Fetched"]);
     expect(rem(screen.find(".side .row")).height).toBeCloseTo(1.625, 2);
     expect(rem(screen.find(".filter")).width).toBeCloseTo(14, 2);
     expect([screen.element.querySelectorAll(".across, aside").length, rem(screen.find("main")).width]).toEqual([0, 90]);
@@ -777,6 +783,135 @@ describe("GitWorkspaceComponent", () => {
     expect([screen.texts(".name-cell").slice(0, 3), screen.texts(".name-cell .place"), screen.texts(".toolbar .count-text"), GitRecentRepositories.recent().length])
       .toEqual([["app", "r00", "r01"], ["/work/a", "/work/b"], ["25 repositories"], 20]);
     expect(screen.texts(".name-cell").slice(-2)).toEqual(["Site /work/a", "site /work/b"]);
+  });
+
+  it("sorts the Dashboard by Repository, ascending, at first, then by a clicked header, reversing it on a second click and marking the sorted header", async () => {
+    fresh();
+    for (const folder of ["/work/c", "/work/a", "/work/b"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open", { "/work/a": statusOf("main", 0, 2, 0), "/work/b": statusOf("main", 0, 5, 0), "/work/c": statusOf("main", 0, 1, 0) });
+    await screen.untilAsync(() => screen.texts(".sync").filter(t => t.length > 0).length === 3);
+    const state = (): readonly unknown[] => [screen.texts(".name-cell"), screen.all("[aria-sort]").map(t => `${Screen.textOf(t)} ${t.getAttribute("aria-sort")}`)];
+    const first: readonly unknown[] = state();
+
+    screen.click(".th .sort", 2);
+    screen.fixture.detectChanges();
+    const once: readonly unknown[] = state();
+    screen.click(".th .sort", 2);
+    screen.fixture.detectChanges();
+
+    expect([first, once, state(), GitWorkspaceSorts.chosen().get("open")]).toEqual([
+      [["a", "b", "c"], ["Repository arrow_upward ascending"]],
+      [["c", "a", "b"], ["Sync arrow_upward ascending"]],
+      [["b", "a", "c"], ["Sync arrow_downward descending"]],
+      new GitWorkspaceSort(GitWorkspaceColumn.Sync, true)
+    ]);
+  });
+
+  it("opens the Dashboard in the order last chosen for it", async () => {
+    fresh();
+    GitRecentRepositories.remember("/work/x");
+    GitRecentRepositories.remember("/work/y");
+    GitWorkspaceSorts.choose("open", new GitWorkspaceSort(GitWorkspaceColumn.Repository, true));
+    GitWorkspaceSorts.restore();
+    const screen: Screen = Screen.render("open");
+
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 2);
+
+    expect([screen.texts(".name-cell"), screen.all("[aria-sort]").map(t => t.getAttribute("aria-sort"))]).toEqual([["y", "x"], ["descending"]]);
+  });
+
+  it("keeps a workspace in its own order, with Move up and Move down, until a header is clicked, keeps its order apart from the Dashboard's, and returns to its own order on a third click", async () => {
+    const workspace: GitWorkspace = fresh("/work/b", "/work/c", "/work/a");
+    const page: Screen = Screen.render(workspace.id);
+    await page.untilAsync(() => page.texts(".name-cell").length === 3);
+    page.select(0);
+    const state = (): readonly unknown[] => [page.texts(".name-cell"), page.all("[aria-sort]").map(t => t.getAttribute("aria-sort")), page.has(".move-up"), page.has(".move-down"),
+      GitWorkspaceSorts.chosen().get(workspace.id) ?? null];
+    const click = (): void => {
+      page.click(".th .sort", 0);
+      page.fixture.detectChanges();
+    };
+    const own: readonly unknown[] = state();
+
+    click();
+    const once: readonly unknown[] = state();
+    click();
+    const twice: readonly unknown[] = state();
+    click();
+
+    expect([own, once, twice, state(), GitWorkspaceSorts.chosen().has("open")]).toEqual([
+      [["b", "c", "a"], [], true, true, null],
+      [["a", "b", "c"], ["ascending"], false, false, new GitWorkspaceSort(GitWorkspaceColumn.Repository, false)],
+      [["c", "b", "a"], ["descending"], false, false, new GitWorkspaceSort(GitWorkspaceColumn.Repository, true)],
+      [["b", "c", "a"], [], true, true, null],
+      false
+    ]);
+  });
+
+  it("keeps focus on a row that moves as the order changes, and scrolls it into sight", async () => {
+    fresh();
+    for (const folder of ["/work/a", "/work/b", "/work/c"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open");
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 3);
+    const scrolled: HTMLElement[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    const focused: HTMLElement = screen.find(".name-cell");
+    focused.focus();
+
+    screen.click(".th .sort", 0);
+    screen.fixture.detectChanges();
+    await screen.fixture.whenStable();
+
+    expect([document.activeElement === focused, screen.texts(".name-cell"), screen.all(".name-cell").indexOf(focused), scrolled.includes(focused)])
+      .toEqual([true, ["c", "b", "a"], 2, true]);
+  });
+
+  it("keeps focus on a row whose place the new order keeps, and scrolls nothing for it", async () => {
+    fresh();
+    for (const folder of ["/work/a", "/work/b", "/work/c"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open");
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 3);
+    const scrolled: HTMLElement[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    const focused: HTMLElement = screen.all<HTMLElement>(".name-cell")[1] ?? screen.find(".name-cell");
+    focused.focus();
+
+    screen.click(".th .sort", 0);
+    screen.fixture.detectChanges();
+    await screen.fixture.whenStable();
+
+    expect([document.activeElement === focused, screen.texts(".name-cell"), screen.all(".name-cell").indexOf(focused), scrolled]).toEqual([true, ["c", "b", "a"], 1, []]);
+  });
+
+  it("lets a focused row the filter hides go, and scrolls nothing for it", async () => {
+    fresh();
+    for (const folder of ["/work/a", "/work/b"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open");
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 2);
+    const scrolled: HTMLElement[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    screen.find(".name-cell").focus();
+
+    const filter: HTMLInputElement = screen.find<HTMLInputElement>(".filter input");
+    filter.value = "b";
+    filter.dispatchEvent(new Event("input"));
+    screen.fixture.detectChanges();
+    await screen.fixture.whenStable();
+
+    expect([screen.texts(".name-cell"), scrolled]).toEqual([["b"], []]);
   });
 
   it("keeps a workspace's own order, and shows a twin's parent folder there too", async () => {

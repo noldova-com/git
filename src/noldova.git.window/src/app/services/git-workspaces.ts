@@ -11,6 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 
 import { GitWorkspace } from "../models/git-workspace.ts";
 import { GitWindowStorage } from "./git-window-storage.ts";
+import { GitWorkspaceSorts } from "./git-workspace-sorts.ts";
 
 export class GitWorkspaces {
   private static readonly KEY: string = "git.workspaces";
@@ -39,8 +40,10 @@ export class GitWorkspaces {
     return workspace;
   }
 
+  // Drops the workspace with the order its page was sorted in.
   public static remove(id: string): void {
     GitWorkspaces.save(GitWorkspaces.workspaces().filter(t => t.id !== id));
+    GitWorkspaceSorts.clear(id);
   }
 
   public static rename(id: string, name: string): void {
