@@ -66,6 +66,7 @@ export class GitRepositoryComponent {
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
+  private running: string = "";
   protected readonly isRepository: WritableSignal<boolean> = signal(true);
   protected readonly isReading: Signal<boolean> = computed(() => Object.isNull(this.branches()) && Object.isNull(this.failure()) && this.isRepository());
   protected readonly readingIndent: number = Resources.rowInsetRem + Resources.treeStepRem;
@@ -198,6 +199,10 @@ export class GitRepositoryComponent {
   }
 
   protected switchTo(folder: string, name: string): void {
+    if (this.busy()) {
+      this.sayRunning(Resources.switchBranchTitle);
+      return;
+    }
     const status: GitStatus | null = this.switchable();
     if (Object.isNull(status) || name === this.current())
       return;
@@ -219,6 +224,10 @@ export class GitRepositoryComponent {
   }
 
   protected async renameAsync(folder: string, branch: string, newName: string): Promise<void> {
+    if (this.busy()) {
+      this.sayRunning(Resources.renameBranchTitle);
+      return;
+    }
     const status: GitStatus | null = this.switchable();
     const name: string = newName.trim();
     if (Object.isNull(status) || name.length === 0)
@@ -268,6 +277,7 @@ export class GitRepositoryComponent {
 
   // Whether the write went through; a refusal or failure posts an error notification titled by the action.
   private async writeAsync(folder: string, action: string, write: () => Promise<void>): Promise<boolean> {
+    this.running = action;
     this.busy.set(true);
     let done: boolean = false;
     try {
@@ -285,6 +295,11 @@ export class GitRepositoryComponent {
         await this.readAsync(folder);
     }
     return done;
+  }
+
+  // A switch or rename asked for while a write runs runs nothing, and says which write runs.
+  private sayRunning(action: string): void {
+    void this.notices.warnAsync(action, Resources.formatWriteRunning(this.running)).catch((posting: unknown) => this.report(posting));
   }
 
   private async readAsync(folder: string): Promise<void> {

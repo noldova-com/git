@@ -524,6 +524,39 @@ describe("GitRepositoryComponent", () => {
         .toEqual([[[GitFixtures.failedNotice("Rename branch", "The branch main already exists. Choose a new name.")]], null, 1]);
     });
 
+    it("says, titled by the switch or rename asked for while a switch runs, that Git still runs the switch, and runs neither until it ends", async () => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const held: GitHeldRequests = new GitHeldRequests(context, ["git.switchBranch"], {
+        ...answers, "git.renameBranch": null, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/other"]).toJson()
+      });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitRepositoryComponent> = TestBed.createComponent(GitRepositoryComponent);
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      await domAsync(() => !Object.isNull(element.querySelector("button[title=feature]")));
+      const panel: RenderedPanel = new RenderedPanel(element, context);
+      const switchOther = (): void => {
+        panel.remoteRowOf("origin/other").querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
+      };
+      const running: string = "Git is still running Switch branch. Try again once it ends.";
+
+      await panel.openRemoteAsync(2);
+      await choose(element.querySelector<HTMLElement>("button[title=feature]") ?? element, "Rename");
+      await domAsync(() => !Object.isNull(element.querySelector(".rename input")));
+      switchOther();
+      const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.switchBranch");
+      switchOther();
+      typeInto(element.querySelector<HTMLInputElement>(".rename input"), "renamed");
+      const noticed: Promise<void> = GitFixtures.noticedAsync(context, 2);
+      element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
+      await noticed;
+      settle(null);
+      await domAsync(() => Object.isNull(element.querySelector(".spin")));
+
+      expect([requested(context, "git.switchBranch").length, requested(context, "git.renameBranch"), context.callsOf("postNotificationAsync")])
+        .toEqual([1, [], [[GitFixtures.warnedNotice("Switch branch", running)], [GitFixtures.warnedNotice("Rename branch", running)]]]);
+    });
+
     it("renames a branch by its trimmed new name, closing the field, closes it without a request on Escape or an unchanged name, and keeps it for a blank one", async () => {
       const { element, context } = await renderWithAsync({ "git.renameBranch": null });
       const field = (): HTMLInputElement | null => element.querySelector<HTMLInputElement>(".rename input");
