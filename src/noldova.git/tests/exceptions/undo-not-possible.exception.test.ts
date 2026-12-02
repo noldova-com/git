@@ -20,7 +20,7 @@ describe("UndoNotPossibleException", () => {
     const error = new UndoNotPossibleException();
 
     assert.equal(error.name, "UndoNotPossibleException");
-    assert.equal(error.message, "This write can't be undone.");
+    assert.equal(error.message, "This write can't be undone, so nothing was undone. To go back, change what it did yourself, such as by reverting its commit from the commit's details in History.");
     assert.equal(error.code, FailureCode.Refused);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);

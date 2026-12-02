@@ -20,7 +20,7 @@ describe("UndoUnknownException", () => {
     const error = new UndoUnknownException();
 
     assert.equal(error.name, "UndoUnknownException");
-    assert.equal(error.message, "The write to undo is no longer in the journal.");
+    assert.equal(error.message, "The write to undo is no longer in the journal, so nothing was undone. Open Undo again to see the writes it can still undo.");
     assert.equal(error.code, FailureCode.Stale);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);
