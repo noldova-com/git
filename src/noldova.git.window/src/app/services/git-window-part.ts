@@ -16,6 +16,7 @@ import { GitAddKind } from "../enums/git-add-kind.ts";
 import { GitPart } from "../enums/git-part.ts";
 import type { IProvidedGitHostAccount } from "../interfaces/i-provided-git-host-account.ts";
 import { Resources } from "../../resources.ts";
+import { GitActionNotices } from "./git-action-notices.ts";
 import { GitAddRequests } from "./git-add-requests.ts";
 import { GitAvatars } from "./git-avatars.ts";
 import { GitCloneFolders } from "./git-clone-folders.ts";
@@ -160,7 +161,7 @@ export class GitWindowPart implements IWindowPart {
         }));
     }
     if (GitViewOptions.takes(GitPart.View)) {
-      for (const command of GitViewCommands.contributions())
+      for (const command of GitViewCommands.contributions(new GitActionNotices(context, Resources.gitModule)))
         context.registerCommand(command);
     }
     context.registerSettingsPage(new SettingsPageContribution(Resources.accountsPage,

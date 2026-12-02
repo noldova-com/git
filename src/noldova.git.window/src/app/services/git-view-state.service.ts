@@ -326,14 +326,8 @@ export class GitViewStateService {
         : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))]);
   }
 
-  // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does, and
-  // only for the folder this view shows; for another, it says to show that repository first.
+  // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does.
   public async offerForcePushAsync(offer: GitForcePushOffer): Promise<void> {
-    if (offer.folder !== this.folder()) {
-      await this.notices.warnAsync(Resources.formatRepositoryAction(Resources.forcePushLabel, offer.folder),
-        Resources.formatShowRepositoryFirst(Resources.forcePushVerb, offer.folder));
-      return;
-    }
     const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
     dialog.componentRef?.setInput("offer", offer);
     const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));
@@ -342,14 +336,8 @@ export class GitViewStateService {
       await this.forcePushAsync(offer);
   }
 
-  // A fetch for a given folder, as a push-refused notification's Fetch runs it, fetches only while this view shows that
-  // folder; for another, it says to show that repository first.
-  public async fetchAsync(folder: string | null = null): Promise<boolean> {
-    if (!Object.isNull(folder) && folder !== this.folder()) {
-      await this.notices.warnAsync(Resources.formatRepositoryAction(Resources.fetchOfferLabel, folder), Resources.formatShowRepositoryFirst(Resources.fetchVerb, folder));
-      return false;
-    }
-    return await this.writeAsync(Resources.fetchOfferLabel, (at, basedOn) => this.client.fetchAsync(at, basedOn));
+  public fetchAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.fetchOfferLabel, (folder, basedOn) => this.client.fetchAsync(folder, basedOn));
   }
 
   public stashAsync(): Promise<boolean> {

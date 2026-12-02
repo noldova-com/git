@@ -1147,6 +1147,10 @@ export class Resources {
     return `Show ${Resources.formatHistoryTitle(folder)} in the Git view to ${verb} it.`;
   }
 
+  public static formatRepositoryBusy(verb: string, folder: string): string {
+    return `Git is busy in ${Resources.formatHistoryTitle(folder)}. Try to ${verb} it again once that ends.`;
+  }
+
   public static readonly fetchVerb: string = "fetch";
   public static readonly forcePushVerb: string = "force push";
   public static formatForcePushText(branch: string, upstream: string, shortId: string): string {
