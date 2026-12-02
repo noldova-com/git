@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { CommandContribution } from "@noldova/desktop.window";
 
+import { GitViewPhase } from "../enums/git-view-phase.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { Resources } from "../../resources.ts";
 import type { GitActionNotices } from "./git-action-notices.ts";
@@ -69,17 +70,20 @@ export class GitViewCommands {
   }
 
   // A notification's action acts on its own repository only: with no Git view, or another repository shown, it says to show
-  // that repository first, and while the view can't write, as during another action, it says to try again after.
+  // that repository first; while Git is busy there, during another action or a read, it says to try again after; and when
+  // the view couldn't read it, as for a folder that isn't a repository or a Git that is missing, it says so.
   private static async offeredAsync(notices: GitActionNotices, folder: string, action: string, verb: string,
     act: (state: GitViewStateService) => Promise<unknown>): Promise<void> {
     const state: GitViewStateService | null = GitViewCommands.front();
     const title: string = Resources.formatRepositoryAction(action, folder);
     if (Object.isNull(state) || state.folder() !== folder)
       await notices.warnAsync(title, Resources.formatShowRepositoryFirst(verb, folder));
-    else if (!state.canWrite())
+    else if (state.canWrite())
+      await act(state);
+    else if (state.busy() || state.phase() === GitViewPhase.Loading)
       await notices.warnAsync(title, Resources.formatRepositoryBusy(verb, folder));
     else
-      await act(state);
+      await notices.warnAsync(title, Resources.formatRepositoryUnread(verb, folder));
   }
 
   private static of(name: string, title: string, icon: string, key: string | null, can: (state: GitViewStateService) => boolean,

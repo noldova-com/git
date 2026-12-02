@@ -14,6 +14,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FileState, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitViewPhase } from "../../../src/app/enums/git-view-phase.ts";
 import { GitForcePushOffer } from "../../../src/app/models/git-force-push-offer.ts";
 import { GitActionNotices } from "../../../src/app/services/git-action-notices.ts";
 import { GitViewCommands } from "../../../src/app/services/git-view-commands.ts";
@@ -198,6 +199,25 @@ describe("GitViewCommands", () => {
     expect([view.requested("git.fetch"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
     expect(context.callsOf("postNotificationAsync")).toEqual([warning("Force push: project", "Git is busy in project. Try to force push it again once that ends."),
       warning("Fetch: project", "Git is busy in project. Try to fetch it again once that ends.")]);
+  });
+
+  it("says Git is busy while the Git view reads the repository, and that Git couldn't read it after a read failed, and asks and fetches nothing", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, ...writes, "git.forcePush": null, "git.status": changed.toJson() });
+    const context: FakeWindowPartContext = noticeContext();
+    view.state.status.set(null);
+    const phases: readonly GitViewPhase[] = [GitViewPhase.Loading, GitViewPhase.NotRepository, GitViewPhase.FolderUnreadable, GitViewPhase.GitMissing, GitViewPhase.GitTooOld];
+
+    for (const phase of phases) {
+      view.state.phase.set(phase);
+      await commandOf("git.fetchChanges", context).runAsync({ folder: GitFixtures.folder });
+    }
+    view.state.phase.set(GitViewPhase.Failed);
+    await commandOf("git.forcePushChanges", context).runAsync(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id).toJson());
+
+    const unread: NotificationPost[] = warning("Fetch: project", "Git couldn't read project, so it can't fetch it. The Git view says why.");
+    expect([view.requested("git.fetch"), document.querySelector("nol-git-force-push-dialog")]).toEqual([[], null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([warning("Fetch: project", "Git is busy in project. Try to fetch it again once that ends."),
+      unread, unread, unread, unread, warning("Force push: project", "Git couldn't read project, so it can't force push it. The Git view says why.")]);
   });
 
   it("fetches the repository a push-refused notification's Fetch names while the Git view shows it", async () => {
