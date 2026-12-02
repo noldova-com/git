@@ -6,7 +6,7 @@
   "parts": ["runtime", "window"],
   "dependencies": {},
   "optionalDependencies": { "checkpoints": "0.0.10", "terminal": "0.0.11" },
-  "noldovaDesktop": ">=0.0.24 <0.1.0",
+  "noldovaDesktop": ">=0.0.29 <0.1.0",
   "contributes": {
     "methods": [
       "git.status",
