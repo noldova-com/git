@@ -101,11 +101,12 @@ export class GitFixtures {
     return new FailedRequest(message);
   }
 
-  // The error notification Git posts for an action it refused or that failed, with what the person may do next.
+  // The warning Git posts for an action that went through, or ran nothing, with something to look at.
   public static warnedNotice(action: string, message: string): NotificationPost {
     return new NotificationPost(QualifiedName.parse("git.actionWarning"), null, action, message, NotificationSeverity.Warning, null, [], null);
   }
 
+  // The error notification Git posts for an action it refused or that failed, with what the person may do next.
   public static failedNotice(action: string, message: string, actions: readonly NotificationAction[] = []): NotificationPost {
     return new NotificationPost(QualifiedName.parse("git.actionFailed"), null, action, message, NotificationSeverity.Error, null, actions, null);
   }
