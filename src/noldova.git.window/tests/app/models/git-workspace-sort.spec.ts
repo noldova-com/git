@@ -85,6 +85,25 @@ describe("GitWorkspaceSort", () => {
     expect(both(column, rows)).toEqual([["a", "b", "c", "none"], ["c", "b", "a", "none"]]);
   });
 
+  it("sorts Pull request and Open by value, so None, Sign in and Unavailable go last both ways, and a full page of open pull requests after its count", () => {
+    const summary: GitRepositorySummary = new GitRepositorySummary("/w", GitFixtures.status(), false, null);
+    const rowWith = (folder: string, shown: GitBranchPullRequest | undefined, opened: GitPullRequestList | undefined): GitWorkspaceRow =>
+      new GitWorkspaceRow(folder, signal(summary), signal(shown), signal(false), signal(undefined), signal(opened));
+    const pulls: readonly GitWorkspaceRow[] = [rowWith("/w/none", GitBranchPullRequest.none(0, 0, 0), undefined), rowWith("/w/out", GitBranchPullRequest.signedOut(), undefined),
+      rowWith("/w/gone", GitBranchPullRequest.failed("The host didn't answer."), undefined), rowWith("/w/b", GitBranchPullRequest.of(pullOf(12, 0), GitPullRequestState.Open, false), undefined),
+      rowWith("/w/a", GitBranchPullRequest.of(pullOf(3, 0), GitPullRequestState.Open, false), undefined)];
+    const twelve: readonly GitPullRequestRow[] = Array.from({ length: 12 }, (_, i) => pullOf(i + 1, 0));
+    const open: readonly GitWorkspaceRow[] = [rowWith("/w/out", undefined, GitPullRequestList.signedOut()), rowWith("/w/gone", undefined, GitPullRequestList.failed("No answer.")),
+      rowWith("/w/zero", undefined, GitPullRequestList.ready([])), rowWith("/w/more", undefined, GitPullRequestList.ready(twelve, true)),
+      rowWith("/w/twelve", undefined, GitPullRequestList.ready(twelve))];
+
+    expect([pulls.slice(0, 3).map(t => t.pullRequestText()), open.map(t => t.open())]).toEqual([["None", "Sign in", "Unavailable"], ["", "", "None", "12+", "12"]]);
+    expect([both(GitWorkspaceColumn.PullRequest, pulls), both(GitWorkspaceColumn.Open, open)]).toEqual([
+      [["a", "b", "gone", "none", "out"], ["b", "a", "gone", "none", "out"]],
+      [["zero", "twelve", "more", "gone", "out"], ["more", "twelve", "zero", "gone", "out"]]
+    ]);
+  });
+
   it("leaves Sync empty without an upstream, and Fetched before any fetch", () => {
     const rows: readonly GitWorkspaceRow[] = [rowOf("/w/b", new RowValues({ hasUpstream: false })), rowOf("/w/a", new RowValues({ behind: 1 }))];
 

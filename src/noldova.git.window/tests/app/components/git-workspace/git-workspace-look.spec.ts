@@ -202,7 +202,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-workspace-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the header's colour, the title where it was, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the header's colour, an unsorted header keeping its hidden arrow's space so no title moves, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync();
     const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".th [role=columnheader]")];
@@ -215,10 +215,12 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     };
     const sortBy = async (header: HTMLElement): Promise<HTMLElement> => {
       header.querySelector<HTMLElement>(".sort")?.click();
-      await untilAsync(header, () => !Object.isNull(header.querySelector(".arrow")));
+      await untilAsync(header, () => header.hasAttribute("aria-sort") && !Object.isNull(header.querySelector(".arrow:not(.unsorted)")));
       return header.querySelector<HTMLElement>(".arrow") ?? header;
     };
     const before: number = rem(title(repository).left - box(repository).left);
+    const fetchedBefore: number = rem(title(fetched).left - box(fetched).left);
+    const hidden: string = getComputedStyle(fetched.querySelector<HTMLElement>(".arrow") ?? fetched).visibility;
     const placed = (header: HTMLElement, arrow: HTMLElement): readonly unknown[] => [rem(box(arrow).left - title(header).right),
       Math.abs(box(arrow).top + box(arrow).bottom - title(header).top - title(header).bottom) / 2 < 1, getComputedStyle(arrow).color === getComputedStyle(header).color];
 
@@ -226,7 +228,10 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     const atRepository: readonly unknown[] = [...placed(repository, repositoryArrow), rem(title(repository).left - box(repository).left) === before];
     const fetchedArrow: HTMLElement = await sortBy(fetched);
 
-    expect([atRepository, [...placed(fetched, fetchedArrow), rem(box(fetched).right - box(fetchedArrow).right)]]).toEqual([[0.125, true, true, true], [0.125, true, true, 0]]);
+    const atFetched: readonly unknown[] = [...placed(fetched, fetchedArrow), rem(box(fetched).right - box(fetchedArrow).right), rem(title(fetched).left - box(fetched).left) === fetchedBefore,
+      hidden, getComputedStyle(fetchedArrow).visibility];
+
+    expect([atRepository, atFetched]).toEqual([[0.125, true, true, true], [0.125, true, true, 0, true, "hidden", "visible"]]);
 
     await page.screenshot({ element: element.querySelector<HTMLElement>(".th") ?? element, path: `${screenshots}/git-workspace-sorted-header-${mode}.png` });
   });
@@ -404,7 +409,8 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       const table: HTMLElement = element.querySelector<HTMLElement>(".table") ?? element;
       const rows: readonly HTMLElement[] = [...table.querySelectorAll<HTMLElement>(".tr:not(.th)")];
       const header: HTMLElement = table.querySelector<HTMLElement>(".th") ?? table;
-      const shown = (row: HTMLElement): readonly string[] => [...row.children].filter(t => getComputedStyle(t).display !== "none").map(t => (t.textContent ?? "").trim());
+      const shown = (row: HTMLElement): readonly string[] => [...row.children].filter(t => getComputedStyle(t).display !== "none")
+        .map(t => (t.querySelector(".sort")?.firstChild?.textContent ?? t.textContent ?? "").trim());
       const lefts = (row: HTMLElement): readonly number[] => [...row.children].filter(t => getComputedStyle(t).display !== "none").map(t => rem(box(t).left));
 
       await page.screenshot({ element: main, path: `${screenshots}/git-workspace-30rem-${mode}.png` });

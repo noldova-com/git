@@ -258,7 +258,8 @@ describe("GitWorkspaceComponent", () => {
     expect(rem(row.children[6] ?? row).width).toBeCloseTo(5, 2);
     expect(rem(row.children[7] ?? row).width).toBeCloseTo(6.5, 2);
     expect(rem(row.children[8] ?? row).width).toBeCloseTo(5.5, 2);
-    expect(screen.texts(".th [role=columnheader]")).toEqual(["Select", "Repository", "Branch", "Sync", "Changes", "Pull request", "Checks", "Open", "Fetched"]);
+    expect(screen.all(".th [role=columnheader]").map(t => t.querySelector(".sort")?.firstChild?.textContent ?? Screen.textOf(t)))
+      .toEqual(["Select", "Repository", "Branch", "Sync", "Changes", "Pull request", "Checks", "Open", "Fetched"]);
     expect(rem(screen.find(".side .row")).height).toBeCloseTo(1.625, 2);
     expect(rem(screen.find(".filter")).width).toBeCloseTo(14, 2);
     expect([screen.element.querySelectorAll(".across, aside").length, rem(screen.find("main")).width]).toEqual([0, 90]);
@@ -855,9 +856,10 @@ describe("GitWorkspaceComponent", () => {
     const screen: Screen = Screen.render("open");
     await screen.untilAsync(() => screen.texts(".name-cell").length === 3);
     const scrolled: HTMLElement[] = [];
-    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
       scrolled.push(this);
     });
+    onTestFinished(() => spy.mockRestore());
     const focused: HTMLElement = screen.find(".name-cell");
     focused.focus();
 
@@ -869,6 +871,27 @@ describe("GitWorkspaceComponent", () => {
       .toEqual([true, ["c", "b", "a"], 2, true]);
   });
 
+  it("keeps focus on a row whose place the new order keeps, and scrolls nothing for it", async () => {
+    fresh();
+    for (const folder of ["/work/a", "/work/b", "/work/c"])
+      GitRecentRepositories.remember(folder);
+    const screen: Screen = Screen.render("open");
+    await screen.untilAsync(() => screen.texts(".name-cell").length === 3);
+    const scrolled: HTMLElement[] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+      scrolled.push(this);
+    });
+    onTestFinished(() => spy.mockRestore());
+    const focused: HTMLElement = screen.all<HTMLElement>(".name-cell")[1] ?? screen.find(".name-cell");
+    focused.focus();
+
+    screen.click(".th .sort", 0);
+    screen.fixture.detectChanges();
+    await screen.fixture.whenStable();
+
+    expect([document.activeElement === focused, screen.texts(".name-cell"), screen.all(".name-cell").indexOf(focused), scrolled]).toEqual([true, ["c", "b", "a"], 1, []]);
+  });
+
   it("lets a focused row the filter hides go, and scrolls nothing for it", async () => {
     fresh();
     for (const folder of ["/work/a", "/work/b"])
@@ -876,9 +899,10 @@ describe("GitWorkspaceComponent", () => {
     const screen: Screen = Screen.render("open");
     await screen.untilAsync(() => screen.texts(".name-cell").length === 2);
     const scrolled: HTMLElement[] = [];
-    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+    const spy = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
       scrolled.push(this);
     });
+    onTestFinished(() => spy.mockRestore());
     screen.find(".name-cell").focus();
 
     const filter: HTMLInputElement = screen.find<HTMLInputElement>(".filter input");

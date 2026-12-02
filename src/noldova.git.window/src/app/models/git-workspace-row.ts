@@ -40,6 +40,8 @@ export class GitWorkspaceRow {
   public readonly checksTone: Signal<string>;
   public readonly failing: Signal<number>;
   public readonly hostState: Signal<GitPullRequestsState | null>;
+  // The repository's open pull requests once the host listed them, which Open shows.
+  public readonly openListed: Signal<GitPullRequestList | null>;
   public readonly open: Signal<string>;
   public readonly openTitle: Signal<string>;
   public readonly views: Signal<ReadonlySet<GitWorkspaceView>>;
@@ -71,10 +73,11 @@ export class GitWorkspaceRow {
     this.checksTone = computed(() => GitWorkspaceRow.checksToneOf(counted()));
     this.failing = computed(() => counted()?.failing ?? 0);
     this.hostState = computed(() => pullRequest()?.state ?? null);
-    const ready: Signal<GitPullRequestList | null> = computed(() => {
+    this.openListed = computed(() => {
       const listed: GitPullRequestList | null | undefined = opened();
       return Object.isNullOrUndefined(listed) || listed.state !== GitPullRequestsState.Ready ? null : listed;
     });
+    const ready: Signal<GitPullRequestList | null> = this.openListed;
     this.open = computed(() => {
       const listed: GitPullRequestList | null = ready();
       return Object.isNull(listed) ? "" : Resources.formatOpenPullRequests(listed.rows.length, listed.hasMore, listed.rows.filter(t => t.failing > 0).length);

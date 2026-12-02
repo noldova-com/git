@@ -140,17 +140,19 @@ export class GitWorkspaceComponent {
   protected readonly across: Signal<GitWorkspaceAcross> = computed(() => new GitWorkspaceAcross(this.instance(), this.allRows(), this.runs(), this.reviews(), this.page));
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef<HTMLElement>);
   private rowFocus: HTMLElement | null = null;
+  private rowFocusPlace: number = -1;
   private readonly nameField: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild("nameField", { read: ElementRef<HTMLInputElement> });
 
   public constructor() {
     // A row that moves as the order changes keeps its focus, which the browser drops as the row's element moves: the
-    // control focused in a row is noted before the rows render and focused again after, and the table scrolls so it
-    // stays in sight. A row the filter hides takes its focus with it.
+    // control focused in a row, and the row's place, are noted before the rows render, and after, the control is focused
+    // again and, only when its row moved, scrolled into sight. A row the filter hides takes its focus with it.
     effect(() => {
       this.rows();
       const focused: Element | null = document.activeElement;
       this.rowFocus = focused instanceof HTMLElement && this.host.nativeElement.contains(focused) && !Object.isNull(focused.closest(Resources.workspaceRowSelector)) ? focused
         : null;
+      this.rowFocusPlace = Object.isNull(this.rowFocus) ? -1 : this.placeOf(this.rowFocus);
     });
     afterRenderEffect(() => {
       this.rows();
@@ -158,7 +160,8 @@ export class GitWorkspaceComponent {
       if (Object.isNull(kept) || !kept.isConnected)
         return;
       kept.focus({ preventScroll: true });
-      kept.scrollIntoView({ block: "nearest" });
+      if (this.placeOf(kept) !== this.rowFocusPlace)
+        kept.scrollIntoView({ block: "nearest" });
     });
     effect(() => {
       const kind: GitAddKind | null = GitAddRequests.asked();
@@ -336,6 +339,11 @@ export class GitWorkspaceComponent {
       GitRecentRepositories.forget(folders);
     else
       GitWorkspaces.removeFolders(workspace.id, folders);
+  }
+
+  // The place among the rows of the row that holds an element.
+  private placeOf(element: HTMLElement): number {
+    return [...this.host.nativeElement.querySelectorAll(Resources.workspaceRowSelector)].findIndex(t => t.contains(element));
   }
 
   // A header's click sorts by its column, and a second one reverses it; on a workspace a third returns it to its own order.

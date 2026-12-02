@@ -8,19 +8,24 @@
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { GitWorkspaceColumn } from "../../../src/app/enums/git-workspace-column.ts";
 import type { GitWorkspace } from "../../../src/app/models/git-workspace.ts";
+import { GitWorkspaceSort } from "../../../src/app/models/git-workspace-sort.ts";
 import { GitRecentRepositories } from "../../../src/app/services/git-recent-repositories.ts";
+import { GitWorkspaceSorts } from "../../../src/app/services/git-workspace-sorts.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
 
 describe("GitWorkspaces", () => {
   const fresh = (): void => {
     localStorage.clear();
     GitWorkspaces.restore();
+    GitWorkspaceSorts.restore();
     GitRecentRepositories.restore();
     onTestFinished(() => {
       vi.restoreAllMocks();
       localStorage.clear();
       GitWorkspaces.restore();
+      GitWorkspaceSorts.restore();
       GitRecentRepositories.restore();
     });
   };
@@ -37,8 +42,11 @@ describe("GitWorkspaces", () => {
     GitWorkspaces.addFolder(sites.id, "/c");
     GitWorkspaces.moveFolders(sites.id, new Set(["/c"]), -1);
     GitWorkspaces.removeFolders(sites.id, new Set(["/a"]));
+    GitWorkspaceSorts.choose(apps.id, new GitWorkspaceSort(GitWorkspaceColumn.Sync, false));
+    GitWorkspaceSorts.choose(sites.id, new GitWorkspaceSort(GitWorkspaceColumn.Branch, false));
     GitWorkspaces.remove(apps.id);
 
+    expect([...GitWorkspaceSorts.chosen().keys()]).toEqual([sites.id]);
     expect(GitWorkspaces.find(sites.id)?.toJson()).toEqual({ id: sites.id, name: "Websites", folders: ["/c", "/b"] });
     expect([GitWorkspaces.find(apps.id), GitWorkspaces.list().length]).toEqual([null, 1]);
     expect(stored("git.workspaces")).toEqual([{ id: sites.id, name: "Websites", folders: ["/c", "/b"] }]);

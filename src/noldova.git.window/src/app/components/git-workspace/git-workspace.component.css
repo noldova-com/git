@@ -236,6 +236,11 @@
   font-size: 0.875rem;
 }
 
+/* An unsorted header keeps its arrow's space, so a right-aligned title doesn't move when its column is sorted. */
+.arrow.unsorted {
+  visibility: hidden;
+}
+
 .link {
   min-width: 0;
   overflow: hidden;

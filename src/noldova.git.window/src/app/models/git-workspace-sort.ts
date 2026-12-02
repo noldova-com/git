@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { GitWorkspaceColumn } from "../enums/git-workspace-column.ts";
+import type { GitPullRequestList } from "./git-pull-request-list.ts";
 import type { GitRepositorySummary } from "./git-repository-summary.ts";
 import type { GitWorkspaceRow } from "./git-workspace-row.ts";
 
@@ -20,6 +21,8 @@ export class GitWorkspaceSort {
 
   private static readonly collator: Intl.Collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   private static readonly weight: number = 1_000_000;
+  private static readonly moreWeight: number = 0.5;
+  private static readonly textColumns: readonly GitWorkspaceColumn[] = [GitWorkspaceColumn.Repository, GitWorkspaceColumn.Branch, GitWorkspaceColumn.PullRequest];
 
   public readonly column: GitWorkspaceColumn;
   public readonly isDescending: boolean;
@@ -35,29 +38,42 @@ export class GitWorkspaceSort {
   }
 
   public apply(rows: readonly GitWorkspaceRow[]): readonly GitWorkspaceRow[] {
-    return [...rows].sort((a, b) => this.compareKeys(this.keyOf(a), this.keyOf(b)) || GitWorkspaceSort.compareText(a.name, b.name)
+    const isText: boolean = GitWorkspaceSort.textColumns.includes(this.column);
+    return [...rows].sort((a, b) => (isText ? this.compareKeys(this.textKeyOf(a), this.textKeyOf(b), GitWorkspaceSort.compareText)
+      : this.compareKeys(this.numberKeyOf(a), this.numberKeyOf(b), (left, right) => left - right)) || GitWorkspaceSort.compareText(a.name, b.name)
       || GitWorkspaceSort.compareText(a.parent, b.parent));
   }
 
-  private compareKeys(left: string | number | null, right: string | number | null): number {
+  private compareKeys<T>(left: T | null, right: T | null, compare: (left: T, right: T) => number): number {
     if (Object.isNull(left) || Object.isNull(right))
       return Number(Object.isNull(left)) - Number(Object.isNull(right));
-    const order: number = typeof left === "number" ? left - Number(right) : GitWorkspaceSort.compareText(left, String(right));
+    const order: number = compare(left, right);
     return this.isDescending ? -order : order;
   }
 
-  private keyOf(row: GitWorkspaceRow): string | number | null {
+  // Repository by name; Branch by name, none for a detached head or a folder not read; Pull request by the pull request's
+  // label, none for a branch without one or a host that can't be asked.
+  private textKeyOf(row: GitWorkspaceRow): string | null {
     switch (this.column) {
       case GitWorkspaceColumn.Repository:
         return row.name;
       case GitWorkspaceColumn.Branch:
-        return GitWorkspaceSort.textOrNull(row.branch());
-      case GitWorkspaceColumn.PullRequest:
-        return GitWorkspaceSort.textOrNull(row.pullRequestText());
+        return row.branch().length === 0 ? null : row.branch();
+      default:
+        return row.pullRequest()?.label ?? null;
+    }
+  }
+
+  // Checks by failing checks; Open by how many pull requests are open, more after a full page, none while the host can't
+  // be asked.
+  private numberKeyOf(row: GitWorkspaceRow): number | null {
+    switch (this.column) {
       case GitWorkspaceColumn.Checks:
         return row.checks().length === 0 ? null : row.failing();
-      case GitWorkspaceColumn.Open:
-        return GitWorkspaceSort.textOrNull(row.open());
+      case GitWorkspaceColumn.Open: {
+        const listed: GitPullRequestList | null = row.openListed();
+        return Object.isNull(listed) ? null : listed.rows.length + (listed.hasMore ? GitWorkspaceSort.moreWeight : 0);
+      }
       default:
         return this.summaryKeyOf(row.summary());
     }
@@ -72,10 +88,6 @@ export class GitWorkspaceSort {
     if (this.column === GitWorkspaceColumn.Changes)
       return summary.conflicts * GitWorkspaceSort.weight + summary.files;
     return Object.isNull(summary.fetchedAt) ? null : Date.parse(summary.fetchedAt);
-  }
-
-  private static textOrNull(text: string): string | null {
-    return text.length === 0 ? null : text;
   }
 
   private static compareText(left: string, right: string): number {

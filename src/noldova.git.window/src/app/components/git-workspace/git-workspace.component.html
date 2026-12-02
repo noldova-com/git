@@ -66,7 +66,7 @@ LICENSE file in the root directory of this source tree.
         @for (header of headers; track header.column) {
           @let sorted = ariaSortOf(header.column);
           <span role="columnheader" [class]="header.className" [attr.aria-sort]="sorted">
-            <button type="button" class="sort" (click)="sortBy(header.column)">{{ header.title }}@if (sorted) {<span class="material-symbols-rounded arrow" aria-hidden="true">{{ sorted === resources.descendingSort ? resources.descendingIcon : resources.ascendingIcon }}</span>}</button>
+            <button type="button" class="sort" (click)="sortBy(header.column)">{{ header.title }}<span class="material-symbols-rounded arrow" [class.unsorted]="!sorted" aria-hidden="true">{{ sorted === resources.descendingSort ? resources.descendingIcon : resources.ascendingIcon }}</span></button>
           </span>
         }
       </div>
