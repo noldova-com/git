@@ -198,7 +198,7 @@ describe("GitViewStateService", () => {
     expect(failed).toEqual(["No chat is shown.", null]);
   });
 
-  it("shows No folder, with no failure, when the app gives no folder", async () => {
+  it("shows No folder, with no failure, when the app gives no folder, and pushes nothing then", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     const { state, chosen } = start(context);
@@ -207,7 +207,9 @@ describe("GitViewStateService", () => {
     TestBed.tick();
 
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NoFolder);
-    expect(state.readFailure()).toBe("");
+    const pushed: boolean = await state.pushAsync();
+
+    expect([state.readFailure(), pushed, context.callsOf("requestAsync").some(t => t[0] === "git.push"), context.callsOf("postNotificationAsync")]).toEqual(["", false, false, []]);
   });
 
   it("reads the status again when its folder changes on disk, and ignores another folder's change", async () => {
