@@ -55,8 +55,10 @@ export class GitBranchCardComponent {
   }
 
   protected toggle(): void {
-    if (this.state.busy())
+    if (this.state.busy()) {
+      void this.state.sayRunningAsync(this.resources.switchBranchLabel);
       return;
+    }
     if (this.isOpen()) {
       this.close();
       return;

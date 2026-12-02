@@ -1147,6 +1147,10 @@ export class Resources {
     return `Show ${Resources.formatHistoryTitle(folder)} in the Git view to ${verb} it.`;
   }
 
+  public static formatWriteRunning(running: string): string {
+    return `Git is still running ${running}. Try again once it ends.`;
+  }
+
   public static formatRepositoryBusy(verb: string, folder: string): string {
     return `Git is busy in ${Resources.formatHistoryTitle(folder)}. Try to ${verb} it again once that ends.`;
   }
