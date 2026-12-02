@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.19
+
+- Git needs checkpoints 0.0.11 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.11. Its comparison of a checkpoint with the folder walks only the paths that changed since its newest whole capture, through Git's fsmonitor daemon, and its comparison of a checkpoint captured with given paths, such as a stash apply's or a discard's, reads only those paths, so both take far less time in a large folder; checkpoints 0.0.11 takes Noldova Desktop 0.0.29 or later (#264).
+- Every package needs Noldova Desktop 0.0.29 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.29, and the window packages pin Noldova Desktop 0.0.29's packages, `@noldova/ui.components.angular` 0.0.52 and Angular 22.3.2 (#246).
+
 ## 0.0.18
 
 - Git's actions report what they refused, what failed, or what went through with something to look at, as notifications that stay in the notification list until dismissed, rather than as a line in each view. `GitActionNotices`, exported from `@noldova/git.window`, posts them as `<module>.actionFailed`, `<module>.actionWarning` and `<module>.actionDone`, which each module's `module.json` declares, titled by the action as its control names it. This covers the Git view's and History's writes; the Repository view's branch, tag and stash actions; conflict resolution; Clone; a pull request thread's replies and resolves; Azure DevOps' votes, Complete, auto-complete, Abandon, Add reviewer, New branch and Switch account, and the pull after completing; and GitHub's Switch account and Add account. The sign-in flows and the Azure DevOps branch dialog's "base not found" stay inline (#256).
