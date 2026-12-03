@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.20
+
+- Every package needs Noldova Desktop 0.0.30 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.30, and the window packages pin Noldova Desktop 0.0.30's packages, `@noldova/ui.components.angular` 0.0.56 and `@angular/cdk` 22.3.2 (#275).
+- Git needs terminal 0.0.12 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.12 (#275).
+- The undo of a stash apply or pop is refused once a path the apply changed has changed since, rather than putting the stash's version back over the edit (#262).
+- An undo whose checkpoint the checkpoints module no longer holds is refused, and its entry leaves the journal, so Undo stops offering a write that can't be undone (#269).
+- Edit > Undo posts Git's refusal or failure of an undo as Undo's failure notification, `git.actionFailed` titled "Undo", as the Git view's Undo does (#270).
+- A write the Git view holds while another runs, asked for from a command, a menu or the branch card's name, posts a warning, `git.actionWarning` titled by the action asked for, that names the write still running (#271).
+- Each refusal of an undo names a next step for its case, such as where to look at what moved, or to turn the checkpoints module on and undo again (#272).
+
 ## 0.0.19
 
 - Git needs checkpoints 0.0.11 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.11. Its comparison of a checkpoint with the folder walks only the paths that changed since its newest whole capture, through Git's fsmonitor daemon, and its comparison of a checkpoint captured with given paths, such as a stash apply's or a discard's, reads only those paths, so both take far less time in a large folder; checkpoints 0.0.11 takes Noldova Desktop 0.0.29 or later (#264).
