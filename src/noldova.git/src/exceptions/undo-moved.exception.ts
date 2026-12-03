@@ -16,7 +16,7 @@ export class UndoMovedException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor() {
-    super(Resources.undoMoved);
+  public constructor(message: string = Resources.undoMoved) {
+    super(message);
   }
 }

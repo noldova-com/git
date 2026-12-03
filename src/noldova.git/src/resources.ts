@@ -739,10 +739,12 @@ export class Resources {
   public static readonly stringType: string = "string";
   public static readonly booleanType: string = "boolean";
   public static readonly integerType: string = "integer";
-  public static readonly undoUnknown: string = "The write to undo is no longer in the journal, so nothing was undone. Open Undo again to see the writes it can still undo.";
+  public static readonly undoUnknown: string = "The write to undo is no longer in the journal, so nothing was undone. Open Recent actions again to see the writes it can still undo.";
   public static readonly rebasePlanMoved: string = "The branch has moved since its rebase plan was read, so its steps no longer match the commits to rebase; read the plan again.";
   public static readonly rebaseRangeArguments: readonly string[] = ["rev-list", "--no-merges", "--right-only"];
   public static readonly undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to.";
+  public static readonly undoIndexMoved: string = "What is staged has changed since the write, so undoing it would lose that change. Nothing was undone: look at Staged in the Git view, and stage or unstage it back yourself if you still want to.";
+  public static readonly undoStashInTheWay: string = "Changes in the working folder are in the way of putting the stash back. Nothing was undone: commit, stash or discard them, then undo again.";
   public static readonly undoPathsChanged: string = "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.";
   public static readonly linkFingerprintKind: string = "link";
   public static readonly folderFingerprintKind: string = "folder";
@@ -756,6 +758,7 @@ export class Resources {
   public static readonly checkpointIdentityPrefix: string = "git-";
   public static readonly checkpointIdentityHash: string = "sha256";
   public static readonly checkpointIdentityLength: number = 40;
+  public static readonly undoCheckpointsOff: string = "The checkpoints module is off, so this write can't be undone now. Nothing was undone: turn checkpoints on, then undo again.";
   public static readonly undoNotPossible: string = "This write can't be undone, so nothing was undone. To go back, change what it did yourself, such as by reverting its commit from the commit's details in History.";
   public static readonly checkpointGone: string = "The checkpoint this undo needs is gone, so the write can't be undone. Undo no longer offers it.";
   public static readonly undoDuringOperation: string = "Finish or abort the merge, rebase, cherry-pick or revert in progress before undoing a write.";

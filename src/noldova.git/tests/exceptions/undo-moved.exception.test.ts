@@ -16,7 +16,7 @@ import { GitFailureException } from "../../src/exceptions/git-failure.exception.
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 
 describe("UndoMovedException", () => {
-  test("carries its codes, message and facts", () => {
+  test("carries its codes, message and facts, or the message it is given", () => {
     const error = new UndoMovedException();
 
     assert.equal(error.name, "UndoMovedException");
@@ -25,5 +25,6 @@ describe("UndoMovedException", () => {
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);
     assert.ok(error instanceof GitFailureException);
+    assert.equal(new UndoMovedException("Another reason.").message, "Another reason.");
   });
 });

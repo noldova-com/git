@@ -155,7 +155,8 @@ describe("UndoWriter", () => {
     const again = await writeAsync(new StageWriter(runner, hooks, filters, ["a.txt"]));
     await repository.writeAsync("c.txt", "c\n");
     await repository.runGitAsync(["add", "c.txt"]);
-    await refusedAsync(undoAsync(again), UndoMovedException, FailureCode.Stale);
+    await assert.rejects(undoAsync(again), (error: unknown) => error instanceof UndoMovedException && error.code === FailureCode.Stale
+      && error.message === "What is staged has changed since the write, so undoing it would lose that change. Nothing was undone: look at Staged in the Git view, and stage or unstage it back yourself if you still want to.");
   });
 
   test("undoes a branch made and switched to by switching back and deleting it, and a branch made at a commit by deleting it", async () => {
@@ -406,7 +407,7 @@ describe("UndoWriter", () => {
 
     const commit = await commitAsync("c.txt");
     await repository.runGitAsync(["switch", "--quiet", "side"]);
-    await refusedAsync(undoAsync(commit), UndoMovedException, FailureCode.Stale);
+    await assert.rejects(undoAsync(commit), (error: unknown) => error instanceof UndoMovedException && error.code === FailureCode.Stale && error.message === "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to.");
 
     await repository.runGitAsync(["switch", "--quiet", "main"]);
     await repository.writeAsync("a.txt", "main a\n");
@@ -609,7 +610,8 @@ describe("UndoWriter", () => {
     const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
     checkpoints = null;
 
-    await refusedAsync(undoAsync(discard), UndoNotPossibleException, FailureCode.Refused);
+    await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoNotPossibleException && error.code === FailureCode.Refused
+      && error.message === "The checkpoints module is off, so this write can't be undone now. Nothing was undone: turn checkpoints on, then undo again.");
 
     assert.equal(journal.find(folders.commonGitFolder, discard.id)?.id, discard.id);
   });

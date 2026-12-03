@@ -277,8 +277,10 @@ describe("StashWriter", () => {
     await changeAsync();
     const entry = await stashAsync(null, true);
     const stash = await stashIdOf();
+    const messages: string[] = [];
     const moved = (error: unknown): boolean => {
       assert.ok(error instanceof UndoMovedException);
+      messages.push(error.message);
       return true;
     };
 
@@ -294,6 +296,8 @@ describe("StashWriter", () => {
     await assert.rejects(undoAsync(entry), moved);
 
     assert.deepEqual([dirty, headMoved], [[" M a.txt\n", stash], ["", stash]]);
+    assert.deepEqual(messages, ["Changes in the working folder are in the way of putting the stash back. Nothing was undone: commit, stash or discard them, then undo again.",
+      "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to.", "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to."]);
     assert.deepEqual([await statusOf(), (await stashesOf()).length, journal.find(folders.commonGitFolder, entry.id)?.id], ["", 2, entry.id]);
   });
 });
