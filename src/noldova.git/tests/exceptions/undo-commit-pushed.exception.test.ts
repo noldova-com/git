@@ -20,7 +20,7 @@ describe("UndoCommitPushedException", () => {
     const error = new UndoCommitPushedException();
 
     assert.equal(error.name, "UndoCommitPushedException");
-    assert.equal(error.message, "The last commit is already on the branch's upstream; undoing it would change pushed history.");
+    assert.equal(error.message, "The last commit is already on the branch's upstream; undoing it would change pushed history. Revert it instead, from the commit's details in History, which adds a commit that takes its changes back.");
     assert.equal(error.code, FailureCode.Refused);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);

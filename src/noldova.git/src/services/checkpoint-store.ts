@@ -52,7 +52,7 @@ export class CheckpointStore {
   public async restoreAsync(top: string, checkpoint: string, paths: readonly string[], signal?: AbortSignal, beforeRestore?: () => Promise<void>): Promise<void> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))
-      throw new UndoNotPossibleException();
+      throw new UndoNotPossibleException(Resources.undoCheckpointsOff);
     const folder = CheckpointStore.folderOf(top);
     const preview = await CheckpointStore.withinAsync(within => checkpoints.previewRestoreAsync(new PreviewRequest(folder, checkpoint, paths), within),
       Resources.previewTimedOut, signal);
