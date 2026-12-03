@@ -26,7 +26,7 @@ class TestTiming {
   private readonly times: Map<string, number[]> = new Map();
 
   public async runAsync(): Promise<number> {
-    const factor = TestTiming.factor(process.env[Resources.timingFactorVariable]);
+    const factor = TestTiming.parseFactor(process.env[Resources.timingFactorVariable]);
     const folder = path.join(TestTiming.root, ...Resources.timingFolder);
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true });
@@ -75,7 +75,7 @@ class TestTiming {
     return over === 0 ? Resources.successExitCode : Resources.failureExitCode;
   }
 
-  private static factor(value: string | undefined): number {
+  private static parseFactor(value: string | undefined): number {
     if (Object.isUndefined(value) || value === "")
       return Resources.defaultTimingFactor;
     const factor = Number(value);
