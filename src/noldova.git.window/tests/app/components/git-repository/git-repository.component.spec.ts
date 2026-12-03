@@ -561,6 +561,38 @@ describe("GitRepositoryComponent", () => {
         .toEqual([1, [], [[GitFixtures.warnedNotice("Switch branch", running)], [GitFixtures.warnedNotice("Rename branch", running)]]]);
     });
 
+    it("reports a warning Desktop fails to post for a switch asked for while a switch runs", async () => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const held: GitHeldRequests = new GitHeldRequests(context, ["git.switchBranch"], {
+        ...answers, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/other"]).toJson()
+      });
+      GitFixtures.setUp(context);
+      const fixture: ComponentFixture<GitRepositoryComponent> = TestBed.createComponent(GitRepositoryComponent);
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      await domAsync(() => !Object.isNull(element.querySelector("button[title=feature]")));
+      const panel: RenderedPanel = new RenderedPanel(element, context);
+      const handled: string[] = [];
+      const reported: Promise<void> = new Promise(resolve => {
+        vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => {
+          handled.push(String(error));
+          resolve();
+        });
+      });
+      context.answer("postNotificationAsync", async () => await Promise.reject(new Error("posting broke")));
+
+      await panel.openRemoteAsync(2);
+      panel.remoteRowOf("origin/other").querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
+      const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.switchBranch");
+      panel.remoteRowOf("origin/main").querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
+      await reported;
+      settle(null);
+      await domAsync(() => Object.isNull(element.querySelector(".spin")));
+
+      expect([handled, context.callsOf("postNotificationAsync")]).toEqual([["Error: posting broke"],
+        [[GitFixtures.warnedNotice("Switch branch", "Git is still running Switch branch. Try again once it ends.")]]]);
+    });
+
     it("renames a branch by its trimmed new name, closing the field, closes it without a request on Escape or an unchanged name, and keeps it for a blank one", async () => {
       const { element, context } = await renderWithAsync({ "git.renameBranch": null });
       const field = (): HTMLInputElement | null => element.querySelector<HTMLInputElement>(".rename input");
