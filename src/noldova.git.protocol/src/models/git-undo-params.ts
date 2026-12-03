@@ -18,7 +18,7 @@ export class GitUndoParams {
   public readonly basedOn: string;
   public readonly progress: string | null;
 
-  public constructor(folder: string, id: string, basedOn: string, progress: string | null = null, reader?: JsonReader) {
+  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader, progress: string | null = null) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     FieldCheck.requireText(id, Resources.idField, reader);
     FieldCheck.requireLine(id, Resources.idField, reader);
@@ -37,8 +37,8 @@ export class GitUndoParams {
   public static fromJson(value: unknown, path?: string): GitUndoParams {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitUndoParams.FIELDS);
-    return new GitUndoParams(reader.readString(Resources.folderField), reader.readString(Resources.idField), reader.readString(Resources.basedOnField),
-      reader.hasField(Resources.progressField) ? reader.readString(Resources.progressField) : null, reader);
+    return new GitUndoParams(reader.readString(Resources.folderField), reader.readString(Resources.idField), reader.readString(Resources.basedOnField), reader,
+      reader.hasField(Resources.progressField) ? reader.readString(Resources.progressField) : null);
   }
 
   public toJson(): JsonObject {

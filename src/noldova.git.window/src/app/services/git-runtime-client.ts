@@ -208,7 +208,7 @@ export class GitRuntimeClient {
   }
 
   public async undoAsync(folder: string, id: string, basedOn: string, progress: string | null = null): Promise<void> {
-    await this.context.requestAsync(GitNames.undoMethod, new GitUndoParams(folder, id, basedOn, progress).toJson());
+    await this.context.requestAsync(GitNames.undoMethod, new GitUndoParams(folder, id, basedOn, undefined, progress).toJson());
   }
 
   public async cancelUndoAsync(progress: string): Promise<void> {

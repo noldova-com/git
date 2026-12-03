@@ -5353,11 +5353,11 @@ export declare class GitUndoParams {
    * @param folder The repository's folder.
    * @param id The journal entry's id.
    * @param basedOn The status fingerprint.
-   * @param progress The progress id, one line and not empty, or null; null by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param progress The progress id, one line and not empty, or null; null by default.
    * @throws {ProtocolFieldException} When a field holds a value the protocol refuses.
    */
-  public constructor(folder: string, id: string, basedOn: string, progress?: string | null, reader?: JsonReader);
+  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader, progress?: string | null);
 
   /**
    * Reads the parameters from their JSON form.

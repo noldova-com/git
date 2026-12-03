@@ -29,12 +29,12 @@ describe("GitUndoParams", () => {
   });
 
   it("keeps a progress id when given, reads it back, and refuses an empty or multi-line one", () => {
-    const params = new GitUndoParams("/home/a/repo", "7", "print", "u1");
+    const params = new GitUndoParams("/home/a/repo", "7", "print", undefined, "u1");
 
     assert.deepEqual(params.toJson(), { folder: "/home/a/repo", id: "7", basedOn: "print", progress: "u1" });
     assert.deepEqual(GitUndoParams.fromJson(params.toJson()), params);
     assert.equal(new GitUndoParams("/home/a/repo", "7", "print").progress, null);
-    assert.throws(() => new GitUndoParams("/home/a/repo", "7", "print", ""), { name: "ProtocolFieldException", field: "progress" });
+    assert.throws(() => new GitUndoParams("/home/a/repo", "7", "print", undefined, ""), { name: "ProtocolFieldException", field: "progress" });
     assert.throws(() => GitUndoParams.fromJson({ folder: "/home/a/repo", id: "7", basedOn: "p", progress: "u1\nu2" }), { name: "ProtocolFieldException", field: "$.progress" });
   });
 });

@@ -76,6 +76,7 @@ import { FetchWriter } from "./services/fetch.writer.ts";
 import { StashEntryWriter } from "./services/stash-entry.writer.ts";
 import { StashWriter } from "./services/stash.writer.ts";
 import { CloneWriter } from "./services/clone.writer.ts";
+import { CloneCancel } from "./services/clone-cancel.ts";
 import { InitWriter } from "./services/init.writer.ts";
 import { FilterOptionsReader } from "./services/filter-options.reader.ts";
 import { GitVersionReader } from "./services/git-version.reader.ts";
@@ -372,17 +373,17 @@ export class RuntimePart implements IRuntimePart {
     for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod])
       registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
-    const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
+    const running: Set<CloneCancel> = new Set();
     const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,
       write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
           const window = windowOf(request.client, request.window);
           const params = parse(request.payload);
-          const entry = { key: keyOf(request.connection, progressOf(params)), cancel: new AbortController() };
+          const entry = new CloneCancel(keyOf(request.connection, progressOf(params)));
           running.add(entry);
           try {
-            await writes.runNewAsync(write(params, request.connection, window), t => repositories.readAsync(t), AbortSignal.any([request.signal, entry.cancel.signal]));
+            await writes.runNewAsync(write(params, request.connection, window), t => repositories.readAsync(t), AbortSignal.any([request.signal, entry.signal]));
           } finally {
             running.delete(entry);
           }
@@ -400,7 +401,7 @@ export class RuntimePart implements IRuntimePart {
         const key = keyOf(request.connection, GitCloneCancelParams.fromJson(request.payload).progress);
         for (const entry of running)
           if (entry.key === key)
-            entry.cancel.abort(new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.cloneCancelled)));
+            entry.cancel();
         return null;
       })
     });
