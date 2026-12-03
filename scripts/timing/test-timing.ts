@@ -12,6 +12,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
+import { TimingFactorInvalidException } from "../exceptions/timing-factor-invalid.exception.ts";
 import { RepositoryModule } from "../models/repository-module.ts";
 import { TestTimes } from "../models/test-times.ts";
 import { Resources } from "../resources.ts";
@@ -25,6 +26,7 @@ class TestTiming {
   private readonly times: Map<string, number[]> = new Map();
 
   public async runAsync(): Promise<number> {
+    const factor = TestTiming.factor(process.env[Resources.timingFactorVariable]);
     const folder = path.join(TestTiming.root, ...Resources.timingFolder);
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true });
@@ -45,7 +47,7 @@ class TestTiming {
         await this.readAsync(windowReport);
       }
     }
-    return await this.judgeAsync();
+    return await this.judgeAsync(factor);
   }
 
   private async readAsync(report: string): Promise<void> {
@@ -53,13 +55,13 @@ class TestTiming {
       this.times.set(file, [...this.times.get(file) ?? [], milliseconds]);
   }
 
-  private async judgeAsync(): Promise<number> {
+  private async judgeAsync(factor: number): Promise<number> {
     const listed = await TestTimes.readListedAsync(TestTiming.root);
     let over = 0;
     for (const [file, times] of [...this.times].sort(([left], [right]) => left < right ? -1 : Number(left > right))) {
       const median = TestTiming.median(times);
       const allowed = listed.get(file);
-      const limit = Object.isUndefined(allowed) ? Resources.fileBudgetMilliseconds : allowed * (1 + Resources.timingMargin);
+      const limit = (allowed ?? Resources.fileBudgetMilliseconds) * factor;
       const isOver = median > limit;
       over += Number(isOver);
       if (isOver || !Object.isUndefined(allowed) || median > Resources.fileBudgetMilliseconds)
@@ -69,8 +71,17 @@ class TestTiming {
       console.log(Resources.formatListedFileMissing(file).trimEnd());
       over++;
     }
-    console.log(Resources.formatTimingSummary(this.times.size, over));
+    console.log(Resources.formatTimingSummary(this.times.size, over, factor));
     return over === 0 ? Resources.successExitCode : Resources.failureExitCode;
+  }
+
+  private static factor(value: string | undefined): number {
+    if (Object.isUndefined(value) || value === "")
+      return Resources.defaultTimingFactor;
+    const factor = Number(value);
+    if (!Number.isFinite(factor) || factor < 1)
+      throw new TimingFactorInvalidException(value);
+    return factor;
   }
 
   private static median(values: readonly number[]): number {

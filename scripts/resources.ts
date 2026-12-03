@@ -228,7 +228,8 @@ export class Resources {
   public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly timingFolder: readonly string[] = ["_build", "timing"];
   public static readonly timingRuns: number = 3;
-  public static readonly timingMargin: number = 0.5;
+  public static readonly timingFactorVariable: string = "NOLDOVA_TIMING_LIMIT_FACTOR";
+  public static readonly defaultTimingFactor: number = 2;
   public static readonly rootSuiteName: string = "root";
   public static readonly timingVitestRun: readonly string[] = ["node_modules/vitest/vitest.mjs", "run", "--coverage=false", "--reporter=dot", "--reporter=json"];
   public static readonly jsonOutputOption: string = "--outputFile.json=";
@@ -689,13 +690,13 @@ export class Resources {
   }
 
   public static formatUnlistedSlowFile(file: string, milliseconds: number): string {
-    return `${file} took ${Resources.formatSeconds(milliseconds)}, over the 1 s a test file has, and README's list of test files over 1 second doesn't name it; npm run test:timing fails it if its median is over too.${Resources.lineEnd}`;
+    return `${file} took ${Resources.formatSeconds(milliseconds)}, over the 1 s a test file has, and README's list of test files over 1 second doesn't name it; npm run test:timing fails it if its median is over ${String(Resources.defaultTimingFactor)} times that.${Resources.lineEnd}`;
   }
 
   public static formatListedSlowFile(file: string, milliseconds: number, allowed: number): string {
     const time = `${file} took ${Resources.formatSeconds(milliseconds)}`;
     return milliseconds <= allowed ? `${time}, within the ${Resources.formatSeconds(allowed)} README's list of test files over 1 second gives it.${Resources.lineEnd}`
-      : `${time}, over the ${Resources.formatSeconds(allowed)} README's list of test files over 1 second gives it; npm run test:timing fails it if its median is over that and the margin.${Resources.lineEnd}`;
+      : `${time}, over the ${Resources.formatSeconds(allowed)} README's list of test files over 1 second gives it; npm run test:timing fails it if its median is over ${String(Resources.defaultTimingFactor)} times that.${Resources.lineEnd}`;
   }
 
   public static formatTimingReport(suite: string, run: number): string {
@@ -706,8 +707,12 @@ export class Resources {
     return `${isOver ? "OVER" : "ok"} ${file}: median ${Resources.formatSeconds(median)} of ${String(Resources.timingRuns)} runs, against ${Resources.formatSeconds(limit)}.`;
   }
 
-  public static formatTimingSummary(files: number, over: number): string {
-    return `Timing check: ${String(files)} test files, ${String(over)} over. A file's limit is 1 s, or the time README's list of test files over 1 second gives it plus ${String(Resources.timingMargin * 100)}%, against its median of ${String(Resources.timingRuns)} runs; it is apart from npm test, since its pass condition is a time.`;
+  public static formatTimingSummary(files: number, over: number, factor: number): string {
+    return `Timing check: ${String(files)} test files, ${String(over)} over. A file's limit is ${String(factor)} times its budget, 1 s or the time README's list of test files over 1 second gives it, against its median of ${String(Resources.timingRuns)} runs; it is apart from npm test, since its pass condition is a time.`;
+  }
+
+  public static formatTimingFactorInvalid(value: string): string {
+    return `${Resources.timingFactorVariable} is "${value}", but it must be a number of times the budget, 1 or more.`;
   }
 
   public static formatSeconds(milliseconds: number): string {

@@ -83,8 +83,8 @@ No package excludes any other file from coverage.
 
 A test file finishes within 1 second.
 `npm test` reports each file over it, each listed file over its time here and each name here the run no longer has, and never fails for a time: no check of `npm test` takes the clock as a pass condition, so a busy machine never fails a test that passes.
-`npm run test:timing`, run after `npm run build` and `npm test`, is the labelled timing check, apart from the gate: it runs the root suite and each window part's specs 3 times, takes each file's median time, and fails a file whose median is over 1 second that this list doesn't name, a listed file whose median is over its time here plus 50%, or a name here the run no longer has.
-The margin is half again over the highest time across the machines, so one slow run of three doesn't fail it.
+`npm run test:timing`, run after `npm run build`, is the labelled timing check, apart from the gate: it runs the root suite and each window part's specs 3 times without coverage, takes each file's median time, and fails a file whose median is over twice 1 second that this list doesn't name, a listed file whose median is over twice its time here, or a name here the run no longer has.
+The factor is `NOLDOVA_TIMING_LIMIT_FACTOR`, 2 when it isn't set, as the testing standard sets it; CI's Test times job runs the check with it on GitHub's hosted `ubuntu-24.04` runner, where the budgets are measured, and skips it on any other.
 The runtime package's files run real git, which is how the module works, and the window parts' files draw in a real browser; they take longer for that reason, and a maintainer accepts each. A file under 1 second is listed when the slowest machine's runs come within a third of it.
 The time is the highest of the latest runs on Linux, both macOS machines and Windows, the file's whole time.
 
