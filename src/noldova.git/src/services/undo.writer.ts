@@ -105,7 +105,7 @@ export class UndoWriter implements IGitWrite {
     }
     const now = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(entry.undo), signal);
     if (!UndoWriter.isUnmoved(entry, now))
-      throw new UndoMovedException();
+      throw new UndoMovedException(UndoWriter.areRefsUnmoved(entry, now) ? Resources.undoIndexMoved : Resources.undoMoved);
     if (entry.undo === UndoMode.Stash) {
       await this.popAsync(folders, status, String(entry.checkpoint), signal);
       this.journal.remove(folders.commonGitFolder, entry.id);
@@ -252,8 +252,10 @@ export class UndoWriter implements IGitWrite {
     const values = Resources.formatStashCheckArguments(id);
     const read = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
     const [stash, head, base] = read.output.toString(Resources.utf8Encoding).split(Resources.lineEnd);
-    if (read.exit.code !== 0 || stash !== id || head !== base || status.entries.length > 0 || await this.isUntrackedInTheWayAsync(folders, id, signal))
+    if (read.exit.code !== 0 || stash !== id || head !== base)
       throw new UndoMovedException();
+    if (status.entries.length > 0 || await this.isUntrackedInTheWayAsync(folders, id, signal))
+      throw new UndoMovedException(Resources.undoStashInTheWay);
     this.beginWriting();
     await this.runGitAsync(folders, Resources.stashPopArguments, signal);
   }
@@ -328,9 +330,11 @@ export class UndoWriter implements IGitWrite {
   }
 
   private static isUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {
-    return (!UndoWriter.isOfBranch(entry) || now.branch === entry.branchAfter)
-      && entry.moves.every(t => now.valueOf(t.name) === t.after)
-      && (!RefSnapshot.readsIndex(entry.undo) || now.index === entry.indexAfter);
+    return UndoWriter.areRefsUnmoved(entry, now) && (!RefSnapshot.readsIndex(entry.undo) || now.index === entry.indexAfter);
+  }
+
+  private static areRefsUnmoved(entry: GitJournalEntry, now: RefSnapshot): boolean {
+    return (!UndoWriter.isOfBranch(entry) || now.branch === entry.branchAfter) && entry.moves.every(t => now.valueOf(t.name) === t.after);
   }
 
   private static isOfBranch(entry: GitJournalEntry): boolean {

@@ -16,7 +16,7 @@ export class UndoNotPossibleException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor() {
-    super(Resources.undoNotPossible);
+  public constructor(message: string = Resources.undoNotPossible) {
+    super(message);
   }
 }

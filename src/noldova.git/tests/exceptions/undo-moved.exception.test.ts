@@ -16,14 +16,15 @@ import { GitFailureException } from "../../src/exceptions/git-failure.exception.
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 
 describe("UndoMovedException", () => {
-  test("carries its codes, message and facts", () => {
+  test("carries its codes, message and facts, or the message it is given", () => {
     const error = new UndoMovedException();
 
     assert.equal(error.name, "UndoMovedException");
-    assert.equal(error.message, "Something the write changed has moved since, so undoing it would lose that change.");
+    assert.equal(error.message, "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to.");
     assert.equal(error.code, FailureCode.Stale);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);
     assert.ok(error instanceof GitFailureException);
+    assert.equal(new UndoMovedException("Another reason.").message, "Another reason.");
   });
 });
