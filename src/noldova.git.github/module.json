@@ -5,7 +5,7 @@
   "description": "Signs in to GitHub, shows its issues, pull requests and checks, and opens pull requests, and lets AI agents do the same through permission requests.",
   "parts": ["runtime", "window"],
   "dependencies": { "git": "0.0.20" },
-  "noldovaDesktop": ">=0.0.30 <0.1.0",
+  "noldovaDesktop": ">=0.0.31 <0.1.0",
   "contributes": {
     "notifications": ["git-github.actionFailed", "git-github.actionWarning", "git-github.actionDone"],
     "methods": ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut", "git-github.readReference",
