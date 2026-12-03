@@ -201,13 +201,12 @@ export class GitRepositoryComponent {
   protected switchTo(folder: string, name: string): void {
     if (name === this.current())
       return;
-    if (this.busy()) {
+    // The rows that ask for a switch show only once the status is read, so no status to switch from means a write runs.
+    const status: GitStatus | null = this.switchable();
+    if (Object.isNull(status)) {
       this.sayRunning(Resources.switchBranchTitle);
       return;
     }
-    const status: GitStatus | null = this.switchable();
-    if (Object.isNull(status))
-      return;
     void this.switchAsync(folder, name, status.fingerprint);
   }
 
@@ -233,13 +232,11 @@ export class GitRepositoryComponent {
       this.renaming.set(null);
       return;
     }
-    if (this.busy()) {
+    const status: GitStatus | null = this.switchable();
+    if (Object.isNull(status)) {
       this.sayRunning(Resources.renameBranchTitle);
       return;
     }
-    const status: GitStatus | null = this.switchable();
-    if (Object.isNull(status))
-      return;
     if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
       this.renaming.set(null);
   }
