@@ -199,12 +199,14 @@ export class GitRepositoryComponent {
   }
 
   protected switchTo(folder: string, name: string): void {
+    if (name === this.current())
+      return;
     if (this.busy()) {
       this.sayRunning(Resources.switchBranchTitle);
       return;
     }
     const status: GitStatus | null = this.switchable();
-    if (Object.isNull(status) || name === this.current())
+    if (Object.isNull(status))
       return;
     void this.switchAsync(folder, name, status.fingerprint);
   }
@@ -224,18 +226,20 @@ export class GitRepositoryComponent {
   }
 
   protected async renameAsync(folder: string, branch: string, newName: string): Promise<void> {
-    if (this.busy()) {
-      this.sayRunning(Resources.renameBranchTitle);
-      return;
-    }
-    const status: GitStatus | null = this.switchable();
     const name: string = newName.trim();
-    if (Object.isNull(status) || name.length === 0)
+    if (name.length === 0)
       return;
     if (name === branch) {
       this.renaming.set(null);
       return;
     }
+    if (this.busy()) {
+      this.sayRunning(Resources.renameBranchTitle);
+      return;
+    }
+    const status: GitStatus | null = this.switchable();
+    if (Object.isNull(status))
+      return;
     if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
       this.renaming.set(null);
   }

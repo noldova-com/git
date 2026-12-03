@@ -524,7 +524,7 @@ describe("GitRepositoryComponent", () => {
         .toEqual([[[GitFixtures.failedNotice("Rename branch", "The branch main already exists. Choose a new name.")]], null, 1]);
     });
 
-    it("says, titled by the switch or rename asked for while a switch runs, that Git still runs the switch, and runs neither until it ends", async () => {
+    it("says, titled by the switch or rename asked for while a switch runs, that Git still runs the switch, and runs neither until it ends, but warns for no switch to the current branch or unchanged rename", async () => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const held: GitHeldRequests = new GitHeldRequests(context, ["git.switchBranch"], {
         ...answers, "git.renameBranch": null, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/other"]).toJson()
@@ -550,6 +550,10 @@ describe("GitRepositoryComponent", () => {
       const noticed: Promise<void> = GitFixtures.noticedAsync(context, 2);
       element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
       await noticed;
+      element.querySelector<HTMLElement>("button[title=main]")?.dispatchEvent(new MouseEvent("dblclick"));
+      typeInto(element.querySelector<HTMLInputElement>(".rename input"), "feature");
+      element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
+      await domAsync(() => Object.isNull(element.querySelector(".rename")));
       settle(null);
       await domAsync(() => Object.isNull(element.querySelector(".spin")));
 
