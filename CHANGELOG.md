@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.22
+
+- Git needs terminal 0.0.14 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.14 (#290).
+- Every package needs Noldova Desktop 0.0.31 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.31, and the window packages pin Noldova Desktop 0.0.31's packages and `@noldova/ui.components.angular` 0.0.57 (#290, #281).
+
 ## 0.0.21
 
 - Git needs terminal 0.0.13 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.13 (#282).
