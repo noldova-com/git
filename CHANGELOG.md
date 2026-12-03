@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.24
+
+- Git needs terminal 0.0.16 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.16 (#308).
+
 ## 0.0.23
 
 - Git needs checkpoints 0.0.12 when an app ships checkpoints: `@noldova/checkpoints.protocol` and the module's optional `checkpoints` dependency in `module.json` are 0.0.12, whose watch of a folder keeps its fsmonitor daemon when the daemon answers that anything may have changed (#302).
