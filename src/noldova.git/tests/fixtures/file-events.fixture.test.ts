@@ -44,7 +44,7 @@ describe("FileEventsFixture", () => {
   });
 
   test("fails naming the machine's file-event delay when no file's event arrives within the watch's wait", async () => {
-    await assert.rejects(FileEventsFixture.requireTimelyAsync(folder, async () => await Promise.resolve(), 50, 200, 1_000),
+    await assert.rejects(FileEventsFixture.requireTimelyAsync(folder, async () => await Promise.resolve(), 50, 200, Number.POSITIVE_INFINITY),
       (error: unknown) => error instanceof assert.AssertionError && error.message.startsWith("This machine's file events, FSEvents on macOS, are too slow for git.watch: no 3 files in a row of ")
         && error.message.includes("within the 50 ms a watch waits to hear its cookie file, and none of their events arrived.")
         && error.message.endsWith("this is the machine's file-event delay, not the module's."));
