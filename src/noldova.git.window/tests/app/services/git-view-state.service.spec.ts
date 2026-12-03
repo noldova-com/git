@@ -900,7 +900,7 @@ describe("GitViewStateService", () => {
 
     expect(listed).toEqual(["22", "21", "20", "19", "18", "17", "16", "15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1"]);
     expect([kept, dropped, state.recentActions()]).toEqual([22, 0, []]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.undo")).toEqual([["git.undo", { folder, id: "5", basedOn: "f9" }]]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.undo")).toEqual([["git.undo", { folder, id: "5", basedOn: "f9", progress: expect.any(String) }]]);
     expect(methods(context).filter(t => t === "git.journal")).toHaveLength(2);
   });
 

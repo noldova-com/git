@@ -4966,6 +4966,19 @@ export declare class GitNames {
   public static readonly cancelCloneMethod: string;
 
   /**
+   * `git.undoProgress`: the event that carries a running undo's {@link GitUndoProgress} once, as the undo starts writing; from then on `git.cancelUndo` no
+   * longer stops it, so an undo never stops part way through what it writes.
+   */
+  public static readonly undoProgressEvent: string;
+
+  /**
+   * `git.cancelUndo`: cancels the running undo that the same connection started with the {@link GitUndoCancelParams}' progress id, while it still waits or
+   * checks, before it writes anything; it then fails as `Cancelled`, having changed nothing. Answers at once, doing nothing when no such undo runs or once
+   * it writes. For the app's main process only.
+   */
+  public static readonly cancelUndoMethod: string;
+
+  /**
    * `git.rebasePlan`: reads what rebasing the current branch onto a commit would replay, with {@link GitRebasePlanParams}, answering {@link GitRebasePlan}; it changes nothing.
    */
   public static readonly rebasePlanMethod: string;
@@ -5331,14 +5344,20 @@ export declare class GitUndoParams {
   public readonly basedOn: string;
 
   /**
+   * The id that `git.cancelUndo` and the `git.undoProgress` event of this undo name, one line, or null for an undo that can't be cancelled.
+   */
+  public readonly progress: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The repository's folder.
    * @param id The journal entry's id.
    * @param basedOn The status fingerprint.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param progress The progress id, one line and not empty, or null; null by default.
    * @throws {ProtocolFieldException} When a field holds a value the protocol refuses.
    */
-  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader, progress?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -5351,7 +5370,7 @@ export declare class GitUndoParams {
   public static fromJson(value: unknown, path?: string): GitUndoParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `id` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `id`, `basedOn` and, when there is one, `progress`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -6350,6 +6369,84 @@ export declare class GitCloneCancelParams {
 
   /**
    * Writes the parameters' JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.cancelUndo`: the progress id of the undo to cancel.
+ * @example
+ * ```ts
+ * import { GitUndoCancelParams } from "@noldova/git.protocol";
+ * export const params: GitUndoCancelParams = new GitUndoCancelParams("u1");
+ * ```
+ */
+export declare class GitUndoCancelParams {
+  /**
+   * The progress id the undo's `git.undo` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the parameters.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitUndoCancelParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A running undo's progress, which `git.undoProgress` carries once the undo starts writing, with the id its `git.undo` call gave.
+ * @example
+ * ```ts
+ * import { GitUndoProgress } from "@noldova/git.protocol";
+ * export const progress: GitUndoProgress = new GitUndoProgress("u1");
+ * ```
+ */
+export declare class GitUndoProgress {
+  /**
+   * The progress id the undo's `git.undo` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the progress.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the progress from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The progress's path in error messages; `$` by default.
+   * @returns The progress.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitUndoProgress;
+
+  /**
+   * Writes the progress's JSON form, with the field `progress`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

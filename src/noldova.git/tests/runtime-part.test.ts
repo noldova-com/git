@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -247,6 +247,7 @@ describe("RuntimePart", () => {
       GitNames.unstageLinesMethod,
       GitNames.revertMethod,
       GitNames.undoMethod,
+      GitNames.cancelUndoMethod,
       GitNames.resetMethod,
       GitNames.undoCommitMethod,
       GitNames.forcePushMethod,
@@ -446,7 +447,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.cloneProgressEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
     assert.deepEqual(order, [WatchStart.Seen, "answered"]);
@@ -599,10 +600,10 @@ describe("RuntimePart", () => {
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
 
-    it("refuses git.clone, git.init and git.cancelClone from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init, git.cancelClone and git.cancelUndo from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
-        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" })];
+        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" })];
 
       for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
@@ -868,6 +869,53 @@ describe("RuntimePart", () => {
       assert.deepEqual([journal.checkpoints, discard.undo, discard.paths], [true, UndoMode.Checkpoint, ["a.txt"]]);
       assert.deepEqual([names.every(t => t === "checkpoints.service"), checkpoints.captures.length, checkpoints.restores.length], [true, 1, 1]);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
+    });
+
+    it("cancels a running undo for the connection that started it with the same progress id only until it starts writing, publishing its progress then", async () => {
+      const checkpoints = new FakeCheckpoints();
+      context.answer("findService", <T extends object>(_name: string, guard: (service: object) => service is T): T | null => guard(checkpoints) ? checkpoints : null);
+      const cancelAsync = (progress: string, connection: number): Promise<JsonValue> => {
+        const handler = supervisor.methods.get(GitNames.cancelUndoMethod);
+        assert.ok(!Object.isUndefined(handler));
+        return handler.handleAsync(new RequestContext(ShellClients.mainProcess, { progress }, new AbortController().signal, connection, 2));
+      };
+      const progressOf = (): readonly unknown[] => supervisor.published.filter(t => t[0] === GitNames.undoProgressEvent).map(t => [t[1], t[2], GitUndoProgress.fromJson(t[3]).progress]);
+      await repository.writeAsync("a.txt", "changed\n");
+      await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
+      const discard = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.at(-1);
+      assert.ok(!Object.isUndefined(discard));
+
+      const previewing = Promise.withResolvers<void>();
+      const previewHeld = Promise.withResolvers<void>();
+      checkpoints.onPreview = async () => {
+        previewing.resolve();
+        await previewHeld.promise;
+      };
+      const cancelled = writeAsync(GitNames.undoMethod, { folder: repository.folder, id: discard.id, basedOn: await basedOnAsync(), progress: "u1" });
+      await previewing.promise;
+      assert.deepEqual(await Promise.all([cancelAsync("u1", 3), cancelAsync("u2", 1), cancelAsync("u1", 1)]), [null, null, null]);
+      await assert.rejects(cancelled, (error: unknown) => error instanceof MethodFailureException && error.failure.code === DesktopCode.Cancelled
+        && error.failure.message === "The undo was cancelled before it changed anything.");
+      previewHeld.resolve();
+      const afterCancel = [checkpoints.restores.length, await repository.runGitAsync(["status", "--porcelain=v1"]), progressOf()];
+
+      checkpoints.onPreview = () => Promise.resolve();
+      const restoring = Promise.withResolvers<void>();
+      const restoreHeld = Promise.withResolvers<void>();
+      checkpoints.onRestore = async () => {
+        restoring.resolve();
+        await restoreHeld.promise;
+        await repository.writeAsync("a.txt", "changed\n");
+      };
+      const undone = writeAsync(GitNames.undoMethod, { folder: repository.folder, id: discard.id, basedOn: await basedOnAsync(), progress: "u1" });
+      await restoring.promise;
+      const whileRestoring = [await cancelAsync("u1", 1), progressOf()];
+      restoreHeld.resolve();
+
+      assert.equal(await undone, null);
+      assert.deepEqual([afterCancel, whileRestoring], [[0, "", []], [null, [[1, 2, "u1"]]]]);
+      assert.deepEqual([checkpoints.restores.length, await repository.runGitAsync(["status", "--porcelain=v1"]), progressOf()], [1, " M a.txt\n", [[1, 2, "u1"]]]);
+      assert.deepEqual(GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.map(t => t.method), [GitNames.undoMethod]);
     });
 
     it("tells the change monitor when a person's write starts and ends, and gives it each git.status read's fingerprint", async () => {

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type IWindowPartContext, WindowException } from "@noldova/desktop.window";
+import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
+import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { JsonException } from "@noldova/context.json";
 import {
   type ConflictResolution,
@@ -66,7 +67,9 @@ import {
   GitStatus,
   GitTagAtParams,
   GitTagParams,
+  GitUndoCancelParams,
   GitUndoParams,
+  GitUndoProgress,
   GitRemoteTracks,
   GitUndoCommitParams,
   GitRepositoryItems, GitWorktrees,
@@ -102,6 +105,10 @@ export class GitRuntimeClient {
 
   public static isFailure(error: unknown): boolean {
     return error instanceof WindowException || GitRuntimeClient.isUnreadable(error);
+  }
+
+  public static isCancelled(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && error.code === DesktopCode.Cancelled;
   }
 
   public async statusAsync(folder: string): Promise<GitStatus> {
@@ -200,8 +207,12 @@ export class GitRuntimeClient {
     return GitJournal.fromJson(await this.context.requestAsync(GitNames.journalMethod, new GitFolderParams(folder).toJson()));
   }
 
-  public async undoAsync(folder: string, id: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.undoMethod, new GitUndoParams(folder, id, basedOn).toJson());
+  public async undoAsync(folder: string, id: string, basedOn: string, progress: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.undoMethod, new GitUndoParams(folder, id, basedOn, undefined, progress).toJson());
+  }
+
+  public async cancelUndoAsync(progress: string): Promise<void> {
+    await this.context.requestAsync(GitNames.cancelUndoMethod, new GitUndoCancelParams(progress).toJson());
   }
 
   public async stageLinesAsync(folder: string, path: string, lines: readonly number[], basedOn: string): Promise<void> {
@@ -346,6 +357,22 @@ export class GitRuntimeClient {
         if (!GitRuntimeClient.isUnreadable(error))
           throw error;
         this.context.log(Resources.formatCloneProgressRefused(String(error)));
+        return;
+      }
+      listener(progress);
+    });
+  }
+
+  public onUndoProgress(listener: (progress: GitUndoProgress) => void): () => void {
+    return this.context.onEvent(GitNames.undoProgressEvent, (payload: JsonValue) => {
+      let progress: GitUndoProgress;
+      try {
+        progress = GitUndoProgress.fromJson(payload);
+      }
+      catch (error) {
+        if (!GitRuntimeClient.isUnreadable(error))
+          throw error;
+        this.context.log(Resources.formatUndoProgressRefused(String(error)));
         return;
       }
       listener(progress);
