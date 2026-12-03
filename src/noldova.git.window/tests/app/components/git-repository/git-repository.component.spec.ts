@@ -524,7 +524,7 @@ describe("GitRepositoryComponent", () => {
         .toEqual([[[GitFixtures.failedNotice("Rename branch", "The branch main already exists. Choose a new name.")]], null, 1]);
     });
 
-    it("says, titled by the switch or rename asked for while a switch runs, that Git still runs the switch, and runs neither until it ends, but warns for no switch to the current branch or unchanged rename", async () => {
+    it("says, titled by the switch or rename asked for while a switch runs, that Git still runs the switch, and runs neither until it ends, but warns for no switch to the branch it switches to or unchanged rename", async () => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const held: GitHeldRequests = new GitHeldRequests(context, ["git.switchBranch"], {
         ...answers, "git.renameBranch": null, "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/other"]).toJson()
@@ -535,22 +535,22 @@ describe("GitRepositoryComponent", () => {
       const element: HTMLElement = fixture.nativeElement;
       await domAsync(() => !Object.isNull(element.querySelector("button[title=feature]")));
       const panel: RenderedPanel = new RenderedPanel(element, context);
-      const switchOther = (): void => {
-        panel.remoteRowOf("origin/other").querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
+      const switchTo = (remote: string): void => {
+        panel.remoteRowOf(remote).querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
       };
       const running: string = "Git is still running Switch branch. Try again once it ends.";
 
       await panel.openRemoteAsync(2);
       await choose(element.querySelector<HTMLElement>("button[title=feature]") ?? element, "Rename");
       await domAsync(() => !Object.isNull(element.querySelector(".rename input")));
-      switchOther();
+      switchTo("origin/other");
       const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.switchBranch");
-      switchOther();
+      switchTo("origin/main");
       typeInto(element.querySelector<HTMLInputElement>(".rename input"), "renamed");
       const noticed: Promise<void> = GitFixtures.noticedAsync(context, 2);
       element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
       await noticed;
-      element.querySelector<HTMLElement>("button[title=main]")?.dispatchEvent(new MouseEvent("dblclick"));
+      switchTo("origin/other");
       typeInto(element.querySelector<HTMLInputElement>(".rename input"), "feature");
       element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
       await domAsync(() => Object.isNull(element.querySelector(".rename")));
