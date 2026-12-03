@@ -16,14 +16,15 @@ import { GitFailureException } from "../../src/exceptions/git-failure.exception.
 import { UndoNotPossibleException } from "../../src/exceptions/undo-not-possible.exception.ts";
 
 describe("UndoNotPossibleException", () => {
-  test("carries its codes, message and facts", () => {
+  test("carries its codes, message and facts, or the message it is given", () => {
     const error = new UndoNotPossibleException();
 
     assert.equal(error.name, "UndoNotPossibleException");
-    assert.equal(error.message, "This write can't be undone.");
+    assert.equal(error.message, "This write can't be undone, so nothing was undone. To go back, change what it did yourself, such as by reverting its commit from the commit's details in History.");
     assert.equal(error.code, FailureCode.Refused);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);
     assert.ok(error instanceof GitFailureException);
+    assert.equal(new UndoNotPossibleException("Another reason.").message, "Another reason.");
   });
 });
