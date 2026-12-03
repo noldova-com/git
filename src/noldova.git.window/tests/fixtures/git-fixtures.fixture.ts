@@ -107,10 +107,6 @@ export class GitFixtures {
   }
 
   // The error notification Git posts for an action it refused or that failed, with what the person may do next.
-  public static warnedNotice(action: string, message: string): NotificationPost {
-    return new NotificationPost(QualifiedName.parse("git.actionWarning"), null, action, message, NotificationSeverity.Warning, null, [], null);
-  }
-
   public static failedNotice(action: string, message: string, actions: readonly NotificationAction[] = []): NotificationPost {
     return new NotificationPost(QualifiedName.parse("git.actionFailed"), null, action, message, NotificationSeverity.Error, null, actions, null);
   }
