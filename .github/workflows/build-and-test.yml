@@ -33,5 +33,5 @@ jobs:
       publishes: true
       test-times: true
       timeout-minutes: 17
-      shards: ${{ github.event_name != 'pull_request' && 'windows-arm64=3 macos-x64=2' || '' }}
+      shards: ${{ github.event_name != 'pull_request' && 'windows-arm64=3 macos-x64=3' || '' }}
       shard-outputs: ${{ github.event_name != 'pull_request' && '_build/vitest-blob' || '' }}
