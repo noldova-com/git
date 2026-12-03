@@ -744,7 +744,7 @@ export class Resources {
   public static readonly rebaseRangeArguments: readonly string[] = ["rev-list", "--no-merges", "--right-only"];
   public static readonly undoMoved: string = "Something the write changed has moved since, so undoing it would lose that change. Nothing was undone: look at what changed in History, and change it back yourself if you still want to.";
   public static readonly undoIndexMoved: string = "What is staged has changed since the write, so undoing it would lose that change. Nothing was undone: look at Staged in the Git view, and stage or unstage it back yourself if you still want to.";
-  public static readonly undoStashInTheWay: string = "Changes in the working folder are in the way of putting the stash back. Nothing was undone: commit, stash or discard them, then undo again.";
+  public static readonly undoStashInTheWay: string = "Changes in the working folder are in the way of putting the stash back. Nothing was undone: discard them and undo again, or apply or pop the stash yourself from Stashes in the Repository view.";
   public static readonly undoPathsChanged: string = "A file the discard put back has changed since, so undoing the discard would lose that change. Nothing was undone.";
   public static readonly linkFingerprintKind: string = "link";
   public static readonly folderFingerprintKind: string = "folder";
