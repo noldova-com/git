@@ -561,6 +561,23 @@ describe("GitRepositoryComponent", () => {
         .toEqual([1, [], [[GitFixtures.warnedNotice("Switch branch", running)], [GitFixtures.warnedNotice("Rename branch", running)]]]);
     });
 
+    it("switches to and renames nothing, and posts nothing, while the folder's status can't be read", async () => {
+      const panel: RenderedPanel = await renderWithAsync({
+        "git.status": GitFixtures.failure(FailureCode.Git), "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/other"]).toJson()
+      });
+      const { element, context } = panel;
+
+      await panel.openRemoteAsync(2);
+      panel.remoteRowOf("origin/other").querySelector<HTMLElement>(".row")?.dispatchEvent(new MouseEvent("dblclick"));
+      await choose(element.querySelector<HTMLElement>("button[title=feature]") ?? element, "Rename");
+      await domAsync(() => !Object.isNull(element.querySelector(".rename input")));
+      typeInto(element.querySelector<HTMLInputElement>(".rename input"), "renamed");
+      element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
+
+      expect([requested(context, "git.switchBranch"), requested(context, "git.renameBranch"), context.callsOf("postNotificationAsync"), Object.isNull(element.querySelector(".rename input"))])
+        .toEqual([[], [], [], false]);
+    });
+
     it("renames a branch by its trimmed new name, closing the field, closes it without a request on Escape or an unchanged name, and keeps it for a blank one", async () => {
       const { element, context } = await renderWithAsync({ "git.renameBranch": null });
       const field = (): HTMLInputElement | null => element.querySelector<HTMLInputElement>(".rename input");
