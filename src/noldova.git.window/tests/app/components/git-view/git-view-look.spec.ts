@@ -23,6 +23,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
+import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -270,6 +271,23 @@ describe("GitViewComponent in the kit's look", () => {
     expect(rem(undo.height)).toBe(rem(dismiss.height));
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-discarded-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows a running undo's banner with its spinning icon, its text and Cancel at the banner's inset, a gap apart, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
+    view.element.style.width = "25rem";
+    view.state.undoing.set(new GitRunningUndo("u1", false));
+    await view.fixture.whenStable();
+
+    const banner: HTMLElement = view.find(".undoing");
+    const cancel: DOMRect = box(view.find(".undoing .cancel-undo"));
+    const text: DOMRect = box(view.find(".undoing .banner-text"));
+    const icon: HTMLElement = view.find(".undoing .banner-icon");
+    expect([rem(box(banner).right - banner.clientLeft - cancel.right), rem(cancel.left - text.right), rem(text.left - box(icon).right), getComputedStyle(icon).animationName.endsWith("spin"),
+      getComputedStyle(icon).animationDuration]).toEqual([0.625, 0.5, 0.5, true, "1s"]);
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-undoing-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("ends the Changes title row with the Undo menu's button, its glyph 0.75rem inside the panel, centred on the row a gap after the branch, in %s mode", async mode => {

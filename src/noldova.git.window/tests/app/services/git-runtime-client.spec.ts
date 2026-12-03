@@ -9,8 +9,10 @@
 import type { JsonValue } from "@noldova/context.json";
 import {
   ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
-  PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
+  PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
 } from "@noldova/git.protocol";
+import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it } from "vitest";
 
@@ -135,6 +137,40 @@ describe("GitRuntimeClient", () => {
 
     expect(() => context.raiseEvent("git.cloneProgress", payload)).toThrow(RangeError);
     expect(context.callsOf("log")).toEqual([]);
+  });
+
+  it("undoes with the view's progress id, cancels that undo, and tells a runtime cancel from any other failure", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.undo": null, "git.cancelUndo": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    await client.undoAsync("/work/site", "7", "f1", "u1");
+    await client.cancelUndoAsync("u1");
+
+    expect(context.callsOf("requestAsync")).toEqual([["git.undo", { folder: "/work/site", id: "7", basedOn: "f1", progress: "u1" }], ["git.cancelUndo", { progress: "u1" }]]);
+    expect([new RuntimeRequestException(DesktopCode.Cancelled, "Cancelled."), new RuntimeRequestException(DesktopCode.Unavailable, "Gone."), new Error("Cancelled.")]
+      .map(t => GitRuntimeClient.isCancelled(t))).toEqual([true, false, false]);
+  });
+
+  it("passes each undo's progress to the listener until it stops listening, logs a payload it can't read, and lets any other error through", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const heard: GitUndoProgress[] = [];
+    const stop: () => void = new GitRuntimeClient(context).onUndoProgress(t => heard.push(t));
+    const broken: JsonValue = {
+      get progress(): string {
+        throw new RangeError("broken double");
+      }
+    };
+
+    context.raiseEvent("git.undoProgress", { progress: "u1" });
+    context.raiseEvent("git.undoProgress", { progress: "" });
+    expect(() => context.raiseEvent("git.undoProgress", broken)).toThrow(RangeError);
+    stop();
+    context.raiseEvent("git.undoProgress", { progress: "u2" });
+
+    expect([heard, context.activeCallsOf("onEvent")]).toEqual([[new GitUndoProgress("u1")], []]);
+    expect(context.callsOf("log")).toHaveLength(1);
+    expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Git view ignored an undo's progress event it could not read: ProtocolFieldException: The field \$\.progress /u);
   });
 
   it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on", async () => {

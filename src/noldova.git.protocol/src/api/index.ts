@@ -94,6 +94,8 @@ export { GitRefMove } from "../models/git-ref-move.ts";
 export { GitResetParams } from "../models/git-reset-params.ts";
 export { GitUndoCommitParams } from "../models/git-undo-commit-params.ts";
 export { GitUndoParams } from "../models/git-undo-params.ts";
+export { GitUndoCancelParams } from "../models/git-undo-cancel-params.ts";
+export { GitUndoProgress } from "../models/git-undo-progress.ts";
 export { ConflictResolution } from "../enums/conflict-resolution.ts";
 export { GitConflict } from "../models/git-conflict.ts";
 export { GitConflictParams } from "../models/git-conflict-params.ts";

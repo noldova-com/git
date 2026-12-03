@@ -86,4 +86,6 @@ export class GitNames {
   public static readonly initMethod: string = "git.init";
   public static readonly cloneProgressEvent: string = "git.cloneProgress";
   public static readonly cancelCloneMethod: string = "git.cancelClone";
+  public static readonly undoProgressEvent: string = "git.undoProgress";
+  public static readonly cancelUndoMethod: string = "git.cancelUndo";
 }

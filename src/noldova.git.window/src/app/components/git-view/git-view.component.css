@@ -90,6 +90,20 @@
   flex: none;
 }
 
+.banner-icon.spin {
+  animation: spin 1s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 .operation-actions {
   display: flex;
   flex-wrap: wrap;

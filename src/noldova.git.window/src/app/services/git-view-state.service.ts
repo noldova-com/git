@@ -23,6 +23,7 @@ import { GitViewPhase } from "../enums/git-view-phase.ts";
 import { StatusMissingException } from "../exceptions/status-missing.exception.ts";
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
+import { GitRunningUndo } from "../models/git-running-undo.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
@@ -64,6 +65,7 @@ export class GitViewStateService {
   // The action the running write was started by, named when the person tries another while it runs.
   private running: string = "";
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
+  public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Folders);
   public readonly message: WritableSignal<string> = signal("");
@@ -286,7 +288,29 @@ export class GitViewStateService {
   }
 
   public undoEntryAsync(entry: GitJournalEntry): Promise<boolean> {
-    return this.writeAsync(Resources.undoLabel, (folder, basedOn) => this.client.undoAsync(folder, entry.id, basedOn), true);
+    return this.writeAsync(Resources.undoLabel, async (folder, basedOn) => {
+      const progress: string = crypto.randomUUID();
+      this.undoing.set(new GitRunningUndo(progress, false));
+      const stop: () => void = this.client.onUndoProgress(t => {
+        if (t.progress === progress)
+          this.undoing.set(new GitRunningUndo(progress, true));
+      });
+      try {
+        await this.client.undoAsync(folder, entry.id, basedOn, progress);
+      }
+      finally {
+        stop();
+        this.undoing.set(null);
+      }
+    }, true);
+  }
+
+  // Stops the running undo while it still waits or checks; once it writes, the runtime ignores a cancel, so Cancel is off then.
+  public cancelUndo(): void {
+    const undoing: GitRunningUndo | null = this.undoing();
+    if (Object.isNull(undoing) || undoing.isWriting)
+      return;
+    this.client.cancelUndoAsync(undoing.progress).catch((error: unknown) => this.context.log(Resources.formatUndoCancelFailed(GitViewStateService.messageOf(error))));
   }
 
   public async readRecentActionsAsync(): Promise<void> {
@@ -532,7 +556,7 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (opened === this.opened && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
+      if (opened === this.opened && !GitRuntimeClient.isCancelled(error) && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
         await this.notices.failAsync(action, GitViewStateService.messageOf(error), actionsOf(error));
     }
     finally {

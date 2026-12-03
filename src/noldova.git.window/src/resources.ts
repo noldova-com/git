@@ -108,6 +108,9 @@ export class Resources {
   public static readonly discardTitle: string = "Discard changes?";
   public static readonly undoLabel: string = "Undo";
   public static readonly discardedIcon: IconName = "restore_page";
+  public static readonly undoingIcon: IconName = "progress_activity";
+  public static readonly undoRunning: string = "Undoing. Cancel stops it before it changes anything.";
+  public static readonly undoWriting: string = "Undoing. It's changing the repository now, so it can't be cancelled.";
   public static readonly commitIcon: IconName = "check";
   public static readonly expandIcon: IconName = "keyboard_arrow_down";
   public static readonly collapseIcon: IconName = "keyboard_arrow_up";
@@ -222,6 +225,14 @@ export class Resources {
 
   public static formatCloneProgressRefused(reason: string): string {
     return `The Clone dialog ignored a progress event it could not read: ${reason}`;
+  }
+
+  public static formatUndoProgressRefused(reason: string): string {
+    return `The Git view ignored an undo's progress event it could not read: ${reason}`;
+  }
+
+  public static formatUndoCancelFailed(reason: string): string {
+    return `The Git view couldn't cancel the undo: ${reason}`;
   }
 
   public static formatChangedRefused(reason: string): string {

@@ -9,13 +9,13 @@
 import { ApplicationRef, computed, ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { CommandRun, DatePattern, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { CommandRun, DatePattern, FailureCode as DesktopCode, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  UndoMode
+  GitUndoParams, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -650,7 +650,55 @@ describe("GitViewComponent", () => {
 
     expect([one, two]).toEqual([["restore_page", "Discarded the changes to b.ts.", "Undo", "Dismiss"], ["restore_page", "Discarded the changes to two files.", "Undo", "Dismiss"]]);
     expect([undone, dismissed, unkept, role]).toEqual([[], [], [], "status"]);
-    expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "7", basedOn: "f1" }]);
+    expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "7", basedOn: "f1", progress: expect.any(String) }]);
+  });
+
+  it("shows a running undo with a Cancel that stops it while it checks, posting nothing for the cancel, and turns Cancel off once the undo writes", async () => {
+    const discard: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", ["b.ts"]);
+    const cancels: (JsonValue | Error)[] = [new RuntimeRequestException(DesktopCode.Unavailable, "The runtime is restarting.")];
+    const answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>> = {
+      ...GitFixtures.watching, "git.discard": null, "git.cancelUndo": () => cancels.shift() ?? null, "git.journal": new GitJournal([discard], true).toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.undo"], answers);
+    const banner = (): readonly string[] => view.texts(".undoing > *");
+    const startAsync = async (): Promise<(answer: JsonValue | Error) => void> => {
+      await view.state.discardAsync(["b.ts"]);
+      await view.fixture.whenStable();
+      await view.clickAsync(".discarded .undo");
+      const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.undo");
+      await view.waitForAsync(".undoing");
+      return settle;
+    };
+    const progressOf = (index: number): string | null => GitUndoParams.fromJson(view.requested("git.undo")[index]).progress;
+
+    const cancelled: (answer: JsonValue | Error) => void = await startAsync();
+    const checking: readonly unknown[] = [banner(), view.find<HTMLButtonElement>(".undoing .cancel-undo").disabled, view.find(".undoing").getAttribute("role")];
+    await view.clickAsync(".undoing .cancel-undo");
+    await view.untilAsync(() => view.context.callsOf("log").length === 1);
+    await view.clickAsync(".undoing .cancel-undo");
+    await view.untilAsync(() => view.requested("git.cancelUndo").length === 2);
+    cancelled(new RuntimeRequestException(DesktopCode.Cancelled, "The undo was cancelled before it changed anything."));
+    await view.untilAsync(() => banner().length === 0);
+
+    const undone: (answer: JsonValue | Error) => void = await startAsync();
+    view.context.raiseEvent("git.undoProgress", { progress: "another" });
+    await view.fixture.whenStable();
+    const otherProgress: boolean = view.find<HTMLButtonElement>(".undoing .cancel-undo").disabled;
+    view.context.raiseEvent("git.undoProgress", { progress: progressOf(1) });
+    await view.fixture.whenStable();
+    const writing: readonly unknown[] = [banner(), view.find<HTMLButtonElement>(".undoing .cancel-undo").disabled];
+    view.state.cancelUndo();
+    undone(null);
+    await view.untilAsync(() => banner().length === 0);
+    view.state.cancelUndo();
+
+    expect(checking).toEqual([["progress_activity", "Undoing. Cancel stops it before it changes anything.", "Cancel"], false, "status"]);
+    expect([otherProgress, writing]).toEqual([false, [["progress_activity", "Undoing. It's changing the repository now, so it can't be cancelled.", "Cancel"], true]]);
+    expect(view.requested("git.cancelUndo")).toEqual([{ progress: progressOf(0) }, { progress: progressOf(0) }]);
+    expect([progressOf(0) === progressOf(1), view.context.callsOf("log"), view.context.callsOf("postNotificationAsync")])
+      .toEqual([false, [["The Git view couldn't cancel the undo: The runtime is restarting."]], []]);
   });
 
   it("passes an undo of a discard that fails outside Git to the window's error handler", async () => {
@@ -818,7 +866,7 @@ describe("GitViewComponent", () => {
     expect(empty).toEqual([["No actions yet", true]]);
     expect(listed.map(t => t[1])).toEqual([true, true, false]);
     expect(listed.map(t => t[0])).toEqual([`git.example|${time}`, `Push on main|${time}`, `Stage on main|${time}|Undo`]);
-    expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "6", basedOn: "f1" }]);
+    expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "6", basedOn: "f1", progress: expect.any(String) }]);
   });
 
   it("passes a recent-actions read that fails outside Git to the error handler, and keeps the menu open", async () => {
