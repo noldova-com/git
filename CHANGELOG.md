@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.21
+
+- Git needs terminal 0.0.13 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.13 (#282).
+- A running undo can be cancelled until it starts to change the repository: `git.undo` takes an optional `progress` id, the new `git.cancelUndo` cancels the undo with that id, and the new `git.undoProgress` event says when it has started writing, after which a cancel is ignored. `GitUndoParams` takes `progress` last, after `reader`. The Git view shows a running undo in a banner with Cancel, which turns off once the undo writes (#276).
+- The Repository panel warns, titled by the action asked for, when a switch from a Remotes row's double-click or a rename is asked for while one of its writes runs, naming the write still running. A switch to the branch it shows as current, or an unchanged rename, posts nothing (#273).
+
 ## 0.0.20
 
 - Every package needs Noldova Desktop 0.0.30 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.30, and the window packages pin Noldova Desktop 0.0.30's packages, `@noldova/ui.components.angular` 0.0.56 and `@angular/cdk` 22.3.2 (#275).
