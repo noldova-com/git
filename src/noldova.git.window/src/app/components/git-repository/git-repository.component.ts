@@ -58,7 +58,7 @@ export class GitRepositoryComponent {
   private readonly opened: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set([Resources.branchesLabel]));
   private reading = 0;
   protected readonly renaming: WritableSignal<string | null> = signal<string | null>(null);
-  protected readonly newName: WritableSignal<string> = signal("");
+  protected readonly newName: WritableSignal<string> = signal(String.empty);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly takesView: boolean = GitViewOptions.takes(GitPart.View);
@@ -66,7 +66,7 @@ export class GitRepositoryComponent {
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
-  private running: string = "";
+  private running: string = String.empty;
   protected readonly isRepository: WritableSignal<boolean> = signal(true);
   protected readonly isReading: Signal<boolean> = computed(() => Object.isNull(this.branches()) && Object.isNull(this.failure()) && this.isRepository());
   protected readonly readingIndent: number = Resources.rowInsetRem + Resources.treeStepRem;
@@ -148,11 +148,11 @@ export class GitRepositoryComponent {
 
   protected isTagViewed(tag: GitTag): boolean {
     const view: GitBranchView | null = GitViewing.branchOf(this.folder());
-    return !Object.isNull(view) && view.branch === "" && view.commitId === tag.id;
+    return !Object.isNull(view) && view.branch === String.empty && view.commitId === tag.id;
   }
 
   protected viewTag(folder: string, tag: GitTag): void {
-    GitViewing.branch.set(new GitBranchView(folder, "", false, tag.id));
+    GitViewing.branch.set(new GitBranchView(folder, String.empty, false, tag.id));
     GitCommitDetails.of(this.context).bringForward();
     this.history(folder);
   }
@@ -182,10 +182,10 @@ export class GitRepositoryComponent {
   protected showHistory(folder: string): void {
     const viewed: GitBranchView | null = GitViewing.branchOf(folder);
     const head: string | null = this.status()?.head ?? null;
-    if (!Object.isNull(viewed) && viewed.branch !== "")
+    if (!Object.isNull(viewed) && viewed.branch !== String.empty)
       GitViewing.branch.set(new GitBranchView(folder, viewed.branch, viewed.isRemote));
     else if (!Object.isNull(head))
-      GitViewing.branch.set(new GitBranchView(folder, "", false, head));
+      GitViewing.branch.set(new GitBranchView(folder, String.empty, false, head));
     GitCommitDetails.of(this.context).bringForward();
     this.history(folder);
   }
