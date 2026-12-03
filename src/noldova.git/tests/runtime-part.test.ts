@@ -34,6 +34,7 @@ import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "./fixtures/fake-checkpoints.fixture.ts";
+import { FileEventsFixture } from "./fixtures/file-events.fixture.ts";
 import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 
 interface IWriteCase {
@@ -448,8 +449,10 @@ describe("RuntimePart", () => {
     onTestFinished(() => spy.mockRestore());
 
     assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
+    FileEventsFixture.requireWatchHeard(linesOf(context));
     assert.deepEqual(order, [WatchStart.Seen, "answered"]);
     await supervisor.publishedToAsync(2);
     assert.deepEqual(supervisor.published[0], changed);

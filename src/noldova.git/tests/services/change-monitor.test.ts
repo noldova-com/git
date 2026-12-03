@@ -29,6 +29,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { FileEventsFixture } from "../fixtures/file-events.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
 vi.mock(import("node:fs"), { spy: true });
@@ -218,6 +219,7 @@ describe("ChangeMonitor", () => {
 
   test("watches a repository that keeps its refs in a reftable through its table list, hearing its branch move, with its cookie in the git folder only", async context => {
     context.skip(!(await repository.hasGitAsync(new GitVersion(2, 45))), "git keeps refs in a reftable from 2.45; an older git can't make or read one.");
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const top = path.join(repository.root, "reftable");
     await repository.runGitAsync(["init", "--quiet", "--ref-format=reftable", top]);
     await repository.runGitAsync(["-C", top, "commit", "--quiet", "--allow-empty", "-m", "First"]);
@@ -249,6 +251,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("refreshes for packed-refs, but not for a lock file among the branches or another file in the git folder", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const earlier = vi.mocked(watch).mock.results.length;
     monitor.watch(KEY, repository.folder, folders());
     const [own, branches, packed] = watchersOf(earlier);
@@ -503,6 +506,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("starts once it hears its cookie in the git folder and among the branches, leaving neither, so a commit right after the start is heard", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const earlier = vi.mocked(watch).mock.results.length;
     monitor.watch(KEY, repository.folder, folders());
     const [own, branches] = watchersOf(earlier);
@@ -522,6 +526,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("counts a watch whose cookie it never hears as started at the poll's first tick and logs the folder, leaving the live cookie out of git's status and another watch's cleanup", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const earlier = vi.mocked(watch).mock.results.length;
     monitor.watch(KEY, repository.folder, folders());
     const [own, branches] = watchersOf(earlier);
@@ -542,6 +547,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("hears a cookie whose first event the file system lost, as macOS's shared event stream does while it restarts, by writing the cookie again", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const { watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs");
     const earlier = vi.mocked(watch).mock.calls.length;
     const writes = vi.mocked(writeFile).mock.calls.length;
@@ -606,6 +612,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("counts a watch whose cookie it can't write as started at the poll's first tick and logs the folder, skips a folder it can't list, and fails on any other error", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const earlier = vi.mocked(watch).mock.results.length;
     vi.mocked(writeFile).mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "EACCES" }));
     monitor.watch(KEY, repository.folder, folders());
@@ -634,6 +641,7 @@ describe("ChangeMonitor", () => {
   });
 
   test("removes only the cookies an earlier run left behind before it starts", async () => {
+    await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     await writeFile(path.join(repository.gitFolder, "noldova-watch-x"), "");
     await writeFile(path.join(branchesFolder(), "noldova-watch-y.lock"), "");
     await writeFile(path.join(repository.gitFolder, "noldova-watch-q.lock"), "");
