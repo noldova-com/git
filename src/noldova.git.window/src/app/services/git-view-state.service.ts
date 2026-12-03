@@ -62,6 +62,8 @@ export class GitViewStateService {
   public readonly readFailure: WritableSignal<string> = signal("");
   public readonly gitVersion: WritableSignal<string | null> = signal(null);
   public readonly busy: WritableSignal<boolean> = signal(false);
+  // The action the running write was started by, named when the person tries another while it runs.
+  private running: string = "";
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
@@ -136,6 +138,11 @@ export class GitViewStateService {
 
   public static messageOf(error: unknown): string {
     return GitRuntimeClient.failureOf(error)?.message ?? (error instanceof Error ? error.message : String(error));
+  }
+
+  // Says, titled by the action the person tried, that it waits for the write already running, naming that write.
+  public async sayRunningAsync(action: string): Promise<void> {
+    await this.notices.warnAsync(action, Resources.formatWriteRunning(this.running));
   }
 
   public async refreshAsync(): Promise<void> {
@@ -531,10 +538,15 @@ export class GitViewStateService {
     actionsOf: (error: unknown) => readonly NotificationAction[] = () => []): Promise<boolean> {
     const folder: string | null = this.folder();
     const status: GitStatus | null = this.status();
-    if (Object.isNull(folder) || Object.isNull(status) || this.busy())
+    if (Object.isNull(folder) || Object.isNull(status))
       return false;
+    if (this.busy()) {
+      await this.sayRunningAsync(action);
+      return false;
+    }
     let isWritten: boolean = false;
     const opened: number = this.opened;
+    this.running = action;
     this.busy.set(true);
     this.discarded.set(null);
     try {

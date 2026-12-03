@@ -574,6 +574,22 @@ describe("GitViewStateService", () => {
     expect(methods(context).filter(t => t === "git.pullHooks")).toHaveLength(4);
   });
 
+  it("says, titled by the action tried, that Git is still running the write under way, naming it, and runs nothing more until it ends", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commit"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.push": null });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const commit: Promise<boolean> = state.commitAsync("Fix the header");
+    const pushed: boolean = await state.pushAsync();
+    await held.answerAsync("git.commit", null);
+    await commit;
+    const pushedAfter: boolean = await state.pushAsync();
+
+    expect([pushed, pushedAfter, context.callsOf("requestAsync").filter(t => t[0] === "git.push").length, context.callsOf("postNotificationAsync")])
+      .toEqual([false, true, 1, [[GitFixtures.warnedNotice("Push: project", "Git is still running Commit. Try again once it ends.")]]]);
+  });
+
   it("drops a write's refusal for a folder the view has left, clears the typed message on a folder change, and keeps the new folder's message after an old commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.push", "git.commit"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });

@@ -178,7 +178,7 @@ describe("GitBranchCardComponent", () => {
     expect([view.all(".menu").length, document.activeElement === view.find(".name")]).toEqual([0, true]);
   });
 
-  it("gives focus back to the name after a click chooses a branch, and marks the name aria-disabled while a write runs, ignoring clicks", async () => {
+  it("gives focus back to the name after a click chooses a branch, and marks the name aria-disabled while a write runs, saying for a click that the switch still runs", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.branches": branches });
     const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.switchBranch"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.branches": branches });
     const switched = vi.spyOn(view.state, "switchBranchAsync");
@@ -196,6 +196,7 @@ describe("GitBranchCardComponent", () => {
     await view.fixture.whenStable();
 
     expect([whileBusy, openedWhileBusy, name.getAttribute("aria-disabled")]).toEqual([[true, "true", false], 0, "false"]);
+    expect(view.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.warnedNotice("Switch or create a branch", "Git is still running Switch branch. Try again once it ends.")]]);
   });
 
   it("closes the menu when focus leaves the card, keeps it open while focus stays in the card, and closes it on Escape from anywhere in the card", async () => {
