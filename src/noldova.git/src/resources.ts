@@ -39,6 +39,7 @@ export class Resources {
   public static readonly worktreeOutcomeUnknown: string = "The call was cancelled while the worktree was changing. Read it again before trying again.";
   public static readonly worktreeWithdrawn: string = "The call ended before its request was answered, so nothing changed.";
   public static readonly cloneCancelled: string = "The clone was cancelled.";
+  public static readonly undoCancelled: string = "The undo was cancelled before it changed anything.";
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";

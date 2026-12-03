@@ -71,9 +71,10 @@
       "git.fetch",
       "git.clone",
       "git.init",
-      "git.cancelClone"
+      "git.cancelClone",
+      "git.cancelUndo"
     ],
-    "events": ["git.changed", "git.cloneProgress"],
+    "events": ["git.changed", "git.cloneProgress", "git.undoProgress"],
     "notifications": ["git.actionFailed", "git.actionWarning", "git.actionDone"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],

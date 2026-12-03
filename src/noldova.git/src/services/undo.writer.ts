@@ -53,11 +53,13 @@ export class UndoWriter implements IGitWrite {
   private readonly worktrees: WorktreesReader;
   private readonly statuses: StatusReader;
   private readonly id: string;
+  private readonly beginWriting: () => void;
 
   public readonly method: string = GitNames.undoMethod;
   public readonly undo: UndoMode = UndoMode.None;
 
-  public constructor(runner: ProgramRunner, snapshots: RefSnapshotReader, journal: Journal, checkpoints: CheckpointStore, id: string) {
+  // beginWriting runs just before the undo's first write, so a cancel can stop it only until then.
+  public constructor(runner: ProgramRunner, snapshots: RefSnapshotReader, journal: Journal, checkpoints: CheckpointStore, id: string, beginWriting: () => void = () => undefined) {
     this.runner = runner;
     this.snapshots = snapshots;
     this.journal = journal;
@@ -65,6 +67,7 @@ export class UndoWriter implements IGitWrite {
     this.worktrees = new WorktreesReader(runner);
     this.statuses = new StatusReader(runner);
     this.id = id;
+    this.beginWriting = beginWriting;
   }
 
   public isBasedOnStatus(folders: RepositoryFolders): boolean {
@@ -95,6 +98,7 @@ export class UndoWriter implements IGitWrite {
       await this.restoreAsync(folders, entry, signal, async () => {
         if (UndoWriter.hasChangedPaths(entry, await this.statuses.readAsync(folders, signal)))
           throw new UndoPathsChangedException();
+        this.beginWriting();
       });
       this.journal.remove(folders.commonGitFolder, entry.id);
       return;
@@ -119,6 +123,7 @@ export class UndoWriter implements IGitWrite {
       : entry.undo === UndoMode.Switch ? entry.moves.filter(t => t.name !== Resources.headRevision)
       : entry.moves;
     await this.refuseCheckedOutAsync(folders, rest, entry.branchAfter, signal);
+    this.beginWriting();
     if (entry.undo === UndoMode.Index)
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     if (!Object.isNull(rename))
@@ -226,7 +231,10 @@ export class UndoWriter implements IGitWrite {
       if (Object.isNull(applied))
         throw new UndoPathsChangedException(Resources.undoApplyUnread);
       await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
-      await this.restoreAsync(folders, entry, signal, () => UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal));
+      await this.restoreAsync(folders, entry, signal, async () => {
+        await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
+        this.beginWriting();
+      });
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
     }
     if (Object.isNull(entry.stash))
@@ -235,6 +243,8 @@ export class UndoWriter implements IGitWrite {
     const subject = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
     if (subject.exit.code !== 0)
       throw new GitFailedException(Resources.formatGitCommand(values), { text: subject.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    if (entry.undo === UndoMode.StashDrop)
+      this.beginWriting();
     await this.runGitAsync(folders, [...Resources.stashStoreArguments, subject.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, ""), entry.stash], signal);
   }
 
@@ -244,6 +254,7 @@ export class UndoWriter implements IGitWrite {
     const [stash, head, base] = read.output.toString(Resources.utf8Encoding).split(Resources.lineEnd);
     if (read.exit.code !== 0 || stash !== id || head !== base || status.entries.length > 0 || await this.isUntrackedInTheWayAsync(folders, id, signal))
       throw new UndoMovedException();
+    this.beginWriting();
     await this.runGitAsync(folders, Resources.stashPopArguments, signal);
   }
 

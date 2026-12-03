@@ -41,7 +41,9 @@ import {
   GitTagParams,
   GitResetParams,
   GitUndoCommitParams,
+  GitUndoCancelParams,
   GitUndoParams,
+  GitUndoProgress,
   ResetMode,
   GitResolveParams,
   GitPredictParams,
@@ -122,6 +124,7 @@ import { GitTools } from "./tools/git-tools.ts";
 import { Journal } from "./services/journal.ts";
 import { RefSnapshotReader } from "./services/ref-snapshot.reader.ts";
 import { ResetWriter } from "./services/reset.writer.ts";
+import { UndoCancel, UndoCancels } from "./services/undo-cancels.ts";
 import { UndoWriter } from "./services/undo.writer.ts";
 
 export class RuntimePart implements IRuntimePart {
@@ -284,6 +287,12 @@ export class RuntimePart implements IRuntimePart {
       top => checkpoints.isRestoring(top));
     const filters = new FilterOptionsReader(runner);
     const risks = new CheckoutRisksReader(hooks, filters);
+    const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
+    const windowOf = (client: string, window: number | null): number => {
+      if (client !== ShellClients.mainProcess || Object.isNull(window))
+        throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
+      return window;
+    };
     const registerWrite = <T extends IWriteParams>(
       name: string,
       parse: (payload: unknown) => T,
@@ -319,7 +328,29 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.stageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, false));
     registerWrite(GitNames.unstageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, true));
     registerWrite(GitNames.revertMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.revertMethod, t.id));
-    registerWrite(GitNames.undoMethod, t => GitUndoParams.fromJson(t), t => new UndoWriter(runner, snapshots, journal, checkpoints, t.id));
+    const undoProgress = context.declareEvent(GitNames.undoProgressEvent);
+    const undoCancels = new UndoCancels();
+    context.registerMethod(GitNames.undoMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        const window = windowOf(request.client, request.window);
+        const params = GitUndoParams.fromJson(request.payload);
+        const progress = params.progress;
+        const cancel = new UndoCancel(keyOf(request.connection, progress), () => {
+          if (!Object.isNull(progress))
+            undoProgress.publishTo(request.connection, window, new GitUndoProgress(progress).toJson());
+        });
+        await undoCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
+          new UndoWriter(runner, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null, AbortSignal.any([request.signal, cancel.signal])));
+        return null;
+      })
+    });
+    context.registerMethod(GitNames.cancelUndoMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        undoCancels.cancel(keyOf(request.connection, GitUndoCancelParams.fromJson(request.payload).progress));
+        return null;
+      })
+    });
     registerWrite(GitNames.resetMethod, t => GitResetParams.fromJson(t), t => new ResetWriter(runner, t.mode, t.id));
     registerWrite(GitNames.undoCommitMethod, t => GitUndoCommitParams.fromJson(t), () => new ResetWriter(runner, ResetMode.Soft, null));
     registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
@@ -342,12 +373,6 @@ export class RuntimePart implements IRuntimePart {
       registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
     const running: Set<{ readonly key: string; readonly cancel: AbortController }> = new Set();
-    const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
-    const windowOf = (client: string, window: number | null): number => {
-      if (client !== ShellClients.mainProcess || Object.isNull(window))
-        throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
-      return window;
-    };
     const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,
       write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
       context.registerMethod(name, {
