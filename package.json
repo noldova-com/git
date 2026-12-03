@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git",
-  "version": "0.0.22",
+  "version": "0.0.23",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -16,7 +16,7 @@
     "test:timing": "node scripts/timing/test-timing.ts"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.11"
+    "@noldova/checkpoints.protocol": "0.0.12"
   },
   "devDependencies": {
     "@angular/build": "22.2.5",
