@@ -14,12 +14,15 @@ import { type GitJournal, type GitJournalEntry, type GitStatus, UndoMode } from 
 
 import { GitLastWrite } from "../models/git-last-write.ts";
 import { Resources } from "../../resources.ts";
+import { GitActionNotices } from "./git-action-notices.ts";
 import { GitFolder } from "./git-folder.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
+import { GitViewStateService } from "./git-view-state.service.ts";
 
 export class GitLastWriteUndo {
   private readonly context: IWindowPartContext;
   private readonly client: GitRuntimeClient;
+  private readonly notices: GitActionNotices;
   private readonly last: WritableSignal<GitLastWrite | null> = signal<GitLastWrite | null>(null);
   private folder: string | null = null;
   private reads: number = 0;
@@ -27,6 +30,7 @@ export class GitLastWriteUndo {
   private constructor(context: IWindowPartContext) {
     this.context = context;
     this.client = new GitRuntimeClient(context);
+    this.notices = new GitActionNotices(context, Resources.gitModule);
   }
 
   public static provide(context: IWindowPartContext): () => void {
@@ -76,6 +80,12 @@ export class GitLastWriteUndo {
     this.last.set(null);
     try {
       await this.client.undoAsync(last.folder, last.id, last.fingerprint);
+    }
+    catch (error) {
+      // Desktop only logs a rejected undo, so Git shows its refusal or failure itself, as the Git view's Undo does.
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+      await this.notices.failAsync(Resources.undoLabel, GitViewStateService.messageOf(error));
     }
     finally {
       if (last.folder === this.folder)

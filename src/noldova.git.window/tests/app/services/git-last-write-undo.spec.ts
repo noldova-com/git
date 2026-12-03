@@ -8,7 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { type IUndoProvider, WindowException } from "@noldova/desktop.window";
+import { type IUndoProvider, NotificationHandle, WindowException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitJournal, GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -95,20 +95,38 @@ describe("GitLastWriteUndo", () => {
     expect(undoCalls(context)).toEqual([{ folder: GitFixtures.folder, id: "6", basedOn: "f3" }]);
   });
 
-  it("asks nothing for a second Undo before the journal is read again, and reads it again after an undo Git refuses, whose failure the window reports", async () => {
+  it("asks nothing for a second Undo before the journal is read again, and reads it again after an undo Git refuses, posting the refusal as Undo's failure", async () => {
     const { context, provider, provide } = setUp();
+    context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     const held = new GitHeldRequests(context, ["git.undo"], { "git.status": statusOf("f1"), "git.journal": journalOf(write("6", UndoMode.Index)) });
     provide();
     const undo: IUndoProvider | null = provider();
     await Wait.until(() => undo?.canUndo() === true);
 
-    const first: Promise<unknown> | undefined = undo?.undoAsync().catch((error: unknown) => error);
+    const first: Promise<void> | undefined = undo?.undoAsync();
     await undo?.undoAsync();
-    await held.answerAsync("git.undo", GitFixtures.failure(FailureCode.Stale));
-    const refused: unknown = await first;
+    await held.answerAsync("git.undo", GitFixtures.failure(FailureCode.Stale, null, "Something the write changed has moved since, so undoing it would lose that change."));
+    await first;
     await Wait.until(() => callsOf(context, "git.journal") === 2 && undo?.canUndo() === true);
 
-    expect([refused instanceof Error, undoCalls(context).length]).toEqual([true, 1]);
+    expect([undoCalls(context).length, context.callsOf("postNotificationAsync")]).toEqual([1,
+      [[GitFixtures.failedNotice("Undo", "Something the write changed has moved since, so undoing it would lose that change.")]]]);
+  });
+
+  it("lets an undo's error that isn't the runtime's through to the window, posting nothing, and reads the journal again", async () => {
+    const { context, provider, provide } = setUp();
+    const broken: Error = new Error("broken");
+    const held = new GitHeldRequests(context, ["git.undo"], { "git.status": statusOf("f1"), "git.journal": journalOf(write("6", UndoMode.Index)) });
+    provide();
+    const undo: IUndoProvider | null = provider();
+    await Wait.until(() => undo?.canUndo() === true);
+
+    const running: Promise<void> | undefined = undo?.undoAsync();
+    await held.answerAsync("git.undo", broken);
+
+    await expect(running).rejects.toBe(broken);
+    await Wait.until(() => callsOf(context, "git.journal") === 2 && undo?.canUndo() === true);
+    expect(context.callsOf("postNotificationAsync")).toEqual([]);
   });
 
   it("offers nothing without a folder, for an empty journal or one Git can't read, logs a read that fails otherwise, and keeps the newest folder's answer", async () => {
