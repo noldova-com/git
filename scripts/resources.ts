@@ -274,7 +274,10 @@ export class Resources {
   public static readonly declarationIdInvalid: string = "module.json's id must be lowercase kebab-case and not \"desktop\".";
   public static readonly declarationVersionInvalid: string =
     "module.json's version must be <major>.<minor>.<patch>, three whole numbers of up to nine digits without leading zeros.";
-  public static readonly declarationDependenciesInvalid: string = "module.json's dependencies must be an object from module ids to exact versions.";
+  public static readonly declarationDependenciesInvalid: string = "module.json's dependencies must be an object from module ids to exact versions or ranges.";
+  public static readonly rangedModulesDesktop: string = "0.0.33";
+  public static readonly declarationRangeNeedsDesktop: string =
+    `module.json names a module by range, which Noldova Desktop reads from ${Resources.rangedModulesDesktop}, so its noldovaDesktop must start there or later.`;
   public static readonly declarationContributesInvalid: string = "module.json's contributes must be an object.";
   public static readonly declarationNoldovaDesktopInvalid: string = "module.json's noldovaDesktop must be >=<lowest> <first refused>, from the Noldova Desktop version the module "
     + "builds against to the next minor below 1.0, or the next major from 1.0.";
@@ -752,7 +755,7 @@ export class Resources {
   }
 
   public static formatDeclarationDependencyInexact(dependency: string): string {
-    return `module.json must name ${dependency} at an exact version in dependencies.`;
+    return `module.json must name ${dependency} at an exact version, or a range >=<lowest> <first refused>.`;
   }
 
   public static formatDeclarationKindUnknown(kind: string): string {
