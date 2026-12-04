@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.25
+
+- Git takes any Checkpoints and Terminal release in a range rather than one exact version: the module's optional dependencies in `module.json` are `checkpoints` at `>=0.0.12 <0.1.0` and `terminal` at `>=0.0.16 <0.1.0`, so an app can ship a newer Checkpoints or Terminal without a Git release (#318).
+- Every package needs Noldova Desktop 0.0.33 or later, the first that reads a range for a module's dependency: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.33, and the window packages pin Noldova Desktop 0.0.33's packages (#318).
+- `@noldova/checkpoints.protocol` is 0.0.14 (#321).
+
 ## 0.0.24
 
 - Git needs terminal 0.0.16 when an app ships terminal: the module's optional `terminal` dependency in `module.json` is 0.0.16 (#308).
