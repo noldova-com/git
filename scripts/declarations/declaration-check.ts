@@ -53,6 +53,8 @@ class DeclarationCheck {
     const noldovaDesktop: VersionRange | null = Object.isNull(declaration) ? null : this.readNoldovaDesktop(declaration);
     if (!Object.isNull(noldovaDesktop))
       this.ranges.push(noldovaDesktop);
+    if (!Object.isNull(declaration) && !Object.isNull(noldovaDesktop) && DeclarationCheck.namesRange(declaration) && noldovaDesktop.startsBelow(Resources.rangedModulesDesktop))
+      this.problems.push(Resources.declarationRangeNeedsDesktop);
     if (Object.isNull(packageManifest) || Object.isNull(windowManifest) || Object.isNull(rootManifest))
       return [];
     return this.checkPins(packageManifest, windowManifest, rootManifest, noldovaDesktop);
@@ -104,9 +106,20 @@ class DeclarationCheck {
     for (const [dependency, version] of Object.entries(dependencies)) {
       if (!Resources.moduleIdPattern.test(dependency) || dependency === id)
         this.problems.push(Resources.formatDeclarationDependencyInvalid(dependency));
-      else if (typeof version !== "string" || !Resources.moduleVersionPattern.test(version))
+      else if (typeof version !== "string" || (!Resources.moduleVersionPattern.test(version) && !DeclarationCheck.isModuleRange(version)))
         this.problems.push(Resources.formatDeclarationDependencyInexact(dependency));
     }
+  }
+
+  private static namesRange(declaration: JsonObject): boolean {
+    return [Resources.dependenciesField, ...Resources.optionalModuleFields]
+      .map(t => declaration[t])
+      .filter(DeclarationCheck.isObject)
+      .some(t => Object.values(t).some(version => typeof version === "string" && DeclarationCheck.isModuleRange(version)));
+  }
+
+  private static isModuleRange(version: string): boolean {
+    return Resources.moduleRangePattern.test(version) && !Object.isNull(VersionRange.parse(version));
   }
 
   private checkContributions(contributes: unknown, id: string): void {
