@@ -51,12 +51,6 @@ export class VersionRange {
     return name.startsWith(Resources.corePrefix);
   }
 
-  private static compare(left: string, right: string): number {
-    const [a, b] = [left, right].map(t => t.split(Resources.dot).map(Number));
-    const index = [0, 1, 2].find(t => a?.[t] !== b?.[t]);
-    return index === undefined ? 0 : (a?.[index] ?? 0) - (b?.[index] ?? 0);
-  }
-
   public startsBelow(version: string): boolean {
     return VersionRange.compare(this.lowest, version) < 0;
   }
@@ -67,5 +61,11 @@ export class VersionRange {
 
   public toString(): string {
     return Resources.formatRange(this.lowest, this.refused);
+  }
+
+  private static compare(left: string, right: string): number {
+    const [a, b] = [left, right].map(t => t.split(Resources.dot).map(Number));
+    const index = [0, 1, 2].find(t => a?.[t] !== b?.[t]);
+    return index === undefined ? 0 : (a?.[index] ?? 0) - (b?.[index] ?? 0);
   }
 }
