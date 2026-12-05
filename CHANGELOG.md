@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.28
+
+- An app that works in several folders can give the Git view those folders as roots, with `GitFolder.provideRoots(context, roots, chosen)` beside `GitFolder.provide`. `roots` is a signal of folders and `chosen` a writable signal of the chosen repository. Each root is scanned with `git.scanRepositories` as it joins, four at a time. The view shows the chosen repository while it is listed, or while the roots are still being scanned, so a choice kept across a restart holds; otherwise it shows the first root's first repository. A removed root drops its repositories, and a failed scan is logged. The disposer `provideRoots` returns stops the scans (#339).
+- `GitRepositoryPickerComponent` heads the Git view when the roots hold more than one repository. It shows the shown repository's name, branch and changed files, and its menu lists every repository with its own; choosing one sets `chosen`. It is hidden while a History, Conflicts or Rebase document is in front or an app shows a folder, and shown while such a document is only kept, where a choice releases the kept hold (#339).
+- `git.scanRepositories` answers `Repository` with the repository's top folder as its one repository, so a root deep inside a repository shows the repository, not the subfolder. `GitRepositoryScan` accepts at most one repository for `Repository` (#339).
+
 ## 0.0.27
 
 - Every package takes context 0.0.20: the `@noldova/context.*` peers are `>=0.0.20 <0.1.0`, so an app that installs Git moves its context packages to 0.0.20 with it (#331).
