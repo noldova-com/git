@@ -54,7 +54,7 @@ export class GitPickerFixture {
   }
 
   public rows(): readonly string[] {
-    return this.items().map(t => [...[...t.querySelectorAll("*")].filter(u => u.children.length === 0).map(u => (u.textContent ?? "").trim()).filter(u => u !== ""),
+    return this.items().map(t => [...[...t.querySelectorAll("*")].filter(u => u.children.length === 0 && Object.isNull(u.closest("[aria-hidden=true]"))).map(u => (u.textContent ?? "").trim()).filter(u => u !== ""),
       t.getAttribute("aria-checked") === "true" ? "checked" : "unchecked"].join("|"));
   }
 

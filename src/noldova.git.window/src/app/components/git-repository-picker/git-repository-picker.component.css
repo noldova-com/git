@@ -45,7 +45,8 @@
 }
 
 .name {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 60%;
   overflow: hidden;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
@@ -54,7 +55,7 @@
 }
 
 .branch {
-  flex: 0 2 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--nol-text-muted);

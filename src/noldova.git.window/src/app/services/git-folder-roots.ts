@@ -58,6 +58,7 @@ export class GitFolderRoots implements IGitFolderProvider {
     this.isStopped = true;
     this.waiting.length = 0;
     this.found.clear();
+    this.answered.update(t => t + 1);
   }
 
   private folderOf(repositories: readonly string[], chosen: string | null): string | null {
