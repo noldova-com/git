@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.26
+
+- Every package takes context 0.0.19: the `@noldova/context.*` peers are `>=0.0.19 <0.1.0`, so an app that installs Git moves its context packages to 0.0.19 with it (#325).
+- The window packages take the kit 0.0.60: their `@noldova/ui.components.angular` peer starts at 0.0.60, the kit Noldova Desktop 0.0.35 accepts (#325).
+
 ## 0.0.25
 
 - Git takes any Checkpoints and Terminal release in a range rather than one exact version: the module's optional dependencies in `module.json` are `checkpoints` at `>=0.0.12 <0.1.0` and `terminal` at `>=0.0.16 <0.1.0`, so an app can ship a newer Checkpoints or Terminal without a Git release (#318).
