@@ -7,50 +7,100 @@
  */
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitFolderLook } from "../../../src/app/models/git-folder-look.ts";
 import { GitFolderLooks } from "../../../src/app/services/git-folder-looks.ts";
+import { GitRepositoryScans } from "../../../src/app/services/git-repository-scans.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../fixtures/git-held-requests.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 
-describe("GitFolderLooks", () => {
-  const folder: string = "/work/group";
-  const found = new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson();
+class Looking {
+  public static readonly folder: string = "/work/group";
+  public static readonly found: JsonValue = new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]).toJson();
 
-  class Looking {
-    public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
-    public readonly held: GitHeldRequests = new GitHeldRequests(this.context, ["git.scanRepositories"]);
-    public readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
-    public readonly offered: string[] = [];
-    public readonly reported: unknown[] = [];
+  public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
+  public readonly held: GitHeldRequests = new GitHeldRequests(this.context, ["git.scanRepositories"]);
+  public readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  public readonly offered: string[] = [];
+  public readonly reported: unknown[] = [];
 
-    public offerAs(name: string): (folder: string, scan: GitRepositoryScan) => void {
-      return (_, scan) => this.offered.push(`${name} ${scan.repositories.join(",")}`);
-    }
-
-    public join(offer: (folder: string, scan: GitRepositoryScan) => void): GitFolderLook {
-      return GitFolderLooks.join(folder, this.client, offer, error => this.reported.push(error), true);
-    }
-
-    public get scans(): number {
-      return this.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
-    }
+  public get scans(): number {
+    return this.context.callsOf("requestAsync").filter(t => t[0] === "git.scanRepositories").length;
   }
 
+  public offerAs(name: string): (folder: string, scan: GitRepositoryScan) => void {
+    return (_folder: string, scan: GitRepositoryScan): void => {
+      this.offered.push(`${name} ${scan.repositories.join(",")}`);
+    };
+  }
+
+  public join(offer: (folder: string, scan: GitRepositoryScan) => void): GitFolderLook {
+    return GitFolderLooks.join(Looking.folder, this.client, offer, error => this.reported.push(error), true);
+  }
+}
+
+class KeptOffer {
+  public static readonly repositories: readonly string[] = ["/work/group/api", "/work/group/site", "/work/group/lib"];
+
+  public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
+  public readonly look: GitFolderLook = new GitFolderLook(Looking.folder);
+  public readonly offered: string[] = [];
+  public readonly offer: (shown: string, scan: GitRepositoryScan) => void = (shown: string, scan: GitRepositoryScan): void => {
+    this.offered.push(`${shown} ${scan.repositories.join(",")}`);
+  };
+
+  private readonly waiting: (() => void)[] = [];
+
+  public constructor(gone: readonly string[], broken: readonly string[], held: boolean) {
+    this.context.answer("requestAsync", async (method: string, params: unknown): Promise<JsonValue> => {
+      if (held)
+        await new Promise<void>(resolve => this.waiting.push(resolve));
+      if (KeptOffer.names(params, gone))
+        throw GitFixtures.failure(FailureCode.NotRepository);
+      if (KeptOffer.names(params, broken))
+        throw GitFixtures.failure(FailureCode.Git, null, "It broke.");
+      return GitFixtures.answerFor({ "git.branches": GitFixtures.branches("main", ["main"]).toJson() }, method);
+    });
+    this.look.offers.add(this.offer);
+  }
+
+  public get asked(): number {
+    return this.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length;
+  }
+
+  public offerAsync(found: readonly string[] = KeptOffer.repositories): Promise<void> {
+    return GitFolderLooks.offerKeptAsync(this.look, new GitRepositoryScan(ScanEnd.FolderLimit, found), new GitRuntimeClient(this.context), this.offer);
+  }
+
+  public async releaseAsync(count: number): Promise<number> {
+    await Wait.until(() => this.waiting.length >= count);
+    const asked: number = this.asked;
+    for (const open of this.waiting.splice(0))
+      open();
+    return asked;
+  }
+
+  private static names(params: unknown, folders: readonly string[]): boolean {
+    return Object.isObject(params) && "folder" in params && folders.some(t => t === params.folder);
+  }
+}
+
+describe("GitFolderLooks", () => {
   it("looks once for a folder however many join, offers the answer only to the one that joined last, and keeps it on the look", async () => {
     const looking: Looking = new Looking();
-    const first = looking.offerAs("first");
-    const second = looking.offerAs("second");
+    const first: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("first");
+    const second: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("second");
     const look: GitFolderLook = looking.join(first);
     const again: GitFolderLook = looking.join(second);
     const before: string = look.text();
     const scanBefore: unknown = look.scan();
-    await looking.held.answerAsync("git.scanRepositories", found);
+    await looking.held.answerAsync("git.scanRepositories", Looking.found);
     await Wait.until(() => look.text() !== before);
     GitFolderLooks.leave(look, first);
     GitFolderLooks.leave(again, second);
@@ -63,12 +113,12 @@ describe("GitFolderLooks", () => {
 
   it("offers nothing once everyone has left before the answer, and looks again for the next to join, the old answer touching only the old look", async () => {
     const looking: Looking = new Looking();
-    const gone = looking.offerAs("gone");
-    const back = looking.offerAs("back");
+    const gone: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("gone");
+    const back: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("back");
     const old: GitFolderLook = looking.join(gone);
     GitFolderLooks.leave(old, gone);
     const look: GitFolderLook = looking.join(back);
-    await looking.held.answerAsync("git.scanRepositories", found);
+    await looking.held.answerAsync("git.scanRepositories", Looking.found);
     await Wait.until(() => !old.text().endsWith("…"));
     const offeredAfterOld: readonly string[] = [...looking.offered];
     await looking.held.answerAsync("git.scanRepositories", new GitRepositoryScan(ScanEnd.Complete, []).toJson());
@@ -79,9 +129,21 @@ describe("GitFolderLooks", () => {
       "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here."]);
   });
 
+  it("offers nothing and finds nothing under a folder that became a repository while it looked, though the answer names that repository's top", async () => {
+    const looking: Looking = new Looking();
+    const offer: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("one");
+    const look: GitFolderLook = looking.join(offer);
+    await looking.held.answerAsync("git.scanRepositories", new GitRepositoryScan(ScanEnd.Repository, ["/work"]).toJson());
+    await Wait.until(() => !look.text().endsWith("…"));
+    GitFolderLooks.leave(look, offer);
+
+    expect([looking.offered, GitRepositoryScans.foundIn(look), look.text()]).toEqual([[], null,
+      "This folder, /work/group, isn't inside a Git repository, and no folder under it holds one. Open a folder inside a repository, or initialize one here."]);
+  });
+
   it("says a failed look plainly, with how to open a repository, and reports the failure", async () => {
     const looking: Looking = new Looking();
-    const offer = looking.offerAs("one");
+    const offer: (folder: string, scan: GitRepositoryScan) => void = looking.offerAs("one");
     const look: GitFolderLook = looking.join(offer);
     await looking.held.answerAsync("git.scanRepositories", GitFixtures.failure(FailureCode.Git, null, "It broke."));
     await Wait.until(() => !look.text().endsWith("…"));
@@ -93,49 +155,6 @@ describe("GitFolderLooks", () => {
   });
 
   describe("offering a kept answer again", () => {
-    const repositories: readonly string[] = ["/work/group/api", "/work/group/site", "/work/group/lib"];
-
-    class KeptOffer {
-      public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
-      public readonly look: GitFolderLook = new GitFolderLook(folder);
-      public readonly offered: string[] = [];
-      public readonly offer = (shown: string, scan: GitRepositoryScan): void => {
-        this.offered.push(`${shown} ${scan.repositories.join(",")}`);
-      };
-
-      private readonly waiting: (() => void)[] = [];
-
-      public constructor(gone: readonly string[], broken: readonly string[], held: boolean) {
-        const named = (params: unknown, folders: readonly string[]): boolean => Object.isObject(params) && "folder" in params && folders.some(t => t === params.folder);
-        this.context.answer("requestAsync", async (method: string, params: unknown) => {
-          if (held)
-            await new Promise<void>(resolve => this.waiting.push(resolve));
-          if (named(params, gone))
-            throw GitFixtures.failure(FailureCode.NotRepository);
-          if (named(params, broken))
-            throw GitFixtures.failure(FailureCode.Git, null, "It broke.");
-          return GitFixtures.answerFor({ "git.branches": GitFixtures.branches("main", ["main"]).toJson() }, method);
-        });
-        this.look.offers.add(this.offer);
-      }
-
-      public get asked(): number {
-        return this.context.callsOf("requestAsync").filter(t => t[0] === "git.branches").length;
-      }
-
-      public offerAsync(found: readonly string[] = repositories): Promise<void> {
-        return GitFolderLooks.offerKeptAsync(this.look, new GitRepositoryScan(ScanEnd.FolderLimit, found), new GitRuntimeClient(this.context), this.offer);
-      }
-
-      public async releaseAsync(count: number): Promise<number> {
-        await Wait.until(() => this.waiting.length >= count);
-        const asked: number = this.asked;
-        for (const open of this.waiting.splice(0))
-          open();
-        return asked;
-      }
-    }
-
     it("drops each repository that's gone since the look, keeping one whose check failed for another reason, and offers the rest with the look's folder", async () => {
       const kept: KeptOffer = new KeptOffer(["/work/group/api"], ["/work/group/lib"], false);
       await kept.offerAsync();
@@ -146,7 +165,7 @@ describe("GitFolderLooks", () => {
     });
 
     it("offers nothing once every repository is gone, keeping no repository and saying none was found", async () => {
-      const kept: KeptOffer = new KeptOffer(repositories, [], false);
+      const kept: KeptOffer = new KeptOffer(KeptOffer.repositories, [], false);
       await kept.offerAsync();
 
       expect([kept.offered, kept.look.scan()?.repositories, kept.look.text()]).toEqual([[], [],

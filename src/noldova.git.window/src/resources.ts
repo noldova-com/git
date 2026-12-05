@@ -853,6 +853,19 @@ export class Resources {
     return count === 1 ? "1 changed file" : `${count} changed files`;
   }
 
+  public static readonly rootScansAtOnce: number = 4;
+  public static readonly repositoryPickerIcon: IconName = "folder";
+  public static readonly repositoryPickerLabel: string = "Choose the repository";
+  public static readonly readingBranch: string = "Reading…";
+
+  public static formatRootScanFailed(root: string, reason: string): string {
+    return `Git couldn't look for repositories in ${root}: ${reason}`;
+  }
+
+  public static formatPickedRepository(name: string, branch: string): string {
+    return `Repository ${name}, on ${branch}. Choose another`;
+  }
+
   public static readonly commitIdLength: number = 12;
   public static readonly copyIdLabel: string = "Copy commit id";
   public static readonly copyIcon: IconName = "content_copy";

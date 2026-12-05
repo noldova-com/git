@@ -17,19 +17,20 @@ describe("GitRepositoryScan", () => {
   it("keeps how the look ended and the repositories found, and reads back the same", () => {
     const found = new GitRepositoryScan(ScanEnd.Complete, ["/work/api", "C:\\work\\site"]);
     const inside = new GitRepositoryScan(ScanEnd.Repository, []);
+    const top = new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]);
     const most = new GitRepositoryScan(ScanEnd.RepositoryLimit, Array.from({ length: 1000 }, (_, index) => `/work/r${index}`));
     const cut = new GitRepositoryScan(ScanEnd.FolderLimit, ["/work/api"]);
     const unreadable = new GitRepositoryScan(ScanEnd.Unreadable, []);
 
     assert.deepEqual(found.toJson(), { end: "Complete", repositories: ["/work/api", "C:\\work\\site"] });
     assert.deepEqual(GitRepositoryScan.fromJson(JSON.parse(JSON.stringify(found.toJson()))), found);
-    assert.deepEqual([inside, most, cut, unreadable].map(t => GitRepositoryScan.fromJson(t.toJson())), [inside, most, cut, unreadable]);
+    assert.deepEqual([inside, top, most, cut, unreadable].map(t => GitRepositoryScan.fromJson(t.toJson())), [inside, top, most, cut, unreadable]);
   });
 
-  it("refuses more than 1000 repositories, any for a folder in a repository or unreadable, a folder that isn't absolute, a missing or wrong field and an unknown field, naming its path", () => {
+  it("refuses more than 1000 repositories, more than one for a folder in a repository, any for an unreadable one, a folder that isn't absolute, a missing or wrong field and an unknown field, naming its path", () => {
     assert.throws(() => new GitRepositoryScan(ScanEnd.RepositoryLimit, Array.from({ length: 1001 }, (_, index) => `/work/r${index}`)),
       { name: "ProtocolFieldException", field: "repositories" });
-    assert.throws(() => new GitRepositoryScan(ScanEnd.Repository, ["/work/a"]), { name: "ProtocolFieldException", field: "repositories" });
+    assert.throws(() => new GitRepositoryScan(ScanEnd.Repository, ["/work/a", "/work/b"]), { name: "ProtocolFieldException", field: "repositories" });
     assert.throws(() => GitRepositoryScan.fromJson({ end: "Unreadable", repositories: ["/work/a"] }), { name: "ProtocolFieldException", field: "$.repositories" });
     assert.throws(() => new GitRepositoryScan(ScanEnd.Complete, ["/work/a", "site"]), { name: "ProtocolFieldException", field: "repositories.1" });
     assert.throws(() => GitRepositoryScan.fromJson({ end: "Complete", repositories: [""] }), { name: "ProtocolFieldException", field: "$.repositories.0" });

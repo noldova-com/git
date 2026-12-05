@@ -1,0 +1,31 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (repositories().length > 1) {
+  @if (shown(); as folder) {
+    <button type="button" class="repository" [class.open]="isOpen()" [attr.aria-label]="labelOf(folder)" [nolTooltip]="folder"
+      [nolMenuTriggerFor]="list" (cdkMenuOpened)="opened()" (cdkMenuClosed)="isOpen.set(false)">
+      <span class="icon material-symbols-rounded" aria-hidden="true">{{ resources.repositoryPickerIcon }}</span>
+      <span class="name" data-truncates>{{ nameOf(folder) }}</span>
+      <span class="branch" data-truncates>{{ branchOf(folder) }}</span>
+      @if (changesOf(folder); as changes) {
+        <span class="changes">{{ changes }}</span>
+      }
+      <span class="spacer"></span>
+      <span class="chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.menuOpenIcon : resources.menuClosedIcon }}</span>
+    </button>
+  }
+  <ng-template #list>
+    <nol-menu [attr.aria-label]="resources.repositoryPickerLabel">
+      @for (repository of repositories(); track repository) {
+        <button nol-menu-item [label]="nameOf(repository)" [description]="branchOf(repository)" [value]="changesOf(repository)"
+          [checked]="repository === shown()" (triggered)="choose(repository)"></button>
+      }
+    </nol-menu>
+  </ng-template>
+}

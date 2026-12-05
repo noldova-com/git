@@ -21,7 +21,7 @@ export class GitRepositoryScan {
   public constructor(end: ScanEnd, repositories: readonly string[], reader?: JsonReader) {
     if (repositories.length > Resources.maximumScanRepositories)
       FieldCheck.fail(Resources.repositoriesField, Resources.scanRepositoriesExpected, reader);
-    if (repositories.length > 0 && (end === ScanEnd.Repository || end === ScanEnd.Unreadable))
+    if ((end === ScanEnd.Unreadable && repositories.length > 0) || (end === ScanEnd.Repository && repositories.length > 1))
       FieldCheck.fail(Resources.repositoriesField, Resources.scanEndRepositoriesExpected, reader);
     repositories.forEach((folder, index) => FieldCheck.requireFolder(folder, Resources.formatItemField(Resources.repositoriesField, index), reader));
 

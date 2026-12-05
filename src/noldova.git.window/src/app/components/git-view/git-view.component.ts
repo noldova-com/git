@@ -31,12 +31,13 @@ import { GitBranchCardComponent } from "../git-branch-card/git-branch-card.compo
 import { GitCommitCardComponent } from "../git-commit-card/git-commit-card.component.ts";
 import { GitFileGroupComponent } from "../git-file-group/git-file-group.component.ts";
 import { GitHostRowComponent } from "../git-host-row/git-host-row.component.ts";
+import { GitRepositoryPickerComponent } from "../git-repository-picker/git-repository-picker.component.ts";
 import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.ts";
 
 @Component({
   selector: "nol-git-view",
-  imports: [ButtonComponent, GitBranchCardComponent, GitCommitCardComponent, GitFileGroupComponent, GitHostRowComponent, GitUndoMenuComponent,
-    SpinnerComponent],
+  imports: [ButtonComponent, GitBranchCardComponent, GitCommitCardComponent, GitFileGroupComponent, GitHostRowComponent, GitRepositoryPickerComponent,
+    GitUndoMenuComponent, SpinnerComponent],
   providers: [GitViewStateService],
   templateUrl: "./git-view.component.html",
   styleUrl: "./git-view.component.css"

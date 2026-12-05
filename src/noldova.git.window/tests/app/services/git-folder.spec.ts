@@ -8,10 +8,14 @@
 
 import { computed, signal, type WritableSignal } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { GitFolderProvidedException } from "../../../src/app/exceptions/git-folder-provided.exception.ts";
 import { GitFolder } from "../../../src/app/services/git-folder.ts";
+import { GitFolderRoots } from "../../../src/app/services/git-folder-roots.ts";
+import { FailedRequest } from "../../fixtures/git-fixtures.fixture.ts";
+import { GitRootScans } from "../../fixtures/git-root-scans.fixture.ts";
 
 describe("GitFolder", () => {
   const unregisters: (() => void)[] = [];
@@ -168,5 +172,74 @@ describe("GitFolder", () => {
     release();
 
     expect([shownWhileActive, kept, GitFolder.folder()]).toEqual(["/work/page", "/work/page", "/work/provided"]);
+  });
+
+  it("shows the repository its roots give, and gives those roots, until the returned removal stops them and frees the place for another provider", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work/site/src"]), signal(null));
+    unregisters.push(remove);
+    const provided: GitFolderRoots | null = GitFolder.roots();
+    provided?.repositories();
+    await scans.answerAsync("/work/site/src", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
+    const shown: string | null = GitFolder.folder();
+
+    expect(() => GitFolder.provide(new FakeWindowPartContext(), signal("/second"))).toThrow(GitFolderProvidedException);
+    remove();
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/second")));
+
+    expect([provided instanceof GitFolderRoots, shown, provided?.repositories(), GitFolder.roots(), GitFolder.folder()])
+      .toEqual([true, "/work/site", [], null, "/second"]);
+  });
+
+  it("logs no failure from a scan that ends after its roots were removed", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work/site"]), signal(null));
+    unregisters.push(remove);
+    GitFolder.roots()?.repositories();
+    remove();
+    await scans.answerAsync("/work/site", new FailedRequest("The runtime stopped."));
+
+    expect([scans.context.callsOf("log"), GitFolder.folder()]).toEqual([[], null]);
+  });
+
+  it("counts as overridden while a document is in front or an app shows a folder, not while a document is only kept, and releasing the kept one shows the provided folder", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    const inFront: (string | boolean | null)[] = [GitFolder.isOverridden(), GitFolder.folder()];
+    active.set(false);
+    const kept: (string | boolean | null)[] = [GitFolder.isOverridden(), GitFolder.folder()];
+    const releaseShown: () => void = GitFolder.show("/work/shown");
+    const shown: boolean = GitFolder.isOverridden();
+    releaseShown();
+    GitFolder.releaseKept();
+
+    expect([inFront, kept, shown, GitFolder.isOverridden(), GitFolder.folder()]).toEqual([[true, "/work/page"], [false, "/work/page"], true, false, "/work/provided"]);
+  });
+
+  it("keeps a document's hold when the kept one is released while that document is in front", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    const inFront: string | null = GitFolder.folder();
+    GitFolder.releaseKept();
+    active.set(false);
+
+    expect([inFront, GitFolder.isOverridden(), GitFolder.folder()]).toEqual(["/work/page", false, "/work/page"]);
+  });
+
+  it("keeps a document's hold when the kept one is released while an app shows a folder", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    GitFolder.folder();
+    active.set(false);
+    const kept: string | null = GitFolder.folder();
+    const releaseShown: () => void = GitFolder.show("/work/shown");
+    const shown: string | null = GitFolder.folder();
+    GitFolder.releaseKept();
+    releaseShown();
+
+    expect([kept, shown, GitFolder.folder()]).toEqual(["/work/page", "/work/shown", "/work/page"]);
   });
 });
