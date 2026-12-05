@@ -33,7 +33,7 @@ export class GitRepositoryPickerComponent {
   protected readonly repositories: Signal<readonly string[]> = computed(() => this.roots()?.repositories() ?? []);
   protected readonly shown: Signal<string | null> = computed(() => {
     const folder: string | null = GitFolder.folder();
-    return folder === this.roots()?.folder() ? folder : null;
+    return GitFolder.isOverridden() ? null : folder;
   });
   protected readonly isOpen: WritableSignal<boolean> = signal(false);
 
@@ -73,5 +73,6 @@ export class GitRepositoryPickerComponent {
 
   protected choose(folder: string): void {
     this.roots()?.choose(folder);
+    GitFolder.releaseKept();
   }
 }

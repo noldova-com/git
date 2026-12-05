@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { FileState, GitRepositoryScan, ScanEnd, type GitStatus } from "@noldova/git.protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -85,6 +85,26 @@ describe("GitRepositoryPickerComponent", () => {
     await picker.settleAsync();
 
     expect([followed, picker.textOf(".name"), picker.scans.watched]).toEqual([null, "api", ["git.watch /work/group/api", "git.unwatch /work/group/api", "git.watch /work/group/api"]]);
+  });
+
+  it("shows the picker under a document kept while something else is in front, and a choice there releases the hold and shows the chosen repository", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    const active: WritableSignal<boolean> = signal(true);
+    const release: () => void = GitFolder.follow(signal("/work/site"), active);
+    onTestFinished(release);
+    await picker.settleAsync();
+    const inFront: HTMLButtonElement | null = picker.button();
+    active.set(false);
+    await picker.settleAsync();
+    const kept: string | null = picker.textOf(".name");
+    await picker.openAsync();
+    const rows: readonly string[] = picker.rows();
+    picker.items()[1]?.click();
+    await picker.settleAsync();
+
+    expect([inFront, kept, rows]).toEqual([null, "site", ["api|main|2 changed files|unchecked", "web|feature/login|unchecked"]]);
+    expect([picker.chosen(), GitFolder.folder(), picker.textOf(".name")]).toEqual(["/work/group/web", "/work/group/web", "web"]);
   });
 
   it("stops watching once the picker is gone", async () => {

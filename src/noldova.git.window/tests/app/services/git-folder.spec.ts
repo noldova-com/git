@@ -201,4 +201,19 @@ describe("GitFolder", () => {
 
     expect([scans.context.callsOf("log"), GitFolder.folder()]).toEqual([[], null]);
   });
+
+  it("counts as overridden while a document is in front or an app shows a folder, not while a document is only kept, and releasing the kept one shows the provided folder", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    const inFront: (string | boolean | null)[] = [GitFolder.isOverridden(), GitFolder.folder()];
+    active.set(false);
+    const kept: (string | boolean | null)[] = [GitFolder.isOverridden(), GitFolder.folder()];
+    const releaseShown: () => void = GitFolder.show("/work/shown");
+    const shown: boolean = GitFolder.isOverridden();
+    releaseShown();
+    GitFolder.releaseKept();
+
+    expect([inFront, kept, shown, GitFolder.isOverridden(), GitFolder.folder()]).toEqual([[true, "/work/page"], [false, "/work/page"], true, false, "/work/provided"]);
+  });
 });

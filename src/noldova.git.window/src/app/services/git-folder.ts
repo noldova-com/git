@@ -26,11 +26,13 @@ export class GitFolder {
     return provider instanceof GitFolderRoots ? provider : null;
   });
 
+  public static readonly isOverridden: Signal<boolean> = computed(() => !Object.isUndefined(GitFolder.active()) || !Object.isNull(GitFolder.shown()));
+
   private static readonly provider: WritableSignal<IGitFolderProvider | null> = signal(null);
   private static readonly shown: WritableSignal<string | null> = signal<string | null>(null);
   private static readonly pages: WritableSignal<readonly GitFolderPage[]> = signal<readonly GitFolderPage[]>([]);
   private static readonly active: Signal<GitFolderPage | undefined> = computed(() => GitFolder.pages().find(t => t.active()));
-  private static readonly lastActive: Signal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | undefined, GitFolderPage | undefined>({
+  private static readonly lastActive: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | undefined, GitFolderPage | undefined>({
     source: GitFolder.active,
     computation: (page, previous) => page ?? previous?.value
   });
@@ -55,6 +57,10 @@ export class GitFolder {
       if (GitFolder.shown() === folder)
         GitFolder.shown.set(null);
     };
+  }
+
+  public static releaseKept(): void {
+    GitFolder.lastActive.set(undefined);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {
