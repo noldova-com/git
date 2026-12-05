@@ -400,6 +400,7 @@ describe("GitHubHostRowComponent", () => {
       page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson(), answer.toJson(), finished.toJson());
       await page.openAsync(signedIn);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
 
       window.dispatchEvent(new Event("focus"));
       await page.untilAsync(() => page.texts(".check").includes("macOS arm64 Running"));
@@ -423,6 +424,7 @@ describe("GitHubHostRowComponent", () => {
       page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson());
       await page.openAsync(signedIn);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
       page.requests.fail(GitHubNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit for this account is used up.",
         { rateLimitedUntil: Date.now() + 300_000 }));
       page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
@@ -441,7 +443,7 @@ describe("GitHubHostRowComponent", () => {
       expect([shown.length, page.element.querySelector("[role=alert]")]).toEqual([5, null]);
     });
 
-    it("reads every minute while the window is in the background, not while the card is out of the page, and on the window's focus at once", async () => {
+    it("reads every minute while the window is in the background, not while the card is out of the page, and on the window's focus once 20 seconds passed since its last read", async () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(false);
       const page = new Page();
       page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
@@ -449,6 +451,9 @@ describe("GitHubHostRowComponent", () => {
       await page.openAsync(signedIn);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       const counts: number[] = [];
+      window.dispatchEvent(new Event("focus"));
+      const early: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      await vi.advanceTimersByTimeAsync(20_000);
 
       window.dispatchEvent(new Event("focus"));
       await page.requests.askedAsync(4);
@@ -469,7 +474,7 @@ describe("GitHubHostRowComponent", () => {
       await vi.advanceTimersByTimeAsync(180_000);
       counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
 
-      expect(counts).toEqual([2, 3, 3, 4, 4]);
+      expect([early, ...counts]).toEqual([1, 2, 3, 3, 4, 4]);
     });
   });
 

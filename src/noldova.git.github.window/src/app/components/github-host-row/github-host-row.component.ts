@@ -49,6 +49,7 @@ export class GitHubHostRowComponent implements OnInit {
   private signInEvents: number = 0;
   private poll: ReturnType<typeof setTimeout> | null = null;
   private readAgain: (() => void) | null = null;
+  private readAt: number = 0;
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
@@ -98,7 +99,10 @@ export class GitHubHostRowComponent implements OnInit {
 
   public constructor() {
     this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
-    const focused = (): void => this.readAgain?.();
+    const focused = (): void => {
+      if (Date.now() - this.readAt >= Resources.checkPollInterval)
+        this.readAgain?.();
+    };
     window.addEventListener("focus", focused);
     this.destroyRef.onDestroy(() => {
       window.removeEventListener("focus", focused);
@@ -275,6 +279,7 @@ export class GitHubHostRowComponent implements OnInit {
 
   private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<void> {
     const done = this.tasks.add();
+    this.readAt = Date.now();
     this.failure.set(null);
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
