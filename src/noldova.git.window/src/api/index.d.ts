@@ -8,8 +8,8 @@
 
 import type { InjectionToken, Injector, InputSignal, OutputEmitterRef, Signal, Type, WritableSignal, ɵɵComponentDeclaration, ɵɵFactoryDeclaration } from "@angular/core";
 import { Exception, type ExceptionOptions } from "@noldova/context.exceptions";
-import type { IWindowPart, IWindowPartContext } from "@noldova/desktop.window";
-import type { HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
+import type { IWindowPart, IWindowPartContext, WindowException } from "@noldova/desktop.window";
+import type { BranchPullRequest, HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
 import type { DiffScope, GitRemote } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkOpenEvent } from "@noldova/ui.components.angular";
 
@@ -1150,6 +1150,53 @@ export declare class FocusKeeper {
    * ```
    */
   public static keep(root: HTMLElement): () => void;
+}
+
+/**
+ * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
+ * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the host element is out of the page waits
+ * another interval, and one that comes due while the part is hidden waits until it is shown. A failed read, while a shown check still runs, waits the
+ * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. Host modules' rows
+ * use it for the pull request they show.
+ */
+export declare class CheckPoll {
+  /**
+   * Starts listening for the window's focus and for the part being shown; it must be made in a component's or directive's injection context, such as a
+   * component's field, since it injects that host's `ElementRef` and `WindowPartTokens.shown`, and it stops when the host is destroyed.
+   */
+  public constructor();
+
+  /**
+   * Reads the pull request now, then again while a shown check is queued or running: after the interval, on the window's focus, and once the part is
+   * shown again, never before a failure's `rateLimitedUntil`.
+   * @param read Reads the pull request, fresh when `isFresh` is true, and returns its failure, or null.
+   * @param shown Returns the pull request the row shows.
+   * @example
+   * ```ts
+   * import { Component, signal } from "@angular/core";
+   * import { type BranchPullRequest } from "@noldova/git.hosting.protocol";
+   * import { CheckPoll } from "@noldova/git.window";
+   *
+   * @Component({ selector: "nol-host-row", template: "" })
+   * export class HostRowComponent {
+   *   private readonly poll: CheckPoll = new CheckPoll();
+   *   private readonly answer = signal<BranchPullRequest | null>(null);
+   *
+   *   public constructor() {
+   *     this.poll.follow(async isFresh => {
+   *       console.log(isFresh ? "read the pull request fresh" : "read the pull request");
+   *       return null;
+   *     }, () => this.answer());
+   *   }
+   * }
+   * ```
+   */
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
+
+  /**
+   * Forgets the read and its timer, as when the row's branch changes.
+   */
+  public stop(): void;
 }
 
 /**

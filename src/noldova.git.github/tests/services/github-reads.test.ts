@@ -336,6 +336,24 @@ describe("GitHubReads", () => {
     ]);
   });
 
+  it("asks GitHub again within the minute for a fresh branch query, with each kept answer's tag, so a check that finished shows without a new commit", async () => {
+    const rig = new Rig();
+    const running = { name: "build", status: "in_progress", conclusion: null, html_url: null };
+    const passed = { ...running, status: "completed", conclusion: "success" };
+    rig.github.answer(FakeGitHub.json([pull], 200, { ETag: "\"l\"" }), FakeGitHub.json(pull, 200, { ETag: "\"p\"" }),
+      FakeGitHub.json({ total_count: 1, check_runs: [running] }, 200, { ETag: "\"c\"" }), FakeGitHub.json([], 200, { ETag: "\"r\"" }),
+      new Response(null, { status: 304 }), new Response(null, { status: 304 }), FakeGitHub.json({ total_count: 1, check_runs: [passed] }, 200, { ETag: "\"d\"" }),
+      new Response(null, { status: 304 }));
+    const query = new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null);
+
+    const first = await rig.reads.readBranchPullRequestAsync(query, signal);
+    const kept = await rig.reads.readBranchPullRequestAsync(query, signal);
+    const fresh = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null, true), signal);
+
+    assert.deepEqual([first.checks, kept.checks, fresh.checks].map(t => t.map(check => check.state)), [[CheckState.Running], [CheckState.Running], [CheckState.Succeeded]]);
+    assert.deepEqual(rig.github.requests.map(t => t.header("If-None-Match")), [null, null, null, null, "\"l\"", "\"p\"", "\"c\"", "\"r\""]);
+  });
+
   it("reads every page of the head's check runs that GitHub counts, and stops at a page that comes back empty", async () => {
     const passed = Array.from({ length: 100 }, (_, index) => ({ name: `passed ${index}`, status: "completed", conclusion: "success", html_url: null }));
     const failed = { name: "failed", status: "completed", conclusion: "failure", html_url: null };

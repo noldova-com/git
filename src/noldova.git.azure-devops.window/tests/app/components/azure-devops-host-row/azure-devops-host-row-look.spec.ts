@@ -7,7 +7,7 @@
  */
 
 import type {} from "@vitest/browser-playwright";
-import { Component } from "@angular/core";
+import { Component, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -70,7 +70,7 @@ async function openAsync(mode: ThemeMode, signIn: HostSignIn, pullRequest: Branc
   if (!Object.isNull(pullRequest))
     requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, pullRequest.toJson());
   prepare(context, requests);
-  TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, TooltipFixture.atOnce] });
+  TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, TooltipFixture.atOnce] });
   const fixture = TestBed.createComponent(DockComponent);
   fixture.autoDetectChanges();
   await settleAsync(fixture);

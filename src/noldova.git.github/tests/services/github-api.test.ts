@@ -14,23 +14,12 @@ import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { GitHubUnreachableException } from "../../src/exceptions/github-unreachable.exception.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
+import { ApiOutcome } from "../fixtures/api-outcome.fixture.ts";
 import { FakeGitHub } from "../fixtures/fake-github.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
 const issue = { number: 1, title: "Found a bug" };
 const moved: string = "GitHub answered that this was moved to an address the module doesn't follow. If the repository was renamed or transferred, update the remote to its new address.";
-
-function codeOf(error: unknown): string | null {
-  return error instanceof MethodFailureException ? error.failure.code : null;
-}
-
-function failureOf(error: unknown): readonly string[] | null {
-  return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
-}
-
-function tagged(body: unknown, tag: string): Response {
-  return FakeGitHub.json(body, 200, { ETag: tag });
-}
 
 describe("GitHubApi", () => {
   beforeEach(() => {
@@ -43,7 +32,7 @@ describe("GitHubApi", () => {
 
   it("asks GitHub's API with the token, and answers a read again from the cache for a minute without asking", async () => {
     const github = new FakeGitHub();
-    github.answer(tagged(issue, "\"a\""));
+    github.answer(ApiOutcome.tagged(issue, "\"a\""));
     const api = new GitHubApi(github.fetch);
 
     const first = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
@@ -58,7 +47,7 @@ describe("GitHubApi", () => {
   it("asks GitHub again within the minute for a fresh read, with the kept answer's tag, reusing it only when GitHub says nothing changed", async () => {
     const github = new FakeGitHub();
     const changed = { ...issue, title: "Found a bug, again" };
-    github.answer(tagged(issue, "\"a\""), new Response(null, { status: 304 }), tagged(changed, "\"b\""));
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), new Response(null, { status: 304 }), ApiOutcome.tagged(changed, "\"b\""));
     const api = new GitHubApi(github.fetch);
 
     const answers: unknown[] = [];
@@ -72,7 +61,7 @@ describe("GitHubApi", () => {
   it("asks again after a minute with the answer's tag, reuses the kept answer when nothing changed, and keeps a changed one", async () => {
     const github = new FakeGitHub();
     const changed = { ...issue, title: "Found a bug, again" };
-    github.answer(tagged(issue, "\"a\""), new Response(null, { status: 304 }), tagged(changed, "\"b\""));
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), new Response(null, { status: 304 }), ApiOutcome.tagged(changed, "\"b\""));
     const api = new GitHubApi(github.fetch);
 
     const answers: unknown[] = [];
@@ -93,14 +82,14 @@ describe("GitHubApi", () => {
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
     vi.advanceTimersByTime(60_000);
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
-    const unkept = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/2", "gho_token", signal).then(() => null, codeOf);
+    const unkept = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/2", "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error));
 
     assert.deepEqual([github.requests.map(t => t.header("If-None-Match")), unkept], [[null, null, null], FailureCode.Unavailable]);
   });
 
   it("keeps each token's answers apart, so one account never sees another's, and each keeps its tags while reads alternate between them", async () => {
     const github = new FakeGitHub();
-    github.answer(tagged(issue, "\"a\""), FakeGitHub.json(issue, 404), new Response(null, { status: 304 }), tagged(issue, "\"b\""));
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), FakeGitHub.json(issue, 404), new Response(null, { status: 304 }), ApiOutcome.tagged(issue, "\"b\""));
     const api = new GitHubApi(github.fetch);
 
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
@@ -116,15 +105,15 @@ describe("GitHubApi", () => {
 
   it("lets go of the answers of a token no account holds, keeping no answer that lands after, and keeps the others'", async () => {
     const github = new FakeGitHub();
-    github.answer(tagged(issue, "\"k\""));
+    github.answer(ApiOutcome.tagged(issue, "\"k\""));
     const release = github.hold();
-    github.answer(tagged(issue, "\"c\""));
+    github.answer(ApiOutcome.tagged(issue, "\"c\""));
     const api = new GitHubApi(github.fetch);
 
     await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal);
     const dropped = api.getAsync("github.com", "/repos/octocat/private/issues/1", "gho_gone", signal);
     api.keepOnly(t => t === "gho_kept");
-    release(tagged({ ...issue, title: "Private" }, "\"p\""));
+    release(ApiOutcome.tagged({ ...issue, title: "Private" }, "\"p\""));
     await dropped;
     await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal);
     vi.advanceTimersByTime(61_000);
@@ -145,9 +134,9 @@ describe("GitHubApi", () => {
 
     const outcomes: unknown[] = [];
     for (let index = 0; index < 4; index++)
-      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, "gho_token", signal).then(t => t, (error: unknown) => codeOf(error)));
+      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, "gho_token", signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     for (let index = 0; index < 2; index++)
-      outcomes.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Fix" }, signal).then(t => t, (error: unknown) => codeOf(error)));
+      outcomes.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Fix" }, signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     outcomes.push(await api.getAsync("github.com", "/repos/octocat/hello-world/issues/9", "gho_token", signal));
 
     assert.deepEqual(outcomes, [null, FailureCode.Unauthorized, FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.NotFound, FailureCode.Conflict,
@@ -158,7 +147,7 @@ describe("GitHubApi", () => {
   it("keeps no answer longer than 256 KiB, and drops what it kept for that address", async () => {
     const github = new FakeGitHub();
     const large = { ...issue, body: "x".repeat(262_144) };
-    github.answer(tagged(issue, "\"a\""), tagged(large, "\"b\""), tagged(issue, "\"c\""));
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), ApiOutcome.tagged(large, "\"b\""), ApiOutcome.tagged(issue, "\"c\""));
     const api = new GitHubApi(github.fetch);
 
     await api.getAsync("github.com", "/items/1", "gho_token", signal);
@@ -189,10 +178,61 @@ describe("GitHubApi", () => {
     ]);
   });
 
+  it("names the time a Retry-After asks for, for a 429 or a 403 that carries one, ahead of the rate limit's reset", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ message: "Too many requests" }, 429, { "Retry-After": "30", "X-RateLimit-Reset": "1800003600" }),
+      FakeGitHub.json({ message: "You have exceeded a secondary rate limit" }, 403, { "Retry-After": "60", "X-RateLimit-Remaining": "4000" }),
+      FakeGitHub.json({ message: "Too many requests" }, 429, { "Retry-After": "later", "X-RateLimit-Reset": "1800003600" }));
+    const api = new GitHubApi(github.fetch);
+    const details: unknown[] = [];
+
+    for (let index = 0; index < 3; index++)
+      details.push(await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
+        ? error.failure.details ?? null : null));
+
+    assert.deepEqual(details, [{ rateLimitedUntil: 1_800_000_030_000 }, { rateLimitedUntil: 1_800_000_060_000 }, { rateLimitedUntil: 1_800_003_600_000 }]);
+  });
+
+  it("answers even a fresh read from what it kept while the token has under 100 requests left before the reset, and asks again once the limit resets", async () => {
+    const github = new FakeGitHub();
+    const changed = { ...issue, title: "Found a bug, again" };
+    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"a\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+      FakeGitHub.json(changed, 200, { ETag: "\"b\"", "X-RateLimit-Remaining": "5000", "X-RateLimit-Reset": "1800004200" }));
+    const api = new GitHubApi(github.fetch);
+
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    vi.advanceTimersByTime(120_000);
+    const held = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, true);
+    vi.advanceTimersByTime(480_000);
+    const read = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, true);
+
+    assert.deepEqual([held?.toJson(), read?.toJson(), github.requests.length], [issue, changed, 2]);
+  });
+
+  it("forgets a token's rate limit along with its answers once no account holds it, so a fresh read asks GitHub again, and keeps a held token's", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"k\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+      FakeGitHub.json(issue, 200, { ETag: "\"a\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+      FakeGitHub.json(issue, 200, { ETag: "\"b\"" }), FakeGitHub.json(issue, 200, { ETag: "\"c\"" }));
+    const api = new GitHubApi(github.fetch);
+
+    await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal);
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    api.keepOnly(t => t === "gho_kept");
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    vi.advanceTimersByTime(120_000);
+    await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal, true);
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, true);
+
+    assert.deepEqual(github.requests.map(t => [t.url.slice("https://api.github.com/repos/octocat/".length), t.header("If-None-Match")]), [
+      ["kept/issues/1", null], ["hello-world/issues/1", null], ["hello-world/issues/1", null], ["hello-world/issues/1", "\"b\""]
+    ]);
+  });
+
   it("keeps the last 500 answers it read, dropping the one read longest ago", async () => {
     const github = new FakeGitHub();
     for (let index = 0; index <= 501; index++)
-      github.answer(tagged({ number: index }, `"${index}"`));
+      github.answer(ApiOutcome.tagged({ number: index }, `"${index}"`));
     const api = new GitHubApi(github.fetch);
 
     for (let index = 0; index < 500; index++)
@@ -230,7 +270,7 @@ describe("GitHubApi", () => {
 
     for (let index = 0; index < 6; index++) {
       const failure: unknown = await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error);
-      failures.push(codeOf(failure));
+      failures.push(ApiOutcome.codeOf(failure));
       messages.push(failure instanceof MethodFailureException ? failure.failure.message : "");
     }
 
@@ -279,7 +319,7 @@ describe("GitHubApi", () => {
     const posted: unknown = await api.postAsync("github.com", "/items", "gho_token", { title: "Found a bug" }, signal).then(() => null, (error: unknown) => error);
     const failed: unknown = await api.getAsync("github.com", "/items/3", "gho_token", signal).then(() => null, (error: unknown) => error);
 
-    assert.deepEqual([codeOf(terminated), codeOf(timedOut), codeOf(posted)], [FailureCode.Unavailable, FailureCode.DeadlineExceeded, FailureCode.Unavailable]);
+    assert.deepEqual([ApiOutcome.codeOf(terminated), ApiOutcome.codeOf(timedOut), ApiOutcome.codeOf(posted)], [FailureCode.Unavailable, FailureCode.DeadlineExceeded, FailureCode.Unavailable]);
     assert.equal(terminated instanceof MethodFailureException ? terminated.failure.message : "", "GitHub couldn't be reached.");
     assert.deepEqual([terminated, timedOut, posted].map(t => t instanceof GitHubUnreachableException), [true, true, true]);
     assert.equal(failed, unexpected);
@@ -303,7 +343,7 @@ describe("GitHubApi", () => {
     const read = await api.getAsync("github.com", "/items/1", "gho_token", signal);
     const failure: unknown = await api.getAsync("github.com", "/items/2", "gho_token", signal).then(() => null, (error: unknown) => error);
 
-    assert.deepEqual([read?.readString("text").length, codeOf(failure), failure instanceof MethodFailureException ? failure.failure.message : null, over.bodyUsed],
+    assert.deepEqual([read?.readString("text").length, ApiOutcome.codeOf(failure), failure instanceof MethodFailureException ? failure.failure.message : null, over.bodyUsed],
       [limit - 11, FailureCode.Unavailable, "GitHub's answer is over 8 MiB, more than the module reads.", true]);
   });
 
@@ -329,8 +369,8 @@ describe("GitHubApi", () => {
     const body = { title: "Add a feature", head: "feature", base: "main", draft: false };
 
     const created = await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal);
-    const failures = [await api.postAsync("github.com", "/repos/octocat/hidden/pulls", "gho_token", body, signal).then(() => null, codeOf),
-      await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal).then(() => null, codeOf)];
+    const failures = [await api.postAsync("github.com", "/repos/octocat/hidden/pulls", "gho_token", body, signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error)),
+      await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error))];
 
     assert.deepEqual([created.toJson(), failures], [issue, [FailureCode.NotFound, FailureCode.Conflict]]);
     assert.deepEqual([github.requests[0]?.init.method, github.requests[0]?.body, github.requests[0]?.header("Content-Type"), github.requests[0]?.header("Authorization")],
@@ -360,7 +400,7 @@ describe("GitHubApi", () => {
 
     const failures: (readonly string[] | null)[] = [];
     for (const name of ["one", "two", "three", "four", "five"])
-      failures.push(await api.getAsync("github.com", `/repos/octocat/${name}`, "gho_token", signal).then(() => null, failureOf));
+      failures.push(await api.getAsync("github.com", `/repos/octocat/${name}`, "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual([failures, github.urls()], [targets.map(() => [FailureCode.Unavailable, moved]),
       ["one", "two", "three", "four", "five"].map(t => `https://api.github.com/repos/octocat/${t}`)]);
@@ -376,8 +416,8 @@ describe("GitHubApi", () => {
 
     const read = await api.getAsync("ghe.example.com:8443", "/repos/octocat/hello-world", "ghp_token", signal);
     const posted = await api.postAsync("ghe.example.com:8443", "/repos/octocat/hello-world/pulls", "ghp_token", { title: "Fix" }, signal);
-    const failures = [await api.getAsync("ghe.example.com:8443", "/repos/octocat/one", "ghp_token", signal).then(() => null, failureOf),
-      await api.getAsync("ghe.example.com:8443", "/repos/octocat/two", "ghp_token", signal).then(() => null, failureOf)];
+    const failures = [await api.getAsync("ghe.example.com:8443", "/repos/octocat/one", "ghp_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)),
+      await api.getAsync("ghe.example.com:8443", "/repos/octocat/two", "ghp_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error))];
 
     assert.deepEqual([read?.toJson(), posted.toJson(), failures], [issue, issue, [[FailureCode.Unavailable, moved], [FailureCode.Unavailable, moved]]]);
     assert.deepEqual(github.urls(), ["https://ghe.example.com:8443/api/v3/repos/octocat/hello-world", "https://ghe.example.com:8443/api/v3/repositories/1296269",
@@ -390,7 +430,7 @@ describe("GitHubApi", () => {
     github.answer(...[1, 2].map(t => FakeGitHub.json({}, 301, { Location: `https://api.github.com/repositories/${t}` })), FakeGitHub.json(issue));
     const api = new GitHubApi(github.fetch);
 
-    const failure = await api.getAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal).then(() => null, failureOf);
+    const failure = await api.getAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error));
 
     assert.deepEqual([failure, github.urls()], [[FailureCode.Unavailable, moved], ["https://api.github.com/repos/octocat/hello-world",
       "https://api.github.com/repositories/1"]]);
@@ -404,7 +444,7 @@ describe("GitHubApi", () => {
 
     const failures: (readonly string[] | null)[] = [];
     for (let i = 0; i < 2; i++)
-      failures.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Add a feature" }, signal).then(() => null, failureOf));
+      failures.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Add a feature" }, signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual([failures, github.urls(), github.requests.map(t => t.init.redirect)], [[[FailureCode.Unavailable, moved],
       [FailureCode.Unavailable, moved]], ["https://api.github.com/repos/octocat/hello-world/pulls", "https://api.github.com/repos/octocat/hello-world/pulls"],

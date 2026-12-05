@@ -19,7 +19,7 @@ import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, FileChangeKind
   HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList, HostWorkItemType,
   PolicyState, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, WorkItemQuery, WorkItemScope,
   WorkItemsQuery } from "@noldova/git.hosting.protocol";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { AzureCredential } from "../../src/models/azure-credential.ts";
 import { FoundPerson } from "../../src/models/found-person.ts";
@@ -28,6 +28,7 @@ import { RepositoryAddress } from "../../src/models/repository-address.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { AzureApi } from "../../src/services/azure-api.ts";
 import { AzureReads } from "../../src/services/azure-reads.ts";
+import { ApiOutcome } from "../fixtures/api-outcome.fixture.ts";
 import { FakeAzure, FakeToken, SeveralAccounts } from "../fixtures/fake-azure.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
@@ -956,6 +957,21 @@ describe("AzureReads", () => {
     await reads.readPullRequestAsync(new HostReference("git-azure-devops", "Fabrikam", "3411ebc1-d5aa-464f-9615-0b527bc66719", 12), signal);
 
     assert.deepEqual(token.asked, [["fabrikam", "dev.azure.com", "fabrikam/web/_git/site"], ["Fabrikam", null, null]]);
+  });
+
+  it("refuses a fresh read of a branch's pull request, without asking, while Azure DevOps holds the account, and still asks for one that isn't fresh", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({ value: [] }, 200, { "Retry-After": "30" }), FakeAzure.json({ value: [] }, 200, { "Retry-After": "30" }));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+    const query = new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "feature/sign-in", null);
+    const fresh = new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "feature/sign-in", null, true);
+
+    const read: unknown[] = [await reads.readBranchPullRequestAsync(fresh, signal), await reads.readBranchPullRequestAsync(query, signal),
+      await reads.readBranchPullRequestAsync(fresh, signal).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error))];
+    vi.useRealTimers();
+
+    assert.deepEqual([read, azure.requests.length], [[new BranchPullRequest(null, []), new BranchPullRequest(null, []), { rateLimitedUntil: 1_800_000_030_000 }], 2]);
   });
 
   it("reads a branch's completed pull request as merged and its abandoned one as closed, each at its closing time", async () => {

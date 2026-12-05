@@ -306,6 +306,8 @@ export class AzureReads {
     if (Object.isNull(token) || Object.isNull(repository))
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
+      if (query.isFresh)
+        this.api.holdIfLimited(token);
       const list: JsonReader | null = await this.api.getAsync(Resources.formatBranchPullRequestsUrl(repository.organization, repository.project,
         repository.name, query.branch), token, signal);
       const pull: JsonReader | undefined = Object.isNull(list) ? undefined : AzureApi.read(() => list.readObjectArray(Resources.valueField))[0];

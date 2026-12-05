@@ -14,7 +14,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
   SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { FocusKeeper, GitActionNotices } from "@noldova/git.window";
+import { CheckPoll, FocusKeeper, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -47,6 +47,8 @@ export class GitHubHostRowComponent implements OnInit {
   private readonly attempt: WritableSignal<number> = signal<number>(0);
   private shownQuery: BranchQuery | null = null;
   private signInEvents: number = 0;
+  private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly poll: CheckPoll = new CheckPoll();
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
@@ -94,7 +96,7 @@ export class GitHubHostRowComponent implements OnInit {
   public readonly remote: InputSignal<GitRemote> = input.required<GitRemote>();
 
   public constructor() {
-    this.destroyRef.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
+    this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();
@@ -102,14 +104,19 @@ export class GitHubHostRowComponent implements OnInit {
       let isCurrent = true;
       onCleanup(() => {
         isCurrent = false;
+        this.poll.stop();
       });
       untracked(() => {
         if (!GitHubHostRowComponent.isSameBranch(query, this.shownQuery))
           this.answer.set(null);
         this.shownQuery = query;
         this.isReading.set(!Object.isNull(query));
-        if (!Object.isNull(query))
-          void this.readAsync(this.folder(), this.remote(), query, () => isCurrent);
+        if (Object.isNull(query))
+          return;
+        const folder: string = this.folder();
+        const remote: GitRemote = this.remote();
+        const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
+        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer());
       });
     });
     effect(onCleanup => {
@@ -254,23 +261,28 @@ export class GitHubHostRowComponent implements OnInit {
       this.attempt.update(t => t + 1);
   }
 
-  private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<void> {
+  private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
     this.failure.set(null);
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       if (!isCurrent())
-        return;
+        return null;
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod, query.toJson()));
-      if (isCurrent())
-        this.answer.set(answer);
+      if (!isCurrent())
+        return null;
+      this.answer.set(answer);
+      return null;
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readBranchPullRequestMethod, String(error)));
-      if (isCurrent())
+      if (!isCurrent())
+        return null;
+      if (!query.isFresh || Object.isNull(this.answer()))
         this.failure.set(Resources.unanswered);
+      return error;
     }
     finally {
       if (isCurrent())

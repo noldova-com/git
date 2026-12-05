@@ -14,7 +14,7 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
   SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { GitActionNotices } from "@noldova/git.window";
+import { CheckPoll, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent, TooltipDirective }
   from "@noldova/ui.components.angular";
 
@@ -43,6 +43,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly poll: CheckPoll = new CheckPoll();
   private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
   private readonly query: Signal<BranchQuery | null> = computed(
     () => this.isSignedIn() ? AzureDevOpsHostRowComponent.queryOf(this.remote(), this.branch(), this.head()) : null,
@@ -97,14 +98,17 @@ export class AzureDevOpsHostRowComponent implements OnInit {
       let isCurrent = true;
       onCleanup(() => {
         isCurrent = false;
+        this.poll.stop();
       });
       untracked(() => {
         if (!AzureDevOpsHostRowComponent.isSameBranch(query, this.shownQuery))
           this.answer.set(null);
         this.shownQuery = query;
         this.isReading.set(!Object.isNull(query));
-        if (!Object.isNull(query))
-          void this.readAsync(query, () => isCurrent);
+        if (Object.isNull(query))
+          return;
+        const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
+        this.poll.follow(isFresh => this.readAsync(isFresh ? fresh : query, () => isCurrent), () => this.answer());
       });
     });
     effect(onCleanup => {
@@ -219,20 +223,25 @@ export class AzureDevOpsHostRowComponent implements OnInit {
       this.attempt.update(t => t + 1);
   }
 
-  private async readAsync(query: BranchQuery, isCurrent: () => boolean): Promise<void> {
+  private async readAsync(query: BranchQuery, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
     this.failure.set(null);
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson()));
-      if (isCurrent())
-        this.answer.set(answer);
+      if (!isCurrent())
+        return null;
+      this.answer.set(answer);
+      return null;
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readBranchPullRequestMethod, String(error)));
-      if (isCurrent())
+      if (!isCurrent())
+        return null;
+      if (!query.isFresh || Object.isNull(this.answer()))
         this.failure.set(Resources.unanswered);
+      return error;
     }
     finally {
       if (isCurrent())

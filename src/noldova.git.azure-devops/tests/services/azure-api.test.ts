@@ -10,20 +10,16 @@ import assert from "node:assert/strict";
 
 import { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException } from "@noldova/desktop.runtime";
 import { HostingArgumentException, HostingFieldException } from "@noldova/git.hosting.protocol";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { AzureCredential } from "../../src/models/azure-credential.ts";
 import { AzureApi } from "../../src/services/azure-api.ts";
+import { ApiOutcome } from "../fixtures/api-outcome.fixture.ts";
 import { FakeAzure } from "../fixtures/fake-azure.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
 const url: string = "https://dev.azure.com/fabrikam/_apis/git/repositories/3411ebc1-d5aa-464f-9615-0b527bc66719/pullrequests/12?api-version=7.1";
-
-function failureOf(error: unknown): readonly string[] | null {
-  return error instanceof MethodFailureException ? [error.failure.code, error.failure.message] : null;
-}
 
 const token: AzureCredential = AzureCredential.ofToken("azure-token");
 
@@ -63,7 +59,7 @@ describe("AzureApi", () => {
 
     const read: unknown[] = [];
     for (let index = 0; index < answers.length; index++)
-      read.push(await api.getAsync(url, token, signal).then(t => t, (error: unknown) => failureOf(error)));
+      read.push(await api.getAsync(url, token, signal).then(t => t, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual(read, [null, [FailureCode.Unauthorized, "Sign in to Azure DevOps first."], [FailureCode.Unauthorized, "Sign in to Azure DevOps first."],
       [FailureCode.Unauthorized, "Sign in to Azure DevOps first."],
@@ -71,6 +67,53 @@ describe("AzureApi", () => {
       [FailureCode.Unavailable, "Azure DevOps is limiting this account's requests; try again later."],
       [FailureCode.Unavailable, "Azure DevOps refused the request (500)."]]);
     assert.deepEqual(dropped, statuses);
+  });
+
+  it("names when Azure DevOps lets the account ask again after a 429, from its Retry-After ahead of its rate limit's reset, in the message and as data", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({ message: "Too many requests" }, 429, { "Retry-After": "30", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({ message: "Too many requests" }, 429, { "Retry-After": "later", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({ message: "Too many requests" }, 429, { "X-RateLimit-Reset": "soon" }));
+    const api = new AzureApi(azure.fetch);
+    const outcomes: unknown[] = [];
+
+    for (let index = 0; index < 3; index++)
+      outcomes.push(await api.getAsync(url, token, signal).then(() => null, (error: unknown) => [ApiOutcome.failureOf(error), ApiOutcome.detailsOf(error)]));
+    vi.useRealTimers();
+
+    assert.deepEqual(outcomes, [
+      [[FailureCode.Unavailable, "Azure DevOps is limiting this account's requests until 2027-01-15T08:00:30.000Z."], { rateLimitedUntil: 1_800_000_030_000 }],
+      [[FailureCode.Unavailable, "Azure DevOps is limiting this account's requests until 2027-01-15T09:00:00.000Z."], { rateLimitedUntil: 1_800_003_600_000 }],
+      [[FailureCode.Unavailable, "Azure DevOps is limiting this account's requests; try again later."], null]]);
+  });
+
+  it("holds the account after an answer with a Retry-After, a delay or no units left, until the time it names, and lets it go once units remain", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({}, 200, { "Retry-After": "30", "X-RateLimit-Remaining": "12" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Delay": "1.5", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800000060" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1799999999" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0" }),
+      FakeAzure.json({ message: "Too many requests" }, 429, { "Retry-After": "30" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "12", "X-RateLimit-Delay": " ", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({}, 200, { "Retry-After": "30" }));
+    const api = new AzureApi(azure.fetch);
+    const other: AzureCredential = AzureCredential.ofToken("other-token");
+    const holds: unknown[] = [];
+
+    for (let index = 0; index < 8; index++) {
+      await api.getAsync(url, token, signal).catch(() => null);
+      holds.push(await Promise.resolve().then(() => api.holdIfLimited(token)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    }
+    holds.push(await Promise.resolve().then(() => api.holdIfLimited(other)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    vi.setSystemTime(1_800_000_030_000);
+    holds.push(await Promise.resolve().then(() => api.holdIfLimited(token)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    vi.useRealTimers();
+
+    assert.deepEqual(holds, [{ rateLimitedUntil: 1_800_000_030_000 }, { rateLimitedUntil: 1_800_003_600_000 }, { rateLimitedUntil: 1_800_000_060_000 }, null, null,
+      { rateLimitedUntil: 1_800_000_030_000 }, null, { rateLimitedUntil: 1_800_000_030_000 }, null, null]);
   });
 
   it("names the refused field's path in an unreadable answer's failure, never its value, and none for an answer that isn't JSON or isn't an object", () => {
@@ -96,7 +139,7 @@ describe("AzureApi", () => {
         return AzureApi.read(read);
       }
       catch (error) {
-        return failureOf(error) ?? error;
+        return ApiOutcome.failureOf(error) ?? error;
       }
     });
 
@@ -116,7 +159,7 @@ describe("AzureApi", () => {
 
     const failures: unknown[] = [];
     for (let index = 0; index < 5; index++)
-      failures.push(await api.getAsync(url, token, signal).then(() => null, (error: unknown) => failureOf(error)));
+      failures.push(await api.getAsync(url, token, signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual(failures, [[FailureCode.Unavailable, "Azure DevOps' answer couldn't be read."], [FailureCode.Unavailable, "Azure DevOps' answer couldn't be read."],
       [FailureCode.Unavailable, "Azure DevOps couldn't be reached."], [FailureCode.DeadlineExceeded, "Azure DevOps couldn't be reached."],
@@ -155,7 +198,7 @@ describe("AzureApi", () => {
     azure.answer(broken, new Response(stoppedBody));
     const api = new AzureApi(azure.fetch);
 
-    const terminated: unknown = await api.getAsync(url, token, signal).then(() => null, (error: unknown) => failureOf(error));
+    const terminated: unknown = await api.getAsync(url, token, signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error));
     const stopped: unknown = await api.getAsync(url, token, reading.signal).then(() => null, (error: unknown) => error);
 
     assert.deepEqual([terminated, stopped], [[FailureCode.Unavailable, "Azure DevOps couldn't be reached."], new Error("Stopped while reading.")]);
@@ -182,23 +225,22 @@ describe("AzureApi", () => {
     const api = new AzureApi(azure.fetch);
 
     const read: unknown = (await api.getAsync(url, token, signal))?.toJson();
-    const tooLarge: unknown = await api.getAsync(url, token, signal).then(() => null, (error: unknown) => failureOf(error));
+    const tooLarge: unknown = await api.getAsync(url, token, signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error));
 
     assert.deepEqual([read, tooLarge, pulls, isCancelled], [{}, [FailureCode.Unavailable, "Azure DevOps' answer is larger than the module reads."], 33, true]);
   });
 
   it("takes a refused write for a token that can't make it, unless Azure DevOps names a missing permission, and a refused read as it is, a posted one too", async () => {
     const azure = new FakeAzure();
-    const denied = (): Response => FakeAzure.json({ message: "Access denied." }, 403);
     azure.answer(FakeAzure.json({ message: "TF401027: You need the Git 'PullRequestContribute' permission to perform this action.",
-      typeKey: "GitNeedsPermissionException" }, 403), denied(), denied(), denied(), denied(), new Response(null, { status: 403 }), denied());
+      typeKey: "GitNeedsPermissionException" }, 403), ApiOutcome.denied(), ApiOutcome.denied(), ApiOutcome.denied(), ApiOutcome.denied(),
+      new Response(null, { status: 403 }), ApiOutcome.denied());
     const api = new AzureApi(azure.fetch);
-    const failed = (written: Promise<unknown>): Promise<unknown> => written.then(() => null, (error: unknown) => failureOf(error));
 
-    const failures: unknown[] = [await failed(api.putAsync(url, token, { vote: 10 }, signal)), await failed(api.putAsync(url, token, { vote: 10 }, signal)),
-      await failed(api.createAsync(url, token, { content: "Done." }, signal)), await failed(api.updateAsync(url, token, { status: "fixed" }, signal)),
-      await failed(api.patchAsync(url, token, [], signal)), await failed(api.getAsync(url, token, signal)),
-      await failed(api.postAsync(url, token, { query: "SELECT [System.Id] FROM WorkItems" }, signal))];
+    const failures: unknown[] = [await ApiOutcome.failedAsync(api.putAsync(url, token, { vote: 10 }, signal)), await ApiOutcome.failedAsync(api.putAsync(url, token, { vote: 10 }, signal)),
+      await ApiOutcome.failedAsync(api.createAsync(url, token, { content: "Done." }, signal)), await ApiOutcome.failedAsync(api.updateAsync(url, token, { status: "fixed" }, signal)),
+      await ApiOutcome.failedAsync(api.patchAsync(url, token, [], signal)), await ApiOutcome.failedAsync(api.getAsync(url, token, signal)),
+      await ApiOutcome.failedAsync(api.postAsync(url, token, { query: "SELECT [System.Id] FROM WorkItems" }, signal))];
 
     const signedOut = [FailureCode.Unauthorized, "Sign in to Azure DevOps first."];
     const refused = [FailureCode.Unavailable, "Azure DevOps refused the request (403)."];
@@ -225,10 +267,8 @@ describe("AzureApi", () => {
     async () => {
     const svg: string = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
     const dropped: number[] = [];
-    const unread = (status: number, type: string): Response =>
-      new Response(new ReadableStream<Uint8Array>({ cancel: () => void dropped.push(status) }), { status, headers: { "Content-Type": type } });
     const azure = new FakeAzure();
-    azure.answer(unread(404, "image/svg+xml"), unread(500, "image/svg+xml"), new Response(svg, { headers: { "Content-Type": "application/octet-stream" } }),
+    azure.answer(ApiOutcome.unread(404, "image/svg+xml", dropped), ApiOutcome.unread(500, "image/svg+xml", dropped), new Response(svg, { headers: { "Content-Type": "application/octet-stream" } }),
       new Response(svg), new Response("<html></html>", { headers: { "Content-Type": "image/svg+xml" } }),
       new Response(`${svg}${" ".repeat(65_536)}`, { headers: { "Content-Type": "image/svg+xml" } }));
     const api = new AzureApi(azure.fetch);
@@ -258,7 +298,7 @@ describe("AzureApi", () => {
 
     const failures: unknown[] = [];
     for (const at of [signal, signal, signal, stopping.signal])
-      failures.push(await api.getSvgAsync(url, token, at, () => undefined).then(() => null, (error: unknown) => failureOf(error) ?? error));
+      failures.push(await api.getSvgAsync(url, token, at, () => undefined).then(() => null, (error: unknown) => ApiOutcome.failureOf(error) ?? error));
 
     assert.deepEqual(failures, [[FailureCode.Unauthorized, "Sign in to Azure DevOps first."], [FailureCode.Unavailable,
       "Azure DevOps couldn't be reached."], [FailureCode.Unavailable, "Azure DevOps couldn't be reached."], new Error("Stopped while reading.")]);

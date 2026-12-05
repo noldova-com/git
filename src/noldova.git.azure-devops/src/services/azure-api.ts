@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { HostingArgumentException, HostingFieldException } from "@noldova/git.hosting.protocol";
+import { HostingArgumentException, HostingFieldException, HostingNames } from "@noldova/git.hosting.protocol";
 
 import type { IRequestWrite } from "../interfaces/i-request-write.ts";
 import type { AzureCredential } from "../models/azure-credential.ts";
@@ -19,6 +19,7 @@ import type { Fetcher } from "../types/fetcher.ts";
 
 export class AzureApi {
   private readonly fetcher: Fetcher;
+  private readonly limits: WeakMap<AzureCredential, number> = new WeakMap();
 
   public constructor(fetcher: Fetcher) {
     this.fetcher = fetcher;
@@ -51,6 +52,12 @@ export class AzureApi {
   public putAsync(url: string, token: AzureCredential, body: JsonValue, signal: AbortSignal): Promise<JsonReader | null> {
     return this.sendAsync(url, token, { method: Resources.putMethod, headers: { [Resources.contentTypeHeader]: Resources.jsonType }, body: JSON.stringify(body) },
       signal, true);
+  }
+
+  public holdIfLimited(token: AzureCredential): void {
+    const until: number | undefined = this.limits.get(token);
+    if (!Object.isUndefined(until) && Date.now() < until)
+      throw AzureApi.rateLimited(until);
   }
 
   public async getSvgAsync(url: string, token: AzureCredential, signal: AbortSignal, dropped: (reason: string) => void): Promise<string | null> {
@@ -95,7 +102,16 @@ export class AzureApi {
       throw AzureApi.unreachable(error, signal);
     }
     signal.throwIfAborted();
+    this.noteLimit(token, response);
     return response;
+  }
+
+  private noteLimit(token: AzureCredential, response: Response): void {
+    const until: number | null = AzureApi.isLimiting(response) ? AzureApi.limitedUntilOf(response) : null;
+    if (Object.isNull(until) || until <= Date.now())
+      this.limits.delete(token);
+    else
+      this.limits.set(token, until);
   }
 
   private async sendAsync(url: string, token: AzureCredential, write: IRequestWrite,
@@ -116,10 +132,13 @@ export class AzureApi {
     if (response.status === Resources.forbiddenStatus && isWrite)
       throw Resources.permissionAnswer.test(await AzureApi.textAsync(response, signal)) ? AzureApi.failure(FailureCode.Unavailable, Resources.noPermissionMessage)
         : AzureApi.failure(FailureCode.Unauthorized, Resources.signedOutMessage);
+    if (response.status === Resources.tooManyRequestsStatus) {
+      await AzureApi.dropBodyAsync(response);
+      throw AzureApi.rateLimited(AzureApi.limitedUntilOf(response));
+    }
     if (!response.ok) {
       await AzureApi.dropBodyAsync(response);
-      throw AzureApi.failure(FailureCode.Unavailable, response.status === Resources.tooManyRequestsStatus ? Resources.rateLimitedMessage
-        : Resources.formatRefusedRequest(response.status));
+      throw AzureApi.failure(FailureCode.Unavailable, Resources.formatRefusedRequest(response.status));
     }
     const body: string = await AzureApi.textAsync(response, signal);
     return AzureApi.read(() => JsonReader.fromValue(JSON.parse(body)));
@@ -163,6 +182,31 @@ export class AzureApi {
       chunks.push(part.value);
     }
     return new TextDecoder().decode(Buffer.concat(chunks));
+  }
+
+  private static limitedUntilOf(response: Response): number | null {
+    const after: number = Number(response.headers.get(Resources.retryAfterHeader) ?? "");
+    if (Number.isSafeInteger(after) && after > 0)
+      return Date.now() + after * Resources.millisecondsPerSecond;
+    const reset: number = Number(response.headers.get(Resources.rateLimitResetHeader) ?? "");
+    return Number.isSafeInteger(reset) && reset > 0 ? reset * Resources.millisecondsPerSecond : null;
+  }
+
+  private static isLimiting(response: Response): boolean {
+    return response.headers.has(Resources.retryAfterHeader) || AzureApi.numberOf(response, Resources.rateLimitDelayHeader) > 0
+      || AzureApi.numberOf(response, Resources.rateLimitRemainingHeader) <= 0;
+  }
+
+  private static numberOf(response: Response, header: string): number {
+    const value: string = response.headers.get(header)?.trim() ?? "";
+    return value === "" ? Number.NaN : Number(value);
+  }
+
+  private static rateLimited(until: number | null): MethodFailureException {
+    if (Object.isNull(until))
+      return AzureApi.failure(FailureCode.Unavailable, Resources.rateLimitedMessage);
+    return new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatRateLimited(new Date(until).toISOString()),
+      { [HostingNames.rateLimitedUntilDetail]: until }));
   }
 
   private static async textAsync(response: Response, signal: AbortSignal): Promise<string> {

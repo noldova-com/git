@@ -13,14 +13,16 @@ import { Resources } from "../resources.ts";
 import { FieldCheck } from "./field-check.ts";
 
 export class BranchQuery {
-  private static readonly FIELDS: readonly string[] = [Resources.hostField, Resources.pathField, Resources.branchField, Resources.headCommitField];
+  private static readonly FIELDS: readonly string[] = [Resources.hostField, Resources.pathField, Resources.branchField, Resources.headCommitField,
+    Resources.isFreshField];
 
   public readonly host: string;
   public readonly path: string;
   public readonly branch: string;
   public readonly headCommit: string | null;
+  public readonly isFresh: boolean;
 
-  public constructor(host: string, path: string, branch: string, headCommit: string | null, reader?: JsonReader) {
+  public constructor(host: string, path: string, branch: string, headCommit: string | null, isFresh: boolean = false, reader?: JsonReader) {
     FieldCheck.requireText(host, Resources.hostField, reader);
     FieldCheck.requirePath(path, Resources.pathField, reader);
     FieldCheck.requireText(branch, Resources.branchField, reader);
@@ -31,6 +33,7 @@ export class BranchQuery {
     this.path = path;
     this.branch = branch;
     this.headCommit = headCommit;
+    this.isFresh = isFresh;
   }
 
   public static fromJson(value: unknown, path?: string): BranchQuery {
@@ -41,6 +44,7 @@ export class BranchQuery {
       reader.readString(Resources.pathField),
       reader.readString(Resources.branchField),
       reader.readNullableString(Resources.headCommitField),
+      reader.hasField(Resources.isFreshField) && reader.readBoolean(Resources.isFreshField),
       reader);
   }
 
@@ -49,7 +53,8 @@ export class BranchQuery {
       [Resources.hostField]: this.host,
       [Resources.pathField]: this.path,
       [Resources.branchField]: this.branch,
-      [Resources.headCommitField]: this.headCommit
+      [Resources.headCommitField]: this.headCommit,
+      [Resources.isFreshField]: this.isFresh
     };
   }
 }

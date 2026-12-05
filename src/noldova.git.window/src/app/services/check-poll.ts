@@ -1,0 +1,103 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DestroyRef, effect, ElementRef, inject, type Signal, untracked } from "@angular/core";
+import "@noldova/context.core";
+import { RuntimeRequestException, type WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { type BranchPullRequest, CheckState, HostingNames } from "@noldova/git.hosting.protocol";
+
+import { Resources } from "../../resources.ts";
+
+export class CheckPoll {
+  private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
+  private readonly focused: () => void;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private read: ((isFresh: boolean) => Promise<void>) | null = null;
+  private readAt: number = 0;
+  private limitedUntil: number = 0;
+  private isDue: boolean = false;
+
+  public constructor() {
+    this.focused = () => {
+      const now: number = Date.now();
+      if (now - this.readAt >= Resources.checkPollInterval && now >= this.limitedUntil && this.isShown())
+        this.readAgain();
+    };
+    window.addEventListener("focus", this.focused);
+    effect(() => {
+      if (this.isShown() && untracked(() => this.isDue))
+        untracked(() => this.readAgain());
+    });
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener("focus", this.focused);
+      this.stop();
+    });
+  }
+
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void {
+    this.stop();
+    const following = async (isFresh: boolean): Promise<void> => {
+      this.readAt = Date.now();
+      this.isDue = false;
+      this.clearTimer();
+      const failure: WindowException | null = await read(isFresh);
+      if (this.read !== following)
+        return;
+      this.limitedUntil = Object.isNull(failure) ? 0 : CheckPoll.limitedUntilOf(failure);
+      const answer: BranchPullRequest | null = shown();
+      if (!Object.isNull(answer) && CheckPoll.isPending(answer))
+        this.waitFor(Math.max(CheckPoll.delay(), this.limitedUntil - Date.now()));
+    };
+    this.read = following;
+    void following(false);
+  }
+
+  public stop(): void {
+    this.read = null;
+    this.isDue = false;
+    this.clearTimer();
+  }
+
+  private readAgain(): void {
+    if (!Object.isNull(this.read))
+      void this.read(true);
+  }
+
+  private waitFor(delay: number): void {
+    this.clearTimer();
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!this.isShown())
+        this.isDue = true;
+      else if (this.element.isConnected)
+        this.readAgain();
+      else
+        this.waitFor(CheckPoll.delay());
+    }, delay);
+  }
+
+  private clearTimer(): void {
+    if (!Object.isNull(this.timer))
+      clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private static isPending(answer: BranchPullRequest): boolean {
+    return answer.checks.some(t => t.state === CheckState.Queued || t.state === CheckState.Running);
+  }
+
+  private static limitedUntilOf(error: WindowException): number {
+    const until: unknown = error instanceof RuntimeRequestException ? error.details?.[HostingNames.rateLimitedUntilDetail] : undefined;
+    return Object.isNumber(until) && Number.isSafeInteger(until) ? until : 0;
+  }
+
+  private static delay(): number {
+    return document.hasFocus() ? Resources.checkPollInterval : Resources.backgroundCheckPollInterval;
+  }
+}
