@@ -14,11 +14,17 @@ import { GitFolderProvidedException } from "../exceptions/git-folder-provided.ex
 import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts";
 import { GitFolderPage } from "../models/git-folder-page.ts";
 import { GitFolderRead } from "../models/git-folder-read.ts";
+import { GitProvidedFolder } from "../models/git-provided-folder.ts";
 import { Resources } from "../../resources.ts";
+import { GitFolderRoots } from "./git-folder-roots.ts";
 
 export class GitFolder {
   public static readonly folder: Signal<string | null> = computed(() => GitFolder.provided().folder);
   public static readonly failure: Signal<string | null> = computed(() => GitFolder.provided().failure);
+  public static readonly roots: Signal<GitFolderRoots | null> = computed(() => {
+    const provider: IGitFolderProvider | null = GitFolder.provider();
+    return provider instanceof GitFolderRoots ? provider : null;
+  });
 
   private static readonly provider: WritableSignal<IGitFolderProvider | null> = signal(null);
   private static readonly shown: WritableSignal<string | null> = signal<string | null>(null);
@@ -31,13 +37,15 @@ export class GitFolder {
   private static readonly provided: Signal<GitFolderRead> = computed(() => GitFolder.read());
 
   public static provide(context: IWindowPartContext, folder: Signal<string | null>): () => void {
-    if (!Object.isNull(GitFolder.provider()))
-      throw new GitFolderProvidedException();
-    const provider: IGitFolderProvider = { context, folder };
-    GitFolder.provider.set(provider);
+    return GitFolder.register(new GitProvidedFolder(context, folder));
+  }
+
+  public static provideRoots(context: IWindowPartContext, roots: Signal<readonly string[]>, chosen: WritableSignal<string | null>): () => void {
+    const provider: GitFolderRoots = new GitFolderRoots(context, roots, chosen);
+    const release: () => void = GitFolder.register(provider);
     return () => {
-      if (GitFolder.provider() === provider)
-        GitFolder.provider.set(null);
+      provider.stop();
+      release();
     };
   }
 
@@ -53,6 +61,16 @@ export class GitFolder {
     const page: GitFolderPage = new GitFolderPage(folder, active);
     GitFolder.pages.set([...GitFolder.pages(), page]);
     return () => GitFolder.pages.set(GitFolder.pages().filter(t => t !== page));
+  }
+
+  private static register(provider: IGitFolderProvider): () => void {
+    if (!Object.isNull(GitFolder.provider()))
+      throw new GitFolderProvidedException();
+    GitFolder.provider.set(provider);
+    return () => {
+      if (GitFolder.provider() === provider)
+        GitFolder.provider.set(null);
+    };
   }
 
   private static read(): GitFolderRead {

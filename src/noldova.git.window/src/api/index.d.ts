@@ -841,6 +841,32 @@ export declare class GitFolder {
   public static provide(context: IWindowPartContext, folder: Signal<string | null>): () => void;
 
   /**
+   * Provides the folders an app's view works in, and shows their repositories: each root's own repository, or, for a root in no repository, the
+   * repositories in its subfolders that Add repository finds there, to the same depth and skipping the same folders; each repository once, in the
+   * roots' order. With two or more, the Git view shows a picker at its top naming each repository, its branch and its changed files; with one, it looks
+   * as it does with {@link GitFolder.provide}. The view shows the chosen repository, or else the first; while a root is still being looked through, it
+   * waits for it rather than show a later root's repository first, and keeps a chosen repository it hasn't found yet. A root left out of `roots` drops
+   * its repositories, and a chosen one among them falls back to the first. With no repository at all, the view shows the first root.
+   * @param context The window part's context, which logs a folder the view refuses or a root that couldn't be looked through.
+   * @param roots The roots, each an absolute path of at most 4096 characters; an app adds or drops a root by giving a new list.
+   * @param chosen The folder of the repository the person picked, or `null` for none; the picker sets it, and the app may keep it, such as across a
+   * restart.
+   * @returns A function that unregisters the provider; looks still running are left to finish, and their answers are dropped.
+   * @throws {GitFolderProvidedException} When another provider is still registered.
+   * @example
+   * ```ts
+   * import { signal } from "@angular/core";
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitFolder } from "@noldova/git.window";
+   *
+   * export function showRoots(context: IWindowPartContext): () => void {
+   *   return GitFolder.provideRoots(context, signal(["/home/a/work", "/home/a/notes"]), signal<string | null>(null));
+   * }
+   * ```
+   */
+  public static provideRoots(context: IWindowPartContext, roots: Signal<readonly string[]>, chosen: WritableSignal<string | null>): () => void;
+
+  /**
    * Points the Git views at the repository a document shows, ahead of the provided folder, until the returned function is called or another
    * document is shown; a history document's own repository, while its tab is the window's active document, comes ahead of it. It has no effect while no
    * folder is provided.

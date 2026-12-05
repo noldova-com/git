@@ -189,7 +189,7 @@ export class Resources {
   public static readonly repositoriesField: string = "repositories";
   public static readonly maximumScanRepositories: number = 1000;
   public static readonly scanRepositoriesExpected: string = "at most 1000 repositories";
-  public static readonly scanEndRepositoriesExpected: string = "no repositories when the folder is in one or can't be read";
+  public static readonly scanEndRepositoriesExpected: string = "at most the folder's own repository when it is in one, and none when it can't be read";
   public static readonly methodField: string = "method";
   public static readonly atField: string = "at";
   public static readonly movesField: string = "moves";

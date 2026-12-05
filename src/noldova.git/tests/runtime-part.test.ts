@@ -399,11 +399,11 @@ describe("RuntimePart", () => {
     assert.deepEqual(await callAsync(GitNames.pullHooksMethod, { folder: repository.folder }), { hooks: ["post-merge"] });
   });
 
-  it("registers git.scanRepositories, which answers that a repository is one and lists the repositories in a folder's subfolders, and refuses a call without a folder", async () => {
+  it("registers git.scanRepositories, which answers that a repository is one, with its top folder, and lists the repositories in a folder's subfolders, and refuses a call without a folder", async () => {
     const parent = path.join(repository.root, "scanned");
     await mkdir(path.join(parent, "site", ".git"), { recursive: true });
 
-    assert.deepEqual(await callAsync(GitNames.scanRepositoriesMethod, { folder: repository.folder }), { end: "Repository", repositories: [] });
+    assert.deepEqual(await callAsync(GitNames.scanRepositoriesMethod, { folder: repository.folder }), { end: "Repository", repositories: [path.resolve(repository.folder)] });
     assert.deepEqual(await callAsync(GitNames.scanRepositoriesMethod, { folder: parent }), { end: "Complete", repositories: [path.join(parent, "site")] });
     await assert.rejects(callAsync(GitNames.scanRepositoriesMethod, {}), { name: "JsonException", path: "$.folder" });
   });

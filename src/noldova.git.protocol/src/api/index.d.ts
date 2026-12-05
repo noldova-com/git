@@ -1441,7 +1441,7 @@ export declare class GitHooks {
  */
 export declare const ScanEnd: {
   /**
-   * The folder is in a repository itself, so no subfolder was looked at.
+   * The folder is in a repository itself, so no subfolder was looked at; the scan holds that repository's top folder.
    */
   readonly Repository: "Repository";
 
@@ -1488,16 +1488,18 @@ export declare class GitRepositoryScan {
   public readonly end: ScanEnd;
 
   /**
-   * The absolute folders of the repositories found in the subfolders, sorted; empty when the folder is in a repository, can't be read, or none was found.
+   * The absolute folders of the repositories found in the subfolders, sorted; for a folder in a repository, that repository's top folder alone, or
+   * nothing from an older runtime; empty when the folder can't be read or none was found.
    */
   public readonly repositories: readonly string[];
 
   /**
    * Creates the scan's result.
    * @param end How the look ended.
-   * @param repositories The repositories' absolute folders; at most 1000, and none when the folder is in a repository or can't be read.
+   * @param repositories The repositories' absolute folders; at most 1000, at most one, its own repository's top, when the folder is in a repository, and
+   * none when it can't be read.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When there are more than 1000 repositories, any for {@link ScanEnd.Repository} or {@link ScanEnd.Unreadable}, or one isn't an absolute path of at most 4096 characters.
+   * @throws {ProtocolFieldException} When there are more than 1000 repositories, more than one for {@link ScanEnd.Repository}, any for {@link ScanEnd.Unreadable}, or one isn't an absolute path of at most 4096 characters.
    * @example
    * ```ts
    * import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";

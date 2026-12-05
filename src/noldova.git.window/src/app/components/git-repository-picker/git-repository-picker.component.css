@@ -1,0 +1,73 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+:host:has(.repository) {
+  padding: 0.75rem 0.75rem 0;
+}
+
+.repository {
+  display: flex;
+  gap: var(--nol-space-1);
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% + var(--nol-space-1) * 2);
+  min-width: 0;
+  min-height: var(--nol-pointer-target);
+  margin: 0 calc(var(--nol-space-1) * -1);
+  padding: 0 var(--nol-space-1);
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: var(--nol-text);
+  font: inherit;
+  text-align: start;
+}
+
+.repository:hover,
+.repository.open {
+  background-color: var(--nol-hover);
+
+  @media (forced-colors: active) {
+    &:not(:focus-visible) {
+      outline: var(--nol-border-width) dashed Highlight;
+      outline-offset: calc(var(--nol-border-width) * -1);
+    }
+  }
+}
+
+.name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes {
+  flex: none;
+  color: var(--nol-text-muted);
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}

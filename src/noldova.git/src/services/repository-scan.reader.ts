@@ -26,8 +26,7 @@ export class RepositoryScanReader {
 
   public async readAsync(folder: string, signal: AbortSignal): Promise<GitRepositoryScan> {
     try {
-      await this.repositories.readAsync(folder);
-      return new GitRepositoryScan(ScanEnd.Repository, []);
+      return new GitRepositoryScan(ScanEnd.Repository, [(await this.repositories.readAsync(folder)).top]);
     } catch (error) {
       if (error instanceof FolderUnreadableException)
         return new GitRepositoryScan(ScanEnd.Unreadable, []);

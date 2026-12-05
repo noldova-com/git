@@ -8,10 +8,14 @@
 
 import { computed, signal, type WritableSignal } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { GitFolderProvidedException } from "../../../src/app/exceptions/git-folder-provided.exception.ts";
 import { GitFolder } from "../../../src/app/services/git-folder.ts";
+import { GitFolderRoots } from "../../../src/app/services/git-folder-roots.ts";
+import { FailedRequest } from "../../fixtures/git-fixtures.fixture.ts";
+import { GitRootScans } from "../../fixtures/git-root-scans.fixture.ts";
 
 describe("GitFolder", () => {
   const unregisters: (() => void)[] = [];
@@ -168,5 +172,33 @@ describe("GitFolder", () => {
     release();
 
     expect([shownWhileActive, kept, GitFolder.folder()]).toEqual(["/work/page", "/work/page", "/work/provided"]);
+  });
+
+  it("shows the repository its roots give, and gives those roots, until the returned removal stops them and frees the place for another provider", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work/site/src"]), signal(null));
+    unregisters.push(remove);
+    const provided: GitFolderRoots | null = GitFolder.roots();
+    provided?.repositories();
+    await scans.answerAsync("/work/site/src", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
+    const shown: string | null = GitFolder.folder();
+
+    expect(() => GitFolder.provide(new FakeWindowPartContext(), signal("/second"))).toThrow(GitFolderProvidedException);
+    remove();
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/second")));
+
+    expect([provided instanceof GitFolderRoots, shown, provided?.repositories(), GitFolder.roots(), GitFolder.folder()])
+      .toEqual([true, "/work/site", [], null, "/second"]);
+  });
+
+  it("logs no failure from a scan that ends after its roots were removed", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work/site"]), signal(null));
+    unregisters.push(remove);
+    GitFolder.roots()?.repositories();
+    remove();
+    await scans.answerAsync("/work/site", new FailedRequest("The runtime stopped."));
+
+    expect([scans.context.callsOf("log"), GitFolder.folder()]).toEqual([[], null]);
   });
 });
