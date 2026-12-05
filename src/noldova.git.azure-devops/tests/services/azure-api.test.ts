@@ -88,6 +88,34 @@ describe("AzureApi", () => {
       [[FailureCode.Unavailable, "Azure DevOps is limiting this account's requests; try again later."], null]]);
   });
 
+  it("holds the account after an answer with a Retry-After, a delay or no units left, until the time it names, and lets it go once units remain", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({}, 200, { "Retry-After": "30", "X-RateLimit-Remaining": "12" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Delay": "1.5", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800000060" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1799999999" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "0" }),
+      FakeAzure.json({ message: "Too many requests" }, 429, { "Retry-After": "30" }),
+      FakeAzure.json({}, 200, { "X-RateLimit-Remaining": "12", "X-RateLimit-Delay": " ", "X-RateLimit-Reset": "1800003600" }),
+      FakeAzure.json({}, 200, { "Retry-After": "30" }));
+    const api = new AzureApi(azure.fetch);
+    const other: AzureCredential = AzureCredential.ofToken("other-token");
+    const holds: unknown[] = [];
+
+    for (let index = 0; index < 8; index++) {
+      await api.getAsync(url, token, signal).catch(() => null);
+      holds.push(await Promise.resolve().then(() => api.holdIfLimited(token)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    }
+    holds.push(await Promise.resolve().then(() => api.holdIfLimited(other)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    vi.setSystemTime(1_800_000_030_000);
+    holds.push(await Promise.resolve().then(() => api.holdIfLimited(token)).then(() => null, (error: unknown) => ApiOutcome.detailsOf(error)));
+    vi.useRealTimers();
+
+    assert.deepEqual(holds, [{ rateLimitedUntil: 1_800_000_030_000 }, { rateLimitedUntil: 1_800_003_600_000 }, { rateLimitedUntil: 1_800_000_060_000 }, null, null,
+      { rateLimitedUntil: 1_800_000_030_000 }, null, { rateLimitedUntil: 1_800_000_030_000 }, null, null]);
+  });
+
   it("names the refused field's path in an unreadable answer's failure, never its value, and none for an answer that isn't JSON or isn't an object", () => {
     const reader: JsonReader = JsonReader.fromValue({ changeEntries: [{ item: { path: "/a.ts" } }, { item: { path: 7 } }] });
     const broken: TypeError = new TypeError("broken");

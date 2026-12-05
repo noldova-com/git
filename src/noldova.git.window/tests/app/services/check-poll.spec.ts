@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createEnvironmentInjector, ElementRef, EnvironmentInjector, runInInjectionContext, signal, type WritableSignal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException, type WindowException } from "@noldova/desktop.window";
+import { RuntimeRequestException, type WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { BranchPullRequest, CheckState, HostChanges, HostCheck, HostItem, HostReference, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -25,103 +27,133 @@ const finished: BranchPullRequest = new BranchPullRequest(pullRequest, [new Host
   new HostCheck("Lint", CheckState.Neutral, null)]);
 
 describe("CheckPoll", () => {
+  const start: number = 1_800_000_000_000;
   const element: HTMLElement = document.createElement("div");
+  const isShown: WritableSignal<boolean> = signal<boolean>(true);
   const reads: number[] = [];
+  const fresh: boolean[] = [];
+  const failures: (WindowException | null)[] = [];
+  let answer: BranchPullRequest | null = running;
+  let injector: EnvironmentInjector;
+  let poll: CheckPoll;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: 1_800_000_000_000 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: start });
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     document.body.append(element);
+    injector = createEnvironmentInjector([{ provide: ElementRef, useValue: new ElementRef(element) }, { provide: WindowPartTokens.shown, useValue: isShown }],
+      TestBed.inject(EnvironmentInjector));
+    poll = runInInjectionContext(injector, () => new CheckPoll());
   });
 
   afterEach(() => {
+    if (!injector.destroyed)
+      injector.destroy();
     element.remove();
+    isShown.set(true);
+    answer = running;
     reads.splice(0);
+    fresh.splice(0);
+    failures.splice(0);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it("reads again 20 seconds after an answer with a queued or running check, 60 seconds while the window lacks the focus, and not after a finished one", () => {
-    const poll: CheckPoll = new CheckPoll(element);
-    poll.follow(() => reads.push(Date.now()));
-
-    poll.reading();
-    poll.answered(running);
-    vi.advanceTimersByTime(20_000);
+  it("reads now, then again 20 seconds after an answer with a queued or running check, 60 seconds while the window lacks the focus, and not after a finished one", async () => {
+    poll.follow(async isFresh => {
+      reads.push(Date.now() - start);
+      fresh.push(isFresh);
+      return null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(0);
+    answer = queued;
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    poll.reading();
-    poll.answered(queued);
-    vi.advanceTimersByTime(60_000);
-    poll.reading();
-    poll.answered(finished);
-    vi.advanceTimersByTime(600_000);
-    poll.dispose();
+    await vi.advanceTimersByTimeAsync(20_000);
+    answer = finished;
+    await vi.advanceTimersByTimeAsync(660_000);
 
-    expect(reads).toEqual([1_800_000_020_000, 1_800_000_080_000]);
+    expect([reads, fresh]).toEqual([[0, 20_000, 80_000], [false, true, true]]);
   });
 
-  it("waits another interval while the element is out of the page, and reads once it is back", () => {
-    const poll: CheckPoll = new CheckPoll(element);
-    poll.follow(() => reads.push(Date.now()));
-
+  it("waits another interval while the element is out of the page, and reads once it is back", async () => {
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(0);
     element.remove();
-    poll.reading();
-    poll.answered(running);
-    vi.advanceTimersByTime(30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     document.body.append(element);
-    vi.advanceTimersByTime(30_000);
-    poll.dispose();
+    await vi.advanceTimersByTimeAsync(10_000);
 
-    expect(reads).toEqual([1_800_000_040_000]);
+    expect(reads).toEqual([0, 40_000]);
   });
 
-  it("reads on the window's focus only once 20 seconds have passed since the last read, and not without a read to run, after it stops or once disposed", () => {
-    const poll: CheckPoll = new CheckPoll(element);
+  it("holds a read that comes due while the part is hidden, and the window's focus, until the part is shown again, then goes on", async () => {
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(0);
+    isShown.set(false);
+    TestBed.tick();
+    isShown.set(true);
+    TestBed.tick();
+    isShown.set(false);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(50_000);
     window.dispatchEvent(new Event("focus"));
-    poll.follow(() => reads.push(Date.now()));
+    await vi.advanceTimersByTimeAsync(50_000);
+    isShown.set(true);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(20_000);
 
-    poll.reading();
-    vi.advanceTimersByTime(19_999);
+    expect(reads).toEqual([0, 100_000, 120_000]);
+  });
+
+  it("reads on the window's focus only once 20 seconds have passed since the last read, and not without a read to run, after it stops or once destroyed", async () => {
     window.dispatchEvent(new Event("focus"));
-    vi.advanceTimersByTime(1);
+    answer = finished;
+    poll.follow(async isFresh => {
+      reads.push(Date.now() - start);
+      fresh.push(isFresh);
+      return null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(19_999);
     window.dispatchEvent(new Event("focus"));
-    poll.reading();
-    poll.answered(running);
+    await vi.advanceTimersByTimeAsync(1);
+    window.dispatchEvent(new Event("focus"));
+    answer = running;
     poll.stop();
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     window.dispatchEvent(new Event("focus"));
-    poll.follow(() => reads.push(Date.now()));
-    poll.dispose();
-    vi.advanceTimersByTime(60_000);
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return null;
+    }, () => answer);
+    injector.destroy();
+    await vi.advanceTimersByTimeAsync(60_000);
     window.dispatchEvent(new Event("focus"));
 
-    expect(reads).toEqual([1_800_000_020_000]);
+    expect([reads, fresh]).toEqual([[0, 20_000, 80_000], [false, true]]);
   });
 
-  it("after a failed read while a shown check runs, waits the interval or until the failure's rateLimitedUntil, whichever is later, and not while none runs", () => {
-    const poll: CheckPoll = new CheckPoll(element);
-    poll.follow(() => reads.push(Date.now()));
-    const failures: readonly WindowException[] = [
-      new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: 1_800_000_300_000 }),
-      new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: 1_800_000_301_000 }),
+  it("after a failed read while a shown check runs, waits the interval or until the failure's rateLimitedUntil, whichever is later, the focus too, and not while none runs", async () => {
+    failures.push(new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 300_000 }),
+      new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 301_000 }),
       new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: 1.5 }),
-      new RuntimeRequestException(FailureCode.Unavailable, "Unavailable."),
-      new WindowFailure("No answer.")
-    ];
-    const waits: number[] = [];
+      new RuntimeRequestException(FailureCode.Unavailable, "Unavailable."), new WindowFailure("No answer."),
+      new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 9_000_000 }));
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return failures.shift() ?? null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(100_000);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(270_000);
+    answer = finished;
+    await vi.advanceTimersByTimeAsync(9_000_000);
 
-    for (const error of failures) {
-      const from: number = Date.now();
-      poll.reading();
-      poll.failed(running, error);
-      vi.advanceTimersByTime(400_000);
-      waits.push((reads.at(-1) ?? 0) - from);
-    }
-    poll.reading();
-    poll.failed(finished, new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: 1_800_009_000_000 }));
-    vi.advanceTimersByTime(9_000_000);
-    poll.dispose();
-
-    expect([waits, reads.length]).toEqual([[300_000, 20_000, 20_000, 20_000, 20_000], 5]);
+    expect(reads).toEqual([0, 300_000, 320_000, 340_000, 360_000, 380_000]);
   });
 });

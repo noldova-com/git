@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -68,6 +69,7 @@ class Page {
   public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
   public readonly browser = { placeFor: (): LinkPlace => LinkPlace.InApp, openAsync: (): Promise<void> => Promise.resolve() };
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
+  public readonly shown: WritableSignal<boolean> = signal<boolean>(true);
   public fixture: ComponentFixture<GitHubHostRowComponent> | null = null;
 
   public constructor() {
@@ -124,7 +126,7 @@ class Page {
   public create(first: HostSignIn | null, branch: string | null = "feature/readme", where: GitRemote = remote): void {
     if (!Object.isNull(first))
       this.requests.answer(GitHubNames.readSignInMethod, first.toJson());
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: this.shown }] });
     this.fixture = TestBed.createComponent(GitHubHostRowComponent);
     this.fixture.componentRef.setInput("folder", "/work/example-repository");
     this.fixture.componentRef.setInput("branch", branch);
@@ -418,7 +420,7 @@ describe("GitHubHostRowComponent", () => {
       expect(page.texts(".check")).toEqual(["Linux x64 Passed"]);
     });
 
-    it("waits as long as GitHub's rate limit asks before it reads again, keeping the checks it shows", async () => {
+    it("waits as long as GitHub's rate limit asks before it reads again, on the window's focus too, keeping the checks it shows", async () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(true);
       const page = new Page();
       page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson());
@@ -434,6 +436,7 @@ describe("GitHubHostRowComponent", () => {
       await vi.advanceTimersByTimeAsync(20_000);
       await page.requests.askedAsync(5);
       await vi.advanceTimersByTimeAsync(279_000);
+      window.dispatchEvent(new Event("focus"));
       const waited: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
       const shown: string[] = page.texts(".check");
       await vi.advanceTimersByTimeAsync(1_000);
@@ -475,6 +478,27 @@ describe("GitHubHostRowComponent", () => {
       counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
 
       expect([early, ...counts]).toEqual([1, 2, 3, 3, 4, 4]);
+    });
+
+    it("holds a read that comes due while the part is hidden, and the window's focus, until the part is shown again", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+      page.requests.always(GitHubNames.readBranchPullRequestMethod, answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(4);
+
+      page.shown.set(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      window.dispatchEvent(new Event("focus"));
+      const hidden: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      page.shown.set(true);
+      await page.requests.askedAsync(5);
+
+      expect([hidden, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([2, 3]);
     });
 
     it("reads again 20 seconds after a fresh read fails while a check runs, when the failure names no usable wait, and stops once every check has finished", async () => {

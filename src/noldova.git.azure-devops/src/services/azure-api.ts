@@ -19,6 +19,7 @@ import type { Fetcher } from "../types/fetcher.ts";
 
 export class AzureApi {
   private readonly fetcher: Fetcher;
+  private readonly limits: WeakMap<AzureCredential, number> = new WeakMap();
 
   public constructor(fetcher: Fetcher) {
     this.fetcher = fetcher;
@@ -51,6 +52,12 @@ export class AzureApi {
   public putAsync(url: string, token: AzureCredential, body: JsonValue, signal: AbortSignal): Promise<JsonReader | null> {
     return this.sendAsync(url, token, { method: Resources.putMethod, headers: { [Resources.contentTypeHeader]: Resources.jsonType }, body: JSON.stringify(body) },
       signal, true);
+  }
+
+  public holdIfLimited(token: AzureCredential): void {
+    const until: number | undefined = this.limits.get(token);
+    if (!Object.isUndefined(until) && Date.now() < until)
+      throw AzureApi.rateLimited(until);
   }
 
   public async getSvgAsync(url: string, token: AzureCredential, signal: AbortSignal, dropped: (reason: string) => void): Promise<string | null> {
@@ -95,7 +102,16 @@ export class AzureApi {
       throw AzureApi.unreachable(error, signal);
     }
     signal.throwIfAborted();
+    this.noteLimit(token, response);
     return response;
+  }
+
+  private noteLimit(token: AzureCredential, response: Response): void {
+    const until: number | null = AzureApi.isLimiting(response) ? AzureApi.limitedUntilOf(response) : null;
+    if (Object.isNull(until) || until <= Date.now())
+      this.limits.delete(token);
+    else
+      this.limits.set(token, until);
   }
 
   private async sendAsync(url: string, token: AzureCredential, write: IRequestWrite,
@@ -174,6 +190,16 @@ export class AzureApi {
       return Date.now() + after * Resources.millisecondsPerSecond;
     const reset: number = Number(response.headers.get(Resources.rateLimitResetHeader) ?? "");
     return Number.isSafeInteger(reset) && reset > 0 ? reset * Resources.millisecondsPerSecond : null;
+  }
+
+  private static isLimiting(response: Response): boolean {
+    return response.headers.has(Resources.retryAfterHeader) || AzureApi.numberOf(response, Resources.rateLimitDelayHeader) > 0
+      || AzureApi.numberOf(response, Resources.rateLimitRemainingHeader) <= 0;
+  }
+
+  private static numberOf(response: Response, header: string): number {
+    const value: string = response.headers.get(header)?.trim() ?? "";
+    return value === "" ? Number.NaN : Number(value);
   }
 
   private static rateLimited(until: number | null): MethodFailureException {

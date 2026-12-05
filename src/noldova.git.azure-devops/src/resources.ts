@@ -148,6 +148,8 @@ export class Resources {
   public static readonly tooManyRequestsStatus: number = 429;
   public static readonly retryAfterHeader: string = "retry-after";
   public static readonly rateLimitResetHeader: string = "x-ratelimit-reset";
+  public static readonly rateLimitRemainingHeader: string = "x-ratelimit-remaining";
+  public static readonly rateLimitDelayHeader: string = "x-ratelimit-delay";
   public static readonly signedOutStatuses: readonly number[] = [203, 301, 302, 303, 307, 308, 401];
   public static readonly timeoutErrorName: string = "TimeoutError";
   public static readonly signedOutMessage: string = "Sign in to Azure DevOps first.";

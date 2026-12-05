@@ -1155,64 +1155,46 @@ export declare class FocusKeeper {
 /**
  * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
  * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the element is out of the page waits
- * another interval. A failed read, while a shown check still runs, waits the interval or until the time the failure's `rateLimitedUntil` detail names,
- * whichever is later. Host modules' rows use it for the pull request they show.
+ * another interval, and one that comes due while the part is hidden waits until it is shown. A failed read, while a shown check still runs, waits the
+ * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. Host modules' rows
+ * use it for the pull request they show.
  */
 export declare class CheckPoll {
   /**
-   * Starts listening for the window's focus.
-   * @param element The element whose rows it reads for, usually a component's host element; a read waits while it is out of the page.
+   * Starts listening for the window's focus and for the part being shown; it must be made in an injection context, such as a component's field, and stops when that context is destroyed.
    */
-  public constructor(element: HTMLElement);
+  public constructor();
 
   /**
-   * Sets the read that the timer and the window's focus run.
-   * @param read Reads the pull request again, fresh, and reports to `reading`, then `answered` or `failed`.
+   * Reads the pull request now, then again while a shown check is queued or running: after the interval, on the window's focus, and once the view is shown again, never before a failure's `rateLimitedUntil`.
+   * @param read Reads the pull request, fresh when `isFresh` is true, and returns its failure, or null.
+   * @param shown Returns the pull request the row shows.
    * @example
    * ```ts
-   * import { Component, DestroyRef, ElementRef, inject } from "@angular/core";
+   * import { Component, signal } from "@angular/core";
+   * import { type BranchPullRequest } from "@noldova/git.hosting.protocol";
    * import { CheckPoll } from "@noldova/git.window";
    *
    * @Component({ selector: "nol-host-row", template: "" })
    * export class HostRowComponent {
-   *   private readonly poll: CheckPoll = new CheckPoll(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+   *   private readonly poll: CheckPoll = new CheckPoll();
+   *   private readonly answer = signal<BranchPullRequest | null>(null);
    *
    *   public constructor() {
-   *     inject(DestroyRef).onDestroy(() => this.poll.dispose());
-   *     this.poll.follow(() => console.log("read the pull request again"));
+   *     this.poll.follow(async isFresh => {
+   *       console.log(isFresh ? "read the pull request fresh" : "read the pull request");
+   *       return null;
+   *     }, () => this.answer());
    *   }
    * }
    * ```
    */
-  public follow(read: () => void): void;
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
 
   /**
    * Forgets the read and its timer, as when the row's branch changes.
    */
   public stop(): void;
-
-  /**
-   * Stops listening for the window's focus, and stops.
-   */
-  public dispose(): void;
-
-  /**
-   * Notes that a read starts now, ending the wait for the next one.
-   */
-  public reading(): void;
-
-  /**
-   * Reads again after the interval if a check of the answer is queued or running.
-   * @param answer The pull request just read.
-   */
-  public answered(answer: BranchPullRequest): void;
-
-  /**
-   * Reads again, if a shown check is queued or running, after the interval or at the failure's `rateLimitedUntil`, whichever is later.
-   * @param shown The pull request the row shows.
-   * @param error The read's failure.
-   */
-  public failed(shown: BranchPullRequest, error: WindowException): void;
 }
 
 /**

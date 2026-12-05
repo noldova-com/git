@@ -48,7 +48,7 @@ export class GitHubHostRowComponent implements OnInit {
   private shownQuery: BranchQuery | null = null;
   private signInEvents: number = 0;
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly poll: CheckPoll = new CheckPoll(this.element);
+  private readonly poll: CheckPoll = new CheckPoll();
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
@@ -97,7 +97,6 @@ export class GitHubHostRowComponent implements OnInit {
 
   public constructor() {
     this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
-    this.destroyRef.onDestroy(() => this.poll.dispose());
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();
@@ -117,8 +116,7 @@ export class GitHubHostRowComponent implements OnInit {
         const folder: string = this.folder();
         const remote: GitRemote = this.remote();
         const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
-        this.poll.follow(() => void this.readAsync(folder, remote, fresh, () => isCurrent));
-        void this.readAsync(folder, remote, query, () => isCurrent);
+        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer());
       });
     });
     effect(onCleanup => {
@@ -263,31 +261,28 @@ export class GitHubHostRowComponent implements OnInit {
       this.attempt.update(t => t + 1);
   }
 
-  private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<void> {
+  private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
-    this.poll.reading();
     this.failure.set(null);
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       if (!isCurrent())
-        return;
+        return null;
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod, query.toJson()));
       if (!isCurrent())
-        return;
+        return null;
       this.answer.set(answer);
-      this.poll.answered(answer);
+      return null;
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readBranchPullRequestMethod, String(error)));
       if (!isCurrent())
-        return;
-      const shown: BranchPullRequest | null = this.answer();
-      if (!query.isFresh || Object.isNull(shown))
+        return null;
+      if (!query.isFresh || Object.isNull(this.answer()))
         this.failure.set(Resources.unanswered);
-      else
-        this.poll.failed(shown, error);
+      return error;
     }
     finally {
       if (isCurrent())

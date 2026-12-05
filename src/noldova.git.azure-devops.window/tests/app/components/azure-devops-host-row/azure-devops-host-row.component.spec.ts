@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -87,6 +88,7 @@ class Page {
   public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
   public readonly browser = { placeFor: (): LinkPlace => LinkPlace.InApp, openAsync: (): Promise<void> => Promise.resolve() };
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
+  public readonly shown: WritableSignal<boolean> = signal<boolean>(true);
   public fixture: ComponentFixture<AzureDevOpsHostRowComponent> | null = null;
 
   public get element(): HTMLElement {
@@ -128,7 +130,7 @@ class Page {
   public create(first: HostSignIn | null, branch: string | null = "feature/readme", where: GitRemote = remote): void {
     if (!Object.isNull(first))
       this.requests.answer(AzureDevOpsNames.readSignInMethod, first.toJson());
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: this.shown }] });
     this.fixture = TestBed.createComponent(AzureDevOpsHostRowComponent);
     this.fixture.componentRef.setInput("folder", "/work/site");
     this.fixture.componentRef.setInput("branch", branch);
@@ -436,7 +438,7 @@ describe("AzureDevOpsHostRowComponent", () => {
       vi.restoreAllMocks();
     });
 
-    it("reads the pull request again, fresh, every 20 seconds until every check has finished, waiting as long as a rate limit asks and keeping the checks shown",
+    it("reads the pull request again, fresh, every 20 seconds until every check has finished, waiting as long as a rate limit asks, on the window's focus too, and keeping the checks shown",
       async () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(true);
       const page = new Page();
@@ -453,6 +455,7 @@ describe("AzureDevOpsHostRowComponent", () => {
       await vi.advanceTimersByTimeAsync(20_000);
       await page.requests.askedAsync(4);
       await vi.advanceTimersByTimeAsync(279_000);
+      window.dispatchEvent(new Event("focus"));
       const waited: number = page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length;
       const shown: number = page.texts(".check").length;
       await vi.advanceTimersByTimeAsync(1_000);
@@ -463,6 +466,27 @@ describe("AzureDevOpsHostRowComponent", () => {
       expect([waited, page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length]).toEqual([3, 4]);
       expect(page.requests.payloads.slice(-3)).toEqual([fresh.toJson(), fresh.toJson(), fresh.toJson()]);
       expect([shown, page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([5, ["check_circle Linux x64 Passed"], null]);
+    });
+
+    it("holds a read that comes due while the part is hidden, and the window's focus, until the part is shown again", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, finished.toJson());
+      page.requests.otherwise(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(3);
+
+      page.shown.set(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      window.dispatchEvent(new Event("focus"));
+      const hidden: number = page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length;
+      page.shown.set(true);
+      await page.requests.askedAsync(4);
+
+      expect([hidden, page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length]).toEqual([2, 3]);
     });
 
     it("says Azure DevOps didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
