@@ -115,6 +115,8 @@ export class Resources {
   public static readonly readingPullRequest: string = "Reading this branch's pull request on GitHub.";
   public static readonly noPullRequest: string = "No pull request for this branch";
   public static readonly unanswered: string = "GitHub didn't answer. Try again to read this branch's pull request.";
+  public static readonly checkPollInterval: number = 20_000;
+  public static readonly backgroundCheckPollInterval: number = 60_000;
   public static readonly hostRowSignInUnanswered: string = "GitHub's sign-in didn't answer. Try again.";
   public static readonly accountNotSwitched: string = "GitHub didn't switch the account. Try again.";
   public static readonly switchAccount: string = "Switch account";

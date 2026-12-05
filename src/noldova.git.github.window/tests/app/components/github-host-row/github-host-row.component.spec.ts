@@ -8,8 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
-import { LinkPlace, NotificationHandle, WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { LinkPlace, NotificationHandle, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck,
@@ -17,7 +17,7 @@ import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, Fo
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
@@ -42,6 +42,7 @@ const checks: readonly HostCheck[] = [
 ];
 const answer: BranchPullRequest = new BranchPullRequest(pullRequest, checks);
 const none: BranchPullRequest = new BranchPullRequest(null, []);
+const finished: BranchPullRequest = new BranchPullRequest(pullRequest, [new HostCheck("Linux x64", CheckState.Succeeded, `${runs}1`)]);
 const lee: HostSignIn = HostSignIn.signedIn(new HostAccount("lee", null, null, ["repo"]));
 const repository: RepositoryQuery = new RepositoryQuery("github.com", "example-owner/example-repository");
 const folder: FolderQuery = new FolderQuery("/work/example-repository", "origin");
@@ -385,6 +386,96 @@ describe("GitHubHostRowComponent", () => {
     await page.settleAsync();
 
     expect([page.element.querySelector("[role=alert]"), page.texts(".title")]).toEqual([null, ["#7 Sample pull request title"]]);
+  });
+
+  describe("while a check runs", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("reads the pull request again, fresh, every 20 seconds until every check has finished, showing a finished check without a new commit", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson(), answer.toJson(), finished.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      window.dispatchEvent(new Event("focus"));
+      await page.untilAsync(() => page.texts(".check").includes("macOS arm64 Running"));
+      await vi.advanceTimersByTimeAsync(19_999);
+      const early: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      await vi.advanceTimersByTimeAsync(1);
+      await page.requests.askedAsync(5);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await page.untilAsync(() => page.texts(".check").length === 1);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      const fresh: BranchQuery = new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true);
+      expect([early, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([2, 4]);
+      expect(page.requests.payloads.slice(-3)).toEqual([fresh.toJson(), fresh.toJson(), fresh.toJson()]);
+      expect(page.texts(".check")).toEqual(["Linux x64 Passed"]);
+    });
+
+    it("waits as long as GitHub's rate limit asks before it reads again, keeping the checks it shows", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit for this account is used up.",
+        { rateLimitedUntil: Date.now() + 300_000 }));
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+
+      window.dispatchEvent(new Event("focus"));
+      await page.untilAsync(() => page.texts(".check").includes("macOS arm64 Running"));
+      await vi.advanceTimersByTimeAsync(20_000);
+      await page.requests.askedAsync(5);
+      await vi.advanceTimersByTimeAsync(279_000);
+      const waited: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      const shown: string[] = page.texts(".check");
+      await vi.advanceTimersByTimeAsync(1_000);
+      await page.untilAsync(() => page.texts(".check").length === 1);
+
+      expect([waited, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([3, 4]);
+      expect([shown.length, page.element.querySelector("[role=alert]")]).toEqual([5, null]);
+    });
+
+    it("reads every minute while the window is in the background, not while the card is out of the page, and on the window's focus once 20 seconds passed since its last read", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+      page.requests.always(GitHubNames.readBranchPullRequestMethod, answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const counts: number[] = [];
+      window.dispatchEvent(new Event("focus"));
+      const early: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(4);
+      await vi.advanceTimersByTimeAsync(59_999);
+      counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+      await vi.advanceTimersByTimeAsync(1);
+      await page.requests.askedAsync(5);
+      counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+      const parent: HTMLElement | null = page.element.parentElement;
+      page.element.remove();
+      await vi.advanceTimersByTimeAsync(180_000);
+      counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+      parent?.append(page.element);
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(6);
+      counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+      page.fixture?.destroy();
+      await vi.advanceTimersByTimeAsync(180_000);
+      counts.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+
+      expect([early, ...counts]).toEqual([1, 2, 3, 3, 4, 4]);
+    });
   });
 
   it("says when GitHub doesn't answer, and reads again on Try again", async () => {

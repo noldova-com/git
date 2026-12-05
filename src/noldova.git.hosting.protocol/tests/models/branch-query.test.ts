@@ -19,10 +19,19 @@ describe("BranchQuery", () => {
   it("returns its parts as JSON that reads back the same, with a head commit or without one", () => {
     const unpinned: BranchQuery = new BranchQuery("git-github", "octocat/hello-world", "feature/readme", null);
 
-    assert.deepEqual(query.toJson(), { host: "git-github", path: "octocat/hello-world", branch: "feature/readme", headCommit: commit });
+    assert.deepEqual(query.toJson(), { host: "git-github", path: "octocat/hello-world", branch: "feature/readme", headCommit: commit, isFresh: false });
     assert.deepEqual(BranchQuery.fromJson(JSON.parse(JSON.stringify(query.toJson()))), query);
     assert.deepEqual(BranchQuery.fromJson(unpinned.toJson()), unpinned);
     assert.equal(unpinned.headCommit, null);
+  });
+
+  it("carries whether the read is fresh through JSON, and reads JSON without the field as not fresh", () => {
+    const fresh: BranchQuery = new BranchQuery("git-github", "octocat/hello-world", "feature/readme", commit, true);
+
+    assert.equal(BranchQuery.fromJson(fresh.toJson()).isFresh, true);
+    assert.equal(query.isFresh, false);
+    assert.equal(BranchQuery.fromJson({ host: "git-github", path: "octocat/hello-world", branch: "feature/readme", headCommit: null }).isFresh, false);
+    assert.throws(() => BranchQuery.fromJson({ ...fresh.toJson(), isFresh: "yes" }), { name: "JsonException", path: "$.isFresh" });
   });
 
   it("refuses a blank host, path or branch and a head commit that isn't a full hash, naming the parameter", () => {

@@ -9,10 +9,10 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, type OnInit, PendingTasks, type Signal,
   signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import { type IWindowPartContext, LinkPlace, WindowException, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
-  SignInState } from "@noldova/git.hosting.protocol";
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostingNames, HostSignIn, RepositoryAccount,
+  RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { FocusKeeper, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent,
@@ -47,6 +47,10 @@ export class GitHubHostRowComponent implements OnInit {
   private readonly attempt: WritableSignal<number> = signal<number>(0);
   private shownQuery: BranchQuery | null = null;
   private signInEvents: number = 0;
+  private poll: ReturnType<typeof setTimeout> | null = null;
+  private readAgain: (() => void) | null = null;
+  private readAt: number = 0;
+  private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.githubModule);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
@@ -94,7 +98,16 @@ export class GitHubHostRowComponent implements OnInit {
   public readonly remote: InputSignal<GitRemote> = input.required<GitRemote>();
 
   public constructor() {
-    this.destroyRef.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
+    this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
+    const focused = (): void => {
+      if (Date.now() - this.readAt >= Resources.checkPollInterval)
+        this.readAgain?.();
+    };
+    window.addEventListener("focus", focused);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener("focus", focused);
+      this.stopPolling();
+    });
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();
@@ -102,14 +115,24 @@ export class GitHubHostRowComponent implements OnInit {
       let isCurrent = true;
       onCleanup(() => {
         isCurrent = false;
+        this.readAgain = null;
+        this.stopPolling();
       });
       untracked(() => {
         if (!GitHubHostRowComponent.isSameBranch(query, this.shownQuery))
           this.answer.set(null);
         this.shownQuery = query;
         this.isReading.set(!Object.isNull(query));
-        if (!Object.isNull(query))
-          void this.readAsync(this.folder(), this.remote(), query, () => isCurrent);
+        if (Object.isNull(query))
+          return;
+        const folder: string = this.folder();
+        const remote: GitRemote = this.remote();
+        const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
+        this.readAgain = () => {
+          this.stopPolling();
+          void this.readAsync(folder, remote, fresh, () => isCurrent);
+        };
+        void this.readAsync(folder, remote, query, () => isCurrent);
       });
     });
     effect(onCleanup => {
@@ -256,27 +279,52 @@ export class GitHubHostRowComponent implements OnInit {
 
   private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<void> {
     const done = this.tasks.add();
+    this.readAt = Date.now();
     this.failure.set(null);
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       if (!isCurrent())
         return;
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod, query.toJson()));
-      if (isCurrent())
-        this.answer.set(answer);
+      if (!isCurrent())
+        return;
+      this.answer.set(answer);
+      if (GitHubHostRowComponent.isPending(answer))
+        this.pollIn(GitHubHostRowComponent.pollDelay());
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readBranchPullRequestMethod, String(error)));
-      if (isCurrent())
+      if (!isCurrent())
+        return;
+      if (!query.isFresh)
         this.failure.set(Resources.unanswered);
+      else if (GitHubHostRowComponent.isPending(this.answer()))
+        this.pollIn(Math.max(GitHubHostRowComponent.pollDelay(), GitHubHostRowComponent.limitedUntilOf(error) - Date.now()));
     }
     finally {
       if (isCurrent())
         this.isReading.set(false);
       done();
     }
+  }
+
+  private pollIn(delay: number): void {
+    this.stopPolling();
+    this.poll = setTimeout(() => {
+      this.poll = null;
+      if (this.element.isConnected)
+        this.readAgain?.();
+      else
+        this.pollIn(GitHubHostRowComponent.pollDelay());
+    }, delay);
+  }
+
+  private stopPolling(): void {
+    if (!Object.isNull(this.poll))
+      clearTimeout(this.poll);
+    this.poll = null;
   }
 
   private async askAsync(method: string): Promise<HostSignIn | null> {
@@ -320,6 +368,19 @@ export class GitHubHostRowComponent implements OnInit {
 
   private static isSameBranch(a: BranchQuery | null, b: BranchQuery | null): boolean {
     return Object.isNull(a) || Object.isNull(b) ? a === b : a.host === b.host && a.path === b.path && a.branch === b.branch;
+  }
+
+  private static isPending(answer: BranchPullRequest | null): boolean {
+    return answer?.checks.some(t => t.state === CheckState.Queued || t.state === CheckState.Running) ?? false;
+  }
+
+  private static pollDelay(): number {
+    return document.hasFocus() ? Resources.checkPollInterval : Resources.backgroundCheckPollInterval;
+  }
+
+  private static limitedUntilOf(error: WindowException): number {
+    const until = error instanceof RuntimeRequestException ? error.details?.[HostingNames.rateLimitedUntilDetail] : undefined;
+    return Object.isNumber(until) && Number.isSafeInteger(until) ? until : 0;
   }
 
   private static imageOf(svg: string): string {

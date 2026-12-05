@@ -87,6 +87,8 @@ export class Resources {
   public static readonly rateLimitRemainingHeader: string = "x-ratelimit-remaining";
   public static readonly rateLimitResetHeader: string = "x-ratelimit-reset";
   public static readonly noneRemaining: string = "0";
+  public static readonly retryAfterHeader: string = "retry-after";
+  public static readonly nearLimitFloor: number = 100;
   public static readonly rateLimitedMessage: string = "GitHub's rate limit for this account is used up; try again later.";
   public static readonly ifNoneMatchHeader: string = "If-None-Match";
   public static readonly tagHeader: string = "etag";

@@ -1715,12 +1715,18 @@ export declare class BranchQuery {
   public readonly headCommit: string | null;
 
   /**
+   * Whether the module reads the pull request and its checks from the host even when it holds a recent answer, as while its checks run; the host may still answer that nothing changed.
+   */
+  public readonly isFresh: boolean;
+
+  /**
    * Makes a query from its parts.
    *
    * @param host The host, which isn't blank.
    * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
    * @param branch The branch, which isn't blank.
    * @param headCommit The commit, a full hash of 40 or 64 lowercase hexadecimal digits, or null.
+   * @param isFresh Whether the module reads from the host even when it holds a recent answer; false by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `headCommit`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.headCommit`.
@@ -1731,12 +1737,12 @@ export declare class BranchQuery {
    * const query = new BranchQuery("github.com", "octocat/hello-world", "monalisa/fix", null);
    * ```
    */
-  public constructor(host: string, path: string, branch: string, headCommit: string | null, reader?: JsonReader);
+  public constructor(host: string, path: string, branch: string, headCommit: string | null, isFresh?: boolean, reader?: JsonReader);
 
   /**
    * Reads a query from its JSON.
    *
-   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param value The JSON, with the fields `toJson` writes; without `isFresh`, the query isn't fresh.
    * @param path The JSON's path, `$` by default.
    * @returns The query.
    * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
@@ -1751,7 +1757,7 @@ export declare class BranchQuery {
   public static fromJson(value: unknown, path?: string): BranchQuery;
 
   /**
-   * Writes the query as JSON: `host`, `path`, `branch` and `headCommit`, null when there is none.
+   * Writes the query as JSON: `host`, `path`, `branch`, `headCommit`, null when there is none, and `isFresh`.
    *
    * @returns The JSON.
    * @example
