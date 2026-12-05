@@ -29,6 +29,7 @@ import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
 import { WriteQueue } from "./write-queue.ts";
+import type { WriteWork } from "./write-work.ts";
 
 export class WriteRunner {
   private readonly statuses: StatusReader;
@@ -37,11 +38,12 @@ export class WriteRunner {
   private readonly isRestoring: (top: string) => boolean;
   private readonly snapshots: RefSnapshotReader;
   private readonly journal: Journal;
+  private readonly work: WriteWork;
   private readonly queue: WriteQueue = new WriteQueue();
 
   public constructor(
     statuses: StatusReader, snapshots: RefSnapshotReader, journal: Journal, onWriting: (top: string) => void, onWritten: (top: string) => void,
-    isRestoring: (top: string) => boolean
+    isRestoring: (top: string) => boolean, work: WriteWork
   ) {
     this.statuses = statuses;
     this.snapshots = snapshots;
@@ -49,41 +51,42 @@ export class WriteRunner {
     this.onWriting = onWriting;
     this.onWritten = onWritten;
     this.isRestoring = isRestoring;
+    this.work = work;
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
-    await this.queue.runAsync(folders.commonGitFolder, async () => {
+    await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
       if (this.isRestoring(folders.top))
         throw new RestoreRunningException();
-      const status = await this.readAsync(folders, basedOn, write, signal);
-      if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, signal), asked.request))
+      const status = await this.readAsync(folders, basedOn, write, stoppable);
+      if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
         throw new RequestMovedException();
-      const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), signal);
+      const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
       call?.markSending();
       this.onWriting(folders.top);
       try {
-        await write.runAsync(folders, status, signal);
+        await write.runAsync(folders, status, stoppable);
         await this.recordAsync(folders, write, before);
       } catch (error) {
         if (error instanceof UndoSettingsKeptException) {
           await this.recordAsync(folders, write, before);
           throw error;
         }
-        if (signal?.aborted === true || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
+        if (stoppable.aborted || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
           throw new WriteOutcomeUnknownException(error);
         throw error;
       } finally {
         this.onWritten(folders.top);
       }
-    });
+    }));
   }
 
   public async runNewAsync(write: INewRepositoryWrite, read: (folder: string) => Promise<RepositoryFolders>, signal?: AbortSignal): Promise<void> {
-    await this.queue.runAsync(write.folder, async () => {
+    await this.queue.runAsync(write.folder, () => this.work.runAsync(write.method, write.folder, signal, async stoppable => {
       this.onWriting(write.folder);
       try {
-        await write.runAsync(signal);
+        await write.runAsync(stoppable);
         const folders = await read(write.folder);
         let after: RefSnapshot;
         try {
@@ -97,7 +100,7 @@ export class WriteRunner {
       } finally {
         this.onWritten(write.folder);
       }
-    });
+    }));
   }
 
   private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot): Promise<void> {

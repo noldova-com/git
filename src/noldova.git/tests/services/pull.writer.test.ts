@@ -48,6 +48,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class ThrowingRunner extends ProgramRunner {
   public error: unknown = null;
@@ -121,7 +122,7 @@ describe("PullWriter", () => {
   };
   const fingerprintAsync = async (): Promise<string> => (await new StatusReader(runner).readAsync(folders)).fingerprint;
   const pullAsync = async (through: ProgramRunner = runner, signal?: AbortSignal, basedOn?: string): Promise<void> =>
-    await new WriteRunner(new StatusReader(through), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false).runAsync(folders, basedOn ?? await fingerprintAsync(), new PullWriter(through, new CheckoutRisksReader(new HooksReader(through), new FilterOptionsReader(through))), null, signal);
+    await new WriteRunner(new StatusReader(through), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, basedOn ?? await fingerprintAsync(), new PullWriter(through, new CheckoutRisksReader(new HooksReader(through), new FilterOptionsReader(through))), null, signal);
   const refusal = (type: abstract new (...args: never[]) => GitFailureException, code: FailureCode, gitCode: GitCode | null, message: string): ((error: unknown) => boolean) => (error: unknown): boolean => {
     assert.ok(error instanceof type);
     assert.deepEqual([error.code, error.gitCode, error.message], [code, gitCode, message]);

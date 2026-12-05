@@ -33,6 +33,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 describe("FetchWriter", () => {
   let template: RepositoryFixture;
@@ -83,7 +84,7 @@ describe("FetchWriter", () => {
   const revisionAsync = async (name: string): Promise<string> => (await repository.runGitAsync(["rev-parse", name])).trim();
   const fingerprintAsync = async (): Promise<string> => (await new StatusReader(runner).readAsync(folders)).fingerprint;
   const fetchAsync = async (basedOn?: string, allRemotes: boolean = false): Promise<void> =>
-    await new WriteRunner(new StatusReader(runner), new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => false)
+    await new WriteRunner(new StatusReader(runner), new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported())
       .runAsync(folders, basedOn ?? await fingerprintAsync(), new FetchWriter(runner, allRemotes), null);
   const refusal = (type: abstract new (...args: never[]) => GitFailureException, code: FailureCode, gitCode: GitCode | null, message: string): ((error: unknown) => boolean) => (error: unknown): boolean => {
     assert.ok(error instanceof type);

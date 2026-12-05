@@ -10,7 +10,8 @@ import type { BinaryToTextEncoding } from "node:crypto";
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
-import { ConflictKind, ConflictResolution, FileChange, FileState, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode } from "@noldova/git.protocol";
+import { ConflictKind, ConflictResolution, FileChange, FileState, GitNames, LineKind, OperationKind, RemoteTransport, ResetMode, SigningFormat, UndoMode }
+  from "@noldova/git.protocol";
 
 import { CapturedChange } from "./enums/captured-change.ts";
 import { TreeWatch } from "./enums/tree-watch.ts";
@@ -173,6 +174,46 @@ export class Resources {
     "Putting the files back from the checkpoint didn't finish within 2 minutes, and it may still be putting files back. Git holds this repository's writes until it ends; check the files then.";
   public static readonly restoreStillRunning: string =
     "An undo is still putting files back from a checkpoint in this repository, so nothing was changed. Try again once it ends.";
+  public static readonly gitStopping: string = "Git is stopping, so nothing was changed.";
+  public static readonly writeStopped: string = "The change was stopped before it finished.";
+  public static readonly writingWork: string = "Changing";
+  public static readonly writeWorks: Readonly<Record<string, string>> = {
+    [GitNames.abortOperationMethod]: "Aborting the operation in",
+    [GitNames.amendMethod]: "Amending the last commit in",
+    [GitNames.cherryPickMethod]: "Cherry-picking in",
+    [GitNames.cloneMethod]: "Cloning",
+    [GitNames.commitMethod]: "Committing in",
+    [GitNames.continueOperationMethod]: "Continuing the operation in",
+    [GitNames.createBranchAtMethod]: "Creating a branch in",
+    [GitNames.createBranchMethod]: "Creating a branch in",
+    [GitNames.createTagMethod]: "Creating a tag in",
+    [GitNames.deleteBranchMethod]: "Deleting a branch in",
+    [GitNames.deleteTagMethod]: "Deleting a tag in",
+    [GitNames.discardMethod]: "Discarding changes in",
+    [GitNames.fetchMethod]: "Fetching",
+    [GitNames.forcePushMethod]: "Force pushing",
+    [GitNames.initMethod]: "Creating the repository",
+    [GitNames.mergeMethod]: "Merging in",
+    [GitNames.pullMethod]: "Pulling",
+    [GitNames.pushMethod]: "Pushing",
+    [GitNames.rebaseMethod]: "Rebasing in",
+    [GitNames.renameBranchMethod]: "Renaming a branch in",
+    [GitNames.resetMethod]: "Resetting",
+    [GitNames.resolveConflictMethod]: "Resolving a conflict in",
+    [GitNames.revertMethod]: "Reverting in",
+    [GitNames.skipOperationMethod]: "Skipping a step in",
+    [GitNames.stageLinesMethod]: "Staging lines in",
+    [GitNames.stageMethod]: "Staging in",
+    [GitNames.stashApplyMethod]: "Applying a stash in",
+    [GitNames.stashDropMethod]: "Dropping a stash in",
+    [GitNames.stashMethod]: "Stashing in",
+    [GitNames.stashPopMethod]: "Popping a stash in",
+    [GitNames.switchBranchMethod]: "Switching branches in",
+    [GitNames.undoCommitMethod]: "Undoing the last commit in",
+    [GitNames.undoMethod]: "Undoing in",
+    [GitNames.unstageLinesMethod]: "Unstaging lines in",
+    [GitNames.unstageMethod]: "Unstaging in"
+  };
   public static readonly maximumGravatarBytes: number = 65_536;
   public static readonly gravatarCacheSize: number = 500;
   public static readonly acceptHeader: string = "Accept";
@@ -533,6 +574,10 @@ export class Resources {
     ["FolderMissing", "The repository's folder is missing or was moved: open it again, then try again."]
   ]);
   public static readonly stashGone: string = "That stash is no longer in the stash list, so nothing changed. Read the list again.";
+  public static formatWriteWork(action: string, repository: string): string {
+    return `Git: ${action} ${repository}`;
+  }
+
   public static formatStashEntry(index: number): string {
     return `stash@{${index}}`;
   }

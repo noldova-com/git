@@ -115,6 +115,7 @@ import { RepositoryItemsReader } from "./services/repository-items.reader.ts";
 import { RepositoryScanReader } from "./services/repository-scan.reader.ts";
 import { WorktreesReader } from "./services/worktrees.reader.ts";
 import { WriteRunner } from "./services/write.runner.ts";
+import { WriteWork } from "./services/write-work.ts";
 import { CommandLog } from "./services/command-log.ts";
 import { ConflictReader } from "./services/conflict.reader.ts";
 import { MarkerCheckReader } from "./services/marker-check.reader.ts";
@@ -134,6 +135,7 @@ export class RuntimePart implements IRuntimePart {
   private monitor: ChangeMonitor | null = null;
   private readonly branches: SessionBranches = new SessionBranches();
   private tools: GitTools | null = null;
+  private work: WriteWork | null = null;
 
   public readonly migrations: readonly Migration[] = [WorktreeTable.migration];
 
@@ -152,6 +154,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    await this.work?.stopAsync();
+    this.work = null;
     this.tools?.dispose();
     this.tools = null;
     await this.monitor?.disposeAsync();
@@ -284,8 +288,10 @@ export class RuntimePart implements IRuntimePart {
     const checkpoints = new CheckpointStore(() => context.findService(Resources.checkpointsService, CheckpointStore.isCheckpoints));
     register(GitNames.journalMethod, t => GitFolderParams.fromJson(t), async folders => journal.read(folders.commonGitFolder, checkpoints.isAvailable));
     register(GitNames.commandLogMethod, t => GitFolderParams.fromJson(t), async folders => commands.read(folders.commonGitFolder));
+    const work = new WriteWork(context);
+    this.work = work;
     const writes = new WriteRunner(statuses, snapshots, journal, top => monitor.notifyWriting(top), top => monitor.notifyWritten(top),
-      top => checkpoints.isRestoring(top));
+      top => checkpoints.isRestoring(top), work);
     const filters = new FilterOptionsReader(runner);
     const risks = new CheckoutRisksReader(hooks, filters);
     const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);

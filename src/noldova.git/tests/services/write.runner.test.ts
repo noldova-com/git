@@ -46,6 +46,7 @@ import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class RecordingWrite implements IGitWrite {
   public readonly method: string = "git.test";
@@ -162,7 +163,7 @@ describe("WriteRunner", () => {
     writing = [];
     written = [];
     journal = new Journal();
-    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false);
+    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false, WriteWorks.unreported());
     shown = [];
   });
 
@@ -363,7 +364,7 @@ describe("WriteRunner", () => {
     const held = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), t => {
       restoring.push(t);
       return true;
-    });
+    }, WriteWorks.unreported());
     const write = new RecordingWrite();
 
     await rejectsAsync(RestoreRunningException, held.runAsync(folders, await basedOnAsync(), write, null), FailureCode.Refused);
@@ -374,11 +375,11 @@ describe("WriteRunner", () => {
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {
     const unreadable = new FailingAfterReader(runner);
     unreadable.failure = new GitFailedException("for-each-ref", { text: "failed\n", source: UntrustedSource.Repository });
-    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null);
+    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
 
     const broken = new FailingAfterReader(runner);
-    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
+    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
       { message: "unread" });
   });
 
@@ -394,7 +395,7 @@ describe("WriteRunner", () => {
 
   test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
     const refusing = new RefusingReader(runner);
-    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false);
+    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     refusing.failure = new NothingStagedException();
 
