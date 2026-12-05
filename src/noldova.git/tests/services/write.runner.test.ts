@@ -18,7 +18,7 @@ import {
   ToolCall,
   ToolRisk
 } from "@noldova/desktop.runtime";
-import { FailureCode, GitCode, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitCode, GitNames, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
@@ -49,7 +49,7 @@ import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class RecordingWrite implements IGitWrite {
-  public readonly method: string = "git.test";
+  public readonly method: string = GitNames.commitMethod;
   public undo: UndoMode = UndoMode.Refs;
   public refusal: Error | null = null;
   public failure: unknown = null;
@@ -93,7 +93,7 @@ class FailingAfterReader extends RefSnapshotReader {
 }
 
 class RecordingNewWrite implements INewRepositoryWrite {
-  public readonly method: string = "git.test";
+  public readonly method: string = GitNames.initMethod;
   public readonly folder: string;
   public ran: number = 0;
 
@@ -370,7 +370,7 @@ describe("WriteRunner", () => {
 
     const [committed, staged] = journal.read(folders.commonGitFolder).entries;
     assert.deepEqual([committed?.method, committed?.branch, committed?.branchAfter, committed?.moves, committed?.undo, committed?.indexBefore],
-      ["git.test", "main", "main", [new GitRefMove("refs/heads/main", before, after)], UndoMode.Refs, null]);
+      [GitNames.commitMethod, "main", "main", [new GitRefMove("refs/heads/main", before, after)], UndoMode.Refs, null]);
     assert.deepEqual([staged?.moves, staged?.undo, staged?.indexBefore, staged?.indexAfter],
       [[], UndoMode.Index, treeBefore, (await repository.runGitAsync(["write-tree"])).trim()]);
   });
@@ -386,7 +386,7 @@ describe("WriteRunner", () => {
 
     await calls.rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await calls.basedOnAsync(), kept, null), FailureCode.Unavailable);
 
-    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [["git.test", UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [[GitNames.commitMethod, UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
   });
 
   test("refuses a write, running nothing and telling no folder is being written, while an undo's restore it stopped waiting for still runs in the repository", async () => {
@@ -420,7 +420,7 @@ describe("WriteRunner", () => {
     await writes.runNewAsync(write, t => repositories.readAsync(t));
 
     assert.deepEqual([write.ran, writing, written], [1, [repository.folder], [repository.folder]]);
-    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves]), [["git.test", UndoMode.None, null, "main", []]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves]), [[GitNames.initMethod, UndoMode.None, null, "main", []]]);
   });
 
   test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
