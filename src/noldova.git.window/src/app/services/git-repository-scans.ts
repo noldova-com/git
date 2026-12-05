@@ -42,11 +42,15 @@ export class GitRepositoryScans {
 
   public static foundIn(look: GitFolderLook): GitRepositoryScan | null {
     const scan: GitRepositoryScan | null = look.scan();
-    return Object.isNull(scan) || scan.repositories.length === 0 ? null : scan;
+    return Object.isNull(scan) || !GitRepositoryScans.holdsBelow(scan) ? null : scan;
+  }
+
+  public static holdsBelow(scan: GitRepositoryScan): boolean {
+    return scan.end !== ScanEnd.Repository && scan.repositories.length > 0;
   }
 
   public static belowTextOf(folder: string, scan: GitRepositoryScan): string {
-    if (scan.repositories.length > 0)
+    if (GitRepositoryScans.holdsBelow(scan))
       return Resources.formatChooseBelow(folder);
     if (scan.end === ScanEnd.Unreadable)
       return Resources.formatUnreadableBelow(folder);
