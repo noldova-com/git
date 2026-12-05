@@ -91,23 +91,19 @@ export class GitFolderRoots implements IGitFolderProvider {
   }
 
   private async scanNextAsync(): Promise<void> {
-    const root: string | undefined = this.waiting.shift();
-    if (Object.isUndefined(root))
-      return;
-    if (!this.wanted.has(root)) {
-      await this.scanNextAsync();
-      return;
+    for (let root: string | undefined = this.waiting.shift(); !Object.isUndefined(root); root = this.waiting.shift()) {
+      if (!this.wanted.has(root))
+        continue;
+      this.scanning.add(root);
+      const found: readonly string[] = await this.scanAsync(root);
+      this.scanning.delete(root);
+      if (this.isStopped)
+        return;
+      if (this.wanted.has(root)) {
+        this.found.set(root, found);
+        this.answered.update(t => t + 1);
+      }
     }
-    this.scanning.add(root);
-    const found: readonly string[] = await this.scanAsync(root);
-    this.scanning.delete(root);
-    if (this.isStopped)
-      return;
-    if (this.wanted.has(root)) {
-      this.found.set(root, found);
-      this.answered.update(t => t + 1);
-    }
-    await this.scanNextAsync();
   }
 
   private async scanAsync(root: string): Promise<readonly string[]> {
