@@ -298,9 +298,10 @@ export class GitHubHostRowComponent implements OnInit {
       this.context.log(Resources.formatRequestFailed(GitHubNames.readBranchPullRequestMethod, String(error)));
       if (!isCurrent())
         return;
-      if (!query.isFresh)
+      const shown: BranchPullRequest | null = this.answer();
+      if (!query.isFresh || Object.isNull(shown))
         this.failure.set(Resources.unanswered);
-      else if (GitHubHostRowComponent.isPending(this.answer()))
+      else if (GitHubHostRowComponent.isPending(shown))
         this.pollIn(Math.max(GitHubHostRowComponent.pollDelay(), GitHubHostRowComponent.limitedUntilOf(error) - Date.now()));
     }
     finally {
@@ -370,8 +371,8 @@ export class GitHubHostRowComponent implements OnInit {
     return Object.isNull(a) || Object.isNull(b) ? a === b : a.host === b.host && a.path === b.path && a.branch === b.branch;
   }
 
-  private static isPending(answer: BranchPullRequest | null): boolean {
-    return answer?.checks.some(t => t.state === CheckState.Queued || t.state === CheckState.Running) ?? false;
+  private static isPending(answer: BranchPullRequest): boolean {
+    return answer.checks.some(t => t.state === CheckState.Queued || t.state === CheckState.Running);
   }
 
   private static pollDelay(): number {

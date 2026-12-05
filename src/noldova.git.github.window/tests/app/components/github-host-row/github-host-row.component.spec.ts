@@ -476,6 +476,55 @@ describe("GitHubHostRowComponent", () => {
 
       expect([early, ...counts]).toEqual([1, 2, 3, 3, 4, 4]);
     });
+
+    it("reads again 20 seconds after a fresh read fails while a check runs, when the failure names no usable wait, and stops once every check has finished", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer."));
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub didn't answer."));
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub didn't answer.", { rateLimitedUntil: 1.5 }));
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer."));
+      const counts: number[] = [];
+
+      window.dispatchEvent(new Event("focus"));
+      await page.untilAsync(() => page.texts(".check").includes("macOS arm64 Running"));
+      for (let step = 0; step < 3; step++) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        await page.requests.askedAsync(step + 5);
+        counts.push(page.texts(".check").length);
+      }
+      await vi.advanceTimersByTimeAsync(20_000);
+      await page.untilAsync(() => page.texts(".check").length === 1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(9);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect([counts, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([[5, 5, 5], 7]);
+      expect([page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([["Linux x64 Passed"], null]);
+    });
+
+    it("says GitHub didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer."));
+      page.requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer."));
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(4);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect([page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length, page.texts("[role=alert]")]).toEqual([2,
+        ["error GitHub didn't answer. Try again to read this branch's pull request. Try again"]]);
+    });
   });
 
   it("says when GitHub doesn't answer, and reads again on Try again", async () => {

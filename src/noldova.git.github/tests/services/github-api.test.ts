@@ -209,6 +209,21 @@ describe("GitHubApi", () => {
     assert.deepEqual([held?.toJson(), read?.toJson(), github.requests.length], [issue, changed, 2]);
   });
 
+  it("forgets a token's rate limit along with its answers once no account holds it, so a fresh read asks GitHub again", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"a\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+      FakeGitHub.json(issue, 200, { ETag: "\"b\"" }), FakeGitHub.json(issue, 200, { ETag: "\"c\"" }));
+    const api = new GitHubApi(github.fetch);
+
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    api.keepOnly(t => t !== "gho_token");
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    vi.advanceTimersByTime(120_000);
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, true);
+
+    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, null, "\"b\""]);
+  });
+
   it("keeps the last 500 answers it read, dropping the one read longest ago", async () => {
     const github = new FakeGitHub();
     for (let index = 0; index <= 501; index++)
