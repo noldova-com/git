@@ -29,6 +29,7 @@ import { RuntimePart } from "../src/api/index.ts";
 import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
+import { Resources } from "../src/resources.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
@@ -602,6 +603,12 @@ describe("RuntimePart", () => {
         assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
+
+    it("names the work each write it runs reports, clone and init too", () => {
+      const names: readonly string[] = [...writes.map(t => t.name), GitNames.cloneMethod, GitNames.initMethod];
+
+      assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
+    });
 
     it("refuses git.clone, git.init, git.cancelClone and git.cancelUndo from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");

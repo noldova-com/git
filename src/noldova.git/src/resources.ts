@@ -176,7 +176,6 @@ export class Resources {
     "An undo is still putting files back from a checkpoint in this repository, so nothing was changed. Try again once it ends.";
   public static readonly gitStopping: string = "Git is stopping, so nothing was changed.";
   public static readonly writeStopped: string = "The change was stopped before it finished.";
-  public static readonly writingWork: string = "Changing";
   public static readonly writeWorks: Readonly<Record<string, string>> = {
     [GitNames.abortOperationMethod]: "Aborting the operation in",
     [GitNames.amendMethod]: "Amending the last commit in",
@@ -576,6 +575,10 @@ export class Resources {
   public static readonly stashGone: string = "That stash is no longer in the stash list, so nothing changed. Read the list again.";
   public static formatWriteWork(action: string, repository: string): string {
     return `Git: ${action} ${repository}`;
+  }
+
+  public static formatWriteUnnamed(method: string): string {
+    return `${method} has no work name, so it can't be shown while it runs.`;
   }
 
   public static formatStashEntry(index: number): string {

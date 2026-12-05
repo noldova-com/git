@@ -13,22 +13,26 @@ import { Failure, FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IRuntimePartContext, MethodFailureException, type WorkItem } from "@noldova/desktop.runtime";
 
 import { GitStoppingException } from "../exceptions/git-stopping.exception.ts";
+import { WriteUnnamedException } from "../exceptions/write-unnamed.exception.ts";
 import { Resources } from "../resources.ts";
 
 export class WriteWork {
-  private readonly context: Pick<IRuntimePartContext, "beginWork">;
+  private readonly context: IRuntimePartContext;
   private readonly items: Set<WorkItem> = new Set();
   private readonly running: Set<Promise<unknown>> = new Set();
   private isStopping: boolean = false;
 
-  public constructor(context: Pick<IRuntimePartContext, "beginWork">) {
+  public constructor(context: IRuntimePartContext) {
     this.context = context;
   }
 
   public async runAsync<T>(method: string, folder: string, signal: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (this.isStopping)
       throw new GitStoppingException();
-    const item: WorkItem = this.context.beginWork(Resources.formatWriteWork(Resources.writeWorks[method] ?? Resources.writingWork, path.basename(folder)));
+    const action: string | undefined = Resources.writeWorks[method];
+    if (Object.isUndefined(action))
+      throw new WriteUnnamedException(method);
+    const item: WorkItem = this.context.beginWork(Resources.formatWriteWork(action, path.basename(folder)));
     this.items.add(item);
     const stopped: AbortController = new AbortController();
     item.signal.addEventListener("abort", () => stopped.abort(new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.writeStopped))));
