@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.27
+
+- Every package takes context 0.0.20: the `@noldova/context.*` peers are `>=0.0.20 <0.1.0`, so an app that installs Git moves its context packages to 0.0.20 with it (#331).
+- Every package needs Noldova Desktop 0.0.36 or later: the modules' `noldovaDesktop` range and the runtime packages' `@noldova/desktop.*` peers start at 0.0.36, and the window packages pin Noldova Desktop 0.0.36's packages (#335).
+- A branch's pull request checks are read again while they run. The hosting protocol's `BranchQuery` gains `isFresh`, false by default, which skips the host module's one-minute reuse of its answers. `@noldova/git.window` exports `CheckPoll`, which a host row makes in its component's injection context to read again every 20 seconds while a check runs, or 60 seconds while the window lacks the focus. GitHub and Azure DevOps name the time to ask again after a rate limit, as `rateLimitedUntil` in the failure's details (#332).
+- Git's runtime reports each running write to Noldova Desktop as work, with `beginWork` on the full `IRuntimePartContext` it is given, so the question before a quit or an update restart lists it, such as `Git: Rebasing in site`. A host that gives the runtime part its own context must answer `beginWork`; Noldova Desktop 0.0.36 does. Stopping that work cancels the write. Deactivating the part stops every running write, waits for each to end, and refuses any write after it as `Unavailable`. Each write method has its own work name, and a write without one is refused before it runs, with the runtime's internal `WriteUnnamedException`, so a write added later can't show under a vague name (#337).
+
 ## 0.0.26
 
 - Every package takes context 0.0.19: the `@noldova/context.*` peers are `>=0.0.19 <0.1.0`, so an app that installs Git moves its context packages to 0.0.19 with it (#325).
