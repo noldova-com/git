@@ -24,6 +24,7 @@ export class GitFolderRoots implements IGitFolderProvider {
   private readonly chosen: WritableSignal<string | null>;
   private readonly client: GitRuntimeClient;
   private readonly found: Map<string, readonly string[]> = new Map();
+  private readonly dropped: Set<string> = new Set();
   private readonly waiting: string[] = [];
   private readonly scanning: Set<string> = new Set();
   private readonly answered: WritableSignal<number> = signal(0);
@@ -62,7 +63,7 @@ export class GitFolderRoots implements IGitFolderProvider {
   }
 
   private folderOf(repositories: readonly string[], chosen: string | null): string | null {
-    if (!Object.isNull(chosen) && (repositories.includes(chosen) || !this.settled()))
+    if (!Object.isNull(chosen) && (repositories.includes(chosen) || (!this.settled() && !this.dropped.has(chosen))))
       return chosen;
     for (const root of this.roots()) {
       const found: readonly string[] | undefined = this.found.get(root);
@@ -79,9 +80,12 @@ export class GitFolderRoots implements IGitFolderProvider {
     if (this.isStopped)
       return;
     this.wanted = new Set(roots);
-    for (const root of [...this.found.keys()]) {
-      if (!this.wanted.has(root))
-        this.found.delete(root);
+    for (const [root, repositories] of [...this.found]) {
+      if (this.wanted.has(root))
+        continue;
+      this.found.delete(root);
+      for (const repository of repositories)
+        this.dropped.add(repository);
     }
     for (const root of this.wanted) {
       if (!this.found.has(root) && !this.scanning.has(root) && !this.waiting.includes(root))
@@ -102,6 +106,8 @@ export class GitFolderRoots implements IGitFolderProvider {
         return;
       if (this.wanted.has(root)) {
         this.found.set(root, found);
+        for (const repository of found)
+          this.dropped.delete(repository);
         this.answered.update(t => t + 1);
       }
     }

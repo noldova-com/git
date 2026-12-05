@@ -61,7 +61,7 @@ describe("GitFolderRoots", () => {
     expect([roots.repositories(), roots.folder(), scans.asked]).toEqual([[], null, []]);
   });
 
-  it("keeps the chosen repository while roots are scanned, falls back to the first repository once its root is removed, and scans a root again when it returns", async () => {
+  it("keeps the chosen repository while roots are scanned, falls back to the first repository once its root is removed, and shows it again once its root returns and lists it", async () => {
     const scans: GitRootScans = new GitRootScans();
     const shown: WritableSignal<readonly string[]> = signal(["/work/group", "/work/site"]);
     const chosen: WritableSignal<string | null> = signal("/work/site");
@@ -80,8 +80,23 @@ describe("GitFolderRoots", () => {
     await scans.answerAsync("/work/site", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
     seen.push(roots.folder());
 
-    expect(seen).toEqual(["/work/site", "/work/site", "/work/group/api", "/work/site", "/work/site"]);
+    expect(seen).toEqual(["/work/site", "/work/site", "/work/group/api", "/work/group/api", "/work/site"]);
     expect([scans.asked, chosen()]).toEqual([["/work/group", "/work/site", "/work/site"], "/work/site"]);
+  });
+
+  it("falls back to the first repository at once when the chosen one's root is removed while another root is still scanned", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const shown: WritableSignal<readonly string[]> = signal(["/work/group", "/work/site"]);
+    const roots: GitFolderRoots = new GitFolderRoots(scans.context, shown, signal("/work/site"));
+
+    roots.repositories();
+    await scans.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api"]));
+    await scans.answerAsync("/work/site", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
+    shown.set(["/work/group", "/work/notes"]);
+    const whileScanning: string | null = roots.folder();
+    await scans.answerAsync("/work/notes", new GitRepositoryScan(ScanEnd.Complete, []));
+
+    expect([whileScanning, roots.folder()]).toEqual(["/work/group/api", "/work/group/api"]);
   });
 
   it("chooses only a listed repository", async () => {
