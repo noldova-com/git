@@ -1412,6 +1412,8 @@ export class Resources {
   public static readonly cloneListSearching: string = "Searching all of the account's repositories…";
   public static readonly cloneSearchNoMatchesMore: string = "No repository among the ones searched matches; to clone another, enter its URL.";
   public static readonly cloneSearchDelayMilliseconds: number = 400;
+  public static readonly checkPollInterval: number = 20_000;
+  public static readonly backgroundCheckPollInterval: number = 60_000;
   public static readonly refreshRepositoriesLabel: string = "Refresh the list";
   public static readonly refreshIcon: IconName = "refresh";
   public static readonly forkLabel: string = "Fork";

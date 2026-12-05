@@ -41,6 +41,7 @@ export { GitAvatars } from "../app/services/git-avatars.ts";
 export { GitCommitPrefixes } from "../app/services/git-commit-prefixes.ts";
 export { GitCounts } from "../app/services/git-counts.ts";
 export { FocusKeeper } from "../app/services/focus-keeper.ts";
+export { CheckPoll } from "../app/services/check-poll.ts";
 export { GitLinkReferences } from "../app/services/git-link-references.ts";
 export { GitRepositoryLink } from "../app/models/git-repository-link.ts";
 export { GitRepositoryLinks } from "../app/services/git-repository-links.ts";

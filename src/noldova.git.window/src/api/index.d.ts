@@ -8,8 +8,8 @@
 
 import type { InjectionToken, Injector, InputSignal, OutputEmitterRef, Signal, Type, WritableSignal, ɵɵComponentDeclaration, ɵɵFactoryDeclaration } from "@angular/core";
 import { Exception, type ExceptionOptions } from "@noldova/context.exceptions";
-import type { IWindowPart, IWindowPartContext } from "@noldova/desktop.window";
-import type { HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
+import type { IWindowPart, IWindowPartContext, WindowException } from "@noldova/desktop.window";
+import type { BranchPullRequest, HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
 import type { DiffScope, GitRemote } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkOpenEvent } from "@noldova/ui.components.angular";
 
@@ -1150,6 +1150,69 @@ export declare class FocusKeeper {
    * ```
    */
   public static keep(root: HTMLElement): () => void;
+}
+
+/**
+ * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
+ * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the element is out of the page waits
+ * another interval. A failed read, while a shown check still runs, waits the interval or until the time the failure's `rateLimitedUntil` detail names,
+ * whichever is later. Host modules' rows use it for the pull request they show.
+ */
+export declare class CheckPoll {
+  /**
+   * Starts listening for the window's focus.
+   * @param element The element whose rows it reads for, usually a component's host element; a read waits while it is out of the page.
+   */
+  public constructor(element: HTMLElement);
+
+  /**
+   * Sets the read that the timer and the window's focus run.
+   * @param read Reads the pull request again, fresh, and reports to `reading`, then `answered` or `failed`.
+   * @example
+   * ```ts
+   * import { Component, DestroyRef, ElementRef, inject } from "@angular/core";
+   * import { CheckPoll } from "@noldova/git.window";
+   *
+   * @Component({ selector: "nol-host-row", template: "" })
+   * export class HostRowComponent {
+   *   private readonly poll: CheckPoll = new CheckPoll(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+   *
+   *   public constructor() {
+   *     inject(DestroyRef).onDestroy(() => this.poll.dispose());
+   *     this.poll.follow(() => console.log("read the pull request again"));
+   *   }
+   * }
+   * ```
+   */
+  public follow(read: () => void): void;
+
+  /**
+   * Forgets the read and its timer, as when the row's branch changes.
+   */
+  public stop(): void;
+
+  /**
+   * Stops listening for the window's focus, and stops.
+   */
+  public dispose(): void;
+
+  /**
+   * Notes that a read starts now, ending the wait for the next one.
+   */
+  public reading(): void;
+
+  /**
+   * Reads again after the interval if a check of the answer is queued or running.
+   * @param answer The pull request just read.
+   */
+  public answered(answer: BranchPullRequest): void;
+
+  /**
+   * Reads again, if a shown check is queued or running, after the interval or at the failure's `rateLimitedUntil`, whichever is later.
+   * @param shown The pull request the row shows.
+   * @param error The read's failure.
+   */
+  public failed(shown: BranchPullRequest, error: WindowException): void;
 }
 
 /**

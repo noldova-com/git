@@ -146,6 +146,8 @@ export class Resources {
   public static readonly notFoundStatus: number = 404;
   public static readonly preconditionFailedStatus: number = 412;
   public static readonly tooManyRequestsStatus: number = 429;
+  public static readonly retryAfterHeader: string = "retry-after";
+  public static readonly rateLimitResetHeader: string = "x-ratelimit-reset";
   public static readonly signedOutStatuses: readonly number[] = [203, 301, 302, 303, 307, 308, 401];
   public static readonly timeoutErrorName: string = "TimeoutError";
   public static readonly signedOutMessage: string = "Sign in to Azure DevOps first.";
@@ -405,6 +407,10 @@ export class Resources {
     [PolicyState.Queued]: CheckState.Queued, [PolicyState.Running]: CheckState.Running, [PolicyState.Approved]: CheckState.Succeeded,
     [PolicyState.Rejected]: CheckState.Failed, [PolicyState.NotApplicable]: CheckState.Neutral
   };
+
+  public static formatRateLimited(until: string): string {
+    return `Azure DevOps is limiting this account's requests until ${until}.`;
+  }
 
   public static formatSignedOutAs(login: string): string {
     return `Sign in to Azure DevOps as ${login} to write as that account.`;

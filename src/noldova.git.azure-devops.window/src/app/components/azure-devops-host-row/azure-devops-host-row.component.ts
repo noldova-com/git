@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, type OnInit, PendingTasks, type Signal,
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, type InputSignal, type OnInit, PendingTasks, type Signal,
   signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
@@ -14,7 +14,7 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
   SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { GitActionNotices } from "@noldova/git.window";
+import { CheckPoll, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent, TooltipDirective }
   from "@noldova/ui.components.angular";
 
@@ -43,6 +43,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.azureDevOpsModule);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly poll: CheckPoll = new CheckPoll(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
   private readonly accounts: Signal<HostAccountList | null> = AzureDevOpsAccountList.of(this.context);
   private readonly query: Signal<BranchQuery | null> = computed(
     () => this.isSignedIn() ? AzureDevOpsHostRowComponent.queryOf(this.remote(), this.branch(), this.head()) : null,
@@ -91,20 +92,25 @@ export class AzureDevOpsHostRowComponent implements OnInit {
   protected readonly place: Signal<WorkItemsPlace | null> = computed(() => WorkItemsPlace.ofRemote(this.remote()));
 
   public constructor() {
+    this.destroyRef.onDestroy(() => this.poll.dispose());
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();
       let isCurrent = true;
       onCleanup(() => {
         isCurrent = false;
+        this.poll.stop();
       });
       untracked(() => {
         if (!AzureDevOpsHostRowComponent.isSameBranch(query, this.shownQuery))
           this.answer.set(null);
         this.shownQuery = query;
         this.isReading.set(!Object.isNull(query));
-        if (!Object.isNull(query))
-          void this.readAsync(query, () => isCurrent);
+        if (Object.isNull(query))
+          return;
+        const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
+        this.poll.follow(() => void this.readAsync(fresh, () => isCurrent));
+        void this.readAsync(query, () => isCurrent);
       });
     });
     effect(onCleanup => {
@@ -221,18 +227,26 @@ export class AzureDevOpsHostRowComponent implements OnInit {
 
   private async readAsync(query: BranchQuery, isCurrent: () => boolean): Promise<void> {
     const done = this.tasks.add();
+    this.poll.reading();
     this.failure.set(null);
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson()));
-      if (isCurrent())
-        this.answer.set(answer);
+      if (!isCurrent())
+        return;
+      this.answer.set(answer);
+      this.poll.answered(answer);
     }
     catch (error) {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readBranchPullRequestMethod, String(error)));
-      if (isCurrent())
+      if (!isCurrent())
+        return;
+      const shown: BranchPullRequest | null = this.answer();
+      if (!query.isFresh || Object.isNull(shown))
         this.failure.set(Resources.unanswered);
+      else
+        this.poll.failed(shown, error);
     }
     finally {
       if (isCurrent())

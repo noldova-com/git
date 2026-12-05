@@ -8,14 +8,14 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
-import { LinkPlace, NotificationHandle, WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { LinkPlace, NotificationHandle, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem,
   HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, RepositoryQuery, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
@@ -51,6 +51,7 @@ const checks: readonly HostCheck[] = [
 ];
 const answer: BranchPullRequest = new BranchPullRequest(pullRequest, checks);
 const none: BranchPullRequest = new BranchPullRequest(null, []);
+const finished: BranchPullRequest = new BranchPullRequest(pullRequest, [new HostCheck("Linux x64", CheckState.Succeeded, `${builds}1`)]);
 const looks: readonly IStateLook[] = [
   { state: ReferenceState.Open, label: "Active", icon: "merge", closedAt: null },
   { state: ReferenceState.Draft, label: "Draft", icon: "draft", closedAt: null },
@@ -427,6 +428,59 @@ describe("AzureDevOpsHostRowComponent", () => {
     await page.settleAsync();
 
     expect([page.element.querySelector("[role=alert]"), page.texts(".title")]).toEqual([null, ["!7 Sample pull request title"]]);
+  });
+
+  describe("while a check runs", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("reads the pull request again, fresh, every 20 seconds until every check has finished, waiting as long as a rate limit asks and keeping the checks shown",
+      async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, finished.toJson(), answer.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      page.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new RuntimeRequestException(FailureCode.Unavailable,
+        "Azure DevOps is limiting this account's requests.", { rateLimitedUntil: Date.now() + 300_000 }));
+      page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, finished.toJson());
+
+      window.dispatchEvent(new Event("focus"));
+      await page.untilAsync(() => page.texts(".check").includes("progress_activity macOS arm64 Running"));
+      await vi.advanceTimersByTimeAsync(20_000);
+      await page.requests.askedAsync(4);
+      await vi.advanceTimersByTimeAsync(279_000);
+      const waited: number = page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length;
+      const shown: number = page.texts(".check").length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      await page.untilAsync(() => page.texts(".check").length === 1);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      const fresh: BranchQuery = new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "feature/readme", HEAD, true);
+      expect([waited, page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length]).toEqual([3, 4]);
+      expect(page.requests.payloads.slice(-3)).toEqual([fresh.toJson(), fresh.toJson(), fresh.toJson()]);
+      expect([shown, page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([5, ["check_circle Linux x64 Passed"], null]);
+    });
+
+    it("says Azure DevOps didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new WindowFailure("Azure DevOps didn't answer."));
+      page.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new WindowFailure("Azure DevOps didn't answer."));
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(3);
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect([page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length, page.texts("[role=alert]")]).toEqual([2,
+        ["error Azure DevOps didn't answer. Try again to read this branch's pull request. Try again"]]);
+    });
   });
 
   it("says when Azure DevOps doesn't answer, and reads again on Try again", async () => {

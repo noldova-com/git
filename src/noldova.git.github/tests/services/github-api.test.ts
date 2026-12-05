@@ -209,19 +209,24 @@ describe("GitHubApi", () => {
     assert.deepEqual([held?.toJson(), read?.toJson(), github.requests.length], [issue, changed, 2]);
   });
 
-  it("forgets a token's rate limit along with its answers once no account holds it, so a fresh read asks GitHub again", async () => {
+  it("forgets a token's rate limit along with its answers once no account holds it, so a fresh read asks GitHub again, and keeps a held token's", async () => {
     const github = new FakeGitHub();
-    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"a\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"k\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
+      FakeGitHub.json(issue, 200, { ETag: "\"a\"", "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": "1800000600" }),
       FakeGitHub.json(issue, 200, { ETag: "\"b\"" }), FakeGitHub.json(issue, 200, { ETag: "\"c\"" }));
     const api = new GitHubApi(github.fetch);
 
+    await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal);
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
-    api.keepOnly(t => t !== "gho_token");
+    api.keepOnly(t => t === "gho_kept");
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
     vi.advanceTimersByTime(120_000);
+    await api.getAsync("github.com", "/repos/octocat/kept/issues/1", "gho_kept", signal, true);
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal, true);
 
-    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, null, "\"b\""]);
+    assert.deepEqual(github.requests.map(t => [t.url.slice("https://api.github.com/repos/octocat/".length), t.header("If-None-Match")]), [
+      ["kept/issues/1", null], ["hello-world/issues/1", null], ["hello-world/issues/1", null], ["hello-world/issues/1", "\"b\""]
+    ]);
   });
 
   it("keeps the last 500 answers it read, dropping the one read longest ago", async () => {
