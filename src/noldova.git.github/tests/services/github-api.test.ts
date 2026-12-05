@@ -82,7 +82,7 @@ describe("GitHubApi", () => {
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
     vi.advanceTimersByTime(60_000);
     await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
-    const unkept = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/2", "gho_token", signal).then(() => null, codeOf);
+    const unkept = await api.getAsync("github.com", "/repos/octocat/hello-world/issues/2", "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error));
 
     assert.deepEqual([github.requests.map(t => t.header("If-None-Match")), unkept], [[null, null, null], FailureCode.Unavailable]);
   });
@@ -349,8 +349,8 @@ describe("GitHubApi", () => {
     const body = { title: "Add a feature", head: "feature", base: "main", draft: false };
 
     const created = await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal);
-    const failures = [await api.postAsync("github.com", "/repos/octocat/hidden/pulls", "gho_token", body, signal).then(() => null, codeOf),
-      await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal).then(() => null, codeOf)];
+    const failures = [await api.postAsync("github.com", "/repos/octocat/hidden/pulls", "gho_token", body, signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error)),
+      await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", body, signal).then(() => null, (error: unknown) => ApiOutcome.codeOf(error))];
 
     assert.deepEqual([created.toJson(), failures], [issue, [FailureCode.NotFound, FailureCode.Conflict]]);
     assert.deepEqual([github.requests[0]?.init.method, github.requests[0]?.body, github.requests[0]?.header("Content-Type"), github.requests[0]?.header("Authorization")],
@@ -380,7 +380,7 @@ describe("GitHubApi", () => {
 
     const failures: (readonly string[] | null)[] = [];
     for (const name of ["one", "two", "three", "four", "five"])
-      failures.push(await api.getAsync("github.com", `/repos/octocat/${name}`, "gho_token", signal).then(() => null, failureOf));
+      failures.push(await api.getAsync("github.com", `/repos/octocat/${name}`, "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual([failures, github.urls()], [targets.map(() => [FailureCode.Unavailable, moved]),
       ["one", "two", "three", "four", "five"].map(t => `https://api.github.com/repos/octocat/${t}`)]);
@@ -396,8 +396,8 @@ describe("GitHubApi", () => {
 
     const read = await api.getAsync("ghe.example.com:8443", "/repos/octocat/hello-world", "ghp_token", signal);
     const posted = await api.postAsync("ghe.example.com:8443", "/repos/octocat/hello-world/pulls", "ghp_token", { title: "Fix" }, signal);
-    const failures = [await api.getAsync("ghe.example.com:8443", "/repos/octocat/one", "ghp_token", signal).then(() => null, failureOf),
-      await api.getAsync("ghe.example.com:8443", "/repos/octocat/two", "ghp_token", signal).then(() => null, failureOf)];
+    const failures = [await api.getAsync("ghe.example.com:8443", "/repos/octocat/one", "ghp_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)),
+      await api.getAsync("ghe.example.com:8443", "/repos/octocat/two", "ghp_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error))];
 
     assert.deepEqual([read?.toJson(), posted.toJson(), failures], [issue, issue, [[FailureCode.Unavailable, moved], [FailureCode.Unavailable, moved]]]);
     assert.deepEqual(github.urls(), ["https://ghe.example.com:8443/api/v3/repos/octocat/hello-world", "https://ghe.example.com:8443/api/v3/repositories/1296269",
@@ -410,7 +410,7 @@ describe("GitHubApi", () => {
     github.answer(...[1, 2].map(t => FakeGitHub.json({}, 301, { Location: `https://api.github.com/repositories/${t}` })), FakeGitHub.json(issue));
     const api = new GitHubApi(github.fetch);
 
-    const failure = await api.getAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal).then(() => null, failureOf);
+    const failure = await api.getAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error));
 
     assert.deepEqual([failure, github.urls()], [[FailureCode.Unavailable, moved], ["https://api.github.com/repos/octocat/hello-world",
       "https://api.github.com/repositories/1"]]);
@@ -424,7 +424,7 @@ describe("GitHubApi", () => {
 
     const failures: (readonly string[] | null)[] = [];
     for (let i = 0; i < 2; i++)
-      failures.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Add a feature" }, signal).then(() => null, failureOf));
+      failures.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Add a feature" }, signal).then(() => null, (error: unknown) => ApiOutcome.failureOf(error)));
 
     assert.deepEqual([failures, github.urls(), github.requests.map(t => t.init.redirect)], [[[FailureCode.Unavailable, moved],
       [FailureCode.Unavailable, moved]], ["https://api.github.com/repos/octocat/hello-world/pulls", "https://api.github.com/repos/octocat/hello-world/pulls"],
