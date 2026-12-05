@@ -60,6 +60,7 @@ import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 describe("UndoWriter", () => {
   let template: RepositoryFixture;
@@ -104,7 +105,7 @@ describe("UndoWriter", () => {
     filters = new FilterOptionsReader(runner);
     journal = new Journal();
     checkpoints = new FakeCheckpoints();
-    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false);
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
   });
 

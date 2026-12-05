@@ -14,7 +14,7 @@ import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 import { DataDirectory, EventChannel, type IMethodHandler, ModuleDatabase, type OwnedProcess, OwnershipLock, PermissionCenter, ProcessRequest, ProcessSupervisor, ShellDatabase,
-  ShellMigrations, ToolDescriptor, ToolRegistry } from "@noldova/desktop.runtime";
+  ShellMigrations, ToolDescriptor, ToolRegistry, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/git.protocol";
 
@@ -32,11 +32,13 @@ export class DesktopFixture {
   private readonly added: Readonly<Record<string, string>>;
   private readonly running: Set<Promise<void>> = new Set();
   private readonly publishing: Map<number, PromiseWithResolvers<void>> = new Map();
+  private readonly working: (() => void)[] = [];
   private sessions: number = 0;
   private starts: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public readonly requests: ProcessRequest[] = [];
   public readonly events: string[] = [];
+  public readonly work: WorkTracker = new WorkTracker(() => this.workChanged());
   public readonly diagnostics: string[] = [];
   public readonly published: [string, number | undefined, number | null | undefined, JsonValue][] = [];
   public readonly methods: Map<string, IMethodHandler> = new Map();
@@ -97,6 +99,14 @@ export class DesktopFixture {
     await waiting.promise;
   }
 
+  public workBeganAsync(): Promise<void> {
+    if (!this.work.isEmpty)
+      return Promise.resolve();
+    const began = Promise.withResolvers<void>();
+    this.working.push(began.resolve);
+    return began.promise;
+  }
+
   public async settleAsync(): Promise<void> {
     await Promise.all(this.running);
   }
@@ -118,6 +128,7 @@ export class DesktopFixture {
       await mkdir(this.workFolder, { recursive: true });
       return this.workFolder;
     });
+    context.answer("beginWork", description => this.work.begin(description));
     context.answer("declareEvent", name => new EventChannel((payload, connection, window) => this.publish(name, connection, window, payload), () => {}));
     context.database.answer("read", this.database.read.bind(this.database));
     context.database.answer("readAll", this.database.readAll.bind(this.database));
@@ -129,6 +140,11 @@ export class DesktopFixture {
     context.allow("registerMethod", "publishService", "onClientClosed");
     context.log.allow("write");
     return context;
+  }
+
+  private workChanged(): void {
+    if (!this.work.isEmpty)
+      this.working.splice(0).forEach(t => t());
   }
 
   private async startAsync(request: ProcessRequest): Promise<OwnedProcess> {

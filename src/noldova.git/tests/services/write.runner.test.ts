@@ -18,7 +18,7 @@ import {
   ToolCall,
   ToolRisk
 } from "@noldova/desktop.runtime";
-import { FailureCode, GitCode, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitCode, GitNames, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
@@ -46,9 +46,10 @@ import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class RecordingWrite implements IGitWrite {
-  public readonly method: string = "git.test";
+  public readonly method: string = GitNames.commitMethod;
   public undo: UndoMode = UndoMode.Refs;
   public refusal: Error | null = null;
   public failure: unknown = null;
@@ -92,7 +93,7 @@ class FailingAfterReader extends RefSnapshotReader {
 }
 
 class RecordingNewWrite implements INewRepositoryWrite {
-  public readonly method: string = "git.test";
+  public readonly method: string = GitNames.initMethod;
   public readonly folder: string;
   public ran: number = 0;
 
@@ -115,21 +116,61 @@ class RefusingReader extends RefSnapshotReader {
   }
 }
 
-interface IUnansweredCase {
-  readonly decision: PermissionDecision;
-  readonly code: FailureCode;
-  readonly type: abstract new (...args: never[]) => GitFailureException;
+class UnansweredCase {
+  public readonly decision: PermissionDecision;
+  public readonly code: FailureCode;
+  public readonly type: abstract new (...args: never[]) => GitFailureException;
+
+  public constructor(decision: PermissionDecision, code: FailureCode, type: abstract new (...args: never[]) => GitFailureException) {
+    this.decision = decision;
+    this.code = code;
+    this.type = type;
+  }
+}
+
+class RunnerCalls {
+  private readonly statuses: StatusReader;
+  private readonly folders: RepositoryFolders;
+  private readonly shown: IPermissionRequest[];
+
+  public constructor(statuses: StatusReader, folders: RepositoryFolders, shown: IPermissionRequest[]) {
+    this.statuses = statuses;
+    this.folders = folders;
+    this.shown = shown;
+  }
+
+  public request(subject: string): IPermissionRequest {
+    return {
+      action: "git.switchBranch",
+      subject,
+      title: "Switch from main to next",
+      details: [],
+      risk: ToolRisk.Medium,
+      options: [PermissionOption.AllowOnce, PermissionOption.Deny]
+    };
+  }
+
+  public async basedOnAsync(): Promise<string> {
+    return (await this.statuses.readAsync(this.folders)).fingerprint;
+  }
+
+  public callOf(decision: PermissionDecision, onAsk: () => Promise<void> = () => Promise.resolve()): ToolCall {
+    return new ToolCall("session-1", "conversation-1", {}, {}, Date.now() + 60_000, new AbortController().signal, {
+      requestAsync: async t => {
+        this.shown.push(t);
+        await onAsk();
+        return new PermissionOutcome(decision);
+      }
+    });
+  }
+
+  public async rejectsAsync(type: abstract new (...args: never[]) => GitFailureException, running: Promise<void>, code: FailureCode,
+    gitCode: GitCode | null = null): Promise<void> {
+    await assert.rejects(running, (error: unknown) => error instanceof type && error.code === code && error.gitCode === gitCode);
+  }
 }
 
 describe("WriteRunner", () => {
-  const request = (subject: string): IPermissionRequest => ({
-    action: "git.switchBranch",
-    subject,
-    title: "Switch from main to next",
-    details: [],
-    risk: ToolRisk.Medium,
-    options: [PermissionOption.AllowOnce, PermissionOption.Deny]
-  });
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
@@ -142,6 +183,7 @@ describe("WriteRunner", () => {
   let runner: ProgramRunner;
   let journal: Journal;
   let shown: IPermissionRequest[];
+  let calls: RunnerCalls;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -162,30 +204,18 @@ describe("WriteRunner", () => {
     writing = [];
     written = [];
     journal = new Journal();
-    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false);
+    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false, WriteWorks.unreported());
     shown = [];
+    calls = new RunnerCalls(statuses, folders, shown);
   });
 
   afterEach(async () => {
     await cleanUps.runAsync();
   });
 
-  const basedOnAsync = async (): Promise<string> => (await statuses.readAsync(folders)).fingerprint;
-  const callOf = (decision: PermissionDecision, onAsk: () => Promise<void> = () => Promise.resolve()): ToolCall =>
-    new ToolCall("session-1", "conversation-1", {}, {}, Date.now() + 60_000, new AbortController().signal, {
-      requestAsync: async t => {
-        shown.push(t);
-        await onAsk();
-        return new PermissionOutcome(decision);
-      }
-    });
-  const rejectsAsync = async (type: abstract new (...args: never[]) => GitFailureException, running: Promise<void>, code: FailureCode, gitCode: GitCode | null = null): Promise<void> => {
-    await assert.rejects(running, (error: unknown) => error instanceof type && error.code === code && error.gitCode === gitCode);
-  };
-
   test("runs a person's write on the status it is based on without asking, telling the repository is being written and then was written", async () => {
-    const write = new RecordingWrite(request("asked"));
-    const basedOn = await basedOnAsync();
+    const write = new RecordingWrite(calls.request("asked"));
+    const basedOn = await calls.basedOnAsync();
 
     await writes.runAsync(folders, basedOn, write, null);
 
@@ -195,32 +225,33 @@ describe("WriteRunner", () => {
   });
 
   test("refuses a status that moved since the write was based on it, before anything asks or runs", async () => {
-    const write = new RecordingWrite(request("asked"));
-    const basedOn = await basedOnAsync();
+    const write = new RecordingWrite(calls.request("asked"));
+    const basedOn = await calls.basedOnAsync();
     await repository.writeAsync("a.txt", "changed\n");
 
-    await rejectsAsync(StatusMovedException, writes.runAsync(folders, basedOn, write, callOf(PermissionDecision.AllowedOnce)), FailureCode.Stale);
-    await rejectsAsync(StatusMovedException, writes.runAsync(folders, basedOn, write, null), FailureCode.Stale);
+    await calls.rejectsAsync(StatusMovedException, writes.runAsync(folders, basedOn, write, calls.callOf(PermissionDecision.AllowedOnce)), FailureCode.Stale);
+    await calls.rejectsAsync(StatusMovedException, writes.runAsync(folders, basedOn, write, null), FailureCode.Stale);
 
     assert.deepEqual([write.asked.length, write.ran.length, shown.length, writing.length, written.length], [0, 0, 0, 0, 0]);
   });
 
   test("lets the write refuse the status before anything asks or runs", async () => {
-    const write = new RecordingWrite(request("asked"));
+    const write = new RecordingWrite(calls.request("asked"));
     write.refusal = new NothingStagedException();
 
-    await rejectsAsync(NothingStagedException, writes.runAsync(folders, await basedOnAsync(), write, callOf(PermissionDecision.AllowedOnce)), FailureCode.Git, GitCode.NothingToCommit);
+    await calls.rejectsAsync(NothingStagedException, writes.runAsync(folders, await calls.basedOnAsync(), write, calls.callOf(PermissionDecision.AllowedOnce)),
+      FailureCode.Git, GitCode.NothingToCommit);
 
     assert.deepEqual([write.asked.length, write.ran.length, shown.length], [0, 0, 0]);
   });
 
   test("asks an agent's call the write's request, then reads the status and the request again and runs once both are unchanged", async () => {
-    const write = new RecordingWrite(request("asked"));
-    const basedOn = await basedOnAsync();
+    const write = new RecordingWrite(calls.request("asked"));
+    const basedOn = await calls.basedOnAsync();
 
-    await writes.runAsync(folders, basedOn, write, callOf(PermissionDecision.AllowedAlways));
+    await writes.runAsync(folders, basedOn, write, calls.callOf(PermissionDecision.AllowedAlways));
 
-    assert.deepEqual(shown, [request("asked")]);
+    assert.deepEqual(shown, [calls.request("asked")]);
     assert.deepEqual(write.asked.map(t => t.fingerprint), [basedOn, basedOn]);
     assert.deepEqual(write.ran.map(t => t.fingerprint), [basedOn]);
     assert.deepEqual(written, [folders.top]);
@@ -228,17 +259,17 @@ describe("WriteRunner", () => {
 
   test("marks an agent's point of no return just before the write runs, whether it asked or not, and never for a write that ran nothing", async () => {
     const marked: boolean[] = [];
-    for (const write of [new RecordingWrite(request("asked")), new RecordingWrite(null)]) {
-      const call = callOf(PermissionDecision.AllowedOnce);
+    for (const write of [new RecordingWrite(calls.request("asked")), new RecordingWrite(null)]) {
+      const call = calls.callOf(PermissionDecision.AllowedOnce);
       write.onRun = () => {
         marked.push(call.hasMarkedSending);
         return Promise.resolve();
       };
-      await writes.runAsync(folders, await basedOnAsync(), write, call);
+      await writes.runAsync(folders, await calls.basedOnAsync(), write, call);
     }
-    const moved = new RecordingWrite(request("asked"), request("moved"));
-    const call = callOf(PermissionDecision.AllowedOnce);
-    await rejectsAsync(RequestMovedException, writes.runAsync(folders, await basedOnAsync(), moved, call), FailureCode.Stale);
+    const moved = new RecordingWrite(calls.request("asked"), calls.request("moved"));
+    const call = calls.callOf(PermissionDecision.AllowedOnce);
+    await calls.rejectsAsync(RequestMovedException, writes.runAsync(folders, await calls.basedOnAsync(), moved, call), FailureCode.Stale);
 
     assert.deepEqual([...marked, call.hasMarkedSending, moved.ran.length], [true, true, false, 0]);
   });
@@ -246,18 +277,18 @@ describe("WriteRunner", () => {
   test("never asks an agent's call for a write that has no request", async () => {
     const write = new RecordingWrite(null);
 
-    await writes.runAsync(folders, await basedOnAsync(), write, callOf(PermissionDecision.Denied));
+    await writes.runAsync(folders, await calls.basedOnAsync(), write, calls.callOf(PermissionDecision.Denied));
 
     assert.equal(shown.length, 0);
     assert.equal(write.ran.length, 1);
   });
 
   test("runs nothing for an agent's call whose write came to need an ask while it waited, and still runs a person's", async () => {
-    const basedOn = await basedOnAsync();
-    const agents = new RecordingWrite(null, request("a hook was added"));
-    const persons = new RecordingWrite(null, request("a hook was added"));
+    const basedOn = await calls.basedOnAsync();
+    const agents = new RecordingWrite(null, calls.request("a hook was added"));
+    const persons = new RecordingWrite(null, calls.request("a hook was added"));
 
-    await assert.rejects(writes.runAsync(folders, basedOn, agents, callOf(PermissionDecision.AllowedOnce)),
+    await assert.rejects(writes.runAsync(folders, basedOn, agents, calls.callOf(PermissionDecision.AllowedOnce)),
       (error: unknown) => error instanceof RequestMovedException && error.code === FailureCode.Stale && error.message.includes("What the request showed changed"));
     await writes.runAsync(folders, basedOn, persons, null);
 
@@ -265,54 +296,54 @@ describe("WriteRunner", () => {
   });
 
   test("runs nothing when the person denies, doesn't answer, or the call is withdrawn", async () => {
-    const basedOn = await basedOnAsync();
-    const cases: IUnansweredCase[] = [
-      { decision: PermissionDecision.Denied, code: FailureCode.Denied, type: RequestDeniedException },
-      { decision: PermissionDecision.DeniedAlways, code: FailureCode.Denied, type: RequestDeniedException },
-      { decision: PermissionDecision.Expired, code: FailureCode.Expired, type: RequestExpiredException },
-      { decision: PermissionDecision.Withdrawn, code: FailureCode.Withdrawn, type: RequestWithdrawnException }
+    const basedOn = await calls.basedOnAsync();
+    const cases: UnansweredCase[] = [
+      new UnansweredCase(PermissionDecision.Denied, FailureCode.Denied, RequestDeniedException),
+      new UnansweredCase(PermissionDecision.DeniedAlways, FailureCode.Denied, RequestDeniedException),
+      new UnansweredCase(PermissionDecision.Expired, FailureCode.Expired, RequestExpiredException),
+      new UnansweredCase(PermissionDecision.Withdrawn, FailureCode.Withdrawn, RequestWithdrawnException)
     ];
     for (const { decision, code, type } of cases) {
-      const write = new RecordingWrite(request("asked"));
-      await rejectsAsync(type, writes.runAsync(folders, basedOn, write, callOf(decision)), code);
+      const write = new RecordingWrite(calls.request("asked"));
+      await calls.rejectsAsync(type, writes.runAsync(folders, basedOn, write, calls.callOf(decision)), code);
       assert.equal(write.ran.length, 0, decision);
     }
     assert.equal(written.length, 0);
   });
 
   test("runs nothing when the repository changes while the person answers", async () => {
-    const write = new RecordingWrite(request("asked"));
-    const call = callOf(PermissionDecision.AllowedOnce, () => repository.writeAsync("a.txt", "changed\n"));
+    const write = new RecordingWrite(calls.request("asked"));
+    const call = calls.callOf(PermissionDecision.AllowedOnce, () => repository.writeAsync("a.txt", "changed\n"));
 
-    await rejectsAsync(StatusMovedException, writes.runAsync(folders, await basedOnAsync(), write, call), FailureCode.Stale);
+    await calls.rejectsAsync(StatusMovedException, writes.runAsync(folders, await calls.basedOnAsync(), write, call), FailureCode.Stale);
 
     assert.equal(write.ran.length, 0);
   });
 
   test("runs nothing when what the request would show changed after the person allowed it", async () => {
-    const write = new RecordingWrite(request("asked"), request("changed"));
+    const write = new RecordingWrite(calls.request("asked"), calls.request("changed"));
 
-    await assert.rejects(writes.runAsync(folders, await basedOnAsync(), write, callOf(PermissionDecision.AllowedOnce)),
+    await assert.rejects(writes.runAsync(folders, await calls.basedOnAsync(), write, calls.callOf(PermissionDecision.AllowedOnce)),
       (error: unknown) => error instanceof RequestMovedException && error.code === FailureCode.Stale && error.message.includes("What the request showed changed"));
 
     assert.equal(write.ran.length, 0);
   });
 
   test("tells a write cancelled or out of time after it started as OutcomeUnknown, and passes on any other failure", async () => {
-    const basedOn = await basedOnAsync();
+    const basedOn = await calls.basedOnAsync();
     const timedOut = new RecordingWrite();
     timedOut.failure = new ProgramTimedOutException("git", 1_000);
-    await rejectsAsync(WriteOutcomeUnknownException, writes.runAsync(folders, basedOn, timedOut, null), FailureCode.Git, GitCode.OutcomeUnknown);
+    await calls.rejectsAsync(WriteOutcomeUnknownException, writes.runAsync(folders, basedOn, timedOut, null), FailureCode.Git, GitCode.OutcomeUnknown);
 
     const cancel = new AbortController();
     const cancelled = new RecordingWrite();
     cancelled.onRun = () => Promise.resolve(cancel.abort());
     cancelled.failure = new Error("stopped");
-    await rejectsAsync(WriteOutcomeUnknownException, writes.runAsync(folders, basedOn, cancelled, null, cancel.signal), FailureCode.Git, GitCode.OutcomeUnknown);
+    await calls.rejectsAsync(WriteOutcomeUnknownException, writes.runAsync(folders, basedOn, cancelled, null, cancel.signal), FailureCode.Git, GitCode.OutcomeUnknown);
 
     const failing = new RecordingWrite();
     failing.failure = new GitFailedException("add", { text: "failed\n", source: UntrustedSource.Repository });
-    await rejectsAsync(GitFailedException, writes.runAsync(folders, basedOn, failing, null), FailureCode.Unavailable);
+    await calls.rejectsAsync(GitFailedException, writes.runAsync(folders, basedOn, failing, null), FailureCode.Unavailable);
 
     assert.deepEqual(written, [folders.top, folders.top, folders.top]);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
@@ -326,7 +357,7 @@ describe("WriteRunner", () => {
       await repository.runGitAsync(["add", "c.txt"]);
       await repository.runGitAsync(["commit", "--quiet", "-m", "Add c"]);
     };
-    await writes.runAsync(folders, await basedOnAsync(), commit, null);
+    await writes.runAsync(folders, await calls.basedOnAsync(), commit, null);
     const after = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
     const stage = new RecordingWrite();
     stage.undo = UndoMode.Index;
@@ -335,11 +366,11 @@ describe("WriteRunner", () => {
       await repository.runGitAsync(["add", "d.txt"]);
     };
     const treeBefore = (await repository.runGitAsync(["write-tree"])).trim();
-    await writes.runAsync(folders, await basedOnAsync(), stage, null);
+    await writes.runAsync(folders, await calls.basedOnAsync(), stage, null);
 
     const [committed, staged] = journal.read(folders.commonGitFolder).entries;
     assert.deepEqual([committed?.method, committed?.branch, committed?.branchAfter, committed?.moves, committed?.undo, committed?.indexBefore],
-      ["git.test", "main", "main", [new GitRefMove("refs/heads/main", before, after)], UndoMode.Refs, null]);
+      [GitNames.commitMethod, "main", "main", [new GitRefMove("refs/heads/main", before, after)], UndoMode.Refs, null]);
     assert.deepEqual([staged?.moves, staged?.undo, staged?.indexBefore, staged?.indexAfter],
       [[], UndoMode.Index, treeBefore, (await repository.runGitAsync(["write-tree"])).trim()]);
   });
@@ -353,9 +384,9 @@ describe("WriteRunner", () => {
     };
     kept.failure = new UndoSettingsKeptException(["kept"], { text: "error: could not lock config file", source: UntrustedSource.Repository });
 
-    await rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await basedOnAsync(), kept, null), FailureCode.Unavailable);
+    await calls.rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await calls.basedOnAsync(), kept, null), FailureCode.Unavailable);
 
-    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [["git.test", UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [[GitNames.commitMethod, UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
   });
 
   test("refuses a write, running nothing and telling no folder is being written, while an undo's restore it stopped waiting for still runs in the repository", async () => {
@@ -363,10 +394,10 @@ describe("WriteRunner", () => {
     const held = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), t => {
       restoring.push(t);
       return true;
-    });
+    }, WriteWorks.unreported());
     const write = new RecordingWrite();
 
-    await rejectsAsync(RestoreRunningException, held.runAsync(folders, await basedOnAsync(), write, null), FailureCode.Refused);
+    await calls.rejectsAsync(RestoreRunningException, held.runAsync(folders, await calls.basedOnAsync(), write, null), FailureCode.Refused);
 
     assert.deepEqual([write.ran, writing, written, restoring, journal.read(folders.commonGitFolder).entries], [[], [], [], [folders.top], []]);
   });
@@ -374,11 +405,11 @@ describe("WriteRunner", () => {
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {
     const unreadable = new FailingAfterReader(runner);
     unreadable.failure = new GitFailedException("for-each-ref", { text: "failed\n", source: UntrustedSource.Repository });
-    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null);
+    await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await calls.basedOnAsync(), new RecordingWrite(), null);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
 
     const broken = new FailingAfterReader(runner);
-    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false).runAsync(folders, await basedOnAsync(), new RecordingWrite(), null),
+    await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await calls.basedOnAsync(), new RecordingWrite(), null),
       { message: "unread" });
   });
 
@@ -389,12 +420,12 @@ describe("WriteRunner", () => {
     await writes.runNewAsync(write, t => repositories.readAsync(t));
 
     assert.deepEqual([write.ran, writing, written], [1, [repository.folder], [repository.folder]]);
-    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves]), [["git.test", UndoMode.None, null, "main", []]]);
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.branch, t.branchAfter, t.moves]), [[GitNames.initMethod, UndoMode.None, null, "main", []]]);
   });
 
   test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
     const refusing = new RefusingReader(runner);
-    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false);
+    const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     refusing.failure = new NothingStagedException();
 

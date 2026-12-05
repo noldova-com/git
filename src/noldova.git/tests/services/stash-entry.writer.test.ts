@@ -42,6 +42,7 @@ import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 describe("StashEntryWriter", () => {
   const files: readonly string[] = ["a.txt", "b.txt", "new.txt"];
@@ -75,7 +76,7 @@ describe("StashEntryWriter", () => {
     statuses = new StatusReader(runner);
     snapshots = new RefSnapshotReader(runner);
     journal = new Journal();
-    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false);
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
     checkpoints = new FakeCheckpoints();
     store = new CheckpointStore(() => checkpoints);

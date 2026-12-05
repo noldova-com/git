@@ -29,6 +29,7 @@ import { RuntimePart } from "../src/api/index.ts";
 import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
+import { Resources } from "../src/resources.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
@@ -603,6 +604,12 @@ describe("RuntimePart", () => {
         assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "main");
       });
 
+    it("names the work each write it runs reports, clone and init too", () => {
+      const names: readonly string[] = [...writes.map(t => t.name), GitNames.cloneMethod, GitNames.initMethod];
+
+      assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
+    });
+
     it("refuses git.clone, git.init, git.cancelClone and git.cancelUndo from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
@@ -658,6 +665,29 @@ describe("RuntimePart", () => {
       await assert.rejects(stat(cancelled), { code: "ENOENT" });
       assert.equal((await repository.runGitAsync(["-C", kept, "rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
       await assert.rejects(cancelAsync("", 1), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    });
+
+    it("reports a running clone as work named for its folder, and cancels it when the work is stopped or the part deactivates, removing what it made", async () => {
+      const url = pathToFileURL(repository.folder).href;
+      const stopped = path.join(repository.root, "stopped");
+      const deactivated = path.join(repository.root, "deactivated");
+
+      const stopping = writeAsync(GitNames.cloneMethod, { url, folder: stopped, progress: "c1" });
+      await supervisor.workBeganAsync();
+      const listed: readonly string[] = supervisor.work.descriptions;
+      supervisor.work.cancelAll();
+      await assert.rejects(stopping, (error: unknown) => error instanceof MethodFailureException && error.failure.code === DesktopCode.Cancelled
+        && error.failure.message === "The change was stopped before it finished.");
+      const ending = writeAsync(GitNames.cloneMethod, { url, folder: deactivated, progress: "c2" });
+      await supervisor.workBeganAsync();
+      await part.deactivateAsync();
+      const left: readonly string[] = supervisor.work.descriptions;
+
+      await assert.rejects(ending, (error: unknown) => error instanceof MethodFailureException && error.failure.code === DesktopCode.Cancelled);
+      await assert.rejects(stat(stopped), { code: "ENOENT" });
+      await assert.rejects(stat(deactivated), { code: "ENOENT" });
+      await assert.rejects(writeAsync(GitNames.initMethod, { folder: path.join(repository.root, "late") }), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+      assert.deepEqual([listed, left], [["Git: Cloning stopped"], []]);
     });
 
     it("starts a repository for a person's click, journals it as not undoable, and refuses a folder already inside one", async () => {
