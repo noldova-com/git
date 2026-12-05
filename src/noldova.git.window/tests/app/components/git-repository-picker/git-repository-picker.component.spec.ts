@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import "@noldova/context.core";
 import { FileState, GitRepositoryScan, ScanEnd, type GitStatus } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitPickerFixture } from "../../../fixtures/git-picker.fixture.ts";
 
@@ -71,6 +73,18 @@ describe("GitRepositoryPickerComponent", () => {
     await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
 
     expect(picker.textOf(".name")).toBe("web");
+  });
+
+  it("shows no picker while a document in front sets the repository, and shows it again once that document is released", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    const release: () => void = GitFolder.follow(signal("/work/group/web"), signal(true));
+    await picker.settleAsync();
+    const followed: HTMLButtonElement | null = picker.button();
+    release();
+    await picker.settleAsync();
+
+    expect([followed, picker.textOf(".name"), picker.scans.watched]).toEqual([null, "api", ["git.watch /work/group/api", "git.unwatch /work/group/api", "git.watch /work/group/api"]]);
   });
 
   it("stops watching once the picker is gone", async () => {
