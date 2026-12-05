@@ -60,7 +60,8 @@ export class GitFolder {
   }
 
   public static releaseKept(): void {
-    GitFolder.lastActive.set(undefined);
+    if (!GitFolder.isOverridden())
+      GitFolder.lastActive.set(undefined);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {

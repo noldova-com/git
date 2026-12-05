@@ -216,4 +216,30 @@ describe("GitFolder", () => {
 
     expect([inFront, kept, shown, GitFolder.isOverridden(), GitFolder.folder()]).toEqual([[true, "/work/page"], [false, "/work/page"], true, false, "/work/provided"]);
   });
+
+  it("keeps a document's hold when the kept one is released while that document is in front", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    const inFront: string | null = GitFolder.folder();
+    GitFolder.releaseKept();
+    active.set(false);
+
+    expect([inFront, GitFolder.isOverridden(), GitFolder.folder()]).toEqual(["/work/page", false, "/work/page"]);
+  });
+
+  it("keeps a document's hold when the kept one is released while an app shows a folder", () => {
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), signal("/work/provided")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/page"), active));
+    GitFolder.folder();
+    active.set(false);
+    const kept: string | null = GitFolder.folder();
+    const releaseShown: () => void = GitFolder.show("/work/shown");
+    const shown: string | null = GitFolder.folder();
+    GitFolder.releaseKept();
+    releaseShown();
+
+    expect([kept, shown, GitFolder.folder()]).toEqual(["/work/page", "/work/shown", "/work/page"]);
+  });
 });
