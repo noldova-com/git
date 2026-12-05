@@ -55,11 +55,12 @@ export class GitHubReads {
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
-      const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal);
+      const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal, query.isFresh);
       const first: JsonReader | undefined = Object.isNull(list) ? undefined : GitHubApi.read(() => list.readObjectArray(Resources.itemsField))[0];
       if (Object.isUndefined(first))
         return none;
-      return await this.readPullAnswerAsync(repository, GitHubApi.read(() => first.readInteger(Resources.numberField)), query.headCommit, token, signal);
+      return await this.readPullAnswerAsync(repository, GitHubApi.read(() => first.readInteger(Resources.numberField)), query.headCommit, token, signal,
+        query.isFresh);
     });
     return this.tokens.holds(token) ? answer : none;
   }
@@ -181,7 +182,7 @@ export class GitHubReads {
         return null;
       const commit: string = GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
       const [avatar, reviews, runs] = await Promise.all([this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarUrlOf(pull)), signal),
-        this.readReviewsAsync(repository, reference.number, token, signal), this.readCheckRunsAsync(repository, commit, token, signal)]);
+        this.readReviewsAsync(repository, reference.number, token, signal), this.readCheckRunsAsync(repository, commit, token, signal, false)]);
       signal.throwIfAborted();
       return GitHubApi.read(() => GitHubReads.pullRequestPageOf(reference, pull, avatar, reviews, runs));
     });
@@ -246,25 +247,27 @@ export class GitHubReads {
   }
 
   private async readPullAnswerAsync(repository: GitHubRepository, number: number, headCommit: string | null, token: string,
-    signal: AbortSignal): Promise<BranchPullRequest> {
-    const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(number)), token, signal);
+    signal: AbortSignal, isFresh: boolean = false): Promise<BranchPullRequest> {
+    const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(number)), token, signal, isFresh);
     if (Object.isNull(pull))
       return new BranchPullRequest(null, []);
     const pullRequest: HostItem = GitHubApi.read(() => GitHubReads.pullRequestOf(repository.referenceOf(number), pull, null));
     const commit: string = headCommit ?? GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
-    const checks: HostCheck[] = await this.readChecksAsync(repository, commit, token, signal);
-    return new BranchPullRequest(pullRequest, checks, await this.readReviewDecisionAsync(repository, number, token, signal));
+    const checks: HostCheck[] = await this.readChecksAsync(repository, commit, token, signal, isFresh);
+    return new BranchPullRequest(pullRequest, checks, await this.readReviewDecisionAsync(repository, number, token, signal, isFresh));
   }
 
-  private async readChecksAsync(repository: GitHubRepository, commit: string, token: string, signal: AbortSignal): Promise<HostCheck[]> {
-    const runs: readonly JsonReader[] = await this.readCheckRunsAsync(repository, commit, token, signal);
+  private async readChecksAsync(repository: GitHubRepository, commit: string, token: string, signal: AbortSignal, isFresh: boolean = false): Promise<HostCheck[]> {
+    const runs: readonly JsonReader[] = await this.readCheckRunsAsync(repository, commit, token, signal, isFresh);
     return GitHubApi.read(() => runs.map(GitHubReads.checkOf));
   }
 
-  private async readCheckRunsAsync(repository: GitHubRepository, commit: string, token: string, signal: AbortSignal): Promise<readonly JsonReader[]> {
+  private async readCheckRunsAsync(repository: GitHubRepository, commit: string, token: string, signal: AbortSignal,
+    isFresh: boolean): Promise<readonly JsonReader[]> {
     const runs: JsonReader[] = [];
     for (let page: number = 1; ; page++) {
-      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCheckRunsPath(commit, page)), token, signal);
+      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCheckRunsPath(commit, page)), token, signal,
+        isFresh);
       if (Object.isNull(answer))
         return runs;
       const total: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));
@@ -314,16 +317,19 @@ export class GitHubReads {
       pull.readObject(Resources.baseField).readString(Resources.refField)));
   }
 
-  private async readReviewDecisionAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal): Promise<ReviewDecision> {
-    const verdicts: readonly string[] = await this.readVerdictsAsync(repository, number, token, signal);
+  private async readReviewDecisionAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal,
+    isFresh: boolean): Promise<ReviewDecision> {
+    const verdicts: readonly string[] = await this.readVerdictsAsync(repository, number, token, signal, isFresh);
     return verdicts.includes(Resources.changesRequestedReview) ? ReviewDecision.ChangesRequested
       : verdicts.includes(Resources.approvedReview) ? ReviewDecision.Approved : ReviewDecision.Waiting;
   }
 
-  private async readVerdictsAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal): Promise<readonly string[]> {
+  private async readVerdictsAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal,
+    isFresh: boolean = false): Promise<readonly string[]> {
     const latest: Map<string, string> = new Map<string, string>();
     for (let page: number = 1; ; page++) {
-      const reviews: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatReviewsPath(number, page)), token, signal);
+      const reviews: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatReviewsPath(number, page)), token, signal,
+        isFresh);
       const read: readonly ReviewVerdict[] = Object.isNull(reviews) ? []
         : GitHubApi.read(() => reviews.readObjectArray(Resources.itemsField).map(GitHubReads.reviewOf));
       for (const { login, state } of read)
