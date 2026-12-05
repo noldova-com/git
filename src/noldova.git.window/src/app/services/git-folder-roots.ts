@@ -68,8 +68,9 @@ export class GitFolderRoots implements IGitFolderProvider {
       const found: readonly string[] | undefined = this.found.get(root);
       if (Object.isUndefined(found))
         return null;
-      if (found.length > 0)
-        return found[0] ?? null;
+      const first: string | undefined = found[0];
+      if (!Object.isUndefined(first))
+        return first;
     }
     return this.roots()[0] ?? null;
   }

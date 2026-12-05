@@ -44,6 +44,16 @@ describe("GitFolderRoots", () => {
     expect([withOne, roots.repositories(), roots.folder()]).toEqual(["/work/huge/one", [], "/work/notes"]);
   });
 
+  it("takes the root itself as its repository when an older runtime's answer that the root is in one names no top folder", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const roots: GitFolderRoots = new GitFolderRoots(scans.context, signal(["/work/site/src"]), signal(null));
+
+    roots.repositories();
+    await scans.answerAsync("/work/site/src", new GitRepositoryScan(ScanEnd.Repository, []));
+
+    expect([roots.repositories(), roots.folder()]).toEqual([["/work/site/src"], "/work/site/src"]);
+  });
+
   it("has no repository and no folder with no root", () => {
     const scans: GitRootScans = new GitRootScans();
     const roots: GitFolderRoots = new GitFolderRoots(scans.context, signal([]), signal(null));
