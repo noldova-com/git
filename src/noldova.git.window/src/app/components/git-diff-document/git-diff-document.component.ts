@@ -113,9 +113,10 @@ export class GitDiffDocumentComponent {
         return;
       this.readFailure.set(null);
       this.binary.set(texts.binary);
+      const wasMissing: boolean = this.missing();
       this.missing.set(texts.missing);
       const view: GitDiffView | null = this.view();
-      if (Object.isNull(view) || !view.shows(texts.original, texts.modified))
+      if (Object.isNull(view) || wasMissing !== texts.missing || !view.shows(texts.original, texts.modified))
         this.show(target, texts);
     } catch (error) {
       if (read === this.reads)

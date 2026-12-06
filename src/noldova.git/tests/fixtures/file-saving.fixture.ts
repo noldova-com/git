@@ -37,8 +37,10 @@ export class FileSaving {
     try {
       await symlink(probe, `${probe}.link`, "file");
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "EPERM")
+        return false;
+      throw error;
     }
   }
 

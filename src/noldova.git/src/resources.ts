@@ -917,6 +917,7 @@ export class Resources {
   public static readonly lineFeed: string = "\n";
   public static readonly lineEnds: RegExp = /(?<=\n)/u;
   public static readonly loneLineFeedEnd: RegExp = /(?<!\r)\n$/u;
+  public static readonly lineDiffEdits: number = 500;
   public static readonly offeredResolutions: Readonly<Record<ConflictKind, readonly ConflictResolution[]>> = {
     [ConflictKind.BothModified]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
     [ConflictKind.BothAdded]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],

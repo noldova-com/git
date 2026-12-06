@@ -144,6 +144,26 @@ describe("SaveFileWriter", () => {
     assert.deepEqual([await saving.textAsync("a.txt.old"), await readFile(outside, "utf8")], ["a\n", "a\n"]);
   });
 
+  test("writes the rest after a short write, and refuses a write that takes nothing", async () => {
+    const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    vi.mocked(open).mockImplementationOnce(async (file, flags) => {
+      const handle = await realOpen(file, flags);
+      const write = handle.write.bind(handle);
+      Object.defineProperty(handle, "write", { value: async (buffer: Buffer, offset: number, length: number, position: number) => write(buffer, offset, Math.min(length, 2), position) });
+      return handle;
+    });
+    await saving.saveAsync("a.txt", "changed\n", "a\n");
+    const short = await saving.textAsync("a.txt");
+    vi.mocked(open).mockImplementationOnce(async (file, flags) => {
+      const handle = await realOpen(file, flags);
+      Object.defineProperty(handle, "write", { value: async (buffer: Buffer) => ({ bytesWritten: 0, buffer }) });
+      return handle;
+    });
+
+    await assert.rejects(saving.saveAsync("a.txt", "again\n", "changed\n"), FileSaving.isRefused(FileNotSavableException));
+    assert.equal(short, "changed\n");
+  });
+
   test("passes on a failure to open the file that isn't about its path", async () => {
     const broken = Object.assign(new Error("The disk failed."), { code: "EIO" });
     vi.mocked(open).mockRejectedValueOnce(broken);
