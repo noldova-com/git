@@ -25,11 +25,16 @@ describe("LineMatches", () => {
     ].map(t => t.sort((a, b) => a - b)), [[0, 2], [0, 1, 2], [1], [], [], []]);
   });
 
-  test("keeps no line once the texts differ by more edits than the limit", () => {
+  test("keeps the lines around the edits, and past the diff's edit limit keeps the edited lines that the old text holds as often", () => {
     const count = Resources.lineDiffEdits / 2 + 1;
-    const old = [...Array.from({ length: count }, (_, i) => `old ${i}`), "same"];
-    const lines = [...Array.from({ length: count }, (_, i) => `new ${i}`), "same"];
+    const old = ["before", "inside", "twice", "twice", ...Array.from({ length: count }, (_, i) => `old ${i}`), "after"];
+    const lines = ["before", ...Array.from({ length: count }, (_, i) => `new ${i}`), "twice", "inside", "twice", "twice", "after"];
+    const fewerOld = old.filter(t => t !== "old 0" && t !== "old 1");
+    const fewerLines = lines.filter(t => t !== "new 0" && t !== "new 1");
 
-    assert.deepEqual([LineMatches.of(old, lines).size, LineMatches.of(old.slice(1), lines.slice(1)).size], [0, 1]);
+    assert.deepEqual([LineMatches.of(old, lines), LineMatches.of(fewerOld, fewerLines)].map(t => [...t].sort((a, b) => a - b)), [
+      [0, count + 1, count + 2, count + 3, count + 5],
+      [0, count, count + 1, count + 2, count + 3]
+    ]);
   });
 });

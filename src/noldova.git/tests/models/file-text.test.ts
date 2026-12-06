@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
 import { FileText } from "../../src/models/file-text.ts";
+import { Resources } from "../../src/resources.ts";
 
 describe("FileText", () => {
   const bom: string = String.fromCharCode(0xfeff);
@@ -41,5 +42,15 @@ describe("FileText", () => {
       FileText.withEndingsOf("a\r\none\nb\ntwo\nc\r\nd\r\n", "a\r\nb\nc\r\nd\r\n"),
       FileText.withEndingsOf("", "")
     ], ["a\nnew\nb\n", "a\r\nb\nnew\n", "a\r\nb\nnew\r\nc\r\n", "a\r\nedit\r\nnew\r\nc", "a\r\nb\r\n", "a\r\none\r\nb\ntwo\r\nc\r\nd\r\n", ""]);
+  });
+
+  test("keeps the line feeds of lines outside a large replacement and of the unchanged lines within it", () => {
+    const count = Resources.lineDiffEdits / 2 + 1;
+    const added = Array.from({ length: count }, (_, i) => `new ${i}\n`).join("");
+    const removed = Array.from({ length: count }, (_, i) => `old ${i}\r\n`).join("");
+    const kept = `top\n${"crlf\r\n".repeat(count * 2)}`;
+
+    assert.equal(FileText.withEndingsOf(`${kept}${added}inside\nbottom\n`, `${kept}inside\n${removed}bottom\n`),
+      `${kept}${added.replaceAll("\n", "\r\n")}inside\nbottom\n`);
   });
 });
