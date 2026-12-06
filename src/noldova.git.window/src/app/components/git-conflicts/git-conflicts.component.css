@@ -238,10 +238,11 @@ button.file:hover {
 }
 
 .code {
+  --nol-code-editor-inset: 0.75rem;
+  --nol-code-editor-block-inset: 0.25rem;
+
   flex: 1 1 auto;
   margin: 0;
-  padding: 0.25rem 0.75rem;
-  overflow: auto;
   background-color: var(--nol-code);
   font-family: var(--nol-font-mono);
   font-size: 0.8125rem;
