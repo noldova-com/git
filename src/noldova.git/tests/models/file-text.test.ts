@@ -38,7 +38,8 @@ describe("FileText", () => {
       FileText.withEndingsOf("a\r\nb\nnew\nc\r\n", "a\r\nb\nc\r\n"),
       FileText.withEndingsOf("a\r\nedit\r\nnew\nc", "a\r\nb\r\nc"),
       FileText.withEndingsOf("a\r\nb\r\n", "a\r\nb\r\n"),
+      FileText.withEndingsOf("a\r\none\nb\ntwo\nc\r\nd\r\n", "a\r\nb\nc\r\nd\r\n"),
       FileText.withEndingsOf("", "")
-    ], ["a\nnew\nb\n", "a\r\nb\nnew\n", "a\r\nb\nnew\r\nc\r\n", "a\r\nedit\r\nnew\r\nc", "a\r\nb\r\n", ""]);
+    ], ["a\nnew\nb\n", "a\r\nb\nnew\n", "a\r\nb\nnew\r\nc\r\n", "a\r\nedit\r\nnew\r\nc", "a\r\nb\r\n", "a\r\none\r\nb\ntwo\r\nc\r\nd\r\n", ""]);
   });
 });

@@ -246,6 +246,27 @@ describe("GitDiffDocumentComponent", () => {
     expect([screen.sides()[4], screen.requested("git.saveFile")]).toEqual([true, []]);
   });
 
+  it("shows a deleted file again, editable, when it comes back empty, and saves its edits", async () => {
+    let texts: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "", false, true);
+    let reads: number = 0;
+    const screen: Screen = Screen.render({
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: `f${++reads}` }).toJson(),
+      "git.fileTexts": () => texts.toJson(),
+      "git.saveFile": null
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    const first: unknown = screen.editor()?.diff();
+    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "", false, false);
+    await screen.state.refreshAsync();
+    await Wait.until(() => screen.editor()?.diff() !== first);
+
+    screen.type("a");
+    await Wait.until(() => screen.requested("git.saveFile").length === 1);
+
+    expect(screen.sides()[4]).toBe(false);
+  });
+
   it("shows the newest read's texts when an older read answers after it", async () => {
     const screen: Screen = Screen.render({}, false, ["git.fileTexts"]);
     const older: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.fileTexts");

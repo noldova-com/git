@@ -65,7 +65,17 @@ export class SaveFileWriter implements IGitWrite {
     const text = FileText.withEndingsOf(this.text, FileText.withoutBom(current));
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
     await handle.truncate(0);
-    await handle.write(bytes, 0, bytes.length, 0);
+    await SaveFileWriter.writeAllAsync(handle, bytes);
+  }
+
+  private static async writeAllAsync(handle: FileHandle, bytes: Buffer): Promise<void> {
+    let written = 0;
+    while (written < bytes.length) {
+      const { bytesWritten } = await handle.write(bytes, written, bytes.length - written, written);
+      if (bytesWritten === 0)
+        throw new FileNotSavableException();
+      written += bytesWritten;
+    }
   }
 
   private static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {
