@@ -388,15 +388,11 @@ describe("GitDiffDocumentComponent", () => {
     save(null);
     await Wait.until(() => screen.requested("git.stageLines").length === 1);
 
-    expect([before, screen.requested("git.saveFile")]).toEqual([0, [expect.objectContaining({ text: "xone
-2
-" })]]);
+    expect([before, screen.requested("git.saveFile")]).toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })]]);
   });
 
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "one
-two
-", "", false, true).toJson() });
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "one\ntwo\n", "", false, true).toJson() });
     await Wait.until(() => screen.actions().length > 0);
     await Wait.drainedAsync();
 

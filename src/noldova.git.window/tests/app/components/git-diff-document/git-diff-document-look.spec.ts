@@ -91,15 +91,15 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await Wait.until(() => element.querySelectorAll(".nol-code-editor-bar").length === 2);
     const panes: readonly Element[] = [...element.querySelectorAll(".nol-diff-editor-pane")];
     const first: Element | null = panes[1]?.querySelector(".nol-code-editor-bar") ?? null;
-    const bar: DOMRect = box(first);
-    const note: DOMRect = box(first?.querySelector(".nol-code-editor-bar-note") ?? null);
-    const actions: readonly DOMRect[] = [...first?.querySelectorAll(".nol-code-editor-action") ?? []].map(t => box(t));
-    const spacers: readonly DOMRect[] = [...panes[0]?.querySelectorAll(".nol-code-editor-row-spacer") ?? []].map(t => box(t));
+    const bar: DOMRect = Geometry.box(first);
+    const note: DOMRect = Geometry.box(first?.querySelector(".nol-code-editor-bar-note") ?? null);
+    const actions: readonly DOMRect[] = [...first?.querySelectorAll(".nol-code-editor-action") ?? []].map(t => Geometry.box(t));
+    const spacers: readonly DOMRect[] = [...panes[0]?.querySelectorAll(".nol-code-editor-row-spacer") ?? []].map(t => Geometry.box(t));
 
     expect(panes.map(t => t.querySelectorAll(".nol-code-editor-bar").length)).toEqual([0, 2]);
-    expect([rem(note.left - bar.left), rem(bar.right - (actions[1]?.right ?? 0)), (actions[0]?.left ?? 0) >= note.right, (actions[1]?.left ?? 0) >= (actions[0]?.right ?? 0)])
+    expect([Geometry.rem(note.left - bar.left), Geometry.rem(bar.right - (actions[1]?.right ?? 0)), (actions[0]?.left ?? 0) >= note.right, (actions[1]?.left ?? 0) >= (actions[0]?.right ?? 0)])
       .toEqual([0.75, 0.75, true, true]);
-    expect(spacers.some(t => rem(t.top - bar.top) === 0)).toBe(true);
+    expect(spacers.some(t => Geometry.rem(t.top - bar.top) === 0)).toBe(true);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-bars-${mode}.png` });
   });
