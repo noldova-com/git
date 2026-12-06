@@ -9,6 +9,8 @@
 import type { LineChange } from "@noldova/code.editor.diff";
 import { type DiffFile, type DiffLine, LineKind } from "@noldova/git.protocol";
 
+import { Resources } from "../../resources.ts";
+
 export class GitChangeLines {
   public static of(file: DiffFile, change: LineChange): readonly number[] {
     const lines: readonly DiffLine[] = file.hunks.flatMap(t => t.lines);
@@ -20,8 +22,9 @@ export class GitChangeLines {
   private static endingOf(lines: readonly DiffLine[], change: LineChange): readonly number[] {
     const removed: number = lines.findIndex(t => t.kind === LineKind.Removed && t.oldNumber === change.originalStart);
     const added: number = lines.findIndex(t => t.kind === LineKind.Added && t.newNumber === change.modifiedStart);
-    const isEnding: boolean = removed >= 0 && added >= 0 && lines[removed]?.text === lines[added]?.text
-      && (lines[removed + 1]?.kind === LineKind.NoNewlineAtEnd || lines[added + 1]?.kind === LineKind.NoNewlineAtEnd);
+    const pair: readonly DiffLine[] = [...lines.slice(removed, removed + 1), ...lines.slice(added, added + 1)];
+    const isMarked: boolean = [removed + 1, added + 1].some(t => lines.slice(t, t + 1).some(u => u.kind === LineKind.NoNewlineAtEnd));
+    const isEnding: boolean = removed >= 0 && added >= 0 && isMarked && new Set(pair.map(t => t.text.replace(Resources.trailingCarriageReturnPattern, ""))).size === 1;
 
     return isEnding ? [removed, added] : [];
   }

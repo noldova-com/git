@@ -1150,6 +1150,7 @@ export class Resources {
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r\n|\r|\n/gu;
+  public static readonly trailingCarriageReturnPattern: RegExp = /\r$/u;
   public static readonly indexLabel: string = "Index";
   public static readonly workingTreeLabel: string = "Working Tree";
   public static readonly previousChangeLabel: string = "Previous change";

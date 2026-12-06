@@ -35,7 +35,7 @@ describe("GitChangeLines", () => {
     expect(GitChangeLines.of(file, new LineChange(0, 4, 6, 4, 5))).toEqual([]);
   });
 
-  it("names both sides of a last line whose line break only one side has, as git pairs them, when a change adds or removes the final line break or appends a line", async () => {
+  it("names both sides of a last line whose line break only one side has, as git pairs them, when a change adds or removes the final line break or appends a line, with line feeds or with carriage returns git keeps on the lines", async () => {
     const ending = (lines: readonly DiffLine[]): DiffFile => new DiffFile("src/a.ts", undefined, "src/a.ts", undefined, FileChange.Modified, null, null, false, null,
       [new DiffHunk(1, 2, 1, lines.filter(t => t.kind !== LineKind.Removed && t.kind !== LineKind.NoNewlineAtEnd).length, "", lines)], false);
     const marker: DiffLine = new DiffLine(LineKind.NoNewlineAtEnd, null, null, "");
@@ -43,7 +43,10 @@ describe("GitChangeLines", () => {
     const cases: readonly (readonly [string, string, DiffFile])[] = [
       ["a\nb", "a\nb\n", ending([context, removed, marker, added])],
       ["a\nb\n", "a\nb", ending([context, removed, added, marker])],
-      ["a\nb", "a\nb\nc", ending([context, removed, marker, added, new DiffLine(LineKind.Added, null, 3, "c"), marker])]
+      ["a\nb", "a\nb\nc", ending([context, removed, marker, added, new DiffLine(LineKind.Added, null, 3, "c"), marker])],
+      ["a\r\nb", "a\r\nb\r\n", ending([context, removed, marker, new DiffLine(LineKind.Added, null, 2, "b\r")])],
+      ["a\r\nb\r\n", "a\r\nb", ending([context, new DiffLine(LineKind.Removed, 2, null, "b\r"), added, marker])],
+      ["a\r\nb", "a\r\nb\r\nc", ending([context, removed, marker, new DiffLine(LineKind.Added, null, 2, "b\r"), new DiffLine(LineKind.Added, null, 3, "c"), marker])]
     ];
 
     const named: readonly (readonly number[])[] = await Promise.all(cases.map(async ([original, modified, diffFile]) => {
@@ -53,6 +56,6 @@ describe("GitChangeLines", () => {
       return GitChangeLines.of(diffFile, diff.changes.get(0));
     }));
 
-    expect(named).toEqual([[1, 3], [1, 2], [1, 3, 4]]);
+    expect(named).toEqual([[1, 3], [1, 2], [1, 3, 4], [1, 3], [1, 2], [1, 3, 4]]);
   });
 });
