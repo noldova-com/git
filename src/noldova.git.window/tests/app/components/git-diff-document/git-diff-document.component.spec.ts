@@ -378,6 +378,21 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.actions()).toEqual(["Revert this change"]);
   });
 
+  it("stages a change after Reload reads the file again, once its save was refused because the file changed on disk", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale), "git.diff": lines.toJson(), "git.stageLines": null });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("a");
+    await Wait.until(() => screen.texts(".changed-text").length === 1);
+    screen.find(".reload").click();
+    await Wait.until(() => screen.sides()[1] === changed.modified);
+    await screen.pressAsync("Stage this change");
+    await Wait.until(() => screen.requested("git.stageLines").length === 1);
+
+    expect([screen.texts(".changed-text"), screen.requested("git.stageLines")]).toEqual([[], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
+  });
+
   it("stages a change once its pending save lands, naming that change's lines in git's diff of the working tree", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": null }, false, ["git.saveFile"]);
     await screen.untilEditorAsync();

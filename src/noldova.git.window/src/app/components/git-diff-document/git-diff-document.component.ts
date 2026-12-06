@@ -127,6 +127,7 @@ export class GitDiffDocumentComponent {
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
     this.drop();
     this.loaded = texts.modified;
+    this.saving = Promise.resolve(true);
     const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
     this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
     this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeBars(diff, target.staged, this.canStage, !texts.missing)));
