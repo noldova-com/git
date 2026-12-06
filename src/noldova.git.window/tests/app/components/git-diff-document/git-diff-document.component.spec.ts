@@ -49,14 +49,14 @@ describe("GitDiffDocumentComponent", () => {
     }
 
     public static render(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, staged: boolean = false, held: readonly string[] = [],
-      active: WritableSignal<boolean> = signal(true)): Screen {
+      active: WritableSignal<boolean> = signal(true), folder: string = GitFixtures.folder): Screen {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const requests: GitHeldRequests = new GitHeldRequests(context, held, {
         ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson(), ...answers
       });
       GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: active }]);
       const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
-      fixture.componentRef.setInput("instance", new GitDiffTarget(GitFixtures.folder, "src/a.ts", staged).toInstance());
+      fixture.componentRef.setInput("instance", new GitDiffTarget(folder, "src/a.ts", staged).toInstance());
       fixture.autoDetectChanges();
       document.body.append(fixture.nativeElement);
       return new Screen(context, fixture, requests);
@@ -140,6 +140,21 @@ describe("GitDiffDocumentComponent", () => {
     ]);
   });
 
+  it("keeps an edit made before the status reads and saves it once the status comes", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.saveFile": null }, false, ["git.status"]);
+    await screen.untilEditorAsync();
+
+    screen.type("a");
+    screen.type("b");
+    await Wait.drainedAsync();
+    const before: number = screen.requested("git.saveFile").length;
+    await screen.held.answerAsync("git.status", GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson());
+    await Wait.until(() => screen.requested("git.saveFile").length === 1);
+    await Wait.drainedAsync();
+
+    expect([before, screen.requested("git.saveFile")]).toEqual([0, [expect.objectContaining({ text: "baone\n2\n", expected: "one\n2\n" })]]);
+  });
+
   it("stops saving and reading when the file changed on disk since it read it, says so, and reads the file again from Reload", async () => {
     let texts: GitFileTexts = changed;
     const screen: Screen = Screen.render({ "git.fileTexts": () => texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale) });
@@ -194,6 +209,37 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.sides()[1] === "one\nthree\n");
 
     expect([kept, screen.editor()?.diff() === first]).toEqual([true, false]);
+  });
+
+  it("shows the newest read's texts when an older read answers after it", async () => {
+    const screen: Screen = Screen.render({}, false, ["git.fileTexts"]);
+    const older: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.fileTexts");
+    await screen.held.answerAsync("git.fileTexts", changed.toJson());
+    await screen.untilEditorAsync();
+    older(new GitFileTexts("src/a.ts", "one\ntwo\n", "older\n", false).toJson());
+    await Wait.drainedAsync();
+
+    expect(screen.sides().slice(0, 2)).toEqual(["one\ntwo\n", "one\n2\n"]);
+  });
+
+  it("keeps the newest read's texts when an older read fails after it", async () => {
+    const screen: Screen = Screen.render({}, false, ["git.fileTexts"]);
+    const older: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.fileTexts");
+    await screen.held.answerAsync("git.fileTexts", changed.toJson());
+    await screen.untilEditorAsync();
+    older(new Error("The channel closed."));
+    await Wait.drainedAsync();
+
+    expect([screen.texts(".failure"), screen.sides().slice(0, 2)]).toEqual([[], ["one\ntwo\n", "one\n2\n"]]);
+  });
+
+  it("reads a file of a folder the Git view doesn't show once, leaving that folder's status aside", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, [], signal(false), "/other");
+    await screen.untilEditorAsync();
+    await screen.state.refreshAsync();
+    await Wait.drainedAsync();
+
+    expect([GitFolder.folder() === "/other", screen.requested("git.fileTexts")]).toEqual([false, [{ folder: "/other", path: "src/a.ts", staged: false }]]);
   });
 
   it("says a binary file in place of the diff", async () => {

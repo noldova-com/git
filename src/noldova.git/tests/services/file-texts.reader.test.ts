@@ -69,13 +69,18 @@ describe("FileTextsReader", () => {
     assert.deepEqual(await readAsync("a.txt", false), { path: "a.txt", original: "a\n", modified: "changed\n", binary: false });
   });
 
-  test("reads an untracked file with an empty original, and a file deleted from the worktree with an empty modified", async () => {
+  test("reads an untracked file with an empty original, and a file deleted from the worktree or under a deleted folder with an empty modified", async () => {
     await repository.writeAsync("n.txt", "new\n");
     await rm(path.join(repository.folder, "b.txt"));
+    await mkdir(path.join(repository.folder, "dir"));
+    await repository.writeAsync(path.join("dir", "c.txt"), "c\n");
+    await repository.runGitAsync(["add", "dir"]);
+    await rm(path.join(repository.folder, "dir"), { recursive: true });
 
-    assert.deepEqual([await readAsync("n.txt", false), await readAsync("b.txt", false)], [
+    assert.deepEqual([await readAsync("n.txt", false), await readAsync("b.txt", false), await readAsync("dir/c.txt", false)], [
       { path: "n.txt", original: "", modified: "new\n", binary: false },
-      { path: "b.txt", original: "b\n", modified: "", binary: false }
+      { path: "b.txt", original: "b\n", modified: "", binary: false },
+      { path: "dir/c.txt", original: "c\n", modified: "", binary: false }
     ]);
   });
 

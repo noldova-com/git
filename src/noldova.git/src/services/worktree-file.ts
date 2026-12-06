@@ -22,8 +22,7 @@ export class WorktreeFile {
     const real = path.join(folder, path.basename(target));
     if (!WorktreeFile.isInside(root, real))
       throw new FileOutsideRepositoryException();
-    const first = path.relative(root, real).split(path.sep)[0] ?? "";
-    if (first.toLowerCase() === Resources.dotGitName || WorktreeFile.isInside(gitFolder, real) || WorktreeFile.isInside(commonGitFolder, real))
+    if (WorktreeFile.isInside(path.join(root, Resources.dotGitName).toLowerCase(), real.toLowerCase()) ||WorktreeFile.isInside(gitFolder, real) || WorktreeFile.isInside(commonGitFolder, real))
       throw new FileInGitFolderException();
     return real;
   }
