@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.30
+
+- The window packages take code-editor 0.0.4: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.4, so an app moves its code-editor packages to 0.0.4 with it (#357).
+- The Git pane's changed files, the pull request Files tab and a commit's files start as a tree instead of folders. Folders and List stay in each layout menu, and a choice in the Git pane still applies to every group (#352).
+- Clicking a changed file's name in the Git pane opens its diff as a document in the center group, `git.diffDocument`, while the row's expand button still shows the inline diff. Changes show the index beside the editable working tree, whose edits are saved to the file; Staged shows HEAD beside the index, both read-only. There is one document per file and side, opened as a preview tab. `@noldova/git.window` adds `@noldova/code.editor.diff` and `@noldova/code.editor.diff.angular` 0.0.4 and `@noldova/context.collections` 0.0.20 to its peers (#355, #360).
+- Two runtime methods back the document. `git.fileTexts` reads a path's two sides as text, with `GitFileTextsParams` and `GitFileTexts`, and marks a side over 4 MiB or not UTF-8 as binary. `git.saveFile` writes the edited text with `GitSaveFileParams`. It writes only an existing regular file of the working tree, outside any git folder, through one handle, keeps the file's line endings and byte order mark, and refuses the save as `Stale` when the file no longer holds the text the document last read. The three classes are exported by `@noldova/git.protocol`, and `GitNames` adds `fileTextsMethod` and `saveFileMethod` (#355).
+- Each change of a Changes document carries Stage this change and Revert this change, and each change of a Staged document Unstage this change, on a bar at the change's start. Stage and Unstage write any pending save first and stage the change's lines through `git.stageLines` and `git.unstageLines`. Revert puts the change's original lines back as one undo step and saves them with the file's main line ending (#360).
+
 ## 0.0.29
 
 - `@noldova/git` takes Checkpoints' protocol 0.0.15: its `@noldova/checkpoints.protocol` dependency moves from 0.0.14 to 0.0.15, so an app that installs Checkpoints 0.0.15 beside Git holds one copy of the protocol, and an app still on Checkpoints 0.0.14 holds two (#346).
