@@ -50,7 +50,7 @@ Each part, and the hosting protocol, keeps its source in `src/` and its tests in
 A module's parts import its protocol, and a host module's parts the hosting protocol, by package name.
 Every package under `src` is one of the root's npm workspaces, so the repository has one install, the root's `package-lock.json`, whose `node_modules` links each package to its source.
 Context's core package defines fixed properties on `Object`, so a second copy throws when it loads; the build checks that the install holds one, and each window part's `vitest.config.ts` has Vite pre-bundle the three context packages, so its tests load one.
-The window part's own code may import them as values, such as context's `Exception` and `JsonException`: the published window packages take `@noldova/context.exceptions` and `@noldova/context.json` as peers, so an app holds one copy, and its tests pre-bundle them, so they load one too.
+The window part's own code may import them as values, such as context's `Exception`, `JsonException` and `List`: the published window packages take `@noldova/context.collections`, `@noldova/context.exceptions` and `@noldova/context.json` as peers, so an app holds one copy, and its tests pre-bundle them, so they load one too.
 The Git view's branch icon is Primer Octicons' `git-branch` (MIT); the window part's `THIRD-PARTY-NOTICES.md` carries its license and ships in its package.
 Each manifest exports `.ts` sources.
 The build maps each export to its compiled `.js` and to the handwritten declarations beside it.
