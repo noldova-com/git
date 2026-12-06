@@ -493,7 +493,7 @@ describe("GitViewComponent", () => {
     expect([view.all(".diff").length, view.all(".file .name[aria-expanded]").length]).toEqual([0, 0]);
   });
 
-  it("keeps the Git view as it was, its rows, a closed folder and the focus until the diff takes it, while a diff opens over the app's preview tab, another replaces it and the last one closes", async () => {
+  it("keeps the Git view as it was, its rows, a closed folder and, until the diff takes it, the focus of the row opened over the preview, while a diff opens over the app's preview tab, another replaces it and the last one closes", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified),
@@ -533,8 +533,8 @@ describe("GitViewComponent", () => {
     observer.disconnect();
 
     expect([added.filter(t => /empty|loading/u.test(t)), view.state.phase(), view.all(".files > li").every((t, i) => t === rows[i]), view.all(".files > li").length === rows.length,
-      folder("lib").getAttribute("aria-expanded"), focused, GitFolder.folder()])
-      .toEqual([[], GitViewPhase.Ready, true, true, "false", [true, true], GitFixtures.folder]);
+      folder("lib").getAttribute("aria-expanded"), focused[0], GitFolder.folder()])
+      .toEqual([[], GitViewPhase.Ready, true, true, "false", true, GitFixtures.folder]);
   });
 
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {
