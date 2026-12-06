@@ -127,6 +127,7 @@ export class GitFixtures {
   }
 
   public static answerOpenDocuments(context: FakeWindowPartContext): void {
+    context.answer("documentGroupOf", () => signal(null));
     context.answer("listOpenDocumentsAsync", async name => [...new Set(context.callsOf("openDocument").filter(t => t[0] === name).map(t => t[1]))]
       .filter(t => Object.isString(t)));
   }

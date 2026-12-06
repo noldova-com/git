@@ -552,6 +552,27 @@ describe("GitViewComponent", () => {
     expect([behind, closed, view.texts(".empty-icon, .heading, .text")]).toEqual([GitFixtures.folder, noFolder, noFolder]);
   });
 
+  it("shows No folder once a diff opened again while it was open closes with the app's document away, since opening it again brings no new document", async () => {
+    const inFront: WritableSignal<boolean> = signal(true);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson(),
+      "git.fileTexts": new GitFileTexts("src/a.ts", "one\n", "two\n", false, false).toJson()
+    }, ".body", [], inFront);
+    view.context.allow("openDocument");
+    document.body.append(view.element);
+    await view.leaveForDiffAsync("a.ts", inFront);
+    const diff: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
+    view.context.answer("documentGroupOf", () => signal("group-1"));
+    view.fileName("a.ts").click();
+    await view.fixture.whenStable();
+    const open: readonly unknown[] = [view.context.callsOf("openDocument").length, GitFolder.folder()];
+    diff.destroy();
+    await view.waitForAsync(".empty-icon");
+
+    expect([open, GitFolder.folder(), view.texts(".heading")]).toEqual([[2, GitFixtures.folder], null, ["No folder"]]);
+  });
+
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {
     const conflicted: GitStatus = GitFixtures.status([
       GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified),
