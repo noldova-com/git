@@ -20,37 +20,15 @@ import { page } from "vitest/browser";
 
 import { GitConflictsComponent } from "../../../../src/app/components/git-conflicts/git-conflicts.component.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
+import { ConflictLook } from "../../../fixtures/conflict-look.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { Geometry } from "../../../fixtures/geometry.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitConflictsComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
-  const rem = (pixels: number): number => Math.round(pixels / parseFloat(getComputedStyle(document.documentElement).fontSize) * 1000) / 1000;
-  const box = (element: Element | null): DOMRect => element?.getBoundingClientRect() ?? new DOMRect();
-
-  const resolve = (color: string): string => {
-    const probe: HTMLSpanElement = document.createElement("span");
-    probe.style.color = color;
-    document.body.append(probe);
-    const resolved: string = getComputedStyle(probe).color;
-    probe.remove();
-    return resolved;
-  };
-
-  const untilAsync = (element: HTMLElement, done: () => boolean): Promise<void> => {
-    if (done())
-      return Promise.resolve();
-    return new Promise(resolved => {
-      const observer: MutationObserver = new MutationObserver(() => {
-        if (!done())
-          return;
-        observer.disconnect();
-        resolved();
-      });
-      observer.observe(element, { attributes: true, characterData: true, childList: true, subtree: true });
-    });
-  };
 
   afterEach(async () => {
     try {
@@ -83,39 +61,34 @@ describe("GitConflictsComponent in the kit's look", () => {
       const element: HTMLElement = fixture.nativeElement;
       element.style.width = "60rem";
       element.style.height = "30rem";
-      await untilAsync(element, () => !Object.isNull(element.querySelector(".take-ours")));
+      await Wait.until(() => !Object.isNull(element.querySelector(".take-ours")));
       await fixture.whenStable();
 
-      const find = (selector: string): HTMLElement => element.querySelector<HTMLElement>(selector) ?? element;
-      expect([".operation", ".files", ".pane.ours", ".pane.theirs"].map(t => rem(parseFloat(getComputedStyle(find(t)).borderTopLeftRadius))))
+      expect([".operation", ".files", ".pane.ours", ".pane.theirs"].map(t => Geometry.rem(parseFloat(getComputedStyle(ConflictLook.find(element, t)).borderTopLeftRadius))))
         .toEqual([0.5, 0.5, 0.5, 0.5]);
-      expect([getComputedStyle(find(".file.clean .file-icon")).color, getComputedStyle(find(".file.conflicted .file-icon")).color])
-        .toEqual([resolve("var(--nol-icon-color)"), resolve("var(--nol-warning)")]);
-      expect(RightEdge.missesOf(find(".files"), RightEdge.insideOf(find(".files"), 0.75), [".group:first-child .count", ".group:not(:first-child) .count"])).toEqual([]);
+      expect([getComputedStyle(ConflictLook.find(element, ".file.clean .file-icon")).color, getComputedStyle(ConflictLook.find(element, ".file.conflicted .file-icon")).color])
+        .toEqual([ConflictLook.color("var(--nol-icon-color)"), ConflictLook.color("var(--nol-warning)")]);
+      expect(RightEdge.missesOf(ConflictLook.find(element, ".files"), RightEdge.insideOf(ConflictLook.find(element, ".files"), 0.75), [".group:first-child .count", ".group:not(:first-child) .count"])).toEqual([]);
 
-      const marks = (button: HTMLElement): readonly (string | number | boolean | null | undefined)[] => {
-        const icon: Element | null = button.querySelector("[nolButtonIcon]");
-        const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
-        return [icon?.textContent, rem(box(icon).width), Math.abs(middle(box(icon)) - middle(box(button))) < 1];
-      };
-      expect([marks(find(".abort")), marks(find(".continue"))]).toEqual([["close", 1, true], ["check", 1, true]]);
+      expect([ConflictLook.iconMarks(ConflictLook.find(element, ".abort")), ConflictLook.iconMarks(ConflictLook.find(element, ".continue"))]).toEqual([["close", 1, true], ["check", 1, true]]);
 
-      const head: HTMLElement = find(".ours .pane-head");
-      const take: DOMRect = box(find(".take-ours"));
-      const headBox: DOMRect = box(head);
-      const label: DOMRect = box(find(".take-ours .nol-toolbar-button-label"));
-      expect([rem(take.height), rem(headBox.right - label.right), rem(label.left - take.left)]).toEqual([1.5, 0.75, 0.375]);
-      expect(rem(take.top - headBox.top)).toBe(rem(headBox.bottom - head.clientTop - parseFloat(getComputedStyle(head).borderBottomWidth) - take.bottom));
+      const head: HTMLElement = ConflictLook.find(element, ".ours .pane-head");
+      const take: DOMRect = Geometry.box(ConflictLook.find(element, ".take-ours"));
+      const headBox: DOMRect = Geometry.box(head);
+      const label: DOMRect = Geometry.box(ConflictLook.find(element, ".take-ours .nol-toolbar-button-label"));
+      expect([Geometry.rem(take.height), Geometry.rem(headBox.right - label.right), Geometry.rem(label.left - take.left)]).toEqual([1.5, 0.75, 0.375]);
+      expect(Geometry.rem(take.top - headBox.top)).toBe(Geometry.rem(headBox.bottom - head.clientTop - parseFloat(getComputedStyle(head).borderBottomWidth) - take.bottom));
 
-      await untilAsync(element, () => !Object.isNull(element.querySelector(".ours .code .nol-code-editor-line")));
-      const code: DOMRect = box(find(".ours .code"));
-      const scroller: DOMRect = box(find(".ours .code .nol-code-editor-scroller"));
-      const line: DOMRect = box(find(".ours .code .nol-code-editor-line"));
-      expect([rem(scroller.left - code.left), rem(code.right - scroller.right), rem(scroller.top - code.top), rem(line.left - code.left), rem(line.top - code.top)])
+      await Wait.until(() => !Object.isNull(element.querySelector(".ours .code .nol-code-editor-line")));
+      const code: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code"));
+      const scroller: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code .nol-code-editor-scroller"));
+      const line: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code .nol-code-editor-line"));
+      expect([Geometry.rem(scroller.left - code.left), Geometry.rem(code.right - scroller.right), Geometry.rem(scroller.top - code.top), Geometry.rem(line.left - code.left), Geometry.rem(line.top - code.top)])
         .toEqual([0, 0, 0, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
     });
+
   it.each(AppearanceFixture.modes)("lays the merge editor's Ours and Theirs side by side over the result as the frame's cards, a quarter rem apart, each under its 2rem head, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
@@ -138,41 +111,40 @@ describe("GitConflictsComponent in the kit's look", () => {
       const element: HTMLElement = fixture.nativeElement;
       element.style.width = "80rem";
       element.style.height = "40rem";
-      await untilAsync(element, () => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
+      await Wait.until(() => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
       await fixture.whenStable();
 
-      const find = (selector: string): HTMLElement => element.querySelector<HTMLElement>(selector) ?? element;
-      const cards: readonly HTMLElement[] = [".nol-merge-editor-side:first-child", ".nol-merge-editor-side:last-child", ".nol-merge-editor-output"].map(find);
-      const ours: DOMRect = box(find(".nol-merge-editor-side:first-child"));
-      const theirs: DOMRect = box(find(".nol-merge-editor-side:last-child"));
-      const result: DOMRect = box(find(".nol-merge-editor-output"));
-      expect([rem(theirs.left - ours.right), rem(result.top - ours.bottom), rem(result.top - theirs.bottom), rem(result.left - ours.left), rem(result.right - theirs.right)])
+      const cards: readonly HTMLElement[] = [".nol-merge-editor-side:first-child", ".nol-merge-editor-side:last-child", ".nol-merge-editor-output"].map(t => ConflictLook.find(element, t));
+      const ours: DOMRect = Geometry.box(ConflictLook.find(element, ".nol-merge-editor-side:first-child"));
+      const theirs: DOMRect = Geometry.box(ConflictLook.find(element, ".nol-merge-editor-side:last-child"));
+      const result: DOMRect = Geometry.box(ConflictLook.find(element, ".nol-merge-editor-output"));
+      expect([Geometry.rem(theirs.left - ours.right), Geometry.rem(result.top - ours.bottom), Geometry.rem(result.top - theirs.bottom), Geometry.rem(result.left - ours.left), Geometry.rem(result.right - theirs.right)])
         .toEqual([0.25, 0.25, 0.25, 0, 0]);
-      expect(cards.map(card => [rem(parseFloat(getComputedStyle(card).borderTopLeftRadius)), getComputedStyle(card).backgroundColor]))
-        .toEqual(cards.map(() => [0.5, resolve("var(--nol-panel)")]));
+      expect(cards.map(card => [Geometry.rem(parseFloat(getComputedStyle(card).borderTopLeftRadius)), getComputedStyle(card).backgroundColor]))
+        .toEqual(cards.map(() => [0.5, ConflictLook.color("var(--nol-panel)")]));
 
       const heads: readonly (readonly number[])[] = cards.map(card => {
         const head: HTMLElement = card.querySelector<HTMLElement>(":scope > .pane-head") ?? card;
-        const last: DOMRect = box(head.lastElementChild?.querySelector(".nol-toolbar-button-label") ?? head.lastElementChild);
-        return [rem(box(head).top - box(card).top - card.clientTop), rem(box(head).height), rem(box(head).right - last.right), rem(box(head.firstElementChild).left - box(head).left)];
+        const last: DOMRect = Geometry.box(head.lastElementChild?.querySelector(".nol-toolbar-button-label") ?? head.lastElementChild);
+        return [Geometry.rem(Geometry.box(head).top - Geometry.box(card).top - card.clientTop), Geometry.rem(Geometry.box(head).height), Geometry.rem(Geometry.box(head).right - last.right), Geometry.rem(Geometry.box(head.firstElementChild).left - Geometry.box(head).left)];
       });
       expect(heads).toEqual([[0, 2, 0.75, 0.75], [0, 2, 0.75, 0.75], [0, 2, 0.75, 0.75]]);
-      expect([getComputedStyle(find(".pane-head.ours .bar")).backgroundColor, getComputedStyle(find(".pane-head.theirs .bar")).backgroundColor])
-        .toEqual([resolve("var(--nol-author-3)"), resolve("var(--nol-author-5)")]);
-      const next: DOMRect = box(find(".next"));
-      const label: DOMRect = box(find(".next .nol-toolbar-button-label"));
-      expect([rem(next.height), label.width > 0, element.querySelector(".nol-merge-editor-bar")]).toEqual([1.5, true, null]);
+      expect([getComputedStyle(ConflictLook.find(element, ".pane-head.ours .bar")).backgroundColor, getComputedStyle(ConflictLook.find(element, ".pane-head.theirs .bar")).backgroundColor])
+        .toEqual([ConflictLook.color("var(--nol-author-3)"), ConflictLook.color("var(--nol-author-5)")]);
+      const next: DOMRect = Geometry.box(ConflictLook.find(element, ".next"));
+      const label: DOMRect = Geometry.box(ConflictLook.find(element, ".next .nol-toolbar-button-label"));
+      expect([Geometry.rem(next.height), label.width > 0, element.querySelector(".nol-merge-editor-bar")]).toEqual([1.5, true, null]);
 
-      find(".show-base").click();
-      await untilAsync(element, () => !Object.isNull(element.querySelector(".nol-merge-editor-base > .pane-head")));
+      ConflictLook.find(element, ".show-base").click();
+      await Wait.until(() => !Object.isNull(element.querySelector(".nol-merge-editor-base > .pane-head")));
       await fixture.whenStable();
-      const columns: readonly DOMRect[] = [...element.querySelectorAll(".nol-merge-editor-side")].map(box);
-      const baseCard: HTMLElement = find(".nol-merge-editor-base");
-      const baseHead: DOMRect = box(find(".nol-merge-editor-base > .pane-head"));
-      expect(columns.slice(1).map((t, i) => rem(t.left - (columns[i]?.right ?? 0)))).toEqual([0.25, 0.25]);
-      expect([rem(baseHead.top - box(baseCard).top - baseCard.clientTop), rem(baseHead.height), rem(box(find(".nol-merge-editor-base > .pane-head .pane-icon")).left - baseHead.left)])
+      const columns: readonly DOMRect[] = [...element.querySelectorAll(".nol-merge-editor-side")].map(t => Geometry.box(t));
+      const baseCard: HTMLElement = ConflictLook.find(element, ".nol-merge-editor-base");
+      const baseHead: DOMRect = Geometry.box(ConflictLook.find(element, ".nol-merge-editor-base > .pane-head"));
+      expect(columns.slice(1).map((t, i) => Geometry.rem(t.left - (columns[i]?.right ?? 0)))).toEqual([0.25, 0.25]);
+      expect([Geometry.rem(baseHead.top - Geometry.box(baseCard).top - baseCard.clientTop), Geometry.rem(baseHead.height), Geometry.rem(Geometry.box(ConflictLook.find(element, ".nol-merge-editor-base > .pane-head .pane-icon")).left - baseHead.left)])
         .toEqual([0, 2, 0.75]);
-      expect(getComputedStyle(find(".show-base")).backgroundColor).toBe(resolve("var(--nol-toolbar-hover)"));
+      expect(getComputedStyle(ConflictLook.find(element, ".show-base")).backgroundColor).toBe(ConflictLook.color("var(--nol-toolbar-hover)"));
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-base-${mode}.png` });
 
@@ -202,7 +174,7 @@ describe("GitConflictsComponent in the kit's look", () => {
     const element: HTMLElement = fixture.nativeElement;
     element.style.width = "39.5rem";
     element.style.height = "27rem";
-    await untilAsync(element, () => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
+    await Wait.until(() => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
     await fixture.whenStable();
 
     await page.screenshot({ element, path: `${screenshots}/git-conflicts-narrow-${mode}.png` });
@@ -231,32 +203,21 @@ describe("GitConflictsComponent in the kit's look", () => {
       const element: HTMLElement = fixture.nativeElement;
       element.style.width = "30rem";
       element.style.height = "40rem";
-      await untilAsync(element, () => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
+      await Wait.until(() => !Object.isNull(element.querySelector(".nol-merge-editor-output .pane-head")));
       await fixture.whenStable();
-      const banner: DOMRect = box(element.querySelector(".operation"));
-      const text: DOMRect = box(element.querySelector(".operation-text"));
-      const whole = (selector: string): readonly boolean[] => {
-        const button: HTMLElement | null = element.querySelector<HTMLElement>(selector);
-        const label: HTMLElement | null = button?.querySelector<HTMLElement>(".nol-button-label") ?? null;
-        return [(label?.scrollWidth ?? 1) <= (label?.clientWidth ?? 0), box(button).left >= banner.left && box(button).right <= banner.right];
-      };
-      const commitOf = (side: string): readonly unknown[] => {
-        const head: Element | null = element.querySelector(`.pane-head.${side}`);
-        const commit: Element | null = head?.querySelector(".side-commit") ?? null;
-        const label: DOMRect = box(head?.querySelector(".label") ?? null);
-        return [commit?.textContent?.trim() ?? "", box(commit).width > 0 && box(commit).left >= label.left - 0.5 && box(commit).right <= label.right + 0.5];
-      };
+      const banner: DOMRect = Geometry.box(element.querySelector(".operation"));
+      const text: DOMRect = Geometry.box(element.querySelector(".operation-text"));
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-30rem-${mode}.png` });
-      expect([whole(".operation .abort"), whole(".operation .continue")]).toEqual([[true, true], [true, true]]);
+      expect([ConflictLook.wholeIn(element, ".operation .abort", banner), ConflictLook.wholeIn(element, ".operation .continue", banner)]).toEqual([[true, true], [true, true]]);
       expect(RightEdge.missesOf(element, RightEdge.endOf(element.querySelector(".operation .continue") ?? element), [".pane-head.theirs .take-theirs"])).toEqual([]);
-      expect(box(element.querySelector(".operation .abort")).top).toBeGreaterThanOrEqual(text.bottom);
-      expect([commitOf("ours"), commitOf("theirs")]).toEqual([["· 3b9f001", true], ["· e07a3c2", true]]);
+      expect(Geometry.box(element.querySelector(".operation .abort")).top).toBeGreaterThanOrEqual(text.bottom);
+      expect([ConflictLook.commitOf(element, "ours"), ConflictLook.commitOf(element, "theirs")]).toEqual([["· 3b9f001", true], ["· e07a3c2", true]]);
       expect(GitLayout.problemsOf(element).filter(t => !t.startsWith("scrolls sideways: div.nol-code-editor-scroller "))).toEqual([]);
       const heads: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".pane-head")];
       expect(heads.flatMap(head => [...head.querySelectorAll<HTMLElement>("button")].map(button => {
         const label: HTMLElement | null = button.querySelector<HTMLElement>(".nol-toolbar-button-label, .nol-button-label");
-        return [button.className.split(" ")[0], (label?.scrollWidth ?? 0) <= (label?.clientWidth ?? 0), box(button).left >= box(head).left && box(button).right <= box(head).right];
+        return [button.className.split(" ")[0], (label?.scrollWidth ?? 0) <= (label?.clientWidth ?? 0), Geometry.box(button).left >= Geometry.box(head).left && Geometry.box(button).right <= Geometry.box(head).right];
       }))).toEqual(heads.flatMap(head => [...head.querySelectorAll<HTMLElement>("button")].map(button => [button.className.split(" ")[0], true, true])));
     });
 });
