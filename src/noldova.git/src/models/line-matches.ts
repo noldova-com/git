@@ -10,6 +10,23 @@ import { Resources } from "../resources.ts";
 
 export class LineMatches {
   public static of(old: readonly string[], lines: readonly string[]): ReadonlySet<number> {
+    let start = 0;
+    while (start < old.length && start < lines.length && old[start] === lines[start])
+      start++;
+    let end = 0;
+    while (end < old.length - start && end < lines.length - start && old[old.length - 1 - end] === lines[lines.length - 1 - end])
+      end++;
+    const oldMiddle = old.slice(start, old.length - end);
+    const middle = lines.slice(start, lines.length - end);
+    const kept = LineMatches.diff(oldMiddle, middle) ?? LineMatches.byContent(oldMiddle, middle);
+    return new Set<number>([
+      ...Array.from({ length: start }, (_, i) => i),
+      ...[...kept].map(t => t + start),
+      ...Array.from({ length: end }, (_, i) => lines.length - end + i)
+    ]);
+  }
+
+  private static diff(old: readonly string[], lines: readonly string[]): ReadonlySet<number> | null {
     const offset = Resources.lineDiffEdits + 1;
     const ends: number[] = new Array<number>(2 * offset + 1).fill(0);
     const trace: (readonly number[])[] = [];
@@ -27,7 +44,22 @@ export class LineMatches {
           return LineMatches.matched(trace, offset, x, y);
       }
     }
-    return new Set<number>();
+    return null;
+  }
+
+  private static byContent(old: readonly string[], lines: readonly string[]): ReadonlySet<number> {
+    const left = new Map<string, number>();
+    for (const line of old)
+      left.set(line, (left.get(line) ?? 0) + 1);
+    const kept = new Set<number>();
+    for (const [i, line] of lines.entries()) {
+      const count = left.get(line) ?? 0;
+      if (count > 0) {
+        left.set(line, count - 1);
+        kept.add(i);
+      }
+    }
+    return kept;
   }
 
   private static start(ends: readonly number[], offset: number, diagonal: number, edits: number): number {
