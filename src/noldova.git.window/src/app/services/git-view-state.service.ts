@@ -325,8 +325,8 @@ export class GitViewStateService {
     return !Object.isNull(folder) && (await this.readJournalAsync(folder))?.checkpoints === true;
   }
 
-  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean): Promise<boolean> {
-    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel, (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn));
+  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean, showsStale: boolean = false): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel, (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn), showsStale);
   }
 
   public async switchBranchAsync(name: string): Promise<void> {

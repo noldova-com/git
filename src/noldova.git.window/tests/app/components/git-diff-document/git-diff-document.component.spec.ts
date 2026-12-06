@@ -32,6 +32,8 @@ describe("GitDiffDocumentComponent", () => {
     new DiffHunk(1, 2, 1, 2, "", [new DiffLine(LineKind.Context, 1, 1, "one"), new DiffLine(LineKind.Removed, 2, null, "two"), new DiffLine(LineKind.Added, null, 2, "2")])], false)],
   0, 0, false);
 
+  const basedOn: (params: unknown) => unknown = params => params instanceof Object && "basedOn" in params ? params.basedOn : null;
+
   class Screen {
     public readonly context: FakeWindowPartContext;
     public readonly fixture: ComponentFixture<GitDiffDocumentComponent>;
@@ -393,23 +395,59 @@ describe("GitDiffDocumentComponent", () => {
       .toEqual([0, [{ folder: GitFixtures.folder, scope: { kind: "Worktree" } }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
   });
 
-  it("stages a change edited before the status reads only once that edit saves", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": null }, false, ["git.status", "git.saveFile"]);
-    const status: JsonValue = GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson();
+  it("stages a change edited before the status reads only once that edit saves, based on the status read after the save", async () => {
+    let disk: string = "f1";
+    const stageLines: () => JsonValue | Error = () => basedOn(screen.requested("git.stageLines").at(-1)) === disk ? null : GitFixtures.failure(FailureCode.Stale);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": stageLines }, false, ["git.status", "git.saveFile"]);
+    const status: () => JsonValue = () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: disk }).toJson();
     await screen.untilEditorAsync();
 
     screen.type("x");
     await screen.pressAsync("Stage this change");
     await Wait.until(() => screen.requested("git.status").length === 2);
-    await screen.held.answerAsync("git.status", status);
-    await screen.held.answerAsync("git.status", status);
+    await screen.held.answerAsync("git.status", status());
+    await screen.held.answerAsync("git.status", status());
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await Wait.drainedAsync();
     const before: number = screen.requested("git.stageLines").length;
+    disk = "f2";
     save(null);
+    await screen.held.answerAsync("git.status", status());
     await Wait.until(() => screen.requested("git.stageLines").length === 1);
+    await screen.held.answerAsync("git.status", status());
+    await Wait.drainedAsync();
 
-    expect([before, screen.requested("git.saveFile")]).toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })]]);
+    expect([before, screen.requested("git.saveFile"), screen.requested("git.stageLines"), screen.context.callsOf("postNotificationAsync")])
+      .toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })], [expect.objectContaining({ lines: [1, 2], basedOn: "f2" })], []]);
+  });
+
+  it("stages nothing when the change's save fails", async () => {
+    const handled: unknown[] = [];
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": null }, false, ["git.saveFile"]);
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    await screen.pressAsync("Stage this change");
+    save(GitFixtures.failure(FailureCode.Refused, null, "The file can't be saved."));
+    await Wait.until(() => handled.length === 1);
+    await Wait.drainedAsync();
+
+    expect([screen.requested("git.diff"), screen.requested("git.stageLines")]).toEqual([[], []]);
+  });
+
+  it("says why Stage was refused when the status moved before git staged the change", async () => {
+    const moved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": GitFixtures.failure(FailureCode.Stale, null, moved) });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    await screen.pressAsync("Stage this change");
+    await Wait.until(() => screen.context.callsOf("postNotificationAsync").length === 1);
+
+    expect(screen.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Stage", moved)]]);
   });
 
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {

@@ -42,7 +42,7 @@ export class GitDiffDocumentComponent {
   private isSaving: boolean = false;
   private isDirty: boolean = false;
   private loaded: string = "";
-  private saving: Promise<void> = Promise.resolve();
+  private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
 
@@ -158,21 +158,32 @@ export class GitDiffDocumentComponent {
 
   private async stageAsync(target: GitDiffTarget, change: LineChange): Promise<void> {
     try {
-      await this.saving;
-      await this.state.refreshAsync();
-      this.resumeSave();
-      await this.saving;
+      if (!await this.saveFirstAsync())
+        return;
       const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree);
       const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
       const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
       if (lines.length > 0)
-        await this.state.stageLinesAsync(target.path, lines, target.staged);
+        await this.state.stageLinesAsync(target.path, lines, target.staged, true);
     } catch (error) {
       this.errors.handleError(error);
     }
   }
 
-  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<void> {
+  private async saveFirstAsync(): Promise<boolean> {
+    let isSaved: boolean = await this.saving;
+    if (!Object.isNull(this.resume)) {
+      await this.state.refreshAsync();
+      this.resumeSave();
+      isSaved = await this.saving;
+    }
+    if (isSaved)
+      await this.state.refreshAsync();
+
+    return isSaved;
+  }
+
+  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
     this.isSaving = true;
     try {
       while (this.isDirty) {
@@ -181,19 +192,23 @@ export class GitDiffDocumentComponent {
           this.resume = () => {
             this.saving = this.saveAsync(target, diff);
           };
-          return;
+          return false;
         }
         this.isDirty = false;
         const text: string = diff.modified.text();
         await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
         this.loaded = text;
       }
+
+      return true;
     } catch (error) {
       this.isDirty = false;
       if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
         this.changedOnDisk.set(true);
       else
         this.errors.handleError(error);
+
+      return false;
     } finally {
       this.isSaving = false;
     }
