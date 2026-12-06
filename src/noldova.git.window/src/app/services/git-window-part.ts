@@ -88,6 +88,8 @@ export class GitWindowPart implements IWindowPart {
     }
     context.registerDocument(new DocumentContribution(Resources.conflictsDocumentName,
       () => import("../components/git-conflicts/git-conflicts.component.ts").then(t => t.GitConflictsComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.diffDocumentName,
+      () => import("../components/git-diff-document/git-diff-document.component.ts").then(t => t.GitDiffDocumentComponent), ContentPadding.None));
     if (takesHistory) {
       context.registerDocument(new DocumentContribution(Resources.rebaseDocumentName,
         () => import("../components/git-rebase/git-rebase.component.ts").then(t => t.GitRebaseComponent), ContentPadding.None));

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { describe, test } from "vitest";
 
-import { ConflictKind, FileChange, FileState, LineKind, OperationKind, SigningFormat, UndoMode } from "@noldova/git.protocol";
+import { ConflictKind, FileChange, FileState, GitNames, LineKind, OperationKind, SigningFormat, UndoMode } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../src/enums/captured-change.ts";
 import { TreeWatch } from "../src/enums/tree-watch.ts";
@@ -583,6 +583,19 @@ describe("Resources", () => {
     assert.equal(Resources.resolutionMarkersLeft, "The resolved text still has conflict marker lines. Resolve every conflict first. Nothing changed.");
     assert.equal(Resources.noOperation, "No merge, rebase, cherry-pick or revert is in progress, so there is nothing to continue, skip or abort.");
     assert.equal(Resources.fileOutsideRepository, "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.");
+    assert.deepEqual([Resources.fileInGitFolder, Resources.fileNotSavable, Resources.fileChanged], [
+      "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.",
+      "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.",
+      "The file changed on disk since it was opened; reload it to see the change. Nothing was saved."
+    ]);
+    assert.deepEqual([Resources.byteOrderMark, Resources.carriageReturnLineFeed, Resources.lineFeed, Resources.fileTextBytes], [String.fromCharCode(0xfeff), "\r\n", "\n",
+      4 * 1024 * 1024]);
+    assert.deepEqual([Resources.indexEntryArguments, Resources.headEntryArguments, Resources.lsTreeCommand],
+      [["--literal-pathspecs", "ls-files", "-z", "--stage"], ["ls-tree", "-z", "HEAD"], "ls-tree"]);
+    assert.deepEqual(Resources.indexEntryPattern.exec("100644 0123456789012345678901234567890123456789 0\ta b.txt")?.slice(1), ["100644", "0123456789012345678901234567890123456789", "a b.txt"]);
+    assert.equal(Resources.indexEntryPattern.test("100644 0123456789012345678901234567890123456789 2\ta.txt"), false);
+    assert.deepEqual(Resources.headEntryPattern.exec("160000 commit 0123456789012345678901234567890123456789\tsub")?.slice(1), ["160000", "0123456789012345678901234567890123456789", "sub"]);
+    assert.equal(Resources.writeWorks[GitNames.saveFileMethod], "Saving a file in");
     assert.deepEqual(Resources.rerereSettings, ["-c", "rerere.enabled=true"]);
     assert.deepEqual(Resources.acceptEditorSettings, ["-c", "core.editor=true"]);
     assert.deepEqual(Resources.unmergedArguments, ["--literal-pathspecs", "ls-files", "-z", "--stage", "--unmerged"]);

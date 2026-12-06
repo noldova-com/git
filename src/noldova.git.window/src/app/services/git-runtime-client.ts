@@ -36,6 +36,8 @@ import {
   GitDiffParams,
   GitFailure,
   GitFetchParams,
+  GitFileTexts,
+  GitFileTextsParams,
   GitStashParams,
   GitFolderParams,
   GitMarkerCheck,
@@ -64,6 +66,7 @@ import {
   type RebaseStep,
   GitPushParams,
   GitResolveParams,
+  GitSaveFileParams,
   GitStatus,
   GitTagAtParams,
   GitTagParams,
@@ -309,6 +312,14 @@ export class GitRuntimeClient {
 
   public async conflictAsync(folder: string, path: string): Promise<GitConflict> {
     return GitConflict.fromJson(await this.context.requestAsync(GitNames.conflictMethod, new GitConflictParams(folder, path).toJson()));
+  }
+
+  public async fileTextsAsync(folder: string, path: string, staged: boolean): Promise<GitFileTexts> {
+    return GitFileTexts.fromJson(await this.context.requestAsync(GitNames.fileTextsMethod, new GitFileTextsParams(folder, path, staged).toJson()));
+  }
+
+  public async saveFileAsync(folder: string, path: string, text: string, expected: string, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.saveFileMethod, new GitSaveFileParams(folder, path, text, expected, basedOn).toJson());
   }
 
   public async markerCheckAsync(folder: string): Promise<GitMarkerCheck> {

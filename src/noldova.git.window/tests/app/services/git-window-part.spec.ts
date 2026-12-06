@@ -14,6 +14,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitAccountsComponent } from "../../../src/app/components/git-accounts/git-accounts.component.ts";
 import { GitConflictsComponent } from "../../../src/app/components/git-conflicts/git-conflicts.component.ts";
+import { GitDiffDocumentComponent } from "../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitRebaseComponent } from "../../../src/app/components/git-rebase/git-rebase.component.ts";
 import { GitRebasePreviewComponent } from "../../../src/app/components/git-rebase-preview/git-rebase-preview.component.ts";
 import { GitCommandLogComponent } from "../../../src/app/components/git-command-log/git-command-log.component.ts";
@@ -79,7 +80,7 @@ describe("GitWindowPart", () => {
 
     expect(answers).toEqual([false, true, true, false, false]);
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
-    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerView",
+    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
       "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "provideUndo", "onEvent"]);
@@ -149,7 +150,7 @@ describe("GitWindowPart", () => {
 
     expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
       [Resources.viewName, Resources.commandLogViewName, Resources.conflictDetailViewName],
-      [Resources.conflictsDocumentName],
+      [Resources.conflictsDocumentName, Resources.diffDocumentName],
       [Resources.openCommandLogCommand, Resources.openConflictsCommand, ...GitViewCommands.contributions(new GitActionNotices(new FakeWindowPartContext(), "git")).map(t => t.name)],
       null
     ]);
@@ -188,7 +189,7 @@ describe("GitWindowPart", () => {
 
     expect([views, documents, commands, GitStatusBar.stateOf("/work/site", GitFixtures.status([], null, { branch: "main" })).command]).toEqual([
       [Resources.commandLogViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
-      [Resources.historyDocumentName, Resources.commitDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName],
+      [Resources.historyDocumentName, Resources.commitDocumentName, Resources.conflictsDocumentName, Resources.diffDocumentName, Resources.rebaseDocumentName],
       [Resources.openHistoryCommand, Resources.openCommandLogCommand, Resources.openConflictsCommand],
       Resources.openHistoryCommand
     ]);
@@ -223,7 +224,7 @@ describe("GitWindowPart", () => {
 
     expect([views, documents]).toEqual([
       [Resources.viewName, Resources.commandLogViewName, Resources.commitDetailViewName, Resources.conflictDetailViewName, Resources.rebasePreviewViewName],
-      [Resources.historyDocumentName, Resources.conflictsDocumentName, Resources.rebaseDocumentName]
+      [Resources.historyDocumentName, Resources.conflictsDocumentName, Resources.diffDocumentName, Resources.rebaseDocumentName]
     ]);
   });
 
@@ -545,7 +546,7 @@ describe("GitWindowPart", () => {
     expect(JSON.parse(localStorage.getItem("git.commandLogs") ?? "null")).toEqual(["C:\\Repos\\commitline\\", "/home/kim/site"]);
   });
 
-  it("registers the history, conflict and rebase documents, loading their components with no padding, and commands that open the history and the conflicts for a folder, leaving the repositories opened lately to the history's first read", async () => {
+  it("registers the history, conflict, diff and rebase documents, loading their components with no padding, and commands that open the history and the conflicts for a folder, leaving the repositories opened lately to the history's first read", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.allow("provideUndo");
     const documents: DocumentContribution[] = [];
@@ -582,8 +583,10 @@ describe("GitWindowPart", () => {
     expect(await document?.loadComponent()).toBe(GitHistoryComponent);
     expect([documents[1]?.name, documents[1]?.padding]).toEqual(["git.conflicts", ContentPadding.None]);
     expect(await documents[1]?.loadComponent()).toBe(GitConflictsComponent);
-    expect([documents[2]?.name, documents[2]?.padding]).toEqual(["git.interactiveRebase", ContentPadding.None]);
-    expect(await documents[2]?.loadComponent()).toBe(GitRebaseComponent);
+    expect([documents[2]?.name, documents[2]?.padding]).toEqual(["git.diffDocument", ContentPadding.None]);
+    expect(await documents[2]?.loadComponent()).toBe(GitDiffDocumentComponent);
+    expect([documents[3]?.name, documents[3]?.padding]).toEqual(["git.interactiveRebase", ContentPadding.None]);
+    expect(await documents[3]?.loadComponent()).toBe(GitRebaseComponent);
     expect([commands[2]?.name, commands[2]?.title, commands[2]?.icon, await commands[2]?.runAsync({ folder: "/home/kim/site/" })]).toEqual([
       "git.openConflicts", "Open conflicts", "warning", null
     ]);
@@ -632,7 +635,7 @@ describe("GitWindowPart", () => {
     const part: GitWindowPart = new GitWindowPart();
     await part.activateAsync(context);
     onTestFinished(() => part.deactivateAsync());
-    const document: DocumentContribution | undefined = documents[3];
+    const document: DocumentContribution | undefined = documents[4];
     const command: CommandContribution | undefined = commands[3];
 
     expect([GitWorkspaces.list().map(t => t.name), GitRecentRepositories.recent()]).toEqual([["Sites"], ["/work/app"]]);

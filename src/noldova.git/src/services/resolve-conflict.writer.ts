@@ -6,15 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { realpath, writeFile } from "node:fs/promises";
-import path from "node:path";
-
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { ConflictKind, ConflictResolution, GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts";
-import { FileOutsideRepositoryException } from "../exceptions/file-outside-repository.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { ResolutionMarkersLeftException } from "../exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../exceptions/resolution-not-offered.exception.ts";
@@ -30,6 +26,7 @@ import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { WorktreeFile } from "./worktree-file.ts";
 
 export class ResolveConflictWriter implements IGitWrite {
   public readonly method: string = GitNames.resolveConflictMethod;
@@ -86,7 +83,7 @@ export class ResolveConflictWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
     switch (this.resolution) {
       case ConflictResolution.Text:
-        await this.writeTextAsync(folders.top);
+        await WorktreeFile.writeTextAsync(folders, this.file, this.text ?? "");
         break;
       case ConflictResolution.Ours:
       case ConflictResolution.Theirs:
@@ -98,15 +95,6 @@ export class ResolveConflictWriter implements IGitWrite {
         return;
     }
     await this.runGitAsync(folders, Resources.resolveAddArguments, Resources.addCommand, signal);
-  }
-
-  private async writeTextAsync(top: string): Promise<void> {
-    const target = path.join(top, this.file);
-    const [folder, root] = await Promise.all([realpath(path.dirname(target)), realpath(top)]);
-    const relative = path.relative(root, folder);
-    if (relative.split(path.sep)[0] === Resources.parentFolder || path.isAbsolute(relative))
-      throw new FileOutsideRepositoryException();
-    await writeFile(path.join(folder, path.basename(target)), this.text ?? "", Resources.utf8Encoding);
   }
 
   private async runGitAsync(folders: RepositoryFolders, options: readonly string[], command: string, signal?: AbortSignal): Promise<void> {

@@ -200,6 +200,7 @@ export class Resources {
     [GitNames.resetMethod]: "Resetting",
     [GitNames.resolveConflictMethod]: "Resolving a conflict in",
     [GitNames.revertMethod]: "Reverting in",
+    [GitNames.saveFileMethod]: "Saving a file in",
     [GitNames.skipOperationMethod]: "Skipping a step in",
     [GitNames.stageLinesMethod]: "Staging lines in",
     [GitNames.stageMethod]: "Staging in",
@@ -872,6 +873,12 @@ export class Resources {
   public static readonly mergedTextBytes: number = 16 * 1024 * 1024;
   public static readonly binaryProbeBytes: number = 8000;
   public static readonly textModes: readonly string[] = ["100644", "100755"];
+  public static readonly indexEntryArguments: readonly string[] = ["--literal-pathspecs", "ls-files", "-z", "--stage"];
+  public static readonly indexEntryPattern: RegExp = /^(\d{6}) ([0-9a-f]{40,64}) 0\t(.*)$/su;
+  public static readonly headEntryArguments: readonly string[] = ["ls-tree", "-z", "HEAD"];
+  public static readonly headEntryPattern: RegExp = /^(\d{6}) [a-z]+ ([0-9a-f]{40,64})\t(.*)$/su;
+  public static readonly lsTreeCommand: string = "ls-tree";
+  public static readonly fileTextBytes: number = 4 * 1024 * 1024;
   public static readonly stageKinds: ReadonlyMap<string, ConflictKind> = new Map([["123", ConflictKind.BothModified], ["23", ConflictKind.BothAdded],
     ["1", ConflictKind.BothDeleted], ["2", ConflictKind.AddedByUs], ["3", ConflictKind.AddedByThem], ["13", ConflictKind.DeletedByUs],
     ["12", ConflictKind.DeletedByThem]]);
@@ -897,6 +904,12 @@ export class Resources {
   public static readonly skipMerge: string = "A merge can't be skipped. Continue it once its files are resolved, or abort it.";
   public static readonly skipEditStop: string = "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.";
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
+  public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
+  public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
+  public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
+  public static readonly byteOrderMark: string = "\uFEFF";
+  public static readonly carriageReturnLineFeed: string = "\r\n";
+  public static readonly lineFeed: string = "\n";
   public static readonly offeredResolutions: Readonly<Record<ConflictKind, readonly ConflictResolution[]>> = {
     [ConflictKind.BothModified]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
     [ConflictKind.BothAdded]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],

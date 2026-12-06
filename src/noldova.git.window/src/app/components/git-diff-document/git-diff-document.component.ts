@@ -1,0 +1,154 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
+  type WritableSignal } from "@angular/core";
+import { TextDocument, UndoHistory } from "@noldova/code.editor";
+import { DocumentDiff } from "@noldova/code.editor.diff";
+import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
+import { ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
+
+import { GitDiffTarget } from "../../models/git-diff-target.ts";
+import { GitDiffView } from "../../models/git-diff-view.ts";
+import { Resources } from "../../../resources.ts";
+import { GitCodeColors } from "../../services/git-code-colors.ts";
+import { GitFolder } from "../../services/git-folder.ts";
+import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewStateService } from "../../services/git-view-state.service.ts";
+
+@Component({
+  selector: "nol-git-diff-document",
+  imports: [ButtonComponent, DiffEditorComponent, ToolbarButtonComponent],
+  providers: [GitViewStateService],
+  templateUrl: "./git-diff-document.component.html",
+  styleUrl: "./git-diff-document.component.css"
+})
+export class GitDiffDocumentComponent {
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly colors: GitCodeColors = inject(GitCodeColors);
+  private readonly client: GitRuntimeClient = new GitRuntimeClient(inject(WindowPartTokens.context));
+  private reads: number = 0;
+  private isSaving: boolean = false;
+  private isDirty: boolean = false;
+  private loaded: string = "";
+  private unlisten: () => void = () => undefined;
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly state: GitViewStateService = inject(GitViewStateService);
+  protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
+  protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
+  protected readonly binary: WritableSignal<boolean> = signal(false);
+  protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
+  protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
+  protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.indexLabel);
+  protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.indexLabel : Resources.workingTreeLabel);
+  private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
+  private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
+
+  public readonly instance: InputSignal<string> = input.required<string>();
+
+  public constructor() {
+    effect(() => {
+      const target: GitDiffTarget = this.target();
+      this.status();
+      untracked(() => void this.readAsync(target));
+    });
+    const folder: Signal<string> = computed(() => this.target().folder);
+    const destroy: DestroyRef = inject(DestroyRef);
+    destroy.onDestroy(GitFolder.follow(folder, inject(WindowPartTokens.activeDocument)));
+    destroy.onDestroy(() => this.drop());
+  }
+
+  protected previous(): void {
+    this.editor()?.previousChange();
+  }
+
+  protected next(): void {
+    this.editor()?.nextChange();
+  }
+
+  protected reload(): void {
+    this.changedOnDisk.set(false);
+    void this.readAsync(this.target(), true);
+  }
+
+  private async readAsync(target: GitDiffTarget, isReload: boolean = false): Promise<void> {
+    if (!isReload && this.isHeld())
+      return;
+    const read: number = ++this.reads;
+    try {
+      const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged);
+      if (read !== this.reads || (!isReload && this.isHeld()))
+        return;
+      this.readFailure.set(null);
+      this.binary.set(texts.binary);
+      const view: GitDiffView | null = this.view();
+      if (Object.isNull(view) || view.diff.original.text() !== texts.original || view.diff.modified.text() !== texts.modified)
+        this.show(target, texts);
+    } catch (error) {
+      if (read === this.reads)
+        this.readFailure.set(GitViewStateService.messageOf(error));
+    }
+  }
+
+  private show(target: GitDiffTarget, texts: GitFileTexts): void {
+    this.drop();
+    this.loaded = texts.modified;
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
+    this.unlisten = target.staged ? () => undefined : diff.modified.onChange(() => this.save(target));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified)));
+  }
+
+  private drop(): void {
+    this.unlisten();
+    this.unlisten = () => undefined;
+    this.view()?.diff[Symbol.dispose]();
+  }
+
+  private isHeld(): boolean {
+    return this.isSaving || this.isDirty || this.changedOnDisk();
+  }
+
+  private save(target: GitDiffTarget): void {
+    if (this.changedOnDisk())
+      return;
+    this.isDirty = true;
+    if (!this.isSaving)
+      void this.saveAsync(target);
+  }
+
+  private async saveAsync(target: GitDiffTarget): Promise<void> {
+    this.isSaving = true;
+    try {
+      while (this.isDirty) {
+        this.isDirty = false;
+        const view: GitDiffView | null = this.view();
+        const status: GitStatus | null = this.status();
+        if (!Object.isNull(view) && !Object.isNull(status)) {
+          const text: string = view.diff.modified.text();
+          await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
+          this.loaded = text;
+        }
+      }
+    } catch (error) {
+      this.isDirty = false;
+      if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
+        this.changedOnDisk.set(true);
+      else
+        this.errors.handleError(error);
+    } finally {
+      this.isSaving = false;
+    }
+  }
+}

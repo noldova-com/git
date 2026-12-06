@@ -1,0 +1,31 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+<div class="head">
+  <span class="path muted">{{ target().path }}</span>
+  <span class="sides muted">{{ resources.formatDiffSides(originalLabel(), modifiedLabel()) }}</span>
+  <span class="actions">
+    <button nol-toolbar-button type="button" class="previous" [icon]="resources.previousChangeIcon" [label]="resources.previousChangeLabel" [disabled]="view() === null"
+      (click)="previous()"></button>
+    <button nol-toolbar-button type="button" class="next" [icon]="resources.nextChangeIcon" [label]="resources.nextChangeLabel" [disabled]="view() === null"
+      (click)="next()"></button>
+  </span>
+</div>
+@if (changedOnDisk()) {
+  <div class="changed" role="alert">
+    <span class="changed-text">{{ resources.fileChangedNote }}</span>
+    <button nol-button type="button" class="reload" [variant]="secondary" (click)="reload()">{{ resources.reloadLabel }}</button>
+  </div>
+}
+@if (readFailure(); as failure) {
+  <p class="failure" role="alert">{{ failure }}</p>
+} @else if (binary()) {
+  <p class="quiet">{{ resources.binaryDiffNote }}</p>
+} @else if (view(); as view) {
+  <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide"
+    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged" />
+}

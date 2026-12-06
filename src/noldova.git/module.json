@@ -55,6 +55,8 @@
       "git.forcePush",
       "git.conflict",
       "git.resolveConflict",
+      "git.fileTexts",
+      "git.saveFile",
       "git.markerCheck",
       "git.continueOperation",
       "git.abortOperation",
@@ -77,7 +79,7 @@
     "events": ["git.changed", "git.cloneProgress", "git.undoProgress"],
     "notifications": ["git.actionFailed", "git.actionWarning", "git.actionDone"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
-    "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
+    "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.diffDocument", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],
     "commands": [
       "git.openHistory",
       "git.openCommandLog",

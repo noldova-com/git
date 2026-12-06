@@ -4883,6 +4883,18 @@ export declare class GitNames {
   public static readonly resolveConflictMethod: string;
 
   /**
+   * `git.fileTexts`: reads one path's two sides as text for a side-by-side diff, with {@link GitFileTextsParams}; answers {@link GitFileTexts}.
+   * It changes nothing.
+   */
+  public static readonly fileTextsMethod: string;
+
+  /**
+   * `git.saveFile`: writes one path's worktree file with the text a person edited, with {@link GitSaveFileParams}. It stages nothing, and
+   * writes only an existing regular file of the working tree, outside the git folder, whose text is still the one the editor opened.
+   */
+  public static readonly saveFileMethod: string;
+
+  /**
    * `git.markerCheck`: finds the tracked files, staged or not, that still have a conflict marker line, as `git diff --check` finds them, with
    * {@link GitFolderParams}; answers {@link GitMarkerCheck}. It changes nothing.
    */
@@ -5848,6 +5860,234 @@ export declare class GitResolveParams {
    * ```ts
    * import { ConflictResolution, GitResolveParams } from "@noldova/git.protocol";
    * export const json = new GitResolveParams("/srv/repo", "a.ts", ConflictResolution.Ours, null, "4f2a").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.fileTexts`: the folder, the path to read, and which pair of sides to read.
+ * @example
+ * ```ts
+ * import { GitFileTextsParams } from "@noldova/git.protocol";
+ * export const params: GitFileTextsParams = new GitFileTextsParams("/srv/repo", "src/a.ts", false);
+ * ```
+ */
+export declare class GitFileTextsParams {
+  /**
+   * The repository's folder, an absolute POSIX, drive or UNC path of at most 4096 characters; untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The path, relative to the repository's top folder; untrusted.
+   */
+  public readonly path: string;
+
+  /**
+   * Whether to read the staged change, `HEAD` against the index, rather than the unstaged one, the index against the worktree.
+   */
+  public readonly staged: boolean;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param path The path; relative, without a `..` segment or a NUL, and not starting with a drive letter and a colon, a colon or a backslash.
+   * @param staged Whether to read the staged change.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the path isn't a relative path inside the repository.
+   * @example
+   * ```ts
+   * import { GitFileTextsParams } from "@noldova/git.protocol";
+   * export const params: GitFileTextsParams = new GitFileTextsParams("C:\\work\\repo", "README.md", true);
+   * ```
+   */
+  public constructor(folder: string, path: string, staged: boolean, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitFileTextsParams } from "@noldova/git.protocol";
+   * export const params: GitFileTextsParams = GitFileTextsParams.fromJson({ folder: "/srv/repo", path: "src/a.ts", staged: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitFileTextsParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `folder`, `path` and `staged`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { GitFileTextsParams } from "@noldova/git.protocol";
+   * export const json = new GitFileTextsParams("/srv/repo", "src/a.ts", false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One path's two sides as `git.fileTexts` reads them, for a side-by-side diff.
+ * Unstaged, the original is the index's text and the modified the worktree file's; staged, the original is `HEAD`'s text and the modified the index's.
+ * A side that doesn't exist, such as an untracked file's original or a deleted file's modified, is an empty text.
+ * Each text leaves out a leading UTF-8 byte order mark and keeps its line endings, carriage returns too.
+ * @example
+ * ```ts
+ * import { type GitFileTexts } from "@noldova/git.protocol";
+ * export function isAdded(texts: GitFileTexts): boolean {
+ *   return !texts.binary && texts.original === "";
+ * }
+ * ```
+ */
+export declare class GitFileTexts {
+  /**
+   * The path, relative to the repository's top folder; untrusted.
+   */
+  public readonly path: string;
+
+  /**
+   * The side before the change, or an empty text when it doesn't exist or the path is binary; untrusted.
+   */
+  public readonly original: string;
+
+  /**
+   * The side after the change, or an empty text when it doesn't exist or the path is binary; untrusted.
+   */
+  public readonly modified: string;
+
+  /**
+   * Whether a side isn't UTF-8 text, has a NUL byte near its start, isn't a regular file or is past 4 MiB; then both texts are empty.
+   */
+  public readonly binary: boolean;
+
+  /**
+   * Creates the texts.
+   * @param path The path; relative.
+   * @param original The original text.
+   * @param modified The modified text.
+   * @param binary Whether the path is binary.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the path isn't relative, or a binary path has a text that isn't empty.
+   * @example
+   * ```ts
+   * import { GitFileTexts } from "@noldova/git.protocol";
+   * export const texts: GitFileTexts = new GitFileTexts("a.ts", "old\n", "new\n", false);
+   * ```
+   */
+  public constructor(path: string, original: string, modified: string, binary: boolean, reader?: JsonReader);
+
+  /**
+   * Reads the texts from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The texts' path in error messages; `$` by default.
+   * @returns The texts.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitFileTexts } from "@noldova/git.protocol";
+   * export function read(json: unknown): GitFileTexts {
+   *   return GitFileTexts.fromJson(json);
+   * }
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitFileTexts;
+
+  /**
+   * Writes the texts' JSON form, with the fields `path`, `original`, `modified` and `binary`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { type GitFileTexts } from "@noldova/git.protocol";
+   * export function send(texts: GitFileTexts): string {
+   *   return JSON.stringify(texts.toJson());
+   * }
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.saveFile`: the folder, the path to write, its new text, the text it replaces, and the status it is based on.
+ * @example
+ * ```ts
+ * import { GitSaveFileParams } from "@noldova/git.protocol";
+ * export const params: GitSaveFileParams = new GitSaveFileParams("/srv/repo", "src/a.ts", "saved\n", "loaded\n", "4f2a");
+ * ```
+ */
+export declare class GitSaveFileParams {
+  /**
+   * The repository's folder, an absolute POSIX, drive or UNC path of at most 4096 characters; untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The path, relative to the repository's top folder; untrusted.
+   */
+  public readonly path: string;
+
+  /**
+   * The file's new text, possibly empty, written as UTF-8 with the file's byte order mark kept, and its line feeds written as carriage
+   * return and line feed when the file had any; untrusted.
+   */
+  public readonly text: string;
+
+  /**
+   * The text the editor last loaded or saved; the call fails as `Stale` when the file's text, its byte order mark left out and its line
+   * endings taken as line feeds, differs from it; untrusted.
+   */
+  public readonly expected: string;
+
+  /**
+   * The fingerprint of the status the caller showed; a save doesn't fail when it has moved, since each save moves it.
+   */
+  public readonly basedOn: string;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param path The path; relative, without a `..` segment or a NUL, and not starting with a drive letter and a colon, a colon or a backslash.
+   * @param text The new text.
+   * @param expected The text it replaces.
+   * @param basedOn The status's fingerprint; not empty.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the folder or path is invalid, or the fingerprint is empty.
+   * @example
+   * ```ts
+   * import { GitSaveFileParams } from "@noldova/git.protocol";
+   * export const params: GitSaveFileParams = new GitSaveFileParams("C:\\work\\repo", "README.md", "", "old\n", "4f2a");
+   * ```
+   */
+  public constructor(folder: string, path: string, text: string, expected: string, basedOn: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitSaveFileParams } from "@noldova/git.protocol";
+   * export const params: GitSaveFileParams = GitSaveFileParams.fromJson({ folder: "/srv/repo", path: "a.ts", text: "saved\n", expected: "old\n",
+   *   basedOn: "4f2a" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitSaveFileParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `folder`, `path`, `text`, `expected` and `basedOn`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { GitSaveFileParams } from "@noldova/git.protocol";
+   * export const json = new GitSaveFileParams("/srv/repo", "a.ts", "saved\n", "old\n", "4f2a").toJson();
    * ```
    */
   public toJson(): JsonObject;

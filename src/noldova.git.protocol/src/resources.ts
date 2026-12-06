@@ -236,6 +236,10 @@ export class Resources {
   public static readonly mergedTextExpected: string = "a text exactly when both ours and theirs are texts";
   public static readonly reusedExpected: string = "false, since there is no merged text";
   public static readonly resolutionTextExpected: string = "a text exactly when the resolution is Text";
+  public static readonly stagedField: string = "staged";
+  public static readonly originalField: string = "original";
+  public static readonly modifiedField: string = "modified";
+  public static readonly binaryTextsExpected: string = "an empty text, since a side is binary";
   public static readonly actionField: string = "action";
   public static readonly outcomeField: string = "outcome";
   public static readonly predictionPathsExpected: string = "at least one path exactly when the outcome is Conflicts";

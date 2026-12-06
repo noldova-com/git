@@ -14,11 +14,14 @@ import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitPart } from "../../enums/git-part.ts";
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
+import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitEmptyState } from "../../models/git-empty-state.ts";
+import type { GitFileRow } from "../../models/git-file-row.ts";
 import type { GitFolderLook } from "../../models/git-folder-look.ts";
 import { GitOperationName } from "../../models/git-operation-name.ts";
 import { Resources } from "../../../resources.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
+import { GitDiffDocuments } from "../../services/git-diff-documents.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
 import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
@@ -100,6 +103,10 @@ export class GitViewComponent {
   protected openConflict(folder: string, path: string): void {
     GitResolving.open(folder, path);
     this.context.openDocument(Resources.conflictsDocumentName, folder, Resources.formatConflictsTitle(folder));
+  }
+
+  protected openDiff(folder: string, row: GitFileRow): void {
+    GitDiffDocuments.open(this.context, new GitDiffTarget(folder, row.path, row.group === GitFileGroupKind.Staged));
   }
 
   protected undoDiscard(): void {

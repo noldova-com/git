@@ -1,0 +1,122 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { readFile } from "node:fs/promises";
+
+import "@noldova/context.core";
+import { GitFileTexts, UntrustedSource } from "@noldova/git.protocol";
+
+import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { FileText } from "../models/file-text.ts";
+import { GitArguments } from "../models/git-arguments.ts";
+import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
+import { ProgramRun } from "../models/program-run.ts";
+import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { Resources } from "../resources.ts";
+import { FilePresence } from "./file-presence.ts";
+import type { ProgramRunner } from "./program-runner.ts";
+import { WorktreeFile } from "./worktree-file.ts";
+
+interface IEntry {
+  readonly mode: string;
+  readonly id: string;
+}
+
+export class FileTextsReader {
+  private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
+  private static readonly BLOB_LIMITS: ProgramLimits = new ProgramLimits(Resources.fileTextBytes, Resources.gitReadMilliseconds);
+  private static readonly HEAD_CHECK: GitArguments = new GitArguments(Resources.headCommitCheckArguments);
+
+  private readonly runner: ProgramRunner;
+
+  public constructor(runner: ProgramRunner) {
+    this.runner = runner;
+  }
+
+  public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal): Promise<GitFileTexts> {
+    const [original, modified] = await Promise.all(staged
+      ? [this.headTextAsync(folders.top, file, signal), this.indexTextAsync(folders.top, file, signal)]
+      : [this.indexTextAsync(folders.top, file, signal), FileTextsReader.worktreeTextAsync(folders, file)]);
+    if (Object.isNull(original) || Object.isNull(modified))
+      return new GitFileTexts(file, "", "", true);
+    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false);
+  }
+
+  private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {
+    const result = await this.runGitAsync(top, new GitArguments(Resources.indexEntryArguments).withPaths([file]), Resources.lsFilesCommand, signal);
+    return await this.textAsync(top, FileTextsReader.entryOf(result, Resources.indexEntryPattern, file), signal);
+  }
+
+  private async headTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {
+    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(Resources.headEntryArguments).withPaths([file]), top,
+      FileTextsReader.LIST_LIMITS, signal));
+    if (result.exit.code !== 0 || result.isTruncated) {
+      if (!result.isTruncated && !await this.hasHeadAsync(top, signal))
+        return "";
+      throw new GitFailedException(Resources.lsTreeCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    }
+    return await this.textAsync(top, FileTextsReader.entryOf(result, Resources.headEntryPattern, file), signal);
+  }
+
+  private async hasHeadAsync(top: string, signal?: AbortSignal): Promise<boolean> {
+    const result = await this.runner.runAsync(ProgramRun.readGit(FileTextsReader.HEAD_CHECK, top, FileTextsReader.LIST_LIMITS, signal));
+    return result.exit.code === 0;
+  }
+
+  private async textAsync(top: string, entry: IEntry | null, signal?: AbortSignal): Promise<string | null> {
+    if (Object.isNull(entry))
+      return "";
+    if (!Resources.textModes.includes(entry.mode))
+      return null;
+    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(Resources.blobArguments).withRevisions([entry.id]), top,
+      FileTextsReader.BLOB_LIMITS, signal));
+    if (result.exit.code !== 0 && !result.isTruncated)
+      throw new GitFailedException(Resources.catFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    return result.isTruncated ? null : FileText.decode(result.output);
+  }
+
+  private async runGitAsync(top: string, gitArguments: GitArguments, command: string, signal?: AbortSignal): Promise<ProgramResult> {
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, FileTextsReader.LIST_LIMITS, signal));
+    if (result.exit.code !== 0 || result.isTruncated)
+      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    return result;
+  }
+
+  private static entryOf(result: ProgramResult, pattern: RegExp, file: string): IEntry | null {
+    for (const record of result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter)) {
+      const match = pattern.exec(record);
+      if (!Object.isUndefined(match?.[1]) && !Object.isUndefined(match[2]) && match[3] === file)
+        return { mode: match[1], id: match[2] };
+    }
+    return null;
+  }
+
+  private static async worktreeTextAsync(folders: RepositoryFolders, name: string): Promise<string | null> {
+    let file: string;
+    try {
+      file = await WorktreeFile.targetAsync(folders, name);
+    } catch (error) {
+      if (FilePresence.isGone(error))
+        return "";
+      throw error;
+    }
+    const stats = await FilePresence.entryAsync(file);
+    if (Object.isNull(stats))
+      return "";
+    if (!stats.isFile() || stats.size > Resources.fileTextBytes)
+      return null;
+    try {
+      return FileText.decode(await readFile(file));
+    } catch (error) {
+      if (FilePresence.isGone(error))
+        return "";
+      throw error;
+    }
+  }
+}

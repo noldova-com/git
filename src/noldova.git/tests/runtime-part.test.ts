@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.proto
 import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -225,6 +225,7 @@ describe("RuntimePart", () => {
       GitNames.avatarMethod,
       GitNames.scanRepositoriesMethod,
       GitNames.conflictMethod,
+      GitNames.fileTextsMethod,
       GitNames.markerCheckMethod,
       GitNames.watchMethod,
       GitNames.unwatchMethod,
@@ -254,6 +255,7 @@ describe("RuntimePart", () => {
       GitNames.undoCommitMethod,
       GitNames.forcePushMethod,
       GitNames.resolveConflictMethod,
+      GitNames.saveFileMethod,
       GitNames.continueOperationMethod,
       GitNames.abortOperationMethod,
       GitNames.skipOperationMethod,
@@ -578,6 +580,7 @@ describe("RuntimePart", () => {
       { name: GitNames.undoCommitMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
       { name: GitNames.forcePushMethod, payload: basedOn => ({ folder: repository.folder, expected: "0".repeat(40), basedOn }) },
       { name: GitNames.resolveConflictMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", resolution: "Ours", text: null, basedOn }) },
+      { name: GitNames.saveFileMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", text: "saved\n", expected: "changed\n", basedOn }) },
       { name: GitNames.continueOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
       { name: GitNames.abortOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
       { name: GitNames.skipOperationMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
@@ -816,6 +819,19 @@ describe("RuntimePart", () => {
 
       assert.equal(await writeAsync(GitNames.abortOperationMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "");
+    });
+
+    it("reads a changed file's two sides and saves its text for a person's click on any status, answering null and refusing a file changed since", async () => {
+      await repository.writeAsync("a.txt", "changed\n");
+
+      const texts = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, { folder: repository.folder, path: "a.txt", staged: false }));
+      assert.deepEqual([texts.original, texts.modified, texts.binary], ["a\n", "changed\n", false]);
+      assert.equal(await writeAsync(GitNames.saveFileMethod, { folder: repository.folder, path: "a.txt", text: "saved\n", expected: texts.modified, basedOn: "old" }),
+        null);
+      assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), "saved\n");
+      await assert.rejects(writeAsync(GitNames.saveFileMethod, { folder: repository.folder, path: "a.txt", text: "again\n", expected: texts.modified, basedOn: "old" }),
+        failure(DesktopCode.Conflict, FailureCode.Stale));
+      assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), "saved\n");
     });
 
     it("skips the commit a cherry-pick stopped at for a person's click and answers null, keeping HEAD", async () => {

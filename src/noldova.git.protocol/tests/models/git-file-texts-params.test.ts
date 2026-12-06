@@ -1,0 +1,36 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+
+import { describe, it } from "vitest";
+
+import { GitFileTextsParams } from "../../src/models/git-file-texts-params.ts";
+
+describe("GitFileTextsParams", () => {
+  it("keeps the folder, the path and the side, and reads back the same", () => {
+    for (const staged of [false, true]) {
+      const params = new GitFileTextsParams("/repo", "src/a.ts", staged);
+
+      assert.deepEqual(params.toJson(), { folder: "/repo", path: "src/a.ts", staged });
+      assert.deepEqual(GitFileTextsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    }
+  });
+
+  it("refuses an invalid folder or path, a missing or non-boolean side and an unknown field, naming their path", () => {
+    assert.throws(() => new GitFileTextsParams("repo", "a.ts", false), { name: "ProtocolFieldException", field: "folder" });
+    assert.throws(() => new GitFileTextsParams("/repo", "/a.ts", false), { name: "ProtocolFieldException", field: "path" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "../a.ts", staged: false }, "$.params"),
+      { name: "ProtocolFieldException", field: "$.params.path" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", staged: false }), { name: "JsonException", path: "$.path" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts" }), { name: "JsonException", path: "$.staged" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts", staged: "yes" }), { name: "JsonException", path: "$.staged" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts", staged: false, basedOn: "f" }),
+      { name: "ProtocolFieldException", field: "$.basedOn" });
+  });
+});

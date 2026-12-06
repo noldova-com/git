@@ -1143,6 +1143,28 @@ export class Resources {
     return `${Resources.conflictsTitle}: ${Resources.formatHistoryTitle(folder)}`;
   }
 
+  public static readonly diffDocumentName: string = "git.diffDocument";
+  public static readonly diffFolderField: string = "folder";
+  public static readonly diffPathField: string = "path";
+  public static readonly diffStagedField: string = "staged";
+  public static readonly indexLabel: string = "Index";
+  public static readonly workingTreeLabel: string = "Working Tree";
+  public static readonly previousChangeLabel: string = "Previous change";
+  public static readonly previousChangeIcon: IconName = "arrow_upward";
+  public static readonly nextChangeLabel: string = "Next change";
+  public static readonly nextChangeIcon: IconName = "arrow_downward";
+  public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
+  public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
+  public static readonly reloadLabel: string = "Reload";
+
+  public static formatDiffTitle(path: string, staged: boolean): string {
+    return `${path.slice(path.lastIndexOf(Resources.slash) + 1)} (${staged ? Resources.indexLabel : Resources.workingTreeLabel})`;
+  }
+
+  public static formatDiffSides(original: string, modified: string): string {
+    return `${original} ↔ ${modified}`;
+  }
+
   public static readonly recentActionsLabel: string = "Recent actions";
   public static readonly noRecentActions: string = "No actions yet";
   public static readonly forcePushOfferLabel: string = "Force push\u2026";

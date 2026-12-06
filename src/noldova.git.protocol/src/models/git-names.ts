@@ -54,6 +54,8 @@ export class GitNames {
   public static readonly unwatchMethod: string = "git.unwatch";
   public static readonly conflictMethod: string = "git.conflict";
   public static readonly resolveConflictMethod: string = "git.resolveConflict";
+  public static readonly fileTextsMethod: string = "git.fileTexts";
+  public static readonly saveFileMethod: string = "git.saveFile";
   public static readonly markerCheckMethod: string = "git.markerCheck";
   public static readonly continueOperationMethod: string = "git.continueOperation";
   public static readonly abortOperationMethod: string = "git.abortOperation";
