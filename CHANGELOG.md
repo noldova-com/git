@@ -4,6 +4,20 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.32
+
+- `@noldova/git.window`'s `GitFolder.provide` takes an optional third argument, `inFront`. It is a `Signal<boolean>` that says whether the app's own document, the one its folder belongs to, is in front.
+  - With it, the Git views use the app's folder only while that document is in front.
+  - While the document is away, as when a diff Git opens replaces the app's preview tab, they keep the app's last answer as long as a Git document is open or a diff Git opened has yet to show. Once neither is true, they show No folder.
+  - So the Git view keeps its rows, its closed folders and the focus of the row clicked while a diff opens over the app's document, another replaces it, and the app's document comes back. It no longer drops to No folder and Loading in between.
+  - Without `inFront`, `provide` works as before (#370).
+- The packages take desktop 0.0.38:
+  - `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.38 instead of 0.0.36.
+  - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.38.
+
+  So an app moves its desktop packages to 0.0.38 with them (#358).
+- The window packages take the kit 0.0.63: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.63 instead of 0.0.62. An app moves its kit to 0.0.63 with them to keep one copy of it (#354).
+
 ## 0.0.31
 
 - The window packages take code-editor 0.0.6: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.diff`, `@noldova/code.editor.diff.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.6, so an app moves its code-editor packages to 0.0.6 with it (#363).
