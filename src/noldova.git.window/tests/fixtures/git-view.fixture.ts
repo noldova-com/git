@@ -114,6 +114,7 @@ export class GitViewFixture {
   public async openDiffAsync(): Promise<ComponentFixture<GitDiffDocumentComponent>> {
     const reads: number = this.requested("git.fileTexts").length;
     const opened: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
+    document.body.append(this.element);
     opened.componentRef.setInput("instance", String(this.context.callsOf("openDocument").at(-1)?.[1] ?? GitViewFixture.missing("an opened document")));
     opened.autoDetectChanges();
     await this.untilAsync(() => this.requested("git.fileTexts").length > reads);
