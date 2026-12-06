@@ -22,15 +22,18 @@ export class GitChangeBars implements IDiffBars {
   private readonly diff: DocumentDiff;
   private readonly staged: boolean;
   private readonly canStage: Signal<boolean>;
+  private readonly canRevert: boolean;
 
-  public constructor(diff: DocumentDiff, staged: boolean, canStage: Signal<boolean>) {
+  public constructor(diff: DocumentDiff, staged: boolean, canStage: Signal<boolean>, canRevert: boolean) {
     this.diff = diff;
     this.staged = staged;
     this.canStage = canStage;
+    this.canRevert = canRevert;
   }
 
   public barsOf(change: LineChange): IReadOnlyList<DiffBar> {
-    const actions: readonly CodeBarAction[] = this.staged ? [GitChangeBars.unstage] : [...this.canStage() ? [GitChangeBars.stage] : [], GitChangeBars.revert];
+    const actions: readonly CodeBarAction[] = this.staged ? [GitChangeBars.unstage]
+      : [...this.canStage() ? [GitChangeBars.stage] : [], ...this.canRevert ? [GitChangeBars.revert] : []];
 
     return new List<DiffBar>([new DiffBar(DiffSide.Modified, Resources.formatChangeNote(change.index + 1, this.diff.changes.count()), null,
       new List<CodeBarAction>(actions))]);

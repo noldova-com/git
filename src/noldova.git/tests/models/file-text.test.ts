@@ -30,4 +30,15 @@ describe("FileText", () => {
   test("turns carriage return and line feed pairs into line feeds, keeping a lone carriage return", () => {
     assert.equal(FileText.withLineFeeds("a\r\nb\nc\rd\r\n"), "a\nb\nc\rd\n");
   });
+
+  test("gives the changed lines the ending most of the file's lines have, keeping the unchanged lines' own endings", () => {
+    assert.deepEqual([
+      FileText.withEndingsOf("a\nnew\nb\n", "a\nb\n"),
+      FileText.withEndingsOf("a\r\nb\nnew\n", "a\r\nb\n"),
+      FileText.withEndingsOf("a\r\nb\nnew\nc\r\n", "a\r\nb\nc\r\n"),
+      FileText.withEndingsOf("a\r\nedit\r\nnew\nc", "a\r\nb\r\nc"),
+      FileText.withEndingsOf("a\r\nb\r\n", "a\r\nb\r\n"),
+      FileText.withEndingsOf("", "")
+    ], ["a\nnew\nb\n", "a\r\nb\nnew\n", "a\r\nb\nnew\r\nc\r\n", "a\r\nedit\r\nnew\r\nc", "a\r\nb\r\n", ""]);
+  });
 });

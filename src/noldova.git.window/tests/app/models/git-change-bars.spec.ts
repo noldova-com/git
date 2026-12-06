@@ -20,7 +20,7 @@ describe("GitChangeBars", () => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a\nb\nc\nd"), TextDocument.fromText("a\nB\nc\nD"));
     await diff.settledAsync();
     const canStage: WritableSignal<boolean> = signal(true);
-    const bars: GitChangeBars = new GitChangeBars(diff, false, canStage);
+    const bars: GitChangeBars = new GitChangeBars(diff, false, canStage, true);
     const shown = (): readonly unknown[] => diff.changes.selectMany(t => bars.barsOf(t)).select((t: DiffBar) => [t.side, t.note, t.icon, t.actions.select(u => [u.id, u.label, u.icon]).toArray()]).toArray();
 
     const both: readonly unknown[] = shown();
@@ -36,8 +36,16 @@ describe("GitChangeBars", () => {
   it("gives each change of the index a bar to unstage it", async () => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a"), TextDocument.fromText("b"));
     await diff.settledAsync();
-    const bars: GitChangeBars = new GitChangeBars(diff, true, signal(true));
+    const bars: GitChangeBars = new GitChangeBars(diff, true, signal(true), true);
 
     expect(bars.barsOf(diff.changes.get(0)).select(t => [t.note, t.actions.select(u => u.id).toArray()]).toArray()).toEqual([["Change 1 of 1", ["unstage"]]]);
+  });
+
+  it("gives each change of a working tree file that can't be written only a bar to stage it", async () => {
+    using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a"), TextDocument.fromText(""));
+    await diff.settledAsync();
+    const bars: GitChangeBars = new GitChangeBars(diff, false, signal(true), false);
+
+    expect(bars.barsOf(diff.changes.get(0)).select(t => [t.note, t.actions.select(u => u.id).toArray()]).toArray()).toEqual([["Change 1 of 1", ["stage"]]]);
   });
 });

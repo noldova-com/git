@@ -311,7 +311,7 @@ describe("GitRuntimeClient", () => {
 
   it("reads one side of a file's texts and saves its working-tree text with the text it read", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const texts: GitFileTexts = new GitFileTexts("a.txt", "o\n", "m\n", false);
+    const texts: GitFileTexts = new GitFileTexts("a.txt", "o\n", "m\n", false, false);
     GitFixtures.answerWith(context, { "git.fileTexts": texts.toJson(), "git.saveFile": null });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 

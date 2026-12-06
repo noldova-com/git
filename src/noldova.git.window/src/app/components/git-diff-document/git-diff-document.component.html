@@ -27,5 +27,5 @@ LICENSE file in the root directory of this source tree.
   <p class="quiet">{{ resources.binaryDiffNote }}</p>
 } @else if (view(); as view) {
   <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide"
-    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged" [bars]="view.bars" (barAction)="act(view, $event)" />
+    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()" [bars]="view.bars" (barAction)="act(view, $event)" />
 }

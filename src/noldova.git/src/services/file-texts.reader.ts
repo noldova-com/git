@@ -17,16 +17,13 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { TreeEntry } from "../models/tree-entry.ts";
+import { WorktreeText } from "../models/worktree-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { WorktreeFile } from "./worktree-file.ts";
-
-interface IEntry {
-  readonly mode: string;
-  readonly id: string;
-}
 
 export class FileTextsReader {
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
@@ -40,12 +37,18 @@ export class FileTextsReader {
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal): Promise<GitFileTexts> {
-    const [original, modified] = await Promise.all(staged
-      ? [this.headTextAsync(folders.top, file, signal), this.indexTextAsync(folders.top, file, signal)]
-      : [this.indexTextAsync(folders.top, file, signal), FileTextsReader.worktreeTextAsync(folders, file)]);
+    if (staged) {
+      const [original, modified] = await Promise.all([this.headTextAsync(folders.top, file, signal), this.indexTextAsync(folders.top, file, signal)]);
+      return FileTextsReader.textsOf(file, original, modified, false);
+    }
+    const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), FileTextsReader.worktreeTextAsync(folders, file)]);
+    return FileTextsReader.textsOf(file, original, worktree.text, worktree.missing);
+  }
+
+  private static textsOf(file: string, original: string | null, modified: string | null, missing: boolean): GitFileTexts {
     if (Object.isNull(original) || Object.isNull(modified))
-      return new GitFileTexts(file, "", "", true);
-    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false);
+      return new GitFileTexts(file, "", "", true, missing);
+    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing);
   }
 
   private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {
@@ -69,7 +72,7 @@ export class FileTextsReader {
     return result.exit.code === 0;
   }
 
-  private async textAsync(top: string, entry: IEntry | null, signal?: AbortSignal): Promise<string | null> {
+  private async textAsync(top: string, entry: TreeEntry | null, signal?: AbortSignal): Promise<string | null> {
     if (Object.isNull(entry))
       return "";
     if (!Resources.textModes.includes(entry.mode))
@@ -88,34 +91,34 @@ export class FileTextsReader {
     return result;
   }
 
-  private static entryOf(result: ProgramResult, pattern: RegExp, file: string): IEntry | null {
+  private static entryOf(result: ProgramResult, pattern: RegExp, file: string): TreeEntry | null {
     for (const record of result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter)) {
       const match = pattern.exec(record);
       if (!Object.isUndefined(match?.[1]) && !Object.isUndefined(match[2]) && match[3] === file)
-        return { mode: match[1], id: match[2] };
+        return new TreeEntry(match[1], match[2]);
     }
     return null;
   }
 
-  private static async worktreeTextAsync(folders: RepositoryFolders, name: string): Promise<string | null> {
+  private static async worktreeTextAsync(folders: RepositoryFolders, name: string): Promise<WorktreeText> {
     let file: string;
     try {
       file = await WorktreeFile.targetAsync(folders, name);
     } catch (error) {
       if (FilePresence.isGone(error))
-        return "";
+        return new WorktreeText("", true);
       throw error;
     }
     const stats = await FilePresence.entryAsync(file);
     if (Object.isNull(stats))
-      return "";
+      return new WorktreeText("", true);
     if (!stats.isFile() || stats.size > Resources.fileTextBytes)
-      return null;
+      return new WorktreeText(null, false);
     try {
-      return FileText.decode(await readFile(file));
+      return new WorktreeText(FileText.decode(await readFile(file)), false);
     } catch (error) {
       if (FilePresence.isGone(error))
-        return "";
+        return new WorktreeText("", true);
       throw error;
     }
   }

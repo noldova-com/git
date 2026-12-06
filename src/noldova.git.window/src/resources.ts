@@ -1147,6 +1147,8 @@ export class Resources {
   public static readonly diffFolderField: string = "folder";
   public static readonly diffPathField: string = "path";
   public static readonly diffStagedField: string = "staged";
+  public static readonly carriageReturnLineFeed: string = "\r\n";
+  public static readonly lineFeed: string = "\n";
   public static readonly indexLabel: string = "Index";
   public static readonly workingTreeLabel: string = "Working Tree";
   public static readonly previousChangeLabel: string = "Previous change";

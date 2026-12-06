@@ -5966,20 +5966,26 @@ export declare class GitFileTexts {
   public readonly binary: boolean;
 
   /**
+   * Whether the working tree's file is gone, so an unstaged change has nothing to save to; always `false` for a staged change.
+   */
+  public readonly missing: boolean;
+
+  /**
    * Creates the texts.
    * @param path The path; relative.
    * @param original The original text.
    * @param modified The modified text.
    * @param binary Whether the path is binary.
+   * @param missing Whether the working tree's file is gone.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When the path isn't relative, or a binary path has a text that isn't empty.
    * @example
    * ```ts
    * import { GitFileTexts } from "@noldova/git.protocol";
-   * export const texts: GitFileTexts = new GitFileTexts("a.ts", "old\n", "new\n", false);
+   * export const texts: GitFileTexts = new GitFileTexts("a.ts", "old\n", "new\n", false, false);
    * ```
    */
-  public constructor(path: string, original: string, modified: string, binary: boolean, reader?: JsonReader);
+  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader);
 
   /**
    * Reads the texts from their JSON form.

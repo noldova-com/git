@@ -174,6 +174,8 @@ describe("Resources", () => {
     assert.equal(Resources.executableModeBits, 0o111);
     assert.deepEqual(Resources.hookStarts.win32, ["#!", "MZ"]);
     assert.deepEqual([Resources.hookStarts.linux, Resources.hookStarts.darwin], [[], []]);
+    assert.deepEqual(Object.values(Resources.streamNames).map(t => [t.test("a.txt::$DATA"), t.test("a.txt")]),
+      Object.keys(Resources.streamNames).map(t => [t === "win32", false]));
     assert.equal(Resources.hookStartLength, 2);
     assert.equal(Resources.hexEncoding, "hex");
     assert.equal(Resources.base64Encoding, "base64");
@@ -425,6 +427,8 @@ describe("Resources", () => {
     assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
       [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
+    assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);
+    assert.deepEqual(["a\r\nb\nc".split(Resources.lineEnds), ["a\n", "a\r\n"].map(t => t.replace(Resources.loneLineFeedEnd, "!"))], [["a\r\n", "b\n", "c"], ["a!", "a\r\n"]]);
     assert.deepEqual(Resources.rebaseFolders, ["rebase-merge", "rebase-apply"]);
     assert.equal(Resources.headNameFile, "head-name");
     assert.equal(Resources.mergeMessageFile, "MERGE_MSG");

@@ -30,4 +30,24 @@ export class FileText {
   public static withLineFeeds(text: string): string {
     return text.replaceAll(Resources.carriageReturnLineFeed, Resources.lineFeed);
   }
+
+  public static withEndingsOf(text: string, current: string): string {
+    const returns = current.split(Resources.carriageReturnLineFeed).length - 1;
+    if (returns * 2 <= current.split(Resources.lineFeed).length - 1)
+      return text;
+    const lines = FileText.lines(text);
+    const old = FileText.lines(current);
+    let start = 0;
+    while (start < lines.length && lines[start] === old[start])
+      start++;
+    let end = 0;
+    while (end < lines.length - start && end < old.length - start && lines[lines.length - 1 - end] === old[old.length - 1 - end])
+      end++;
+    const changed = lines.slice(start, lines.length - end).map(t => t.replace(Resources.loneLineFeedEnd, Resources.carriageReturnLineFeed));
+    return [...lines.slice(0, start), ...changed, ...lines.slice(lines.length - end)].join("");
+  }
+
+  private static lines(text: string): readonly string[] {
+    return text.split(Resources.lineEnds);
+  }
 }

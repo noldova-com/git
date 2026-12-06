@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
@@ -46,16 +47,25 @@ export class SaveFileWriter implements IGitWrite {
 
   public async runAsync(folders: RepositoryFolders): Promise<void> {
     const target = await SaveFileWriter.targetAsync(folders, this.file);
-    const stats = await FilePresence.entryAsync(target);
-    if (Object.isNull(stats) || !stats.isFile())
+    const handle = await SaveFileWriter.openAsync(target);
+    try {
+      await this.saveAsync(handle, target);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  private async saveAsync(handle: FileHandle, target: string): Promise<void> {
+    const [opened, entry] = await Promise.all([handle.stat({ bigint: true }), lstat(target, { bigint: true })]);
+    if (!entry.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino)
       throw new FileNotSavableException();
-    const current = stats.size > Resources.fileTextBytes ? null : FileText.decode(await readFile(target));
+    const current = opened.size > BigInt(Resources.fileTextBytes) ? null : FileText.decode(await handle.readFile());
     if (Object.isNull(current) || SaveFileWriter.comparable(current) !== SaveFileWriter.comparable(this.expected))
       throw new FileChangedException();
-    const text = current.includes(Resources.carriageReturnLineFeed)
-      ? FileText.withLineFeeds(this.text).replaceAll(Resources.lineFeed, Resources.carriageReturnLineFeed)
-      : this.text;
-    await writeFile(target, FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
+    const text = FileText.withEndingsOf(this.text, FileText.withoutBom(current));
+    const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
+    await handle.truncate(0);
+    await handle.write(bytes, 0, bytes.length, 0);
   }
 
   private static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {
@@ -63,6 +73,16 @@ export class SaveFileWriter implements IGitWrite {
       return await WorktreeFile.targetAsync(folders, file);
     } catch (error) {
       if (FilePresence.isGone(error))
+        throw new FileNotSavableException();
+      throw error;
+    }
+  }
+
+  private static async openAsync(target: string): Promise<FileHandle> {
+    try {
+      return await open(target, constants.O_RDWR | constants.O_NOFOLLOW);
+    } catch (error) {
+      if (FilePresence.isUnsavable(error))
         throw new FileNotSavableException();
       throw error;
     }

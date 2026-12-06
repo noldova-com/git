@@ -43,7 +43,8 @@ export class GitDiffDocumentComponent {
   private isDirty: boolean = false;
   private loaded: string = "";
   private saving: Promise<void> = Promise.resolve();
-  private unlisten: () => void = () => undefined;
+  private unlisten: (() => void) | null = null;
+  private resume: (() => void) | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
@@ -52,6 +53,7 @@ export class GitDiffDocumentComponent {
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
+  protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   private readonly canStage: Signal<boolean> = computed(() => !this.changedOnDisk());
@@ -67,7 +69,10 @@ export class GitDiffDocumentComponent {
     effect(() => {
       const target: GitDiffTarget = this.target();
       this.status();
-      untracked(() => void this.readAsync(target));
+      untracked(() => {
+        this.resumeSave();
+        void this.readAsync(target);
+      });
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
@@ -108,8 +113,9 @@ export class GitDiffDocumentComponent {
         return;
       this.readFailure.set(null);
       this.binary.set(texts.binary);
+      this.missing.set(texts.missing);
       const view: GitDiffView | null = this.view();
-      if (Object.isNull(view) || view.diff.original.text() !== texts.original || view.diff.modified.text() !== texts.modified)
+      if (Object.isNull(view) || !view.shows(texts.original, texts.modified))
         this.show(target, texts);
     } catch (error) {
       if (read === this.reads)
@@ -121,13 +127,13 @@ export class GitDiffDocumentComponent {
     this.drop();
     this.loaded = texts.modified;
     const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
-    this.unlisten = target.staged ? () => undefined : diff.modified.onChange(() => this.save(target));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeBars(diff, target.staged, this.canStage)));
+    this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeBars(diff, target.staged, this.canStage, !texts.missing)));
   }
 
   private drop(): void {
-    this.unlisten();
-    this.unlisten = () => undefined;
+    this.unlisten?.();
+    this.unlisten = null;
     this.view()?.diff[Symbol.dispose]();
   }
 
@@ -135,18 +141,26 @@ export class GitDiffDocumentComponent {
     return this.isSaving || this.isDirty || this.changedOnDisk();
   }
 
-  private save(target: GitDiffTarget): void {
+  private resumeSave(): void {
+    const resume: (() => void) | null = this.resume;
+    this.resume = null;
+    resume?.();
+  }
+
+  private save(target: GitDiffTarget, diff: DocumentDiff): void {
     if (this.changedOnDisk())
       return;
     this.isDirty = true;
     if (!this.isSaving)
-      this.saving = this.saveAsync(target);
+      this.saving = this.saveAsync(target, diff);
   }
 
   private async stageAsync(target: GitDiffTarget, change: LineChange): Promise<void> {
     try {
       await this.saving;
       await this.state.refreshAsync();
+      this.resumeSave();
+      await this.saving;
       const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree);
       const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
       const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
@@ -157,18 +171,21 @@ export class GitDiffDocumentComponent {
     }
   }
 
-  private async saveAsync(target: GitDiffTarget): Promise<void> {
+  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<void> {
     this.isSaving = true;
     try {
       while (this.isDirty) {
-        this.isDirty = false;
-        const view: GitDiffView | null = this.view();
         const status: GitStatus | null = this.status();
-        if (!Object.isNull(view) && !Object.isNull(status)) {
-          const text: string = view.diff.modified.text();
-          await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
-          this.loaded = text;
+        if (Object.isNull(status)) {
+          this.resume = () => {
+            this.saving = this.saveAsync(target, diff);
+          };
+          return;
         }
+        this.isDirty = false;
+        const text: string = diff.modified.text();
+        await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
+        this.loaded = text;
       }
     } catch (error) {
       this.isDirty = false;
