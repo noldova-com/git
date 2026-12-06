@@ -68,10 +68,12 @@
 }
 
 .base-text {
+  --nol-code-editor-inset: 0.5rem;
+  --nol-code-editor-block-inset: 0.25rem;
+
   min-height: 1.25rem;
   margin: 0;
-  padding: 0.25rem 0.5rem;
-  overflow: auto;
+  overflow: hidden;
   border: var(--nol-border-width) solid var(--nol-card-border);
   border-radius: var(--nol-radius-medium);
   background: var(--nol-code);
