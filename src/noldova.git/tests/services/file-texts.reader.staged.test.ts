@@ -1,0 +1,117 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+
+import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
+import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import type { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { FileTextsReading } from "../fixtures/file-texts-reading.fixture.ts";
+import type { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+
+describe("FileTextsReader for staged changes and git's blobs", () => {
+  let template: RepositoryFixture;
+  let repository: RepositoryFixture;
+  const cleanUps: CleanUps = new CleanUps();
+  let supervisor: DesktopFixture;
+  let reading: FileTextsReading;
+
+  beforeAll(async () => {
+    template = await FileTextsReading.createTemplateAsync();
+  });
+
+  afterAll(async () => {
+    await template.disposeAsync();
+  });
+
+  beforeEach(async () => {
+    reading = await FileTextsReading.createAsync(template, cleanUps);
+    repository = reading.repository;
+    supervisor = reading.supervisor;
+  });
+
+  afterEach(async () => {
+    await cleanUps.runAsync();
+  });
+
+  test("leaves out a leading byte order mark on each side and keeps carriage returns", async () => {
+    await repository.writeAsync("a.txt", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("one\r\ntwo\r\n")]));
+    await repository.runGitAsync(["add", "a.txt"]);
+    await repository.writeAsync("a.txt", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("one\r\nthree\r\n")]));
+
+    assert.deepEqual([await reading.readAsync("a.txt", true), await reading.readAsync("a.txt", false)], [
+      { path: "a.txt", original: "a\n", modified: "one\r\ntwo\r\n", binary: false, missing: false },
+      { path: "a.txt", original: "one\r\ntwo\r\n", modified: "one\r\nthree\r\n", binary: false, missing: false }
+    ]);
+  });
+
+  test("reads a staged change as HEAD's text against the index's, keeping the worktree's later change out", async () => {
+    await repository.writeAsync("a.txt", "staged\n");
+    await repository.runGitAsync(["add", "a.txt"]);
+    await repository.writeAsync("a.txt", "later\n");
+
+    assert.deepEqual(await reading.readAsync("a.txt", true), { path: "a.txt", original: "a\n", modified: "staged\n", binary: false, missing: false });
+  });
+
+  test("reads a staged new file with an empty original, and a staged deletion with an empty modified", async () => {
+    await repository.writeAsync("n.txt", "new\n");
+    await repository.runGitAsync(["add", "n.txt"]);
+    await repository.runGitAsync(["rm", "--quiet", "b.txt"]);
+
+    assert.deepEqual([await reading.readAsync("n.txt", true), await reading.readAsync("b.txt", true)], [
+      { path: "n.txt", original: "", modified: "new\n", binary: false, missing: false },
+      { path: "b.txt", original: "b\n", modified: "", binary: false, missing: false }
+    ]);
+  });
+
+  test("reads a staged file before the branch's first commit with an empty original", async () => {
+    await repository.runGitAsync(["checkout", "--quiet", "--orphan", "fresh"]);
+
+    assert.deepEqual(await reading.readAsync("a.txt", true), { path: "a.txt", original: "", modified: "a\n", binary: false, missing: false });
+  });
+
+  test("reads a binary file, a side that isn't UTF-8, a link and a folder in the file's place as binary, with no texts", async () => {
+    await repository.writeAsync("d.bin", Buffer.from([0, 1, 3, 10]));
+    assert.deepEqual(await reading.readAsync("d.bin", false), { path: "d.bin", original: "", modified: "", binary: true, missing: false });
+    await repository.writeAsync("a.txt", Buffer.from("caf\xe9\n", "latin1"));
+    assert.equal((await reading.readAsync("a.txt", false))["binary"], true);
+    await repository.runGitAsync(["add", "a.txt"]);
+    assert.equal((await reading.readAsync("a.txt", true))["binary"], true);
+    const blob = (await repository.runGitAsync(["hash-object", "-w", "b.txt"])).trim();
+    await repository.runGitAsync(["update-index", "--add", "--cacheinfo", `120000,${blob},link`]);
+    assert.deepEqual(await reading.readAsync("link", true), { path: "link", original: "", modified: "", binary: true, missing: false });
+    await rm(path.join(repository.folder, "b.txt"));
+    await mkdir(path.join(repository.folder, "b.txt"));
+
+    assert.equal((await reading.readAsync("b.txt", false))["binary"], true);
+  });
+
+  test("fails with git's errors as untrusted text when a list or a blob read fails, or a list is cut short", async () => {
+    await repository.writeAsync("a.txt", "staged\n");
+    await repository.runGitAsync(["add", "a.txt"]);
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+
+    for (const [failing, code] of [["ls-files", 1], ["ls-tree", 128], ["cat-file", 128]] as const) {
+      scripted.failing = failing;
+      scripted.failingCode = code;
+      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted)), (error: unknown) =>
+        error instanceof GitFailedException && error.output?.text === "scripted failure\n", failing);
+    }
+    scripted.failing = null;
+    for (const truncating of ["ls-files", "ls-tree"]) {
+      scripted.truncating = truncating;
+      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted)), (error: unknown) => error instanceof GitFailedException, truncating);
+    }
+  });
+});
