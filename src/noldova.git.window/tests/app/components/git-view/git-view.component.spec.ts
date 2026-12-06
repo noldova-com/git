@@ -512,8 +512,9 @@ describe("GitViewComponent", () => {
 
     const focused: boolean[] = [await view.leaveForDiffAsync("a.ts", inFront)];
     const first: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
-    first.destroy();
+    await first.whenStable();
     focused.push(await view.leaveForDiffAsync("b.ts", inFront));
+    first.destroy();
     const second: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
     second.destroy();
     inFront.set(true);
