@@ -76,11 +76,11 @@ describe("GitFileLayoutButtonComponent", () => {
 
   const icons: readonly string[] = ["account_tree", "folder_open", "list"];
 
-  it("shows the layout's icon, named for what it chooses", async () => {
+  it("starts as a tree and shows its icon, named for what it chooses", async () => {
     const button: LayoutButton = new LayoutButton();
     await button.fixture.whenStable();
 
-    expect([button.icon, button.button?.getAttribute("aria-label")]).toEqual(["folder_open", "Show files as"]);
+    expect([button.state.fileLayout(), button.icon, button.button?.getAttribute("aria-label")]).toEqual([GitFileLayout.Tree, "account_tree", "Show files as"]);
   });
 
   it("offers a tree, folders and a list, each with its icon, the current one checked", async () => {
@@ -91,7 +91,7 @@ describe("GitFileLayoutButtonComponent", () => {
     const offered: readonly (readonly (string | boolean)[])[] = button.read(icons);
     await button.chooseAsync("Folders");
 
-    expect(offered).toEqual([["Tree", true, false], ["Folders", true, true], ["List", true, false]]);
+    expect(offered).toEqual([["Tree", true, true], ["Folders", true, false], ["List", true, false]]);
   });
 
   it("lays out every list as the chosen row says, and shows its icon", async () => {
@@ -99,14 +99,14 @@ describe("GitFileLayoutButtonComponent", () => {
     await button.fixture.whenStable();
 
     await button.openAsync();
-    await button.chooseAsync("Tree");
-    const tree: readonly (string | GitFileLayout)[] = [button.state.fileLayout(), button.icon];
+    await button.chooseAsync("Folders");
+    const folders: readonly (string | GitFileLayout)[] = [button.state.fileLayout(), button.icon];
     await button.openAsync();
     const checked: readonly (readonly (string | boolean)[])[] = button.read(icons);
     await button.chooseAsync("List");
 
-    expect([tree, checked.map(t => t[2]), button.state.fileLayout(), button.icon]).toEqual([
-      [GitFileLayout.Tree, "account_tree"], [true, false, false], GitFileLayout.List, "list"
+    expect([folders, checked.map(t => t[2]), button.state.fileLayout(), button.icon]).toEqual([
+      [GitFileLayout.Folders, "folder_open"], [false, true, false], GitFileLayout.List, "list"
     ]);
   });
 
