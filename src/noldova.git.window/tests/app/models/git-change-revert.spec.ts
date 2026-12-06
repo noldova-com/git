@@ -1,0 +1,47 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TextDocument, UndoHistory } from "@noldova/code.editor";
+import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
+import "@noldova/context.core";
+import { describe, expect, it } from "vitest";
+
+import { GitChangeRevert } from "../../../src/app/models/git-change-revert.ts";
+import { RevertCase } from "../../fixtures/revert-case.fixture.ts";
+
+describe("GitChangeRevert", () => {
+  const revertedAsync = async (item: RevertCase): Promise<readonly string[]> => {
+    using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(item.original), TextDocument.fromText(item.modified));
+    await diff.settledAsync();
+    const history: UndoHistory = new UndoHistory(diff.modified);
+    const change: LineChange = diff.changes.get(item.change);
+    history.apply(GitChangeRevert.of(diff, change, 0));
+    const reverted: string = diff.modified.text();
+    history.undo();
+
+    return [reverted, diff.modified.text()];
+  };
+
+  it("puts back the original lines of one change in the working tree's text, wherever the change is, and undoes in one step", async () => {
+    const cases: readonly RevertCase[] = [
+      new RevertCase("a\nb\nc", "a\nB\nc", 0, "a\nb\nc"),
+      new RevertCase("a\nb\nc\nd\ne", "a\nB\nc\nD\ne", 1, "a\nB\nc\nd\ne"),
+      new RevertCase("a\nc", "a\nb\nc", 0, "a\nc"),
+      new RevertCase("a\nb\nc", "a\nc", 0, "a\nb\nc"),
+      new RevertCase("a", "a\nb", 0, "a"),
+      new RevertCase("a\nb", "a", 0, "a\nb"),
+      new RevertCase("a\nb\n", "a\nB\nC\n", 0, "a\nb\n"),
+      new RevertCase("a", "b", 0, "a"),
+      new RevertCase("a\r\nb\r\nc", "a\r\nB\r\nc", 0, "a\r\nb\r\nc")
+    ];
+
+    const results: readonly (readonly string[])[] = await Promise.all(cases.map(t => revertedAsync(t)));
+
+    expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
+  });
+});

@@ -1156,6 +1156,12 @@ export class Resources {
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
+  public static readonly stageChangeAction: string = "stage";
+  public static readonly stageChangeLabel: string = "Stage this change";
+  public static readonly unstageChangeAction: string = "unstage";
+  public static readonly unstageChangeLabel: string = "Unstage this change";
+  public static readonly revertChangeAction: string = "revert";
+  public static readonly revertChangeLabel: string = "Revert this change";
 
   public static formatDiffTitle(path: string, staged: boolean): string {
     return `${path.slice(path.lastIndexOf(Resources.slash) + 1)} (${staged ? Resources.indexLabel : Resources.workingTreeLabel})`;
@@ -1163,6 +1169,10 @@ export class Resources {
 
   public static formatDiffSides(original: string, modified: string): string {
     return `${original} ↔ ${modified}`;
+  }
+
+  public static formatChangeNote(position: number, count: number): string {
+    return `Change ${position} of ${count}`;
   }
 
   public static readonly recentActionsLabel: string = "Recent actions";
