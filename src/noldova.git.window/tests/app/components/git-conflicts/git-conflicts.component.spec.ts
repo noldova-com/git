@@ -425,7 +425,7 @@ describe("GitConflictsComponent", () => {
       "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours\n", "theirs\n", based, "main", "feature", null, null, false, false).toJson()
     });
     const head = (): readonly string[] => [...screen.texts(".detail-title"), ...screen.texts(".detail-lines"),
-      ...screen.all(".base-text").map(t => [...t.querySelectorAll(".nol-code-text-line")].map(u => u.textContent).join(" "))];
+      ...screen.all(".base-text").map(t => [...t.querySelectorAll(".nol-code-editor-line")].map(u => u.textContent).join(" "))];
     await Wait.until(() => screen.texts(".progress").length > 0);
     const before: readonly string[] = head();
 
@@ -676,7 +676,7 @@ describe("GitConflictsComponent", () => {
         ? new GitConflict(path, kind, OperationKind.Merge, "const base = 0;\n", oursOf(path), null, null, "main", "feature", null, null, false, false).toJson()
         : new GitConflict(path, kind, OperationKind.Merge, "const base = 0;\n", oursOf(path), "const theirs = 2;\n",
           `<<<<<<< main\n${oursOf(path)}||||||| base\nconst base = 0;\n=======\nconst theirs = 2;\n>>>>>>> feature\n`, "main", "feature", null, null, false, false).toJson();
-      const keywords = (selector: string): readonly string[] => screen.texts(`${selector} .nol-code-editor-token-keyword, ${selector} .nol-code-text-token-keyword`);
+      const keywords = (selector: string): readonly string[] => screen.texts(`${selector} .nol-code-editor-token-keyword`);
       const openAsync = async (index: number, path: string, kind: ConflictKind = ConflictKind.BothModified): Promise<void> => {
         if (index > 0)
           screen.find<HTMLButtonElement>(`.file.conflicted:nth-of-type(${index + 1})`).click();
