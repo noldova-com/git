@@ -44,4 +44,18 @@ describe("GitChangeRevert", () => {
 
     expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
   });
+
+  it("puts the original lines back with the working tree's main line ending, as with core.autocrlf on, where the index has line feeds and the file carriage returns", async () => {
+    const cases: readonly RevertCase[] = [
+      new RevertCase("a\nb\nc", "a\r\nB\r\nc", 0, "a\r\nb\r\nc"),
+      new RevertCase("a\nb\nc\n", "a\r\nc\r\n", 0, "a\r\nb\r\nc\r\n"),
+      new RevertCase("a\nb\n", "a\r\n", 0, "a\r\nb\r\n"),
+      new RevertCase("a\nb\nc\nd\n", "a\r\nB\r\nc\nd\r\n", 0, "a\r\nb\r\nc\nd\r\n"),
+      new RevertCase("a\r\nb\r\nc\r\nd\r\n", "a\nB\nc\r\nd\n", 0, "a\nb\nc\r\nd\n")
+    ];
+
+    const results: readonly (readonly string[])[] = await Promise.all(cases.map(t => revertedAsync(t)));
+
+    expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
+  });
 });
