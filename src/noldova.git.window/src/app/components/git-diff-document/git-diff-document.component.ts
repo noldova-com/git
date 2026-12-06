@@ -9,13 +9,16 @@
 import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
 import { TextDocument, UndoHistory } from "@noldova/code.editor";
-import { DocumentDiff } from "@noldova/code.editor.diff";
-import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
+import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
+import { type DiffBarActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { FailureCode, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
+import { type DiffFile, DiffScopeKind, FailureCode, type GitDiff, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
+import { GitChangeBars } from "../../models/git-change-bars.ts";
+import { GitChangeLines } from "../../models/git-change-lines.ts";
+import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
 import { Resources } from "../../../resources.ts";
@@ -39,6 +42,7 @@ export class GitDiffDocumentComponent {
   private isSaving: boolean = false;
   private isDirty: boolean = false;
   private loaded: string = "";
+  private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
 
@@ -52,6 +56,7 @@ export class GitDiffDocumentComponent {
   protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
+  private readonly canStage: Signal<boolean> = computed(() => !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.indexLabel);
   protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.indexLabel : Resources.workingTreeLabel);
@@ -83,6 +88,16 @@ export class GitDiffDocumentComponent {
     this.editor()?.nextChange();
   }
 
+  protected act(view: GitDiffView, event: DiffBarActionEvent): void {
+    if (event.action.id !== Resources.revertChangeAction) {
+      void this.stageAsync(this.target(), event.change);
+      return;
+    }
+    view.history.seal();
+    view.history.apply(GitChangeRevert.of(view.diff, event.change, Date.now()));
+    view.history.seal();
+  }
+
   protected reload(): void {
     this.changedOnDisk.set(false);
     void this.readAsync(this.target(), true);
@@ -112,9 +127,10 @@ export class GitDiffDocumentComponent {
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
     this.drop();
     this.loaded = texts.modified;
+    this.saving = Promise.resolve(true);
     const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
     this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified)));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeBars(diff, target.staged, this.canStage, !texts.missing)));
   }
 
   private drop(): void {
@@ -138,29 +154,62 @@ export class GitDiffDocumentComponent {
       return;
     this.isDirty = true;
     if (!this.isSaving)
-      void this.saveAsync(target, diff);
+      this.saving = this.saveAsync(target, diff);
   }
 
-  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<void> {
+  private async stageAsync(target: GitDiffTarget, change: LineChange): Promise<void> {
+    try {
+      if (!await this.saveFirstAsync())
+        return;
+      const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree);
+      const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
+      const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
+      if (lines.length > 0)
+        await this.state.stageLinesAsync(target.path, lines, target.staged, true);
+    } catch (error) {
+      this.errors.handleError(error);
+    }
+  }
+
+  private async saveFirstAsync(): Promise<boolean> {
+    let isSaved: boolean = await this.saving;
+    if (!Object.isNull(this.resume)) {
+      await this.state.refreshAsync();
+      this.resumeSave();
+      isSaved = await this.saving;
+    }
+    if (isSaved)
+      await this.state.refreshAsync();
+
+    return isSaved;
+  }
+
+  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
     this.isSaving = true;
     try {
       while (this.isDirty) {
         const status: GitStatus | null = this.status();
         if (Object.isNull(status)) {
-          this.resume = () => void this.saveAsync(target, diff);
-          return;
+          this.resume = () => {
+            this.saving = this.saveAsync(target, diff);
+          };
+          return false;
         }
         this.isDirty = false;
         const text: string = diff.modified.text();
         await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
         this.loaded = text;
       }
+
+      return true;
     } catch (error) {
       this.isDirty = false;
       if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
         this.changedOnDisk.set(true);
       else
         this.errors.handleError(error);
+
+      return false;
     } finally {
       this.isSaving = false;
     }

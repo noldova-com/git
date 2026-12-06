@@ -89,6 +89,15 @@ describe("FileTextsReader", () => {
     ]);
   });
 
+  test("reads the index's line feeds against the worktree file's carriage returns with core.autocrlf on", async () => {
+    await repository.runGitAsync(["config", "core.autocrlf", "true"]);
+    await repository.writeAsync("c.txt", "one\r\ntwo\r\n");
+    await repository.runGitAsync(["add", "c.txt"]);
+    await repository.writeAsync("c.txt", "one\r\nthree\r\n");
+
+    assert.deepEqual(await reading.readAsync("c.txt", false), { path: "c.txt", original: "one\ntwo\n", modified: "one\r\nthree\r\n", binary: false, missing: false });
+  });
+
   test("refuses to read a worktree file through a folder link that leads outside the repository", async () => {
     const outside = path.join(repository.root, "outside");
     await mkdir(outside);

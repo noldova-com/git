@@ -19,7 +19,7 @@ const port: string | undefined = process.env["NOLDOVA_TEST_PORT"];
 export default defineConfig({
   plugins: [new ClassMetadataCoverage(), { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }],
   optimizeDeps: {
-    include: ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]
+    include: ["@noldova/context.collections", "@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]
   },
   server: {
     fs: {
