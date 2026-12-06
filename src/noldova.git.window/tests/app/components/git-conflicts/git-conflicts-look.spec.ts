@@ -40,7 +40,7 @@ describe("GitConflictsComponent in the kit's look", () => {
   });
 
   it.each(AppearanceFixture.modes)("rounds its cards as the kit's large cards, draws a clean file's icon in the icon colour, takes a side with a toolbar button, marks abort and commit with icons,"
-    + " ends the files card's counts 0.75rem inside it, and puts a side's scroller at its box's edges with its text 0.75rem in and 0.25rem down, in %s mode",
+    + " ends the files card's counts 0.75rem inside it, and fills a side's box with its scroller, which scrolls a long line sideways, with its text 0.75rem in and 0.25rem down, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -50,7 +50,8 @@ describe("GitConflictsComponent in the kit's look", () => {
           GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem),
           GitFixtures.entry("src/b.ts", FileState.Modified, FileState.Unmodified)
         ], null, { operation: new GitOperation(OperationKind.Merge, "feature", "Merge branch 'feature'"), fingerprint: "f1" }).toJson(),
-        "git.conflict": new GitConflict("src/a.ts", ConflictKind.DeletedByThem, OperationKind.Merge, "b\n", "ours\n", null, null, "main", "feature", null, null, false, false).toJson()
+        "git.conflict": new GitConflict("src/a.ts", ConflictKind.DeletedByThem, OperationKind.Merge, "b\n", `ours\n${"const ours = 0; ".repeat(8)}\n`, null, null, "main", "feature", null, null,
+          false, false).toJson()
       });
       GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }]);
       onTestFinished(() => GitResolving.opened.set(new Map()));
@@ -81,10 +82,12 @@ describe("GitConflictsComponent in the kit's look", () => {
 
       await Wait.until(() => !Object.isNull(element.querySelector(".ours .code .nol-code-editor-line")));
       const code: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code"));
-      const scroller: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code .nol-code-editor-scroller"));
+      const view: HTMLElement = ConflictLook.find(element, ".ours .code .nol-code-editor-scroller");
+      const scroller: DOMRect = Geometry.box(view);
       const line: DOMRect = Geometry.box(ConflictLook.find(element, ".ours .code .nol-code-editor-line"));
-      expect([Geometry.rem(scroller.left - code.left), Geometry.rem(code.right - scroller.right), Geometry.rem(scroller.top - code.top), Geometry.rem(line.left - code.left), Geometry.rem(line.top - code.top)])
-        .toEqual([0, 0, 0, 0.75, 0.25]);
+      expect([Geometry.rem(scroller.left - code.left), Geometry.rem(code.right - scroller.right), Geometry.rem(scroller.top - code.top), Geometry.rem(code.bottom - scroller.bottom),
+        view.scrollWidth > view.clientWidth, Geometry.rem(code.height) > 4, Geometry.rem(line.left - code.left), Geometry.rem(line.top - code.top)])
+        .toEqual([0, 0, 0, 0, true, true, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
     });
