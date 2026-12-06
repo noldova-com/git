@@ -18,6 +18,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import type { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FileTextsReading } from "../fixtures/file-texts-reading.fixture.ts";
 import type { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedFailure } from "../fixtures/scripted-failure.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("FileTextsReader for staged changes and git's blobs", () => {
@@ -102,11 +103,11 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     await repository.runGitAsync(["add", "a.txt"]);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
 
-    for (const [failing, code] of [["ls-files", 1], ["ls-tree", 128], ["cat-file", 128]] as const) {
-      scripted.failing = failing;
-      scripted.failingCode = code;
+    for (const failure of [new ScriptedFailure("ls-files", 1), new ScriptedFailure("ls-tree", 128), new ScriptedFailure("cat-file", 128)]) {
+      scripted.failing = failure.command;
+      scripted.failingCode = failure.code;
       await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted)), (error: unknown) =>
-        error instanceof GitFailedException && error.output?.text === "scripted failure\n", failing);
+        error instanceof GitFailedException && error.output?.text === "scripted failure\n", failure.command);
     }
     scripted.failing = null;
     for (const truncating of ["ls-files", "ls-tree"]) {
