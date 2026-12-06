@@ -67,7 +67,7 @@ export class GitViewStateService {
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
-  public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Folders);
+  public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
   public readonly message: WritableSignal<string> = signal("");
   public readonly amending: WritableSignal<boolean> = signal(false);
   public readonly groups: Signal<readonly GitFileGroup[]> = computed(() => GitFileGroup.groupsOf(this.status()?.entries ?? []));

@@ -92,7 +92,7 @@ describe("GitConflictDetailComponent in the kit's look", () => {
     viewElement.style.height = "30rem";
     await untilAsync([documentElement, viewElement], () => !Object.isNull(fixture.debugElement.query(By.directive(MergeEditorComponent))));
     fixture.debugElement.query(By.directive(MergeEditorComponent)).injector.get(MergeEditorComponent).nextConflict();
-    await untilAsync([viewElement], () => !Object.isNull(viewElement.querySelector(".base-text .nol-code-text-line")) && !Object.isNull(viewElement.querySelector(".markers")));
+    await untilAsync([viewElement], () => !Object.isNull(viewElement.querySelector(".base-text .nol-code-editor-line")) && !Object.isNull(viewElement.querySelector(".markers")));
     await fixture.whenStable();
     return new ConflictScreens(documentElement, viewElement);
   };
@@ -130,9 +130,10 @@ describe("GitConflictDetailComponent in the kit's look", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const { view } = await renderAsync("13rem");
     const base: HTMLElement = view.querySelector<HTMLElement>(".base-text") ?? view;
+    const scroller: HTMLElement = base.querySelector<HTMLElement>(".nol-code-editor-scroller") ?? base;
     const check: HTMLElement = view.querySelector<HTMLElement>(".markers .check-text") ?? view;
 
-    expect([view.scrollWidth <= view.clientWidth, base.scrollWidth > base.clientWidth, rem(box(view).right - box(base).right), rem(box(view).right - box(check).right) >= 0.749,
+    expect([view.scrollWidth <= view.clientWidth, scroller.scrollWidth > scroller.clientWidth, rem(box(view).right - box(base).right), rem(box(view).right - box(check).right) >= 0.749,
       box(check).height > parseFloat(getComputedStyle(check).lineHeight)]).toEqual([true, true, 0.75, true, true]);
     await page.screenshot({ element: view, path: `${screenshots}/git-conflict-detail-narrow-${mode}.png` });
   });
