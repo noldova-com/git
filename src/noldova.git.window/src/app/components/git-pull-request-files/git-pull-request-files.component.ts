@@ -53,7 +53,7 @@ export class GitPullRequestFilesComponent {
   protected readonly isReading: WritableSignal<boolean> = signal<boolean>(true);
   protected readonly isFetching: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly fetchFailure: WritableSignal<string | null> = signal<string | null>(null);
-  protected readonly layout: WritableSignal<GitFileLayout> = signal<GitFileLayout>(GitFileLayout.Folders);
+  protected readonly layout: WritableSignal<GitFileLayout> = signal<GitFileLayout>(GitFileLayout.Tree);
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   private readonly files: WritableSignal<readonly HostPullRequestFile[]> = signal<readonly HostPullRequestFile[]>([]);
   protected readonly rows: Signal<readonly GitPathEntry<HostPullRequestFile>[]> = computed(() =>

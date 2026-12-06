@@ -51,7 +51,7 @@ describe("GitFileGroupComponent", () => {
     expect(view.all(".state").map(t => t.dataset["tone"])).toEqual(["Conflict", "Modified", "Modified", "Untracked", "Untracked"]);
   });
 
-  it("shows every group by folder, then as a tree or a list from any group's menu, each folder's files a step in under its icon", async () => {
+  it("shows every group as a tree, then by folder or as a list from any group's menu, each folder's files a step in under its icon", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([
@@ -62,9 +62,6 @@ describe("GitFileGroupComponent", () => {
     const rows: GitFileRows = new GitFileRows(view);
 
     await view.clickAsync("nol-git-file-group:nth-of-type(2) .more");
-    const folders: readonly string[] = rows.listed();
-    const folderIcons: readonly string[] = rows.layoutIcons();
-    await view.chooseAsync("nol-git-file-group:nth-of-type(2) .layout button", "Tree");
     await view.untilAsync(() => rows.listed().includes("keyboard_arrow_down folder app/deep"));
     const tree: readonly string[] = rows.listed();
     const insets: readonly number[] = [
@@ -74,6 +71,12 @@ describe("GitFileGroupComponent", () => {
       rows.insetOf("nol-git-file-group:nth-of-type(2) li:nth-child(6) .file", "nol-file-badge")
     ];
     const treeIcons: readonly string[] = rows.layoutIcons();
+    await view.chooseAsync("nol-git-file-group:nth-of-type(2) .layout button", "Folders");
+    await view.untilAsync(() => rows.listed().includes("keyboard_arrow_down folder src/app/deep"));
+    const folders: readonly string[] = rows.listed();
+    const folderIcons: readonly string[] = rows.layoutIcons();
+    await view.chooseAsync("nol-git-file-group:nth-of-type(2) .layout button", "Tree");
+    await view.untilAsync(() => rows.listed().includes("keyboard_arrow_down folder app/deep"));
     await view.clickAsync("nol-git-file-group:nth-of-type(2) li:nth-child(3) .folder");
     const closed: readonly string[] = rows.listed();
     await view.chooseAsync(".layout button", "List");
