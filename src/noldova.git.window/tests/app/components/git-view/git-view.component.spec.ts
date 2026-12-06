@@ -512,10 +512,9 @@ describe("GitViewComponent", () => {
 
     const focused: boolean[] = [await view.leaveForDiffAsync("a.ts", inFront)];
     const first: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
-    focused.push(await view.leaveForDiffAsync("b.ts", inFront));
-    const opening: Promise<ComponentFixture<GitDiffDocumentComponent>> = view.openDiffAsync();
     first.destroy();
-    const second: ComponentFixture<GitDiffDocumentComponent> = await opening;
+    focused.push(await view.leaveForDiffAsync("b.ts", inFront));
+    const second: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
     second.destroy();
     inFront.set(true);
     view.folder.set(GitFixtures.folder);
@@ -529,7 +528,7 @@ describe("GitViewComponent", () => {
 
   it("shows No folder once the last Git document closes while the app's document stays away, and for an app's document in front that has no folder while a Git document is open", async () => {
     const inFront: WritableSignal<boolean> = signal(true);
-    const view: GitViewFixture = await GitViewFixture.renderAsync(GitFixtures.watching, ".body", [], inFront);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() }, ".body", [], inFront);
     const noFolder: readonly string[] = ["folder_off", "No folder", "Open a folder to see its Git state."];
 
     inFront.set(false);
