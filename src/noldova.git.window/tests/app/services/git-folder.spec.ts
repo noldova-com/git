@@ -294,6 +294,26 @@ describe("GitFolder", () => {
     expect([none, away]).toEqual([null, null]);
   });
 
+  it("keeps an app's last answer while a diff Git opened has yet to show, until that diff's document follows and leaves", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    GitFolder.folder();
+    inFront.set(false);
+    const unopened: string | null = GitFolder.folder();
+    inFront.set(true);
+    GitFolder.folder();
+    GitFolder.expectDocument();
+    inFront.set(false);
+    provided.set(null);
+    const opening: string | null = GitFolder.folder();
+    const release: () => void = GitFolder.follow(signal("/work/project"), signal(false));
+    const followed: string | null = GitFolder.folder();
+    release();
+
+    expect([unopened, opening, followed, GitFolder.folder()]).toEqual([null, "/work/project", "/work/project", null]);
+  });
+
   it("keeps no folder for an app whose answer threw before another document came to the front", () => {
     const inFront: WritableSignal<boolean> = signal(true);
     const context: FakeWindowPartContext = new FakeWindowPartContext();

@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { GitAppPlace } from "../enums/git-app-place.ts";
+
 export class GitAppFolder {
-  public readonly inFront: boolean;
+  public readonly place: GitAppPlace;
   public readonly folder: string | null;
 
-  public constructor(inFront: boolean, folder: string | null) {
-    this.inFront = inFront;
+  public constructor(place: GitAppPlace, folder: string | null) {
+    this.place = place;
     this.folder = folder;
   }
 }

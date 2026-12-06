@@ -828,7 +828,7 @@ export declare class GitFolder {
    * @param inFront Whether one of the app's own documents, the one `folder` belongs to, is in front of the center. Without it, `folder` is always the
    * app's answer. With it, `folder` is the answer only while this is `true`, and the Git document that was in front last doesn't take its place while
    * the app's document is in front. While this is `false`, as while a diff Git opened replaces the app's preview tab, the views keep the app's last
-   * answer, a folder or none, as long as a Git document is open, and show no folder once none is.
+   * answer, a folder or none, as long as a Git document is open or a diff Git opened has yet to show, and show no folder once neither is.
    * @returns A function that unregisters the provider.
    * @throws {GitFolderProvidedException} When another provider is still registered.
    * @example

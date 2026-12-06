@@ -10,6 +10,7 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
+import { GitAppPlace } from "../enums/git-app-place.ts";
 import { GitFolderProvidedException } from "../exceptions/git-folder-provided.exception.ts";
 import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts";
 import { GitAppFolder } from "../models/git-app-folder.ts";
@@ -40,8 +41,9 @@ export class GitFolder {
   private static readonly appFolder: Signal<GitAppFolder> = computed(() => GitFolder.answerOf(GitFolder.provider()));
   private static readonly lastAnswer: Signal<string | null> = linkedSignal<GitAppFolder, string | null>({
     source: GitFolder.appFolder,
-    computation: (answer, previous) => answer.inFront ? answer.folder : previous?.value ?? null
+    computation: (answer, previous) => answer.place === GitAppPlace.Away ? previous?.value ?? null : answer.folder
   });
+  private static readonly opening: WritableSignal<boolean> = signal(false);
   private static readonly provided: Signal<GitFolderRead> = computed(() => GitFolder.read());
 
   public static provide(context: IWindowPartContext, folder: Signal<string | null>, inFront?: Signal<boolean>): () => void {
@@ -70,9 +72,14 @@ export class GitFolder {
       GitFolder.lastActive.set(undefined);
   }
 
+  public static expectDocument(): void {
+    GitFolder.opening.set(true);
+  }
+
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {
     const page: GitFolderPage = new GitFolderPage(folder, active);
     GitFolder.pages.set([...GitFolder.pages(), page]);
+    GitFolder.opening.set(false);
     return () => GitFolder.pages.set(GitFolder.pages().filter(t => t !== page));
   }
 
@@ -81,8 +88,10 @@ export class GitFolder {
       throw new GitFolderProvidedException();
     GitFolder.provider.set(provider);
     return () => {
-      if (GitFolder.provider() === provider)
-        GitFolder.provider.set(null);
+      if (GitFolder.provider() !== provider)
+        return;
+      GitFolder.provider.set(null);
+      GitFolder.opening.set(false);
     };
   }
 
@@ -93,12 +102,12 @@ export class GitFolder {
     const kept: string | null = !Object.isUndefined(last) && GitFolder.pages().includes(last) ? last.folder() : null;
     const answer: GitAppFolder = GitFolder.appFolder();
     const lastAnswer: string | null = GitFolder.lastAnswer();
-    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? (answer.inFront ? null : kept);
+    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? (answer.place === GitAppPlace.Front ? null : kept);
     if (Object.isNull(provider))
       return new GitFolderRead(null, null);
     let folder: string | null;
     try {
-      folder = shown ?? (answer.inFront ? provider.folder() : GitFolder.keptAnswer(lastAnswer));
+      folder = shown ?? (answer.place === GitAppPlace.Away ? GitFolder.keptAnswer(lastAnswer) : provider.folder());
     }
     catch (error) {
       provider.context.log(Resources.formatFolderFailed(String(error)));
@@ -115,9 +124,9 @@ export class GitFolder {
   }
 
   private static answerOf(provider: IGitFolderProvider | null): GitAppFolder {
-    if (!(provider instanceof GitProvidedFolder) || Object.isUndefined(provider.inFront) || provider.inFront())
-      return new GitAppFolder(true, GitFolder.folderOf(provider));
-    return new GitAppFolder(false, null);
+    if (!(provider instanceof GitProvidedFolder) || Object.isUndefined(provider.inFront))
+      return new GitAppFolder(GitAppPlace.Unknown, GitFolder.folderOf(provider));
+    return provider.inFront() ? new GitAppFolder(GitAppPlace.Front, GitFolder.folderOf(provider)) : new GitAppFolder(GitAppPlace.Away, null);
   }
 
   private static folderOf(provider: IGitFolderProvider | null): string | null {
@@ -130,7 +139,7 @@ export class GitFolder {
   }
 
   private static keptAnswer(lastAnswer: string | null): string | null {
-    return GitFolder.pages().length > 0 ? lastAnswer : null;
+    return GitFolder.pages().length > 0 || GitFolder.opening() ? lastAnswer : null;
   }
 
   private static refuse(folder: string): string | null {
