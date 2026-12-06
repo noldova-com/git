@@ -31,10 +31,11 @@ class OpenedFiles {
 }
 
 describe("GitDiffFilesComponent outside the Git view", () => {
-  it("reads the scope's diff from the repository and lists its files in folders, with no layout button to switch", async () => {
+  it("reads the scope's diff from the repository and lists its files as a tree, with no layout button to switch", async () => {
     const context = new FakeWindowPartContext();
     const scope = new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40));
-    context.answer("requestAsync", async () => GitFixtures.diff("src/a.ts", new FixtureLine(LineKind.Added, "one")).toJson());
+    context.answer("requestAsync", async () => new GitDiff([...GitFixtures.diff("src/app/a.ts", new FixtureLine(LineKind.Added, "one")).files,
+      ...GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Added, "two")).files], 0, 0, false).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const fixture = TestBed.createComponent(GitDiffFilesComponent);
     fixture.componentRef.setInput("folder", GitFixtures.folder);
@@ -52,7 +53,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     });
 
     expect(context.callsOf("requestAsync")).toEqual([["git.diff", new GitDiffParams(GitFixtures.folder, scope).toJson()]]);
-    expect([...element.querySelectorAll(".file-row")].map(t => [t.classList.contains("folder"), t.getAttribute("title")])).toEqual([[true, "src"], [false, "src/a.ts"]]);
+    expect([...element.querySelectorAll(".file-row")].map(t => [t.classList.contains("folder"), t.getAttribute("title")])).toEqual([[true, "src"], [true, "src/app"], [false, "src/app/a.ts"], [false, "src/b.ts"]]);
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
   });
 

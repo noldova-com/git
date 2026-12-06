@@ -154,7 +154,7 @@ describe("GitPullRequestFilesComponent", () => {
         .toEqual([["Open this repository in Git to see each file's changes."], null, null, ["4"]]);
     });
 
-  it("lays the host's paths out as the layout button chooses, a tree, folders or a list, and closes and opens a folder its row is clicked on", async () => {
+  it("lays the host's paths out as a tree at first, then as the layout button chooses, a tree, folders or a list, and closes and opens a folder its row is clicked on", async () => {
     const tab = new Tab();
     tab.requests.answer(TestPullRequestHost.changesMethod, changed.toJson());
     await tab.openAsync();
@@ -167,12 +167,14 @@ describe("GitPullRequestFilesComponent", () => {
       return tab.texts(".row .path");
     };
 
+    const first = [tab.element.querySelector("button.layout")?.textContent?.trim(), tab.texts(".row .path")];
     await tab.clickAsync(".row.folder");
     const closed = [tab.texts(".row .path"), tab.element.querySelector(".row.folder")?.getAttribute("aria-expanded")];
     await tab.clickAsync(".row.folder");
     const list: string[] = await choose("List");
     const tree: string[] = await choose("Tree");
 
+    expect(first).toEqual(["account_tree", ["docs", "guide.md from guide.md", "src", "new.ts", "app.ts", "old.md"]]);
     expect([closed, list, tree]).toEqual([[["docs", "src", "new.ts", "app.ts", "old.md"], "false"],
       ["src/new.ts", "src/app.ts", "old.md", "docs/guide.md from guide.md"], ["docs", "guide.md from guide.md", "src", "new.ts", "app.ts", "old.md"]]);
   });
