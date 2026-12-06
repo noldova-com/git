@@ -825,6 +825,10 @@ export declare class GitFolder {
    * Provides the folder the Git view shows.
    * @param context The window part's context, which logs a folder the view refuses.
    * @param folder The folder, an absolute path of at most 4096 characters, or `null` for none.
+   * @param inFront Whether one of the app's own documents, the one `folder` belongs to, is in front of the center. Without it, `folder` is always the
+   * app's answer. With it, `folder` is the answer only while this is `true`, and the Git document that was in front last doesn't take its place while
+   * the app's document is in front. While this is `false`, as while a diff Git opened replaces the app's preview tab, the views keep the app's last
+   * answer, a folder or none, as long as a Git document is open or a diff Git opened has yet to show, and show no folder once neither is.
    * @returns A function that unregisters the provider.
    * @throws {GitFolderProvidedException} When another provider is still registered.
    * @example
@@ -834,11 +838,11 @@ export declare class GitFolder {
    * import { GitFolder } from "@noldova/git.window";
    *
    * export function showFolder(context: IWindowPartContext): () => void {
-   *   return GitFolder.provide(context, signal("/home/a/repo"));
+   *   return GitFolder.provide(context, signal("/home/a/repo"), signal(true));
    * }
    * ```
    */
-  public static provide(context: IWindowPartContext, folder: Signal<string | null>): () => void;
+  public static provide(context: IWindowPartContext, folder: Signal<string | null>, inFront?: Signal<boolean>): () => void;
 
   /**
    * Provides the folders an app's view works in, and shows their repositories: each root's own repository, or, for a root in no repository, the

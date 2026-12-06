@@ -242,4 +242,88 @@ describe("GitFolder", () => {
 
     expect([kept, shown, GitFolder.folder()]).toEqual(["/work/page", "/work/shown", "/work/page"]);
   });
+
+  it("gives an app's folder while its document is in front, ahead of the Git document in front last, gives that Git document's folder again while another document is in front, whatever the app gives, and none once no Git document is open", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    const active: WritableSignal<boolean> = signal(false);
+    const release: () => void = GitFolder.follow(signal("/work/diff"), active);
+    active.set(true);
+    const diff: string | null = GitFolder.folder();
+    active.set(false);
+    const back: string | null = GitFolder.folder();
+    inFront.set(false);
+    provided.set(null);
+    const away: string | null = GitFolder.folder();
+    provided.set("/work/ignored");
+    const ignored: string | null = GitFolder.folder();
+    release();
+
+    expect([diff, back, away, ignored, GitFolder.folder()]).toEqual(["/work/diff", "/work/project", "/work/diff", "/work/diff", null]);
+  });
+
+  it("keeps an app's last answer while another document than a Git one is in front and a Git document is open, until the app's document is in front again", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    GitFolder.folder();
+    inFront.set(false);
+    provided.set(null);
+    const release: () => void = GitFolder.follow(signal("/work/diff"), signal(false));
+    const kept: string | null = GitFolder.folder();
+    provided.set("/work/other");
+    inFront.set(true);
+    const other: string | null = GitFolder.folder();
+    release();
+
+    expect([kept, other]).toEqual(["/work/project", "/work/other"]);
+  });
+
+  it("gives no folder for an app's document in front that has none, even with a Git document open, and keeps none for it while another document is in front", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    unregisters.push(GitFolder.follow(signal("/work/diff"), signal(false)));
+    GitFolder.folder();
+    provided.set(null);
+    const none: string | null = GitFolder.folder();
+    inFront.set(false);
+    const away: string | null = GitFolder.folder();
+
+    expect([none, away]).toEqual([null, null]);
+  });
+
+  it("keeps an app's last answer while a diff Git opened has yet to show, until that diff's document follows and leaves", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    GitFolder.folder();
+    inFront.set(false);
+    const unopened: string | null = GitFolder.folder();
+    inFront.set(true);
+    GitFolder.folder();
+    GitFolder.expectDocument();
+    inFront.set(false);
+    provided.set(null);
+    const opening: string | null = GitFolder.folder();
+    const release: () => void = GitFolder.follow(signal("/work/project"), signal(false));
+    const followed: string | null = GitFolder.folder();
+    release();
+
+    expect([unopened, opening, followed, GitFolder.folder()]).toEqual([null, "/work/project", "/work/project", null]);
+  });
+
+  it("keeps no folder for an app whose answer threw before another document came to the front", () => {
+    const inFront: WritableSignal<boolean> = signal(true);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    unregisters.push(GitFolder.provide(context, computed((): string => {
+      throw new Error("No chat is shown.");
+    }), inFront));
+    const failure: string | null = GitFolder.failure();
+    inFront.set(false);
+    unregisters.push(GitFolder.follow(signal("/work/diff"), signal(false)));
+
+    expect([failure, GitFolder.folder(), GitFolder.failure()]).toEqual(["No chat is shown.", null, null]);
+  });
 });

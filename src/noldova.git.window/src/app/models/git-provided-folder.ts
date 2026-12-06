@@ -14,9 +14,11 @@ import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts"
 export class GitProvidedFolder implements IGitFolderProvider {
   public readonly context: IWindowPartContext;
   public readonly folder: Signal<string | null>;
+  public readonly inFront: Signal<boolean> | undefined;
 
-  public constructor(context: IWindowPartContext, folder: Signal<string | null>) {
+  public constructor(context: IWindowPartContext, folder: Signal<string | null>, inFront: Signal<boolean> | undefined) {
     this.context = context;
     this.folder = folder;
+    this.inFront = inFront;
   }
 }
