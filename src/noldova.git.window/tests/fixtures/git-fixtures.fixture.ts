@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type EffectRef, effect, type EnvironmentProviders, Injector, type Provider, signal, type WritableSignal } from "@angular/core";
+import { type EffectRef, effect, type EnvironmentProviders, Injector, type Provider, type Signal, signal, type WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -111,9 +111,9 @@ export class GitFixtures {
     return new NotificationPost(QualifiedName.parse("git.actionFailed"), null, action, message, NotificationSeverity.Error, null, actions, null);
   }
 
-  public static setUp(context: FakeWindowPartContext, providers: readonly (Provider | EnvironmentProviders)[] = []): WritableSignal<string | null> {
+  public static setUp(context: FakeWindowPartContext, providers: readonly (Provider | EnvironmentProviders)[] = [], inFront?: Signal<boolean>): WritableSignal<string | null> {
     const folder: WritableSignal<string | null> = signal(GitFixtures.folder);
-    const unregister: () => void = GitFolder.provide(context, folder);
+    const unregister: () => void = Object.isUndefined(inFront) ? GitFolder.provide(context, folder) : GitFolder.provide(context, folder, inFront);
     TestBed.configureTestingModule({
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.activeDocument, useValue: signal(true) }, ...providers]
     });

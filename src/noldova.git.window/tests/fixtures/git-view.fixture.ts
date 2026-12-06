@@ -14,6 +14,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { PointerFixture } from "@noldova/ui.components.angular/testing";
 import { GitCommitDetailViewComponent } from "../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
 import { GitCommitDocumentComponent } from "../../src/app/components/git-commit-document/git-commit-document.component.ts";
+import { GitDiffDocumentComponent } from "../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitViewComponent } from "../../src/app/components/git-view/git-view.component.ts";
 import { GitCommitDetails } from "../../src/app/services/git-commit-details.ts";
 import { GitViewStateService } from "../../src/app/services/git-view-state.service.ts";
@@ -43,10 +44,10 @@ export class GitViewFixture {
   }
 
   public static async renderAsync(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, selector: string = ".body",
-    providers: readonly (Provider | EnvironmentProviders)[] = []): Promise<GitViewFixture> {
+    providers: readonly (Provider | EnvironmentProviders)[] = [], inFront?: Signal<boolean>): Promise<GitViewFixture> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, answers);
-    const folder: WritableSignal<string | null> = GitFixtures.setUp(context, providers);
+    const folder: WritableSignal<string | null> = Object.isUndefined(inFront) ? GitFixtures.setUp(context, providers) : GitFixtures.setUp(context, providers, inFront);
     const fixture: ComponentFixture<GitViewComponent> = TestBed.createComponent(GitViewComponent);
     fixture.autoDetectChanges();
     const view: GitViewFixture = new GitViewFixture(context, fixture, folder, fixture.nativeElement);
@@ -91,6 +92,37 @@ export class GitViewFixture {
     if (Object.isNull(found))
       throw new Error(`Nothing matches ${selector}.`);
     return found;
+  }
+
+  public folderRow(name: string): HTMLButtonElement {
+    return this.containing<HTMLButtonElement>(".folder", name);
+  }
+
+  public fileName(path: string): HTMLButtonElement {
+    return this.containing<HTMLButtonElement>(".file .name", path);
+  }
+
+  public async leaveForDiffAsync(path: string, inFront: WritableSignal<boolean>): Promise<boolean> {
+    this.fileName(path).focus();
+    this.fileName(path).click();
+    inFront.set(false);
+    this.folder.set(null);
+    await this.fixture.whenStable();
+    return document.activeElement === this.fileName(path);
+  }
+
+  public async openDiffAsync(): Promise<ComponentFixture<GitDiffDocumentComponent>> {
+    const reads: number = this.requested("git.fileTexts").length;
+    const opened: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
+    opened.componentRef.setInput("instance", String(this.context.callsOf("openDocument").at(-1)?.[1] ?? GitViewFixture.missing("an opened document")));
+    opened.autoDetectChanges();
+    await this.untilAsync(() => this.requested("git.fileTexts").length > reads);
+    return opened;
+  }
+
+  public containing<T extends HTMLElement = HTMLElement>(selector: string, text: string): T {
+    const found: T | undefined = [...this.element.querySelectorAll<T>(selector)].find(t => t.textContent?.includes(text) === true);
+    return found ?? GitViewFixture.missing(`a ${selector} that reads ${text}`);
   }
 
   public all(selector: string): readonly HTMLElement[] {
@@ -164,6 +196,10 @@ export class GitViewFixture {
 
   public requested(method: string): readonly unknown[] {
     return this.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
+  }
+
+  private static missing(what: string): never {
+    throw new Error(`The Git view has no ${what}.`);
   }
 
   private static shownTooltip(): string {

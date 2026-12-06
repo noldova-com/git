@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApplicationRef, computed, ErrorHandler } from "@angular/core";
+import { ApplicationRef, computed, ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { CommandRun, DatePattern, FailureCode as DesktopCode, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
@@ -493,48 +493,63 @@ describe("GitViewComponent", () => {
     expect([view.all(".diff").length, view.all(".file .name[aria-expanded]").length]).toEqual([0, 0]);
   });
 
-  it("keeps the Git view as it was, its rows, a closed folder and, until the diff takes it, the focus of the row opened over the preview, while a diff opens over the app's preview tab, another replaces it and the last one closes", async () => {
+  it("keeps the Git view as it was, its rows, a closed folder and, until the diff takes it, the focus of the row opened over the app's document, while a diff opens over it, another replaces it, and the app's document comes back", async () => {
+    const inFront: WritableSignal<boolean> = signal(true);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified),
         GitFixtures.entry("src/b.ts", FileState.Unmodified, FileState.Modified), GitFixtures.entry("lib/c.ts", FileState.Unmodified, FileState.Modified)]).toJson(),
       "git.fileTexts": new GitFileTexts("src/a.ts", "one\n", "two\n", false, false).toJson()
-    });
+    }, ".body", [], inFront);
     view.context.allow("openDocument");
     document.body.append(view.element);
-    const folder = (name: string): HTMLButtonElement => [...view.element.querySelectorAll<HTMLButtonElement>(".folder")].find(t => t.textContent?.includes(name)) ?? view.find(".folder");
-    const name = (path: string): HTMLButtonElement => [...view.element.querySelectorAll<HTMLButtonElement>(".file .name")].find(t => t.textContent?.includes(path)) ?? view.find(".name");
-    folder("lib").click();
-    await view.untilAsync(() => folder("lib").getAttribute("aria-expanded") === "false");
+    view.folderRow("lib").click();
+    await view.untilAsync(() => view.folderRow("lib").getAttribute("aria-expanded") === "false");
     const rows: readonly Element[] = view.all(".files > li");
     const added: string[] = [];
     const observer: MutationObserver = new MutationObserver(records => added.push(...records.flatMap(t => [...t.addedNodes]).filter(t => t instanceof HTMLElement).map(t => t.className)));
     observer.observe(view.element, { childList: true, subtree: true });
-    const focused: boolean[] = [];
-    const openAsync = async (path: string): Promise<ComponentFixture<GitDiffDocumentComponent>> => {
-      name(path).focus();
-      name(path).click();
-      const reads: number = view.context.callsOf("requestAsync").filter(t => t[0] === "git.fileTexts").length;
-      view.folder.set(null);
-      await view.fixture.whenStable();
-      focused.push(document.activeElement === name(path));
-      const opened: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
-      opened.componentRef.setInput("instance", String(view.context.callsOf("openDocument").at(-1)?.[1]));
-      opened.autoDetectChanges();
-      await view.untilAsync(() => view.context.callsOf("requestAsync").filter(t => t[0] === "git.fileTexts").length > reads);
-      return opened;
-    };
 
-    const first: ComponentFixture<GitDiffDocumentComponent> = await openAsync("a.ts");
+    const focused: boolean[] = [await view.leaveForDiffAsync("a.ts", inFront)];
+    const first: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
+    focused.push(await view.leaveForDiffAsync("b.ts", inFront));
+    const opening: Promise<ComponentFixture<GitDiffDocumentComponent>> = view.openDiffAsync();
     first.destroy();
-    const second: ComponentFixture<GitDiffDocumentComponent> = await openAsync("b.ts");
+    const second: ComponentFixture<GitDiffDocumentComponent> = await opening;
     second.destroy();
+    inFront.set(true);
+    view.folder.set(GitFixtures.folder);
     await view.fixture.whenStable();
     observer.disconnect();
 
     expect([added.filter(t => /empty|loading/u.test(t)), view.state.phase(), view.all(".files > li").every((t, i) => t === rows[i]), view.all(".files > li").length === rows.length,
-      folder("lib").getAttribute("aria-expanded"), focused[0], GitFolder.folder()])
-      .toEqual([[], GitViewPhase.Ready, true, true, "false", true, GitFixtures.folder]);
+      view.folderRow("lib").getAttribute("aria-expanded"), focused, GitFolder.folder()])
+      .toEqual([[], GitViewPhase.Ready, true, true, "false", [true, true], GitFixtures.folder]);
+  });
+
+  it("shows No folder once the last Git document closes while the app's document stays away, and for an app's document in front that has no folder while a Git document is open", async () => {
+    const inFront: WritableSignal<boolean> = signal(true);
+    const view: GitViewFixture = await GitViewFixture.renderAsync(GitFixtures.watching, ".body", [], inFront);
+    const noFolder: readonly string[] = ["folder_off", "No folder", "Open a folder to see its Git state."];
+
+    inFront.set(false);
+    view.folder.set(null);
+    const active: WritableSignal<boolean> = signal(true);
+    const releaseFirst: () => void = GitFolder.follow(signal(GitFixtures.folder), active);
+    active.set(false);
+    await view.fixture.whenStable();
+    const behind: string | null = GitFolder.folder();
+    releaseFirst();
+    await view.waitForAsync(".empty-icon");
+    const closed: readonly string[] = view.texts(".empty-icon, .heading, .text");
+    inFront.set(true);
+    view.folder.set(GitFixtures.folder);
+    await view.waitForAsync(".body");
+    onTestFinished(GitFolder.follow(signal(GitFixtures.folder), signal(false)));
+    view.folder.set(null);
+    await view.waitForAsync(".empty-icon");
+
+    expect([behind, closed, view.texts(".empty-icon, .heading, .text")]).toEqual([GitFixtures.folder, noFolder, noFolder]);
   });
 
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {

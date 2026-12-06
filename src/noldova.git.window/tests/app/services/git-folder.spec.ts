@@ -243,61 +243,67 @@ describe("GitFolder", () => {
     expect([kept, shown, GitFolder.folder()]).toEqual(["/work/page", "/work/shown", "/work/page"]);
   });
 
-  it("keeps a held folder while the provider gives none right after giving it, until a followed document comes to the front, and gives none once that one leaves a provided folder", () => {
+  it("gives an app's folder while its document is in front, ahead of the Git document in front last, gives that Git document's folder again while another document is in front, whatever the app gives, and none once no Git document is open", () => {
     const provided: WritableSignal<string | null> = signal("/work/project");
-    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
-    GitFolder.folder();
-    GitFolder.hold("/work/project");
-    provided.set(null);
-    const opening: string | null = GitFolder.folder();
-    const active: WritableSignal<boolean> = signal(true);
-    const release: () => void = GitFolder.follow(signal("/work/project"), active);
-    const inFront: string | null = GitFolder.folder();
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    const active: WritableSignal<boolean> = signal(false);
+    const release: () => void = GitFolder.follow(signal("/work/diff"), active);
+    active.set(true);
+    const diff: string | null = GitFolder.folder();
     active.set(false);
-    const kept: string | null = GitFolder.folder();
+    const back: string | null = GitFolder.folder();
+    inFront.set(false);
+    provided.set(null);
+    const away: string | null = GitFolder.folder();
+    provided.set("/work/ignored");
+    const ignored: string | null = GitFolder.folder();
     release();
-    const closed: string | null = GitFolder.folder();
+
+    expect([diff, back, away, ignored, GitFolder.folder()]).toEqual(["/work/diff", "/work/project", "/work/diff", "/work/diff", null]);
+  });
+
+  it("keeps an app's last answer while another document than a Git one is in front and a Git document is open, until the app's document is in front again", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    GitFolder.folder();
+    inFront.set(false);
+    provided.set(null);
+    const release: () => void = GitFolder.follow(signal("/work/diff"), signal(false));
+    const kept: string | null = GitFolder.folder();
     provided.set("/work/other");
+    inFront.set(true);
     const other: string | null = GitFolder.folder();
-    provided.set(null);
+    release();
 
-    expect([opening, inFront, kept, closed, other, GitFolder.folder()]).toEqual(["/work/project", "/work/project", "/work/project", "/work/project", "/work/other", null]);
+    expect([kept, other]).toEqual(["/work/project", "/work/other"]);
   });
 
-  it("keeps the folder of a followed document in front that leaves while the provider gives none, through the next followed document, and drops it when the provider gives another", () => {
-    const provided: WritableSignal<string | null> = signal(null);
-    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
-    const releaseFirst: () => void = GitFolder.follow(signal("/work/project"), signal(true));
-    GitFolder.folder();
-    releaseFirst();
-    const between: string | null = GitFolder.folder();
-    const releaseSecond: () => void = GitFolder.follow(signal("/work/second"), signal(true));
-    const second: string | null = GitFolder.folder();
-    releaseSecond();
-    const left: string | null = GitFolder.folder();
-    provided.set("/work/other");
+  it("gives no folder for an app's document in front that has none, even with a Git document open, and keeps none for it while another document is in front", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    const inFront: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided, inFront));
+    unregisters.push(GitFolder.follow(signal("/work/diff"), signal(false)));
     GitFolder.folder();
     provided.set(null);
+    const none: string | null = GitFolder.folder();
+    inFront.set(false);
+    const away: string | null = GitFolder.folder();
 
-    expect([between, second, left, GitFolder.folder()]).toEqual(["/work/project", "/work/second", "/work/second", null]);
+    expect([none, away]).toEqual([null, null]);
   });
 
-  it("drops a folder held while the provider gave another once the provider gives none, and a hold the repository picker or the provider's removal releases", () => {
-    const provided: WritableSignal<string | null> = signal("/work/other");
+  it("keeps no folder for an app whose answer threw before another document came to the front", () => {
+    const inFront: WritableSignal<boolean> = signal(true);
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const unregister: () => void = GitFolder.provide(context, provided);
-    GitFolder.folder();
-    GitFolder.hold("/work/project");
-    provided.set(null);
-    const stale: string | null = GitFolder.folder();
-    GitFolder.hold("/work/project");
-    const held: string | null = GitFolder.folder();
-    GitFolder.releaseKept();
-    const released: string | null = GitFolder.folder();
-    GitFolder.hold("/work/project");
-    unregister();
-    unregisters.push(GitFolder.provide(context, signal(null)));
+    unregisters.push(GitFolder.provide(context, computed((): string => {
+      throw new Error("No chat is shown.");
+    }), inFront));
+    const failure: string | null = GitFolder.failure();
+    inFront.set(false);
+    unregisters.push(GitFolder.follow(signal("/work/diff"), signal(false)));
 
-    expect([stale, held, released, GitFolder.folder()]).toEqual([null, "/work/project", null, null]);
+    expect([failure, GitFolder.folder(), GitFolder.failure()]).toEqual(["No chat is shown.", null, null]);
   });
 });
