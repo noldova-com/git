@@ -51,7 +51,7 @@ export class GitDiffFilesComponent {
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
-  protected readonly rows: Signal<readonly GitCommitFileRow[]> = computed(() => GitCommitFiles.rowsOf(this.files(), this.chosen()?.() ?? GitFileLayout.Folders, this.closed()));
+  protected readonly rows: Signal<readonly GitCommitFileRow[]> = computed(() => GitCommitFiles.rowsOf(this.files(), this.chosen()?.() ?? GitFileLayout.Tree, this.closed()));
   protected readonly totals: Signal<DiffTotals> = computed(() => {
     const whole: DiffTotals | null = this.diff()?.totals ?? null;
     if (!Object.isNull(whole))
