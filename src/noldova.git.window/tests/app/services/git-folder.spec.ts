@@ -242,4 +242,62 @@ describe("GitFolder", () => {
 
     expect([kept, shown, GitFolder.folder()]).toEqual(["/work/page", "/work/shown", "/work/page"]);
   });
+
+  it("keeps a held folder while the provider gives none right after giving it, until a followed document comes to the front, and gives none once that one leaves a provided folder", () => {
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
+    GitFolder.folder();
+    GitFolder.hold("/work/project");
+    provided.set(null);
+    const opening: string | null = GitFolder.folder();
+    const active: WritableSignal<boolean> = signal(true);
+    const release: () => void = GitFolder.follow(signal("/work/project"), active);
+    const inFront: string | null = GitFolder.folder();
+    active.set(false);
+    const kept: string | null = GitFolder.folder();
+    release();
+    const closed: string | null = GitFolder.folder();
+    provided.set("/work/other");
+    const other: string | null = GitFolder.folder();
+    provided.set(null);
+
+    expect([opening, inFront, kept, closed, other, GitFolder.folder()]).toEqual(["/work/project", "/work/project", "/work/project", "/work/project", "/work/other", null]);
+  });
+
+  it("keeps the folder of a followed document in front that leaves while the provider gives none, through the next followed document, and drops it when the provider gives another", () => {
+    const provided: WritableSignal<string | null> = signal(null);
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
+    const releaseFirst: () => void = GitFolder.follow(signal("/work/project"), signal(true));
+    GitFolder.folder();
+    releaseFirst();
+    const between: string | null = GitFolder.folder();
+    const releaseSecond: () => void = GitFolder.follow(signal("/work/second"), signal(true));
+    const second: string | null = GitFolder.folder();
+    releaseSecond();
+    const left: string | null = GitFolder.folder();
+    provided.set("/work/other");
+    GitFolder.folder();
+    provided.set(null);
+
+    expect([between, second, left, GitFolder.folder()]).toEqual(["/work/project", "/work/second", "/work/second", null]);
+  });
+
+  it("drops a folder held while the provider gave another once the provider gives none, and a hold the repository picker or the provider's removal releases", () => {
+    const provided: WritableSignal<string | null> = signal("/work/other");
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const unregister: () => void = GitFolder.provide(context, provided);
+    GitFolder.folder();
+    GitFolder.hold("/work/project");
+    provided.set(null);
+    const stale: string | null = GitFolder.folder();
+    GitFolder.hold("/work/project");
+    const held: string | null = GitFolder.folder();
+    GitFolder.releaseKept();
+    const released: string | null = GitFolder.folder();
+    GitFolder.hold("/work/project");
+    unregister();
+    unregisters.push(GitFolder.provide(context, signal(null)));
+
+    expect([stale, held, released, GitFolder.folder()]).toEqual([null, "/work/project", null, null]);
+  });
 });

@@ -36,6 +36,11 @@ export class GitFolder {
     source: GitFolder.active,
     computation: (page, previous) => page ?? previous?.value
   });
+  private static readonly appFolder: Signal<string | null> = computed(() => GitFolder.folderOf(GitFolder.provider()));
+  private static readonly held: WritableSignal<string | null> = linkedSignal<readonly [string | null, string | null], string | null>({
+    source: () => [GitFolder.appFolder(), GitFolder.active()?.folder() ?? null],
+    computation: ([app, page], previous) => GitFolder.keeps(app, page, previous?.source[0] ?? null, previous?.value ?? null) ? previous?.value ?? null : null
+  });
   private static readonly provided: Signal<GitFolderRead> = computed(() => GitFolder.read());
 
   public static provide(context: IWindowPartContext, folder: Signal<string | null>): () => void {
@@ -60,14 +65,26 @@ export class GitFolder {
   }
 
   public static releaseKept(): void {
-    if (!GitFolder.isOverridden())
+    if (!GitFolder.isOverridden()) {
       GitFolder.lastActive.set(undefined);
+      GitFolder.held.set(null);
+    }
+  }
+
+  public static hold(folder: string): void {
+    GitFolder.held.set(folder);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {
     const page: GitFolderPage = new GitFolderPage(folder, active);
     GitFolder.pages.set([...GitFolder.pages(), page]);
-    return () => GitFolder.pages.set(GitFolder.pages().filter(t => t !== page));
+    return () => {
+      const isShown: boolean = GitFolder.lastActive() === page;
+      const shown: string = page.folder();
+      GitFolder.pages.set(GitFolder.pages().filter(t => t !== page));
+      if (isShown)
+        GitFolder.hold(shown);
+    };
   }
 
   private static register(provider: IGitFolderProvider): () => void {
@@ -75,13 +92,16 @@ export class GitFolder {
       throw new GitFolderProvidedException();
     GitFolder.provider.set(provider);
     return () => {
-      if (GitFolder.provider() === provider)
-        GitFolder.provider.set(null);
+      if (GitFolder.provider() !== provider)
+        return;
+      GitFolder.provider.set(null);
+      GitFolder.held.set(null);
     };
   }
 
   private static read(): GitFolderRead {
     const provider: IGitFolderProvider | null = GitFolder.provider();
+    const held: string | null = GitFolder.held();
     const page: GitFolderPage | undefined = GitFolder.active();
     const last: GitFolderPage | undefined = GitFolder.lastActive();
     const kept: string | null = !Object.isUndefined(last) && GitFolder.pages().includes(last) ? last.folder() : null;
@@ -90,7 +110,7 @@ export class GitFolder {
       return new GitFolderRead(null, null);
     let folder: string | null;
     try {
-      folder = shown ?? provider.folder();
+      folder = shown ?? provider.folder() ?? held;
     }
     catch (error) {
       provider.context.log(Resources.formatFolderFailed(String(error)));
@@ -104,6 +124,21 @@ export class GitFolder {
       }
     }
     return new GitFolderRead(folder, null);
+  }
+
+  private static folderOf(provider: IGitFolderProvider | null): string | null {
+    try {
+      return provider?.folder() ?? null;
+    }
+    catch {
+      return null;
+    }
+  }
+
+  private static keeps(app: string | null, page: string | null, before: string | null, held: string | null): boolean {
+    if (!Object.isNull(page))
+      return false;
+    return Object.isNull(app) ? Object.isNull(before) || before === held : app === held;
   }
 
   private static refuse(folder: string): string | null {

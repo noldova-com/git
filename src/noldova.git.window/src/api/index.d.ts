@@ -804,7 +804,9 @@ export declare class GitActionNotices {
 export declare class GitFolder {
   /**
    * The provided folder, or `null` when there is no provider, it gives none, its value is refused, or reading it throws; a refused value or a throw
-   * is logged through the provider's context, and the view shows a throw's message as its failure.
+   * is logged through the provider's context, and the view shows a throw's message as its failure. While the provider gives none right after it gave
+   * the folder of a diff Git opens or of a Git document that leaves, as when that document replaces or closes the app's preview tab, it is that folder,
+   * until the provider gives another folder or a Git document comes to the front.
    */
   public static readonly folder: Signal<string | null>;
 
