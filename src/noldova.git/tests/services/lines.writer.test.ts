@@ -112,6 +112,21 @@ describe("LinesWriter", () => {
     assert.deepEqual([await indexAsync(), await readFile(path.join(repository.folder, "a.txt"), "utf8")], ["a\nb\n", "b\nc\n"]);
   });
 
+  test("stages a last line's added or removed line break, and a line appended after a last line without one, from the pair of last lines git shows for each", async () => {
+    await commitAsync("add.txt", "a\nb");
+    await commitAsync("remove.txt", "a\nb\n");
+    await commitAsync("append.txt", "a\nb");
+    await repository.writeAsync("add.txt", "a\nb\n");
+    await repository.writeAsync("remove.txt", "a\nb");
+    await repository.writeAsync("append.txt", "a\nb\nc");
+
+    await writeAsync("add.txt", [1, 3], false);
+    await writeAsync("remove.txt", [1, 2], false);
+    await writeAsync("append.txt", [1, 3, 4], false);
+
+    assert.deepEqual([await indexAsync("add.txt"), await indexAsync("remove.txt"), await indexAsync("append.txt")], ["a\nb\n", "a\nb", "a\nb\nc"]);
+  });
+
   test("stages a chosen removed line alone", async () => {
     await repository.writeAsync("a.txt", "b\nc\n");
 

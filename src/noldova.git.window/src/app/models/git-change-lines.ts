@@ -11,7 +11,19 @@ import { type DiffFile, type DiffLine, LineKind } from "@noldova/git.protocol";
 
 export class GitChangeLines {
   public static of(file: DiffFile, change: LineChange): readonly number[] {
-    return file.hunks.flatMap(t => t.lines).flatMap((t, index) => GitChangeLines.holds(t, change) ? [index] : []);
+    const lines: readonly DiffLine[] = file.hunks.flatMap(t => t.lines);
+    const ending: readonly number[] = GitChangeLines.endingOf(lines, change);
+
+    return lines.flatMap((t, index) => GitChangeLines.holds(t, change) || ending.includes(index) ? [index] : []);
+  }
+
+  private static endingOf(lines: readonly DiffLine[], change: LineChange): readonly number[] {
+    const removed: number = lines.findIndex(t => t.kind === LineKind.Removed && t.oldNumber === change.originalStart);
+    const added: number = lines.findIndex(t => t.kind === LineKind.Added && t.newNumber === change.modifiedStart);
+    const isEnding: boolean = removed >= 0 && added >= 0 && lines[removed]?.text === lines[added]?.text
+      && (lines[removed + 1]?.kind === LineKind.NoNewlineAtEnd || lines[added + 1]?.kind === LineKind.NoNewlineAtEnd);
+
+    return isEnding ? [removed, added] : [];
   }
 
   private static holds(line: DiffLine, change: LineChange): boolean {
