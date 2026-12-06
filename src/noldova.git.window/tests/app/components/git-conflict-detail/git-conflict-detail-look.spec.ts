@@ -126,13 +126,20 @@ describe("GitConflictDetailComponent in the kit's look", () => {
       await page.screenshot({ element: screen, path: `${screenshots}/git-conflicts-without-detail-${mode}.png` });
     });
 
-  it.each(AppearanceFixture.modes)("keeps a narrow Conflict view inside its width, scrolling the base's long line in its own box and wrapping the check, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("keeps a narrow Conflict view inside its width, scrolling the base's long line in its own box with its scroller at the box's border and its text"
+    + " 0.5rem in and 0.25rem down, and wrapping the check, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const { view } = await renderAsync("13rem");
     const base: HTMLElement = view.querySelector<HTMLElement>(".base-text") ?? view;
     const scroller: HTMLElement = base.querySelector<HTMLElement>(".nol-code-editor-scroller") ?? base;
     const check: HTMLElement = view.querySelector<HTMLElement>(".markers .check-text") ?? view;
+    const outer: DOMRect = box(base);
+    const inner: DOMRect = new DOMRect(outer.left + base.clientLeft, outer.top + base.clientTop, base.clientWidth, base.clientHeight);
+    const edges: DOMRect = box(scroller);
+    const line: DOMRect = box(base.querySelector(".nol-code-editor-line"));
 
+    expect([rem(edges.left - inner.left), rem(inner.right - edges.right), rem(edges.top - inner.top), rem(inner.bottom - edges.bottom), rem(line.left - inner.left),
+      rem(line.top - inner.top)]).toEqual([0, 0, 0, 0, 0.5, 0.25]);
     expect([view.scrollWidth <= view.clientWidth, scroller.scrollWidth > scroller.clientWidth, rem(box(view).right - box(base).right), rem(box(view).right - box(check).right) >= 0.749,
       box(check).height > parseFloat(getComputedStyle(check).lineHeight)]).toEqual([true, true, 0.75, true, true]);
     await page.screenshot({ element: view, path: `${screenshots}/git-conflict-detail-narrow-${mode}.png` });

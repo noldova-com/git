@@ -62,7 +62,7 @@ describe("GitConflictsComponent in the kit's look", () => {
   });
 
   it.each(AppearanceFixture.modes)("rounds its cards as the kit's large cards, draws a clean file's icon in the icon colour, takes a side with a toolbar button, marks abort and commit with icons,"
-    + " and ends the files card's counts 0.75rem inside it, in %s mode",
+    + " ends the files card's counts 0.75rem inside it, and puts a side's scroller at its box's edges with its text 0.75rem in and 0.25rem down, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -106,6 +106,13 @@ describe("GitConflictsComponent in the kit's look", () => {
       const label: DOMRect = box(find(".take-ours .nol-toolbar-button-label"));
       expect([rem(take.height), rem(headBox.right - label.right), rem(label.left - take.left)]).toEqual([1.5, 0.75, 0.375]);
       expect(rem(take.top - headBox.top)).toBe(rem(headBox.bottom - head.clientTop - parseFloat(getComputedStyle(head).borderBottomWidth) - take.bottom));
+
+      await untilAsync(element, () => !Object.isNull(element.querySelector(".ours .code .nol-code-editor-line")));
+      const code: DOMRect = box(find(".ours .code"));
+      const scroller: DOMRect = box(find(".ours .code .nol-code-editor-scroller"));
+      const line: DOMRect = box(find(".ours .code .nol-code-editor-line"));
+      expect([rem(scroller.left - code.left), rem(code.right - scroller.right), rem(scroller.top - code.top), rem(line.left - code.left), rem(line.top - code.top)])
+        .toEqual([0, 0, 0, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
     });
