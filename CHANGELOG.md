@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.31
+
+- The window packages take code-editor 0.0.6: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.diff`, `@noldova/code.editor.diff.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.6, so an app moves its code-editor packages to 0.0.6 with it (#363).
+- The conflict views' scrollbars meet their boxes' borders again. The Conflict view's base text and each side of the conflict list set code-editor's `--nol-code-editor-inset` and `--nol-code-editor-block-inset` to their old padding, and drop the padding of their own. So the text keeps its place, and the scroller fills the box, with its scrollbar at the box's border and bottom edge (#363, #359).
+
 ## 0.0.30
 
 - The window packages take code-editor 0.0.4: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.4, so an app moves its code-editor packages to 0.0.4 with it (#357).
