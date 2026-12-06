@@ -14,28 +14,31 @@ import { GitFileTexts } from "../../src/models/git-file-texts.ts";
 
 describe("GitFileTexts", () => {
   it("keeps a path's two texts, and reads back the same", () => {
-    const texts = new GitFileTexts("src/a.ts", "one\n", "two\n", false);
+    const texts = new GitFileTexts("src/a.ts", "one\n", "two\n", false, false);
 
-    assert.deepEqual(texts.toJson(), { path: "src/a.ts", original: "one\n", modified: "two\n", binary: false });
+    assert.deepEqual(texts.toJson(), { path: "src/a.ts", original: "one\n", modified: "two\n", binary: false, missing: false });
     assert.deepEqual(GitFileTexts.fromJson(JSON.parse(JSON.stringify(texts.toJson()))), texts);
   });
 
-  it("keeps a binary path with two empty texts, and a side that doesn't exist as an empty text", () => {
-    const binary = new GitFileTexts("a.png", "", "", true);
-    const added = new GitFileTexts("a.ts", "", "new\n", false);
+  it("keeps a binary path with two empty texts, a side that doesn't exist as an empty text, and a working tree's file that is gone", () => {
+    const binary = new GitFileTexts("a.png", "", "", true, false);
+    const added = new GitFileTexts("a.ts", "", "new\n", false, false);
+    const deleted = new GitFileTexts("a.ts", "old\n", "", false, true);
 
     assert.deepEqual(GitFileTexts.fromJson(binary.toJson()), binary);
     assert.deepEqual(GitFileTexts.fromJson(added.toJson()), added);
+    assert.deepEqual([GitFileTexts.fromJson(deleted.toJson()), deleted.missing], [deleted, true]);
   });
 
   it("refuses a text on a binary path, an invalid path, a missing or mistyped field and an unknown field, naming their path", () => {
-    assert.throws(() => new GitFileTexts("a.png", "x", "", true), { name: "ProtocolFieldException", field: "original" });
-    assert.throws(() => new GitFileTexts("a.png", "", "x", true), { name: "ProtocolFieldException", field: "modified" });
-    assert.throws(() => new GitFileTexts("../a.ts", "", "", false), { name: "ProtocolFieldException", field: "path" });
-    const json = new GitFileTexts("a.ts", "o\n", "m\n", false).toJson();
+    assert.throws(() => new GitFileTexts("a.png", "x", "", true, false), { name: "ProtocolFieldException", field: "original" });
+    assert.throws(() => new GitFileTexts("a.png", "", "x", true, false), { name: "ProtocolFieldException", field: "modified" });
+    assert.throws(() => new GitFileTexts("../a.ts", "", "", false, false), { name: "ProtocolFieldException", field: "path" });
+    const json = new GitFileTexts("a.ts", "o\n", "m\n", false, false).toJson();
     assert.throws(() => GitFileTexts.fromJson({ ...json, binary: true }, "$.result"), { name: "ProtocolFieldException", field: "$.result.original" });
     assert.throws(() => GitFileTexts.fromJson({ ...json, modified: null }), { name: "JsonException", path: "$.modified" });
     assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "", modified: "" }), { name: "JsonException", path: "$.binary" });
+    assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "", modified: "", binary: false }), { name: "JsonException", path: "$.missing" });
     assert.throws(() => GitFileTexts.fromJson({ ...json, merged: "" }), { name: "ProtocolFieldException", field: "$.merged" });
   });
 });

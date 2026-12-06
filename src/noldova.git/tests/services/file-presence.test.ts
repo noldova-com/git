@@ -76,6 +76,14 @@ describe("FilePresence", () => {
     assert.equal(FilePresence.isUnwritable("EROFS"), false);
   });
 
+  test("tells apart a path the module doesn't save: gone, under a file, a link or a folder", () => {
+    for (const code of ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"])
+      assert.equal(FilePresence.isUnsavable(Object.assign(new Error("unsavable"), { code })), true);
+    assert.equal(FilePresence.isUnsavable(Object.assign(new Error("denied"), { code: "EACCES" })), false);
+    assert.equal(FilePresence.isUnsavable(new Error("no code")), false);
+    assert.equal(FilePresence.isUnsavable("ELOOP"), false);
+  });
+
   test("tells a file system call's failure apart from any other error", () => {
     assert.equal(FilePresence.isUnreadable(Object.assign(new Error("denied"), { code: "EACCES", syscall: "open" })), true);
     assert.equal(FilePresence.isUnreadable(Object.assign(new TypeError("bad path"), { code: "ERR_INVALID_ARG_VALUE" })), false);

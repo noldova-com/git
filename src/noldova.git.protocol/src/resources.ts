@@ -99,6 +99,7 @@ export class Resources {
   public static readonly oldModeField: string = "oldMode";
   public static readonly newModeField: string = "newMode";
   public static readonly binaryField: string = "binary";
+  public static readonly missingField: string = "missing";
   public static readonly hunksField: string = "hunks";
   public static readonly filesField: string = "files";
   public static readonly totalBytesField: string = "totalBytes";

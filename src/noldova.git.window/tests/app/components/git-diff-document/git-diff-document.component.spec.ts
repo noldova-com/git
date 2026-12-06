@@ -27,7 +27,7 @@ import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts"
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent", () => {
-  const changed: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\n2\n", false);
+  const changed: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\n2\n", false, false);
 
   class Screen {
     public readonly context: FakeWindowPartContext;
@@ -168,7 +168,7 @@ describe("GitDiffDocumentComponent", () => {
     await screen.state.refreshAsync();
     await Wait.drainedAsync();
     const held: readonly unknown[] = [screen.requested("git.saveFile").length, screen.requested("git.fileTexts").length - reads, screen.sides()[1]];
-    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "outside\n", false);
+    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "outside\n", false, false);
     screen.find(".reload").click();
     await Wait.until(() => screen.sides()[1] === "outside\n");
 
@@ -204,11 +204,46 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.requested("git.fileTexts").length === 2);
     await Wait.drainedAsync();
     const kept: boolean = screen.editor()?.diff() === first;
-    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\nthree\n", false);
+    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\nthree\n", false, false);
     await screen.state.refreshAsync();
     await Wait.until(() => screen.sides()[1] === "one\nthree\n");
 
     expect([kept, screen.editor()?.diff() === first]).toEqual([true, false]);
+  });
+
+  it("keeps the open diff, its caret and its undo when a carriage-return file reads back after a save with only its new line's ending changed", async () => {
+    let texts: GitFileTexts = new GitFileTexts("src/a.ts", "one\r\ntwo\r\n", "one\r\n2\r\n", false, false);
+    let reads: number = 0;
+    const screen: Screen = Screen.render({
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: `f${++reads}` }).toJson(),
+      "git.fileTexts": () => texts.toJson(),
+      "git.saveFile": null
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    const first: unknown = screen.editor()?.diff();
+
+    screen.type("x\n");
+    await Wait.until(() => screen.requested("git.saveFile").length === 1);
+    await Wait.drainedAsync();
+    texts = new GitFileTexts("src/a.ts", "one\r\ntwo\r\n", "x\r\none\r\n2\r\n", false, false);
+    const before: number = screen.requested("git.fileTexts").length;
+    await screen.state.refreshAsync();
+    await Wait.until(() => screen.requested("git.fileTexts").length > before);
+    await Wait.drainedAsync();
+
+    expect([screen.editor()?.diff() === first, screen.sides()[1]]).toEqual([true, "x\none\r\n2\r\n"]);
+  });
+
+  it("shows a file deleted from the working tree read-only and saves nothing when its side changes", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "one\ntwo\n", "", false, true).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("a");
+    await Wait.drainedAsync();
+
+    expect([screen.sides()[4], screen.requested("git.saveFile")]).toEqual([true, []]);
   });
 
   it("shows the newest read's texts when an older read answers after it", async () => {
@@ -216,7 +251,7 @@ describe("GitDiffDocumentComponent", () => {
     const older: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.fileTexts");
     await screen.held.answerAsync("git.fileTexts", changed.toJson());
     await screen.untilEditorAsync();
-    older(new GitFileTexts("src/a.ts", "one\ntwo\n", "older\n", false).toJson());
+    older(new GitFileTexts("src/a.ts", "one\ntwo\n", "older\n", false, false).toJson());
     await Wait.drainedAsync();
 
     expect(screen.sides().slice(0, 2)).toEqual(["one\ntwo\n", "one\n2\n"]);
@@ -243,7 +278,7 @@ describe("GitDiffDocumentComponent", () => {
   });
 
   it("says a binary file in place of the diff", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "", "", true).toJson() });
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "", "", true, false).toJson() });
     await Wait.until(() => screen.texts(".quiet").length === 1);
 
     expect([screen.texts(".quiet"), screen.editor()]).toEqual([["This file is binary or too large to compare."], null]);

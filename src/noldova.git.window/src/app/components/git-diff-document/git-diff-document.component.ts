@@ -49,6 +49,7 @@ export class GitDiffDocumentComponent {
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
+  protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
@@ -97,8 +98,9 @@ export class GitDiffDocumentComponent {
         return;
       this.readFailure.set(null);
       this.binary.set(texts.binary);
+      this.missing.set(texts.missing);
       const view: GitDiffView | null = this.view();
-      if (Object.isNull(view) || view.diff.original.text() !== texts.original || view.diff.modified.text() !== texts.modified)
+      if (Object.isNull(view) || !view.shows(texts.original, texts.modified))
         this.show(target, texts);
     } catch (error) {
       if (read === this.reads)
@@ -110,7 +112,7 @@ export class GitDiffDocumentComponent {
     this.drop();
     this.loaded = texts.modified;
     const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
-    this.unlisten = target.staged ? null : diff.modified.onChange(() => this.save(target, diff));
+    this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
     this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified)));
   }
 

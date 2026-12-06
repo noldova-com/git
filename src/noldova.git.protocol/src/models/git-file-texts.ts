@@ -12,14 +12,16 @@ import { Resources } from "../resources.ts";
 import { FieldCheck } from "./field-check.ts";
 
 export class GitFileTexts {
-  private static readonly FIELDS: readonly string[] = [Resources.pathField, Resources.originalField, Resources.modifiedField, Resources.binaryField];
+  private static readonly FIELDS: readonly string[] = [Resources.pathField, Resources.originalField, Resources.modifiedField, Resources.binaryField,
+    Resources.missingField];
 
   public readonly path: string;
   public readonly original: string;
   public readonly modified: string;
   public readonly binary: boolean;
+  public readonly missing: boolean;
 
-  public constructor(path: string, original: string, modified: string, binary: boolean, reader?: JsonReader) {
+  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader) {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     GitFileTexts.requireSide(original, binary, Resources.originalField, reader);
     GitFileTexts.requireSide(modified, binary, Resources.modifiedField, reader);
@@ -28,6 +30,7 @@ export class GitFileTexts {
     this.original = original;
     this.modified = modified;
     this.binary = binary;
+    this.missing = missing;
   }
 
   public static fromJson(value: unknown, path?: string): GitFileTexts {
@@ -38,6 +41,7 @@ export class GitFileTexts {
       reader.readString(Resources.originalField),
       reader.readString(Resources.modifiedField),
       reader.readBoolean(Resources.binaryField),
+      reader.readBoolean(Resources.missingField),
       reader);
   }
 
@@ -46,7 +50,8 @@ export class GitFileTexts {
       [Resources.pathField]: this.path,
       [Resources.originalField]: this.original,
       [Resources.modifiedField]: this.modified,
-      [Resources.binaryField]: this.binary
+      [Resources.binaryField]: this.binary,
+      [Resources.missingField]: this.missing
     };
   }
 

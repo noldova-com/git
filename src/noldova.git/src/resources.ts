@@ -324,6 +324,10 @@ export class Resources {
   public static readonly checkIgnoreArguments: readonly string[] = ["--no-literal-pathspecs", Resources.checkIgnoreCommand, "--stdin", "-z"];
   public static readonly ignoreFileName: string = ".gitignore";
   public static readonly dotGitName: string = ".git";
+  public static readonly streamNames: Readonly<Record<NodeJS.Platform, RegExp>> = {
+    aix: /[^\s\S]/u, android: /[^\s\S]/u, darwin: /[^\s\S]/u, freebsd: /[^\s\S]/u, haiku: /[^\s\S]/u, linux: /[^\s\S]/u, openbsd: /[^\s\S]/u,
+    sunos: /[^\s\S]/u, win32: /:/u, cygwin: /[^\s\S]/u, netbsd: /[^\s\S]/u
+  };
   public static readonly ignoredFoldersLimit: number = 10_000;
   public static readonly watchedGitFiles: readonly string[] = ["HEAD", "index"];
   public static readonly branchRefsFolder: readonly string[] = ["refs", "heads"];
@@ -624,6 +628,7 @@ export class Resources {
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
+  public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
@@ -910,6 +915,8 @@ export class Resources {
   public static readonly byteOrderMark: string = "\uFEFF";
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
+  public static readonly lineEnds: RegExp = /(?<=\n)/u;
+  public static readonly loneLineFeedEnd: RegExp = /(?<!\r)\n$/u;
   public static readonly offeredResolutions: Readonly<Record<ConflictKind, readonly ConflictResolution[]>> = {
     [ConflictKind.BothModified]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
     [ConflictKind.BothAdded]: [ConflictResolution.Text, ConflictResolution.Ours, ConflictResolution.Theirs],
