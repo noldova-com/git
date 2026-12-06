@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.29
+
+- `@noldova/git` takes Checkpoints' protocol 0.0.15: its `@noldova/checkpoints.protocol` dependency moves from 0.0.14 to 0.0.15, so an app that installs Checkpoints 0.0.15 beside Git holds one copy of the protocol, and an app still on Checkpoints 0.0.14 holds two (#346).
+- The window packages take the kit 0.0.62: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.62 instead of 0.0.60, so an app moves its kit to 0.0.62 with them to keep one copy of it (#344).
+
 ## 0.0.28
 
 - An app that works in several folders can give the Git view those folders as roots, with `GitFolder.provideRoots(context, roots, chosen)` beside `GitFolder.provide`. `roots` is a signal of folders and `chosen` a writable signal of the chosen repository. Each root is scanned with `git.scanRepositories` as it joins, four at a time. The view shows the chosen repository while it is listed, or while the roots are still being scanned, so a choice kept across a restart holds; otherwise it shows the first root's first repository. A removed root drops its repositories, and a failed scan is logged. The disposer `provideRoots` returns stops the scans (#339).
