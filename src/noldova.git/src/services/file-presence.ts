@@ -24,6 +24,10 @@ export class FilePresence {
     return error instanceof Error && "code" in error && Resources.unwritableFileCodes.includes(String(error.code));
   }
 
+  public static isUnsavable(error: unknown): boolean {
+    return error instanceof Error && "code" in error && Resources.unsavableFileCodes.includes(String(error.code));
+  }
+
   public static isUnreadable(error: unknown): boolean {
     return error instanceof Error && "syscall" in error;
   }

@@ -203,7 +203,7 @@ describe("GitFileGroupComponent", () => {
     expect([afterMore, afterStageAll, afterUnstage]).toEqual([true, true, true]);
   });
 
-  it("opens a row's diff under it from the row or its button, wraps its lines, and closes it", async () => {
+  it("opens a row's diff under it from its button, wraps its lines, and closes it", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status(entries).toJson(),
@@ -211,7 +211,7 @@ describe("GitFileGroupComponent", () => {
     });
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".name")?.click();
+    row.querySelector<HTMLElement>(".expand")?.click();
     await view.untilAsync(() => (row.querySelector(".diff")?.textContent ?? "Reading the diff…") !== "Reading the diff…");
     const lines: readonly (string | null)[] = [...row.querySelectorAll(".diff > *")].map(t => `${t.localName}|${GitFileRows.kindOf(t)}|${t.textContent}`);
     row.querySelector<HTMLElement>(".wrap")?.click();
@@ -243,7 +243,7 @@ describe("GitFileGroupComponent", () => {
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
     const writes = [vi.spyOn(view.state, "stageLinesAsync")];
 
-    row.querySelector<HTMLElement>(".name")?.click();
+    row.querySelector<HTMLElement>(".expand")?.click();
     await view.untilAsync(() => !Object.isNull(GitFileRows.hunkActionOf(row)));
     const whole: readonly unknown[] = [GitFileRows.hunkActionOf(row)?.textContent, GitFileRows.pressedOf(row)];
     const diff: DOMRect = row.querySelector(".diff")?.getBoundingClientRect() ?? new DOMRect();
@@ -260,7 +260,7 @@ describe("GitFileGroupComponent", () => {
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
     const cleared: readonly (string | null)[] = GitFileRows.pressedOf(row);
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
-    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) li:has(.file) .name").click();
+    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) li:has(.file) .expand").click();
     await view.untilAsync(() => view.all(".hunk-action").length === 2);
     const unstage: string | null = view.find("nol-git-file-group:nth-of-type(2) .hunk-action").textContent;
     view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) button.added-line").click();
@@ -297,7 +297,7 @@ describe("GitFileGroupComponent", () => {
     onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     view.element.style.width = "16rem";
     const name: HTMLElement = view.find(`${group} li:has(.file) .name`);
-    name.click();
+    view.find(`${group} li:has(.file) .expand`).click();
     await view.waitForAsync(`${group} .hunk-action`);
     const diff: HTMLElement = view.find(`${group} .diff`);
     const text: HTMLElement = view.find(`${group} .hunk-text`);

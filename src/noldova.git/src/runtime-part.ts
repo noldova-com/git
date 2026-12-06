@@ -20,6 +20,7 @@ import {
   GitDiffParams,
   GitCommitDetailParams,
   GitFetchParams,
+  GitFileTextsParams,
   GitStashParams,
   GitCloneCancelParams,
   GitCloneParams,
@@ -46,6 +47,7 @@ import {
   GitUndoProgress,
   ResetMode,
   GitResolveParams,
+  GitSaveFileParams,
   GitPredictParams,
   GitRebaseCheckParams,
   GitRebaseParams,
@@ -118,10 +120,12 @@ import { WriteRunner } from "./services/write.runner.ts";
 import { WriteWork } from "./services/write-work.ts";
 import { CommandLog } from "./services/command-log.ts";
 import { ConflictReader } from "./services/conflict.reader.ts";
+import { FileTextsReader } from "./services/file-texts.reader.ts";
 import { MarkerCheckReader } from "./services/marker-check.reader.ts";
 import { MessageReferenceReader } from "./services/message-reference.reader.ts";
 import { OperationWriter } from "./services/operation.writer.ts";
 import { ResolveConflictWriter } from "./services/resolve-conflict.writer.ts";
+import { SaveFileWriter } from "./services/save-file.writer.ts";
 import { GitTools } from "./tools/git-tools.ts";
 import { Journal } from "./services/journal.ts";
 import { RefSnapshotReader } from "./services/ref-snapshot.reader.ts";
@@ -182,6 +186,7 @@ export class RuntimePart implements IRuntimePart {
     const signings = new CommitSigningReader(runner);
     const hooks = new HooksReader(runner);
     const conflicts = new ConflictReader(runner);
+    const fileTexts = new FileTextsReader(runner);
     const markerChecks = new MarkerCheckReader(runner);
     const scans = new RepositoryScanReader(repositories);
     await new WorktreeService(context, runner).reconcileAsync();
@@ -241,6 +246,7 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: request => RuntimePart.answerAsync(async () => (await scans.readAsync(GitFolderParams.fromJson(request.payload).folder, request.signal)).toJson())
     });
     register(GitNames.conflictMethod, t => GitConflictParams.fromJson(t), (folders, params, signal) => conflicts.readAsync(folders, params.path, signal));
+    register(GitNames.fileTextsMethod, t => GitFileTextsParams.fromJson(t), (folders, params, signal) => fileTexts.readAsync(folders, params.path, params.staged, signal));
     register(GitNames.markerCheckMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => markerChecks.readAsync(folders.top, signal));
     context.publishService(GitNames.repositoriesService, new RepositoryStatuses(repositories, statuses, new RemoteReader(runner), this.reads));
     context.registerMethod(GitNames.watchMethod, {
@@ -363,6 +369,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
     registerWrite(GitNames.resolveConflictMethod, t => GitResolveParams.fromJson(t),
       t => new ResolveConflictWriter(runner, hooks, filters, t.path, t.resolution, t.text));
+    registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(t.path, t.text, t.expected));
     registerWrite(GitNames.continueOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.continueOperationMethod));
     registerWrite(GitNames.abortOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.abortOperationMethod));
     registerWrite(GitNames.skipOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.skipOperationMethod));

@@ -17,6 +17,7 @@ import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts"
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { ConflictLabels } from "../models/conflict-labels.ts";
 import { ConflictMarkers } from "../models/conflict-markers.ts";
+import { FileText } from "../models/file-text.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { HeadCommit } from "../models/head-commit.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -93,7 +94,7 @@ export class ConflictReader {
       ConflictReader.BLOB_LIMITS, signal));
     if (result.exit.code !== 0 && !result.isTruncated)
       throw new GitFailedException(Resources.catFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.isTruncated ? null : ConflictReader.decode(result.output);
+    return result.isTruncated ? null : FileText.decode(result.output);
   }
 
   private async mergeAsync(top: string, base: string | null, ours: string, theirs: string, labels: ConflictLabels, signal?: AbortSignal): Promise<string> {
@@ -178,21 +179,11 @@ export class ConflictReader {
   private static async worktreeTextAsync(file: string): Promise<string | null> {
     try {
       const stats = await lstat(file);
-      return stats.isFile() && stats.size <= Resources.conflictTextBytes ? ConflictReader.decode(await readFile(file)) : null;
+      return stats.isFile() && stats.size <= Resources.conflictTextBytes ? FileText.decode(await readFile(file)) : null;
     } catch (error) {
       if (FilePresence.isGone(error))
         return null;
       throw error;
-    }
-  }
-
-  private static decode(bytes: Buffer): string | null {
-    if (bytes.subarray(0, Resources.binaryProbeBytes).includes(0))
-      return null;
-    try {
-      return new TextDecoder(Resources.utf8Encoding, { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-      return null;
     }
   }
 }

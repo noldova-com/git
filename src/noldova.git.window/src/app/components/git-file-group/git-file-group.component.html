@@ -27,8 +27,7 @@ LICENSE file in the root directory of this source tree.
             <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
           </button>
         } @else {
-          <button type="button" class="name" [nolTooltip]="row.path" [attr.aria-expanded]="isOpen" [style.padding-inline-start.rem]="insetOf(item.depth)"
-            (click)="toggle(row)">
+          <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
             <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
           </button>
         }

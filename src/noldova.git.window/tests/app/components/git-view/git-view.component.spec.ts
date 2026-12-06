@@ -23,6 +23,7 @@ import { userEvent } from "vitest/browser";
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
 import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
+import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitForcePushOffer } from "../../../../src/app/models/git-force-push-offer.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
@@ -472,6 +473,23 @@ describe("GitViewComponent", () => {
 
     expect(view.context.callsOf("openDocument")).toEqual([["git.conflicts", GitFixtures.folder, "Conflicts: project"]]);
     expect(GitResolving.pathOf(GitFixtures.folder)).toBe("src/a.ts");
+  });
+
+  it("opens a changed or staged file's diff document, one per file and side, when its row's name is clicked, leaving its inline diff closed", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Modified, FileState.Modified)]).toJson()
+    });
+    view.context.allow("openDocument");
+
+    view.find<HTMLButtonElement>("nol-git-file-group:nth-of-type(1) .file .name").click();
+    view.find<HTMLButtonElement>("nol-git-file-group:nth-of-type(2) .file .name").click();
+
+    expect(view.context.callsOf("openDocument")).toEqual([
+      ["git.diffDocument", new GitDiffTarget(GitFixtures.folder, "src/a.ts", true).toInstance(), "a.ts (Index)", { preview: true }],
+      ["git.diffDocument", new GitDiffTarget(GitFixtures.folder, "src/a.ts", false).toInstance(), "a.ts (Working Tree)", { preview: true }]
+    ]);
+    expect([view.all(".diff").length, view.all(".file .name[aria-expanded]").length]).toEqual([0, 0]);
   });
 
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {

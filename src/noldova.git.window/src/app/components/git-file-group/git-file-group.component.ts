@@ -76,6 +76,7 @@ export class GitFileGroupComponent {
 
   public readonly group: InputSignal<GitFileGroup> = input.required<GitFileGroup>();
   public readonly openConflict: OutputEmitterRef<string> = output<string>();
+  public readonly openDiff: OutputEmitterRef<GitFileRow> = output<GitFileRow>();
 
   public constructor() {
     inject(DestroyRef).onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));

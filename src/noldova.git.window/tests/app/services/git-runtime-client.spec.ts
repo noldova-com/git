@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
+  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
   PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
 } from "@noldova/git.protocol";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
@@ -306,6 +306,21 @@ describe("GitRuntimeClient", () => {
 
     expect([await new GitRuntimeClient(context).markerCheckAsync(folder), context.callsOf("requestAsync")]).toEqual([
       new GitMarkerCheck(["a.txt"]), [["git.markerCheck", { folder }]]
+    ]);
+  });
+
+  it("reads one side of a file's texts and saves its working-tree text with the text it read", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const texts: GitFileTexts = new GitFileTexts("a.txt", "o\n", "m\n", false, false);
+    GitFixtures.answerWith(context, { "git.fileTexts": texts.toJson(), "git.saveFile": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    expect(await client.fileTextsAsync(folder, "a.txt", true)).toEqual(texts);
+    await client.saveFileAsync(folder, "a.txt", "n\n", "m\n", "f1");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.fileTexts", { folder, path: "a.txt", staged: true }],
+      ["git.saveFile", { folder, path: "a.txt", text: "n\n", expected: "m\n", basedOn: "f1" }]
     ]);
   });
 

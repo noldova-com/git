@@ -1,0 +1,91 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+:host {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  color: var(--nol-text);
+  font-family: var(--nol-font-sans);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+}
+
+.head {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.125rem 0.75rem;
+  border-bottom: var(--nol-border-width) solid var(--nol-border);
+  white-space: nowrap;
+}
+
+.path {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.sides {
+  flex: none;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  margin-inline-end: calc(-1 * var(--nol-pill-padding));
+}
+
+.muted {
+  color: var(--nol-text-muted);
+}
+
+.changed {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border-bottom: var(--nol-border-width) solid var(--nol-border);
+  background-color: color-mix(in srgb, var(--nol-warning) 12%, transparent);
+}
+
+.changed-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.reload {
+  flex: none;
+}
+
+.diff {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.failure,
+.quiet {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+.failure {
+  color: var(--nol-status-failed);
+}
+
+.quiet {
+  color: var(--nol-text-muted);
+}

@@ -1,0 +1,62 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { readFile, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import type { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RepositoryReader } from "../../src/services/repository.reader.ts";
+import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
+import type { RepositoryFixture } from "./repository.fixture.ts";
+
+export class FileSaving {
+  public static readonly bom: Buffer = Buffer.from([0xef, 0xbb, 0xbf]);
+
+  private readonly repository: RepositoryFixture;
+  private readonly repositories: RepositoryReader;
+
+  public constructor(repository: RepositoryFixture, runner: ProgramRunner) {
+    this.repository = repository;
+    this.repositories = new RepositoryReader(runner, new GitVersionReader(runner));
+  }
+
+  public static isRefused(type: new () => Error): (error: unknown) => boolean {
+    return error => error instanceof type;
+  }
+
+  public async canLinkFilesAsync(): Promise<boolean> {
+    const probe = path.join(this.repository.root, "probe.txt");
+    await writeFile(probe, "");
+    try {
+      await symlink(probe, `${probe}.link`, "file");
+      return true;
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "EPERM")
+        return false;
+      throw error;
+    }
+  }
+
+  public foldersAsync(): Promise<RepositoryFolders> {
+    return this.repositories.readAsync(this.repository.folder);
+  }
+
+  public async saveAsync(file: string, text: string, expected: string, folders?: RepositoryFolders): Promise<void> {
+    await new SaveFileWriter(file, text, expected).runAsync(folders ?? await this.foldersAsync());
+  }
+
+  public bytesAsync(file: string): Promise<Buffer> {
+    return readFile(path.join(this.repository.folder, file));
+  }
+
+  public async textAsync(file: string): Promise<string> {
+    return (await this.bytesAsync(file)).toString("utf8");
+  }
+}
