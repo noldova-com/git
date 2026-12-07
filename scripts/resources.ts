@@ -198,6 +198,8 @@ export class Resources {
   public static readonly onPushValue: number = 0;
   public static readonly skippedSourceFolders: readonly string[] = ["node_modules", "_build", "dist", ".angular"];
   public static readonly classMetadataPluginName: string = "noldova-class-metadata-coverage";
+  public static readonly keptConnectionsPluginName: string = "noldova-kept-connections";
+  public static readonly keptConnectionsMilliseconds: number = 600_000;
   public static readonly classMetadataOpening: string = "(() => {";
   public static readonly classMetadataClosing: string = "})();";
   public static readonly classMetadataCall: RegExp = /^[\t ]+\(typeof ngDevMode === "undefined" \|\| ngDevMode\) && i\d+\.(?:ɵ|\\u0275)setClassMetadata\(([A-Za-z_$][\w$]*), /u;
