@@ -14,6 +14,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { GitKeyboardRowDirective } from "../../../../src/app/components/git-file-group/git-keyboard-row.directive.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
+import { RowFocusStep } from "../../../fixtures/row-focus-step.fixture.ts";
 
 @Component({
   imports: [GitKeyboardRowDirective],
@@ -35,28 +36,28 @@ describe("GitKeyboardRowDirective", () => {
     document.body.append(element);
     const row: HTMLElement = GitFileRows.partOf(element, ".row");
     const name: HTMLElement = GitFileRows.partOf(element, ".name");
-    const marked: [boolean, boolean][] = [];
+    const marked: RowFocusStep[] = [];
 
     GitFileRows.partOf(element, ".before").focus();
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
+    marked.push(new RowFocusStep(document.activeElement === name, row.classList.contains("keyboard-focused")));
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push([document.activeElement === GitFileRows.partOf(element, ".action"), row.classList.contains("keyboard-focused")]);
+    marked.push(new RowFocusStep(document.activeElement === GitFileRows.partOf(element, ".action"), row.classList.contains("keyboard-focused")));
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push([document.activeElement === GitFileRows.partOf(element, ".after"), row.classList.contains("keyboard-focused")]);
+    marked.push(new RowFocusStep(document.activeElement === GitFileRows.partOf(element, ".after"), row.classList.contains("keyboard-focused")));
     await page.elementLocator(name).click();
     await fixture.whenStable();
-    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
+    marked.push(new RowFocusStep(document.activeElement === name, row.classList.contains("keyboard-focused")));
     name.blur();
     await fixture.whenStable();
     name.focus();
     await fixture.whenStable();
-    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
+    marked.push(new RowFocusStep(document.activeElement === name, row.classList.contains("keyboard-focused")));
 
-    expect(marked).toEqual([[true, true], [true, false], [true, false], [true, false], [true, false]]);
+    expect(marked).toEqual([new RowFocusStep(true, true), new RowFocusStep(true, false), new RowFocusStep(true, false), new RowFocusStep(true, false), new RowFocusStep(true, false)]);
   });
 
   it("stops following its row's focus once it's destroyed", async () => {

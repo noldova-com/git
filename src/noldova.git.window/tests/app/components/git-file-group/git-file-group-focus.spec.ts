@@ -16,6 +16,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { RowFocusStep } from "../../../fixtures/row-focus-step.fixture.ts";
 import { RowOutline } from "../../../fixtures/row-outline.fixture.ts";
 
 describe("GitFileGroupComponent's row focus", () => {
@@ -51,11 +52,11 @@ describe("GitFileGroupComponent's row focus", () => {
     const folderOutlines: readonly unknown[] = [RowOutline.of(folder), RowOutline.of(view.folderRow("docs")).style];
     const folderHolds: readonly boolean[] = [...[...folder.querySelectorAll(".folder, .actions button")].map(t => RowOutline.holds(folder, t)),
       RowOutline.clears(folder, GitFileRows.partOf(folder, ".actions"))];
-    const actionOutlines: unknown[] = [];
+    const actionOutlines: RowFocusStep[] = [];
     for (const action of folder.querySelectorAll<HTMLElement>(".actions button")) {
       await userEvent.keyboard("{Tab}");
       await view.fixture.whenStable();
-      actionOutlines.push([document.activeElement === action, RowOutline.of(folder).style]);
+      actionOutlines.push(new RowFocusStep(document.activeElement === action, RowOutline.of(folder).style !== "none"));
     }
     await userEvent.keyboard("{Tab}");
     await view.fixture.whenStable();
@@ -67,7 +68,7 @@ describe("GitFileGroupComponent's row focus", () => {
 
     const outlined: RowOutline = new RowOutline("solid", "1px", accent, "-1px", `${AppearanceFixture.toPixels(0.375)}px`, 0);
     expect([folderFocused, fileFocused]).toEqual([true, true]);
-    expect(actionOutlines).toEqual([[true, "none"], [true, "none"]]);
+    expect(actionOutlines).toEqual([new RowFocusStep(true, false), new RowFocusStep(true, false)]);
     expect(folderOutlines).toEqual([outlined, "none"]);
     expect(fileOutlines).toEqual([outlined, "none", "none"]);
     expect([...folderHolds, ...fileHolds]).toEqual([true, true, true, true, true, true, true, true, true]);
