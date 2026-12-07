@@ -66,4 +66,29 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     expect([(name?.scrollWidth ?? 0) > (name?.clientWidth ?? 0), (button?.getBoundingClientRect().right ?? Infinity) <= host.right]).toEqual([true, true]);
     expect([getComputedStyle(button ?? probe).backgroundColor, picker.items().length]).toEqual([getComputedStyle(probe).backgroundColor, 2]);
   });
+
+  it.each(AppearanceFixture.modes)("shows a same-named clone's hint after its branch, centered on the row in the branch's muted color, keeps the name and a short branch whole and truncates a long hint, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const parent: string = "/work/a-parent-folder-with-a-name-far-too-long-for-the-panel";
+    const twins: ReadonlyMap<string, GitStatus> = new Map([[`${parent}/api`, GitFixtures.status()], ["/work/group/api", GitFixtures.status()]]);
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work"], twins);
+    picker.element.style.width = "16rem";
+    await picker.answerAsync("/work", new GitRepositoryScan(ScanEnd.Complete, [`${parent}/api`, "/work/group/api"]));
+    await page.screenshot({ element: picker.element, path: `${screenshots}/git-repository-picker-hint-${mode}.png` });
+    const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const host: DOMRect = picker.element.getBoundingClientRect();
+    const row: DOMRect = picker.button()?.getBoundingClientRect() ?? host;
+    const rectOf = (selector: string): DOMRect => picker.element.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect(Number.NaN);
+    const name: DOMRect = rectOf(".name");
+    const hint: DOMRect = rectOf(".hint");
+    const branch: DOMRect = rectOf(".branch");
+    const whole: Element | null = picker.element.querySelector(".name");
+    const shown: Element | null = picker.element.querySelector(".hint");
+    const kept: Element | null = picker.element.querySelector(".branch");
+
+    expect([name, hint, branch].map(t => Math.round((t.top + t.height / 2 - row.top - row.height / 2) / rem * 100) / 100)).toEqual([0, 0, 0]);
+    expect([Math.round((branch.left - name.right) / rem * 100) / 100, Math.round((hint.left - branch.right) / rem * 100) / 100]).toEqual([0.25, 0.25]);
+    expect([(whole?.scrollWidth ?? 1) <= (whole?.clientWidth ?? 0), (kept?.scrollWidth ?? 1) <= (kept?.clientWidth ?? 0), (shown?.scrollWidth ?? 0) > (shown?.clientWidth ?? 0), row.right <= host.right, getComputedStyle(shown ?? picker.element).color])
+      .toEqual([true, true, true, true, getComputedStyle(picker.element.querySelector(".branch") ?? picker.element).color]);
+  });
 });

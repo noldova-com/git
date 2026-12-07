@@ -38,8 +38,22 @@ describe("GitRepositoryPickerComponent", () => {
     const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
     await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
 
-    expect([picker.textOf(".name"), picker.textOf(".branch"), picker.textOf(".changes"), picker.button()?.getAttribute("aria-label"), picker.scans.watched])
-      .toEqual(["api", "main", "2 changed files", "Repository api, on main. Choose another", ["git.watch /work/group/api"]]);
+    expect([picker.textOf(".name"), picker.textOf(".hint"), picker.textOf(".branch"), picker.textOf(".changes"), picker.button()?.getAttribute("aria-label"), picker.scans.watched])
+      .toEqual(["api", null, "main", "2 changed files", "Repository api, on main. Choose another", ["git.watch /work/group/api"]]);
+  });
+
+  it("adds the last two folders of its path after the branch on the button and in its label when names repeat", async () => {
+    const twins: ReadonlyMap<string, GitStatus> = new Map([
+      ["/work/agents/ai/context", GitFixtures.status()],
+      ["/work/agents/ai/review", GitFixtures.status([], null, { branch: "review/19" })],
+      ["/work/context/context", GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)])]
+    ]);
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/agents/ai", "/work/context/context"], twins);
+    await picker.answerAsync("/work/agents/ai", new GitRepositoryScan(ScanEnd.Complete, ["/work/agents/ai/context", "/work/agents/ai/review"]));
+    await picker.answerAsync("/work/context/context", new GitRepositoryScan(ScanEnd.Repository, ["/work/context/context"]));
+
+    expect([picker.textOf(".name"), picker.textOf(".hint"), picker.textOf(".branch"), picker.button()?.getAttribute("aria-label")])
+      .toEqual(["context", "ai/context", "main", "Repository context in ai/context, on main. Choose another"]);
   });
 
   it("lists every repository with its branch and changed files once opened, the shown one checked, and a repository with no changes without a count", async () => {
@@ -75,16 +89,99 @@ describe("GitRepositoryPickerComponent", () => {
     expect(picker.textOf(".name")).toBe("web");
   });
 
-  it("shows no picker while a document in front sets the repository, and shows it again once that document is released", async () => {
+  it("shows no picker while a document from another repository is in front, and shows it again once that document is released", async () => {
     const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
     await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
-    const release: () => void = GitFolder.follow(signal("/work/group/web"), signal(true));
+    const release: () => void = GitFolder.follow(signal("/work/site"), signal(true));
     await picker.settleAsync();
     const followed: HTMLButtonElement | null = picker.button();
     release();
     await picker.settleAsync();
 
     expect([followed, picker.textOf(".name"), picker.scans.watched]).toEqual([null, "api", ["git.watch /work/group/api", "git.unwatch /work/group/api", "git.watch /work/group/api"]]);
+  });
+
+  it("stays in place, naming the diff's repository and keeping it while the next one opens, while the first diff of one of its repositories opens and another replaces it", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    const below: HTMLElement = document.createElement("div");
+    below.style.height = "10rem";
+    picker.element.after(below);
+    onTestFinished(() => below.remove());
+    const seen: string[] = [];
+    const recordAsync = async (): Promise<void> => {
+      await picker.settleAsync();
+      seen.push(`${picker.textOf(".name")}|${below.getBoundingClientRect().top - picker.element.getBoundingClientRect().top}`);
+    };
+    await recordAsync();
+    GitFolder.expectDocument();
+    await recordAsync();
+    const releaseFirst: () => void = GitFolder.follow(signal("/work/group/web"), signal(true));
+    await recordAsync();
+    GitFolder.expectDocument();
+    releaseFirst();
+    await recordAsync();
+    onTestFinished(GitFolder.follow(signal("/work/group/web"), signal(true)));
+    await recordAsync();
+    const top: string = seen[0]?.split("|")[1] ?? "";
+
+    expect(Number(top)).toBeGreaterThan(0);
+    expect(seen).toEqual([`api|${top}`, `api|${top}`, `web|${top}`, `web|${top}`, `web|${top}`]);
+  });
+
+  it("follows a choice made after an open that brought no document", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    GitFolder.expectDocument();
+    await picker.settleAsync();
+    const opening: string | null = picker.textOf(".name");
+    await picker.openAsync();
+    picker.items()[1]?.click();
+    await picker.settleAsync();
+
+    expect([opening, GitFolder.isOpening(), picker.textOf(".name"), GitFolder.folder()]).toEqual(["api", false, "web", "/work/group/web"]);
+  });
+
+  it("shows the chosen repository in place of the diff in front, and follows that diff again once it comes back to the front", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    const active: WritableSignal<boolean> = signal(true);
+    onTestFinished(GitFolder.follow(signal("/work/group/web"), active));
+    await picker.settleAsync();
+    const followed: string | null = picker.textOf(".name");
+    await picker.openAsync();
+    picker.items()[0]?.click();
+    await picker.settleAsync();
+    const chosen: readonly (string | null)[] = [picker.textOf(".name"), GitFolder.folder()];
+    active.set(false);
+    await picker.settleAsync();
+    active.set(true);
+    await picker.settleAsync();
+
+    expect([followed, chosen, picker.textOf(".name"), GitFolder.folder()]).toEqual(["web", ["api", "/work/group/api"], "web", "/work/group/web"]);
+  });
+
+  it("stays hidden, taking no height, while a document from another repository gives way to the next one the person opened", async () => {
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+    const releaseFirst: () => void = GitFolder.follow(signal("/work/site"), signal(true));
+    await picker.settleAsync();
+    const seen: string[] = [];
+    const record = (): void => {
+      seen.push(`${picker.button() !== null}|${picker.element.getBoundingClientRect().height}`);
+    };
+    record();
+    GitFolder.expectDocument();
+    await picker.settleAsync();
+    record();
+    releaseFirst();
+    await picker.settleAsync();
+    record();
+    onTestFinished(GitFolder.follow(signal("/work/site"), signal(true)));
+    await picker.settleAsync();
+    record();
+
+    expect(seen).toEqual(["false|0", "false|0", "false|0", "false|0"]);
   });
 
   it("shows the picker under a document kept while something else is in front, and a choice there releases the hold and shows the chosen repository", async () => {
