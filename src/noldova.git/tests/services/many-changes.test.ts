@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
@@ -39,6 +37,10 @@ describe("A status of tens of thousands of changes", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    const blob = (await template.runGitAsync(["hash-object", "-w", "--stdin"], "x\n")).trim();
+    const paths = Array.from({ length: count }, (_, index) => `many/f${String(index).padStart(5, "0")}.txt`);
+    await template.runGitAsync(["update-index", "--index-info"], paths.map(t => `100644 ${blob}\t${t}\n`).join(""));
+    await template.runGitAsync(["commit", "--quiet", "-m", "Many"]);
   });
 
   afterAll(async () => {
@@ -53,10 +55,6 @@ describe("A status of tens of thousands of changes", () => {
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     statuses = new StatusReader(runner);
-    await mkdir(path.join(repository.folder, "many"));
-    for (let start = 0; start < count; start += 1000)
-      await Promise.all(Array.from({ length: Math.min(1000, count - start) }, (_, index) =>
-        writeFile(path.join(repository.folder, "many", `f${String(start + index).padStart(5, "0")}.txt`), `${start + index}\n`)));
   });
 
   afterEach(async () => {
@@ -67,7 +65,7 @@ describe("A status of tens of thousands of changes", () => {
     const folders = await repositories.readAsync(repository.folder);
     return new RepositoryState(folders, await statuses.readAsync(folders));
   };
-  const countOf = (status: GitStatus, index: FileState): number => status.entries.filter(t => t.index === index).length;
+  const countOf = (status: GitStatus, index: FileState, worktree: FileState): number => status.entries.filter(t => t.index === index && t.worktree === worktree).length;
 
   test("reads every change, then stages and unstages them all from the status with no paths sent", async () => {
     const read = await readAsync();
@@ -77,7 +75,7 @@ describe("A status of tens of thousands of changes", () => {
     const unstaged = (await readAsync()).status;
 
     assert.deepEqual([read.status.entries.length, read.status.truncated, read.status.entries.at(-1)?.path], [count, false, "many/f24999.txt"]);
-    assert.deepEqual([countOf(staged.status, FileState.Added), countOf(unstaged, FileState.Untracked)], [count, count]);
+    assert.deepEqual([countOf(staged.status, FileState.Deleted, FileState.Unmodified), countOf(unstaged, FileState.Unmodified, FileState.Deleted)], [count, count]);
   });
 
   test("stages a picked 12,000 changes, past the old limit of 10,000, and a folder's changes by the folder's path", async () => {
@@ -86,7 +84,8 @@ describe("A status of tens of thousands of changes", () => {
     const some = (await readAsync()).status;
     await (await readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), ["many"]));
 
-    assert.deepEqual([countOf(some, FileState.Added), countOf(some, FileState.Untracked), countOf((await readAsync()).status, FileState.Added)], [12_000, count - 12_000, count]);
+    assert.deepEqual([countOf(some, FileState.Deleted, FileState.Unmodified), countOf(some, FileState.Unmodified, FileState.Deleted),
+      countOf((await readAsync()).status, FileState.Deleted, FileState.Unmodified)], [12_000, count - 12_000, count]);
   });
 
   test("discards a folder's changes by the folder's path, every one of them", async () => {
