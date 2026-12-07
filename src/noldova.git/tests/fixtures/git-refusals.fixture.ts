@@ -21,4 +21,13 @@ export class GitRefusals {
       return true;
     };
   }
+
+  public static coded(type: abstract new (...args: never[]) => GitFailureException, code: FailureCode): (error: unknown) => boolean {
+    return (error: unknown): boolean => {
+      assert.ok(error instanceof type);
+      assert.equal(error.code, code);
+
+      return true;
+    };
+  }
 }
