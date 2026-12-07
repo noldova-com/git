@@ -84,11 +84,16 @@ export class GitFolder {
 
   public static releaseFront(): void {
     GitFolder.dismissed.set(GitFolder.inFront());
+    GitFolder.opening.set(false);
     GitFolder.releaseKept();
   }
 
   public static expectDocument(): void {
     GitFolder.opening.set(true);
+  }
+
+  public static expectNoDocument(): void {
+    GitFolder.opening.set(false);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {

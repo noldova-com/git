@@ -16,8 +16,15 @@ import { GitFolder } from "./git-folder.ts";
 export class GitDiffDocuments {
   public static open(context: IWindowPartContext, target: GitDiffTarget): void {
     const instance: string = target.toInstance();
-    if (Object.isNull(context.documentGroupOf(Resources.diffDocumentName, instance)()))
+    const expected: boolean = Object.isNull(context.documentGroupOf(Resources.diffDocumentName, instance)());
+    if (expected)
       GitFolder.expectDocument();
-    context.openDocument(Resources.diffDocumentName, instance, target.title, { preview: true });
+    try {
+      context.openDocument(Resources.diffDocumentName, instance, target.title, { preview: true });
+    } catch (error) {
+      if (expected)
+        GitFolder.expectNoDocument();
+      throw error;
+    }
   }
 }

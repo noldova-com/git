@@ -23,8 +23,8 @@ export class GitRepositoryHints {
     for (const group of twins.values())
       if (group.length > 1)
         for (const folder of group) {
-          const parent: string = Resources.formatParentFolder(folder);
-          const hint: string = parent.slice([...parent.matchAll(/[^\\/]+/gu)].at(-GitRepositoryHints.folders)?.index ?? 0);
+          const own: string = folder.replace(/[\\/]+$/u, "");
+          const hint: string = own.slice([...own.matchAll(/[^\\/]+/gu)].at(-GitRepositoryHints.folders)?.index ?? 0);
           if (hint !== "")
             hints.set(folder, hint);
         }
