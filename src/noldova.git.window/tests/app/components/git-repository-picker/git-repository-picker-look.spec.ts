@@ -94,13 +94,14 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("lists each repository on three lines, the name, then its branch, then its full path, muted in the small monospace size and truncated at the row's end, with the count and check on the name's line, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const deep: string = `${long}/${"a-nested-folder-".repeat(24)}clone`;
     const changed: ReadonlyMap<string, GitStatus> = new Map([
       ["/work/group/api", GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)])],
-      [long, GitFixtures.status()]
+      [deep, GitFixtures.status()]
     ]);
     const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], changed);
     picker.element.style.width = "16rem";
-    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", long]));
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", deep]));
     await picker.openAsync();
     const pane: HTMLElement | null = document.querySelector<HTMLElement>(".cdk-overlay-pane");
     if (!Object.isNull(pane))
@@ -124,7 +125,7 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     const style: CSSStyleDeclaration = getComputedStyle(path);
 
     expect([lines(first), lines(second)]).toEqual([[1, 1, 0, 0], [1, 1, 0, 0]]);
-    expect([partOf(first, "detail").textContent?.trim(), path.textContent?.trim()]).toEqual(["/work/group/api", long]);
+    expect([partOf(first, "detail").textContent?.trim(), path.textContent?.trim()]).toEqual(["/work/group/api", deep]);
     expect([inRem(middleOf(partOf(first, "value").getBoundingClientRect()) - middleOf(label)), inRem(middleOf(partOf(first, "check").getBoundingClientRect()) - middleOf(label))]).toEqual([0, 0]);
     expect([path.scrollWidth > path.clientWidth, path.getBoundingClientRect().right <= (second?.getBoundingClientRect().right ?? 0)]).toEqual([true, true]);
     expect([style.fontFamily, style.fontSize, style.color]).toEqual([getComputedStyle(probe).fontFamily, getComputedStyle(probe).fontSize, getComputedStyle(partOf(second, "description")).color]);
