@@ -77,12 +77,26 @@ LICENSE file in the root directory of this source tree.
     } @else {
     @let isClosed = closed().has(item.folder);
     <li>
-      <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
-        (click)="toggleFolder(item.folder)">
-        <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
-        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
-        <span class="path">{{ item.name }}</span>
-      </button>
+      <div class="folder-row">
+        <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
+          (click)="toggleFolder(item.folder)">
+          <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
+          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
+          <span class="path">{{ item.name }}</span>
+        </button>
+        @if (group().kind !== kinds.Conflicts) {
+          @let folderMoveLabel = group().kind === kinds.Staged ? resources.formatUnstage(item.folder) : resources.formatStage(item.folder);
+          <span class="actions">
+            @if (group().kind === kinds.Changes) {
+              @let folderDiscardLabel = resources.formatDiscard(item.folder);
+              <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel" [nolTooltip]="folderDiscardLabel"
+                [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
+            }
+            <button nol-icon-button type="button" class="move" [icon]="group().kind === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="folderMoveLabel"
+              [nolTooltip]="folderMoveLabel" [disabled]="state.busy()" (click)="moveFolder(item.folder)"></button>
+          </span>
+        }
+      </div>
     </li>
     }
   }

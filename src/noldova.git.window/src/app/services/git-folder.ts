@@ -30,10 +30,20 @@ export class GitFolder {
 
   public static readonly isOverridden: Signal<boolean> = computed(() => !Object.isUndefined(GitFolder.active()) || !Object.isNull(GitFolder.shown()));
 
+  public static readonly isOpening: Signal<boolean> = computed(() => GitFolder.opening() && Object.isUndefined(GitFolder.active()));
+
   private static readonly provider: WritableSignal<IGitFolderProvider | null> = signal(null);
   private static readonly shown: WritableSignal<string | null> = signal<string | null>(null);
   private static readonly pages: WritableSignal<readonly GitFolderPage[]> = signal<readonly GitFolderPage[]>([]);
-  private static readonly active: Signal<GitFolderPage | undefined> = computed(() => GitFolder.pages().find(t => t.active()));
+  private static readonly inFront: Signal<GitFolderPage | undefined> = computed(() => GitFolder.pages().find(t => t.active()));
+  private static readonly dismissed: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | undefined, GitFolderPage | undefined>({
+    source: GitFolder.inFront,
+    computation: () => undefined
+  });
+  private static readonly active: Signal<GitFolderPage | undefined> = computed(() => {
+    const page: GitFolderPage | undefined = GitFolder.inFront();
+    return page === GitFolder.dismissed() ? undefined : page;
+  });
   private static readonly lastActive: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | undefined, GitFolderPage | undefined>({
     source: GitFolder.active,
     computation: (page, previous) => page ?? previous?.value
@@ -72,8 +82,18 @@ export class GitFolder {
       GitFolder.lastActive.set(undefined);
   }
 
+  public static releaseFront(): void {
+    GitFolder.dismissed.set(GitFolder.inFront());
+    GitFolder.opening.set(false);
+    GitFolder.releaseKept();
+  }
+
   public static expectDocument(): void {
     GitFolder.opening.set(true);
+  }
+
+  public static expectNoDocument(): void {
+    GitFolder.opening.set(false);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {
