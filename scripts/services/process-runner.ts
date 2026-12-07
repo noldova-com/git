@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { spawn, spawnSync } from "node:child_process";
 
 import { ProcessOutputTooLongException } from "../exceptions/process-output-too-long.exception.ts";
@@ -91,6 +93,40 @@ export class ProcessRunner {
       });
       child.once("exit", (code, signal) => settle(code ?? (signal === null ? Resources.failureExitCode : Resources.signalExitCode)));
     });
+  }
+
+  public async runReadingLinesAsync(program: string, parameters: readonly string[], folder: string, environment: NodeJS.ProcessEnv,
+    read: (line: string) => boolean): Promise<number> {
+    return await new Promise<number>((resolve, reject) => {
+      const child = spawn(program, parameters, { cwd: folder, stdio: Resources.readLinesStdio, env: environment });
+      const flushes: readonly (() => void)[] = [ProcessRunner.readLines(child.stdout, process.stdout, read), ProcessRunner.readLines(child.stderr, process.stderr, read)];
+      child.once("error", t => reject(new ProcessStartFailedException(program, t)));
+      child.once("close", (code, signal) => {
+        for (const flush of flushes)
+          flush();
+        resolve(code ?? (Object.isNull(signal) ? Resources.failureExitCode : Resources.signalExitCode));
+      });
+    });
+  }
+
+  private static readLines(stream: NodeJS.ReadableStream, output: NodeJS.WritableStream, read: (line: string) => boolean): () => void {
+    let rest = "";
+    const show = (line: string, end: string): void => {
+      if (read(line))
+        output.write(`${line}${end}`);
+    };
+    stream.setEncoding(Resources.encoding);
+    stream.on("data", (t: string) => {
+      const lines: string[] = `${rest}${t}`.split(Resources.lineEnd);
+      rest = lines.pop() ?? "";
+      for (const line of lines)
+        show(line, Resources.lineEnd);
+    });
+    return () => {
+      if (rest.length > 0)
+        show(rest, "");
+      rest = "";
+    };
   }
 
   private static stopTree(pid: number | undefined, forced: () => void): NodeJS.Timeout {

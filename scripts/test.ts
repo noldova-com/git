@@ -12,6 +12,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { ScriptException } from "./exceptions/script.exception.ts";
+import { BrowserSessionStages } from "./models/browser-session-stages.ts";
 import { RepositoryModule } from "./models/repository-module.ts";
 import { Resources } from "./resources.ts";
 import { PackageBinary } from "./services/package-binary.ts";
@@ -152,10 +153,14 @@ class Test {
       || await this.runStepsAsync([[browsers, ...Resources.browserInstallArguments]], directory, Resources.browserInstallTimeoutMilliseconds);
     if (prepared !== Resources.successExitCode)
       return prepared;
-    const steps: (readonly string[])[] = Object.isNull(specs)
-      ? [[angular, Resources.angularTestCommand]]
-      : [[angular, Resources.angularTestCommand, Resources.noCoverage, ...Test.include(specs)]];
-    return await this.runStepsAsync(steps, directory);
+    const step: readonly string[] = Object.isNull(specs)
+      ? [angular, Resources.angularTestCommand]
+      : [angular, Resources.angularTestCommand, Resources.noCoverage, ...Test.include(specs)];
+    const stages: BrowserSessionStages = new BrowserSessionStages();
+    const tested: number = await stages.runAsync(this.runner, process.execPath, step, directory);
+    for (const line of stages.report())
+      console.error(line);
+    return tested;
   }
 
   private static include(specs: readonly string[]): readonly string[] {
