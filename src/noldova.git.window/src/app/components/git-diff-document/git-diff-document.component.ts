@@ -9,7 +9,7 @@
 import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
 import { CoreConditions, KeySequence, TextDocument, UndoHistory } from "@noldova/code.editor";
-import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
+import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -68,10 +68,10 @@ export class GitDiffDocumentComponent {
     : t => t.worktree === FileState.Deleted));
   private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
     : t => t.worktree === FileState.Untracked || t.index === FileState.Untracked));
-  protected readonly layout: Signal<DiffLayout> = computed(() => this.removedWhole() || this.addedWhole() ? DiffLayout.Inline : DiffLayout.SideBySide);
+  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
+  private readonly missingSide: Signal<DiffSide | null> = computed(() => this.removedWhole() ? DiffSide.Modified : this.addedWhole() ? DiffSide.Original : null);
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
-  protected readonly modifiedLabel: Signal<string> = computed(() => this.removedWhole() ? this.originalLabel()
-    : this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
+  protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
   protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
   protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
@@ -95,6 +95,12 @@ export class GitDiffDocumentComponent {
         this.resumeSave();
         void this.readAsync(target);
       });
+    });
+    effect(() => {
+      const view: GitDiffView | null = this.view();
+      const missing: DiffSide | null = this.missingSide();
+      if (!Object.isNull(view) && view.diff.missingSide !== missing)
+        untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
@@ -165,12 +171,16 @@ export class GitDiffDocumentComponent {
   }
 
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
-    this.drop();
     this.loaded = texts.modified;
+    this.build(target, texts.original, texts.modified, texts.missing);
+  }
+
+  private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
+    this.drop();
     this.saving = Promise.resolve(true);
-    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
-    this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !texts.missing)));
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.missingSide());
+    this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing)));
   }
 
   private drop(): void {

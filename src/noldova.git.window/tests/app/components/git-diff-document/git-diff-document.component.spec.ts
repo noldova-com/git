@@ -10,6 +10,7 @@ import { type DebugElement, ErrorHandler, signal, type WritableSignal } from "@a
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
+import { DiffSide } from "@noldova/code.editor.diff";
 import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
@@ -705,18 +706,36 @@ describe("GitDiffDocumentComponent", () => {
   });
 
   it.each([
-    ["an untracked file", false, FileState.Untracked, FileState.Untracked, new GitFileTexts("src/a.ts", "", "one\n", false, false), DiffLayout.Inline, "Working tree"],
-    ["a file deleted from the working tree", false, FileState.Unmodified, FileState.Deleted, new GitFileTexts("src/a.ts", "one\n", "", false, true), DiffLayout.Inline, "Staged"],
-    ["a file added to the index", true, FileState.Added, FileState.Unmodified, new GitFileTexts("src/a.ts", "", "one\n", false, false), DiffLayout.Inline, "Staged"],
-    ["a file deleted from the index", true, FileState.Deleted, FileState.Unmodified, new GitFileTexts("src/a.ts", "one\n", "", false, false), DiffLayout.Inline, "HEAD"],
-    ["a file added to the index and changed since", false, FileState.Added, FileState.Modified, changed, DiffLayout.SideBySide, "Working tree"],
-    ["a modified file", false, FileState.Unmodified, FileState.Modified, changed, DiffLayout.SideBySide, "Working tree"]
-  ] as const)("shows %s in the layout its sides call for, naming the side it shows", async (_case, staged, index, worktree, texts, layout, label) => {
+    ["an untracked file", false, FileState.Untracked, FileState.Untracked, new GitFileTexts("src/a.ts", "", "one\n", false, false), DiffSide.Original, ["Working tree"]],
+    ["a file deleted from the working tree", false, FileState.Unmodified, FileState.Deleted, new GitFileTexts("src/a.ts", "one\n", "", false, true), DiffSide.Modified, ["Staged"]],
+    ["a file added to the index", true, FileState.Added, FileState.Unmodified, new GitFileTexts("src/a.ts", "", "one\n", false, false), DiffSide.Original, ["Staged"]],
+    ["a file deleted from the index", true, FileState.Deleted, FileState.Unmodified, new GitFileTexts("src/a.ts", "one\n", "", false, false), DiffSide.Modified, ["HEAD"]],
+    ["a file added to the index and changed since", false, FileState.Added, FileState.Modified, changed, null, ["Staged", "Working tree"]],
+    ["a modified file", false, FileState.Unmodified, FileState.Modified, changed, null, ["Staged", "Working tree"]]
+  ] as const)("shows %s with the side it lacks missing, side by side otherwise, under a header for each side it shows", async (_case, staged, index, worktree, texts, missing, labels) => {
     const screen: Screen = Screen.render({ "git.fileTexts": texts.toJson(), "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", index, worktree)]).toJson() }, staged);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
-    await Wait.until(() => screen.sides()[5] === layout);
+    await Wait.until(() => screen.editor()?.diff().missingSide === missing);
 
-    expect([screen.sides()[3], screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([label, layout === DiffLayout.Inline ? 1 : 2]);
+    expect([screen.sides()[5], [...screen.element.querySelectorAll(".nol-diff-editor-header-label")].map(t => t.textContent),
+      screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([DiffLayout.SideBySide, labels, labels.length]);
+  });
+
+  it("draws the file again with its missing side once a later status says it has one, keeping its text", async () => {
+    let worktree: FileState = FileState.Modified;
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "", "one\n\ntwo\n", false, false).toJson(),
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", worktree === FileState.Untracked ? FileState.Untracked : FileState.Unmodified, worktree)]).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()) && screen.element.querySelectorAll(".nol-diff-editor-pane").length === 2);
+    const before: unknown = screen.editor()?.diff().missingSide;
+
+    worktree = FileState.Untracked;
+    await screen.state.refreshAsync();
+    await Wait.until(() => screen.editor()?.diff().missingSide === DiffSide.Original && screen.element.querySelectorAll(".nol-diff-editor-pane").length === 1);
+
+    expect([before, screen.editor()?.diff().changes.select(t => [t.originalLength, t.modifiedLength]).toArray(), screen.sides()[1],
+      [...screen.element.querySelectorAll(".nol-diff-editor-header-label")].map(t => t.textContent)])
+      .toEqual([null, [[0, 3]], "one\n\ntwo\n", ["Working tree"]]);
   });
 });
