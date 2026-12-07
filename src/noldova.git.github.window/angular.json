@@ -30,6 +30,7 @@
             ],
             "providersFile": "tests/test-providers.ts",
             "setupFiles": [
+              "tests/failed-module-requests.setup.ts",
               "tests/kit-stylesheet.setup.ts"
             ],
             "watch": false,
