@@ -434,7 +434,7 @@ describe("StashEntryWriter", () => {
   test("refuses undoing an apply whose checkpoint noted nothing of what it left, restoring nothing", async () => {
     const id = await git.stashChangesAsync("Lanes");
     class UnnotedWriter extends StashEntryWriter {
-      public override async git.runAsync(...values: Parameters<StashEntryWriter["runAsync"]>): Promise<void> {
+      public override async runAsync(...values: Parameters<StashEntryWriter["runAsync"]>): Promise<void> {
         await super.runAsync(...values);
         this.checkpoint = new WriteCheckpoint(FakeCheckpoints.id, ["a.txt", "new.txt"]);
       }
