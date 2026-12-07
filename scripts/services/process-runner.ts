@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { spawn, spawnSync } from "node:child_process";
 
 import { ProcessOutputTooLongException } from "../exceptions/process-output-too-long.exception.ts";
@@ -104,7 +102,7 @@ export class ProcessRunner {
       child.once("close", (code, signal) => {
         for (const flush of flushes)
           flush();
-        resolve(code ?? (Object.isNull(signal) ? Resources.failureExitCode : Resources.signalExitCode));
+        resolve(code ?? (signal === null ? Resources.failureExitCode : Resources.signalExitCode));
       });
     });
   }
