@@ -117,7 +117,7 @@ describe("GitDiffDocumentComponent", () => {
   it("shows a change with the staged text on the left and the working tree on the right, side by side, under its name, its folder and a header over each side, and follows the document's folder", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
     await screen.untilEditorAsync();
-    await Wait.until(() => screen.texts(".nol-diff-editor-header").length === 2);
+    await Wait.until(() => screen.texts(".nol-diff-editor-header-added").join() === "+1");
 
     expect(screen.sides()).toEqual(["one\ntwo\n", "one\n2\n", "Staged", "Working tree", false, DiffLayout.SideBySide]);
     expect([screen.texts(".name"), screen.texts(".directory"), [...screen.element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))]).toEqual([["a.ts"], ["src"], ["Staged −1", "Working tree +1 editable"]]);

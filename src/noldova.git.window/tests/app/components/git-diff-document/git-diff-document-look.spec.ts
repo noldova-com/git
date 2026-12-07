@@ -118,7 +118,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   it.each(AppearanceFixture.modes)("shows the staged side read-only under the HEAD and Staged headers, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(true);
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-header").length === 2);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-header").length === 2 && element.querySelector(".nol-diff-editor-header-added")?.textContent === "+3");
 
     expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["HEAD −4", "Staged +3"]);
 
@@ -141,7 +141,8 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   it.each(AppearanceFixture.modes)("shows an untracked file in one pane that fills the diff, every line added, with its change's actions and one header naming the working tree, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Untracked, FileState.Untracked], new GitFileTexts("src/app/total.ts", "", modified, false, false));
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && element.querySelectorAll(".nol-code-editor-strip-action").length === 2);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && element.querySelectorAll(".nol-code-editor-strip-action").length === 2
+      && element.querySelector(".nol-diff-editor-header-added")?.textContent !== "+0");
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
 
@@ -155,7 +156,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   it.each(AppearanceFixture.modes)("shows a file deleted from the working tree in one pane that fills the diff, every line removed, under one header naming the staged side, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Deleted], new GitFileTexts("src/app/total.ts", original, "", false, true));
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && element.querySelector(".nol-diff-editor-header-removed")?.textContent !== "−0");
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
 
