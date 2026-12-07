@@ -56,7 +56,8 @@ nol-git-file-layout-button {
   list-style: none;
 }
 
-.file {
+.file,
+.folder-row {
   position: relative;
   display: flex;
   gap: 0.375rem;
@@ -78,7 +79,7 @@ nol-git-file-layout-button {
   background-color: inherit;
 }
 
-.file:not(:hover, :focus-within, .open) > .actions {
+:is(.file, .folder-row):not(:hover, :focus-within, .open) > .actions {
   display: none;
 }
 
@@ -91,7 +92,7 @@ nol-git-file-layout-button {
   }
 }
 
-.file:is(:hover, :focus-within):not(.open) {
+:is(.file, .folder-row):is(:hover, :focus-within):not(.open) {
   background-color: var(--nol-hover);
 
   @media (forced-colors: active) {
@@ -117,10 +118,11 @@ nol-git-file-layout-button {
 
 .folder {
   display: flex;
+  flex: 1;
   gap: 0.375rem;
   align-items: center;
   box-sizing: border-box;
-  width: 100%;
+  min-width: 0;
   height: 1.625rem;
   padding: 0 0.25rem 0 0.5rem;
   border: 0;
@@ -130,10 +132,6 @@ nol-git-file-layout-button {
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-
-.folder:hover {
-  background-color: var(--nol-hover);
 }
 
 .folder .material-symbols-rounded {
