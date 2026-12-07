@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ConflictKind, FileState, GitJournal } from "@noldova/git.protocol";
-import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
@@ -28,6 +28,8 @@ describe("GitFileGroupComponent's folder rows", () => {
 
     const labels: readonly (string | null)[] = view.all(".folder-row .move").map(t => t.getAttribute("aria-label"));
     const docs: HTMLElement = view.folderRow("docs");
+    await PointerFixture.hoverAsync(view.fileName("srcs/c.ts"));
+    await view.untilAsync(() => GitViewFixture.shownTooltip() === "srcs/c.ts");
     const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...view.folderRowOf("docs").querySelectorAll<HTMLElement>(".actions button")], "Stage docs");
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src']"), writes);
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src/app']"), writes);
