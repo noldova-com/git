@@ -220,6 +220,26 @@ export class Resources {
   public static readonly stuckMarginMilliseconds: number = 30_000;
   public static readonly stuckLoadMilliseconds: number = 90_000;
   public static readonly pendingTestState: "pending" = "pending";
+  public static readonly debugVariable: string = "DEBUG";
+  public static readonly debugSeparator: string = ",";
+  public static readonly browserDebugNamespaces: readonly string[] = ["vitest:browser:playwright", "vitest:browser:api", "vite:deps"];
+  public static readonly browserConnectFailure: string = "Failed to connect to the browser session";
+  public static readonly colorCodePattern: RegExp = /\u001b\[[0-9;]*m/gu;
+  public static readonly browserSessionLinePattern: RegExp = /vitest:browser:playwright \[([0-9a-f-]{36})\]\[[^\]]+\] (.+)$/u;
+  public static readonly browserLinePattern: RegExp = /vitest:browser:playwright \[[^\]]+\] (.+)$/u;
+  public static readonly browserCommandLinePattern: RegExp = /vitest:browser:api \[[^\]]+\] Triggering command /u;
+  public static readonly orchestratorConnectedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] Browser API connected to orchestrator$/u;
+  public static readonly orchestratorConnectedEvent: string = "connected";
+  public static readonly orchestratorDisconnectedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] Browser API disconnected from orchestrator$/u;
+  public static readonly orchestratorDisconnectedEvent: string = "disconnected";
+  public static readonly orchestratorRefusedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] ignoring the orchestrator connection of a closed session$/u;
+  public static readonly orchestratorRefusedEvent: string = "refused, its session closed";
+  public static readonly orchestratorSilentPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] orchestrator did not respond to \d+ heartbeat pings/u;
+  public static readonly orchestratorSilentEvent: string = "stopped answering pings";
+  public static readonly noProviderLine: string = "no line from the Playwright provider";
+  public static readonly noSessionReachedProvider: string = "No session reached the Playwright provider.";
+  public static readonly noProviderStage: string = "no provider stage";
+  public static readonly orchestratorNeverConnected: string = "its orchestrator never connected";
   public static readonly runModes: readonly string[] = ["run", "only"];
   public static readonly moduleEntityType: "module" = "module";
   public static readonly testTimesReporter: readonly string[] = ["--reporter=json", "--outputFile.json=_build/test-times.json"];
@@ -307,6 +327,7 @@ export class Resources {
   public static readonly capturedStdio: ["ignore", "pipe", "pipe"] = ["ignore", "pipe", "pipe"];
   public static readonly ignoredStdio: "ignore" = "ignore";
   public static readonly inheritedStdio: "inherit" = "inherit";
+  public static readonly readLinesStdio: ["inherit", "pipe", "pipe"] = ["inherit", "pipe", "pipe"];
   public static readonly fixtureRootSegments: readonly string[] = ["..", "..", ".."];
   public static readonly fixtureArchivePrefix: string = "noldova-git";
   public static readonly fixtureArchiveCount: number = 10;
@@ -374,6 +395,22 @@ export class Resources {
 
   public static formatProcessTimeout(command: string, timeout: number): string {
     return `"${command}" did not finish within ${timeout} ms.`;
+  }
+
+  public static formatBrowserNotConnected(browser: string): string {
+    return `A browser session of this window part didn't connect within Vitest's connect timeout. The browser's last stage: ${browser}.`;
+  }
+
+  public static formatSessionStage(id: string, stage: string, orchestrator: string): string {
+    return `Session ${id}: ${stage}; ${orchestrator}.`;
+  }
+
+  public static formatProviderStage(stage: string): string {
+    return `last provider stage "${stage}"`;
+  }
+
+  public static formatOrchestratorEvents(events: readonly string[]): string {
+    return `its orchestrator ${events.join(", then ")}`;
   }
 
   public static formatStuckTest(file: string, name: string): string {

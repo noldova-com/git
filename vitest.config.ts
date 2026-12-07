@@ -13,7 +13,8 @@ export default defineConfig({
     testTimeout: 160_000,
     hookTimeout: 160_000,
     include: [
-      "src/*/tests/**/*.test.ts"
+      "src/*/tests/**/*.test.ts",
+      "scripts/tests/*.test.ts"
     ],
     coverage: {
       provider: "v8",
