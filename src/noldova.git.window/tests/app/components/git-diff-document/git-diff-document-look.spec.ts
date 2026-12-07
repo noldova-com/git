@@ -33,10 +33,11 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   const original: string = "export function total(items: readonly number[]): number {\n  let sum = 0;\n  for (const item of items)\n    sum += item;\n  return sum;\n}\n";
   const modified: string = "export function total(items: readonly number[]): number {\n  return items.reduce((sum, item) => sum + item, 0);\n}\n\nexport const none: number = total([]);\n";
 
-  async function renderAsync(staged: boolean, changed: boolean = false): Promise<HTMLElement> {
+  async function renderAsync(staged: boolean, changed: boolean = false, states: readonly [FileState, FileState] = [FileState.Unmodified, FileState.Modified],
+    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false)): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
-      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/app/total.ts", FileState.Unmodified, FileState.Modified)]).toJson(), "git.fileTexts": new GitFileTexts("src/app/total.ts", original, modified, false, false).toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/app/total.ts", states[0], states[1])]).toJson(), "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
     });
     GitFixtures.setUp(context);
     const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
@@ -47,7 +48,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     element.style.height = "20rem";
     document.body.append(element);
     fixture.autoDetectChanges();
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 2);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0);
     if (changed) {
       const editor: DebugElement = fixture.debugElement.query(By.directive(DiffEditorComponent));
       await Wait.until(() => !Object.isNull(fixture.debugElement.injector.get(GitViewStateService).status()));
@@ -135,5 +136,31 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
       .toEqual([0, 0.75, 0.75, 0]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-changed-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows an untracked file in one pane that fills the diff, every line added, with its change's actions and one header naming the working tree, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Untracked, FileState.Untracked], new GitFileTexts("src/app/total.ts", "", modified, false, false));
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && element.querySelectorAll(".nol-code-editor-strip-action").length === 2);
+    const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
+    const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
+
+    expect([Geometry.rem(pane.left - diff.left), Geometry.rem(diff.right - pane.right), element.querySelectorAll(".nol-diff-editor-header").length,
+      [...element.querySelectorAll(".nol-diff-editor-header-label")].map(t => t.textContent), element.querySelector(".nol-diff-editor-header-removed")?.textContent,
+      element.querySelector(".nol-diff-editor-header-added")?.textContent]).toEqual([0, 0, 1, ["Working tree"], "−0", "+5"]);
+
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-untracked-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows a file deleted from the working tree in one pane that fills the diff, every line removed, under one header naming the staged side, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Deleted], new GitFileTexts("src/app/total.ts", original, "", false, true));
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1);
+    const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
+    const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
+
+    expect([Geometry.rem(pane.left - diff.left), Geometry.rem(diff.right - pane.right), [...element.querySelectorAll(".nol-diff-editor-header-label")].map(t => t.textContent),
+      element.querySelector(".nol-diff-editor-header-removed")?.textContent, element.querySelector(".nol-diff-editor-header-added")?.textContent])
+      .toEqual([0, 0, ["Staged"], "−6", "+0"]);
   });
 });

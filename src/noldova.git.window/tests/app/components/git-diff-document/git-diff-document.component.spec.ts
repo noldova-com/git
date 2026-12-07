@@ -703,4 +703,24 @@ describe("GitDiffDocumentComponent", () => {
     expect([handled.map(t => t instanceof Error ? t.message : t), shownFirst, screen.context.callsOf("showInFolderAsync").length])
       .toEqual([["The window is gone.", "The folder is gone."], 0, 1]);
   });
+
+  it.each([
+    ["an untracked file", false, FileState.Untracked, FileState.Untracked, new GitFileTexts("src/a.ts", "", "one
+", false, false), DiffLayout.Inline, "Working tree"],
+    ["a file deleted from the working tree", false, FileState.Unmodified, FileState.Deleted, new GitFileTexts("src/a.ts", "one
+", "", false, true), DiffLayout.Inline, "Staged"],
+    ["a file added to the index", true, FileState.Added, FileState.Unmodified, new GitFileTexts("src/a.ts", "", "one
+", false, false), DiffLayout.Inline, "Staged"],
+    ["a file deleted from the index", true, FileState.Deleted, FileState.Unmodified, new GitFileTexts("src/a.ts", "one
+", "", false, false), DiffLayout.Inline, "HEAD"],
+    ["a file added to the index and changed since", false, FileState.Added, FileState.Modified, changed, DiffLayout.SideBySide, "Working tree"],
+    ["a modified file", false, FileState.Unmodified, FileState.Modified, changed, DiffLayout.SideBySide, "Working tree"]
+  ] as const)("shows %s in the layout its sides call for, naming the side it shows", async (_case, staged, index, worktree, texts, layout, label) => {
+    const screen: Screen = Screen.render({ "git.fileTexts": texts.toJson(), "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", index, worktree)]).toJson() }, staged);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    await Wait.until(() => screen.sides()[5] === layout);
+
+    expect([screen.sides()[3], screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([label, layout === DiffLayout.Inline ? 1 : 2]);
+  });
 });

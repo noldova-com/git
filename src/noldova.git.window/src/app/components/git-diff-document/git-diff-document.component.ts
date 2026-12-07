@@ -13,7 +13,7 @@ import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
+import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
   TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -53,7 +53,6 @@ export class GitDiffDocumentComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
   protected readonly nextTip: string = Resources.formatKeyTip(Resources.nextChangeLabel, GitDiffDocumentComponent.keysOf(Resources.nextChangeKey));
-  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
@@ -64,12 +63,18 @@ export class GitDiffDocumentComponent {
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
+  private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
+  private readonly removedWhole: Signal<boolean> = computed(() => this.missing() || this.entryIs(this.target().staged ? t => t.index === FileState.Deleted
+    : t => t.worktree === FileState.Deleted));
+  private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
+    : t => t.worktree === FileState.Untracked || t.index === FileState.Untracked));
+  protected readonly layout: Signal<DiffLayout> = computed(() => this.removedWhole() || this.addedWhole() ? DiffLayout.Inline : DiffLayout.SideBySide);
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
-  protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
+  protected readonly modifiedLabel: Signal<string> = computed(() => this.removedWhole() ? this.originalLabel()
+    : this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
   protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
   protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
-  private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
@@ -130,6 +135,12 @@ export class GitDiffDocumentComponent {
   protected reload(): void {
     this.changedOnDisk.set(false);
     void this.readAsync(this.target(), true);
+  }
+
+  private entryIs(test: (entry: StatusEntry) => boolean): boolean {
+    const entry: StatusEntry | undefined = this.status()?.entries.find(t => t.path === this.target().path);
+
+    return !Object.isUndefined(entry) && test(entry);
   }
 
   private async readAsync(target: GitDiffTarget, isReload: boolean = false): Promise<void> {
