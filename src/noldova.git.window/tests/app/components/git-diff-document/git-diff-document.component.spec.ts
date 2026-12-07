@@ -613,23 +613,6 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.requested("git.stage")).toEqual([]);
   });
 
-  it("shows the diff inline and side by side again from More actions", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
-    await screen.untilEditorAsync();
-    const choose = async (label: string): Promise<void> => {
-      screen.find(".more").click();
-      await Wait.until(() => document.querySelector("button[nol-menu-item][data-action=layout]")?.textContent?.includes(label) ?? false);
-      document.querySelector<HTMLElement>("button[nol-menu-item][data-action=layout]")?.click();
-      await Wait.drainedAsync();
-    };
-
-    await choose("Show inline");
-    const inline: unknown = screen.sides()[5];
-    await choose("Show side by side");
-
-    expect([inline, screen.sides()[5]]).toEqual([DiffLayout.Inline, DiffLayout.SideBySide]);
-  });
-
   it("discards the file's changes from More actions only after asking", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.discard": null, "git.journal": new GitJournal([]).toJson() });
     await screen.untilEditorAsync();
@@ -655,13 +638,13 @@ describe("GitDiffDocumentComponent", () => {
     expect([asked.includes("src/a.ts"), afterCancel, screen.requested("git.discard")]).toEqual([true, 0, [expect.objectContaining({ paths: ["src/a.ts"] })]]);
   });
 
-  it("offers no discard in More actions for a staged file", async () => {
+  it("offers Open file and Unstage all changes in this file, and no discard, in More actions for a staged file", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, true);
     await screen.untilEditorAsync();
     screen.find(".more").click();
-    await Wait.until(() => document.querySelectorAll("button[nol-menu-item][data-action=layout]").length > 0);
+    await Wait.until(() => document.querySelectorAll("button[nol-menu-item][data-action=open]").length > 0);
 
-    expect(document.querySelectorAll("button[nol-menu-item][data-action=discard]").length).toBe(0);
+    expect([...document.querySelectorAll("button[nol-menu-item]")].map(t => t.getAttribute("data-action"))).toEqual(["open", "unstage"]);
   });
 
   it("opens the file from More actions, and shows it in its folder when the system won't open its kind", async () => {

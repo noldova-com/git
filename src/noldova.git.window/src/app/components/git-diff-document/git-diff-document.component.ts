@@ -53,8 +53,7 @@ export class GitDiffDocumentComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
   protected readonly nextTip: string = Resources.formatKeyTip(Resources.nextChangeLabel, GitDiffDocumentComponent.keysOf(Resources.nextChangeKey));
-  protected readonly layout: WritableSignal<DiffLayout> = signal(DiffLayout.SideBySide);
-  protected readonly inline: Signal<boolean> = computed(() => this.layout() === DiffLayout.Inline);
+  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
@@ -104,10 +103,6 @@ export class GitDiffDocumentComponent {
 
   protected next(): void {
     this.editor()?.nextChange();
-  }
-
-  protected toggleLayout(): void {
-    this.layout.set(this.inline() ? DiffLayout.SideBySide : DiffLayout.Inline);
   }
 
   protected stageFile(): void {
