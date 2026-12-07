@@ -57,7 +57,7 @@ describe("GitFileGroupComponent's row focus", () => {
     const fileOutlines: readonly unknown[] = [RowOutline.of(file), RowOutline.of(view.fileName("c.md")).style, RowOutline.of(folder).style];
     const fileHolds: readonly boolean[] = [...[...file.querySelectorAll(".name, .actions button")].map(t => RowOutline.holds(file, t)),
       RowOutline.clears(file, GitFileRows.partOf(file, ".actions"))];
-    await page.screenshot({ element: view.find("nol-git-file-group"), path: `${screenshots}/git-file-group-keyboard-focus-${mode}.png` });
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-keyboard-focus-${mode}.png` });
 
     const outlined: RowOutline = new RowOutline("solid", "1px", accent, "-1px", `${AppearanceFixture.toPixels(0.375)}px`, 0);
     expect([folderFocused, fileFocused]).toEqual([true, true]);
