@@ -13,7 +13,7 @@ import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
 import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { FileNotOpenedException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { DiffFile, DiffHunk, DiffLine, FailureCode, FileChange, FileState, GitDiff, GitFileTexts, GitJournal, type JsonValue, LineKind } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
@@ -662,5 +662,62 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => document.querySelectorAll("button[nol-menu-item][data-action=layout]").length > 0);
 
     expect(document.querySelectorAll("button[nol-menu-item][data-action=discard]").length).toBe(0);
+  });
+
+  it("opens the file from More actions, and shows it in its folder when the system won't open its kind", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
+    const refusals: boolean[] = [false, true];
+    screen.context.answer("openFileAsync", () => refusals.shift() === true ? Promise.reject(new FileNotOpenedException("Noldova", "A code file doesn't open.")) : Promise.resolve());
+    screen.context.answer("showInFolderAsync", () => Promise.resolve());
+    await screen.untilEditorAsync();
+    const openAsync = async (count: number): Promise<void> => {
+      screen.find(".more").click();
+      await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=open]")));
+      document.querySelector<HTMLElement>("button[nol-menu-item][data-action=open]")?.click();
+      await Wait.until(() => screen.context.callsOf("openFileAsync").length === count);
+      await Wait.drainedAsync();
+    };
+
+    await openAsync(1);
+    const shownFirst: number = screen.context.callsOf("showInFolderAsync").length;
+    await openAsync(2);
+
+    expect([screen.context.callsOf("openFileAsync"), shownFirst, screen.context.callsOf("showInFolderAsync")])
+      .toEqual([[[`${GitFixtures.folder}/src/a.ts`], [`${GitFixtures.folder}/src/a.ts`]], 0, [[`${GitFixtures.folder}/src/a.ts`]]]);
+  });
+
+  it("unstages a staged file whole from More actions", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.unstage": null }, true);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.find(".more").click();
+    await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=unstage]")));
+    document.querySelector<HTMLElement>("button[nol-menu-item][data-action=unstage]")?.click();
+    await Wait.until(() => screen.requested("git.unstage").length === 1);
+
+    expect(screen.requested("git.unstage")).toEqual([expect.objectContaining({ paths: ["src/a.ts"] })]);
+  });
+
+  it("reports an open that fails for another reason, and a folder that can't be shown", async () => {
+    const handled: unknown[] = [];
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
+    const failures: Error[] = [new Error("The window is gone."), new FileNotOpenedException("Noldova", "A code file doesn't open.")];
+    screen.context.answer("openFileAsync", () => Promise.reject(failures.shift()));
+    screen.context.answer("showInFolderAsync", () => Promise.reject(new Error("The folder is gone.")));
+    await screen.untilEditorAsync();
+    const openAsync = async (count: number): Promise<void> => {
+      screen.find(".more").click();
+      await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=open]")));
+      document.querySelector<HTMLElement>("button[nol-menu-item][data-action=open]")?.click();
+      await Wait.until(() => handled.length === count);
+    };
+
+    await openAsync(1);
+    const shownFirst: number = screen.context.callsOf("showInFolderAsync").length;
+    await openAsync(2);
+
+    expect([handled.map(t => t instanceof Error ? t.message : t), shownFirst, screen.context.callsOf("showInFolderAsync").length])
+      .toEqual([["The window is gone.", "The folder is gone."], 0, 1]);
   });
 });

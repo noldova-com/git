@@ -27,9 +27,13 @@ LICENSE file in the root directory of this source tree.
 </div>
 <ng-template #moreActions>
   <nol-menu>
+    <button nol-menu-item data-action="open" [label]="resources.openFileLabel" [icon]="resources.openFileIcon" [disabled]="missing()" (triggered)="openFile()"></button>
     <button nol-menu-item data-action="layout" [label]="inline() ? resources.showSideBySideLabel : resources.showInlineLabel"
       [icon]="inline() ? resources.sideBySideIcon : resources.inlineIcon" (triggered)="toggleLayout()"></button>
-    @if (!target().staged) {
+    @if (target().staged) {
+      <button nol-menu-item data-action="unstage" [label]="resources.unstageFileLabel" [icon]="resources.unstageIcon" [disabled]="view() === null"
+        (triggered)="stageFile()"></button>
+    } @else {
       <button nol-menu-item data-action="discard" [label]="resources.discardFileLabel" [icon]="resources.discardIcon" [disabled]="view() === null"
         (triggered)="discardFile()"></button>
     }

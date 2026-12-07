@@ -12,7 +12,7 @@ import { CoreConditions, KeySequence, TextDocument, UndoHistory } from "@noldova
 import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
   TooltipDirective } from "@noldova/ui.components.angular";
@@ -40,7 +40,8 @@ export class GitDiffDocumentComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly colors: GitCodeColors = inject(GitCodeColors);
-  private readonly client: GitRuntimeClient = new GitRuntimeClient(inject(WindowPartTokens.context));
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private reads: number = 0;
   private isSaving: boolean = false;
   private isDirty: boolean = false;
@@ -111,6 +112,10 @@ export class GitDiffDocumentComponent {
 
   protected stageFile(): void {
     void this.stageFileAsync(this.target());
+  }
+
+  protected openFile(): void {
+    void this.openFileAsync(this.target());
   }
 
   protected discardFile(): void {
@@ -207,6 +212,19 @@ export class GitDiffDocumentComponent {
     }
     if (await this.saveFirstAsync())
       await this.state.stageAsync([target.path]);
+  }
+
+  private async openFileAsync(target: GitDiffTarget): Promise<void> {
+    const path: string = `${target.folder}${Resources.slash}${target.path}`;
+    try {
+      await this.context.openFileAsync(path);
+    } catch (error) {
+      if (!(error instanceof FileNotOpenedException)) {
+        this.errors.handleError(error);
+        return;
+      }
+      await this.context.showInFolderAsync(path).catch((shown: unknown) => this.errors.handleError(shown));
+    }
   }
 
   private async discardFileAsync(target: GitDiffTarget): Promise<void> {

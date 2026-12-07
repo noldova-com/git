@@ -1167,6 +1167,8 @@ export class Resources {
   public static readonly stageFileLabel: string = "Stage all changes in this file";
   public static readonly unstageFileLabel: string = "Unstage all changes in this file";
   public static readonly discardFileLabel: string = "Discard all changes in this file…";
+  public static readonly openFileLabel: string = "Open file";
+  public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly showInlineLabel: string = "Show inline";
   public static readonly showSideBySideLabel: string = "Show side by side";
   public static readonly inlineIcon: IconName = "view_agenda";
