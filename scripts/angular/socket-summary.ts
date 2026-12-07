@@ -37,6 +37,7 @@ export class SocketSummary {
         SocketSummary.count(processes, owner);
     }
     const owners = SocketSummary.largest(processes).slice(0, SocketSummary.LISTED_PROCESSES).map(t => `${t} (${processes.get(t) ?? 0})`);
+
     return `${total} TCP sockets, ${SocketSummary.list(states)}; to or from port ${port}: ${SocketSummary.list(portStates)}; most held outside TIME_WAIT by process ${owners.length === 0 ? SocketSummary.NONE : owners.join(", ")}; ${SocketSummary.range(portRange)}`;
   }
 
@@ -50,12 +51,14 @@ export class SocketSummary {
 
   private static list(counts: ReadonlyMap<string, number>): string {
     const keys = SocketSummary.largest(counts);
+
     return keys.length === 0 ? SocketSummary.NONE : keys.map(t => `${t} ${counts.get(t) ?? 0}`).join(", ");
   }
 
   private static range(portRange: string): string {
     const start = SocketSummary.START_PORT.exec(portRange)?.[1];
     const count = SocketSummary.PORT_COUNT.exec(portRange)?.[1];
+
     return Object.isUndefined(start) || Object.isUndefined(count) ? "dynamic port range unread" : `dynamic ports from ${start}, ${count} of them`;
   }
 }

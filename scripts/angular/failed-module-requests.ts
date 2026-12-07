@@ -72,6 +72,7 @@ export class FailedModuleRequests {
           this.log(`Socket errors after the first, their state unread: ${this.unreadSocketErrors}`, run);
       });
     }
+
     return [...this.lines];
   }
 
@@ -87,6 +88,7 @@ export class FailedModuleRequests {
       return;
     if (this.isSocketStateRead) {
       this.unreadSocketErrors++;
+
       return;
     }
     this.isSocketStateRead = true;
@@ -104,6 +106,7 @@ export class FailedModuleRequests {
         throw error;
       state = `unread, ${error.message}`;
     }
+
     return `Memory state at ${new Date().toISOString()}: ${state}`;
   }
 
@@ -119,6 +122,7 @@ export class FailedModuleRequests {
         throw error;
       state = `unread, ${error.message}`;
     }
+
     return `Socket state at ${new Date(now).toISOString()}, ${opened}: ${state}`;
   }
 

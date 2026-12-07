@@ -42,6 +42,7 @@ export class MemorySummary {
       processes.set(name, totals);
     }
     const named = [...processes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, t]) => t.describe(name));
+
     return `non-paged pool ${Object.isNull(pool) ? "unread" : ProcessTotals.megabytes(pool)}; ${named.length === 0 ? MemorySummary.NO_PROCESSES : named.join("; ")}`;
   }
 
