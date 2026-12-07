@@ -13,6 +13,9 @@ LICENSE file in the root directory of this source tree.
       <span class="icon material-symbols-rounded" aria-hidden="true">{{ resources.repositoryPickerIcon }}</span>
       <span class="name" data-truncates>{{ nameOf(folder) }}</span>
       <span class="branch" data-truncates>{{ branchOf(folder) }}</span>
+      @if (hintOf(folder); as hint) {
+        <span class="hint" data-truncates>{{ hint }}</span>
+      }
       @if (changesOf(folder); as changes) {
         <span class="changes">{{ changes }}</span>
       }
