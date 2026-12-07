@@ -44,6 +44,11 @@ export class GitFileRows {
     await Promise.all(writes.flatMap(t => t.mock.results.map(u => u.value)));
   }
 
+  public static actionsShownOf(row: HTMLElement): boolean {
+    const actions: HTMLElement | null = row.querySelector<HTMLElement>(".actions");
+    return !Object.isNull(actions) && getComputedStyle(actions).display !== "none";
+  }
+
   public static hunkActionOf(row: HTMLElement): HTMLButtonElement | null {
     return row.querySelector<HTMLButtonElement>(".hunk-action");
   }
@@ -65,7 +70,7 @@ export class GitFileRows {
   }
 
   public listed(): readonly string[] {
-    return this.view.all(".files > li > .folder, .files > li > .file .path")
+    return this.view.all(".files > li > .folder-row > .folder, .files > li > .file .path")
       .map(t => t.classList.contains("folder") ? [...t.children].map(u => u.textContent).join(" ") : t.textContent ?? "");
   }
 
@@ -80,6 +85,14 @@ export class GitFileRows {
   public insetOf(selector: string, inner: string): number {
     const outer: HTMLElement = this.view.find(selector);
     return this.view.rem((outer.querySelector(inner)?.getBoundingClientRect().left ?? 0) - outer.getBoundingClientRect().left);
+  }
+
+  public placeOf(row: HTMLElement, selector: string): readonly number[] {
+    const outer: DOMRect = row.getBoundingClientRect();
+    const inner: DOMRect | undefined = row.querySelector(selector)?.getBoundingClientRect();
+    if (Object.isUndefined(inner))
+      return [];
+    return [this.view.rem(outer.right - inner.right), this.view.rem((inner.top + inner.bottom - outer.top - outer.bottom) / 2)];
   }
 
   public rowOf(path: string): HTMLElement | undefined {
@@ -125,7 +138,7 @@ export class GitFileRows {
   }
 
   public async discardTextAsync(): Promise<string> {
-    this.view.find("nol-git-file-group:nth-of-type(3) .discard").click();
+    this.view.find("nol-git-file-group:nth-of-type(3) .file .discard").click();
     await this.view.untilAsync(() => (this.discardDialog()?.querySelector(".text")?.textContent ?? "") !== "");
     const text: string = this.discardDialog()?.querySelector(".text")?.textContent ?? "";
     this.discardDialog()?.querySelector<HTMLElement>(".cancel")?.click();

@@ -8,12 +8,13 @@
 
 import { FileState } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 
@@ -27,6 +28,34 @@ describe("GitFileGroupComponent in the kit's look", () => {
     finally {
       AppearanceFixture.reset();
     }
+  });
+
+  it.each(AppearanceFixture.modes)("shows a folder row's Discard and Stage at its end on hover and on keyboard focus, placed and filled as a file row's, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified)]).toJson()
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const folder: HTMLElement = view.find(".folder-row");
+    const file: HTMLElement = view.find(".file");
+
+    const atRest: boolean = GitFileRows.actionsShownOf(folder);
+    await PointerFixture.hoverAsync(file);
+    const filePlaces: readonly (readonly number[])[] = [rows.placeOf(file, ".discard"), rows.placeOf(file, ".move")];
+    const fileFill: string = getComputedStyle(file).backgroundColor;
+    await PointerFixture.hoverAsync(folder);
+    const folderPlaces: readonly (readonly number[])[] = [rows.placeOf(folder, ".discard"), rows.placeOf(folder, ".move")];
+    const folderFill: string = getComputedStyle(folder).backgroundColor;
+    await page.screenshot({ element: view.find("nol-git-file-group"), path: `${screenshots}/git-file-group-folder-actions-${mode}.png` });
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    const parked: boolean = GitFileRows.actionsShownOf(folder);
+    folder.querySelector<HTMLElement>(".folder")?.focus();
+    const focused: boolean = GitFileRows.actionsShownOf(folder);
+
+    expect([atRest, parked, focused]).toEqual([false, false, true]);
+    expect(folderPlaces).toEqual(filePlaces);
+    expect(folderPlaces.map(t => t[1])).toEqual([0, 0]);
+    expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
   });
 
   it.each(AppearanceFixture.modes)("keeps every syntax color readable on the context, added and removed lines of an open diff, in %s mode", async mode => {
