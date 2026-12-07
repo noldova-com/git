@@ -1159,9 +1159,7 @@ export class Resources {
   public static readonly nextChangeIcon: IconName = "arrow_downward";
   public static readonly previousChangeKey: string = "alt+up";
   public static readonly nextChangeKey: string = "alt+down";
-  public static readonly macPlatform: string = "mac";
-  public static readonly macPrimaryModifier: string = "cmd";
-  public static readonly otherPrimaryModifier: string = "ctrl";
+  public static readonly primaryModifier: string = "ctrl";
   public static readonly stagedSideLabel: string = "Staged";
   public static readonly workingTreeSideLabel: string = "Working tree";
   public static readonly stageFileLabel: string = "Stage all changes in this file";

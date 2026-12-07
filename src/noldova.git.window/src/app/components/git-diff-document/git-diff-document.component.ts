@@ -234,7 +234,7 @@ export class GitDiffDocumentComponent {
   }
 
   private async discardFileAsync(target: GitDiffTarget): Promise<void> {
-    const untracked: boolean = this.status()?.entries.some(t => t.path === target.path && t.worktree === FileState.Untracked) ?? false;
+    const untracked: boolean = this.entryIs(t => t.worktree === FileState.Untracked);
     const undoable: boolean = await this.state.canUndoDiscardAsync();
     const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
     dialog.componentRef?.setInput("path", target.path);
@@ -292,8 +292,6 @@ export class GitDiffDocumentComponent {
   }
 
   private static keysOf(key: string): string {
-    const platform: string = CoreConditions.platform.defaultValue;
-
-    return KeySequence.parse(key, platform === Resources.macPlatform ? Resources.macPrimaryModifier : Resources.otherPrimaryModifier).label(platform);
+    return KeySequence.parse(key, Resources.primaryModifier).label(CoreConditions.platform.defaultValue);
   }
 }
