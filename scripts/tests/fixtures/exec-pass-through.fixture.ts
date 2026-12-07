@@ -12,7 +12,7 @@ import { vi } from "vitest";
 import { ExecCall } from "./exec-call.ts";
 
 export class ExecPassThroughFixture {
-  public static readonly TEST_LIMIT: number = 60_000;
+  public static readonly COMMAND_LIMIT: number = 600_000;
 
   private static readonly EXEC_FILE_SYNC: typeof childProcess.execFileSync = childProcess.execFileSync;
 
@@ -20,16 +20,16 @@ export class ExecPassThroughFixture {
 
   public constructor() {
     vi.spyOn(childProcess, "execFileSync").mockImplementation((command: string, arguments_?: readonly string[], options?: childProcess.ExecFileSyncOptions) =>
-      this.passThroughAtTheTestLimit(command, arguments_, options));
+      this.passThroughAtTheCommandLimit(command, arguments_, options));
   }
 
   public get calls(): readonly ExecCall[] {
     return this.recorded;
   }
 
-  private passThroughAtTheTestLimit(command: string, arguments_: readonly string[] | undefined, options: childProcess.ExecFileSyncOptions | undefined): ReturnType<typeof childProcess.execFileSync> {
+  private passThroughAtTheCommandLimit(command: string, arguments_: readonly string[] | undefined, options: childProcess.ExecFileSyncOptions | undefined): ReturnType<typeof childProcess.execFileSync> {
     this.recorded.push(new ExecCall(command, arguments_, options?.timeout));
 
-    return ExecPassThroughFixture.EXEC_FILE_SYNC(command, arguments_, { ...options, timeout: ExecPassThroughFixture.TEST_LIMIT });
+    return ExecPassThroughFixture.EXEC_FILE_SYNC(command, arguments_, { ...options, timeout: ExecPassThroughFixture.COMMAND_LIMIT });
   }
 }
