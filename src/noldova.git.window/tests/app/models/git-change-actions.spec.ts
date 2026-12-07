@@ -9,7 +9,7 @@
 import { signal, type WritableSignal } from "@angular/core";
 import { TextDocument } from "@noldova/code.editor";
 import { DocumentDiff } from "@noldova/code.editor.diff";
-import type { DiffAction } from "@noldova/code.editor.diff.angular";
+import type { DiffAction, IDiffActions } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +20,7 @@ describe("GitChangeActions", () => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a\nb\nc\nd"), TextDocument.fromText("a\nB\nc\nD"));
     await diff.settledAsync();
     const canStage: WritableSignal<boolean> = signal(true);
-    const actions: GitChangeActions = new GitChangeActions(false, canStage, true);
+    const actions: IDiffActions = new GitChangeActions(false, canStage, true);
     const shown = (): readonly unknown[] => diff.changes.select(t => actions.actionsOf(t).select((u: DiffAction) => [u.id, u.label, u.icon]).toArray()).toArray();
 
     const both: readonly unknown[] = shown();
@@ -35,7 +35,7 @@ describe("GitChangeActions", () => {
   it("gives each change of the index Unstage this change only", async () => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a"), TextDocument.fromText("b"));
     await diff.settledAsync();
-    const actions: GitChangeActions = new GitChangeActions(true, signal(true), true);
+    const actions: IDiffActions = new GitChangeActions(true, signal(true), true);
 
     expect(actions.actionsOf(diff.changes.get(0)).select(t => [t.id, t.label, t.icon]).toArray()).toEqual([["unstage", "Unstage this change", "remove"]]);
   });
@@ -43,7 +43,7 @@ describe("GitChangeActions", () => {
   it("gives each change of a working tree file that can't be written only Stage this change", async () => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText("a"), TextDocument.fromText(""));
     await diff.settledAsync();
-    const actions: GitChangeActions = new GitChangeActions(false, signal(true), false);
+    const actions: IDiffActions = new GitChangeActions(false, signal(true), false);
 
     expect(actions.actionsOf(diff.changes.get(0)).select(t => t.id).toArray()).toEqual(["stage"]);
   });
