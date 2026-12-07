@@ -16,7 +16,7 @@
     "test:timing": "node scripts/timing/test-timing.ts"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.15"
+    "@noldova/checkpoints.protocol": "0.0.16"
   },
   "devDependencies": {
     "@angular/build": "22.2.5",

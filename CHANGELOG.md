@@ -17,6 +17,7 @@ Each version's section is written by the pull request that changes the version, 
 
   So an app moves its desktop packages to 0.0.38 with them (#358).
 - The window packages take the kit 0.0.63: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.63 instead of 0.0.62. An app moves its kit to 0.0.63 with them to keep one copy of it (#354).
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.16 instead of 0.0.15 (#379).
 
 ## 0.0.31
 
