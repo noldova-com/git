@@ -19,8 +19,10 @@ import { GitViewComponent } from "../../src/app/components/git-view/git-view.com
 import { GitCommitDetails } from "../../src/app/services/git-commit-details.ts";
 import { GitViewStateService } from "../../src/app/services/git-view-state.service.ts";
 import { GitViewing } from "../../src/app/services/git-viewing.ts";
+import { GitFileRows } from "./git-file-rows.fixture.ts";
 import { GitFixtures } from "./git-fixtures.fixture.ts";
 import { HunkGaps } from "./hunk-gaps.fixture.ts";
+import { MissingPartException } from "./missing-part.exception.ts";
 
 export class GitViewFixture {
   public readonly context: FakeWindowPartContext;
@@ -52,6 +54,7 @@ export class GitViewFixture {
     fixture.autoDetectChanges();
     const view: GitViewFixture = new GitViewFixture(context, fixture, folder, fixture.nativeElement);
     await view.waitForAsync(selector);
+
     return view;
   }
 
@@ -68,6 +71,7 @@ export class GitViewFixture {
     document.body.append(panel.nativeElement);
     const view: GitViewFixture = new GitViewFixture(context, fixture, folder, panel.nativeElement);
     await view.waitForAsync(selector);
+
     return view;
   }
 
@@ -84,14 +88,12 @@ export class GitViewFixture {
     document.body.append(panel.nativeElement);
     const view: GitViewFixture = new GitViewFixture(context, fixture, folder, panel.nativeElement);
     await view.waitForAsync(selector);
+
     return view;
   }
 
   public find<T extends HTMLElement = HTMLElement>(selector: string): T {
-    const found: T | null = this.element.querySelector<T>(selector);
-    if (Object.isNull(found))
-      throw new Error(`Nothing matches ${selector}.`);
-    return found;
+    return GitFileRows.partOf<T>(this.element, selector);
   }
 
   public folderRow(name: string): HTMLButtonElement {
@@ -99,7 +101,7 @@ export class GitViewFixture {
   }
 
   public folderRowOf(name: string): HTMLElement {
-    return this.folderRow(name).closest<HTMLElement>(".folder-row") ?? GitViewFixture.missing(`the row of the folder ${name}`);
+    return this.folderRow(name).closest<HTMLElement>(".folder-row") ?? GitViewFixture.missing(`row of the folder ${name}`);
   }
 
   public fileName(path: string): HTMLButtonElement {
@@ -112,6 +114,7 @@ export class GitViewFixture {
     inFront.set(false);
     this.folder.set(null);
     await this.fixture.whenStable();
+
     return document.activeElement === this.fileName(path);
   }
 
@@ -119,15 +122,17 @@ export class GitViewFixture {
     const reads: number = this.requested("git.fileTexts").length;
     const opened: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
     document.body.append(this.element);
-    opened.componentRef.setInput("instance", String(this.context.callsOf("openDocument").at(-1)?.[1] ?? GitViewFixture.missing("an opened document")));
+    opened.componentRef.setInput("instance", String(this.context.callsOf("openDocument").at(-1)?.[1] ?? GitViewFixture.missing("opened document")));
     opened.autoDetectChanges();
     await this.untilAsync(() => this.requested("git.fileTexts").length > reads);
+
     return opened;
   }
 
   public containing<T extends HTMLElement = HTMLElement>(selector: string, text: string): T {
     const found: T | undefined = [...this.element.querySelectorAll<T>(selector)].find(t => t.textContent?.includes(text) === true);
-    return found ?? GitViewFixture.missing(`a ${selector} that reads ${text}`);
+
+    return found ?? GitViewFixture.missing(`${selector} that reads ${text}`);
   }
 
   public all(selector: string): readonly HTMLElement[] {
@@ -145,6 +150,7 @@ export class GitViewFixture {
   public untilAsync(done: () => boolean): Promise<void> {
     if (done())
       return Promise.resolve();
+
     return new Promise(resolve => {
       const observer: MutationObserver = new MutationObserver(() => {
         if (!done())
@@ -162,14 +168,13 @@ export class GitViewFixture {
   }
 
   public async chooseAsync(trigger: string, label: string): Promise<void> {
-    const rows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
     await this.clickAsync(trigger);
-    await this.untilAsync(() => rows().length > 0);
-    const row: HTMLElement | undefined = rows().find(t => t.textContent?.includes(label) === true);
+    await this.untilAsync(() => GitViewFixture.menuRows().length > 0);
+    const row: HTMLElement | undefined = GitViewFixture.menuRows().find(t => t.textContent?.includes(label) === true);
     if (Object.isUndefined(row))
-      throw new Error(`No menu row reads ${label}.`);
+      throw new MissingPartException(`menu row that reads ${label}`);
     row.click();
-    await this.untilAsync(() => rows().length === 0);
+    await this.untilAsync(() => GitViewFixture.menuRows().length === 0);
     await this.fixture.whenStable();
   }
 
@@ -181,6 +186,7 @@ export class GitViewFixture {
     const diff: DOMRect = this.find(`${group} .diff`).getBoundingClientRect();
     const text: DOMRect = this.find(`${group} .hunk-text`).getBoundingClientRect();
     const action: DOMRect = this.find(`${group} .hunk-action`).getBoundingClientRect();
+
     return new HunkGaps(this.rem(action.left - text.right), this.rem(text.left - diff.left), this.rem(diff.right - action.right));
   }
 
@@ -196,6 +202,7 @@ export class GitViewFixture {
       await PointerFixture.hoverAsync(target);
     await this.untilAsync(() => GitViewFixture.shownTooltip() === last);
     observer.disconnect();
+
     return seen;
   }
 
@@ -204,7 +211,11 @@ export class GitViewFixture {
   }
 
   private static missing(what: string): never {
-    throw new Error(`The Git view has no ${what}.`);
+    throw new MissingPartException(what);
+  }
+
+  private static menuRows(): readonly HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
   }
 
   private static shownTooltip(): string {

@@ -67,7 +67,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
       "git.diff": GitFixtures.diff("src/shape.ts", ...GitContrast.lines).toJson()
     });
     const row: HTMLElement = view.find("nol-git-file-group li:has(.file)");
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
     await view.untilAsync(() => row.querySelectorAll(".diff [class^='token-']").length > 30);
     const lowest: ReadonlyMap<string, number> = GitContrast.lowestOf(row, ".diff > .line:not(.hunk)");
     console.info(`Changes list syntax contrast in ${mode} mode: ${GitContrast.format(lowest)}`);
@@ -79,7 +79,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     const probe: HTMLSpanElement = document.createElement("span");
     probe.style.color = "var(--nol-code-keyword)";
     row.append(probe);
-    expect(getComputedStyle(row.querySelector(".token-keyword") ?? row).color).toBe(getComputedStyle(probe).color);
+    expect(getComputedStyle(GitFileRows.partOf(row, ".token-keyword")).color).toBe(getComputedStyle(probe).color);
     probe.remove();
     expect([...lowest].filter(([, ratio]) => ratio < 3), GitContrast.format(lowest)).toEqual([]);
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
