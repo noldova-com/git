@@ -29,22 +29,38 @@
   white-space: nowrap;
 }
 
-.path {
+.name {
   overflow: hidden;
+  flex: 0 1 auto;
   min-width: 0;
   text-overflow: ellipsis;
 }
 
-.sides {
-  flex: none;
+.directory {
+  overflow: hidden;
+  flex: 0 1000 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .actions {
   display: flex;
   flex: none;
   gap: 0.25rem;
+  align-items: center;
   margin-inline-start: auto;
   margin-inline-end: calc(-1 * var(--nol-pill-padding));
+}
+
+.count {
+  margin-inline-end: 0.25rem;
+}
+
+.divider {
+  width: var(--nol-border-width);
+  height: 1rem;
+  margin-inline: 0.25rem;
+  background-color: var(--nol-border);
 }
 
 .muted {

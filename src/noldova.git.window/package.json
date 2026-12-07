@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git.window",
-  "version": "0.0.32",
+  "version": "0.0.34",
   "description": "The Git module's window part: the Git view of a folder's branch, changes and commit.",
   "type": "module",
   "license": "MIT",
@@ -34,7 +34,7 @@
     "@angular/core": "22.3.2",
     "@angular/forms": "22.3.2",
     "@angular/platform-browser": "22.3.2",
-    "@noldova/ui.components.angular": "0.0.68",
+    "@noldova/ui.components.angular": "0.0.69",
     "@noldova/desktop.protocol": "0.0.39",
     "@noldova/desktop.window": "0.0.39",
     "rxjs": "7.8.2",

@@ -93,6 +93,42 @@ export class ProcessRunner {
     });
   }
 
+  public async runReadingLinesAsync(program: string, parameters: readonly string[], folder: string, environment: NodeJS.ProcessEnv,
+    read: (line: string) => boolean): Promise<number> {
+    return await new Promise<number>((resolve, reject) => {
+      const child = spawn(program, parameters, { cwd: folder, stdio: Resources.readLinesStdio, env: environment });
+      const flushes: readonly (() => void)[] = [ProcessRunner.readLines(child.stdout, process.stdout, read), ProcessRunner.readLines(child.stderr, process.stderr, read)];
+      child.once("error", t => reject(new ProcessStartFailedException(program, t)));
+      child.once("close", (code, signal) => {
+        for (const flush of flushes)
+          flush();
+        resolve(code ?? (signal === null ? Resources.failureExitCode : Resources.signalExitCode));
+      });
+    });
+  }
+
+  private static readLines(stream: NodeJS.ReadableStream, output: NodeJS.WritableStream, read: (line: string) => boolean): () => void {
+    let rest = "";
+    const show = (line: string, end: string): void => {
+      if (read(line))
+        output.write(`${line}${end}`);
+    };
+    stream.setEncoding(Resources.encoding);
+    stream.on("data", (t: string) => {
+      const text: string = `${rest}${t}`;
+      const end: number = text.lastIndexOf(Resources.lineEnd);
+      rest = text.slice(end + Resources.lineEnd.length);
+      for (const line of end < 0 ? [] : text.slice(0, end).split(Resources.lineEnd))
+        show(line, Resources.lineEnd);
+    });
+
+    return () => {
+      if (rest.length > 0)
+        show(rest, "");
+      rest = "";
+    };
+  }
+
   private static stopTree(pid: number | undefined, forced: () => void): NodeJS.Timeout {
     const tree: readonly number[] = pid === undefined ? [] : ProcessRunner.listTree(pid);
     ProcessRunner.signalTree(tree, false);
