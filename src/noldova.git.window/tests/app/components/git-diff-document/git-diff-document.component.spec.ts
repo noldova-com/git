@@ -393,7 +393,7 @@ describe("GitDiffDocumentComponent", () => {
     }
     const mac: boolean = CoreConditions.platform.defaultValue === "mac";
 
-    expect(tips).toEqual([mac ? "Previous change (⌥Up)" : "Previous change (Alt+Up)", mac ? "Next change (⌥Down)" : "Next change (Alt+Down)",
+    expect(tips).toEqual([mac ? "Previous change (⌥ArrowUp)" : "Previous change (Alt+ArrowUp)", mac ? "Next change (⌥ArrowDown)" : "Next change (Alt+ArrowDown)",
       "Stage all changes in this file", "More actions"]);
   });
 

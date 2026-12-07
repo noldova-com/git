@@ -91,10 +91,12 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("puts each change's Stage and Revert buttons in the working tree's action strip at its gutter's start, on the change's first row, with headers naming both sides, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("puts each change's Stage and Revert buttons in the working tree's action strip at its gutter's start, on the change's first row, shown for the current change, with headers naming both sides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
     await Wait.until(() => element.querySelectorAll(".nol-code-editor-strip-action").length === 4);
+    element.querySelector<HTMLElement>(".next")?.click();
+    await Wait.until(() => element.querySelector(".count")?.textContent === "Change 1 of 2" && !Object.isNull(element.querySelector(".nol-code-editor-strip-current")));
     const panes: readonly Element[] = [...element.querySelectorAll(".nol-diff-editor-pane")];
     const strip: Element | null = panes[1]?.querySelector(".nol-code-editor-strip-action")?.closest(".nol-code-editor-strip") ?? null;
     const box: DOMRect = Geometry.box(strip);
@@ -105,7 +107,8 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const inside: boolean = buttons.every(t => t.left >= box.left && t.right <= box.right && t.top >= box.top && t.bottom <= box.bottom);
 
     expect([panes.map(t => t.querySelectorAll(".nol-code-editor-strip-action").length), element.querySelectorAll(".nol-code-editor-bar").length, Geometry.rem(box.left - gutter.left),
-      Geometry.rem(box.top - row.top), inside, (buttons[1]?.left ?? 0) >= (buttons[0]?.right ?? 0)]).toEqual([[0, 4], 0, 0, 0, true, true]);
+      Geometry.rem(box.top - row.top), inside, (buttons[1]?.left ?? 0) >= (buttons[0]?.right ?? 0), [...strip?.querySelectorAll(".nol-code-editor-strip-action") ?? []].map(t => getComputedStyle(t).opacity)])
+      .toEqual([[0, 4], 0, 0, 0, true, true, ["1", "1"]]);
     expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["Staged −4", "Working tree +3 editable"]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-actions-${mode}.png` });
