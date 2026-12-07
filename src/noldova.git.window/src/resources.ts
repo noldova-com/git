@@ -478,6 +478,18 @@ export class Resources {
     return `${path} isn't tracked, so discarding deletes it. ${Resources.undoNoteOf(undoable)}`;
   }
 
+  public static formatDiscardFolder(folder: string, files: number, undoable: boolean): string {
+    return `The changes to the ${Resources.formatFileCount(files)} in ${folder} will be lost: each goes back to what is staged, or is deleted if it isn't tracked. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  public static formatDiscardUntrackedFolder(folder: string, files: number, undoable: boolean): string {
+    return `The ${Resources.formatFileCount(files)} in ${folder} ${files === 1 ? "isn't" : "aren't"} tracked, so discarding deletes ${files === 1 ? "it" : "them"}. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  private static formatFileCount(files: number): string {
+    return `${Resources.formatCount(files)} ${files === 1 ? "file" : "files"}`;
+  }
+
   public static formatDiscarded(paths: readonly string[]): string {
     return paths.length === 1 ? `Discarded the changes to ${paths.join("")}.` : `Discarded the changes to ${Resources.formatCount(paths.length)} files.`;
   }
@@ -862,8 +874,8 @@ export class Resources {
     return `Git couldn't look for repositories in ${root}: ${reason}`;
   }
 
-  public static formatPickedRepository(name: string, branch: string): string {
-    return `Repository ${name}, on ${branch}. Choose another`;
+  public static formatPickedRepository(name: string, hint: string | null, branch: string): string {
+    return Object.isNull(hint) ? `Repository ${name}, on ${branch}. Choose another` : `Repository ${name} in ${hint}, on ${branch}. Choose another`;
   }
 
   public static readonly commitIdLength: number = 12;
