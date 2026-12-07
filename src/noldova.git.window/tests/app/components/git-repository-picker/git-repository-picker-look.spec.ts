@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { GitRepositoryScan, type GitStatus, ScanEnd } from "@noldova/git.protocol";
+import { FileState, GitRepositoryScan, type GitStatus, ScanEnd } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -90,5 +90,44 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     expect([Math.round((branch.left - name.right) / rem * 100) / 100, Math.round((hint.left - branch.right) / rem * 100) / 100]).toEqual([0.25, 0.25]);
     expect([(whole?.scrollWidth ?? 1) <= (whole?.clientWidth ?? 0), (kept?.scrollWidth ?? 1) <= (kept?.clientWidth ?? 0), (shown?.scrollWidth ?? 0) > (shown?.clientWidth ?? 0), row.right <= host.right, getComputedStyle(shown ?? picker.element).color])
       .toEqual([true, true, true, true, getComputedStyle(picker.element.querySelector(".branch") ?? picker.element).color]);
+  });
+
+  it.each(AppearanceFixture.modes)("lists each repository on three lines, the name, then its branch, then its full path, muted in the small monospace size and truncated at the row's end, with the count and check on the name's line, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const changed: ReadonlyMap<string, GitStatus> = new Map([
+      ["/work/group/api", GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)])],
+      [long, GitFixtures.status()]
+    ]);
+    const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], changed);
+    picker.element.style.width = "16rem";
+    await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", long]));
+    await picker.openAsync();
+    const pane: HTMLElement | null = document.querySelector<HTMLElement>(".cdk-overlay-pane");
+    if (!Object.isNull(pane))
+      await page.screenshot({ element: pane, path: `${screenshots}/git-repository-picker-paths-${mode}.png` });
+    const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const [first, second] = picker.items();
+    const partOf = (item: HTMLElement | undefined, part: string): HTMLElement => item?.querySelector<HTMLElement>(`.nol-menu-item-${part}`) ?? document.body;
+    const middleOf = (bounds: DOMRect): number => bounds.top + bounds.height / 2;
+    const inRem = (pixels: number): number => Math.round(pixels / rem * 100) / 100;
+    const lines = (item: HTMLElement | undefined): readonly number[] => {
+      const [label, branch, path] = ["label", "description", "detail"].map(t => partOf(item, t).getBoundingClientRect());
+      return [inRem((branch?.top ?? 0) - (label?.bottom ?? 0)) >= 0 ? 1 : 0, inRem((path?.top ?? 0) - (branch?.bottom ?? 0)) >= 0 ? 1 : 0,
+        inRem((branch?.left ?? 0) - (label?.left ?? 0)), inRem((path?.left ?? 0) - (label?.left ?? 0))];
+    };
+    const label: DOMRect = partOf(first, "label").getBoundingClientRect();
+    const probe: HTMLElement = document.createElement("div");
+    probe.style.font = "var(--nol-text-small) var(--nol-font-mono)";
+    probe.style.color = "var(--nol-text-muted)";
+    pane?.append(probe);
+    const path: HTMLElement = partOf(second, "detail");
+    const style: CSSStyleDeclaration = getComputedStyle(path);
+
+    expect([lines(first), lines(second)]).toEqual([[1, 1, 0, 0], [1, 1, 0, 0]]);
+    expect([partOf(first, "detail").textContent?.trim(), path.textContent?.trim()]).toEqual(["/work/group/api", long]);
+    expect([inRem(middleOf(partOf(first, "value").getBoundingClientRect()) - middleOf(label)), inRem(middleOf(partOf(first, "check").getBoundingClientRect()) - middleOf(label))]).toEqual([0, 0]);
+    expect([path.scrollWidth > path.clientWidth, path.getBoundingClientRect().right <= (second?.getBoundingClientRect().right ?? 0)]).toEqual([true, true]);
+    expect([style.fontFamily, style.fontSize, style.color]).toEqual([getComputedStyle(probe).fontFamily, getComputedStyle(probe).fontSize, getComputedStyle(partOf(second, "description")).color]);
+    probe.remove();
   });
 });

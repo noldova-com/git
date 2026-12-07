@@ -63,9 +63,9 @@ describe("GitRepositoryPickerComponent", () => {
     await picker.openAsync();
 
     expect(picker.rows()).toEqual([
-      "api|main|2 changed files|checked",
-      "web|feature/login|unchecked",
-      "site|Detached at 0123456|1 changed file|unchecked"
+      "api|main|/work/group/api|2 changed files|checked",
+      "web|feature/login|/work/group/web|unchecked",
+      "site|Detached at 0123456|/work/site|1 changed file|unchecked"
     ]);
     expect(picker.button()?.classList.contains("open")).toBe(true);
   });
@@ -200,7 +200,7 @@ describe("GitRepositoryPickerComponent", () => {
     picker.items()[1]?.click();
     await picker.settleAsync();
 
-    expect([inFront, kept, rows]).toEqual([null, "site", ["api|main|2 changed files|unchecked", "web|feature/login|unchecked"]]);
+    expect([inFront, kept, rows]).toEqual([null, "site", ["api|main|/work/group/api|2 changed files|unchecked", "web|feature/login|/work/group/web|unchecked"]]);
     expect([picker.chosen(), GitFolder.folder(), picker.textOf(".name")]).toEqual(["/work/group/web", "/work/group/web", "web"]);
   });
 
