@@ -51,7 +51,13 @@ describe("GitFileGroupComponent's row focus", () => {
     const folderOutlines: readonly unknown[] = [RowOutline.of(folder), RowOutline.of(view.folderRow("docs")).style];
     const folderHolds: readonly boolean[] = [...[...folder.querySelectorAll(".folder, .actions button")].map(t => RowOutline.holds(folder, t)),
       RowOutline.clears(folder, GitFileRows.partOf(folder, ".actions"))];
-    await userEvent.keyboard("{Tab}{Tab}{Tab}");
+    const actionOutlines: unknown[] = [];
+    for (const action of folder.querySelectorAll<HTMLElement>(".actions button")) {
+      await userEvent.keyboard("{Tab}");
+      await view.fixture.whenStable();
+      actionOutlines.push([document.activeElement === action, RowOutline.of(folder).style]);
+    }
+    await userEvent.keyboard("{Tab}");
     await view.fixture.whenStable();
     const fileFocused: boolean = document.activeElement === view.fileName("c.md");
     const fileOutlines: readonly unknown[] = [RowOutline.of(file), RowOutline.of(view.fileName("c.md")).style, RowOutline.of(folder).style];
@@ -61,6 +67,7 @@ describe("GitFileGroupComponent's row focus", () => {
 
     const outlined: RowOutline = new RowOutline("solid", "1px", accent, "-1px", `${AppearanceFixture.toPixels(0.375)}px`, 0);
     expect([folderFocused, fileFocused]).toEqual([true, true]);
+    expect(actionOutlines).toEqual([[true, "none"], [true, "none"]]);
     expect(folderOutlines).toEqual([outlined, "none"]);
     expect(fileOutlines).toEqual([outlined, "none", "none"]);
     expect([...folderHolds, ...fileHolds]).toEqual([true, true, true, true, true, true, true, true, true]);
