@@ -35,28 +35,28 @@ describe("GitKeyboardRowDirective", () => {
     document.body.append(element);
     const row: HTMLElement = GitFileRows.partOf(element, ".row");
     const name: HTMLElement = GitFileRows.partOf(element, ".name");
-    const marked: boolean[] = [];
+    const marked: [boolean, boolean][] = [];
 
     GitFileRows.partOf(element, ".before").focus();
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push(document.activeElement === name && row.classList.contains("keyboard-focused"));
+    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push(document.activeElement === GitFileRows.partOf(element, ".action") && row.classList.contains("keyboard-focused"));
+    marked.push([document.activeElement === GitFileRows.partOf(element, ".action"), row.classList.contains("keyboard-focused")]);
     await userEvent.keyboard("{Tab}");
     await fixture.whenStable();
-    marked.push(document.activeElement === GitFileRows.partOf(element, ".after") && row.classList.contains("keyboard-focused"));
+    marked.push([document.activeElement === GitFileRows.partOf(element, ".after"), row.classList.contains("keyboard-focused")]);
     await page.elementLocator(name).click();
     await fixture.whenStable();
-    marked.push(document.activeElement === name && row.classList.contains("keyboard-focused"));
+    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
     name.blur();
     await fixture.whenStable();
     name.focus();
     await fixture.whenStable();
-    marked.push(document.activeElement === name && row.classList.contains("keyboard-focused"));
+    marked.push([document.activeElement === name, row.classList.contains("keyboard-focused")]);
 
-    expect(marked).toEqual([true, false, false, false, false]);
+    expect(marked).toEqual([[true, true], [true, false], [true, false], [true, false], [true, false]]);
   });
 
   it("stops following its row's focus once it's destroyed", async () => {
@@ -68,13 +68,16 @@ describe("GitKeyboardRowDirective", () => {
 
     fixture.destroy();
     document.body.append(before, row);
-    before.focus();
-    await userEvent.keyboard("{Tab}");
-    const focused: boolean = document.activeElement === GitFileRows.partOf(row, ".name");
-    const classes: readonly string[] = [...row.classList];
-    before.remove();
-    row.remove();
+    try {
+      before.focus();
+      await userEvent.keyboard("{Tab}");
+      const focused: boolean = document.activeElement === GitFileRows.partOf(row, ".name");
+      const classes: readonly string[] = [...row.classList];
 
-    expect([focused, classes]).toEqual([true, ["row"]]);
+      expect([focused, classes]).toEqual([true, ["row"]]);
+    } finally {
+      before.remove();
+      row.remove();
+    }
   });
 });
