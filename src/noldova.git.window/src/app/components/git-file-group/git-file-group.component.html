@@ -70,7 +70,7 @@ LICENSE file in the root directory of this source tree.
   @if (item.row; as row) {
     @let isOpen = open().has(row.key);
     @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
-    <div class="file" [class.open]="isOpen">
+    <div class="file" nolGitKeyboardRow [class.open]="isOpen">
       @if (row.group === kinds.Conflicts) {
         <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
           <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
@@ -102,12 +102,26 @@ LICENSE file in the root directory of this source tree.
     </div>
   } @else {
     @let isClosed = closed().has(item.folder);
-    <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
-      (click)="toggleFolder(item.folder)">
-      <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
-      <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
-      <span class="path">{{ item.name }}</span>
-    </button>
+    <div class="folder-row" nolGitKeyboardRow>
+      <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
+        (click)="toggleFolder(item.folder)">
+        <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
+        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
+        <span class="path">{{ item.name }}</span>
+      </button>
+      @if (group().kind !== kinds.Conflicts) {
+        @let folderMoveLabel = group().kind === kinds.Staged ? resources.formatUnstage(item.folder) : resources.formatStage(item.folder);
+        <span class="actions">
+          @if (group().kind === kinds.Changes) {
+            @let folderDiscardLabel = resources.formatDiscard(item.folder);
+            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel" [nolTooltip]="folderDiscardLabel"
+              [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
+          }
+          <button nol-icon-button type="button" class="move" [icon]="group().kind === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="folderMoveLabel"
+            [nolTooltip]="folderMoveLabel" [disabled]="state.busy()" (click)="moveFolder(item.folder)"></button>
+        </span>
+      }
+    </div>
   }
 </ng-template>
 

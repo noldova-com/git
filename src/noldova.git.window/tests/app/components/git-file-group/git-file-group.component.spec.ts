@@ -97,10 +97,10 @@ describe("GitFileGroupComponent", () => {
     const rows: GitFileRows = new GitFileRows(view);
     const writes = [vi.spyOn(view.state, "stageAsync"), vi.spyOn(view.state, "unstageAsync"), vi.spyOn(view.state, "stageAllAsync"), vi.spyOn(view.state, "unstageAllAsync")];
 
-    await rows.clickInGroupAsync(1, ".move", writes);
+    await rows.clickInGroupAsync(1, ".file .move", writes);
     await rows.clickInGroupAsync(2, ".move-all", writes);
     await rows.clickInGroupAsync(3, ".move-all", writes);
-    await rows.clickInGroupAsync(2, ".move", writes);
+    await rows.clickInGroupAsync(2, ".file .move", writes);
 
     const folder: string = GitFixtures.folder;
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
@@ -119,7 +119,7 @@ describe("GitFileGroupComponent", () => {
     const discards = [vi.spyOn(view.state, "discardAsync")];
 
     const untracked: string = await rows.askDiscardAsync("d.ts");
-    const focused: boolean = document.activeElement?.matches("nol-git-discard-dialog .cancel") ?? false;
+    const focused: boolean = document.activeElement === GitFileRows.partOf(document, "nol-git-discard-dialog .cancel");
     await rows.answerDiscardAsync(".cancel", discards);
     await rows.askDiscardAsync("e.png");
     await userEvent.keyboard("{Escape}");
@@ -127,7 +127,7 @@ describe("GitFileGroupComponent", () => {
     const tracked: string = await rows.askDiscardAsync("docs/c.md");
     await rows.answerDiscardAsync(".discard", discards);
 
-    expect(view.all("nol-git-file-group").map(t => t.querySelectorAll(".discard").length)).toEqual([0, 0, 3]);
+    expect(view.all("nol-git-file-group").map(t => t.querySelectorAll(".file .discard").length)).toEqual([0, 0, 3]);
     expect([untracked, focused]).toEqual(["Discard changes?|d.ts isn't tracked, so discarding deletes it. This can't be undone.", true]);
     expect(tracked).toBe("Discard changes?|The changes to docs/c.md in the working folder will be lost, and it goes back to what is staged. This can't be undone.");
     expect(view.requested("git.discard")).toEqual([{ folder: GitFixtures.folder, paths: ["docs/c.md"], basedOn: "f1" }]);
@@ -140,8 +140,8 @@ describe("GitFileGroupComponent", () => {
     });
     const rows: GitFileRows = new GitFileRows(view);
 
-    const kept: string = await rows.discardTextAsync();
-    const unread: string = await rows.discardTextAsync();
+    const kept: string | null = await rows.discardTextAsync();
+    const unread: string | null = await rows.discardTextAsync();
 
     expect([kept, unread]).toEqual([
       "The changes to docs/c.md in the working folder will be lost, and it goes back to what is staged. A checkpoint is kept, so you can undo it.",
@@ -211,15 +211,15 @@ describe("GitFileGroupComponent", () => {
     });
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
     await view.untilAsync(() => (row.querySelector(".diff")?.textContent ?? "Reading the diff…") !== "Reading the diff…");
     const lines: readonly (string | null)[] = [...row.querySelectorAll(".diff > *")].map(t => `${t.localName}|${GitFileRows.kindOf(t)}|${t.textContent}`);
-    row.querySelector<HTMLElement>(".wrap")?.click();
+    GitFileRows.partOf(row, ".wrap").click();
     await view.fixture.whenStable();
-    const wrapped: readonly unknown[] = [row.querySelector(".diff")?.classList.contains("wrapped") ?? false, row.querySelector(".wrap")?.getAttribute("aria-pressed") ?? null];
-    row.querySelector<HTMLElement>(".wrap")?.click();
+    const wrapped: readonly unknown[] = [GitFileRows.partOf(row, ".diff").classList.contains("wrapped"), GitFileRows.partOf(row, ".wrap").getAttribute("aria-pressed")];
+    GitFileRows.partOf(row, ".wrap").click();
     await view.fixture.whenStable();
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
     await view.fixture.whenStable();
 
     expect(lines).toEqual(["div|meta-line|@@ -1,1 +1,2 @@Stage hunk", "div|| a", "button|removed-line|-b", "button|added-line|+c"]);
@@ -243,20 +243,20 @@ describe("GitFileGroupComponent", () => {
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
     const writes = [vi.spyOn(view.state, "stageLinesAsync")];
 
-    row.querySelector<HTMLElement>(".expand")?.click();
-    await view.untilAsync(() => !Object.isNull(GitFileRows.hunkActionOf(row)));
-    const whole: readonly unknown[] = [GitFileRows.hunkActionOf(row)?.textContent, GitFileRows.pressedOf(row)];
-    const diff: DOMRect = row.querySelector(".diff")?.getBoundingClientRect() ?? new DOMRect();
-    const hunk: DOMRect = row.querySelector(".hunk")?.getBoundingClientRect() ?? new DOMRect();
-    const button: DOMRect = GitFileRows.hunkActionOf(row)?.getBoundingClientRect() ?? new DOMRect();
-    const padding: number = parseFloat(getComputedStyle(GitFileRows.hunkActionOf(row) ?? document.body).paddingRight);
-    const context: DOMRect = row.querySelector(".diff > div:nth-child(2)")?.getBoundingClientRect() ?? new DOMRect();
-    const line: DOMRect = row.querySelector("button.line")?.getBoundingClientRect() ?? new DOMRect();
-    row.querySelector<HTMLElement>("button.line:last-of-type")?.click();
-    row.querySelector<HTMLElement>("button.removed-line")?.click();
-    row.querySelector<HTMLElement>("button.added-line")?.click();
+    GitFileRows.partOf(row, ".expand").click();
+    await view.untilAsync(() => !Object.isNull(row.querySelector(".hunk-action")));
+    const whole: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row)];
+    const diff: DOMRect = GitFileRows.partOf(row, ".diff").getBoundingClientRect();
+    const hunk: DOMRect = GitFileRows.partOf(row, ".hunk").getBoundingClientRect();
+    const button: DOMRect = GitFileRows.hunkActionOf(row).getBoundingClientRect();
+    const padding: number = parseFloat(getComputedStyle(GitFileRows.hunkActionOf(row)).paddingRight);
+    const context: DOMRect = GitFileRows.partOf(row, ".diff > div:nth-child(2)").getBoundingClientRect();
+    const line: DOMRect = GitFileRows.partOf(row, "button.line").getBoundingClientRect();
+    GitFileRows.partOf(row, "button.line:last-of-type").click();
+    GitFileRows.partOf(row, "button.removed-line").click();
+    GitFileRows.partOf(row, "button.added-line").click();
     await view.fixture.whenStable();
-    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row)?.textContent, GitFileRows.pressedOf(row), row.querySelector(".removed-line")?.classList.contains("chosen") ?? false];
+    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row), GitFileRows.partOf(row, ".removed-line").classList.contains("chosen")];
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
     const cleared: readonly (string | null)[] = GitFileRows.pressedOf(row);
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
@@ -333,8 +333,8 @@ describe("GitFileGroupComponent", () => {
     });
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".expand")?.click();
-    await view.untilAsync(() => GitFileRows.codeLinesOf(row).length === 3 && GitFileRows.coloredOf(GitFileRows.codeLinesOf(row)[2] ?? row) !== "");
+    GitFileRows.partOf(row, ".expand").click();
+    await view.untilAsync(() => GitFileRows.codeLinesOf(row).length === 3 && GitFileRows.codeLinesOf(row).slice(2).every(t => GitFileRows.coloredOf(t) !== ""));
     const lines: readonly HTMLElement[] = GitFileRows.codeLinesOf(row);
     const signs: readonly (string | null)[] = lines.map(t => [...t.childNodes].find(u => u.nodeType === Node.TEXT_NODE)?.textContent ?? null);
     const kinds: readonly string[] = lines.map(t => ["removed-line", "added-line"].find(u => t.classList.contains(u)) ?? "");
@@ -351,7 +351,7 @@ describe("GitFileGroupComponent", () => {
     const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.diff"], { ...GitFixtures.watching, "git.status": () => GitFixtures.status(entries, null, { fingerprint }).toJson() });
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
     await view.fixture.whenStable();
     const reading: string | undefined = GitFileRows.diffTextOf(row);
     await held.answerAsync("git.diff", GitFixtures.lost("The diff timed out."));
@@ -374,7 +374,7 @@ describe("GitFileGroupComponent", () => {
     const reported: Promise<unknown> = new Promise(resolve => vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(resolve));
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
 
     expect(await reported).toBe(bug);
     await view.fixture.whenStable();
@@ -390,7 +390,7 @@ describe("GitFileGroupComponent", () => {
     onTestFinished(() => builds.restore());
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
 
-    row.querySelector<HTMLElement>(".expand")?.click();
+    GitFileRows.partOf(row, ".expand").click();
     const older: (answer: JsonValue | Error) => void = await held.nextAsync("git.diff");
     fingerprint = "f2";
     view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });

@@ -10,17 +10,17 @@ import type { UndoHistory } from "@noldova/code.editor";
 import type { DocumentDiff } from "@noldova/code.editor.diff";
 
 import { Resources } from "../../resources.ts";
-import type { GitChangeBars } from "./git-change-bars.ts";
+import type { GitChangeActions } from "./git-change-actions.ts";
 
 export class GitDiffView {
   public readonly diff: DocumentDiff;
   public readonly history: UndoHistory;
-  public readonly bars: GitChangeBars;
+  public readonly actions: GitChangeActions;
 
-  public constructor(diff: DocumentDiff, history: UndoHistory, bars: GitChangeBars) {
+  public constructor(diff: DocumentDiff, history: UndoHistory, actions: GitChangeActions) {
     this.diff = diff;
     this.history = history;
-    this.bars = bars;
+    this.actions = actions;
   }
 
   public shows(original: string, modified: string): boolean {

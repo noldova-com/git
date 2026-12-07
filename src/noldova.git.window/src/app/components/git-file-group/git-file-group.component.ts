@@ -30,13 +30,14 @@ import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
+import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, IconButtonComponent, NgTemplateOutlet, ScrollingModule, SectionHeaderActionDirective,
-    SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
+  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, ScrollingModule,
+    SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
 })
@@ -59,6 +60,7 @@ export class GitFileGroupComponent {
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
   protected readonly shownRows: Signal<readonly GitFileRow[]> = computed(() => {
     const rows: readonly GitFileRow[] = this.group().rows;
+
     return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows : rows.slice(0, Resources.shownFilesMaximum - 1);
   });
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
@@ -76,6 +78,7 @@ export class GitFileGroupComponent {
       if (!Object.isNull(item.row) && !Object.isUndefined(rows) && open.has(item.row.key))
         codes.set(item.row.key, GitCodeSpan.rowsOf(rows, this.colors.tokenizerOf(item.row.path), this.colors.tokenTypes));
     }
+
     return codes;
   });
 
@@ -137,6 +140,7 @@ export class GitFileGroupComponent {
   protected linesOf(row: GitFileRow, hunk: GitDiffRow): readonly number[] {
     const chosen: ReadonlySet<number> = this.chosenOf(row);
     const lines: readonly number[] = hunk.hunk.filter(t => chosen.has(t));
+
     return lines.length === 0 ? hunk.hunk : lines;
   }
 
@@ -145,6 +149,7 @@ export class GitFileGroupComponent {
     const count: number = hunk.hunk.filter(t => this.chosenOf(row).has(t)).length;
     if (count === 0)
       return staged ? Resources.unstageHunkLabel : Resources.stageHunkLabel;
+
     return staged ? Resources.formatUnstageLines(count) : Resources.formatStageLines(count);
   }
 
@@ -160,17 +165,38 @@ export class GitFileGroupComponent {
     void (row.group === GitFileGroupKind.Staged ? this.state.unstageAsync([row.path]) : this.state.stageAsync([row.path]));
   }
 
+  protected moveFolder(folder: string): void {
+    const paths: readonly string[] = this.rowsUnder(folder).map(t => t.path);
+    void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAsync(paths) : this.state.stageAsync(paths));
+  }
+
   protected async discardAsync(row: GitFileRow): Promise<void> {
+    await this.askDiscardAsync(row.path, [row], null);
+  }
+
+  protected async discardFolderAsync(folder: string): Promise<void> {
+    const rows: readonly GitFileRow[] = this.rowsUnder(folder);
+    await this.askDiscardAsync(folder, rows, rows.length);
+  }
+
+  private async askDiscardAsync(path: string, rows: readonly GitFileRow[], files: number | null): Promise<void> {
     const undoable: boolean = await this.state.canUndoDiscardAsync();
     const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("path", row.path);
-    dialog.componentRef?.setInput("untracked", row.tone === GitFileTone.Untracked);
+    dialog.componentRef?.setInput("path", path);
+    dialog.componentRef?.setInput("untracked", rows.every(t => t.tone === GitFileTone.Untracked));
     dialog.componentRef?.setInput("undoable", undoable);
+    dialog.componentRef?.setInput("files", files);
     dialog.componentInstance?.answered.subscribe(isDiscarded => {
       dialog.close();
       if (isDiscarded)
-        void this.state.discardAsync([row.path]);
+        void this.state.discardAsync(rows.map(t => t.path));
     });
+  }
+
+  private rowsUnder(folder: string): readonly GitFileRow[] {
+    const prefix: string = `${folder}${Resources.slash}`;
+
+    return this.group().rows.filter(t => t.path.startsWith(prefix));
   }
 
   private load(row: GitFileRow): void {
@@ -201,6 +227,7 @@ export class GitFileGroupComponent {
     const next: Set<T> = new Set(current);
     if (!next.delete(key))
       next.add(key);
+
     return next;
   }
 }

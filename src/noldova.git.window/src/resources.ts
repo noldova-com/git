@@ -86,6 +86,8 @@ export class Resources {
   public static readonly getGitAddress: string = "https://git-scm.com/downloads";
   public static readonly focusableSelector: string = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
   public static readonly focusedSelector: string = ":focus";
+  public static readonly rowButtonFocusedSelector: string = ":scope > :is(.name, .folder):focus";
+  public static readonly keyboardFocusOrigin: string = "keyboard";
   public static readonly disabledAttribute: string = "disabled";
   public static readonly linkNotOpened: string = "The page couldn't be opened; the app's log has the details.";
   public static readonly slash: string = "/";
@@ -477,6 +479,18 @@ export class Resources {
 
   public static formatDiscardUntracked(path: string, undoable: boolean): string {
     return `${path} isn't tracked, so discarding deletes it. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  public static formatDiscardFolder(folder: string, files: number, undoable: boolean): string {
+    return `The changes to the ${Resources.formatFileCount(files)} in ${folder} will be lost: each goes back to what is staged, or is deleted if it isn't tracked. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  public static formatDiscardUntrackedFolder(folder: string, files: number, undoable: boolean): string {
+    return `The ${Resources.formatFileCount(files)} in ${folder} ${files === 1 ? "isn't" : "aren't"} tracked, so discarding deletes ${files === 1 ? "it" : "them"}. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  private static formatFileCount(files: number): string {
+    return `${Resources.formatCount(files)} ${files === 1 ? "file" : "files"}`;
   }
 
   public static formatDiscarded(paths: readonly string[]): string {
@@ -1162,6 +1176,16 @@ export class Resources {
   public static readonly previousChangeIcon: IconName = "arrow_upward";
   public static readonly nextChangeLabel: string = "Next change";
   public static readonly nextChangeIcon: IconName = "arrow_downward";
+  public static readonly previousChangeKey: string = "alt+up";
+  public static readonly nextChangeKey: string = "alt+down";
+  public static readonly primaryModifier: string = "ctrl";
+  public static readonly stagedSideLabel: string = "Staged";
+  public static readonly workingTreeSideLabel: string = "Working tree";
+  public static readonly stageFileLabel: string = "Stage all changes in this file";
+  public static readonly unstageFileLabel: string = "Unstage all changes in this file";
+  public static readonly discardFileLabel: string = "Discard all changes in this file…";
+  public static readonly openFileLabel: string = "Open file";
+  public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
@@ -1176,8 +1200,12 @@ export class Resources {
     return `${path.slice(path.lastIndexOf(Resources.slash) + 1)} (${staged ? Resources.indexLabel : Resources.workingTreeLabel})`;
   }
 
-  public static formatDiffSides(original: string, modified: string): string {
-    return `${original} ↔ ${modified}`;
+  public static formatKeyTip(label: string, keys: string): string {
+    return `${label} (${keys})`;
+  }
+
+  public static formatChangeCount(count: number): string {
+    return count === 1 ? "1 change" : `${count} changes`;
   }
 
   public static formatChangeNote(position: number, count: number): string {

@@ -24,5 +24,6 @@ export class GitDiscardDialogComponent {
   public readonly path: InputSignal<string> = input.required<string>();
   public readonly untracked: InputSignal<boolean> = input.required<boolean>();
   public readonly undoable: InputSignal<boolean> = input.required<boolean>();
+  public readonly files: InputSignal<number | null> = input<number | null>(null);
   public readonly answered: OutputEmitterRef<boolean> = output<boolean>();
 }
