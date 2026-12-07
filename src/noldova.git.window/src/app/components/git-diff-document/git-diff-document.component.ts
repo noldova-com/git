@@ -8,20 +8,22 @@
 
 import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
-import { TextDocument, UndoHistory } from "@noldova/code.editor";
-import { DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
-import { type DiffBarActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
+import { CoreConditions, KeySequence, TextDocument, UndoHistory } from "@noldova/code.editor";
+import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
+import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
-import { type DiffFile, DiffScopeKind, FailureCode, type GitDiff, type GitFileTexts, type GitStatus } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
+import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
+import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
+  TooltipDirective } from "@noldova/ui.components.angular";
 
-import { GitChangeBars } from "../../models/git-change-bars.ts";
+import { GitChangeActions } from "../../models/git-change-actions.ts";
 import { GitChangeLines } from "../../models/git-change-lines.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
 import { Resources } from "../../../resources.ts";
+import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
@@ -29,15 +31,17 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-diff-document",
-  imports: [ButtonComponent, DiffEditorComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
   providers: [GitViewStateService],
   templateUrl: "./git-diff-document.component.html",
   styleUrl: "./git-diff-document.component.css"
 })
 export class GitDiffDocumentComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly dialogs: DialogService = inject(DialogService);
   private readonly colors: GitCodeColors = inject(GitCodeColors);
-  private readonly client: GitRuntimeClient = new GitRuntimeClient(inject(WindowPartTokens.context));
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private reads: number = 0;
   private isSaving: boolean = false;
   private isDirty: boolean = false;
@@ -47,7 +51,8 @@ export class GitDiffDocumentComponent {
   private resume: (() => void) | null = null;
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
+  protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
+  protected readonly nextTip: string = Resources.formatKeyTip(Resources.nextChangeLabel, GitDiffDocumentComponent.keysOf(Resources.nextChangeKey));
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
@@ -56,12 +61,29 @@ export class GitDiffDocumentComponent {
   protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
-  private readonly canStage: Signal<boolean> = computed(() => !this.changedOnDisk());
+  protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
-  protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.indexLabel);
-  protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.indexLabel : Resources.workingTreeLabel);
   private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
+  private readonly removedWhole: Signal<boolean> = computed(() => this.missing() || this.entryIs(this.target().staged ? t => t.index === FileState.Deleted
+    : t => t.worktree === FileState.Deleted));
+  private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
+    : t => t.worktree === FileState.Untracked || t.index === FileState.Untracked));
+  protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
+  private readonly missingSide: Signal<DiffSide | null> = computed(() => this.removedWhole() ? DiffSide.Modified : this.addedWhole() ? DiffSide.Original : null);
+  protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
+  protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
+  protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
+  protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
+  protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
+  protected readonly changeNote: Signal<string | null> = computed(() => {
+    const editor: DiffEditorComponent | undefined = this.editor();
+    if (Object.isUndefined(editor))
+      return null;
+    const current: number | null = editor.currentIndex();
+
+    return Object.isNull(current) ? Resources.formatChangeCount(editor.changeCount()) : Resources.formatChangeNote(current + 1, editor.changeCount());
+  });
 
   public readonly instance: InputSignal<string> = input.required<string>();
 
@@ -73,6 +95,11 @@ export class GitDiffDocumentComponent {
         this.resumeSave();
         void this.readAsync(target);
       });
+    });
+    effect(() => {
+      const view: GitDiffView | null = this.view();
+      if (!Object.isNull(view) && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
+        untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
@@ -88,7 +115,19 @@ export class GitDiffDocumentComponent {
     this.editor()?.nextChange();
   }
 
-  protected act(view: GitDiffView, event: DiffBarActionEvent): void {
+  protected stageFile(): void {
+    void this.stageFileAsync(this.target());
+  }
+
+  protected openFile(): void {
+    void this.openFileAsync(this.target());
+  }
+
+  protected discardFile(): void {
+    void this.discardFileAsync(this.target());
+  }
+
+  protected act(view: GitDiffView, event: DiffActionEvent): void {
     if (event.action.id !== Resources.revertChangeAction) {
       void this.stageAsync(this.target(), event.change);
       return;
@@ -101,6 +140,12 @@ export class GitDiffDocumentComponent {
   protected reload(): void {
     this.changedOnDisk.set(false);
     void this.readAsync(this.target(), true);
+  }
+
+  private entryIs(test: (entry: StatusEntry) => boolean): boolean {
+    const entry: StatusEntry | undefined = this.status()?.entries.find(t => t.path === this.target().path);
+
+    return !Object.isUndefined(entry) && test(entry);
   }
 
   private async readAsync(target: GitDiffTarget, isReload: boolean = false): Promise<void> {
@@ -125,12 +170,22 @@ export class GitDiffDocumentComponent {
   }
 
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
-    this.drop();
     this.loaded = texts.modified;
+    this.build(target, texts.original, texts.modified, texts.missing);
+  }
+
+  private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
+    this.drop();
     this.saving = Promise.resolve(true);
-    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(texts.original), TextDocument.fromText(texts.modified));
-    this.unlisten = target.staged || texts.missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeBars(diff, target.staged, this.canStage, !texts.missing)));
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.sideMissingIn(original, modified));
+    this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing)));
+  }
+
+  private sideMissingIn(original: string, modified: string): DiffSide | null {
+    const missing: DiffSide | null = this.missingSide();
+
+    return Object.isNull(missing) || (missing === DiffSide.Original ? original : modified).length === 0 ? missing : null;
   }
 
   private drop(): void {
@@ -169,6 +224,42 @@ export class GitDiffDocumentComponent {
     } catch (error) {
       this.errors.handleError(error);
     }
+  }
+
+  private async stageFileAsync(target: GitDiffTarget): Promise<void> {
+    if (target.staged) {
+      await this.state.unstageAsync([target.path]);
+      return;
+    }
+    if (await this.saveFirstAsync())
+      await this.state.stageAsync([target.path]);
+  }
+
+  private async openFileAsync(target: GitDiffTarget): Promise<void> {
+    const path: string = `${target.folder}${Resources.slash}${target.path}`;
+    try {
+      await this.context.openFileAsync(path);
+    } catch (error) {
+      if (!(error instanceof FileNotOpenedException)) {
+        this.errors.handleError(error);
+        return;
+      }
+      await this.context.showInFolderAsync(path).catch((shown: unknown) => this.errors.handleError(shown));
+    }
+  }
+
+  private async discardFileAsync(target: GitDiffTarget): Promise<void> {
+    const untracked: boolean = this.entryIs(t => t.worktree === FileState.Untracked);
+    const undoable: boolean = await this.state.canUndoDiscardAsync();
+    const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
+    dialog.componentRef?.setInput("path", target.path);
+    dialog.componentRef?.setInput("untracked", untracked);
+    dialog.componentRef?.setInput("undoable", undoable);
+    dialog.componentInstance?.answered.subscribe(isDiscarded => {
+      dialog.close();
+      if (isDiscarded)
+        void this.state.discardAsync([target.path]);
+    });
   }
 
   private async saveFirstAsync(): Promise<boolean> {
@@ -213,5 +304,9 @@ export class GitDiffDocumentComponent {
     } finally {
       this.isSaving = false;
     }
+  }
+
+  private static keysOf(key: string): string {
+    return KeySequence.parse(key, Resources.primaryModifier).label(CoreConditions.platform.defaultValue);
   }
 }

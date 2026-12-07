@@ -33,10 +33,11 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   const original: string = "export function total(items: readonly number[]): number {\n  let sum = 0;\n  for (const item of items)\n    sum += item;\n  return sum;\n}\n";
   const modified: string = "export function total(items: readonly number[]): number {\n  return items.reduce((sum, item) => sum + item, 0);\n}\n\nexport const none: number = total([]);\n";
 
-  async function renderAsync(staged: boolean, changed: boolean = false): Promise<HTMLElement> {
+  async function renderAsync(staged: boolean, changed: boolean = false, states: readonly [FileState, FileState] = [FileState.Unmodified, FileState.Modified],
+    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false)): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
-      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/app/total.ts", FileState.Unmodified, FileState.Modified)]).toJson(), "git.fileTexts": new GitFileTexts("src/app/total.ts", original, modified, false, false).toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/app/total.ts", states[0], states[1])]).toJson(), "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
     });
     GitFixtures.setUp(context);
     const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
@@ -47,7 +48,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     element.style.height = "20rem";
     document.body.append(element);
     fixture.autoDetectChanges();
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 2);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0);
     if (changed) {
       const editor: DebugElement = fixture.debugElement.query(By.directive(DiffEditorComponent));
       await Wait.until(() => !Object.isNull(fixture.debugElement.injector.get(GitViewStateService).status()));
@@ -68,47 +69,58 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     }
   });
 
-  it.each(AppearanceFixture.modes)("heads the two sides with the file and its sides, the change buttons at the end, and fills the rest with the diff, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("heads the diff with one toolbar row, the file's name and muted folder at the start, the count and buttons in order at the end, and fills the rest with the diff, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
     const head: DOMRect = Geometry.box(element.querySelector(".head"));
-    const path: DOMRect = Geometry.box(element.querySelector(".path"));
-    const next: DOMRect = Geometry.box(element.querySelector(".next"));
+    const name: DOMRect = Geometry.box(element.querySelector(".name"));
+    const directory: DOMRect = Geometry.box(element.querySelector(".directory"));
+    const count: DOMRect = Geometry.box(element.querySelector(".count"));
+    const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const panes: readonly DOMRect[] = [...element.querySelectorAll(".nol-diff-editor-pane")].map(t => Geometry.box(t));
+    const muted: boolean = getComputedStyle(element.querySelector(".directory") ?? element).color !== getComputedStyle(element.querySelector(".name") ?? element).color;
+    const inOrder: boolean = buttons.every((t, i) => i === 0 ? t.left >= count.right : t.left >= (buttons[i - 1]?.right ?? 0));
+    const level: boolean = [name, directory, count, ...buttons].every(t => Math.abs((t.top + t.bottom) / 2 - (head.top + head.bottom) / 2) <= 1);
 
-    expect([Geometry.rem(head.height), Geometry.rem(path.left - head.left), Geometry.rem(head.right - next.right) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
-      .toEqual([2, 0.75, true, 0, 0]);
+    expect([Geometry.rem(head.height), Geometry.rem(name.left - head.left), Geometry.rem(directory.left - name.right), muted, inOrder, level,
+      Geometry.rem(head.right - (buttons[3]?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
+      .toEqual([2, 0.75, 0.5, true, true, true, true, 0, 0]);
     expect([panes.length, Geometry.rem((panes[0]?.left ?? 0) - diff.left), Geometry.rem(diff.right - (panes[1]?.right ?? 0)), Geometry.rem((panes[1]?.left ?? 0) - (panes[0]?.right ?? 0)) <= 0.25])
       .toEqual([2, 0, 0, true]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("draws each change's bar on the working tree's side, its note at the start and its actions at the end, beside a blank row on the other side, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("puts each change's Stage and Revert buttons in the working tree's action strip at its gutter's start, on the change's first row, shown for the current change, with headers naming both sides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
-    await Wait.until(() => element.querySelectorAll(".nol-code-editor-bar").length === 2);
+    await Wait.until(() => element.querySelectorAll(".nol-code-editor-strip-action").length === 4);
+    element.querySelector<HTMLElement>(".next")?.click();
+    await Wait.until(() => element.querySelector(".count")?.textContent === "Change 1 of 2" && !Object.isNull(element.querySelector(".nol-code-editor-strip-current")));
     const panes: readonly Element[] = [...element.querySelectorAll(".nol-diff-editor-pane")];
-    const first: Element | null = panes[1]?.querySelector(".nol-code-editor-bar") ?? null;
-    const bar: DOMRect = Geometry.box(first);
-    const note: DOMRect = Geometry.box(first?.querySelector(".nol-code-editor-bar-note") ?? null);
-    const actions: readonly DOMRect[] = [...first?.querySelectorAll(".nol-code-editor-action") ?? []].map(t => Geometry.box(t));
-    const spacers: readonly DOMRect[] = [...panes[0]?.querySelectorAll(".nol-code-editor-row-spacer") ?? []].map(t => Geometry.box(t));
+    const strip: Element | null = panes[1]?.querySelector(".nol-code-editor-strip-action")?.closest(".nol-code-editor-strip") ?? null;
+    const box: DOMRect = Geometry.box(strip);
+    const gutter: DOMRect = Geometry.box(panes[1]?.querySelector(".nol-code-editor-gutter") ?? null);
+    const buttons: readonly DOMRect[] = [...strip?.querySelectorAll(".nol-code-editor-strip-action") ?? []].map(t => Geometry.box(t));
+    const row: DOMRect = Geometry.box([...panes[1]?.querySelectorAll(".nol-code-editor-line-number") ?? []]
+      .find(t => t.querySelector(".nol-code-editor-number")?.textContent === "2") ?? null);
+    const inside: boolean = buttons.every(t => t.left >= box.left && t.right <= box.right && t.top >= box.top && t.bottom <= box.bottom);
 
-    expect(panes.map(t => t.querySelectorAll(".nol-code-editor-bar").length)).toEqual([0, 2]);
-    expect([Geometry.rem(note.left - bar.left), Geometry.rem(bar.right - (actions[1]?.right ?? 0)), (actions[0]?.left ?? 0) >= note.right, (actions[1]?.left ?? 0) >= (actions[0]?.right ?? 0)])
-      .toEqual([0.75, 0.75, true, true]);
-    expect(spacers.some(t => Geometry.rem(t.top - bar.top) === 0)).toBe(true);
+    expect([panes.map(t => t.querySelectorAll(".nol-code-editor-strip-action").length), element.querySelectorAll(".nol-code-editor-bar").length, Geometry.rem(box.left - gutter.left),
+      Geometry.rem(box.top - row.top), inside, (buttons[1]?.left ?? 0) >= (buttons[0]?.right ?? 0), [...strip?.querySelectorAll(".nol-code-editor-strip-action") ?? []].map(t => getComputedStyle(t).opacity)])
+      .toEqual([[0, 4], 0, 0, 0, true, true, ["1", "1"]]);
+    expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["Staged −4", "Working tree +3 editable"]);
 
-    await page.screenshot({ element, path: `${screenshots}/git-diff-document-bars-${mode}.png` });
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-actions-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("shows the staged side read-only under HEAD and the index, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("shows the staged side read-only under the HEAD and Staged headers, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(true);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-header").length === 2 && element.querySelector(".nol-diff-editor-header-added")?.textContent === "+3");
 
-    expect(element.querySelector(".sides")?.textContent).toBe("HEAD ↔ Index");
+    expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["HEAD −4", "Staged +3"]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-staged-${mode}.png` });
   });
@@ -125,4 +137,49 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-changed-${mode}.png` });
   });
+
+  it.each(AppearanceFixture.modes)("shows an untracked file in one pane that fills the diff, one number column of its own lines, every line added, with its change's actions and one header naming the working tree with its added count only, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Untracked, FileState.Untracked], new GitFileTexts("src/app/total.ts", "", modified, false, false));
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && element.querySelectorAll(".nol-code-editor-strip-action").length === 2);
+    const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
+    const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
+
+    expect([Geometry.rem(pane.left - diff.left), Geometry.rem(diff.right - pane.right), headerOf(element), numbersOf(element), Geometry.rem(numberEdge(element))])
+      .toEqual([0, 0, [["Working tree", "+5", "editable"]], ["1", "2", "3", "4", "5", "6"], 0]);
+
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-untracked-${mode}.png` });
+  });
+
+  it("numbers an untracked file with no newline at its end by its own lines only, with its added count only", async () => {
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Untracked, FileState.Untracked], new GitFileTexts("src/app/total.ts", "", modified.slice(0, -1), false, false));
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && numbersOf(element).length === 5);
+
+    expect([headerOf(element), numbersOf(element), Geometry.rem(numberEdge(element))]).toEqual([[["Working tree", "+5", "editable"]], ["1", "2", "3", "4", "5"], 0]);
+  });
+
+  it.each(AppearanceFixture.modes)("shows a file deleted from the working tree in one pane that fills the diff, one number column of its own lines, every line removed, under one header naming the staged side with its removed count only, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Deleted], new GitFileTexts("src/app/total.ts", original, "", false, true));
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length === 1 && numbersOf(element).length === 7);
+    const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
+    const pane: DOMRect = Geometry.box(element.querySelector(".nol-diff-editor-pane"));
+
+    expect([Geometry.rem(pane.left - diff.left), Geometry.rem(diff.right - pane.right), headerOf(element), numbersOf(element), Geometry.rem(numberEdge(element))])
+      .toEqual([0, 0, [["Staged", "−6"]], ["1", "2", "3", "4", "5", "6", "7"], 0]);
+  });
+
+  function headerOf(element: HTMLElement): readonly (readonly string[])[] {
+    return [...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.querySelectorAll("span")].map(part => part.textContent));
+  }
+
+  function numbersOf(element: HTMLElement): readonly string[] {
+    return [...element.querySelectorAll(".nol-code-editor-line-number")].map(t => [...t.querySelectorAll(".nol-code-editor-number")].map(n => n.textContent).join("|"));
+  }
+
+  function numberEdge(element: HTMLElement): number {
+    const rights: readonly number[] = [...element.querySelectorAll(".nol-code-editor-number")].map(t => t.getBoundingClientRect().right);
+
+    return Math.max(...rights) - Math.min(...rights);
+  }
 });

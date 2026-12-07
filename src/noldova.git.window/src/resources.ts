@@ -1169,6 +1169,16 @@ export class Resources {
   public static readonly previousChangeIcon: IconName = "arrow_upward";
   public static readonly nextChangeLabel: string = "Next change";
   public static readonly nextChangeIcon: IconName = "arrow_downward";
+  public static readonly previousChangeKey: string = "alt+up";
+  public static readonly nextChangeKey: string = "alt+down";
+  public static readonly primaryModifier: string = "ctrl";
+  public static readonly stagedSideLabel: string = "Staged";
+  public static readonly workingTreeSideLabel: string = "Working tree";
+  public static readonly stageFileLabel: string = "Stage all changes in this file";
+  public static readonly unstageFileLabel: string = "Unstage all changes in this file";
+  public static readonly discardFileLabel: string = "Discard all changes in this file…";
+  public static readonly openFileLabel: string = "Open file";
+  public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
@@ -1183,8 +1193,12 @@ export class Resources {
     return `${path.slice(path.lastIndexOf(Resources.slash) + 1)} (${staged ? Resources.indexLabel : Resources.workingTreeLabel})`;
   }
 
-  public static formatDiffSides(original: string, modified: string): string {
-    return `${original} ↔ ${modified}`;
+  public static formatKeyTip(label: string, keys: string): string {
+    return `${label} (${keys})`;
+  }
+
+  public static formatChangeCount(count: number): string {
+    return count === 1 ? "1 change" : `${count} changes`;
   }
 
   public static formatChangeNote(position: number, count: number): string {
