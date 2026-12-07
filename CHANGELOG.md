@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.33
+
+- The packages take desktop 0.0.39:
+  - `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.39 instead of 0.0.38.
+  - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.39.
+
+  So an app moves its desktop packages to 0.0.39 with them (#391).
+- The window packages take the kit 0.0.68: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.68 instead of 0.0.63. An app moves its kit to 0.0.68 with them to keep one copy of it (#375, #382).
+- The window packages take code-editor 0.0.7: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.diff`, `@noldova/code.editor.diff.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.7, so an app moves its code-editor packages to 0.0.7 with it (#389).
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.17 instead of 0.0.16 (#386).
+
 ## 0.0.32
 
 - `@noldova/git.window`'s `GitFolder.provide` takes an optional third argument, `inFront`. It is a `Signal<boolean>` that says whether the app's own document, the one its folder belongs to, is in front.
