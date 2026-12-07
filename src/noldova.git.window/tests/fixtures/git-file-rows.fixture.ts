@@ -12,6 +12,7 @@ import type { MockInstance } from "vitest";
 
 import { ButtonPlace } from "./button-place.fixture.ts";
 import { GitFixtures } from "./git-fixtures.fixture.ts";
+import { MissingPartException } from "./missing-part.exception.ts";
 import type { GitViewFixture } from "./git-view.fixture.ts";
 
 export class GitFileRows {
@@ -51,16 +52,16 @@ export class GitFileRows {
     return !Object.isNull(actions) && getComputedStyle(actions).display !== "none";
   }
 
-  public static partOf(root: ParentNode, selector: string): HTMLElement {
-    const found: HTMLElement | null = root.querySelector<HTMLElement>(selector);
+  public static partOf<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T {
+    const found: T | null = root.querySelector<T>(selector);
     if (Object.isNull(found))
-      throw new Error(`Nothing matches ${selector}.`);
+      throw new MissingPartException(selector);
 
     return found;
   }
 
-  public static hunkActionOf(row: HTMLElement): HTMLButtonElement | null {
-    return row.querySelector<HTMLButtonElement>(".hunk-action");
+  public static hunkActionOf(row: HTMLElement): HTMLButtonElement {
+    return GitFileRows.partOf<HTMLButtonElement>(row, ".hunk-action");
   }
 
   public static pressedOf(row: HTMLElement): readonly (string | null)[] {
@@ -121,7 +122,7 @@ export class GitFileRows {
 
   public async pressAsync(control: HTMLElement | null | undefined, done: () => boolean): Promise<void> {
     if (Object.isNullOrUndefined(control))
-      throw new Error("No control.");
+      throw new MissingPartException("control to press");
     await this.view.untilAsync(() => !control.matches(":disabled"));
     control.closest<HTMLElement>(".file")?.querySelector<HTMLElement>(".name")?.focus();
     control.focus();
@@ -142,17 +143,17 @@ export class GitFileRows {
   }
 
   public async answerDiscardAsync(selector: string, writes: readonly MockInstance[]): Promise<void> {
-    this.discardDialog()?.querySelector<HTMLElement>(selector)?.click();
+    GitFileRows.partOf(document, `${GitFileRows.DIALOG} ${selector}`).click();
     await this.view.untilAsync(() => Object.isNull(this.discardDialog()));
     await GitFileRows.settleAsync(writes);
     await this.view.fixture.whenStable();
   }
 
-  public async discardTextAsync(): Promise<string> {
+  public async discardTextAsync(): Promise<string | null> {
     this.view.find("nol-git-file-group:nth-of-type(3) .file .discard").click();
     await this.view.untilAsync(() => (this.discardDialog()?.querySelector(".text")?.textContent ?? "") !== "");
-    const text: string = this.discardDialog()?.querySelector(".text")?.textContent ?? "";
-    this.discardDialog()?.querySelector<HTMLElement>(".cancel")?.click();
+    const text: string | null = GitFileRows.partOf(document, `${GitFileRows.DIALOG} .text`).textContent;
+    GitFileRows.partOf(document, `${GitFileRows.DIALOG} .cancel`).click();
     await this.view.untilAsync(() => Object.isNull(this.discardDialog()));
 
     return text;
