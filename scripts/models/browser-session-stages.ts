@@ -25,6 +25,7 @@ export class BrowserSessionStages {
   public async runAsync(runner: ProcessRunner, program: string, parameters: readonly string[], folder: string,
     environment: NodeJS.ProcessEnv = process.env): Promise<number> {
     const debug: string = BrowserSessionStages.debugOf(environment[Resources.debugVariable]);
+
     return await runner.runReadingLinesAsync(program, parameters, folder, { ...environment, [Resources.debugVariable]: debug }, t => this.read(t));
   }
 
@@ -37,11 +38,13 @@ export class BrowserSessionStages {
     const session: RegExpExecArray | null = Resources.browserSessionLinePattern.exec(text);
     if (!Object.isNull(session)) {
       this.sessions.set(String(session[1]), String(session[2]));
+
       return true;
     }
     const browser: RegExpExecArray | null = Resources.browserLinePattern.exec(text);
     if (!Object.isNull(browser)) {
       this.browser = String(browser[1]);
+
       return true;
     }
     for (const orchestrator of OrchestratorLine.all) {
@@ -49,6 +52,7 @@ export class BrowserSessionStages {
       if (!Object.isNull(id))
         this.orchestrators.set(id, [...this.orchestrators.get(id) ?? [], orchestrator.event]);
     }
+
     return true;
   }
 
@@ -56,6 +60,7 @@ export class BrowserSessionStages {
     if (!this.isFailed)
       return [];
     const ids: readonly string[] = [...new Set([...this.sessions.keys(), ...this.orchestrators.keys()])];
+
     return [
       Resources.formatBrowserNotConnected(this.browser),
       ...ids.length === 0 ? [Resources.noSessionReachedProvider] : ids.map(t => Resources.formatSessionStage(t, this.stageOf(t), this.orchestratorOf(t)))
@@ -64,11 +69,13 @@ export class BrowserSessionStages {
 
   private stageOf(id: string): string {
     const stage: string | undefined = this.sessions.get(id);
+
     return Object.isUndefined(stage) ? Resources.noProviderStage : Resources.formatProviderStage(stage);
   }
 
   private orchestratorOf(id: string): string {
     const events: readonly string[] | undefined = this.orchestrators.get(id);
+
     return Object.isUndefined(events) ? Resources.orchestratorNeverConnected : Resources.formatOrchestratorEvents(events);
   }
 }

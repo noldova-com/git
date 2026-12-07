@@ -11,7 +11,12 @@ import "@noldova/context.core";
 import { Resources } from "../resources.ts";
 
 export class OrchestratorLine {
-  public static readonly all: readonly OrchestratorLine[] = Resources.orchestratorLines.map(([pattern, event]) => new OrchestratorLine(pattern, event));
+  public static readonly all: readonly OrchestratorLine[] = [
+    new OrchestratorLine(Resources.orchestratorConnectedPattern, Resources.orchestratorConnectedEvent),
+    new OrchestratorLine(Resources.orchestratorDisconnectedPattern, Resources.orchestratorDisconnectedEvent),
+    new OrchestratorLine(Resources.orchestratorRefusedPattern, Resources.orchestratorRefusedEvent),
+    new OrchestratorLine(Resources.orchestratorSilentPattern, Resources.orchestratorSilentEvent)
+  ];
 
   public readonly event: string;
   private readonly pattern: RegExp;
@@ -23,6 +28,7 @@ export class OrchestratorLine {
 
   public sessionOf(text: string): string | null {
     const match: RegExpExecArray | null = this.pattern.exec(text);
+
     return Object.isNull(match) ? null : String(match[1]);
   }
 }

@@ -228,12 +228,14 @@ export class Resources {
   public static readonly browserSessionLinePattern: RegExp = /vitest:browser:playwright \[([0-9a-f-]{36})\]\[[^\]]+\] (.+)$/u;
   public static readonly browserLinePattern: RegExp = /vitest:browser:playwright \[[^\]]+\] (.+)$/u;
   public static readonly browserCommandLinePattern: RegExp = /vitest:browser:api \[[^\]]+\] Triggering command /u;
-  public static readonly orchestratorLines: readonly (readonly [RegExp, string])[] = [
-    [/vitest:browser:api \[([0-9a-f-]{36})\] Browser API connected to orchestrator$/u, "connected"],
-    [/vitest:browser:api \[([0-9a-f-]{36})\] Browser API disconnected from orchestrator$/u, "disconnected"],
-    [/vitest:browser:api \[([0-9a-f-]{36})\] ignoring the orchestrator connection of a closed session$/u, "refused, its session closed"],
-    [/vitest:browser:api \[([0-9a-f-]{36})\] orchestrator did not respond to \d+ heartbeat pings/u, "stopped answering pings"]
-  ];
+  public static readonly orchestratorConnectedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] Browser API connected to orchestrator$/u;
+  public static readonly orchestratorConnectedEvent: string = "connected";
+  public static readonly orchestratorDisconnectedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] Browser API disconnected from orchestrator$/u;
+  public static readonly orchestratorDisconnectedEvent: string = "disconnected";
+  public static readonly orchestratorRefusedPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] ignoring the orchestrator connection of a closed session$/u;
+  public static readonly orchestratorRefusedEvent: string = "refused, its session closed";
+  public static readonly orchestratorSilentPattern: RegExp = /vitest:browser:api \[([0-9a-f-]{36})\] orchestrator did not respond to \d+ heartbeat pings/u;
+  public static readonly orchestratorSilentEvent: string = "stopped answering pings";
   public static readonly noProviderLine: string = "no line from the Playwright provider";
   public static readonly noSessionReachedProvider: string = "No session reached the Playwright provider.";
   public static readonly noProviderStage: string = "no provider stage";

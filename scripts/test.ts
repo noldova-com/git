@@ -160,6 +160,7 @@ class Test {
     const tested: number = await stages.runAsync(this.runner, process.execPath, step, directory);
     for (const line of stages.report())
       console.error(line);
+
     return tested;
   }
 

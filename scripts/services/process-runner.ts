@@ -115,11 +115,13 @@ export class ProcessRunner {
     };
     stream.setEncoding(Resources.encoding);
     stream.on("data", (t: string) => {
-      const lines: string[] = `${rest}${t}`.split(Resources.lineEnd);
-      rest = lines.pop() ?? "";
-      for (const line of lines)
+      const text: string = `${rest}${t}`;
+      const end: number = text.lastIndexOf(Resources.lineEnd);
+      rest = text.slice(end + Resources.lineEnd.length);
+      for (const line of end < 0 ? [] : text.slice(0, end).split(Resources.lineEnd))
         show(line, Resources.lineEnd);
     });
+
     return () => {
       if (rest.length > 0)
         show(rest, "");

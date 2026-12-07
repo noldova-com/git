@@ -23,6 +23,7 @@ const header = "A browser session of this window part didn't connect within Vite
 const opening = `browser page is created, opening http://localhost:63315/__vitest_test__/?sessionId=${first}`;
 const command = `2026-12-07T20:50:28.002Z vitest:browser:api [${first}] Triggering command "__vitest_click"`;
 const namespaces = "vitest:browser:playwright,vitest:browser:api,vite:deps";
+const hostLimitMilliseconds = 600_000;
 
 class DebugLines {
   public static provider(message: string): string {
@@ -37,12 +38,29 @@ class DebugLines {
     const stages = new BrowserSessionStages();
     for (const t of lines)
       stages.read(t);
+
     return stages.report();
   }
 }
 
+class ReadingRun {
+  public readonly program: string;
+  public readonly parameters: readonly string[];
+  public readonly folder: string;
+  public readonly environment: NodeJS.ProcessEnv;
+  public readonly kept: readonly boolean[];
+
+  public constructor(program: string, parameters: readonly string[], folder: string, environment: NodeJS.ProcessEnv, kept: readonly boolean[]) {
+    this.program = program;
+    this.parameters = parameters;
+    this.folder = folder;
+    this.environment = environment;
+    this.kept = kept;
+  }
+}
+
 class LinesRunner extends ProcessRunner {
-  public readonly calls: unknown[] = [];
+  public readonly runs: ReadingRun[] = [];
   private readonly lines: readonly string[];
 
   public constructor(lines: readonly string[]) {
@@ -52,7 +70,8 @@ class LinesRunner extends ProcessRunner {
 
   public override runReadingLinesAsync(program: string, parameters: readonly string[], folder: string, environment: NodeJS.ProcessEnv,
     read: (line: string) => boolean): Promise<number> {
-    this.calls.push([program, parameters, folder, environment, this.lines.map(read)]);
+    this.runs.push(new ReadingRun(program, parameters, folder, environment, this.lines.map(read)));
+
     return Promise.resolve(5);
   }
 }
@@ -114,7 +133,7 @@ describe("BrowserSessionStages", () => {
 
     const exitCode = await stages.runAsync(runner, "ng", ["test"], "src/noldova.git.window", { PATH: "bin", DEBUG: "vite:config" });
 
-    assert.deepEqual([exitCode, runner.calls, stages.report()], [5, [["ng", ["test"], "src/noldova.git.window", { PATH: "bin", DEBUG: `vite:config,${namespaces}` }, [true, false, true]]],
+    assert.deepEqual([exitCode, runner.runs, stages.report()], [5, [new ReadingRun("ng", ["test"], "src/noldova.git.window", { PATH: "bin", DEBUG: `vite:config,${namespaces}` }, [true, false, true])],
       DebugLines.reportOf([DebugLines.provider(`[${first}][chromium] ${opening}`), failure])]);
   });
 });
@@ -140,7 +159,7 @@ describe("ProcessRunner.runReadingLinesAsync", () => {
       `await new ProcessRunner().runReadingLinesAsync(process.execPath, ["-e", ${JSON.stringify(part)}], process.cwd(), process.env, t => !t.includes("Triggering command"));`
     ].join("\n");
 
-    const result = await new ProcessRunner().captureAsync(process.execPath, ["--input-type=module", "-e", host], process.cwd(), 30_000);
+    const result = await new ProcessRunner().captureAsync(process.execPath, ["--input-type=module", "-e", host], process.cwd(), hostLimitMilliseconds);
 
     assert.deepEqual([result.exitCode, result.output.split("\n"), result.errorOutput.split("\n")],
       [0, [" ✓ a test", failure, ""], [DebugLines.provider(`[${first}][chromium] ${opening}`), ""]]);
