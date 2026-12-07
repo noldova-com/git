@@ -1,0 +1,71 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ConflictKind, FileState, GitJournal } from "@noldova/git.protocol";
+import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
+import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+
+describe("GitFileGroupComponent's folder rows", () => {
+  it("stages or unstages every file under a folder from its row, its nested folders' files included, and no file of another folder or group", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
+      "git.status": GitFixtures.status([...["src/a.ts", "src/app/b.ts", "srcs/c.ts", "docs/d.md"].map(t => GitFileRows.changed(t)), GitFileRows.staged("src/s.ts")]).toJson()
+    }, ".body", [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    const rows: GitFileRows = new GitFileRows(view);
+    const writes = [vi.spyOn(view.state, "stageAsync"), vi.spyOn(view.state, "unstageAsync")];
+    await view.clickAsync(".more");
+
+    const labels: readonly (string | null)[] = view.all(".folder-row .move").map(t => t.getAttribute("aria-label"));
+    const docs: HTMLElement = view.folderRow("docs");
+    const docsRow: HTMLElement | null = docs.closest<HTMLElement>(".folder-row");
+    const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...[...docsRow?.querySelectorAll<HTMLElement>(".actions button") ?? []]], "Stage docs");
+    await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src']"), writes);
+    await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src/app']"), writes);
+    await rows.writeAsync(view.find(".folder-row .move[aria-label='Unstage src']"), writes);
+
+    const folder: string = GitFixtures.folder;
+    expect(labels).toEqual(["Unstage src", "Stage docs", "Stage src", "Stage src/app", "Stage srcs"]);
+    expect(tooltips).toEqual(["docs", "Discard changes to docs", "Stage docs"]);
+    expect(view.all(".folder-row .discard").map(t => t.getAttribute("aria-label"))).toEqual(["Discard changes to docs", "Discard changes to src", "Discard changes to src/app",
+      "Discard changes to srcs"]);
+    expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
+      ["git.stage", { folder, paths: ["src/a.ts", "src/app/b.ts"], basedOn: "f1" }],
+      ["git.stage", { folder, paths: ["src/app/b.ts"], basedOn: "f1" }],
+      ["git.unstage", { folder, paths: ["src/s.ts"], basedOn: "f1" }]
+    ]);
+  });
+
+  it("discards a Changes folder's files only after asking, naming the folder and its file count with the undo note, and says untracked ones are deleted", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.discard": null, "git.journal": new GitJournal([], true).toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified), GitFileRows.staged("s.ts"), GitFileRows.changed("docs/a.md"), GitFixtures.entry("docs/new/b.md", FileState.Untracked, FileState.Untracked),
+        ...["tmp/x.log", "tmp/y.log", "new/z.log"].map(t => GitFixtures.entry(t, FileState.Untracked, FileState.Untracked)), GitFileRows.changed("other.md")]).toJson()
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const discards = [vi.spyOn(view.state, "discardAsync")];
+    await view.clickAsync(".more");
+
+    const untracked: string = await rows.askDiscardAsync("tmp");
+    await rows.answerDiscardAsync(".cancel", discards);
+    const single: string = await rows.askDiscardAsync("new");
+    await rows.answerDiscardAsync(".cancel", discards);
+    const mixed: string = await rows.askDiscardAsync("docs");
+    await rows.answerDiscardAsync(".discard", discards);
+
+    expect(untracked).toBe("Discard changes?|The two files in tmp aren't tracked, so discarding deletes them. A checkpoint is kept, so you can undo it.");
+    expect(single).toBe("Discard changes?|The one file in new isn't tracked, so discarding deletes it. A checkpoint is kept, so you can undo it.");
+    expect(mixed).toBe("Discard changes?|The changes to the two files in docs will be lost: each goes back to what is staged, or is deleted if it isn't tracked. A checkpoint is kept, so you can undo it.");
+    expect(view.requested("git.discard")).toEqual([{ folder: GitFixtures.folder, paths: ["docs/a.md", "docs/new/b.md"], basedOn: "f1" }]);
+  });
+});
