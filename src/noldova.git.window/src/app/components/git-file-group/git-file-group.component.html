@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
     @let isOpen = open().has(row.key);
     @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
     <li>
-      <div class="file" [class.open]="isOpen">
+      <div class="file" nolGitKeyboardRow [class.open]="isOpen">
         @if (row.group === kinds.Conflicts) {
           <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
             <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
@@ -77,7 +77,7 @@ LICENSE file in the root directory of this source tree.
     } @else {
     @let isClosed = closed().has(item.folder);
     <li>
-      <div class="folder-row">
+      <div class="folder-row" nolGitKeyboardRow>
         <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
           (click)="toggleFolder(item.folder)">
           <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
