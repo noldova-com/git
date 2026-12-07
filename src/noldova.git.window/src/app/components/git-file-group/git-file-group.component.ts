@@ -28,12 +28,13 @@ import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
+import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, IconButtonComponent, NgTemplateOutlet, SectionHeaderActionDirective, SectionHeaderComponent,
+  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, SectionHeaderActionDirective, SectionHeaderComponent,
     SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
