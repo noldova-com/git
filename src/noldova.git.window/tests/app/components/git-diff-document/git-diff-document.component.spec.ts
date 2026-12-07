@@ -722,6 +722,24 @@ describe("GitDiffDocumentComponent", () => {
       screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([DiffLayout.SideBySide, labels, labels.length]);
   });
 
+  it("keeps both sides of a file the status calls deleted while the text it read still has both, until a read finds it gone", async () => {
+    let texts: GitFileTexts = new GitFileTexts("src/a.ts", "one\n", "two\n", false, false);
+    const screen: Screen = Screen.render({ "git.fileTexts": () => texts.toJson(),
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, texts.missing ? FileState.Deleted : FileState.Modified)]).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    const editor: DiffEditorComponent | null = screen.editor();
+    screen.state.status.set(GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Deleted)]));
+    await Wait.drainedAsync();
+    const held: readonly unknown[] = [screen.editor() === editor, screen.editor()?.diff().missingSide, screen.element.querySelectorAll(".nol-diff-editor-pane").length];
+
+    texts = new GitFileTexts("src/a.ts", "one\n", "", false, true);
+    await screen.state.refreshAsync();
+    await Wait.until(() => screen.editor()?.diff().missingSide === DiffSide.Modified);
+
+    expect([held, screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([[true, null, 2], 1]);
+  });
+
   it("draws the file again with its missing side once a later status says it has one, keeping its text", async () => {
     let worktree: FileState = FileState.Modified;
     const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "", "one\n\ntwo\n", false, false).toJson(),

@@ -98,8 +98,7 @@ export class GitDiffDocumentComponent {
     });
     effect(() => {
       const view: GitDiffView | null = this.view();
-      const missing: DiffSide | null = this.missingSide();
-      if (!Object.isNull(view) && view.diff.missingSide !== missing)
+      if (!Object.isNull(view) && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
         untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
     const folder: Signal<string> = computed(() => this.target().folder);
@@ -178,9 +177,15 @@ export class GitDiffDocumentComponent {
   private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
     this.drop();
     this.saving = Promise.resolve(true);
-    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.missingSide());
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.sideMissingIn(original, modified));
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
     this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing)));
+  }
+
+  private sideMissingIn(original: string, modified: string): DiffSide | null {
+    const missing: DiffSide | null = this.missingSide();
+
+    return Object.isNull(missing) || (missing === DiffSide.Original ? original : modified).length === 0 ? missing : null;
   }
 
   private drop(): void {
