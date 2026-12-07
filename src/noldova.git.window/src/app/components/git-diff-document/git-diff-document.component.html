@@ -6,15 +6,35 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 <div class="head">
-  <span class="path muted">{{ target().path }}</span>
-  <span class="sides muted">{{ resources.formatDiffSides(originalLabel(), modifiedLabel()) }}</span>
+  <span class="name" data-truncates [nolTooltip]="target().path" [nolTooltipTruncated]="true">{{ name() }}</span>
+  @if (directory().length > 0) {
+    <span class="directory muted" data-truncates [nolTooltip]="directory()" [nolTooltipTruncated]="true">{{ directory() }}</span>
+  }
   <span class="actions">
-    <button nol-toolbar-button type="button" class="previous" [icon]="resources.previousChangeIcon" [label]="resources.previousChangeLabel" [disabled]="view() === null"
-      (click)="previous()"></button>
-    <button nol-toolbar-button type="button" class="next" [icon]="resources.nextChangeIcon" [label]="resources.nextChangeLabel" [disabled]="view() === null"
-      (click)="next()"></button>
+    @if (changeNote(); as note) {
+      <span class="count muted">{{ note }}</span>
+    }
+    <button nol-icon-button type="button" class="previous" [icon]="resources.previousChangeIcon" [label]="resources.previousChangeLabel" [nolTooltip]="previousTip"
+      [disabled]="view() === null" (click)="previous()"></button>
+    <button nol-icon-button type="button" class="next" [icon]="resources.nextChangeIcon" [label]="resources.nextChangeLabel" [nolTooltip]="nextTip"
+      [disabled]="view() === null" (click)="next()"></button>
+    <span class="divider" aria-hidden="true"></span>
+    <button nol-icon-button type="button" class="stage-file" [icon]="target().staged ? resources.unstageIcon : resources.stageIcon" [label]="stageFileLabel()"
+      [nolTooltip]="stageFileLabel()" [disabled]="view() === null || !canStage()" (click)="stageFile()"></button>
+    <button nol-icon-button type="button" class="more" [icon]="resources.moreIcon" [label]="resources.moreActionsLabel" [nolTooltip]="resources.moreActionsLabel"
+      [nolMenuTriggerFor]="moreActions"></button>
   </span>
 </div>
+<ng-template #moreActions>
+  <nol-menu>
+    <button nol-menu-item data-action="layout" [label]="inline() ? resources.showSideBySideLabel : resources.showInlineLabel"
+      [icon]="inline() ? resources.sideBySideIcon : resources.inlineIcon" (triggered)="toggleLayout()"></button>
+    @if (!target().staged) {
+      <button nol-menu-item data-action="discard" [label]="resources.discardFileLabel" [icon]="resources.discardIcon" [disabled]="view() === null"
+        (triggered)="discardFile()"></button>
+    }
+  </nol-menu>
+</ng-template>
 @if (changedOnDisk()) {
   <div class="changed" role="alert">
     <span class="changed-text">{{ resources.fileChangedNote }}</span>
@@ -26,6 +46,6 @@ LICENSE file in the root directory of this source tree.
 } @else if (binary()) {
   <p class="quiet">{{ resources.binaryDiffNote }}</p>
 } @else if (view(); as view) {
-  <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide"
-    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()" [bars]="view.bars" (barAction)="act(view, $event)" />
+  <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="layout()" [headers]="true"
+    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()" [actions]="view.actions" (action)="act(view, $event)" />
 }
