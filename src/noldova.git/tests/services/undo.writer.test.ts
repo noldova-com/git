@@ -62,6 +62,20 @@ import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
+class KeptAfterUndo {
+  public readonly branches: string;
+  public readonly entry: GitJournalEntry | null;
+  public readonly methods: readonly string[];
+  public readonly settings: readonly string[];
+
+  public constructor(branches: string, entry: GitJournalEntry | null, methods: readonly string[], settings: readonly string[]) {
+    this.branches = branches;
+    this.entry = entry;
+    this.methods = methods;
+    this.settings = settings;
+  }
+}
+
 class UndoRepository {
   private readonly repository: RepositoryFixture;
   private readonly runner: ScriptedRunnerFixture;
@@ -139,12 +153,12 @@ class UndoRepository {
     return made;
   }
 
-  public async keptAsync(made: GitJournalEntry): Promise<readonly unknown[]> {
-    return [
+  public async keptAsync(made: GitJournalEntry): Promise<KeptAfterUndo> {
+    return new KeptAfterUndo(
       (await this.repository.runGitAsync(["branch", "--list", "one", "two"])).trim(),
       this.journal.find(this.folders.commonGitFolder, made.id),
       this.journal.read(this.folders.commonGitFolder).entries.map(t => t.method),
-      [...await this.settingsAsync("one"), ...await this.settingsAsync("two")]];
+      [...await this.settingsAsync("one"), ...await this.settingsAsync("two")]);
   }
 
   public async cancelAfterRemovalAsync(made: GitJournalEntry, reread: "whole" | "cut" | Error, last: number = 1): Promise<unknown> {
@@ -338,7 +352,7 @@ describe("UndoWriter", () => {
     await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal),
       (error: unknown) => error instanceof UndoSettingsKeptException && error.branches.join() === "one,two");
 
-    assert.deepEqual(await git.keptAsync(made), ["", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]]);
+    assert.deepEqual(await git.keptAsync(made), new KeptAfterUndo("", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]));
   });
 
   test("finishes an undo whose settings removal runs out of time, records it, and names every branch whose settings it kept", async () => {
@@ -347,7 +361,7 @@ describe("UndoWriter", () => {
 
     await assert.rejects(git.undoAsync(made), (error: unknown) => error instanceof UndoSettingsKeptException && error.code === FailureCode.Unavailable && error.branches.join() === "one,two");
 
-    assert.deepEqual(await git.keptAsync(made), ["", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]]);
+    assert.deepEqual(await git.keptAsync(made), new KeptAfterUndo("", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]));
   });
 
   test("passes on a failure of the settings removal that is neither a cancel nor a time limit", async () => {
@@ -362,7 +376,7 @@ describe("UndoWriter", () => {
 
     const kept = UndoRepository.branchesOf(await git.cancelAfterRemovalAsync(made, "whole"));
 
-    assert.deepEqual([kept, ...await git.keptAsync(made)], [["two"], "", null, [GitNames.undoMethod], ["branch.two.remote=origin"]]);
+    assert.deepEqual([kept, await git.keptAsync(made)], [["two"], new KeptAfterUndo("", null, [GitNames.undoMethod], ["branch.two.remote=origin"])]);
   });
 
   test("names every branch from the cancel on when the settings it reads again are cut short, or that read fails", async () => {
@@ -374,8 +388,8 @@ describe("UndoWriter", () => {
 
     const failed = UndoRepository.branchesOf(await git.cancelAfterRemovalAsync(made, new GitFailedException("config", { text: "failed", source: UntrustedSource.Repository })));
 
-    assert.deepEqual([cut, cutSettings, failed, ...await git.keptAsync(made)],
-      [["one", "two"], [[], ["branch.two.remote=origin"]], ["one", "two"], "", null, [GitNames.undoMethod, GitNames.undoMethod], ["branch.two.remote=origin"]]);
+    assert.deepEqual([cut, cutSettings, failed, await git.keptAsync(made)],
+      [["one", "two"], [[], ["branch.two.remote=origin"]], ["one", "two"], new KeptAfterUndo("", null, [GitNames.undoMethod, GitNames.undoMethod], ["branch.two.remote=origin"])]);
   });
 
   test("passes on a read of the settings again that fails other than git's way", async () => {
@@ -389,7 +403,7 @@ describe("UndoWriter", () => {
 
     const error = await git.cancelAfterRemovalAsync(made, "whole", 2);
 
-    assert.deepEqual([error, ...await git.keptAsync(made)], [null, "", null, [GitNames.undoMethod], []]);
+    assert.deepEqual([error, await git.keptAsync(made)], [null, new KeptAfterUndo("", null, [GitNames.undoMethod], [])]);
   });
 
   test("undoes a cherry-pick by resetting back keeping local changes, and a mixed reset by resetting forward with its index", async () => {

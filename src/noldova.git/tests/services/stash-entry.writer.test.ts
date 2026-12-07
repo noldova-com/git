@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import "@noldova/context.core";
 import { RestoreOutcome, RestoreResult } from "@noldova/checkpoints.protocol";
 import { PermissionDetailKind } from "@noldova/desktop.runtime";
-import { FailureCode, GitCode, GitNames, type GitJournalEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitCode, GitNames, type GitJournalEntry, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CheckpointGoneException } from "../../src/exceptions/checkpoint-gone.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -434,8 +434,8 @@ describe("StashEntryWriter", () => {
   test("refuses undoing an apply whose checkpoint noted nothing of what it left, restoring nothing", async () => {
     const id = await git.stashChangesAsync("Lanes");
     class UnnotedWriter extends StashEntryWriter {
-      public override async runAsync(...values: Parameters<StashEntryWriter["runAsync"]>): Promise<void> {
-        await super.runAsync(...values);
+      public override async runAsync(where: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+        await super.runAsync(where, status, signal);
         this.checkpoint = new WriteCheckpoint(FakeCheckpoints.id, ["a.txt", "new.txt"]);
       }
     }

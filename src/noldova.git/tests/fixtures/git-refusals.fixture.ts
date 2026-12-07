@@ -18,6 +18,7 @@ export class GitRefusals {
     return (error: unknown): boolean => {
       assert.ok(error instanceof type);
       assert.deepEqual([error.code, error.gitCode, error.message], [code, gitCode, message]);
+
       return true;
     };
   }
