@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { FileState, type StatusEntry } from "@noldova/git.protocol";
 import type { MockInstance } from "vitest";
 
+import { ButtonPlace } from "./button-place.fixture.ts";
 import { GitFixtures } from "./git-fixtures.fixture.ts";
 import type { GitViewFixture } from "./git-view.fixture.ts";
 
@@ -46,7 +47,16 @@ export class GitFileRows {
 
   public static actionsShownOf(row: HTMLElement): boolean {
     const actions: HTMLElement | null = row.querySelector<HTMLElement>(".actions");
+
     return !Object.isNull(actions) && getComputedStyle(actions).display !== "none";
+  }
+
+  public static partOf(root: ParentNode, selector: string): HTMLElement {
+    const found: HTMLElement | null = root.querySelector<HTMLElement>(selector);
+    if (Object.isNull(found))
+      throw new Error(`Nothing matches ${selector}.`);
+
+    return found;
   }
 
   public static hunkActionOf(row: HTMLElement): HTMLButtonElement | null {
@@ -84,15 +94,15 @@ export class GitFileRows {
 
   public insetOf(selector: string, inner: string): number {
     const outer: HTMLElement = this.view.find(selector);
-    return this.view.rem((outer.querySelector(inner)?.getBoundingClientRect().left ?? 0) - outer.getBoundingClientRect().left);
+
+    return this.view.rem(GitFileRows.partOf(outer, inner).getBoundingClientRect().left - outer.getBoundingClientRect().left);
   }
 
-  public placeOf(row: HTMLElement, selector: string): readonly number[] {
+  public placeOf(row: HTMLElement, selector: string): ButtonPlace {
     const outer: DOMRect = row.getBoundingClientRect();
-    const inner: DOMRect | undefined = row.querySelector(selector)?.getBoundingClientRect();
-    if (Object.isUndefined(inner))
-      return [];
-    return [this.view.rem(outer.right - inner.right), this.view.rem((inner.top + inner.bottom - outer.top - outer.bottom) / 2)];
+    const inner: DOMRect = GitFileRows.partOf(row, selector).getBoundingClientRect();
+
+    return new ButtonPlace(this.view.rem(outer.right - inner.right), this.view.rem((inner.top + inner.bottom - outer.top - outer.bottom) / 2));
   }
 
   public rowOf(path: string): HTMLElement | undefined {
@@ -127,6 +137,7 @@ export class GitFileRows {
   public async askDiscardAsync(path: string): Promise<string> {
     this.view.find(`nol-git-file-group:nth-of-type(3) .discard[aria-label="Discard changes to ${path}"]`).click();
     await this.view.untilAsync(() => (this.discardDialog()?.querySelector(".text")?.textContent ?? "") !== "");
+
     return [this.discardDialog()?.querySelector(".nol-dialog-title")?.textContent, this.discardDialog()?.querySelector(".text")?.textContent].join("|");
   }
 
@@ -143,6 +154,7 @@ export class GitFileRows {
     const text: string = this.discardDialog()?.querySelector(".text")?.textContent ?? "";
     this.discardDialog()?.querySelector<HTMLElement>(".cancel")?.click();
     await this.view.untilAsync(() => Object.isNull(this.discardDialog()));
+
     return text;
   }
 }

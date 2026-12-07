@@ -57,6 +57,7 @@ export class GitFileGroupComponent {
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
   protected readonly shownRows: Signal<readonly GitFileRow[]> = computed(() => {
     const rows: readonly GitFileRow[] = this.group().rows;
+
     return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows : rows.slice(0, Resources.shownFilesMaximum - 1);
   });
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
@@ -71,6 +72,7 @@ export class GitFileGroupComponent {
       if (!Object.isNull(item.row) && !Object.isUndefined(rows) && open.has(item.row.key))
         codes.set(item.row.key, GitCodeSpan.rowsOf(rows, this.colors.tokenizerOf(item.row.path), this.colors.tokenTypes));
     }
+
     return codes;
   });
 
@@ -128,6 +130,7 @@ export class GitFileGroupComponent {
   protected linesOf(row: GitFileRow, hunk: GitDiffRow): readonly number[] {
     const chosen: ReadonlySet<number> = this.chosenOf(row);
     const lines: readonly number[] = hunk.hunk.filter(t => chosen.has(t));
+
     return lines.length === 0 ? hunk.hunk : lines;
   }
 
@@ -136,6 +139,7 @@ export class GitFileGroupComponent {
     const count: number = hunk.hunk.filter(t => this.chosenOf(row).has(t)).length;
     if (count === 0)
       return staged ? Resources.unstageHunkLabel : Resources.stageHunkLabel;
+
     return staged ? Resources.formatUnstageLines(count) : Resources.formatStageLines(count);
   }
 
@@ -182,6 +186,7 @@ export class GitFileGroupComponent {
 
   private rowsUnder(folder: string): readonly GitFileRow[] {
     const prefix: string = `${folder}${Resources.slash}`;
+
     return this.group().rows.filter(t => t.path.startsWith(prefix));
   }
 
@@ -213,6 +218,7 @@ export class GitFileGroupComponent {
     const next: Set<T> = new Set(current);
     if (!next.delete(key))
       next.add(key);
+
     return next;
   }
 }

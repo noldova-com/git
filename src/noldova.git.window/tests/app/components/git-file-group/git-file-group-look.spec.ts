@@ -13,6 +13,7 @@ import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
+import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -41,10 +42,10 @@ describe("GitFileGroupComponent in the kit's look", () => {
 
     const atRest: boolean = GitFileRows.actionsShownOf(folder);
     await PointerFixture.hoverAsync(file);
-    const filePlaces: readonly (readonly number[])[] = [rows.placeOf(file, ".discard"), rows.placeOf(file, ".move")];
+    const filePlaces: readonly ButtonPlace[] = [rows.placeOf(file, ".discard"), rows.placeOf(file, ".move")];
     const fileFill: string = getComputedStyle(file).backgroundColor;
     await PointerFixture.hoverAsync(folder);
-    const folderPlaces: readonly (readonly number[])[] = [rows.placeOf(folder, ".discard"), rows.placeOf(folder, ".move")];
+    const folderPlaces: readonly ButtonPlace[] = [rows.placeOf(folder, ".discard"), rows.placeOf(folder, ".move")];
     const folderFill: string = getComputedStyle(folder).backgroundColor;
     await page.screenshot({ element: view.find("nol-git-file-group"), path: `${screenshots}/git-file-group-folder-actions-${mode}.png` });
     (await AppearanceFixture.parkPointerAsync()).remove();
@@ -54,7 +55,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
 
     expect([atRest, parked, focused]).toEqual([false, false, true]);
     expect(folderPlaces).toEqual(filePlaces);
-    expect(folderPlaces.map(t => t[1])).toEqual([0, 0]);
+    expect(folderPlaces.map(t => t.centreOffset)).toEqual([0, 0]);
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
   });
 

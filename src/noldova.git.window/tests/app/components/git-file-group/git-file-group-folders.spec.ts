@@ -28,8 +28,7 @@ describe("GitFileGroupComponent's folder rows", () => {
 
     const labels: readonly (string | null)[] = view.all(".folder-row .move").map(t => t.getAttribute("aria-label"));
     const docs: HTMLElement = view.folderRow("docs");
-    const docsRow: HTMLElement | null = docs.closest<HTMLElement>(".folder-row");
-    const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...[...docsRow?.querySelectorAll<HTMLElement>(".actions button") ?? []]], "Stage docs");
+    const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...view.folderRowOf("docs").querySelectorAll<HTMLElement>(".actions button")], "Stage docs");
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src']"), writes);
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src/app']"), writes);
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Unstage src']"), writes);

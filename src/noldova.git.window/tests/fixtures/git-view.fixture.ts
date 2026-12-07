@@ -98,6 +98,10 @@ export class GitViewFixture {
     return this.containing<HTMLButtonElement>(".folder", name);
   }
 
+  public folderRowOf(name: string): HTMLElement {
+    return this.folderRow(name).closest<HTMLElement>(".folder-row") ?? GitViewFixture.missing(`the row of the folder ${name}`);
+  }
+
   public fileName(path: string): HTMLButtonElement {
     return this.containing<HTMLButtonElement>(".file .name", path);
   }

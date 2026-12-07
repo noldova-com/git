@@ -119,7 +119,7 @@ describe("GitFileGroupComponent", () => {
     const discards = [vi.spyOn(view.state, "discardAsync")];
 
     const untracked: string = await rows.askDiscardAsync("d.ts");
-    const focused: boolean = document.activeElement?.matches("nol-git-discard-dialog .cancel") ?? false;
+    const focused: boolean = document.activeElement === GitFileRows.partOf(document, "nol-git-discard-dialog .cancel");
     await rows.answerDiscardAsync(".cancel", discards);
     await rows.askDiscardAsync("e.png");
     await userEvent.keyboard("{Escape}");
@@ -216,7 +216,7 @@ describe("GitFileGroupComponent", () => {
     const lines: readonly (string | null)[] = [...row.querySelectorAll(".diff > *")].map(t => `${t.localName}|${GitFileRows.kindOf(t)}|${t.textContent}`);
     row.querySelector<HTMLElement>(".wrap")?.click();
     await view.fixture.whenStable();
-    const wrapped: readonly unknown[] = [row.querySelector(".diff")?.classList.contains("wrapped") ?? false, row.querySelector(".wrap")?.getAttribute("aria-pressed") ?? null];
+    const wrapped: readonly unknown[] = [GitFileRows.partOf(row, ".diff").classList.contains("wrapped"), GitFileRows.partOf(row, ".wrap").getAttribute("aria-pressed")];
     row.querySelector<HTMLElement>(".wrap")?.click();
     await view.fixture.whenStable();
     row.querySelector<HTMLElement>(".expand")?.click();
@@ -256,7 +256,7 @@ describe("GitFileGroupComponent", () => {
     row.querySelector<HTMLElement>("button.removed-line")?.click();
     row.querySelector<HTMLElement>("button.added-line")?.click();
     await view.fixture.whenStable();
-    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row)?.textContent, GitFileRows.pressedOf(row), row.querySelector(".removed-line")?.classList.contains("chosen") ?? false];
+    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row)?.textContent, GitFileRows.pressedOf(row), GitFileRows.partOf(row, ".removed-line").classList.contains("chosen")];
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
     const cleared: readonly (string | null)[] = GitFileRows.pressedOf(row);
     await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
