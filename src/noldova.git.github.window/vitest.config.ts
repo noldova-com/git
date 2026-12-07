@@ -11,13 +11,14 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 import { ClassMetadataCoverage } from "../../scripts/angular/class-metadata-coverage.ts";
+import { KeptConnections } from "../../scripts/angular/kept-connections.ts";
 import StuckTestReporter from "../../scripts/reporters/stuck-test-reporter.ts";
 
 const cacheDir = fileURLToPath(new URL("../../node_modules/.vite", import.meta.url));
 const port: string | undefined = process.env["NOLDOVA_TEST_PORT"];
 
 export default defineConfig({
-  plugins: [new ClassMetadataCoverage(), { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }],
+  plugins: [new ClassMetadataCoverage(), new KeptConnections(), { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }],
   optimizeDeps: {
     include: ["@noldova/context.core", "@noldova/context.exceptions", "@noldova/context.json"]
   },
