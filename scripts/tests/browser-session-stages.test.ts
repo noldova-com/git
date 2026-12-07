@@ -108,7 +108,7 @@ describe("ProcessRunner.runReadingLinesAsync", () => {
     const lines: string[] = [];
     const script = "process.stdout.write('out\\nsp', () => process.stderr.write('one\\ntw', () => process.stdout.write('lit\\nlast', () => process.stderr.write('o\\nthree', () => process.exit(3)))));";
 
-    const exitCode = await new ProcessRunner().runReadingLinesAsync(process.execPath, ["-e", script], process.cwd(), process.env, t => lines.push(t) > 0);
+    const exitCode = await new ProcessRunner().runReadingLinesAsync(process.execPath, ["-e", script], process.cwd(), process.env, t => lines.push(t) < 0);
 
     assert.deepEqual([exitCode, [...lines].sort()], [3, ["last", "one", "out", "split", "three", "two"]]);
   });
