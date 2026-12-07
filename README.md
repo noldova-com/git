@@ -136,7 +136,8 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git/tests/services/remote.reader.test.ts` | 5.0 s | 4 tests read the remotes of real repositories. |
 | `src/noldova.git.window/tests/app/components/git-commit-detail/git-commit-detail-look.spec.ts` | 4.9 s | 15 look tests draw a commit's detail in light, dark and forced colours and measure it. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request.component.spec.ts` | 4.6 s | 83 specs render the Azure DevOps pull request in a browser and run each of its actions. |
-| `src/noldova.git.window/tests/app/components/git-diff-document/git-diff-document-look.spec.ts` | 4.5 s | 8 look tests draw the diff document's toolbar, change actions and side headers, staged side and changed-on-disk band in light and dark and measure them in rem. |
+| `src/noldova.git.window/tests/app/components/git-diff-document/git-diff-document.component.spec.ts` | 4.6 s | 46 tests draw the diff document in a real browser, each with its own diff, and wait on its reads, saves and stages, its menu and its tooltips. |
+| `src/noldova.git.window/tests/app/components/git-diff-document/git-diff-document-look.spec.ts` | 4.5 s | 12 look tests draw the diff document's toolbar, change actions and side headers, the one pane of an untracked and of a deleted file, the staged side and the changed-on-disk band in light and dark and measure them in rem. |
 | `src/noldova.git/tests/services/branches.reader.test.ts` | 4.5 s | 5 tests read real branches, remotes and remote branches. |
 | `src/noldova.git.window/tests/app/components/git-clone-dialog/git-clone-dialog.component.spec.ts` | 4.4 s | 16 specs render the clone dialog in a browser and clone, stop and fail through it. |
 | `src/noldova.git/tests/services/repository.reader.test.ts` | 4.2 s | 8 tests read the folders of real repositories and their linked worktrees. |
