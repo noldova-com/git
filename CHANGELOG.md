@@ -14,6 +14,9 @@ Each version's section is written by the pull request that changes the version, 
 - The window packages take the kit 0.0.68: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.68 instead of 0.0.63. An app moves its kit to 0.0.68 with them to keep one copy of it (#375, #382).
 - The window packages take code-editor 0.0.7: `@noldova/git.window`'s `@noldova/code.editor`, `@noldova/code.editor.angular`, `@noldova/code.editor.diff`, `@noldova/code.editor.diff.angular`, `@noldova/code.editor.merge.angular` and `@noldova/code.editor.textmate` peers start at 0.0.7, so an app moves its code-editor packages to 0.0.7 with it (#389).
 - `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.17 instead of 0.0.16 (#386).
+- The repository picker tells same-named repositories apart: when two of its repositories share a name, case aside, the closed picker adds a muted hint after the branch, the last two folders of the repository's path, and its screen-reader label names the hint too (#398, #387).
+- The repository picker stays in place while a diff of one of its repositories is in front, naming that repository, and keeps what it showed while the next diff opens, so the Git view no longer jumps when a file is clicked. A document of another repository still hides it. A choice in the picker shows the chosen repository until the document in front is brought to the front again (#398, #392).
+- A folder row in the Git view offers its files' actions on hover and keyboard focus: Discard and Stage in Changes, and Unstage in Staged, each acting on every file under the folder in that group. Discard asks first, naming the folder and how many files it holds (#395, #393).
 
 ## 0.0.32
 
