@@ -847,7 +847,7 @@ export declare class GitFolder {
   /**
    * Provides the folders an app's view works in, and shows their repositories: each root's own repository, or, for a root in no repository, the
    * repositories in its subfolders that Add repository finds there, to the same depth and skipping the same folders; each repository once, in the
-   * roots' order. With two or more, the Git view shows a picker at its top naming each repository, its branch and its changed files; when two
+   * roots' order. With two or more, the Git view shows a picker at its top naming each repository, its branch and its changed files, and its list gives each one's full path under its branch; when two
    * names match, case aside, the picker adds the last two folders of the shown repository's own path, such as `work/api`, after its branch. While a Git document
    * of one of its repositories is in front, or one is opening, the picker stays, naming that repository, and a choice there shows the chosen one
    * until the document comes to the front again; a Git document of another repository hides it. With one, it looks
