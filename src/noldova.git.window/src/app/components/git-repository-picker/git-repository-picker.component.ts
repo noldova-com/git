@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, linkedSignal, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { GitRepositoryHints } from "../../models/git-repository-hints.ts";
 import type { GitRepositorySummary } from "../../models/git-repository-summary.ts";
 import { GitWorkspaceRow } from "../../models/git-workspace-row.ts";
 import type { GitFolderRoots } from "../../services/git-folder-roots.ts";
@@ -31,9 +32,14 @@ export class GitRepositoryPickerComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly roots: Signal<GitFolderRoots | null> = GitFolder.roots;
   protected readonly repositories: Signal<readonly string[]> = computed(() => this.roots()?.repositories() ?? []);
-  protected readonly shown: Signal<string | null> = computed(() => {
+  private readonly hints: Signal<ReadonlyMap<string, string>> = computed(() => GitRepositoryHints.of(this.repositories()));
+  private readonly showing: Signal<string | null> = computed(() => {
     const folder: string | null = GitFolder.folder();
-    return GitFolder.isOverridden() ? null : folder;
+    return !GitFolder.isOverridden() || (!Object.isNull(folder) && this.repositories().includes(folder)) ? folder : null;
+  });
+  protected readonly shown: Signal<string | null> = linkedSignal<string | null, string | null>({
+    source: this.showing,
+    computation: (folder, previous) => Object.isUndefined(previous) || !untracked(() => GitFolder.isOpening()) ? folder : previous.value
   });
   protected readonly isOpen: WritableSignal<boolean> = signal(false);
 
@@ -52,6 +58,10 @@ export class GitRepositoryPickerComponent {
     return GitRecentRepositories.nameOf(folder);
   }
 
+  protected hintOf(folder: string): string | null {
+    return this.hints().get(folder) ?? null;
+  }
+
   protected branchOf(folder: string): string {
     const summary: GitRepositorySummary | null = this.summaries.summaryOf(folder)();
     return Object.isNull(summary) || summary.isUnread ? Resources.readingBranch : GitWorkspaceRow.branchOf(summary);
@@ -63,7 +73,7 @@ export class GitRepositoryPickerComponent {
   }
 
   protected labelOf(folder: string): string {
-    return Resources.formatPickedRepository(this.nameOf(folder), this.branchOf(folder));
+    return Resources.formatPickedRepository(this.nameOf(folder), this.hintOf(folder), this.branchOf(folder));
   }
 
   protected opened(): void {
@@ -73,6 +83,6 @@ export class GitRepositoryPickerComponent {
 
   protected choose(folder: string): void {
     this.roots()?.choose(folder);
-    GitFolder.releaseKept();
+    GitFolder.releaseFront();
   }
 }

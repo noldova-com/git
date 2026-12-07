@@ -876,8 +876,8 @@ export class Resources {
     return `Git couldn't look for repositories in ${root}: ${reason}`;
   }
 
-  public static formatPickedRepository(name: string, branch: string): string {
-    return `Repository ${name}, on ${branch}. Choose another`;
+  public static formatPickedRepository(name: string, hint: string | null, branch: string): string {
+    return Object.isNull(hint) ? `Repository ${name}, on ${branch}. Choose another` : `Repository ${name} in ${hint}, on ${branch}. Choose another`;
   }
 
   public static readonly commitIdLength: number = 12;
