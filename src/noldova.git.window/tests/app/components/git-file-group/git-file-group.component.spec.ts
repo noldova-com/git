@@ -145,7 +145,7 @@ describe("GitFileGroupComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.discard": null, "git.journal": new GitJournal([], true).toJson(),
       "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified), GitFileRows.staged("s.ts"), GitFileRows.changed("docs/a.md"), GitFixtures.entry("docs/new/b.md", FileState.Untracked, FileState.Untracked),
-        ...["tmp/x.log", "tmp/y.log"].map(t => GitFixtures.entry(t, FileState.Untracked, FileState.Untracked)), GitFileRows.changed("other.md")]).toJson()
+        ...["tmp/x.log", "tmp/y.log", "new/z.log"].map(t => GitFixtures.entry(t, FileState.Untracked, FileState.Untracked)), GitFileRows.changed("other.md")]).toJson()
     });
     const rows: GitFileRows = new GitFileRows(view);
     const discards = [vi.spyOn(view.state, "discardAsync")];
@@ -153,10 +153,13 @@ describe("GitFileGroupComponent", () => {
 
     const untracked: string = await rows.askDiscardAsync("tmp");
     await rows.answerDiscardAsync(".cancel", discards);
+    const single: string = await rows.askDiscardAsync("new");
+    await rows.answerDiscardAsync(".cancel", discards);
     const mixed: string = await rows.askDiscardAsync("docs");
     await rows.answerDiscardAsync(".discard", discards);
 
     expect(untracked).toBe("Discard changes?|The two files in tmp aren't tracked, so discarding deletes them. A checkpoint is kept, so you can undo it.");
+    expect(single).toBe("Discard changes?|The one file in new isn't tracked, so discarding deletes it. A checkpoint is kept, so you can undo it.");
     expect(mixed).toBe("Discard changes?|The changes to the two files in docs will be lost: each goes back to what is staged, or is deleted if it isn't tracked. A checkpoint is kept, so you can undo it.");
     expect(view.requested("git.discard")).toEqual([{ folder: GitFixtures.folder, paths: ["docs/a.md", "docs/new/b.md"], basedOn: "f1" }]);
   });
