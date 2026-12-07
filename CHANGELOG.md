@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.34
+
+- The window packages take the kit 0.0.69: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.69 instead of 0.0.68. An app moves its kit to 0.0.69 with them to keep one copy of it (#404).
+- A file or folder row in the Git view shows one focus outline around the whole row, its actions included, only when the keyboard focuses it. A click, a touch or a script that puts focus back on the row shows none, so a clicked row no longer shows the browser's focus ring (#400, #394).
+
 ## 0.0.33
 
 - The packages take desktop 0.0.39:
