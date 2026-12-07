@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { PointerFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { GitCommitDetailViewComponent } from "../../src/app/components/git-commit-detail-view/git-commit-detail-view.component.ts";
 import { GitCommitDocumentComponent } from "../../src/app/components/git-commit-document/git-commit-document.component.ts";
 import { GitDiffDocumentComponent } from "../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -90,6 +90,10 @@ export class GitViewFixture {
     await view.waitForAsync(selector);
 
     return view;
+  }
+
+  public static shownTooltip(): string {
+    return document.querySelector("nol-tooltip")?.textContent?.trim() ?? "";
   }
 
   public find<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -192,6 +196,8 @@ export class GitViewFixture {
 
   public async tooltipsWhileHoveringAsync(targets: readonly HTMLElement[], last: string): Promise<readonly string[]> {
     const seen: string[] = [];
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    await this.untilAsync(() => GitViewFixture.shownTooltip() === "");
     const observer: MutationObserver = new MutationObserver(() => {
       const shown: string = GitViewFixture.shownTooltip();
       if (shown !== "" && seen.at(-1) !== shown)
@@ -216,9 +222,5 @@ export class GitViewFixture {
 
   private static menuRows(): readonly HTMLElement[] {
     return [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
-  }
-
-  private static shownTooltip(): string {
-    return document.querySelector("nol-tooltip")?.textContent?.trim() ?? "";
   }
 }
