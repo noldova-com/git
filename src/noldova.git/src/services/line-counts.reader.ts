@@ -15,6 +15,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
+import { LimitedMap } from "../models/limited-map.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { ReadBudget } from "../models/read-budget.ts";
@@ -36,18 +37,18 @@ export class LineCountsReader {
   public async countAsync(top: string, entries: readonly StatusEntry[], filters: readonly string[], signal?: AbortSignal): Promise<StatusEntry[]> {
     const hasIndex = entries.some(t => LineCountsReader.isCounted(t.index));
     const hasWorktree = entries.some(t => LineCountsReader.isCounted(t.worktree));
-    const [index, worktree] = await Promise.all([
+    const [index, worktree, untracked] = await Promise.all([
       hasIndex ? this.readAsync(top, LineCountsReader.INDEX.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
-      hasWorktree ? this.readAsync(top, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>()
+      hasWorktree ? this.readAsync(top, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
+      LineCountsReader.countUntrackedAsync(top, entries)
     ]);
-    const budget = new ReadBudget(Resources.lineCountTotalBytes);
     const counted: StatusEntry[] = [];
     for (const entry of entries) {
-      const untracked = entry.worktree === FileState.Untracked;
-      const worktreeCounts = untracked
-        ? Object.isUndefined(entry.pathBytes) ? await LineCountsReader.countFileAsync(path.join(top, entry.path), budget) : null
+      const isUntracked = entry.worktree === FileState.Untracked;
+      const worktreeCounts = isUntracked
+        ? untracked.get(entry) ?? null
         : LineCountsReader.isCounted(entry.worktree) ? worktree.get(entry.path) ?? null : null;
-      const indexCounts = !untracked && LineCountsReader.isCounted(entry.index) ? index.get(entry.path) ?? null : null;
+      const indexCounts = !isUntracked && LineCountsReader.isCounted(entry.index) ? index.get(entry.path) ?? null : null;
       counted.push(new StatusEntry(entry.path, entry.pathBytes, entry.originalPath, entry.originalPathBytes, entry.index, entry.worktree, entry.conflict,
         entry.submodule, indexCounts, worktreeCounts));
     }
@@ -97,15 +98,36 @@ export class LineCountsReader {
     return records;
   }
 
-  private static async countFileAsync(file: string, budget: ReadBudget): Promise<LineCounts | null> {
+  private static async countUntrackedAsync(top: string, entries: readonly StatusEntry[]): Promise<Map<StatusEntry, LineCounts | null>> {
+    const files = entries.filter(t => t.worktree === FileState.Untracked && Object.isUndefined(t.pathBytes)).map(t => ({ entry: t, file: path.join(top, t.path) }));
+    const sized = await LimitedMap.mapAsync(files, Resources.filesReadAtOnce, async t => ({ ...t, size: await LineCountsReader.sizeAsync(t.file) }));
+    const budget = new ReadBudget(Resources.lineCountTotalBytes);
+    const allowed = sized.map(t => {
+      if (Object.isNull(t.size) || t.size > Math.min(Resources.lineCountFileBytes, budget.remainingBytes))
+        return { ...t, size: null };
+      budget.remainingBytes -= t.size;
+      return t;
+    });
+    const counted = await LimitedMap.mapAsync(allowed, Resources.filesReadAtOnce, async (t): Promise<[StatusEntry, LineCounts | null]> =>
+      [t.entry, Object.isNull(t.size) ? null : await LineCountsReader.countFileAsync(t.file, t.size)]);
+    return new Map(counted);
+  }
+
+  private static async sizeAsync(file: string): Promise<number | null> {
     try {
-      if (!(await lstat(file)).isFile())
+      const stats = await lstat(file);
+      return stats.isFile() ? stats.size : null;
+    } catch (error) {
+      if (FilePresence.isUnreadable(error))
         return null;
-      const content: Buffer | null = await LineCountsReader.readCappedAsync(file, Math.min(Resources.lineCountFileBytes, budget.remainingBytes));
-      if (Object.isNull(content))
-        return null;
-      budget.remainingBytes -= content.length;
-      if (content.includes(Resources.nulByte))
+      throw error;
+    }
+  }
+
+  private static async countFileAsync(file: string, limit: number): Promise<LineCounts | null> {
+    try {
+      const content: Buffer | null = await LineCountsReader.readCappedAsync(file, limit);
+      if (Object.isNull(content) || content.includes(Resources.nulByte))
         return null;
       let lines = 0;
       for (const byte of content)

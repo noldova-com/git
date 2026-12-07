@@ -15,83 +15,101 @@ LICENSE file in the root directory of this source tree.
     </button>
   }
 </nol-section-header>
-<ul class="files">
-  @for (item of items(); track item.key) {
-    @if (item.row; as row) {
-    @let isOpen = open().has(row.key);
-    @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
-    <li>
-      <div class="file" [class.open]="isOpen">
-        @if (row.group === kinds.Conflicts) {
-          <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
-            <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
-          </button>
-        } @else {
-          <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
-            <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
-          </button>
-        }
-        <span class="actions">
-          @if (isOpen) {
-            @let wrapLabel = wrapped().has(row.key) ? resources.unwrapLinesLabel : resources.wrapLinesLabel;
-            <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
-              (click)="toggleWrap(row)"></button>
-          }
-          @if (row.group !== kinds.Conflicts) {
-            @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
-            <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
-              [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>
-          }
-          @if (row.group === kinds.Changes) {
-            @let discardLabel = resources.formatDiscard(row.path);
-            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
-              [disabled]="state.busy()" (click)="discardAsync(row)"></button>
-          }
-          <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
-            [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
-        </span>
-      </div>
-      @if (isOpen) {
-        <div class="diff" [class.wrapped]="wrapped().has(row.key)">
-          @let chosenLines = chosenOf(row);
-          @let codes = codesOf(row);
-          @for (line of rowsOf(row); track $index) {
-            @if (line.line !== null) {
-              <button type="button" class="line" [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
-                [class.chosen]="chosenLines.has(line.line)" [attr.aria-pressed]="chosenLines.has(line.line)" (click)="choose(row, line.line)">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</button>
-            } @else if (line.hunk.length > 0) {
-              @let hunkLines = linesOf(row, line);
-              @let hunkLabel = hunkLabelOf(row, line);
-              <div class="line meta-line hunk">
-                <span class="hunk-text" data-truncates [nolTooltip]="line.text" [nolTooltipTruncated]="true">{{ line.text }}</span>
-                <button type="button" class="hunk-action" [disabled]="state.busy()" (click)="stageLines(row, hunkLines)">{{ hunkLabel }}</button>
+<div class="segments">
+  @for (segment of segments(); track segment.key) {
+    @if (!segment.isVirtual) {
+      <ul class="files">
+        @for (item of segment.items; track item.key) {
+          <li>
+            <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
+            @if (openRowOf(item); as row) {
+              <div class="diff" [class.wrapped]="wrapped().has(row.key)">
+                @let chosenLines = chosenOf(row);
+                @let codes = codesOf(row);
+                @for (line of rowsOf(row); track $index) {
+                  @if (line.line !== null) {
+                    <button type="button" class="line" [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
+                      [class.chosen]="chosenLines.has(line.line)" [attr.aria-pressed]="chosenLines.has(line.line)" (click)="choose(row, line.line)">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</button>
+                  } @else if (line.hunk.length > 0) {
+                    @let hunkLines = linesOf(row, line);
+                    @let hunkLabel = hunkLabelOf(row, line);
+                    <div class="line meta-line hunk">
+                      <span class="hunk-text" data-truncates [nolTooltip]="line.text" [nolTooltipTruncated]="true">{{ line.text }}</span>
+                      <button type="button" class="hunk-action" [disabled]="state.busy()" (click)="stageLines(row, hunkLines)">{{ hunkLabel }}</button>
+                    </div>
+                  } @else {
+                    <div class="line" [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
+                      [class.meta-line]="line.kind === lineKinds.Meta">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</div>
+                  }
+                }
               </div>
-            } @else {
-              <div class="line" [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
-                [class.meta-line]="line.kind === lineKinds.Meta">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</div>
             }
-          }
-        </div>
-      }
-    </li>
+          </li>
+        }
+      </ul>
     } @else {
-    @let isClosed = closed().has(item.folder);
-    <li>
-      <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
-        (click)="toggleFolder(item.folder)">
-        <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
-        <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
-        <span class="path">{{ item.name }}</span>
-      </button>
-    </li>
+      <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
+        <ul class="files">
+          <li *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
+            <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
+          </li>
+        </ul>
+      </cdk-virtual-scroll-viewport>
     }
   }
   @if (hiddenCount() > 0) {
-    <li>
-      <button type="button" class="more" (click)="showsAll.set(true)">{{ resources.formatMoreFiles(hiddenCount()) }}</button>
-    </li>
+    <ul class="files">
+      <li>
+        <button type="button" class="more" (click)="showsAll.set(true)">{{ resources.formatMoreFiles(hiddenCount()) }}</button>
+      </li>
+    </ul>
   }
-</ul>
+</div>
+
+<ng-template #itemOf let-item>
+  @if (item.row; as row) {
+    @let isOpen = open().has(row.key);
+    @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
+    <div class="file" [class.open]="isOpen">
+      @if (row.group === kinds.Conflicts) {
+        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
+          <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
+        </button>
+      } @else {
+        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
+          <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
+        </button>
+      }
+      <span class="actions">
+        @if (isOpen) {
+          @let wrapLabel = wrapped().has(row.key) ? resources.unwrapLinesLabel : resources.wrapLinesLabel;
+          <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
+            (click)="toggleWrap(row)"></button>
+        }
+        @if (row.group !== kinds.Conflicts) {
+          @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
+          <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
+            [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>
+        }
+        @if (row.group === kinds.Changes) {
+          @let discardLabel = resources.formatDiscard(row.path);
+          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
+            [disabled]="state.busy()" (click)="discardAsync(row)"></button>
+        }
+        <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
+          [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
+      </span>
+    </div>
+  } @else {
+    @let isClosed = closed().has(item.folder);
+    <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
+      (click)="toggleFolder(item.folder)">
+      <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
+      <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
+      <span class="path">{{ item.name }}</span>
+    </button>
+  }
+</ng-template>
 
 <ng-template #nameOf let-row let-name="name">
   <nol-file-badge [fileName]="row.fileName" />

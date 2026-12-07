@@ -751,6 +751,19 @@ describe("GitViewComponent", () => {
     expect([view.context.callsOf("postNotificationAsync"), view.all("[role=alert]").length]).toEqual([[[GitFixtures.failedNotice("Unstage", "The index is locked.")]], 0]);
   });
 
+  it("posts a stage refused before sending, as its request would pass the frame, as an error notification saying so", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.stage": null, "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    });
+    const noticed: Promise<void> = GitFixtures.noticedAsync(view.context, 1);
+
+    await view.state.stageAsync(Array.from({ length: 20_000 }, (_, index) => `${index}`.padStart(260, "\u0001")));
+    await noticed;
+
+    expect([view.context.callsOf("postNotificationAsync"), view.requested("git.stage")])
+      .toEqual([[[GitFixtures.failedNotice("Stage", "These files' names are too long to send together. Choose fewer files.")]], []]);
+  });
+
   it("shows a failed read as an alert, and moves the focus to the control after it once it is dismissed, never to the page", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,

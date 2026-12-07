@@ -65,6 +65,13 @@ describe("ProgramRun", () => {
     assert.deepEqual(ProgramRun.readGit(gitArguments, "/work", limits).arguments, ["add", "--", "[ab].txt"]);
   });
 
+  test("a git write of many paths sends them on its input, each literal and ended by a NUL, and none on its command line, with 10 ms more time for each", () => {
+    const run = ProgramRun.writeGitPaths(new GitArguments(["add", "--all"]), ["[ab].txt", "a b/c.txt"], "/work", "/work/.git", "/work/.git", limits);
+
+    assert.deepEqual([run.access, run.limits.milliseconds - limits.milliseconds, run.arguments, run.input.toString("utf8")],
+      [Access.Write, 20, ["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], ":(literal)[ab].txt\u0000:(literal)a b/c.txt\u0000"]);
+  });
+
   test("a gh run keeps its access and names no git folder", () => {
     const run = ProgramRun.runGh(Access.Write, ["pr", "create"], "/work", limits);
 

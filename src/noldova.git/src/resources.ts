@@ -303,6 +303,7 @@ export class Resources {
   public static readonly checkoutHooks: readonly string[] = [Resources.postCheckoutHook, Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly moveHooks: readonly string[] = [Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly posixSeparator: string = "/";
+  public static readonly trailingSeparatorsPattern: RegExp = /\/+$/u;
   public static readonly nulByte: number = 0;
   public static readonly spaceByte: number = 0x20;
   public static readonly statusFieldCounts: ReadonlyMap<string, number> = new Map([["1", 8], ["2", 9], ["u", 10], ["?", 1], ["!", 1]]);
@@ -311,6 +312,7 @@ export class Resources {
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
   public static readonly indexWriteMilliseconds: number = 60_000;
+  public static readonly pathWriteMilliseconds: number = 10;
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
@@ -499,6 +501,7 @@ export class Resources {
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   public static readonly stageArguments: readonly string[] = ["add", "--all"];
+  public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   public static readonly addCommand: string = "add";
   public static readonly createBranchArguments: readonly string[] = ["switch", "--no-track", "--create"];
   public static readonly remoteBranchArguments: readonly string[] = ["for-each-ref", "--count=1", "--format=%(refname)"];
@@ -625,6 +628,7 @@ export class Resources {
   public static readonly lineCountFileBytes: number = 1024 * 1024;
   public static readonly unwaitingReadFlags: number = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
   public static readonly lineCountTotalBytes: number = 32 * 1024 * 1024;
+  public static readonly filesReadAtOnce: number = 32;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];

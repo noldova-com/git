@@ -319,9 +319,9 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
-    registerWrite(GitNames.stageMethod, t => GitPathsParams.fromJson(t), t => new StageWriter(runner, hooks, filters, t.paths));
-    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, t.paths));
-    registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, t.paths, checkpoints));
+    registerWrite(GitNames.stageMethod, t => GitPathsParams.fromJson(t), t => new StageWriter(runner, hooks, filters, t.paths, t.all));
+    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, t.paths, t.all));
+    registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, t.paths, checkpoints, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));
     registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name));
     registerWrite(GitNames.commitMethod, t => GitCommitParams.fromJson(t), t => new CommitWriter(runner, hooks, t.message));

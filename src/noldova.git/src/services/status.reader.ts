@@ -54,7 +54,7 @@ export class StatusReader {
     const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(filters), folders.top, StatusReader.LIMITS, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    const parsed = StatusParser.parse(result.output, result.isTruncated, Resources.statusEntriesLimit);
+    const parsed = StatusParser.parse(result.output, result.isTruncated);
     const checked = await this.pointers.cleanAsync(folders.top, parsed.entries, signal);
     const [entries, fingerprint, operation, remote, upstreamId, fetchedAt] = await Promise.all([
       this.counts.countAsync(folders.top, checked.entries, filters, signal),

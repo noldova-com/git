@@ -2737,12 +2737,14 @@ export declare class GitDiffPaths {
 }
 
 /**
- * The parameters of `git.stage` and `git.unstage`: the folder, the paths and the status they are based on.
+ * The parameters of `git.stage`, `git.unstage` and `git.discard`: the folder, the paths or every change, and the status they are based on.
+ * The runtime reads the paths against that status: a path it lists is taken as it is, a folder takes the status's changes under it, and `all` takes
+ * every change, each of the call's kind: changed in the worktree to stage, staged to unstage, and changed and not a submodule to discard.
  * @example
  * ```ts
  * import { GitPathsParams, type GitStatus } from "@noldova/git.protocol";
  * export function stageAll(folder: string, status: GitStatus): GitPathsParams {
- *   return new GitPathsParams(folder, status.entries.map(t => t.path), status.fingerprint);
+ *   return new GitPathsParams(folder, [], status.fingerprint, undefined, true);
  * }
  * ```
  */
@@ -2753,7 +2755,7 @@ export declare class GitPathsParams {
   public readonly folder: string;
 
   /**
-   * The paths, 1 to 10000, each relative to the folder with `/` or `\`, 1 to 4096 characters,
+   * The paths, 1 to 20000, or none with {@link GitPathsParams.all}, each relative to the folder with `/` or `\`, 1 to 4096 characters,
    * not starting with a drive letter and a colon, which Windows reads as drive-relative, with a colon, which git reads as pathspec magic, or with a backslash,
    * which Windows reads as rooted,
    * so a file at the repository's root whose name is a letter and a colon, such as `a:b`, which Linux and macOS allow, can't be staged or unstaged,
@@ -2767,12 +2769,18 @@ export declare class GitPathsParams {
   public readonly basedOn: string;
 
   /**
+   * Whether the call takes every change of its kind in the status `basedOn` names, sending no paths; its JSON form leaves the field out when false.
+   */
+  public readonly all: boolean;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
-   * @param paths The paths; 1 to 10000, each relative to the folder.
+   * @param paths The paths; 1 to 20000, each relative to the folder, or none with `all`.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 10000, a path is empty, absolute,
+   * @param all Whether the call takes every change of its kind; false by default.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
    * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, or the fingerprint is empty.
    * @example
    * ```ts
@@ -2780,7 +2788,7 @@ export declare class GitPathsParams {
    * export const params: GitPathsParams = new GitPathsParams("/home/a/repo", ["src/a.ts"], "4f2a");
    * ```
    */
-  public constructor(folder: string, paths: readonly string[], basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, paths: readonly string[], basedOn: string, reader?: JsonReader, all?: boolean);
 
   /**
    * Reads the parameters from their JSON form.

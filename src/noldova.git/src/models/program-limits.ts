@@ -8,6 +8,7 @@
 
 import { OutputLimitInvalidException } from "../exceptions/output-limit-invalid.exception.ts";
 import { TimeLimitInvalidException } from "../exceptions/time-limit-invalid.exception.ts";
+import { Resources } from "../resources.ts";
 
 export class ProgramLimits {
   public readonly outputBytes: number;
@@ -21,5 +22,9 @@ export class ProgramLimits {
 
     this.outputBytes = outputBytes;
     this.milliseconds = milliseconds;
+  }
+
+  public forPaths(count: number): ProgramLimits {
+    return new ProgramLimits(this.outputBytes, this.milliseconds + count * Resources.pathWriteMilliseconds);
   }
 }

@@ -8,7 +8,7 @@
 
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import {
   type ConflictResolution,
   type DiffScope,
@@ -80,6 +80,7 @@ import {
   ProtocolException
 } from "@noldova/git.protocol";
 
+import { RequestTooLargeException } from "../exceptions/request-too-large.exception.ts";
 import { Resources } from "../../resources.ts";
 
 export class GitRuntimeClient {
@@ -107,7 +108,7 @@ export class GitRuntimeClient {
   }
 
   public static isFailure(error: unknown): boolean {
-    return error instanceof WindowException || GitRuntimeClient.isUnreadable(error);
+    return error instanceof WindowException || error instanceof RequestTooLargeException || GitRuntimeClient.isUnreadable(error);
   }
 
   public static isCancelled(error: unknown): boolean {
@@ -175,15 +176,23 @@ export class GitRuntimeClient {
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn));
+  }
+
+  public async stageAllAsync(folder: string, basedOn: string): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, undefined, true));
+  }
+
+  public async unstageAllAsync(folder: string, basedOn: string): Promise<void> {
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, undefined, true));
   }
 
   public async unstageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
   public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
   public async predictAsync(folder: string, id: string, action: PredictionAction): Promise<GitPrediction> {
@@ -408,6 +417,15 @@ export class GitRuntimeClient {
       }
       listener(folder);
     });
+  }
+
+  // Refuses a request whose JSON passes the frame Noldova Desktop carries, as paths of control characters, each six bytes escaped, can; one fingerprint
+  // can't be split across requests.
+  private async requestPathsAsync(method: string, params: GitPathsParams): Promise<void> {
+    const json: JsonObject = params.toJson();
+    if (new TextEncoder().encode(JSON.stringify(json)).length > Resources.requestBytesMaximum)
+      throw new RequestTooLargeException();
+    await this.context.requestAsync(method, json);
   }
 
   private static isUnreadable(error: unknown): boolean {

@@ -15,7 +15,7 @@ export class PathBatches {
     let batch: string[] = [];
     let size = 0;
     for (const path of paths) {
-      const cost = path.length + Resources.pathQuotingCost;
+      const cost = Resources.literalPathMagic.length + path.length + Resources.pathQuotingCost;
       if (batch.length > 0 && size + cost > Resources.pathBatchBytes) {
         batches.push(batch);
         batch = [];

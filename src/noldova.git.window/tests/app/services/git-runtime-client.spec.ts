@@ -16,6 +16,7 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it } from "vitest";
 
+import { RequestTooLargeException } from "../../../src/app/exceptions/request-too-large.exception.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
@@ -30,6 +31,22 @@ class DetailedError extends Error {
 
 describe("GitRuntimeClient", () => {
   const folder: string = "/work/project";
+
+  it("refuses a stage, unstage or discard whose request would pass the frame, sending nothing, and sends one that fits it", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.stage": null, "git.unstage": null, "git.discard": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const escaped: readonly string[] = Array.from({ length: 20_000 }, (_, index) => `${index}`.padStart(260, "\u0001"));
+    const wide: readonly string[] = Array.from({ length: 20_000 }, (_, index) => `${index}`.padStart(260, "\u0800"));
+    const refused = { name: "RequestTooLargeException", message: "These files' names are too long to send together. Choose fewer files." };
+
+    await expect(client.stageAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await expect(client.unstageAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await expect(client.discardAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await client.stageAsync("/work/site", wide, "f1");
+
+    expect([GitRuntimeClient.isFailure(new RequestTooLargeException()), context.callsOf("requestAsync").map(t => t[0])]).toEqual([true, ["git.stage"]]);
+  });
 
   it("reads the remote branches' counts against HEAD, and parses the answer", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -220,6 +237,8 @@ describe("GitRuntimeClient", () => {
 
     await client.stageAsync(folder, ["a.txt"], "f1");
     await client.unstageAsync(folder, ["b.txt"], "f2");
+    await client.stageAllAsync(folder, "f2");
+    await client.unstageAllAsync(folder, "f2");
     await client.createBranchAsync(folder, "feature", "f3");
     await client.switchBranchAsync(folder, "main", "f4");
     await client.commitAsync(folder, "Fix it", "f5");
@@ -241,6 +260,8 @@ describe("GitRuntimeClient", () => {
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.stage", { folder, paths: ["a.txt"], basedOn: "f1" }],
       ["git.unstage", { folder, paths: ["b.txt"], basedOn: "f2" }],
+      ["git.stage", { folder, paths: [], basedOn: "f2", all: true }],
+      ["git.unstage", { folder, paths: [], basedOn: "f2", all: true }],
       ["git.createBranch", { folder, name: "feature", basedOn: "f3" }],
       ["git.switchBranch", { folder, name: "main", basedOn: "f4" }],
       ["git.commit", { folder, message: "Fix it", basedOn: "f5" }],

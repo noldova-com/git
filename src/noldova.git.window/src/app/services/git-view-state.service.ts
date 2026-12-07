@@ -376,7 +376,11 @@ export class GitViewStateService {
   }
 
   public stageAllAsync(): Promise<boolean> {
-    return this.stageAsync(this.groups().filter(t => t.kind === GitFileGroupKind.Changes).flatMap(t => t.rows.map(row => row.path)));
+    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAllAsync(folder, basedOn));
+  }
+
+  public unstageAllAsync(): Promise<boolean> {
+    return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAllAsync(folder, basedOn));
   }
 
   public async newBranchAsync(): Promise<void> {
