@@ -41,6 +41,22 @@ class DebugLines {
   }
 }
 
+class LinesRunner extends ProcessRunner {
+  public readonly calls: unknown[] = [];
+  private readonly lines: readonly string[];
+
+  public constructor(lines: readonly string[]) {
+    super();
+    this.lines = lines;
+  }
+
+  public override runReadingLinesAsync(program: string, parameters: readonly string[], folder: string, environment: NodeJS.ProcessEnv,
+    read: (line: string) => boolean): Promise<number> {
+    this.calls.push([program, parameters, folder, environment, this.lines.map(read)]);
+    return Promise.resolve(5);
+  }
+}
+
 describe("BrowserSessionStages", () => {
   it("reports nothing when no session failed to connect, whatever stages it read", () => {
     assert.deepEqual(DebugLines.reportOf([DebugLines.provider("[chromium] prewarming the browser"), DebugLines.provider(`[${first}][chromium] the page is ready`),
@@ -94,12 +110,12 @@ describe("BrowserSessionStages", () => {
 
   it("runs a test run with its namespaces added to the environment's DEBUG, reads its lines into the stages, and returns its exit code", async () => {
     const stages = new BrowserSessionStages();
-    const lines = JSON.stringify(`${DebugLines.provider(`[${first}][chromium] ${opening}`)}\n${failure}\n`);
-    const script = `process.stdout.write(${lines}, () => process.exit(process.env.DEBUG === "vite:config,${namespaces}" ? 5 : 9));`;
+    const runner = new LinesRunner([DebugLines.provider(`[${first}][chromium] ${opening}`), command, failure]);
 
-    const exitCode = await stages.runAsync(new ProcessRunner(), process.execPath, ["-e", script], process.cwd(), { ...process.env, DEBUG: "vite:config" });
+    const exitCode = await stages.runAsync(runner, "ng", ["test"], "src/noldova.git.window", { PATH: "bin", DEBUG: "vite:config" });
 
-    assert.deepEqual([exitCode, stages.report()], [5, DebugLines.reportOf([DebugLines.provider(`[${first}][chromium] ${opening}`), failure])]);
+    assert.deepEqual([exitCode, runner.calls, stages.report()], [5, [["ng", ["test"], "src/noldova.git.window", { PATH: "bin", DEBUG: `vite:config,${namespaces}` }, [true, false, true]]],
+      DebugLines.reportOf([DebugLines.provider(`[${first}][chromium] ${opening}`), failure])]);
   });
 });
 
