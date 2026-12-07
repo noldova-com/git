@@ -808,8 +808,6 @@ export class Resources {
   public static readonly undoApplyUnread: string = "What the apply left in its paths was not noted, so undoing it could lose a change made since. Nothing was undone.";
   public static readonly fingerprintHash: string = "sha256";
   public static readonly undoOtherWorktree: string = "The write was made in another worktree of this repository, so it can only be undone there.";
-  public static readonly checkpointsService: string = "checkpoints.service";
-  public static readonly checkpointsMethods: readonly string[] = ["captureAsync", "previewRestoreAsync", "restoreAsync"];
   public static readonly checkpointIdentityPrefix: string = "git-";
   public static readonly checkpointIdentityHash: string = "sha256";
   public static readonly checkpointIdentityLength: number = 40;

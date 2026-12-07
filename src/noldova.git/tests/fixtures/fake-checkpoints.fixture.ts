@@ -10,7 +10,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 
 import {
-  CaptureMode, CaptureOutcome, type CaptureRequest, CaptureResult, Checkpoint, PreviewOutcome, type PreviewRequest, PreviewResult, RestoreOutcome,
+  CaptureMode, CaptureOutcome, type CaptureRequest, CaptureResult, Checkpoint, CheckpointsNames, PreviewOutcome, type PreviewRequest, PreviewResult, RestoreOutcome,
   RestorePlan, type RestoreRequest, RestoreResult
 } from "@noldova/checkpoints.protocol";
 
@@ -20,6 +20,7 @@ export class FakeCheckpoints implements ICheckpoints {
   public static readonly id: string = "01928f6e-7a3b-7c4d-8e5f-0a1b2c3d4e5f";
   private static readonly STATE: string = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
+  public readonly [CheckpointsNames.serviceBrand]: true = true;
   public readonly captures: CaptureRequest[] = [];
   public readonly captureSignals: (AbortSignal | undefined)[] = [];
   public readonly previews: PreviewRequest[] = [];
