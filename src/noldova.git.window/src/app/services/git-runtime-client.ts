@@ -8,7 +8,7 @@
 
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import {
   type ConflictResolution,
   type DiffScope,
@@ -68,6 +68,8 @@ import {
   GitResolveParams,
   GitSaveFileParams,
   GitStatus,
+  GitStatusEntries,
+  GitStatusEntriesParams,
   GitTagAtParams,
   GitTagParams,
   GitUndoCancelParams,
@@ -80,6 +82,7 @@ import {
   ProtocolException
 } from "@noldova/git.protocol";
 
+import { RequestTooLargeException } from "../exceptions/request-too-large.exception.ts";
 import { Resources } from "../../resources.ts";
 
 export class GitRuntimeClient {
@@ -107,7 +110,7 @@ export class GitRuntimeClient {
   }
 
   public static isFailure(error: unknown): boolean {
-    return error instanceof WindowException || GitRuntimeClient.isUnreadable(error);
+    return error instanceof WindowException || error instanceof RequestTooLargeException || GitRuntimeClient.isUnreadable(error);
   }
 
   public static isCancelled(error: unknown): boolean {
@@ -115,7 +118,15 @@ export class GitRuntimeClient {
   }
 
   public async statusAsync(folder: string): Promise<GitStatus> {
-    return GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+    for (let attempt = 1; ; attempt++) {
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      try {
+        return await this.restOfAsync(folder, status);
+      } catch (error) {
+        if (attempt >= Resources.statusReadAttempts || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale)
+          throw error;
+      }
+    }
   }
 
   public async branchesAsync(folder: string): Promise<GitBranches> {
@@ -175,15 +186,23 @@ export class GitRuntimeClient {
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn));
+  }
+
+  public async stageAllAsync(folder: string, basedOn: string): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, true));
+  }
+
+  public async unstageAllAsync(folder: string, basedOn: string): Promise<void> {
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, true));
   }
 
   public async unstageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
   public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn).toJson());
+    await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
   public async predictAsync(folder: string, id: string, action: PredictionAction): Promise<GitPrediction> {
@@ -410,7 +429,30 @@ export class GitRuntimeClient {
     });
   }
 
+  // Refuses a request whose JSON passes the frame Noldova Desktop carries, as paths of control characters, each six bytes escaped, can; one fingerprint
+  // can't be split across requests.
+  private async requestPathsAsync(method: string, params: GitPathsParams): Promise<void> {
+    const json: JsonObject = params.toJson();
+    if (new TextEncoder().encode(JSON.stringify(json)).length > Resources.requestBytesMaximum)
+      throw new RequestTooLargeException();
+    await this.context.requestAsync(method, json);
+  }
+
   private static isUnreadable(error: unknown): boolean {
     return error instanceof JsonException || error instanceof ProtocolException;
+  }
+
+  private async restOfAsync(folder: string, status: GitStatus): Promise<GitStatus> {
+    const entries = [...status.entries];
+    for (let more = status.more; more;) {
+      const page = GitStatusEntries.fromJson(await this.context.requestAsync(GitNames.statusEntriesMethod,
+        new GitStatusEntriesParams(folder, status.fingerprint, entries.length).toJson()));
+      for (const entry of page.entries)
+        entries.push(entry);
+      more = page.more;
+    }
+
+    return status.more ? new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote,
+      status.uncheckedLfsFiles, status.fetchedAt) : status;
   }
 }

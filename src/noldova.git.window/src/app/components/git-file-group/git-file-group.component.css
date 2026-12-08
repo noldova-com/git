@@ -47,6 +47,12 @@ nol-git-file-layout-button {
   cursor: default;
 }
 
+.segments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+}
+
 .files {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -54,6 +60,17 @@ nol-git-file-layout-button {
   margin: 0 calc(-1 * var(--git-row-outset));
   padding: 0;
   list-style: none;
+}
+
+.run {
+  display: block;
+  margin: 0 calc(-1 * var(--git-row-outset)) -0.125rem;
+  container-type: inline-size;
+}
+
+.run .files {
+  width: 100cqi;
+  margin: 0;
 }
 
 .file,
@@ -111,6 +128,13 @@ nol-git-file-layout-button {
 
   @media (forced-colors: active) {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+/* The virtual run clips what passes its edges, so forced colours' wider outline stays inside the row there. */
+.run :is(.file, .folder-row).keyboard-focused:focus-within {
+  @media (forced-colors: active) {
+    outline-offset: calc(var(--nol-border-width) * -2);
   }
 }
 

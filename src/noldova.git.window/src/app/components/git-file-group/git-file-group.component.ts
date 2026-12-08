@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal,
   untracked, type WritableSignal } from "@angular/core";
@@ -20,6 +21,7 @@ import { GitFileTone } from "../../enums/git-file-tone.ts";
 import { GitCodeSpan } from "../../models/git-code-span.ts";
 import { GitDiffRow } from "../../models/git-diff-row.ts";
 import type { GitFileItem } from "../../models/git-file-item.ts";
+import { GitFileSegment } from "../../models/git-file-segment.ts";
 import type { GitFileGroup } from "../../models/git-file-group.ts";
 import type { GitFileRow } from "../../models/git-file-row.ts";
 import { Resources } from "../../../resources.ts";
@@ -34,8 +36,8 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, SectionHeaderActionDirective, SectionHeaderComponent,
-    SectionHeaderDetailDirective, TooltipDirective],
+  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, ScrollingModule,
+    SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
 })
@@ -63,6 +65,9 @@ export class GitFileGroupComponent {
   });
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly items: Signal<readonly GitFileItem[]> = computed(() => GitFileTree.itemsOf(this.shownRows(), this.state.fileLayout(), this.closed()));
+  protected readonly trackItem = (_index: number, item: GitFileItem): string => item.key;
+  protected readonly segments: Signal<readonly GitFileSegment[]> = computed(() => GitFileSegment.of(this.items(), this.open(), Resources.fileRunDrawnMaximum));
+  protected readonly rowPixels: number = Resources.fileRowRem * parseFloat(getComputedStyle(document.documentElement).fontSize);
   protected readonly hiddenCount: Signal<number> = computed(() => this.group().rows.length - this.shownRows().length);
   protected readonly codes: Signal<ReadonlyMap<string, readonly (readonly GitCodeSpan[])[]>> = computed(() => {
     const open: ReadonlySet<string> = this.open();
@@ -98,6 +103,10 @@ export class GitFileGroupComponent {
     this.open.update(t => GitFileGroupComponent.toggled(t, row.key));
     if (this.open().has(row.key))
       this.load(row);
+  }
+
+  protected openRowOf(item: GitFileItem): GitFileRow | null {
+    return !Object.isNull(item.row) && this.open().has(item.row.key) ? item.row : null;
   }
 
   protected insetOf(depth: number): number | null {
@@ -149,8 +158,7 @@ export class GitFileGroupComponent {
   }
 
   protected moveAll(): void {
-    const paths: readonly string[] = this.group().rows.map(t => t.path);
-    void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAsync(paths) : this.state.stageAsync(paths));
+    void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAllAsync() : this.state.stageAllAsync());
   }
 
   protected move(row: GitFileRow): void {

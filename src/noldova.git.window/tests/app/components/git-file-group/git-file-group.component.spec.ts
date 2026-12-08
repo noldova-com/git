@@ -92,10 +92,10 @@ describe("GitFileGroupComponent", () => {
     expect(rows.listed()).toEqual(["src/s.ts", "src/a.ts", "z.ts", "docs/c.md", "src/b.ts", "src/app/deep/d.ts"]);
   });
 
-  it("stages and unstages a row or a whole group by its paths", async () => {
+  it("stages and unstages a row by its path, and a whole group as every change of the status it shows", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null, "git.status": GitFixtures.status(entries).toJson() });
     const rows: GitFileRows = new GitFileRows(view);
-    const writes = [vi.spyOn(view.state, "stageAsync"), vi.spyOn(view.state, "unstageAsync")];
+    const writes = [vi.spyOn(view.state, "stageAsync"), vi.spyOn(view.state, "unstageAsync"), vi.spyOn(view.state, "stageAllAsync"), vi.spyOn(view.state, "unstageAllAsync")];
 
     await rows.clickInGroupAsync(1, ".file .move", writes);
     await rows.clickInGroupAsync(2, ".move-all", writes);
@@ -105,8 +105,8 @@ describe("GitFileGroupComponent", () => {
     const folder: string = GitFixtures.folder;
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
       ["git.stage", { folder, paths: ["a.ts"], basedOn: "f1" }],
-      ["git.unstage", { folder, paths: ["src/b.ts"], basedOn: "f1" }],
-      ["git.stage", { folder, paths: ["docs/c.md", "d.ts", "e.png"], basedOn: "f1" }],
+      ["git.unstage", { folder, paths: [], basedOn: "f1", all: true }],
+      ["git.stage", { folder, paths: [], basedOn: "f1", all: true }],
       ["git.unstage", { folder, paths: ["src/b.ts"], basedOn: "f1" }]
     ]);
   });

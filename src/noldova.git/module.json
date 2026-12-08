@@ -10,6 +10,7 @@
   "contributes": {
     "methods": [
       "git.status",
+      "git.statusEntries",
       "git.diff",
       "git.diffTotals",
       "git.branches",

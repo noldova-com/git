@@ -49,7 +49,7 @@ describe("StatusParser", () => {
       `1 .M SCMU 160000 160000 160000 ${ID} ${ID} module`,
       "? new dir/untracked.txt",
       "! build/out.txt"
-    ), false, 100);
+    ), false);
 
     assert.deepEqual(json(status), {
       branch: "feature/login",
@@ -80,37 +80,36 @@ describe("StatusParser", () => {
     const kinds = [["DD", ConflictKind.BothDeleted], ["AU", ConflictKind.AddedByUs], ["UD", ConflictKind.DeletedByThem], ["UA", ConflictKind.AddedByThem],
       ["DU", ConflictKind.DeletedByUs], ["AA", ConflictKind.BothAdded], ["UU", ConflictKind.BothModified]] as const;
 
-    const status = StatusParser.parse(output(...kinds.map(([states]) => `u ${states} N... 100644 100644 100644 100644 ${ID} ${ID} ${ID} ${states}.txt`)), false, 100);
+    const status = StatusParser.parse(output(...kinds.map(([states]) => `u ${states} N... 100644 100644 100644 100644 ${ID} ${ID} ${ID} ${states}.txt`)), false);
 
     assert.deepEqual(status.entries.map(t => t.conflict), kinds.map(([, kind]) => kind));
   });
 
   test("reads a repository with no commits, a detached HEAD, and a gone upstream", () => {
-    assert.deepEqual(json(StatusParser.parse(output("# branch.oid (initial)", "# branch.head main"), false, 100)),
+    assert.deepEqual(json(StatusParser.parse(output("# branch.oid (initial)", "# branch.head main"), false)),
       { branch: "main", head: null, upstream: null, entries: [], truncated: false, fingerprint: "f", operation: null, remote: null, uncheckedLfsFiles: 0, fetchedAt: null });
-    assert.deepEqual(json(StatusParser.parse(output(`# branch.oid ${HEAD}`, "# branch.head (detached)", "# branch.upstream origin/old"), false, 100)),
+    assert.deepEqual(json(StatusParser.parse(output(`# branch.oid ${HEAD}`, "# branch.head (detached)", "# branch.upstream origin/old"), false)),
       { branch: null, head: HEAD, upstream: { name: "origin/old", ahead: 0, behind: 0, gone: true, id: null }, entries: [], truncated: false, fingerprint: "f", operation: null,
         remote: null, uncheckedLfsFiles: 0, fetchedAt: null });
   });
 
   test("keeps a path that isn't UTF-8 as its bytes beside a readable text, and reads output with no final separator", () => {
-    const status = StatusParser.parse(Buffer.concat([Buffer.from("? caf"), Buffer.from([0xe9]), Buffer.from(".txt\0? last.txt")]), false, 100);
+    const status = StatusParser.parse(Buffer.concat([Buffer.from("? caf"), Buffer.from([0xe9]), Buffer.from(".txt\0? last.txt")]), false);
 
     assert.deepEqual(status.entries.map(t => [t.path, t.pathBytes]), [["caf�.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x2e, 0x74, 0x78, 0x74]).toString("base64")], ["last.txt", undefined]]);
   });
 
-  test("stops at the entries limit and says the status was cut", () => {
-    const status = StatusParser.parse(output("? a.txt", "? b.txt", "? c.txt"), false, 2);
+  test("reads every entry, past the old limit of 10,000, and says the status is whole", () => {
+    const status = StatusParser.parse(output(...Array.from({ length: 25_000 }, (_, index) => `? f${index}.txt`)), false);
 
-    assert.deepEqual(status.entries.map(t => t.path), ["a.txt", "b.txt"]);
-    assert.equal(status.truncated, true);
+    assert.deepEqual([status.entries.length, status.entries.at(-1)?.path, status.truncated], [25_000, "f24999.txt", false]);
   });
 
   test("leaves out the entry that a cut output ends in, also a rename whose original path was cut", () => {
-    assert.deepEqual(json(StatusParser.parse(Buffer.from("? a.txt\0? b.t"), true, 100))["entries"], [
+    assert.deepEqual(json(StatusParser.parse(Buffer.from("? a.txt\0? b.t"), true))["entries"], [
       { path: "a.txt", originalPath: null, index: FileState.Untracked, worktree: FileState.Untracked, conflict: null, submodule: null, indexCounts: null, worktreeCounts: null }
     ]);
-    const renamed = StatusParser.parse(Buffer.from(`2 R. N... 100644 100644 100644 ${ID} ${ID} R100 new.txt\0old`), true, 100);
+    const renamed = StatusParser.parse(Buffer.from(`2 R. N... 100644 100644 100644 ${ID} ${ID} R100 new.txt\0old`), true);
     assert.deepEqual(renamed.entries, []);
     assert.equal(renamed.truncated, true);
   });
@@ -128,6 +127,6 @@ describe("StatusParser", () => {
     ["a branch without a name", ["# branch.head "], "values the status model refuses"]
   ] as const)
     test(`fails on ${label}, naming it without git's bytes`, () => {
-      assert.throws(() => StatusParser.parse(output(...records), false, 100), unreadable(part));
+      assert.throws(() => StatusParser.parse(output(...records), false), unreadable(part));
     });
 });
