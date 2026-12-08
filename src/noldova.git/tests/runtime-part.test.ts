@@ -920,6 +920,15 @@ describe("RuntimePart", () => {
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
     });
 
+    it("takes no service without the checkpoints protocol's brand as the checkpoints module's, even one with its methods", async () => {
+      const lookAlike = { captureAsync: () => null, previewRestoreAsync: () => null, restoreAsync: () => null };
+      context.answer("findService", <T extends object>(_name: string, guard: (service: object) => service is T): T | null => guard(lookAlike) ? lookAlike : null);
+
+      const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder }));
+
+      assert.equal(journal.checkpoints, false);
+    });
+
     it("cancels a running undo for the connection that started it with the same progress id only until it starts writing, publishing its progress then", async () => {
       const checkpoints = new FakeCheckpoints();
       context.answer("findService", <T extends object>(_name: string, guard: (service: object) => service is T): T | null => guard(checkpoints) ? checkpoints : null);
