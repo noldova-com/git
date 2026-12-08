@@ -83,7 +83,7 @@ export class WriteRunner {
         }
       }));
     } finally {
-      write.steps?.write();
+      write.times?.write();
     }
   }
 
@@ -134,7 +134,7 @@ export class WriteRunner {
 
   private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal): Promise<GitStatus> {
     const read = (): Promise<GitStatus> => this.statuses.readAsync(folders, signal);
-    const status = await (Object.isUndefined(write.steps) ? read() : write.steps.timeAsync(Resources.statusStep, read));
+    const status = await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);

@@ -38,7 +38,7 @@ export class DiscardWriter implements IGitWrite {
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
 
-  public readonly steps: StepTimes;
+  public readonly times: StepTimes;
   public checkpoint: IWriteCheckpoint | null = null;
 
   public constructor(runner: ProgramRunner, paths: readonly string[], checkpoints: CheckpointStore, log: StepLog) {
@@ -46,7 +46,7 @@ export class DiscardWriter implements IGitWrite {
     this.paths = paths;
     this.checkpoints = checkpoints;
     this.names = new StoredNamesReader(runner);
-    this.steps = log.start(Resources.formatDiscardSteps(paths.length));
+    this.times = log.start(Resources.formatDiscardSteps(paths.length));
   }
 
   public get undo(): UndoMode {
@@ -68,8 +68,8 @@ export class DiscardWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     if (this.checkpoints.isAvailable) {
       const present = new Set(status.entries.filter(t => t.worktree !== FileState.Deleted).map(t => t.path));
-      const stored = await this.steps.timeAsync(Resources.namesStep, () => this.names.readAsync(folders.top, this.paths, present, signal));
-      const id = await this.steps.timeAsync(Resources.captureStep,
+      const stored = await this.times.timeAsync(Resources.namesStep, () => this.names.readAsync(folders.top, this.paths, present, signal));
+      const id = await this.times.timeAsync(Resources.captureStep,
         () => this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), stored, CapturedChange.Discard, signal));
       this.checkpoint = Object.isNull(id) ? null : new WriteCheckpoint(id, stored);
     }
@@ -84,7 +84,7 @@ export class DiscardWriter implements IGitWrite {
 
   private async runStepAsync(step: string, gitArguments: GitArguments, paths: readonly string[], folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
     if (paths.length > 0)
-      await this.steps.timeAsync(step, () => this.runEachAsync(gitArguments, paths, folders, signal));
+      await this.times.timeAsync(step, () => this.runEachAsync(gitArguments, paths, folders, signal));
   }
 
   private async runEachAsync(gitArguments: GitArguments, paths: readonly string[], folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
