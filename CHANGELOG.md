@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.35
+
+- The Git view shows every change, no longer only the first 10,000, and stage, unstage and discard take any number of them (#414, #399):
+  - `git.status` lists every entry within its 32 MiB output. Past 4 MiB of entries it answers the first page with `more: true`, and the new `git.statusEntries` (`GitStatusEntriesParams`, `GitStatusEntries`) answers the rest by fingerprint and count. `GitStatus` gains `more`, a constructor argument before `reader`, so a caller that passes `reader` positionally moves it one place.
+  - `@noldova/git.protocol`'s `GitPathsParams` gains `all`, every change of the call's kind with no paths, which Stage all and Unstage all send, and takes up to 20,000 paths, up from 10,000. A folder path stands for the status's changes under it.
+  - `git.stage`, `git.unstage` and a discard's `git restore` run one git command for any number of paths, with the paths on its input, so the command log shows that command without them.
+  - A long Changes list draws only the rows near the screen.
+- The repository picker's open list gives each repository its full path on a third line, under its branch, cut with an ellipsis and shown whole in a tooltip, so two clones with the same name and branch read differently (#412, #387).
+- `@noldova/git` finds the checkpoints module's service with `@noldova/checkpoints.protocol`'s `CheckpointsService.is`, by the protocol's brand, so a service under `checkpoints.service` that only has the same method names is no longer taken (#419, #212).
+
 ## 0.0.34
 
 - The window packages take the kit 0.0.69: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.69 instead of 0.0.68. An app moves its kit to 0.0.69 with them to keep one copy of it (#404).
