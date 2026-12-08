@@ -501,7 +501,9 @@ export class Resources {
   public static readonly removeCachedArguments: readonly string[] = ["rm", "--cached", "-r", "--quiet", "--force"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
-  public static readonly stageArguments: readonly string[] = ["add", "--all"];
+  public static readonly stageArguments: readonly string[] = ["add", "--all", "--verbose"];
+  // Paths one git add stages: a stage of more runs in batches, each counted for progress as it ends.
+  public static readonly stageBatchPaths: number = 2_500;
   public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   public static readonly addCommand: string = "add";
   public static readonly createBranchArguments: readonly string[] = ["switch", "--no-track", "--create"];

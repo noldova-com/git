@@ -388,7 +388,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.indexHooks, [Resources.postIndexChangeHook]);
     assert.deepEqual(Resources.restoreStagedArguments, ["restore", "--staged"]);
     assert.deepEqual(Resources.removeCachedArguments, ["rm", "--cached", "-r", "--quiet", "--force"]);
-    assert.deepEqual(Resources.stageArguments, ["add", "--all"]);
+    assert.deepEqual(Resources.stageArguments, ["add", "--all", "--verbose"]);
     assert.equal(Resources.addCommand, "add");
     assert.deepEqual(Resources.createBranchArguments, ["switch", "--no-track", "--create"]);
     assert.deepEqual(Resources.remoteBranchArguments, ["for-each-ref", "--count=1", "--format=%(refname)"]);

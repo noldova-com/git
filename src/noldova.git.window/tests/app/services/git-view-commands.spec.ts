@@ -75,7 +75,7 @@ describe("GitViewCommands", () => {
 
     expect(["git.fetch", "git.pull", "git.push", "git.stash", "git.stage", "git.commit"].map(t => view.requested(t).length)).toEqual([1, 1, 1, 1, 1, 1]);
     expect([view.requested("git.stage")[0], view.requested("git.commit")[0]]).toEqual([
-      { folder: GitFixtures.folder, paths: [], basedOn: "f1", all: true }, { folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }
+      { folder: GitFixtures.folder, paths: [], basedOn: "f1", all: true, progress: expect.any(String) }, { folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }
     ]);
   });
 

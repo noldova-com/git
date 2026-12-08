@@ -54,7 +54,7 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     rows.rowOf(last)?.querySelector<HTMLElement>(".move")?.click();
     await view.untilAsync(() => view.requested("git.stage").length > 0);
 
-    expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: [last], basedOn: "f1" }]);
+    expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: [last], basedOn: "f1", progress: expect.any(String) }]);
   });
 
   it("moves the keyboard focus row after row across the edge of the rows first drawn, forward and back, keeping the focused row on screen", async () => {

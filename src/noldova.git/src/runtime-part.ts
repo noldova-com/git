@@ -45,6 +45,7 @@ import {
   GitUndoCommitParams,
   GitUndoCancelParams,
   GitUndoParams,
+  GitStageProgress,
   GitUndoProgress,
   ResetMode,
   GitResolveParams,
@@ -326,7 +327,20 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
-    registerWrite(GitNames.stageMethod, t => GitPathsParams.fromJson(t), t => new StageWriter(runner, hooks, filters, t.paths, t.all));
+    const stageProgress = context.declareEvent(GitNames.stageProgressEvent);
+    context.registerMethod(GitNames.stageMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        const window = windowOf(request.client, request.window);
+        const params = GitPathsParams.fromJson(request.payload);
+        const progress = params.progress;
+        const onProgress = Object.isNull(progress)
+          ? null
+          : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
+        await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, new StageWriter(runner, hooks, filters, params.paths, params.all, onProgress), null,
+          request.signal);
+        return null;
+      })
+    });
     registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, t.paths, t.all));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, t.paths, checkpoints, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));

@@ -12,7 +12,7 @@ import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
-  type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitStatus, type RebaseStep, UndoMode
+  type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -66,6 +66,8 @@ export class GitViewStateService {
   private running: string = "";
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
+  // The running stage's progress, once it has run long enough to show it.
+  public readonly staging: WritableSignal<GitStageProgress | null> = signal(null);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
   public readonly message: WritableSignal<string> = signal("");
@@ -267,7 +269,7 @@ export class GitViewStateService {
   }
 
   public stageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
+    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress)));
   }
 
   public unstageAsync(paths: readonly string[]): Promise<boolean> {
@@ -303,6 +305,32 @@ export class GitViewStateService {
         this.undoing.set(null);
       }
     }, true);
+  }
+
+  // Runs a stage with a progress id, and shows its latest progress once it has run for a while, until it ends.
+  private async showingStageAsync(stage: (progress: string) => Promise<void>): Promise<void> {
+    const progress: string = crypto.randomUUID();
+    let latest: GitStageProgress = new GitStageProgress(progress, 0, 0);
+    let isShown: boolean = false;
+    const stop: () => void = this.client.onStageProgress(t => {
+      if (t.progress !== progress)
+        return;
+      latest = t;
+      if (isShown)
+        this.staging.set(t);
+    });
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+      isShown = true;
+      this.staging.set(latest);
+    }, Resources.stageProgressDelayMilliseconds);
+    try {
+      await stage(progress);
+    }
+    finally {
+      clearTimeout(timer);
+      stop();
+      this.staging.set(null);
+    }
   }
 
   // Stops the running undo while it still waits or checks; once it writes, the runtime ignores a cancel, so Cancel is off then.
@@ -376,7 +404,7 @@ export class GitViewStateService {
   }
 
   public stageAllAsync(): Promise<boolean> {
-    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAllAsync(folder, basedOn));
+    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAllAsync(folder, basedOn, progress)));
   }
 
   public unstageAllAsync(): Promise<boolean> {

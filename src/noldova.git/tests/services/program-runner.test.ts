@@ -182,6 +182,20 @@ describe("ProgramRunner", () => {
     assert.deepEqual(supervisor.events, ["start -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt", "exit -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt"]);
   });
 
+  test("output a listener watches is kept up to the limit and never stops the program, which writes it all to the listener", async () => {
+    await repository.writeAsync("big.txt", Buffer.alloc(2 * 1024 * 1024, "x"));
+    await repository.runGitAsync(["add", "big.txt"]);
+    const show = new GitArguments(["cat-file", "blob"]).withRevisions([":big.txt"]);
+    const chunks: Buffer[] = [];
+
+    const result = await runner.runAsync(ProgramRun.readGit(show, repository.folder, new ProgramLimits(1024 * 1024, 30_000)).watchingOutput(t => chunks.push(t)));
+
+    assert.equal(result.exit.code, 0);
+    assert.equal(result.isTruncated, true);
+    assert.equal(result.output.length, 1024 * 1024);
+    assert.equal(Buffer.concat(chunks).length, 2 * 1024 * 1024);
+  });
+
   test("output exactly at the limit is whole", async () => {
     const result = await runner.runAsync(ProgramRun.runGh(Access.Read, ["print"], repository.folder, new ProgramLimits("printed\n".length, 30_000)));
 

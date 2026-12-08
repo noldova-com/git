@@ -104,9 +104,9 @@ describe("GitFileGroupComponent", () => {
 
     const folder: string = GitFixtures.folder;
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
-      ["git.stage", { folder, paths: ["a.ts"], basedOn: "f1" }],
+      ["git.stage", { folder, paths: ["a.ts"], basedOn: "f1", progress: expect.any(String) }],
       ["git.unstage", { folder, paths: [], basedOn: "f1", all: true }],
-      ["git.stage", { folder, paths: [], basedOn: "f1", all: true }],
+      ["git.stage", { folder, paths: [], basedOn: "f1", all: true, progress: expect.any(String) }],
       ["git.unstage", { folder, paths: ["src/b.ts"], basedOn: "f1" }]
     ]);
   });

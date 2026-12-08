@@ -59,4 +59,15 @@ describe("GitPathsParams", () => {
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: "a", basedOn: "f" }), { name: "JsonException", path: "$.paths" });
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f", force: true }), { name: "ProtocolFieldException", field: "$.force" });
   });
+
+  it("carries a progress id only when given one, reading back the same, and refuses an empty or multi-line id, naming its path", () => {
+    const params = new GitPathsParams("/repo", [], "f1", true, "s1");
+
+    assert.deepEqual([params.progress, params.toJson(), new GitPathsParams("/repo", ["a"], "f1").progress], [
+      "s1", { folder: "/repo", paths: [], basedOn: "f1", all: true, progress: "s1" }, null]);
+    assert.deepEqual(GitPathsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", progress: "" }), { name: "ProtocolFieldException", field: "$.progress" });
+    assert.throws(() => new GitPathsParams("/repo", ["a"], "f1", false, "s\n1"), { name: "ProtocolFieldException", field: "progress" });
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", progress: 1 }), { name: "JsonException", path: "$.progress" });
+  });
 });

@@ -17,6 +17,8 @@ export interface IGitWrite {
   readonly undo: UndoMode;
   readonly checkpoint?: IWriteCheckpoint | null;
   readonly dropped?: string | null;
+  /** True once the write has changed the repository, so a failure after that still records what it changed, for one undo. */
+  readonly hasWritten?: boolean;
 
   refuse(status: GitStatus): void;
 

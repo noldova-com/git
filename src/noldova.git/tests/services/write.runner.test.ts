@@ -57,6 +57,7 @@ class RecordingWrite implements IGitWrite {
   public readonly asked: GitStatus[] = [];
   public readonly ran: GitStatus[] = [];
   public onRun: () => Promise<void> = () => Promise.resolve();
+  public hasWritten: boolean = false;
 
   public constructor(...requests: (IPermissionRequest | null)[]) {
     this.requests = requests;
@@ -387,6 +388,36 @@ describe("WriteRunner", () => {
     await calls.rejectsAsync(UndoSettingsKeptException, writes.runAsync(folders, await calls.basedOnAsync(), kept, null), FailureCode.Unavailable);
 
     assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo, t.moves]), [[GitNames.commitMethod, UndoMode.None, [new GitRefMove("refs/heads/kept", null, before)]]]);
+  });
+
+  test("records a write that failed after it changed the repository, as one entry an undo reverses, and passes the failure on, though cancelled", async () => {
+    const treeBefore = (await repository.runGitAsync(["write-tree"])).trim();
+    const partial = new RecordingWrite();
+    partial.undo = UndoMode.Index;
+    partial.onRun = async () => {
+      await repository.writeAsync("d.txt", "d\n");
+      await repository.runGitAsync(["add", "d.txt"]);
+      partial.hasWritten = true;
+    };
+    partial.failure = new GitFailedException("add", { text: "failed\n", source: UntrustedSource.Repository });
+    await calls.rejectsAsync(GitFailedException, writes.runAsync(folders, await calls.basedOnAsync(), partial, null), FailureCode.Unavailable);
+    const treeAfter = (await repository.runGitAsync(["write-tree"])).trim();
+
+    const cancel = new AbortController();
+    const cancelled = new RecordingWrite();
+    cancelled.undo = UndoMode.Index;
+    cancelled.onRun = async () => {
+      await repository.writeAsync("e.txt", "e\n");
+      await repository.runGitAsync(["add", "e.txt"]);
+      cancelled.hasWritten = true;
+      cancel.abort();
+    };
+    cancelled.failure = new Error("stopped");
+    await calls.rejectsAsync(WriteOutcomeUnknownException, writes.runAsync(folders, await calls.basedOnAsync(), cancelled, null, cancel.signal), FailureCode.Git,
+      GitCode.OutcomeUnknown);
+
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.undo, t.indexBefore, t.indexAfter]),
+      [[UndoMode.Index, treeBefore, treeAfter], [UndoMode.Index, treeAfter, (await repository.runGitAsync(["write-tree"])).trim()]]);
   });
 
   test("refuses a write, running nothing and telling no folder is being written, while an undo's restore it stopped waiting for still runs in the repository", async () => {

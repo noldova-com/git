@@ -264,6 +264,9 @@ export class Resources {
   public static readonly includeUntrackedField: string = "includeUntracked";
   public static readonly urlField: string = "url";
   public static readonly progressField: string = "progress";
+  public static readonly doneField: string = "done";
+  public static readonly totalField: string = "total";
+  public static readonly doneExpected: string = "a whole number from 0 to the total";
   public static readonly phaseField: string = "phase";
   public static readonly percentField: string = "percent";
   public static readonly newline: string = "\n";

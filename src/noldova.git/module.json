@@ -77,7 +77,7 @@
       "git.cancelClone",
       "git.cancelUndo"
     ],
-    "events": ["git.changed", "git.cloneProgress", "git.undoProgress"],
+    "events": ["git.changed", "git.cloneProgress", "git.undoProgress", "git.stageProgress"],
     "notifications": ["git.actionFailed", "git.actionWarning", "git.actionDone"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.diffDocument", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],

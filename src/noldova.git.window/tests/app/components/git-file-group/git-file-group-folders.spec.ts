@@ -41,8 +41,8 @@ describe("GitFileGroupComponent's folder rows", () => {
     expect(view.all(".folder-row .discard").map(t => t.getAttribute("aria-label"))).toEqual(["Discard changes to docs", "Discard changes to src", "Discard changes to src/app",
       "Discard changes to srcs"]);
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
-      ["git.stage", { folder, paths: ["src/a.ts", "src/app/b.ts"], basedOn: "f1" }],
-      ["git.stage", { folder, paths: ["src/app/b.ts"], basedOn: "f1" }],
+      ["git.stage", { folder, paths: ["src/a.ts", "src/app/b.ts"], basedOn: "f1", progress: expect.any(String) }],
+      ["git.stage", { folder, paths: ["src/app/b.ts"], basedOn: "f1", progress: expect.any(String) }],
       ["git.unstage", { folder, paths: ["src/s.ts"], basedOn: "f1" }]
     ]);
   });

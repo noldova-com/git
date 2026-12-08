@@ -352,7 +352,7 @@ describe("GitViewStateService", () => {
     await state.discardAsync(["c.ts"]);
 
     expect(context.callsOf("requestAsync").filter(t => !["git.status", "git.watch", "git.commitSigning"].includes(String(t[0])))).toEqual([
-      ["git.stage", { folder, paths: ["a.ts"], basedOn: "f9" }],
+      ["git.stage", { folder, paths: ["a.ts"], basedOn: "f9", progress: expect.any(String) }],
       ["git.unstage", { folder, paths: ["b.ts"], basedOn: "f9" }],
       ["git.switchBranch", { folder, name: "main", basedOn: "f9" }],
       ["git.createBranch", { folder, name: "feature", basedOn: "f9" }],

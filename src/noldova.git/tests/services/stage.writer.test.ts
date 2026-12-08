@@ -15,6 +15,7 @@ import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/deskt
 import { FailureCode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { Resources } from "../../src/resources.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -166,10 +167,42 @@ describe("StageWriter", () => {
     assert.equal(await stagedAsync(), "?? late.txt\n");
   });
 
+  test("stages many paths in batches, and reports each batch's progress as git writes it and once more as it ends, up to the total", async () => {
+    const names = Array.from({ length: Resources.stageBatchPaths + 1 }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+    await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+    const reports: [number, number][] = [];
+
+    await (await readAsync()).runAsync(new StageWriter(runner, hooks, filters, [], true, (done, total) => reports.push([done, total])));
+
+    assert.equal((await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length, names.length);
+    const dones = reports.map(t => t[0]);
+    assert.ok(reports.every(([done, total]) => total === names.length && done <= total));
+    assert.deepEqual(dones, [...dones].sort((a, b) => a - b));
+    assert.ok(reports.some(([done]) => done === Resources.stageBatchPaths));
+    assert.deepEqual(reports.at(-1), [names.length, names.length]);
+    assert.ok(reports.length > 2);
+  });
+
+  test("keeps a batch git staged when a later batch fails, saying it has written, and reports no progress past the batch that failed", async () => {
+    const names = Array.from({ length: Resources.stageBatchPaths }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+    await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+    await repository.writeAsync(".gitignore", "*.log\n");
+    await repository.writeAsync("x.log", "ignored\n");
+    const reports: [number, number][] = [];
+
+    const writer = new StageWriter(runner, hooks, filters, [...names, "x.log"], false, (done, total) => reports.push([done, total]));
+    await assert.rejects((await readAsync()).runAsync(writer), unavailable("add"));
+
+    assert.equal((await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length, names.length);
+    assert.deepEqual([reports.at(-1), writer.hasWritten], [[names.length, names.length + 1], true]);
+  });
+
   test("fails with git's output when git refuses to stage, such as an ignored file", async () => {
     await repository.writeAsync(".gitignore", "*.log\n");
     await repository.writeAsync("x.log", "ignored\n");
 
-    await assert.rejects((await readAsync()).runAsync(new StageWriter(runner, hooks, filters, ["x.log"])), unavailable("add"));
+    const writer = new StageWriter(runner, hooks, filters, ["x.log"]);
+    await assert.rejects((await readAsync()).runAsync(writer), unavailable("add"));
+    assert.equal(writer.hasWritten, false);
   });
 });

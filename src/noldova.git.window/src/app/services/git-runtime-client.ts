@@ -74,6 +74,7 @@ import {
   GitTagParams,
   GitUndoCancelParams,
   GitUndoParams,
+  GitStageProgress,
   GitUndoProgress,
   GitRemoteTracks,
   GitUndoCommitParams,
@@ -185,12 +186,12 @@ export class GitRuntimeClient {
     return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope).toJson()));
   }
 
-  public async stageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn));
+  public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn, false, progress));
   }
 
-  public async stageAllAsync(folder: string, basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, true));
+  public async stageAllAsync(folder: string, basedOn: string, progress: string | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, true, progress));
   }
 
   public async unstageAllAsync(folder: string, basedOn: string): Promise<void> {
@@ -387,6 +388,22 @@ export class GitRuntimeClient {
         if (!GitRuntimeClient.isUnreadable(error))
           throw error;
         this.context.log(Resources.formatCloneProgressRefused(String(error)));
+        return;
+      }
+      listener(progress);
+    });
+  }
+
+  public onStageProgress(listener: (progress: GitStageProgress) => void): () => void {
+    return this.context.onEvent(GitNames.stageProgressEvent, (payload: JsonValue) => {
+      let progress: GitStageProgress;
+      try {
+        progress = GitStageProgress.fromJson(payload);
+      }
+      catch (error) {
+        if (!GitRuntimeClient.isUnreadable(error))
+          throw error;
+        this.context.log(Resources.formatStageProgressRefused(String(error)));
         return;
       }
       listener(progress);

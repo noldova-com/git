@@ -26,6 +26,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
   public readonly undo: UndoMode = UndoMode.Index;
+  public hasWritten: boolean = false;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.stageArguments);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
@@ -34,13 +35,21 @@ export class StageWriter implements IGitWrite {
   private readonly filters: FilterOptionsReader;
   private readonly paths: readonly string[];
   private readonly all: boolean;
+  private readonly onProgress: ((done: number, total: number) => void) | null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, filters: FilterOptionsReader, paths: readonly string[], all: boolean = false) {
+  public constructor(
+    runner: ProgramRunner,
+    hooks: HooksReader,
+    filters: FilterOptionsReader,
+    paths: readonly string[],
+    all: boolean = false,
+    onProgress: ((done: number, total: number) => void) | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
     this.paths = paths;
     this.all = all;
+    this.onProgress = onProgress;
   }
 
   public refuse(): void {}
@@ -69,10 +78,32 @@ export class StageWriter implements IGitWrite {
     const paths = this.pathsOf(status);
     if (paths.length === 0)
       return;
-    const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, paths, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS, signal);
+    for (let start = 0; start < paths.length; start += Resources.stageBatchPaths) {
+      const batch = paths.slice(start, start + Resources.stageBatchPaths);
+      await this.stageAsync(folders, batch, start, paths.length, signal);
+      this.hasWritten = true;
+      this.onProgress?.(start + batch.length, paths.length);
+    }
+  }
+
+  // Stages one batch; git add --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
+  private async stageAsync(folders: RepositoryFolders, batch: readonly string[], done: number, total: number, signal?: AbortSignal): Promise<void> {
+    let lines = 0;
+    const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, batch, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS, signal)
+      .watchingOutput(chunk => {
+        lines += StageWriter.linesIn(chunk);
+        this.onProgress?.(done + Math.min(lines, batch.length), total);
+      });
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.addCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  }
+
+  private static linesIn(chunk: Buffer): number {
+    let count = 0;
+    for (let at = chunk.indexOf(Resources.lineEndByte); at >= 0; at = chunk.indexOf(Resources.lineEndByte, at + 1))
+      count++;
+    return count;
   }
 
   private pathsOf(status: GitStatus): readonly string[] {

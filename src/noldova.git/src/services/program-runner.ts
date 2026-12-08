@@ -61,7 +61,7 @@ export class ProgramRunner {
     const request = new ProgramRequest(run, signal);
     try {
       const process = await this.startProcessAsync(run, request, limit.signal);
-      const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors).finally(() => this.throwIfStopped(run, request, limit.signal));
+      const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors, run.onOutput).finally(() => this.throwIfStopped(run, request, limit.signal));
       if (ProgramRunner.isIndexLocked(run, result))
         throw new IndexLockedException();
       return result;
@@ -87,7 +87,8 @@ export class ProgramRunner {
     program: string,
     outputBytes: number,
     stop: AbortSignal,
-    onErrors: ((chunk: Buffer) => void) | null): Promise<ProgramResult> {
+    onErrors: ((chunk: Buffer) => void) | null,
+    onOutput: ((chunk: Buffer) => void) | null): Promise<ProgramResult> {
     let stopping: Promise<unknown> = Promise.resolve();
     process.input.on("error", () => undefined);
     process.input.end(input);
@@ -97,7 +98,7 @@ export class ProgramRunner {
     }));
     try {
       const [output, errors, exit] = await Promise.all([
-        this.readAsync(process.output, program, outputBytes, () => stopping = process.stopAsync()),
+        this.readAsync(process.output, program, outputBytes, Object.isNull(onOutput) ? () => stopping = process.stopAsync() : undefined, onOutput),
         this.readAsync(process.errors, program, Resources.errorsOutputBytes, undefined, onErrors),
         process.exited
       ]);
