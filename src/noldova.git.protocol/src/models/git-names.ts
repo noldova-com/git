@@ -91,5 +91,6 @@ export class GitNames {
   public static readonly cancelCloneMethod: string = "git.cancelClone";
   public static readonly undoProgressEvent: string = "git.undoProgress";
   public static readonly stageProgressEvent: string = "git.stageProgress";
+  public static readonly cancelStageMethod: string = "git.cancelStage";
   public static readonly cancelUndoMethod: string = "git.cancelUndo";
 }

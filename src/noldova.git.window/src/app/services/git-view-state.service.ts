@@ -68,6 +68,8 @@ export class GitViewStateService {
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   // The running stage's progress, once it has run long enough to show it.
   public readonly staging: WritableSignal<GitStageProgress | null> = signal(null);
+  // True once the person cancelled the running stage, which stops before git's next batch.
+  public readonly stageStopping: WritableSignal<boolean> = signal(false);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
   public readonly message: WritableSignal<string> = signal("");
@@ -330,7 +332,20 @@ export class GitViewStateService {
       clearTimeout(timer);
       stop();
       this.staging.set(null);
+      this.stageStopping.set(false);
     }
+  }
+
+  // Asks the running stage to stop before its next batch: what git has staged stays, and the list shows it once the stage ends.
+  public cancelStage(): void {
+    const staging: GitStageProgress | null = this.staging();
+    if (Object.isNull(staging) || this.stageStopping())
+      return;
+    this.stageStopping.set(true);
+    this.client.cancelStageAsync(staging.progress).catch((error: unknown) => {
+      this.stageStopping.set(false);
+      this.context.log(Resources.formatStageCancelFailed(GitViewStateService.messageOf(error)));
+    });
   }
 
   // Stops the running undo while it still waits or checks; once it writes, the runtime ignores a cancel, so Cancel is off then.

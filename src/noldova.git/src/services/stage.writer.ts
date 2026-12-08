@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
+import { Failure, FailureCode as DesktopCode } from "@noldova/desktop.protocol";
+import { type IPermissionRequest, MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -36,6 +37,7 @@ export class StageWriter implements IGitWrite {
   private readonly paths: readonly string[];
   private readonly all: boolean;
   private readonly onProgress: ((done: number, total: number) => void) | null;
+  private readonly isCancelled: () => boolean;
 
   public constructor(
     runner: ProgramRunner,
@@ -43,13 +45,15 @@ export class StageWriter implements IGitWrite {
     filters: FilterOptionsReader,
     paths: readonly string[],
     all: boolean = false,
-    onProgress: ((done: number, total: number) => void) | null = null) {
+    onProgress: ((done: number, total: number) => void) | null = null,
+    isCancelled: () => boolean = () => false) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
     this.paths = paths;
     this.all = all;
     this.onProgress = onProgress;
+    this.isCancelled = isCancelled;
   }
 
   public refuse(): void {}
@@ -79,6 +83,11 @@ export class StageWriter implements IGitWrite {
     if (paths.length === 0)
       return;
     for (let start = 0; start < paths.length; start += Resources.stageBatchPaths) {
+      if (this.isCancelled()) {
+        if (start === 0)
+          throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
+        return;
+      }
       const batch = paths.slice(start, start + Resources.stageBatchPaths);
       await this.stageAsync(folders, batch, start, paths.length, signal);
       this.hasWritten = true;

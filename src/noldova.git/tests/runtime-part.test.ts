@@ -233,6 +233,7 @@ describe("RuntimePart", () => {
       GitNames.journalMethod,
       GitNames.commandLogMethod,
       GitNames.stageMethod,
+      GitNames.cancelStageMethod,
       GitNames.unstageMethod,
       GitNames.discardMethod,
       GitNames.createBranchMethod,
@@ -623,10 +624,11 @@ describe("RuntimePart", () => {
       assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
     });
 
-    it("refuses git.clone, git.init, git.cancelClone and git.cancelUndo from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo and git.cancelStage from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
-        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" })];
+        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" }),
+        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" })];
 
       for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
@@ -956,6 +958,33 @@ describe("RuntimePart", () => {
       assert.deepEqual([withoutId, new Set(progressOf().map(t => JSON.stringify(t))), GitStageProgress.fromJson(last[3]).done],
         [[], new Set([JSON.stringify([1, 2, "s1", 1])]), 1]);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "M  a.txt\nA  b.txt\n");
+    });
+
+    it("stops a cancelled stage before its next run of git, keeping what git staged as one write that one undo reverses, and answers a cancel with none running", async () => {
+      const cancelAsync = (progress: string): Promise<JsonValue> => {
+        const handler = supervisor.methods.get(GitNames.cancelStageMethod);
+        assert.ok(!Object.isUndefined(handler));
+        return handler.handleAsync(new RequestContext(ShellClients.mainProcess, { progress }, new AbortController().signal, 1, 2));
+      };
+      const names = Array.from({ length: Resources.stageBatchPaths + 1 }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+      await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+      const idle = await cancelAsync("s1");
+      const cancels: Promise<JsonValue>[] = [];
+      supervisor.onPublish = name => {
+        if (name === GitNames.stageProgressEvent && cancels.length === 0)
+          cancels.push(cancelAsync("s1"));
+      };
+      const countOf = async (mark: string): Promise<number> =>
+        (await repository.runGitAsync(["status", "--porcelain=v1", "--untracked-files=all"])).split("\n").filter(t => t.startsWith(mark)).length;
+
+      const answer = await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: [], basedOn: await basedOnAsync(), all: true, progress: "s1" });
+      const staged = [await countOf("A  "), await countOf("?? ")];
+      const stage = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.at(-1);
+      assert.ok(!Object.isUndefined(stage));
+      await writeAsync(GitNames.undoMethod, { folder: repository.folder, id: stage.id, basedOn: await basedOnAsync() });
+
+      assert.deepEqual([idle, await Promise.all(cancels), answer, staged, stage.method, stage.undo], [null, [null], null, [Resources.stageBatchPaths, 1], GitNames.stageMethod, UndoMode.Index]);
+      assert.deepEqual([await countOf("A  "), await countOf("?? ")], [0, names.length]);
     });
 
     it("cancels a running undo for the connection that started it with the same progress id only until it starts writing, publishing its progress then", async () => {

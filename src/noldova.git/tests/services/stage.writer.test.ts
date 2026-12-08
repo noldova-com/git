@@ -11,7 +11,8 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
+import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
+import { MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FailureCode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -195,6 +196,26 @@ describe("StageWriter", () => {
 
     assert.equal((await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length, names.length);
     assert.deepEqual([reports.at(-1), writer.hasWritten], [[names.length, names.length + 1], true]);
+  });
+
+  test("stops before its next batch once cancelled, keeping what git staged and saying it has written, and fails as cancelled before its first, staging nothing", async () => {
+    const names = Array.from({ length: Resources.stageBatchPaths + 1 }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+    await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+    const early = new StageWriter(runner, hooks, filters, [], true, null, () => true);
+    await assert.rejects((await readAsync()).runAsync(early), (error: unknown) => error instanceof MethodFailureException
+      && error.failure.code === DesktopCode.Cancelled && error.failure.message === "The stage was cancelled before it staged anything.");
+    const stagedCount = async (): Promise<number> => (await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length;
+    const afterEarly = [await stagedCount(), early.hasWritten];
+    let cancelled = false;
+    const reports: number[] = [];
+
+    const writer = new StageWriter(runner, hooks, filters, [], true, done => {
+      reports.push(done);
+      cancelled = true;
+    }, () => cancelled);
+    await (await readAsync()).runAsync(writer);
+
+    assert.deepEqual([afterEarly, await stagedCount(), writer.hasWritten, reports.at(-1)], [[0, false], Resources.stageBatchPaths, true, Resources.stageBatchPaths]);
   });
 
   test("fails with git's output when git refuses to stage, such as an ignored file", async () => {

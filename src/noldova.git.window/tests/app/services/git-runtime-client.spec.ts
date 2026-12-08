@@ -209,7 +209,7 @@ describe("GitRuntimeClient", () => {
       .map(t => GitRuntimeClient.isCancelled(t))).toEqual([true, false, false]);
   });
 
-  it("passes each stage's progress id on, passes its progress to the listener until it stops listening, logs a payload it can't read, and lets any other error through",
+  it("passes each stage's progress id on, cancels by it, passes its progress to the listener until it stops listening, logs a payload it can't read, and lets any other error through",
     async () => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       context.answer("requestAsync", () => Promise.resolve(null));
@@ -224,6 +224,7 @@ describe("GitRuntimeClient", () => {
 
       await client.stageAsync("/work/site", ["a.txt"], "f1", "s1");
       await client.stageAllAsync("/work/site", "f2", "s2");
+      await client.cancelStageAsync("s2");
       context.raiseEvent("git.stageProgress", { progress: "s1", done: 1, total: 2 });
       context.raiseEvent("git.stageProgress", { progress: "s1", done: 3, total: 2 });
       expect(() => context.raiseEvent("git.stageProgress", broken)).toThrow(RangeError);
@@ -231,7 +232,7 @@ describe("GitRuntimeClient", () => {
       context.raiseEvent("git.stageProgress", { progress: "s1", done: 2, total: 2 });
 
       expect(context.callsOf("requestAsync")).toEqual([["git.stage", { folder: "/work/site", paths: ["a.txt"], basedOn: "f1", progress: "s1" }],
-        ["git.stage", { folder: "/work/site", paths: [], basedOn: "f2", all: true, progress: "s2" }]]);
+        ["git.stage", { folder: "/work/site", paths: [], basedOn: "f2", all: true, progress: "s2" }], ["git.cancelStage", { progress: "s2" }]]);
       expect([heard, context.activeCallsOf("onEvent")]).toEqual([[new GitStageProgress("s1", 1, 2)], []]);
       expect(context.callsOf("log")).toHaveLength(1);
       expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Git view ignored a stage's progress event it could not read: /u);

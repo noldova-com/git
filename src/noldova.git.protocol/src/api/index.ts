@@ -74,6 +74,7 @@ export { GitPushParams } from "../models/git-push-params.ts";
 export { GitRemote } from "../models/git-remote.ts";
 export { GitRepositories } from "../models/git-repositories.ts";
 export { GitStageProgress } from "../models/git-stage-progress.ts";
+export { GitStageCancelParams } from "../models/git-stage-cancel-params.ts";
 export { GitStatus } from "../models/git-status.ts";
 export { GitStatusEntries } from "../models/git-status-entries.ts";
 export { GitStatusEntriesParams } from "../models/git-status-entries-params.ts";

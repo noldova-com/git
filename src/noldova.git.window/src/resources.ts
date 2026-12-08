@@ -113,6 +113,7 @@ export class Resources {
   public static readonly undoingIcon: IconName = "progress_activity";
   public static readonly stagingIcon: IconName = "progress_activity";
   public static readonly stagingFiles: string = "Staging files.";
+  public static readonly stageStopping: string = "Stopping once git has staged the files it is adding now.";
   // How long a stage runs before the view shows its progress, so a quick stage never flashes it.
   public static readonly stageProgressDelayMilliseconds: number = 1_000;
   public static readonly undoRunning: string = "Undoing. Cancel stops it before it changes anything.";
@@ -240,6 +241,10 @@ export class Resources {
 
   public static formatUndoProgressRefused(reason: string): string {
     return `The Git view ignored an undo's progress event it could not read: ${reason}`;
+  }
+
+  public static formatStageCancelFailed(reason: string): string {
+    return `The Git view couldn't cancel the stage: ${reason}`;
   }
 
   public static formatUndoCancelFailed(reason: string): string {

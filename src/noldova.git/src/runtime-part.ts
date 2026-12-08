@@ -45,6 +45,7 @@ import {
   GitUndoCommitParams,
   GitUndoCancelParams,
   GitUndoParams,
+  GitStageCancelParams,
   GitStageProgress,
   GitUndoProgress,
   ResetMode,
@@ -134,6 +135,7 @@ import { GitTools } from "./tools/git-tools.ts";
 import { Journal } from "./services/journal.ts";
 import { RefSnapshotReader } from "./services/ref-snapshot.reader.ts";
 import { ResetWriter } from "./services/reset.writer.ts";
+import { StageCancel, StageCancels } from "./services/stage-cancels.ts";
 import { UndoCancel, UndoCancels } from "./services/undo-cancels.ts";
 import { UndoWriter } from "./services/undo.writer.ts";
 
@@ -328,6 +330,7 @@ export class RuntimePart implements IRuntimePart {
         })
       });
     const stageProgress = context.declareEvent(GitNames.stageProgressEvent);
+    const stageCancels = new StageCancels();
     context.registerMethod(GitNames.stageMethod, {
       handleAsync: request => RuntimePart.answerAsync(async () => {
         const window = windowOf(request.client, request.window);
@@ -336,8 +339,16 @@ export class RuntimePart implements IRuntimePart {
         const onProgress = Object.isNull(progress)
           ? null
           : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
-        await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, new StageWriter(runner, hooks, filters, params.paths, params.all, onProgress), null,
-          request.signal);
+        const cancel = new StageCancel(keyOf(request.connection, progress));
+        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
+          new StageWriter(runner, hooks, filters, params.paths, params.all, onProgress, () => cancel.isCancelled), null, request.signal));
+        return null;
+      })
+    });
+    context.registerMethod(GitNames.cancelStageMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        stageCancels.cancel(keyOf(request.connection, GitStageCancelParams.fromJson(request.payload).progress));
         return null;
       })
     });

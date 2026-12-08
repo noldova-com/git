@@ -5119,6 +5119,13 @@ export declare class GitNames {
   public static readonly stageProgressEvent: string;
 
   /**
+   * `git.cancelStage`: cancels the running stage that the same connection started with the {@link GitStageCancelParams}' progress id. The stage stops
+   * before its next run of git, keeping what git has staged, and answers as done, journaled as one write that one undo reverses; cancelled before git first
+   * runs, it fails as `Cancelled`, having staged nothing. Answers at once, doing nothing when no such stage runs. For the app's main process only.
+   */
+  public static readonly cancelStageMethod: string;
+
+  /**
    * `git.cancelUndo`: cancels the running undo that the same connection started with the {@link GitUndoCancelParams}' progress id, while it still waits or
    * checks, before it writes anything; it then fails as `Cancelled`, having changed nothing. Answers at once, doing nothing when no such undo runs or once
    * it writes. For the app's main process only.
@@ -6747,6 +6754,45 @@ export declare class GitCloneCancelParams {
    * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
    */
   public static fromJson(value: unknown, path?: string): GitCloneCancelParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.cancelStage`: the progress id of the stage to cancel.
+ * @example
+ * ```ts
+ * import { GitStageCancelParams } from "@noldova/git.protocol";
+ * export const params: GitStageCancelParams = new GitStageCancelParams("s1");
+ * ```
+ */
+export declare class GitStageCancelParams {
+  /**
+   * The progress id the stage's `git.stage` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the parameters.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStageCancelParams;
 
   /**
    * Writes the parameters' JSON form, with the field `progress`.

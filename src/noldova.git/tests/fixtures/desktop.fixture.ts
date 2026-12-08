@@ -41,6 +41,8 @@ export class DesktopFixture {
   public readonly work: WorkTracker = new WorkTracker(() => this.workChanged());
   public readonly diagnostics: string[] = [];
   public readonly published: [string, number | undefined, number | null | undefined, JsonValue][] = [];
+  // Hears each event as it is published, before the publisher goes on, so a test can act at that point of a running method.
+  public onPublish: ((name: string, payload: JsonValue) => void) | null = null;
   public readonly methods: Map<string, IMethodHandler> = new Map();
   public readonly services: Map<string, object> = new Map();
   public readonly permissions: PermissionCenter = new PermissionCenter("app");
@@ -162,6 +164,7 @@ export class DesktopFixture {
 
   private publish(name: string, connection: number | undefined, window: number | null | undefined, payload: JsonValue): void {
     this.published.push([name, connection, window, payload]);
+    this.onPublish?.(name, payload);
     if (!Object.isNumber(window))
       return;
     this.publishing.get(window)?.resolve();
