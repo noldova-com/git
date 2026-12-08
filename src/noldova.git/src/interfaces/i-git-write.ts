@@ -9,6 +9,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import type { GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import type { StepTimes } from "../models/step-times.ts";
 import type { IWriteCheckpoint } from "./i-write-checkpoint.ts";
 import type { IWriteCall } from "./i-write-call.ts";
 
@@ -17,6 +18,7 @@ export interface IGitWrite {
   readonly undo: UndoMode;
   readonly checkpoint?: IWriteCheckpoint | null;
   readonly dropped?: string | null;
+  readonly steps?: StepTimes;
 
   refuse(status: GitStatus): void;
 

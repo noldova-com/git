@@ -20,6 +20,8 @@ import { PathBatches } from "../models/path-batches.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import type { StepLog } from "../models/step-log.ts";
+import type { StepTimes } from "../models/step-times.ts";
 import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
@@ -36,13 +38,15 @@ export class DiscardWriter implements IGitWrite {
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
 
+  public readonly steps: StepTimes;
   public checkpoint: IWriteCheckpoint | null = null;
 
-  public constructor(runner: ProgramRunner, paths: readonly string[], checkpoints: CheckpointStore) {
+  public constructor(runner: ProgramRunner, paths: readonly string[], checkpoints: CheckpointStore, log: StepLog) {
     this.runner = runner;
     this.paths = paths;
     this.checkpoints = checkpoints;
     this.names = new StoredNamesReader(runner);
+    this.steps = log.start(Resources.formatDiscardSteps(paths.length));
   }
 
   public get undo(): UndoMode {
@@ -64,17 +68,23 @@ export class DiscardWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     if (this.checkpoints.isAvailable) {
       const present = new Set(status.entries.filter(t => t.worktree !== FileState.Deleted).map(t => t.path));
-      const stored = await this.names.readAsync(folders.top, this.paths, present, signal);
-      const id = await this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), stored, CapturedChange.Discard, signal);
+      const stored = await this.steps.timeAsync(Resources.namesStep, () => this.names.readAsync(folders.top, this.paths, present, signal));
+      const id = await this.steps.timeAsync(Resources.captureStep,
+        () => this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(this.paths.length), stored, CapturedChange.Discard, signal));
       this.checkpoint = Object.isNull(id) ? null : new WriteCheckpoint(id, stored);
     }
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
-    await this.runEachAsync(DiscardWriter.RESTORE, this.paths.filter(t => !untracked.has(t)), folders, signal);
-    await this.runEachAsync(DiscardWriter.CLEAN, this.paths.filter(t => untracked.has(t)), folders, signal);
+    await this.runStepAsync(Resources.restoreStep, DiscardWriter.RESTORE, this.paths.filter(t => !untracked.has(t)), folders, signal);
+    await this.runStepAsync(Resources.cleanStep, DiscardWriter.CLEAN, this.paths.filter(t => untracked.has(t)), folders, signal);
   }
 
   private static isUntracked(entry: StatusEntry): boolean {
     return entry.index === FileState.Untracked;
+  }
+
+  private async runStepAsync(step: string, gitArguments: GitArguments, paths: readonly string[], folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
+    if (paths.length > 0)
+      await this.steps.timeAsync(step, () => this.runEachAsync(gitArguments, paths, folders, signal));
   }
 
   private async runEachAsync(gitArguments: GitArguments, paths: readonly string[], folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {

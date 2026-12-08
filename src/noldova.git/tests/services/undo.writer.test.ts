@@ -32,6 +32,7 @@ import { UndoUnknownException } from "../../src/exceptions/undo-unknown.exceptio
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { RefSnapshot } from "../../src/models/ref-snapshot.ts";
+import { StepLog } from "../../src/models/step-log.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
 import { BranchCreateWriter } from "../../src/services/branch-create.writer.ts";
@@ -77,6 +78,7 @@ describe("UndoWriter", () => {
   let folders: RepositoryFolders;
   let checkpoints: FakeCheckpoints | null;
   const store: CheckpointStore = new CheckpointStore(() => checkpoints);
+  const unlogged: StepLog = new StepLog(() => 0, () => undefined);
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -500,7 +502,7 @@ describe("UndoWriter", () => {
   test("undoes a discard by putting only its paths back from the checkpoint taken before it, leaving later changes elsewhere", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     await repository.writeAsync("new.txt", "new\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt", "new.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt", "new.txt"], store, unlogged));
     const discarded = await statusOf();
     await repository.writeAsync("b.txt", "later\n");
     const fake = checkpoints;
@@ -526,7 +528,7 @@ describe("UndoWriter", () => {
     fake.onCapture = async () => {
       await repository.runGitAsync(["update-ref", "refs/heads/side", main]);
     };
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     await repository.runGitAsync(["update-ref", "refs/heads/side", side]);
     fake.onRestore = async () => {
       await repository.writeAsync("a.txt", "edited\n");
@@ -544,7 +546,7 @@ describe("UndoWriter", () => {
     await repository.writeAsync("a.txt", "staged\n");
     await repository.runGitAsync(["add", "a.txt"]);
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     const basedOn = (await statuses.readAsync(folders)).fingerprint;
     await repository.writeAsync("b.txt", "later\n");
     fake.onRestore = async () => {
@@ -558,7 +560,7 @@ describe("UndoWriter", () => {
 
   test("refuses to undo a discard once a path it put back changed since, saying why, restoring nothing and keeping its entry", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     await repository.writeAsync("a.txt", "edited again\n");
     const fake = checkpoints;
     assert.ok(!Object.isNull(fake));
@@ -571,7 +573,7 @@ describe("UndoWriter", () => {
 
   test("refuses to undo a discard when a path it put back changes while the checkpoint's preview runs, restoring nothing and keeping the change and the entry", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     const fake = checkpoints;
     assert.ok(!Object.isNull(fake));
     fake.onPreview = () => repository.writeAsync("a.txt", "edited during the preview\n");
@@ -584,7 +586,7 @@ describe("UndoWriter", () => {
 
   test("refuses a discard's undo once its checkpoint is gone, restoring nothing, and drops its entry so Undo no longer offers it", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     const fake = checkpoints;
     assert.ok(!Object.isNull(fake));
     fake.preview = new PreviewResult(PreviewOutcome.CheckpointMissing, null);
@@ -596,7 +598,7 @@ describe("UndoWriter", () => {
 
   test("keeps a discard's entry when its restore fails for any other reason, so its undo can be tried again", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     const fake = checkpoints;
     assert.ok(!Object.isNull(fake));
     fake.restore = new RestoreResult(RestoreOutcome.LowDiskSpace, null, null);
@@ -608,7 +610,7 @@ describe("UndoWriter", () => {
 
   test("can't undo a discard once the checkpoints module is off, and keeps its entry", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
     checkpoints = null;
 
     await assert.rejects(undoAsync(discard), (error: unknown) => error instanceof UndoNotPossibleException && error.code === FailureCode.Refused
@@ -619,7 +621,7 @@ describe("UndoWriter", () => {
 
   test("asks an agent's undo of a discard naming the paths it puts back", async () => {
     await repository.writeAsync("a.txt", "edited\n");
-    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store));
+    const discard = await writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
 
     const request = await new UndoWriter(runner, snapshots, journal, store, discard.id).requestAsync(folders, await statuses.readAsync(folders), null);
 

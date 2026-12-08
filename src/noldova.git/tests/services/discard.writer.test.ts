@@ -19,19 +19,41 @@ import { FailureCode, FileState, GitNames, GitStatus, StatusEntry, SubmoduleStat
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
+import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
+import { StepLog } from "../../src/models/step-log.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { RepositoryState } from "../fixtures/repository-state.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
+
+class ManualClock {
+  private readonly times: number[];
+
+  public constructor(...times: number[]) {
+    this.times = times;
+  }
+
+  public now(): number {
+    const time = this.times.shift();
+    assert.ok(!Object.isUndefined(time));
+
+    return time;
+  }
+}
 
 describe("DiscardWriter", () => {
   let template: RepositoryFixture;
@@ -42,6 +64,7 @@ describe("DiscardWriter", () => {
   let repositories: RepositoryReader;
   let statuses: StatusReader;
   const none: CheckpointStore = new CheckpointStore(() => null);
+  const unlogged: StepLog = new StepLog(() => 0, () => undefined);
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -82,7 +105,7 @@ describe("DiscardWriter", () => {
   test("is the person's own click: it never asks, and without the checkpoints module it takes no checkpoint and can't be undone", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await readAsync();
-    const write = new DiscardWriter(runner, ["a.txt"], none);
+    const write = new DiscardWriter(runner, ["a.txt"], none, unlogged);
 
     await write.runAsync(folders, status);
 
@@ -97,7 +120,7 @@ describe("DiscardWriter", () => {
     checkpoints.onCapture = async () => {
       seen.push(await contentAsync("a.txt"));
     };
-    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), unlogged);
     const before = write.undo;
 
     await write.runAsync(folders, status);
@@ -113,7 +136,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const checkpoints = new FakeCheckpoints();
     checkpoints.capture = new CaptureResult(CaptureOutcome.HeldUp, null, null, null);
-    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof CheckpointFailedException
       && error.message === "The checkpoint before this change couldn't be taken, so nothing was changed. A restore of this folder is running: try again once it's done.");
@@ -127,7 +150,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const checkpoints = new FakeCheckpoints();
     checkpoints.refusesWholeFolder = true;
-    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => checkpoints), unlogged);
 
     await write.runAsync(folders, status);
 
@@ -151,7 +174,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const asGitNamesThem = withEntries(status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
     const checkpoints = new FakeCheckpoints();
-    const write = new DiscardWriter(runner, [composed, "Readme.md"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, [composed, "Readme.md"], new CheckpointStore(() => checkpoints), unlogged);
 
     await write.runAsync(folders, asGitNamesThem);
 
@@ -172,7 +195,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const deleted = withEntries(status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
-    const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints), unlogged);
 
     await write.runAsync(folders, deleted);
 
@@ -184,7 +207,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const ghost = withEntries(status, [new StatusEntry("ghost.txt", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
-    const write = new DiscardWriter(runner, ["ghost.txt", "a.txt"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["ghost.txt", "a.txt"], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, withEntries(ghost, [...ghost.entries, ...status.entries])), (error: unknown) => error instanceof StoredNameUnmatchedException
       && error.code === FailureCode.Refused && error.message.startsWith("ghost.txt isn't stored in the folder under one name that matches it"));
@@ -203,7 +226,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const listed = withEntries(status, [new StatusEntry(asGitNamesIt, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
-    const write = new DiscardWriter(runner, [asGitNamesIt], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, [asGitNamesIt], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, listed), StoredNameUnmatchedException);
 
@@ -224,7 +247,7 @@ describe("DiscardWriter", () => {
     checkpoints.onCapture = async () => {
       throw new Error("Captured.");
     };
-    const write = new DiscardWriter(runner, ["docs/guide.md", "notes/a.md"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["docs/guide.md", "notes/a.md"], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, listed), /Captured\./v);
 
@@ -236,7 +259,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     await repository.runGitAsync(["config", "core.ignorecase", "maybe"]);
     const checkpoints = new FakeCheckpoints();
-    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints));
+    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, status), failed("config"));
 
@@ -248,7 +271,7 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const checkpoints = new FakeCheckpoints();
     const found: FakeCheckpoints[] = [checkpoints];
-    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => found.shift() ?? null));
+    const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => found.shift() ?? null), unlogged);
 
     await write.runAsync(folders, status);
 
@@ -265,7 +288,7 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["add", "a.txt"]);
     await repository.writeAsync("a.txt", "staged and then edited\n");
     const { folders, status } = await readAsync();
-    const write = new DiscardWriter(runner, ["a.txt", "b.txt"], none);
+    const write = new DiscardWriter(runner, ["a.txt", "b.txt"], none, unlogged);
 
     write.refuse(status);
     await write.runAsync(folders, status);
@@ -283,7 +306,7 @@ describe("DiscardWriter", () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await readAsync();
     const paths = status.entries.filter(t => t.index === FileState.Untracked).map(t => t.path);
-    const write = new DiscardWriter(runner, paths, none);
+    const write = new DiscardWriter(runner, paths, none, unlogged);
 
     write.refuse(status);
     await write.runAsync(folders, status);
@@ -298,9 +321,9 @@ describe("DiscardWriter", () => {
     const { status } = await readAsync();
     const submodule = new StatusEntry("module", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, new SubmoduleStatus(false, true, false), null, null);
 
-    assert.throws(() => new DiscardWriter(runner, ["missing.txt"], none).refuse(status), refused("missing.txt"));
-    assert.throws(() => new DiscardWriter(runner, ["a.txt"], none).refuse(status), refused("a.txt"));
-    assert.throws(() => new DiscardWriter(runner, ["module"], none).refuse(withEntries(status, [submodule])), refused("module"));
+    assert.throws(() => new DiscardWriter(runner, ["missing.txt"], none, unlogged).refuse(status), refused("missing.txt"));
+    assert.throws(() => new DiscardWriter(runner, ["a.txt"], none, unlogged).refuse(status), refused("a.txt"));
+    assert.throws(() => new DiscardWriter(runner, ["module"], none, unlogged).refuse(withEntries(status, [submodule])), refused("module"));
     assert.equal(await contentAsync("a.txt"), "staged\n");
   });
 
@@ -309,8 +332,70 @@ describe("DiscardWriter", () => {
     const { folders, status } = await readAsync();
     const gone = withEntries(status, [new StatusEntry("gone.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
 
-    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none).runAsync(folders, status), failed("restore --worktree"));
+    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, status), failed("restore --worktree"));
     await repository.runGitAsync(["config", "core.bare", "true"]);
-    await assert.rejects(new DiscardWriter(runner, ["gone.txt"], none).runAsync(folders, gone), failed("clean --force"));
+    await assert.rejects(new DiscardWriter(runner, ["gone.txt"], none, unlogged).runAsync(folders, gone), failed("clean --force"));
+  });
+
+  describe("its step log", () => {
+    let lines: string[];
+    let writes: WriteRunner;
+
+    const stepsOf = (...times: number[]): StepLog => {
+      const clock = new ManualClock(...times);
+
+      return new StepLog(() => clock.now(), line => lines.push(line));
+    };
+
+    beforeEach(() => {
+      lines = [];
+      writes = new WriteRunner(statuses, new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
+    });
+
+    test("writes one line naming each step and its time, with the number of paths and never a path", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      await repository.writeAsync("new.txt", "new\n");
+      const { folders, status } = await readAsync();
+      const write = new DiscardWriter(runner, ["a.txt", "new.txt"], new CheckpointStore(() => new FakeCheckpoints()), stepsOf(0, 120, 120, 123, 123, 1023, 1023, 1063, 1063, 1070));
+
+      await writes.runAsync(folders, status.fingerprint, write, null);
+
+      assert.deepEqual([lines, await porcelainAsync()], [["Discard of 2 paths: status 120 ms, names 3 ms, capture 900 ms, restore 40 ms, clean 7 ms."], ""]);
+    });
+
+    test("still times a step that fails, ending the line with it", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      const { folders, status } = await readAsync();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.capture = new CaptureResult(CaptureOutcome.HeldUp, null, null, null);
+      const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), stepsOf(0, 15, 15, 17, 17, 2017));
+
+      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null), CheckpointFailedException);
+
+      assert.deepEqual(lines, ["Discard of 1 path: status 15 ms, names 2 ms, capture 2000 ms."]);
+    });
+
+    test("still times a step that is stopped, ending the line with it", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      const { folders, status } = await readAsync();
+      const stop = new AbortController();
+      const checkpoints = new FakeCheckpoints();
+      checkpoints.onCapture = async () => stop.abort();
+      const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), stepsOf(0, 5, 5, 6, 6, 56));
+
+      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), WriteOutcomeUnknownException);
+
+      assert.deepEqual([lines, await contentAsync("a.txt")], [["Discard of 1 path: status 5 ms, names 1 ms, capture 50 ms."], "edited\n"]);
+    });
+
+    test("writes no line for a discard refused before its first step", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      const { folders, status } = await readAsync();
+      const restoring = new WriteRunner(statuses, new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => true, WriteWorks.unreported());
+
+      await assert.rejects(restoring.runAsync(folders, status.fingerprint, new DiscardWriter(runner, ["a.txt"], none, stepsOf()), null), RestoreRunningException);
+
+      assert.deepEqual(lines, []);
+    });
   });
 });

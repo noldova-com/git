@@ -811,6 +811,11 @@ export class Resources {
   public static readonly checkpointsService: string = "checkpoints.service";
   public static readonly checkpointsMethods: readonly string[] = ["captureAsync", "previewRestoreAsync", "restoreAsync"];
   public static readonly checkpointIdentityPrefix: string = "git-";
+  public static readonly statusStep: string = "status";
+  public static readonly namesStep: string = "names";
+  public static readonly captureStep: string = "capture";
+  public static readonly restoreStep: string = "restore";
+  public static readonly cleanStep: string = "clean";
   public static readonly checkpointIdentityHash: string = "sha256";
   public static readonly checkpointIdentityLength: number = 40;
   public static readonly undoCheckpointsOff: string = "The checkpoints module is off, so this write can't be undone now. Nothing was undone: turn checkpoints on, then undo again.";
@@ -1166,6 +1171,18 @@ export class Resources {
 
   public static formatDiscardLabel(count: number): string {
     return count === 1 ? "Before discarding 1 file in Git" : `Before discarding ${count} files in Git`;
+  }
+
+  public static formatDiscardSteps(count: number): string {
+    return count === 1 ? "Discard of 1 path" : `Discard of ${count} paths`;
+  }
+
+  public static formatStepTime(step: string, milliseconds: number): string {
+    return `${step} ${milliseconds} ms`;
+  }
+
+  public static formatStepTimes(label: string, steps: readonly string[]): string {
+    return `${label}: ${steps.join(", ")}.`;
   }
 
   public static formatDiscardRefused(path: string): string {

@@ -25,6 +25,7 @@ import type { INewRepositoryWrite } from "../interfaces/i-new-repository-write.t
 import type { IWriteCall } from "../interfaces/i-write-call.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { Resources } from "../resources.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
@@ -56,30 +57,34 @@ export class WriteRunner {
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
-    await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
-      if (this.isRestoring(folders.top))
-        throw new RestoreRunningException();
-      const status = await this.readAsync(folders, basedOn, write, stoppable);
-      if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
-        throw new RequestMovedException();
-      const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
-      call?.markSending();
-      this.onWriting(folders.top);
-      try {
-        await write.runAsync(folders, status, stoppable);
-        await this.recordAsync(folders, write, before);
-      } catch (error) {
-        if (error instanceof UndoSettingsKeptException) {
+    try {
+      await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
+        if (this.isRestoring(folders.top))
+          throw new RestoreRunningException();
+        const status = await this.readAsync(folders, basedOn, write, stoppable);
+        if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
+          throw new RequestMovedException();
+        const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
+        call?.markSending();
+        this.onWriting(folders.top);
+        try {
+          await write.runAsync(folders, status, stoppable);
           await this.recordAsync(folders, write, before);
+        } catch (error) {
+          if (error instanceof UndoSettingsKeptException) {
+            await this.recordAsync(folders, write, before);
+            throw error;
+          }
+          if (stoppable.aborted || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
+            throw new WriteOutcomeUnknownException(error);
           throw error;
+        } finally {
+          this.onWritten(folders.top);
         }
-        if (stoppable.aborted || (error instanceof GitFailureException && error.code === FailureCode.TimedOut))
-          throw new WriteOutcomeUnknownException(error);
-        throw error;
-      } finally {
-        this.onWritten(folders.top);
-      }
-    }));
+      }));
+    } finally {
+      write.steps?.write();
+    }
   }
 
   public async runNewAsync(write: INewRepositoryWrite, read: (folder: string) => Promise<RepositoryFolders>, signal?: AbortSignal): Promise<void> {
@@ -128,7 +133,8 @@ export class WriteRunner {
   }
 
   private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal): Promise<GitStatus> {
-    const status = await this.statuses.readAsync(folders, signal);
+    const read = (): Promise<GitStatus> => this.statuses.readAsync(folders, signal);
+    const status = await (Object.isUndefined(write.steps) ? read() : write.steps.timeAsync(Resources.statusStep, read));
     if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);
