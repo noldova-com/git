@@ -138,6 +138,7 @@ export class WriteRunner {
     if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);
+
     return status;
   }
 
