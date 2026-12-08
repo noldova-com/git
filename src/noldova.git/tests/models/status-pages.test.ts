@@ -45,6 +45,14 @@ describe("StatusPages", () => {
     assert.throws(() => pages.pageAt("/r", "f1", 4), StatusPageMovedException);
   });
 
+  test("answers an empty last page at the end of a held status, a caller holding every entry, then lets the status go", () => {
+    const pages = new StatusPages(size * 2.5);
+    pages.firstOf("/r", status);
+
+    assert.deepEqual(pages.pageAt("/r", "f1", 5), new GitStatusEntries([], false));
+    assert.throws(() => pages.pageAt("/r", "f1", 5), StatusPageMovedException);
+  });
+
   test("puts an entry larger than a page in a page of its own, so every page moves the offset on", () => {
     const pages = new StatusPages(1);
 
