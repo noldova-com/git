@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { FileState, GitStatusEntries } from "@noldova/git.protocol";
 
 import { StatusPages } from "../../src/models/status-pages.ts";
+import { StepLog } from "../../src/models/step-log.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
@@ -91,7 +92,7 @@ describe("A status of tens of thousands of changes", () => {
   });
 
   test("discards a folder's changes by the folder's path, every one of them", async () => {
-    await (await reading.readAsync()).runAsync(new DiscardWriter(runner, ["many"], new CheckpointStore(() => null)));
+    await (await reading.readAsync()).runAsync(new DiscardWriter(runner, ["many"], new CheckpointStore(() => null), new StepLog(() => 0, () => undefined)));
 
     assert.deepEqual((await reading.readAsync()).status.entries, []);
   });
