@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { GitStatus, GitStatusEntries, type StatusEntry } from "@noldova/git.protocol";
 
 import { StatusPageMovedException } from "../exceptions/status-page-moved.exception.ts";
@@ -34,10 +35,13 @@ export class StatusPages {
 
   public pageAt(top: string, fingerprint: string, skip: number): GitStatusEntries {
     const status = this.held.get(top);
-    if (status === undefined || status.fingerprint !== fingerprint || skip > status.entries.length)
+    if (Object.isUndefined(status) || status.fingerprint !== fingerprint || skip > status.entries.length)
       throw new StatusPageMovedException();
+    const page = this.pageOf(status.entries, skip);
+    if (!page.more)
+      this.held.delete(top);
 
-    return this.pageOf(status.entries, skip);
+    return page;
   }
 
   private pageOf(entries: readonly StatusEntry[], skip: number): GitStatusEntries {

@@ -105,10 +105,11 @@ export class LineCountsReader {
     const sized = await LimitedMap.mapAsync(files, Resources.filesReadAtOnce, async t => t.withSize(await LineCountsReader.sizeAsync(t.file)));
     const budget = new ReadBudget(Resources.lineCountTotalBytes);
     const allowed = sized.map(t => LineCountsReader.allow(t, budget));
-    const counted = await LimitedMap.mapAsync(allowed, Resources.filesReadAtOnce, async t => Object.isNull(t.size) ? null : await LineCountsReader.countFileAsync(t.file, t.size));
+    const counted = await LimitedMap.mapAsync(allowed, Resources.filesReadAtOnce,
+      async t => Object.isNull(t.size) ? t : t.withCounts(await LineCountsReader.countFileAsync(t.file, t.size)));
     const counts = new Map<StatusEntry, LineCounts | null>();
-    for (const [index, file] of allowed.entries())
-      counts.set(file.entry, counted[index] ?? null);
+    for (const file of counted)
+      counts.set(file.entry, file.counts);
 
     return counts;
   }

@@ -32,8 +32,17 @@ describe("StatusPages", () => {
     const first = pages.firstOf("/r", status);
 
     assert.deepEqual(first, new GitStatus("main", null, null, entries.slice(0, 2), true, "f1", null, null, 2, null, true));
-    assert.deepEqual([pages.pageAt("/r", "f1", 2), pages.pageAt("/r", "f1", 4), pages.pageAt("/r", "f1", 5)],
-      [new GitStatusEntries(entries.slice(2, 4), true), new GitStatusEntries(entries.slice(4), false), new GitStatusEntries([], false)]);
+    assert.deepEqual([pages.pageAt("/r", "f1", 2), pages.pageAt("/r", "f1", 2), pages.pageAt("/r", "f1", 4)],
+      [new GitStatusEntries(entries.slice(2, 4), true), new GitStatusEntries(entries.slice(2, 4), true), new GitStatusEntries(entries.slice(4), false)]);
+  });
+
+  test("lets the status go once its last page is answered, so any page of it after that fails as moved", () => {
+    const pages = new StatusPages(size * 2.5);
+    pages.firstOf("/r", status);
+    pages.pageAt("/r", "f1", 4);
+
+    assert.throws(() => pages.pageAt("/r", "f1", 2), StatusPageMovedException);
+    assert.throws(() => pages.pageAt("/r", "f1", 4), StatusPageMovedException);
   });
 
   test("puts an entry larger than a page in a page of its own, so every page moves the offset on", () => {
