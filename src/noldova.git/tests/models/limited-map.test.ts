@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
 import { LimitedMap } from "../../src/models/limited-map.ts";
+import { LoopTurns } from "../fixtures/loop-turns.fixture.ts";
 
 describe("LimitedMap", () => {
   test("keeps the items' order when later items finish first, never running more than the limit at once", async () => {
@@ -22,10 +23,10 @@ describe("LimitedMap", () => {
       await new Promise<void>(resolve => waiting.push(resolve));
       running--;
       finished.push(item);
+
       return item * 10;
     });
-    const settled = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
-    for (await settled(); waiting.length > 0; await settled())
+    for (await LoopTurns.nextAsync(); waiting.length > 0; await LoopTurns.nextAsync())
       waiting.pop()?.();
 
     assert.deepEqual(await mapped, [10, 20, 30, 40, 50]);
@@ -33,8 +34,26 @@ describe("LimitedMap", () => {
     assert.equal(most, 2);
   });
 
-  test("maps no items to none and fails as the first failing item does", async () => {
+  test("starts no item once one has failed, and fails as the first to fail, though an item before it fails later", async () => {
+    const started: number[] = [];
+    const failing = new Map<number, (error: Error) => void>();
+    const mapped = LimitedMap.mapAsync([1, 2, 3, 4], 2, item => {
+      started.push(item);
+
+      return new Promise<number>((_resolve, reject) => failing.set(item, reject));
+    });
+    const failed = assert.rejects(mapped, { message: "two" });
+    await LoopTurns.nextAsync();
+    failing.get(2)?.(new Error("two"));
+    await LoopTurns.nextAsync();
+    failing.get(1)?.(new Error("one"));
+    await LoopTurns.nextAsync();
+
+    await failed;
+    assert.deepEqual(started, [1, 2]);
+  });
+
+  test("maps no items to none", async () => {
     assert.deepEqual(await LimitedMap.mapAsync([], 4, () => Promise.resolve(1)), []);
-    await assert.rejects(LimitedMap.mapAsync([1, 2], 4, item => item === 2 ? Promise.reject(new Error("two")) : Promise.resolve(item)), { message: "two" });
   });
 });

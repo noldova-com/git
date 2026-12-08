@@ -80,4 +80,15 @@ describe("GitStatus", () => {
     assert.throws(() => GitStatus.fromJson({ ...json, operation: { kind: "Bisect", from: null, message: null } }), { name: "JsonException", path: "$.operation.kind" });
     assert.throws(() => GitStatus.fromJson({ ...json, remote: { name: "", host: null, path: null, transport: "Ssh" } }), { name: "ProtocolFieldException", field: "$.remote.name" });
   });
+
+  it("says more entries follow only when they do, writing the field only then, and refuses more with no entries or a more that isn't true or false", () => {
+    const entry = new StatusEntry("a.txt", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
+    const paged = new GitStatus("main", head, null, [entry], false, "f", null, null, 0, null, true);
+
+    assert.deepEqual([paged.toJson()["more"], Object.hasOwn(GitStatus.fromJson(json).toJson(), "more"), GitStatus.fromJson(json).more], [true, false, false]);
+    assert.deepEqual(GitStatus.fromJson(JSON.parse(JSON.stringify(paged.toJson()))), paged);
+    assert.throws(() => new GitStatus("main", head, null, [], false, "f", null, null, 0, null, true), { name: "ProtocolFieldException", field: "more" });
+    assert.throws(() => GitStatus.fromJson({ ...json, more: true }), { name: "ProtocolFieldException", field: "$.more" });
+    assert.throws(() => GitStatus.fromJson({ ...json, more: 1 }), { name: "JsonException", path: "$.more" });
+  });
 });

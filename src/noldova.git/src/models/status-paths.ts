@@ -28,12 +28,14 @@ export class StatusPaths {
     if (all)
       return status.entries.filter(belongs).map(t => t.path);
     const listed: ReadonlySet<string> = new Set(status.entries.map(t => t.path));
+
     return paths.flatMap(path => listed.has(path) ? [path] : StatusPaths.under(status, path, belongs));
   }
 
   private static under(status: GitStatus, folder: string, belongs: (entry: StatusEntry) => boolean): readonly string[] {
     const prefix: string = `${folder.replaceAll(Resources.backslash, Resources.posixSeparator).replace(Resources.trailingSeparatorsPattern, "")}${Resources.posixSeparator}`;
     const found: readonly string[] = status.entries.filter(t => belongs(t) && t.path.startsWith(prefix)).map(t => t.path);
+
     return found.length === 0 ? [folder] : found;
   }
 

@@ -63,6 +63,7 @@ import { RequestTooLargeException } from "../../src/exceptions/request-too-large
 import { RequestWithdrawnException } from "../../src/exceptions/request-withdrawn.exception.ts";
 import { StaleRemovalException } from "../../src/exceptions/stale-removal.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
+import { StatusPageMovedException } from "../../src/exceptions/status-page-moved.exception.ts";
 import { SwitchChangesInTheWayException } from "../../src/exceptions/switch-changes-in-the-way.exception.ts";
 import { SwitchDuringOperationException } from "../../src/exceptions/switch-during-operation.exception.ts";
 import { TimeLimitInvalidException } from "../../src/exceptions/time-limit-invalid.exception.ts";
@@ -136,6 +137,7 @@ describe("GitFailureException", () => {
       new WorktreeListTruncatedException(),
       new RequestMovedException(),
       new StatusMovedException(),
+      new StatusPageMovedException(),
       new WriteOutcomeUnknownException(cause),
       new RequestExpiredException(),
       new RequestWithdrawnException(),

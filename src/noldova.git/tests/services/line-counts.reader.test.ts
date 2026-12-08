@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, lstat, rm, symlink } from "node:fs/promises";
+import { chmod, lstat, open, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
@@ -150,6 +150,16 @@ describe("LineCountsReader", () => {
 
   test("fails on an untracked path it can't even ask the file system about, rather than counting none", async () => {
     await assert.rejects(reader.countAsync(repository.folder, [entry("a\0b.txt", FileState.Untracked, FileState.Untracked)], []), { code: "ERR_INVALID_ARG_VALUE" });
+  });
+
+  test("fails when a file it sized then fails to open for a reason other than its being unreadable, rather than counting none", async () => {
+    await repository.writeAsync("plain.txt", "a\n");
+    vi.mocked(open).mockRejectedValueOnce(new TypeError("refused"));
+    cleanUps.add(() => {
+      vi.mocked(open).mockReset();
+    });
+
+    await assert.rejects(reader.countAsync(repository.folder, [entry("plain.txt", FileState.Untracked, FileState.Untracked)], []), { name: "TypeError", message: "refused" });
   });
 
   test("stops counting untracked files once it has read 32 MiB", async () => {

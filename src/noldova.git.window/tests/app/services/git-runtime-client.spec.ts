@@ -8,8 +8,8 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
-  PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
+  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, GitStatusEntries, GitStatusEntriesParams, OperationKind,
+  FileState, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
 } from "@noldova/git.protocol";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
@@ -94,6 +94,46 @@ describe("GitRuntimeClient", () => {
       ["git.diff", { folder, scope: { kind: "Staged" } }],
       ["git.pullHooks", { folder }]
     ]);
+  });
+
+  it("reads a status that comes in pages page by page with its fingerprint, from the count it holds, and puts the pages together", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entries = ["a.ts", "b.ts", "c.ts", "d.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
+    const pages: GitStatusEntries[] = [new GitStatusEntries(entries.slice(2, 3), true), new GitStatusEntries(entries.slice(3), false)];
+    GitFixtures.answerWith(context, {
+      "git.status": new GitStatus("main", null, null, entries.slice(0, 2), true, "f2", null, null, 1, null, true).toJson(),
+      "git.statusEntries": () => pages.shift()?.toJson() ?? new Error("No page is left.")
+    });
+
+    expect(await new GitRuntimeClient(context).statusAsync(folder)).toEqual(new GitStatus("main", null, null, entries, true, "f2", null, null, 1, null));
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.status", { folder }],
+      ["git.statusEntries", { folder, fingerprint: "f2", skip: 2 }],
+      ["git.statusEntries", { folder, fingerprint: "f2", skip: 3 }]
+    ]);
+  });
+
+  it("reads the status again when its pages moved, up to three reads, then fails as the last did, and fails at once on any other failure", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entry = GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified);
+    const plain: GitStatus = new GitStatus("main", null, null, [entry], false, "f2", null, null);
+    const statuses: GitStatus[] = ["f1", "f2", "f3", "f4", "f5", "f6"].map(t => new GitStatus("main", null, null, [entry], false, t, null, null, 0, null, true));
+    statuses.splice(1, 1, plain);
+    const failures: Error[] = [...Array.from({ length: 4 }, () => GitFixtures.failure(FailureCode.Stale)), GitFixtures.failure(FailureCode.Git)];
+    const [, , , last, other] = failures;
+    GitFixtures.answerWith(context, {
+      "git.status": () => statuses.shift()?.toJson() ?? new Error("No status is left."),
+      "git.statusEntries": () => failures.shift() ?? new Error("No failure is left.")
+    });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    expect(await client.statusAsync(folder)).toEqual(plain);
+    await expect(client.statusAsync(folder)).rejects.toBe(last);
+    await expect(client.statusAsync(folder)).rejects.toBe(other);
+    expect(context.callsOf("requestAsync").map(t => t[0] === "git.status" ? "status" : `page of ${GitStatusEntriesParams.fromJson(t[1]).fingerprint}`)).toEqual([
+      "status", "page of f1", "status",
+      "status", "page of f3", "status", "page of f4", "status", "page of f5",
+      "status", "page of f6"]);
   });
 
   it("reads an author's picture by their email, and parses the answer", async () => {

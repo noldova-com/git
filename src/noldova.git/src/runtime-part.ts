@@ -48,6 +48,7 @@ import {
   ResetMode,
   GitResolveParams,
   GitSaveFileParams,
+  GitStatusEntriesParams,
   GitPredictParams,
   GitRebaseCheckParams,
   GitRebaseParams,
@@ -63,6 +64,7 @@ import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
+import { StatusPages } from "./models/status-pages.ts";
 import { Resources } from "./resources.ts";
 import { BranchAtWriter } from "./services/branch-at.writer.ts";
 import { BranchCreateWriter } from "./services/branch-create.writer.ts";
@@ -198,6 +200,7 @@ export class RuntimePart implements IRuntimePart {
     }, Resources.treeWatchOf(process.platform));
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
+    const pages = new StatusPages();
     const register = <T extends IFolderParams>(
       name: string,
       parse: (payload: unknown) => T,
@@ -215,8 +218,11 @@ export class RuntimePart implements IRuntimePart {
       const generation = monitor.generationOf(folders.top);
       const status = await statuses.readAsync(folders, signal);
       monitor.observe(folders.top, generation, status.fingerprint);
-      return status;
+
+      return pages.firstOf(folders.top, status);
     });
+    register(GitNames.statusEntriesMethod, t => GitStatusEntriesParams.fromJson(t),
+      async (folders, params) => pages.pageAt(folders.top, params.fingerprint, params.skip));
     register(GitNames.diffMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.readAsync(folders.top, params.scope, [], signal));
     register(GitNames.diffTotalsMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.countAsync(folders.top, params.scope, signal));
     register(GitNames.branchesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => branches.readAsync(folders.top, signal));

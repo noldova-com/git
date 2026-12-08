@@ -25,6 +25,7 @@ export class StatusFingerprint {
     const stats = await LimitedMap.mapAsync(status.entries, Resources.filesReadAtOnce, t => StatusFingerprint.statAsync(Buffer.concat([root, StatusFingerprint.bytesOf(t)])));
     for (const stat of stats)
       hash.update(stat);
+
     return hash.digest(Resources.hexEncoding);
   }
 

@@ -44,6 +44,7 @@ export class Resources {
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
+  public static readonly statusPageMoved: string = "The status changed while its pages were read, so the page is gone. Read the status again.";
   public static readonly outcomeUnknown: string = "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.";
   public static readonly requestDenied: string = "The person didn't allow the write, so nothing ran.";
   public static readonly requestExpired: string = "Nobody answered the request in time, so nothing ran.";
@@ -629,6 +630,7 @@ export class Resources {
   public static readonly unwaitingReadFlags: number = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
   public static readonly lineCountTotalBytes: number = 32 * 1024 * 1024;
   public static readonly filesReadAtOnce: number = 32;
+  public static readonly statusPageCharacters: number = 4 * 1024 * 1024;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];

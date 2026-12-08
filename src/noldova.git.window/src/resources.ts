@@ -540,6 +540,7 @@ export class Resources {
   public static readonly fileBufferPixels: number = 1200;
   public static readonly fileRowRem: number = 1.75;
   public static readonly fileRunDrawnMaximum: number = 200;
+  public static readonly statusReadAttempts: number = 3;
   public static readonly requestBytesMaximum: number = 16 * 1024 * 1024 - 64 * 1024;
   public static readonly graphLoadAhead: number = 200;
   public static readonly openHistoryCommand: string = "git.openHistory";

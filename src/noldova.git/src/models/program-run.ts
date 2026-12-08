@@ -96,6 +96,7 @@ export class ProgramRun {
     limits: ProgramLimits,
     signal?: AbortSignal): ProgramRun {
     const input = Buffer.from(paths.map(t => `${Resources.literalPathMagic}${t}${Resources.nulCharacter}`).join(""), Resources.utf8Encoding);
+
     return ProgramRun.writeGit(new GitArguments([...gitArguments.options, ...Resources.pathsFromInputArguments]), workingFolder, gitFolder, commonGitFolder,
       limits.forPaths(paths.length), signal).withInput(input);
   }

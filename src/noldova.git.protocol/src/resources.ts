@@ -71,6 +71,8 @@ export class Resources {
   public static readonly uncheckedLfsFilesField: string = "uncheckedLfsFiles";
   public static readonly fetchedAtField: string = "fetchedAt";
   public static readonly fingerprintField: string = "fingerprint";
+  public static readonly moreField: string = "more";
+  public static readonly moreExpected: string = "false when there are no entries";
   public static readonly currentField: string = "current";
   public static readonly branchesField: string = "branches";
   public static readonly remoteBranchesField: string = "remoteBranches";

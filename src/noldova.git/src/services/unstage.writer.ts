@@ -48,6 +48,7 @@ export class UnstageWriter implements IGitWrite {
     if (!Object.isNull(hooks) && hooks.length === 0)
       return null;
     const paths = this.pathsOf(status);
+
     return WritePermission.create(
       GitNames.unstageMethod,
       folders.top,

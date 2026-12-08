@@ -51,6 +51,7 @@ export class StageWriter implements IGitWrite {
     if (!Object.isNull(hooks) && hooks.length === 0 && filters.length === 0)
       return null;
     const paths = this.pathsOf(status);
+
     return WritePermission.create(
       GitNames.stageMethod,
       folders.top,

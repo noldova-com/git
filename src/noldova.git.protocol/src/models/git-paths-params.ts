@@ -19,7 +19,7 @@ export class GitPathsParams {
   public readonly basedOn: string;
   public readonly all: boolean;
 
-  public constructor(folder: string, paths: readonly string[], basedOn: string, reader?: JsonReader, all: boolean = false) {
+  public constructor(folder: string, paths: readonly string[], basedOn: string, all: boolean = false, reader?: JsonReader) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     if (all ? paths.length > 0 : paths.length === 0 || paths.length > Resources.maximumWritePathCount)
       FieldCheck.fail(Resources.pathsField, Resources.pathCountExpected, reader);
@@ -39,8 +39,8 @@ export class GitPathsParams {
       reader.readString(Resources.folderField),
       reader.readStringArray(Resources.pathsField),
       reader.readString(Resources.basedOnField),
-      reader,
-      reader.hasField(Resources.allField) && reader.readBoolean(Resources.allField));
+      reader.hasField(Resources.allField) && reader.readBoolean(Resources.allField),
+      reader);
   }
 
   public toJson(): JsonObject {

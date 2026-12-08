@@ -9,22 +9,21 @@ import assert from "node:assert/strict";
 
 import { describe, test } from "vitest";
 
-import { ConflictKind, FileState, GitStatus, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
+import { ConflictKind, FileState, GitStatus, SubmoduleStatus } from "@noldova/git.protocol";
 
 import { StatusPaths } from "../../src/models/status-paths.ts";
+import { StatusEntries } from "../fixtures/status-entries.fixture.ts";
 
 describe("StatusPaths", () => {
-  const entry = (path: string, index: FileState, worktree: FileState, conflict: ConflictKind | null = null, submodule: SubmoduleStatus | null = null): StatusEntry =>
-    new StatusEntry(path, undefined, null, undefined, index, worktree, conflict, submodule, null, null);
   const status = new GitStatus("main", null, null, [
-    entry("a.txt", FileState.Unmodified, FileState.Modified),
-    entry("src/b.ts", FileState.Modified, FileState.Unmodified),
-    entry("src/app/c.ts", FileState.Modified, FileState.Modified),
-    entry("src/new.ts", FileState.Untracked, FileState.Untracked),
-    entry("src/both.ts", FileState.Unmodified, FileState.Unmodified, ConflictKind.BothModified),
-    entry("src/lib", FileState.Unmodified, FileState.Modified, null, new SubmoduleStatus(true, false, false)),
-    entry("srcs/d.ts", FileState.Unmodified, FileState.Modified),
-    entry("old.txt", FileState.Ignored, FileState.Ignored)
+    StatusEntries.of("a.txt", FileState.Unmodified, FileState.Modified),
+    StatusEntries.of("src/b.ts", FileState.Modified, FileState.Unmodified),
+    StatusEntries.of("src/app/c.ts", FileState.Modified, FileState.Modified),
+    StatusEntries.of("src/new.ts", FileState.Untracked, FileState.Untracked),
+    StatusEntries.of("src/both.ts", FileState.Unmodified, FileState.Unmodified, ConflictKind.BothModified),
+    StatusEntries.of("src/lib", FileState.Unmodified, FileState.Modified, null, new SubmoduleStatus(true, false, false)),
+    StatusEntries.of("srcs/d.ts", FileState.Unmodified, FileState.Modified),
+    StatusEntries.of("old.txt", FileState.Ignored, FileState.Ignored)
   ], false, "f1", null, null);
 
   test("takes every change of its kind for all: changed in the worktree to stage, staged to unstage, and changed but no submodule to discard", () => {

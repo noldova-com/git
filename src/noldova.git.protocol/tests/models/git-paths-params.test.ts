@@ -36,12 +36,12 @@ describe("GitPathsParams", () => {
   });
 
   it("means every change of its status with all and no paths, reading back the same, and refuses all with paths", () => {
-    const params = new GitPathsParams("/repo", [], "f1", undefined, true);
+    const params = new GitPathsParams("/repo", [], "f1", true);
 
     assert.deepEqual([params.all, params.toJson()], [true, { folder: "/repo", paths: [], basedOn: "f1", all: true }]);
     assert.deepEqual(GitPathsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
     assert.equal(GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", all: false }).all, false);
-    assert.throws(() => new GitPathsParams("/repo", ["a"], "f1", undefined, true), { name: "ProtocolFieldException", field: "paths" });
+    assert.throws(() => new GitPathsParams("/repo", ["a"], "f1", true), { name: "ProtocolFieldException", field: "paths" });
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: [], basedOn: "f1", all: "yes" }), { name: "JsonException", path: "$.all" });
   });
 

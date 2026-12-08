@@ -51,6 +51,7 @@ export class StatusParser {
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart);
       const tracking = Object.isNull(upstream) ? null : new StatusUpstream(upstream, aheadBehind?.ahead ?? 0, aheadBehind?.behind ?? 0, Object.isNull(aheadBehind));
+
       return new ParsedStatus(branch, head, tracking, entries, isCut);
     } catch (error) {
       if (error instanceof ProtocolException)

@@ -68,6 +68,8 @@ import {
   GitResolveParams,
   GitSaveFileParams,
   GitStatus,
+  GitStatusEntries,
+  GitStatusEntriesParams,
   GitTagAtParams,
   GitTagParams,
   GitUndoCancelParams,
@@ -116,7 +118,15 @@ export class GitRuntimeClient {
   }
 
   public async statusAsync(folder: string): Promise<GitStatus> {
-    return GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+    for (let attempt = 1; ; attempt++) {
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      try {
+        return await this.restOfAsync(folder, status);
+      } catch (error) {
+        if (attempt >= Resources.statusReadAttempts || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale)
+          throw error;
+      }
+    }
   }
 
   public async branchesAsync(folder: string): Promise<GitBranches> {
@@ -180,11 +190,11 @@ export class GitRuntimeClient {
   }
 
   public async stageAllAsync(folder: string, basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, undefined, true));
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, [], basedOn, true));
   }
 
   public async unstageAllAsync(folder: string, basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, undefined, true));
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, true));
   }
 
   public async unstageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
@@ -430,5 +440,19 @@ export class GitRuntimeClient {
 
   private static isUnreadable(error: unknown): boolean {
     return error instanceof JsonException || error instanceof ProtocolException;
+  }
+
+  private async restOfAsync(folder: string, status: GitStatus): Promise<GitStatus> {
+    const entries = [...status.entries];
+    for (let more = status.more; more;) {
+      const page = GitStatusEntries.fromJson(await this.context.requestAsync(GitNames.statusEntriesMethod,
+        new GitStatusEntriesParams(folder, status.fingerprint, entries.length).toJson()));
+      for (const entry of page.entries)
+        entries.push(entry);
+      more = page.more;
+    }
+
+    return status.more ? new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote,
+      status.uncheckedLfsFiles, status.fetchedAt) : status;
   }
 }

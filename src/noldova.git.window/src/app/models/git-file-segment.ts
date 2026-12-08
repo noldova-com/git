@@ -25,32 +25,33 @@ export class GitFileSegment {
   // short list stays one plain run whose rows keep their elements as diffs open and close.
   public static of(items: readonly GitFileItem[], open: ReadonlySet<string>, maximum: number): readonly GitFileSegment[] {
     const segments: GitFileSegment[] = [];
-    let plain: GitFileItem[] = [];
-    let run: GitFileItem[] = [];
-    const flush = (): void => {
-      const first: GitFileItem | undefined = plain[0];
-      if (!Object.isUndefined(first))
-        segments.push(new GitFileSegment(`plain:${first.key}`, plain, false));
-      plain = [];
-    };
-    const close = (): void => {
-      const first: GitFileItem | undefined = run[0];
-      if (run.length <= maximum || Object.isUndefined(first))
-        plain.push(...run);
-      else {
-        flush();
-        segments.push(new GitFileSegment(`run:${first.key}`, run, true));
-      }
-      run = [];
-    };
+    const plain: GitFileItem[] = [];
+    const run: GitFileItem[] = [];
     for (const item of items)
       if (!Object.isNull(item.row) && open.has(item.row.key)) {
-        close();
+        GitFileSegment.closeRun(segments, plain, run, maximum);
         plain.push(item);
       } else
         run.push(item);
-    close();
-    flush();
+    GitFileSegment.closeRun(segments, plain, run, maximum);
+    GitFileSegment.closePlain(segments, plain);
+
     return segments;
+  }
+
+  private static closeRun(segments: GitFileSegment[], plain: GitFileItem[], run: GitFileItem[], maximum: number): void {
+    const first: GitFileItem | undefined = run[0];
+    if (run.length <= maximum || Object.isUndefined(first))
+      plain.push(...run.splice(0));
+    else {
+      GitFileSegment.closePlain(segments, plain);
+      segments.push(new GitFileSegment(`run:${first.key}`, run.splice(0), true));
+    }
+  }
+
+  private static closePlain(segments: GitFileSegment[], plain: GitFileItem[]): void {
+    const first: GitFileItem | undefined = plain[0];
+    if (!Object.isUndefined(first))
+      segments.push(new GitFileSegment(`plain:${first.key}`, plain.splice(0), false));
   }
 }
