@@ -218,6 +218,22 @@ describe("StageWriter", () => {
     assert.deepEqual([afterEarly, await stagedCount(), writer.hasWritten, reports.at(-1)], [[0, false], Resources.stageBatchPaths, true, Resources.stageBatchPaths]);
   });
 
+  test("lets git finish the batch it runs when its signal aborts, as at an agent tool's deadline, then stops, and fails with the reason before its first", async () => {
+    const names = Array.from({ length: Resources.stageBatchPaths + 1 }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+    await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+    const stagedCount = async (): Promise<number> => (await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length;
+    const reason = new Error("past the deadline");
+    const early = new StageWriter(runner, hooks, filters, [], true);
+    await assert.rejects((await readAsync()).runAsync(early, AbortSignal.abort(reason)), reason);
+    const afterEarly = [await stagedCount(), early.hasWritten];
+    const deadline = new AbortController();
+
+    const writer = new StageWriter(runner, hooks, filters, [], true, () => deadline.abort(reason));
+    await (await readAsync()).runAsync(writer, deadline.signal);
+
+    assert.deepEqual([afterEarly, await stagedCount(), writer.hasWritten], [[0, false], Resources.stageBatchPaths, true]);
+  });
+
   test("fails with git's output when git refuses to stage, such as an ignored file", async () => {
     await repository.writeAsync(".gitignore", "*.log\n");
     await repository.writeAsync("x.log", "ignored\n");

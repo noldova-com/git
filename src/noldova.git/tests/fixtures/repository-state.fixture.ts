@@ -26,7 +26,7 @@ export class RepositoryState {
     return write.requestAsync(this.folders, this.status, call);
   }
 
-  public runAsync(write: IGitWrite): Promise<void> {
-    return write.runAsync(this.folders, this.status);
+  public runAsync(write: IGitWrite, signal?: AbortSignal): Promise<void> {
+    return write.runAsync(this.folders, this.status, signal);
   }
 }

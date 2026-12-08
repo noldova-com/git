@@ -83,22 +83,24 @@ export class StageWriter implements IGitWrite {
     if (paths.length === 0)
       return;
     for (let start = 0; start < paths.length; start += Resources.stageBatchPaths) {
-      if (this.isCancelled()) {
-        if (start === 0)
-          throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
+      // A cancel, or the call's signal, such as an agent tool's deadline, stops the stage between batches, never git itself, which would leave index.lock.
+      if (signal?.aborted === true && start === 0)
+        throw signal.reason;
+      if (this.isCancelled() && start === 0)
+        throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
+      if (signal?.aborted === true || this.isCancelled())
         return;
-      }
       const batch = paths.slice(start, start + Resources.stageBatchPaths);
-      await this.stageAsync(folders, batch, start, paths.length, signal);
+      await this.stageAsync(folders, batch, start, paths.length);
       this.hasWritten = true;
       this.onProgress?.(start + batch.length, paths.length);
     }
   }
 
   // Stages one batch; git add --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
-  private async stageAsync(folders: RepositoryFolders, batch: readonly string[], done: number, total: number, signal?: AbortSignal): Promise<void> {
+  private async stageAsync(folders: RepositoryFolders, batch: readonly string[], done: number, total: number): Promise<void> {
     let lines = 0;
-    const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, batch, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS, signal)
+    const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, batch, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS)
       .watchingOutput(chunk => {
         lines += StageWriter.linesIn(chunk);
         this.onProgress?.(done + Math.min(lines, batch.length), total);

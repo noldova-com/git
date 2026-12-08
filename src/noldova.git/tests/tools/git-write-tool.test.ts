@@ -115,7 +115,7 @@ describe("GitWriteTool", () => {
 
     assert.ok(outcome instanceof ToolFailure, "a ToolFailure");
     assert.deepEqual([outcome.code, outcome.moduleCode, outcome.message], [ToolFailureCode.OutcomeUncertain, "git.writeDone",
-      "The call was cancelled after the write finished: the write is done and recorded in the journal, and the status after it follows."]);
+      "The call was cancelled while the write ran: what it wrote is done and recorded in the journal, a stage stopping between its batches of 2,500 files, and the status after it follows."]);
     assert.deepEqual(outcome.content.map(t => [t.origin, t.isUntrusted]), [["git:repository", true]]);
     assert.match(outcome.content[0]?.value ?? "", /"c\.txt"/v);
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "c.txt\n");
