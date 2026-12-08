@@ -71,6 +71,8 @@ export class Resources {
   public static readonly uncheckedLfsFilesField: string = "uncheckedLfsFiles";
   public static readonly fetchedAtField: string = "fetchedAt";
   public static readonly fingerprintField: string = "fingerprint";
+  public static readonly moreField: string = "more";
+  public static readonly moreExpected: string = "false when there are no entries";
   public static readonly currentField: string = "current";
   public static readonly branchesField: string = "branches";
   public static readonly remoteBranchesField: string = "remoteBranches";
@@ -108,7 +110,7 @@ export class Resources {
   public static readonly folderExpected: string = "an absolute path of at most 4096 characters";
   public static readonly relativePathExpected: string =
     "a relative path of 1 to 4096 characters, not starting with a drive and colon, a colon or a backslash, without a .. segment or a NUL character";
-  public static readonly pathCountExpected: string = "1 to 10000 paths";
+  public static readonly pathCountExpected: string = "1 to 20000 paths, or none with all";
   public static readonly lineCountExpected: string = "1 to 100000 different lines";
   public static readonly diffPathCountExpected: string = "0 to 10000 paths";
   public static readonly branchNameExpected: string =
@@ -135,6 +137,7 @@ export class Resources {
   public static readonly noNulExpected: string = "a text without a NUL character";
   public static readonly maximumPathLength: number = 4096;
   public static readonly maximumPathCount: number = 10000;
+  public static readonly maximumWritePathCount: number = 20000;
   public static readonly maximumLineCount: number = 100_000;
   public static readonly maximumBranchNameLength: number = 255;
   public static readonly maximumLogLimit: number = 500;
@@ -168,6 +171,7 @@ export class Resources {
   public static readonly scopeField: string = "scope";
   public static readonly pathsField: string = "paths";
   public static readonly basedOnField: string = "basedOn";
+  public static readonly allField: string = "all";
   public static readonly limitField: string = "limit";
   public static readonly commitsField: string = "commits";
   public static readonly idField: string = "id";

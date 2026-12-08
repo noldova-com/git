@@ -8,14 +8,15 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, OperationKind,
-  PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
+  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, GitStatusEntries, GitStatusEntriesParams, OperationKind,
+  FileState, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitUndoProgress
 } from "@noldova/git.protocol";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it } from "vitest";
 
+import { RequestTooLargeException } from "../../../src/app/exceptions/request-too-large.exception.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
@@ -30,6 +31,22 @@ class DetailedError extends Error {
 
 describe("GitRuntimeClient", () => {
   const folder: string = "/work/project";
+
+  it("refuses a stage, unstage or discard whose request would pass the frame, sending nothing, and sends one that fits it", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.stage": null, "git.unstage": null, "git.discard": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const escaped: readonly string[] = Array.from({ length: 20_000 }, (_, index) => `${index}`.padStart(260, "\u0001"));
+    const wide: readonly string[] = Array.from({ length: 20_000 }, (_, index) => `${index}`.padStart(260, "\u0800"));
+    const refused = { name: "RequestTooLargeException", message: "These files' names are too long to send together. Choose fewer files." };
+
+    await expect(client.stageAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await expect(client.unstageAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await expect(client.discardAsync("/work/site", escaped, "f1")).rejects.toMatchObject(refused);
+    await client.stageAsync("/work/site", wide, "f1");
+
+    expect([GitRuntimeClient.isFailure(new RequestTooLargeException()), context.callsOf("requestAsync").map(t => t[0])]).toEqual([true, ["git.stage"]]);
+  });
 
   it("reads the remote branches' counts against HEAD, and parses the answer", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -77,6 +94,46 @@ describe("GitRuntimeClient", () => {
       ["git.diff", { folder, scope: { kind: "Staged" } }],
       ["git.pullHooks", { folder }]
     ]);
+  });
+
+  it("reads a status that comes in pages page by page with its fingerprint, from the count it holds, and puts the pages together", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entries = ["a.ts", "b.ts", "c.ts", "d.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
+    const pages: GitStatusEntries[] = [new GitStatusEntries(entries.slice(2, 3), true), new GitStatusEntries(entries.slice(3), false)];
+    GitFixtures.answerWith(context, {
+      "git.status": new GitStatus("main", null, null, entries.slice(0, 2), true, "f2", null, null, 1, null, true).toJson(),
+      "git.statusEntries": () => pages.shift()?.toJson() ?? new Error("No page is left.")
+    });
+
+    expect(await new GitRuntimeClient(context).statusAsync(folder)).toEqual(new GitStatus("main", null, null, entries, true, "f2", null, null, 1, null));
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.status", { folder }],
+      ["git.statusEntries", { folder, fingerprint: "f2", skip: 2 }],
+      ["git.statusEntries", { folder, fingerprint: "f2", skip: 3 }]
+    ]);
+  });
+
+  it("reads the status again when its pages moved, up to three reads, then fails as the last did, and fails at once on any other failure", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entry = GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified);
+    const plain: GitStatus = new GitStatus("main", null, null, [entry], false, "f2", null, null);
+    const statuses: GitStatus[] = ["f1", "f2", "f3", "f4", "f5", "f6"].map(t => new GitStatus("main", null, null, [entry], false, t, null, null, 0, null, true));
+    statuses.splice(1, 1, plain);
+    const failures: Error[] = [...Array.from({ length: 4 }, () => GitFixtures.failure(FailureCode.Stale)), GitFixtures.failure(FailureCode.Git)];
+    const [, , , last, other] = failures;
+    GitFixtures.answerWith(context, {
+      "git.status": () => statuses.shift()?.toJson() ?? new Error("No status is left."),
+      "git.statusEntries": () => failures.shift() ?? new Error("No failure is left.")
+    });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    expect(await client.statusAsync(folder)).toEqual(plain);
+    await expect(client.statusAsync(folder)).rejects.toBe(last);
+    await expect(client.statusAsync(folder)).rejects.toBe(other);
+    expect(context.callsOf("requestAsync").map(t => t[0] === "git.status" ? "status" : `page of ${GitStatusEntriesParams.fromJson(t[1]).fingerprint}`)).toEqual([
+      "status", "page of f1", "status",
+      "status", "page of f3", "status", "page of f4", "status", "page of f5",
+      "status", "page of f6"]);
   });
 
   it("reads an author's picture by their email, and parses the answer", async () => {
@@ -220,6 +277,8 @@ describe("GitRuntimeClient", () => {
 
     await client.stageAsync(folder, ["a.txt"], "f1");
     await client.unstageAsync(folder, ["b.txt"], "f2");
+    await client.stageAllAsync(folder, "f2");
+    await client.unstageAllAsync(folder, "f2");
     await client.createBranchAsync(folder, "feature", "f3");
     await client.switchBranchAsync(folder, "main", "f4");
     await client.commitAsync(folder, "Fix it", "f5");
@@ -241,6 +300,8 @@ describe("GitRuntimeClient", () => {
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.stage", { folder, paths: ["a.txt"], basedOn: "f1" }],
       ["git.unstage", { folder, paths: ["b.txt"], basedOn: "f2" }],
+      ["git.stage", { folder, paths: [], basedOn: "f2", all: true }],
+      ["git.unstage", { folder, paths: [], basedOn: "f2", all: true }],
       ["git.createBranch", { folder, name: "feature", basedOn: "f3" }],
       ["git.switchBranch", { folder, name: "main", basedOn: "f4" }],
       ["git.commit", { folder, message: "Fix it", basedOn: "f5" }],

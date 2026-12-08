@@ -207,6 +207,7 @@ describe("RuntimePart", () => {
 
     assert.deepEqual([...supervisor.methods.keys()], [
       GitNames.statusMethod,
+      GitNames.statusEntriesMethod,
       GitNames.diffMethod,
       GitNames.diffTotalsMethod,
       GitNames.branchesMethod,
@@ -275,6 +276,15 @@ describe("RuntimePart", () => {
     ]);
     assert.equal(status.branch, "main");
     assert.deepEqual(status.entries.map(t => t.path), ["a.txt"]);
+  });
+
+  it("registers git.statusEntries, which refuses as Stale a page of a status it holds no pages of, as one that fits a single answer", async () => {
+    await repository.writeAsync("a.txt", "changed\n");
+    const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
+
+    assert.equal(status.more, false);
+    await assert.rejects(callAsync(GitNames.statusEntriesMethod, { folder: repository.folder, fingerprint: status.fingerprint, skip: 1 }),
+      failure(DesktopCode.Conflict, FailureCode.Stale));
   });
 
   it("publishes git.repositories, whose status read answers, for the modules that depend on git", async () => {

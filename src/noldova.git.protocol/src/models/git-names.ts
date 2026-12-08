@@ -9,6 +9,7 @@
 export class GitNames {
   public static readonly moduleId: string = "git";
   public static readonly statusMethod: string = "git.status";
+  public static readonly statusEntriesMethod: string = "git.statusEntries";
   public static readonly diffMethod: string = "git.diff";
   public static readonly diffTotalsMethod: string = "git.diffTotals";
   public static readonly branchesMethod: string = "git.branches";

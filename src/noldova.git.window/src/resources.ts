@@ -163,6 +163,7 @@ export class Resources {
   public static readonly removedPrefix: string = "-";
   public static readonly contextPrefix: string = " ";
   public static readonly tokenClassPrefix: string = "token-";
+  public static readonly requestTooLarge: string = "These files' names are too long to send together. Choose fewer files.";
   public static readonly listCut: string = "Git listed only part of this folder's changes.";
   public static formatUncheckedLfs(count: number): string {
     return count === 1
@@ -536,6 +537,11 @@ export class Resources {
   public static readonly graphPageSize: number = 2000;
   public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;
+  public static readonly fileBufferPixels: number = 1200;
+  public static readonly fileRowRem: number = 1.75;
+  public static readonly fileRunDrawnMaximum: number = 200;
+  public static readonly statusReadAttempts: number = 3;
+  public static readonly requestBytesMaximum: number = 16 * 1024 * 1024 - 64 * 1024;
   public static readonly graphLoadAhead: number = 200;
   public static readonly openHistoryCommand: string = "git.openHistory";
   public static readonly openHistoryTitle: string = "Open history";

@@ -17,14 +17,13 @@ import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
 
 export class StatusParser {
-  public static parse(output: Buffer, isCut: boolean, limit: number): ParsedStatus {
+  public static parse(output: Buffer, isCut: boolean): ParsedStatus {
     const records = StatusParser.split(isCut ? output.subarray(0, output.lastIndexOf(Resources.nulByte) + 1) : output);
     let head: string | null = null;
     let branch: string | null = null;
     let upstream: string | null = null;
     let aheadBehind: AheadBehind | null = null;
     const entries: StatusEntry[] = [];
-    let truncated = isCut;
     try {
       for (let index = 0; index < records.length; index++) {
         const record = Required.at(records, index, Resources.statusCommand, Resources.unknownKindPart);
@@ -41,10 +40,6 @@ export class StatusParser {
             aheadBehind = StatusParser.readAheadBehind(value);
           continue;
         }
-        if (entries.length === limit) {
-          truncated = true;
-          break;
-        }
         const isRenamed = record.toString(Resources.latin1Encoding, 0, 1) === Resources.renamedEntryKind;
         if (isRenamed && index + 1 === records.length) {
           if (isCut)
@@ -56,7 +51,8 @@ export class StatusParser {
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart);
       const tracking = Object.isNull(upstream) ? null : new StatusUpstream(upstream, aheadBehind?.ahead ?? 0, aheadBehind?.behind ?? 0, Object.isNull(aheadBehind));
-      return new ParsedStatus(branch, head, tracking, entries, truncated);
+
+      return new ParsedStatus(branch, head, tracking, entries, isCut);
     } catch (error) {
       if (error instanceof ProtocolException)
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart, error);

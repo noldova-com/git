@@ -54,12 +54,12 @@ describe("The protocol's Resources", () => {
     ], [
       "an absolute path of at most 4096 characters",
       "a relative path of 1 to 4096 characters, not starting with a drive and colon, a colon or a backslash, without a .. segment or a NUL character",
-      "1 to 10000 paths",
+      "1 to 20000 paths, or none with all",
       "a branch name git accepts: 1 to 255 characters, not - first, not @ or HEAD alone, not . last, without .., @{, a space, a control character or any of ~^:?*[\\, "
         + "and with no segment between slashes that is empty, starts with . or ends with .lock",
       "a whole number from 1 to 500"
     ]);
-    assert.deepEqual([Resources.maximumPathLength, Resources.maximumPathCount, Resources.maximumBranchNameLength, Resources.maximumLogLimit], [4096, 10000, 255, 500]);
+    assert.deepEqual([Resources.maximumPathLength, Resources.maximumPathCount, Resources.maximumWritePathCount, Resources.maximumBranchNameLength, Resources.maximumLogLimit], [4096, 10000, 20000, 255, 500]);
     assert.deepEqual([Resources.lineCountExpected, Resources.maximumLineCount, Resources.linesField], ["1 to 100000 different lines", 100_000, "lines"]);
     assert.deepEqual([Resources.parentSegment, Resources.nulCharacter, Resources.noNulExpected], ["..", "\u0000", "a text without a NUL character"]);
   });

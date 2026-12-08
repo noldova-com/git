@@ -157,6 +157,15 @@ describe("StageWriter", () => {
     assert.equal(await stagedAsync(), "A  [ab].txt\n M a.txt\n");
   });
 
+  test("runs no git when the status it was asked from holds nothing to stage, so a file changed since is left as it is", async () => {
+    const read = await readAsync();
+    await repository.writeAsync("late.txt", "new\n");
+
+    await read.runAsync(new StageWriter(runner, hooks, filters, [], true));
+
+    assert.equal(await stagedAsync(), "?? late.txt\n");
+  });
+
   test("fails with git's output when git refuses to stage, such as an ignored file", async () => {
     await repository.writeAsync(".gitignore", "*.log\n");
     await repository.writeAsync("x.log", "ignored\n");

@@ -44,6 +44,13 @@ describe("GitNames", () => {
     assert.ok(declaration.readObject("contributes").readStringArray("methods").includes(GitNames.remoteTracksMethod));
   });
 
+  it("names the read of a status's further pages under the module's id, as its module.json declares it", () => {
+    const declaration = JsonReader.parse(readFileSync(new URL("../../../noldova.git/module.json", import.meta.url), "utf8"));
+
+    assert.equal(GitNames.statusEntriesMethod, "git.statusEntries");
+    assert.ok(declaration.readObject("contributes").readStringArray("methods").includes(GitNames.statusEntriesMethod));
+  });
+
   it("names the commits' changed paths read under the module's id, as its module.json declares it", () => {
     const declaration = JsonReader.parse(readFileSync(new URL("../../../noldova.git/module.json", import.meta.url), "utf8"));
 

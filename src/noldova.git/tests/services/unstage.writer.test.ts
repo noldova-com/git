@@ -133,6 +133,16 @@ describe("UnstageWriter", () => {
     assert.equal(await stagedAsync(empty), "?? f.txt\n");
   });
 
+  test("runs no git when the status it was asked from holds nothing staged, so a file staged since stays staged", async () => {
+    const read = await readAsync();
+    await repository.writeAsync("late.txt", "new\n");
+    await repository.runGitAsync(["add", "late.txt"]);
+
+    await new UnstageWriter(runner, hooks, [], true).runAsync(...read);
+
+    assert.equal(await stagedAsync(), "A  late.txt\n");
+  });
+
   test("fails with git's output when git can't unstage a path, from HEAD and before the first commit", async () => {
     await assert.rejects(new UnstageWriter(runner, hooks, ["missing.txt"]).runAsync(...await readAsync()), unavailable("restore --staged"));
 

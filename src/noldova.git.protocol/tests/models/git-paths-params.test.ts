@@ -20,13 +20,29 @@ describe("GitPathsParams", () => {
     assert.deepEqual(GitPathsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
   });
 
-  it("takes 1 to 10000 paths", () => {
-    const expected = { name: "ProtocolFieldException", field: "paths", message: "The field paths is invalid: expected 1 to 10000 paths." };
+  it("takes 1 to 20000 paths, past the 10,000 of the read requests", () => {
+    const expected = { name: "ProtocolFieldException", field: "paths", message: "The field paths is invalid: expected 1 to 20000 paths, or none with all." };
 
-    assert.equal(new GitPathsParams("/repo", Array.from({ length: 10000 }, (_, index) => `f${index}`), "f").paths.length, 10000);
+    assert.equal(new GitPathsParams("/repo", Array.from({ length: 20000 }, (_, index) => `f${index}`), "f").paths.length, 20000);
     assert.throws(() => new GitPathsParams("/repo", [], "f"), expected);
-    assert.throws(() => new GitPathsParams("/repo", Array.from({ length: 10001 }, (_, index) => `f${index}`), "f"), expected);
+    assert.throws(() => new GitPathsParams("/repo", Array.from({ length: 20001 }, (_, index) => `f${index}`), "f"), expected);
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: [], basedOn: "f" }, "$.params"), { name: "ProtocolFieldException", field: "$.params.paths" });
+  });
+
+  it("fits a request of the most paths, each 260 characters that take 3 bytes each, in the 16 MiB frame with room for its envelope", () => {
+    const params = new GitPathsParams("/repo", Array.from({ length: 20000 }, (_, index) => `${index}`.padStart(260, "\u0800")), "f");
+
+    assert.ok(Buffer.byteLength(JSON.stringify(params.toJson())) <= 16 * 1024 * 1024 - 64 * 1024);
+  });
+
+  it("means every change of its status with all and no paths, reading back the same, and refuses all with paths", () => {
+    const params = new GitPathsParams("/repo", [], "f1", true);
+
+    assert.deepEqual([params.all, params.toJson()], [true, { folder: "/repo", paths: [], basedOn: "f1", all: true }]);
+    assert.deepEqual(GitPathsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.equal(GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", all: false }).all, false);
+    assert.throws(() => new GitPathsParams("/repo", ["a"], "f1", true), { name: "ProtocolFieldException", field: "paths" });
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: [], basedOn: "f1", all: "yes" }), { name: "JsonException", path: "$.all" });
   });
 
   it("refuses a path that isn't relative to the folder, naming it by its index", () => {

@@ -1790,12 +1790,12 @@ export declare class GitStatus {
   public readonly upstream: StatusUpstream | null;
 
   /**
-   * The changed paths, in git's order.
+   * The changed paths, in git's order; when `more` is true, only their first page.
    */
   public readonly entries: readonly StatusEntry[];
 
   /**
-   * Whether more paths changed than `entries` holds.
+   * Whether more paths changed than the runtime read, so that even every page together leaves some out.
    */
   public readonly truncated: boolean;
 
@@ -1825,6 +1825,12 @@ export declare class GitStatus {
   public readonly fetchedAt: string | null;
 
   /**
+   * Whether more changed paths follow `entries`, for `git.statusEntries` to read with this fingerprint, from `entries.length` on; the runtime pages a
+   * list too large for one answer of Desktop's frame. Left out of the JSON form when false.
+   */
+  public readonly more: boolean;
+
+  /**
    * Creates the status.
    * @param branch The branch, or `null`; not empty.
    * @param head HEAD's full id, or `null`.
@@ -1836,9 +1842,10 @@ export declare class GitStatus {
    * @param remote The remote, or `null`.
    * @param uncheckedLfsFiles The changed LFS files left unchecked; 0 by default.
    * @param fetchedAt When the repository last fetched, as an ISO 8601 date and time with its offset, or `null`, the default.
+   * @param more Whether more changed paths follow; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When the branch or the fingerprint is empty, HEAD isn't a full object id, the unchecked count isn't a whole number
-   * of zero or more, or the fetch time isn't an ISO 8601 date and time.
+   * of zero or more, the fetch time isn't an ISO 8601 date and time, or `more` is true with no entries.
    * @example
    * ```ts
    * import { GitStatus } from "@noldova/git.protocol";
@@ -1856,6 +1863,7 @@ export declare class GitStatus {
     remote: GitRemote | null,
     uncheckedLfsFiles?: number,
     fetchedAt?: string | null,
+    more?: boolean,
     reader?: JsonReader);
 
   /**
@@ -1876,13 +1884,110 @@ export declare class GitStatus {
   public static fromJson(value: unknown, path?: string): GitStatus;
 
   /**
-   * Writes the status's JSON form, with the fields `branch`, `head`, `upstream`, `entries`, `truncated`, `fingerprint`, `operation`, `remote`, `uncheckedLfsFiles` and `fetchedAt`.
+   * Writes the status's JSON form, with the fields `branch`, `head`, `upstream`, `entries`, `truncated`, `fingerprint`, `operation`, `remote`, `uncheckedLfsFiles` and `fetchedAt`,
+   * and `more` when it is true.
    * @returns The JSON object.
    * @example
    * ```ts
    * import { GitStatus, type JsonObject } from "@noldova/git.protocol";
    * export const json: JsonObject = new GitStatus(null, null, null, [], false, "4f2a", null, null).toJson();
    * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.statusEntries`: the folder, the fingerprint of the status whose changed paths to read, and how many of them to skip.
+ * @example
+ * ```ts
+ * import { GitStatusEntriesParams } from "@noldova/git.protocol";
+ * export const params: GitStatusEntriesParams = new GitStatusEntriesParams("/home/sample/repo", "4f2a", 40000);
+ * ```
+ */
+export declare class GitStatusEntriesParams {
+  /**
+   * The folder; absolute, at most 4096 characters, untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The fingerprint of the {@link GitStatus} the pages belong to; not empty.
+   */
+  public readonly fingerprint: string;
+
+  /**
+   * How many of the status's changed paths to skip; 0 or more.
+   */
+  public readonly skip: number;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param fingerprint The status's fingerprint; not empty.
+   * @param skip How many to skip; 0 or more.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the folder isn't absolute, the fingerprint is empty, or the skip is negative or not whole.
+   */
+  public constructor(folder: string, fingerprint: string, skip: number, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStatusEntriesParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `folder`, `fingerprint` and `skip`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A page of a status's changed paths, as `git.statusEntries` answers it.
+ * @example
+ * ```ts
+ * import { GitStatusEntries } from "@noldova/git.protocol";
+ * export const last: GitStatusEntries = new GitStatusEntries([], false);
+ * ```
+ */
+export declare class GitStatusEntries {
+  /**
+   * The page's changed paths, in git's order.
+   */
+  public readonly entries: readonly StatusEntry[];
+
+  /**
+   * Whether more pages follow this one.
+   */
+  public readonly more: boolean;
+
+  /**
+   * Creates the page.
+   * @param entries The changed paths.
+   * @param more Whether more pages follow.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When `more` is true with no entries.
+   */
+  public constructor(entries: readonly StatusEntry[], more: boolean, reader?: JsonReader);
+
+  /**
+   * Reads the page from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The page's path in error messages; `$` by default.
+   * @returns The page.
+   * @throws {JsonException} When the value isn't an object, or a field, or a field of an entry, is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value, or a field of an entry, is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStatusEntries;
+
+  /**
+   * Writes the page's JSON form, with the fields `entries` and `more`.
+   * @returns The JSON object.
    */
   public toJson(): JsonObject;
 }
@@ -2737,12 +2842,14 @@ export declare class GitDiffPaths {
 }
 
 /**
- * The parameters of `git.stage` and `git.unstage`: the folder, the paths and the status they are based on.
+ * The parameters of `git.stage`, `git.unstage` and `git.discard`: the folder, the paths or every change, and the status they are based on.
+ * The runtime reads the paths against that status: a path it lists is taken as it is, a folder takes the status's changes under it, and `all` takes
+ * every change, each of the call's kind: changed in the worktree to stage, staged to unstage, and changed and not a submodule to discard.
  * @example
  * ```ts
  * import { GitPathsParams, type GitStatus } from "@noldova/git.protocol";
  * export function stageAll(folder: string, status: GitStatus): GitPathsParams {
- *   return new GitPathsParams(folder, status.entries.map(t => t.path), status.fingerprint);
+ *   return new GitPathsParams(folder, [], status.fingerprint, undefined, true);
  * }
  * ```
  */
@@ -2753,7 +2860,7 @@ export declare class GitPathsParams {
   public readonly folder: string;
 
   /**
-   * The paths, 1 to 10000, each relative to the folder with `/` or `\`, 1 to 4096 characters,
+   * The paths, 1 to 20000, or none with {@link GitPathsParams.all}, each relative to the folder with `/` or `\`, 1 to 4096 characters,
    * not starting with a drive letter and a colon, which Windows reads as drive-relative, with a colon, which git reads as pathspec magic, or with a backslash,
    * which Windows reads as rooted,
    * so a file at the repository's root whose name is a letter and a colon, such as `a:b`, which Linux and macOS allow, can't be staged or unstaged,
@@ -2767,12 +2874,18 @@ export declare class GitPathsParams {
   public readonly basedOn: string;
 
   /**
+   * Whether the call takes every change of its kind in the status `basedOn` names, sending no paths; its JSON form leaves the field out when false.
+   */
+  public readonly all: boolean;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
-   * @param paths The paths; 1 to 10000, each relative to the folder.
+   * @param paths The paths; 1 to 20000, each relative to the folder, or none with `all`.
    * @param basedOn The status's fingerprint; not empty.
+   * @param all Whether the call takes every change of its kind; false by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 10000, a path is empty, absolute,
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
    * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, or the fingerprint is empty.
    * @example
    * ```ts
@@ -2780,7 +2893,7 @@ export declare class GitPathsParams {
    * export const params: GitPathsParams = new GitPathsParams("/home/a/repo", ["src/a.ts"], "4f2a");
    * ```
    */
-  public constructor(folder: string, paths: readonly string[], basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, reader?: JsonReader);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4571,9 +4684,15 @@ export declare class GitNames {
   public static readonly moduleId: string;
 
   /**
-   * `git.status`: reads a folder's {@link GitStatus}, with {@link GitFolderParams}.
+   * `git.status`: reads a folder's {@link GitStatus}, with {@link GitFolderParams}; when its `more` is true, its changed paths go on in `git.statusEntries`.
    */
   public static readonly statusMethod: string;
+
+  /**
+   * `git.statusEntries`: reads a page of the changed paths of the status `git.status` last answered for the folder, as {@link GitStatusEntries}, with
+   * {@link GitStatusEntriesParams}; fails as `Stale` when the runtime holds no status of that fingerprint any longer, and the caller reads `git.status` again.
+   */
+  public static readonly statusEntriesMethod: string;
 
   /**
    * `git.diff`: reads a {@link GitDiff}, with {@link GitDiffParams}.

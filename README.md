@@ -90,6 +90,7 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 
 | File | Time | Why |
 |---|---|---|
+| `src/noldova.git/tests/services/many-changes.test.ts` | 66.1 s | 4 tests read, page, stage, unstage and discard a real status of 25,000 changes. |
 | `src/noldova.git/tests/services/pull.writer.test.ts` | 53.0 s | 19 tests pull from real remotes, past and into uncommitted changes, with hooks, submodules and filters. |
 | `src/noldova.git/tests/services/undo.writer.test.ts` | 52.0 s | 37 tests undo real commits, stagings, switches, merges, stashes and branch changes, and refuse each undo the repository has moved past. |
 | `src/noldova.git/tests/services/worktree.service.test.ts` | 51.3 s | 43 tests create, lock, remove and recover real worktrees with real git, some five at once. |
@@ -151,6 +152,7 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-host-row/azure-devops-host-row-look.spec.ts` | 2.9 s | 15 look tests draw the Azure DevOps pull request row in light, dark and forced colours and measure it in rem. |
 | `src/noldova.git/tests/services/folder-tree-watch.test.ts` | 2.9 s | 23 tests watch real folder trees through file-system events and ask real git which folders it ignores. |
 | `src/noldova.git/tests/services/ref.writer.test.ts` | 2.9 s | 4 tests rename and delete real branches and make and delete real tags. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-long.spec.ts` | 2.9 s | 3 specs draw 25,000 changes in a browser, scroll to the last and walk the keyboard focus across the drawn rows' edge, in forced colours too. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 2.6 s | 42 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 4 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
 | `src/noldova.git/tests/services/rebase-plan.reader.test.ts` | 2.3 s | 6 tests read the commits a real rebase would replay and pair each fold commit with its target. |
