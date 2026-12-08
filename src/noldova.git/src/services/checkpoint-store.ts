@@ -34,10 +34,6 @@ export class CheckpointStore {
     return this.restoring.has(top);
   }
 
-  public static isCheckpoints(service: object): service is ICheckpoints {
-    return Resources.checkpointsMethods.every(t => Object.isFunction(Reflect.get(service, t)));
-  }
-
   public async captureAsync(top: string, label: string, paths: readonly string[], change: CapturedChange, signal?: AbortSignal): Promise<string | null> {
     const checkpoints = this.find();
     if (Object.isNull(checkpoints))

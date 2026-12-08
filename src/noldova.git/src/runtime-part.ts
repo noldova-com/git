@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import { CheckpointsNames, CheckpointsService } from "@noldova/checkpoints.protocol";
 import { Failure, FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration } from "@noldova/desktop.runtime";
 import {
@@ -293,7 +294,7 @@ export class RuntimePart implements IRuntimePart {
     const snapshots = new RefSnapshotReader(runner);
     const journal = new Journal(() => new Date(), () => context.settings.read(Resources.undoHistorySetting));
     const steps = new StepLog(() => performance.now(), line => context.log.write(line));
-    const checkpoints = new CheckpointStore(() => context.findService(Resources.checkpointsService, CheckpointStore.isCheckpoints));
+    const checkpoints = new CheckpointStore(() => context.findService(CheckpointsNames.service, t => CheckpointsService.is(t)));
     register(GitNames.journalMethod, t => GitFolderParams.fromJson(t), async folders => journal.read(folders.commonGitFolder, checkpoints.isAvailable));
     register(GitNames.commandLogMethod, t => GitFolderParams.fromJson(t), async folders => commands.read(folders.commonGitFolder));
     const work = new WriteWork(context);

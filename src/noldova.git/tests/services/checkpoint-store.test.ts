@@ -246,12 +246,4 @@ describe("CheckpointStore", () => {
       assert.equal(store.isRestoring(top), false);
     });
   });
-
-  test("knows the checkpoints module's service by its methods", () => {
-    assert.deepEqual([
-      CheckpointStore.isCheckpoints(new FakeCheckpoints()),
-      CheckpointStore.isCheckpoints({ captureAsync: () => null, previewRestoreAsync: () => null }),
-      CheckpointStore.isCheckpoints({ captureAsync: () => null, previewRestoreAsync: () => null, restoreAsync: 1 })
-    ], [true, false, false]);
-  });
 });

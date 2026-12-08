@@ -18,6 +18,16 @@ export class GitRefusals {
     return (error: unknown): boolean => {
       assert.ok(error instanceof type);
       assert.deepEqual([error.code, error.gitCode, error.message], [code, gitCode, message]);
+
+      return true;
+    };
+  }
+
+  public static coded(type: abstract new (...args: never[]) => GitFailureException, code: FailureCode): (error: unknown) => boolean {
+    return (error: unknown): boolean => {
+      assert.ok(error instanceof type);
+      assert.equal(error.code, code);
+
       return true;
     };
   }
