@@ -148,6 +148,20 @@ describe("LineCountsReader", () => {
     assert.deepEqual(counts(entries), [[null, null], [null, null]]);
   });
 
+  test("counts none for a file that went away or grew past the size it was given between its look and its read", async () => {
+    await repository.writeAsync("small.txt", "a\n");
+    await repository.writeAsync("grown.txt", "x\n".repeat(64));
+    const smallStats = await lstat(path.join(repository.folder, "small.txt"));
+    vi.mocked(lstat).mockResolvedValueOnce(smallStats).mockResolvedValueOnce(smallStats);
+    cleanUps.add(() => {
+      vi.mocked(lstat).mockReset();
+    });
+
+    const entries = await reader.countAsync(repository.folder, [entry("gone.txt", FileState.Untracked, FileState.Untracked), entry("grown.txt", FileState.Untracked, FileState.Untracked)], []);
+
+    assert.deepEqual(counts(entries), [[null, null], [null, null]]);
+  });
+
   test("fails on an untracked path it can't even ask the file system about, rather than counting none", async () => {
     await assert.rejects(reader.countAsync(repository.folder, [entry("a\0b.txt", FileState.Untracked, FileState.Untracked)], []), { code: "ERR_INVALID_ARG_VALUE" });
   });
