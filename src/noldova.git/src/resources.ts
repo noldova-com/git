@@ -44,6 +44,7 @@ export class Resources {
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
+  public static readonly statusPageMoved: string = "The status changed while its pages were read, so the page is gone. Read the status again.";
   public static readonly outcomeUnknown: string = "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.";
   public static readonly requestDenied: string = "The person didn't allow the write, so nothing ran.";
   public static readonly requestExpired: string = "Nobody answered the request in time, so nothing ran.";
@@ -303,6 +304,7 @@ export class Resources {
   public static readonly checkoutHooks: readonly string[] = [Resources.postCheckoutHook, Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly moveHooks: readonly string[] = [Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly posixSeparator: string = "/";
+  public static readonly trailingSeparatorsPattern: RegExp = /\/+$/u;
   public static readonly nulByte: number = 0;
   public static readonly spaceByte: number = 0x20;
   public static readonly statusFieldCounts: ReadonlyMap<string, number> = new Map([["1", 8], ["2", 9], ["u", 10], ["?", 1], ["!", 1]]);
@@ -311,6 +313,7 @@ export class Resources {
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
   public static readonly indexWriteMilliseconds: number = 60_000;
+  public static readonly pathWriteMilliseconds: number = 10;
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
@@ -499,6 +502,7 @@ export class Resources {
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   public static readonly stageArguments: readonly string[] = ["add", "--all"];
+  public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   public static readonly addCommand: string = "add";
   public static readonly createBranchArguments: readonly string[] = ["switch", "--no-track", "--create"];
   public static readonly remoteBranchArguments: readonly string[] = ["for-each-ref", "--count=1", "--format=%(refname)"];
@@ -625,6 +629,8 @@ export class Resources {
   public static readonly lineCountFileBytes: number = 1024 * 1024;
   public static readonly unwaitingReadFlags: number = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW;
   public static readonly lineCountTotalBytes: number = 32 * 1024 * 1024;
+  public static readonly filesReadAtOnce: number = 32;
+  public static readonly statusPageCharacters: number = 4 * 1024 * 1024;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
@@ -1171,7 +1177,10 @@ export class Resources {
     return count === 1 ? "Before discarding 1 file in Git" : `Before discarding ${count} files in Git`;
   }
 
-  public static formatDiscardSteps(count: number): string {
+  public static formatDiscardSteps(count: number | null): string {
+    if (Object.isNull(count))
+      return "Discard of every change";
+
     return count === 1 ? "Discard of 1 path" : `Discard of ${count} paths`;
   }
 

@@ -17,7 +17,16 @@ describe("PathBatches", () => {
     assert.deepEqual(PathBatches.split([]), []);
   });
 
-  test("starts a new batch before a path would pass 24,000 characters, counting each path's quotes", () => {
+  test("counts the literal pathspec mark a write puts before each path, so short paths stay under Windows' command line limit", () => {
+    const paths = Array.from({ length: 1000 }, (_, index) => `many/f${index.toString().padStart(5, "0")}.txt`);
+
+    const batches = PathBatches.split(paths);
+
+    assert.deepEqual(batches.map(t => t.length), [857, 143]);
+    assert.ok(batches.every(t => t.reduce((total, path) => total + `:(literal)${path}`.length + 3, 0) <= 24_000));
+  });
+
+  test("starts a new batch before a path would pass 24,000 characters, counting each path's mark and quotes", () => {
     const long = "p".repeat(3997);
     const paths = Array.from({ length: 13 }, (_, index) => `${long}${index.toString().padStart(3, "0")}`);
 

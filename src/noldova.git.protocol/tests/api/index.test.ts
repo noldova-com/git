@@ -106,6 +106,8 @@ describe("The protocol package's API", () => {
       "GitStash",
       "GitStashParams",
       "GitStatus",
+      "GitStatusEntries",
+      "GitStatusEntriesParams",
       "GitSubmodule",
       "GitTag",
       "GitTagAtParams",

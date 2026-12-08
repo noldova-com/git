@@ -14,7 +14,7 @@ import { Access } from "../enums/access.ts";
 import { Program } from "../enums/program.ts";
 import { FolderNotAbsoluteException } from "../exceptions/folder-not-absolute.exception.ts";
 import { Resources } from "../resources.ts";
-import type { GitArguments } from "./git-arguments.ts";
+import { GitArguments } from "./git-arguments.ts";
 import type { ProgramLimits } from "./program-limits.ts";
 
 export class ProgramRun {
@@ -85,6 +85,20 @@ export class ProgramRun {
     limits: ProgramLimits,
     signal?: AbortSignal): ProgramRun {
     return new ProgramRun(Program.Git, Access.Write, gitArguments.withLiteralPaths().values, workingFolder, gitFolder, commonGitFolder, limits, signal);
+  }
+
+  public static writeGitPaths(
+    gitArguments: GitArguments,
+    paths: readonly string[],
+    workingFolder: string,
+    gitFolder: string,
+    commonGitFolder: string,
+    limits: ProgramLimits,
+    signal?: AbortSignal): ProgramRun {
+    const input = Buffer.from(paths.map(t => `${Resources.literalPathMagic}${t}${Resources.nulCharacter}`).join(""), Resources.utf8Encoding);
+
+    return ProgramRun.writeGit(new GitArguments([...gitArguments.options, ...Resources.pathsFromInputArguments]), workingFolder, gitFolder, commonGitFolder,
+      limits.forPaths(paths.length), signal).withInput(input);
   }
 
   public static runGh(access: Access, ghArguments: readonly string[], workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {

@@ -11,10 +11,10 @@ import { Resources } from "../resources.ts";
 export class StepTimes {
   private readonly now: () => number;
   private readonly log: (line: string) => void;
-  private readonly label: string;
+  private readonly label: () => string;
   private readonly steps: string[] = [];
 
-  public constructor(now: () => number, log: (line: string) => void, label: string) {
+  public constructor(now: () => number, log: (line: string) => void, label: () => string) {
     this.now = now;
     this.log = log;
     this.label = label;
@@ -31,6 +31,6 @@ export class StepTimes {
 
   public write(): void {
     if (this.steps.length > 0)
-      this.log(Resources.formatStepTimes(this.label, this.steps));
+      this.log(Resources.formatStepTimes(this.label(), this.steps));
   }
 }

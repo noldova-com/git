@@ -17,7 +17,7 @@ export class StepLog {
     this.log = log;
   }
 
-  public start(label: string): StepTimes {
+  public start(label: () => string): StepTimes {
     return new StepTimes(this.now, this.log, label);
   }
 }

@@ -46,6 +46,7 @@ describe("Resources", () => {
     assert.equal(Resources.worktreeWithdrawn, "The call ended before its request was answered, so nothing changed.");
     assert.equal(Resources.mainProcessOnly, "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.");
     assert.equal(Resources.statusMoved, "The repository changed since the status the write is based on, so nothing ran. Read the status again.");
+    assert.equal(Resources.statusPageMoved, "The status changed while its pages were read, so the page is gone. Read the status again.");
     assert.equal(Resources.requestMoved, "What the request showed changed before the write ran, so nothing ran. Read the status again.");
     assert.equal(Resources.outcomeUnknown, "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.");
     assert.equal(Resources.requestDenied, "The person didn't allow the write, so nothing ran.");

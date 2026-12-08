@@ -20,6 +20,10 @@
   line-height: var(--nol-line-panel);
 }
 
+:host(.cdk-virtual-scrollable) {
+  contain: none;
+}
+
 .body,
 .loading {
   display: flex;

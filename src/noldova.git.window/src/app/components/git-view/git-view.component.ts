@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { CdkVirtualScrollableElement } from "@angular/cdk/scrolling";
 import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
@@ -41,6 +42,7 @@ import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.t
   selector: "nol-git-view",
   imports: [ButtonComponent, GitBranchCardComponent, GitCommitCardComponent, GitFileGroupComponent, GitHostRowComponent, GitRepositoryPickerComponent,
     GitUndoMenuComponent, SpinnerComponent],
+  hostDirectives: [CdkVirtualScrollableElement],
   providers: [GitViewStateService],
   templateUrl: "./git-view.component.html",
   styleUrl: "./git-view.component.css"

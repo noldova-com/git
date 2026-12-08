@@ -20,6 +20,7 @@ import { CheckpointFailedException } from "../../src/exceptions/checkpoint-faile
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import { StepLog } from "../../src/models/step-log.ts";
@@ -386,6 +387,27 @@ describe("DiscardWriter", () => {
       await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), WriteOutcomeUnknownException);
 
       assert.deepEqual([lines, await contentAsync("a.txt")], [["Discard of 1 path: status 5 ms, names 1 ms, capture 50 ms."], "edited\n"]);
+    });
+
+    test("counts the paths a discard of every change resolves to", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      await repository.writeAsync("new.txt", "new\n");
+      const { folders, status } = await readAsync();
+      const write = new DiscardWriter(runner, [], none, stepsOf(0, 10, 10, 30, 30, 34), true);
+
+      await writes.runAsync(folders, status.fingerprint, write, null);
+
+      assert.deepEqual([lines, await porcelainAsync()], [["Discard of 2 paths: status 10 ms, restore 20 ms, clean 4 ms."], ""]);
+    });
+
+    test("names a discard of every change as such when its call ends before the paths resolve", async () => {
+      await repository.writeAsync("a.txt", "edited\n");
+      const { folders } = await readAsync();
+      const write = new DiscardWriter(runner, [], none, stepsOf(0, 8), true);
+
+      await assert.rejects(writes.runAsync(folders, "moved", write, null), StatusMovedException);
+
+      assert.deepEqual([lines, await contentAsync("a.txt")], [["Discard of every change: status 8 ms."], "edited\n"]);
     });
 
     test("writes no line for a discard refused before its first step", async () => {
