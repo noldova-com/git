@@ -57,18 +57,24 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: [last], basedOn: "f1" }]);
   });
 
-  it("moves the keyboard focus row after row past the rows first drawn, keeping the focused row on screen", async () => {
+  it("moves the keyboard focus row after row across the edge of the rows first drawn, forward and back, keeping the focused row on screen", async () => {
     const view: GitViewFixture = await changes.renderAsync();
     const rows: GitFileRows = new GitFileRows(view);
     const drawn: number = rows.paths().length;
-    rows.rowOf(paths[0] ?? "")?.querySelector<HTMLElement>(".name")?.focus();
-    for (let step = 0; step < drawn * 6 && changes.focusedIndex() <= drawn; step++)
+    const steps: number = 60;
+    rows.rowOf(paths[drawn - 3] ?? "")?.querySelector<HTMLElement>(".name")?.focus();
+    for (let step = 0; step < steps && changes.focusedIndex() < drawn + 3; step++)
       await userEvent.keyboard("{Tab}");
+    const forward: number = changes.focusedIndex();
+    const ahead: DOMRect | undefined = document.activeElement?.closest(".file")?.getBoundingClientRect();
+    for (let step = 0; step < steps && changes.focusedIndex() > drawn - 3; step++)
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    const back: DOMRect | undefined = document.activeElement?.closest(".file")?.getBoundingClientRect();
     const box: DOMRect = view.element.getBoundingClientRect();
-    const focused: DOMRect | undefined = document.activeElement?.closest(".file")?.getBoundingClientRect();
 
-    expect(changes.focusedIndex()).toBeGreaterThan(drawn);
-    expect([view.rem((focused?.top ?? 0) - box.top) >= 0, view.rem((focused?.bottom ?? Infinity) - box.bottom) <= 0]).toEqual([true, true]);
+    expect([forward, changes.focusedIndex()]).toEqual([drawn + 3, drawn - 3]);
+    const gaps: readonly number[] = [ahead, back].flatMap(t => [(t?.top ?? -Infinity) - box.top, box.bottom - (t?.bottom ?? Infinity)]).map(t => Math.round(view.rem(t) * 100) / 100);
+    expect(gaps.every(t => t >= 0), `gaps in rem: ${gaps.join(", ")}`).toBe(true);
   });
 
   it("keeps the whole of a Tab-focused row's outline inside the scrolled run in forced colours, its outer pixel at the run's edges included", async () => {
