@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
+import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, InjectionToken, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -24,6 +24,7 @@ import { StatusMissingException } from "../exceptions/status-missing.exception.t
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { GitRunningUndo } from "../models/git-running-undo.ts";
+import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
@@ -34,6 +35,12 @@ import { GitPendingSwitch } from "./git-pending-switch.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitSigningRead } from "../models/git-signing-read.ts";
 
+// The read whose status a counted read is for: the folder, and the read's number, which a later read moves on.
+interface ICountWanted {
+  readonly folder: string;
+  readonly read: number;
+}
+
 @Injectable()
 export class GitViewStateService {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -43,7 +50,12 @@ export class GitViewStateService {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly notices: GitActionNotices = new GitActionNotices(this.context, Resources.gitModule);
   private readonly diffs: Map<string, Promise<GitDiff>> = new Map();
+  // Whether a refresh goes on to read the line counts; a view that shows none, such as a diff document's, provides false.
+  public static readonly countsLines: InjectionToken<boolean> = new InjectionToken<boolean>("GitViewStateService.countsLines");
+  private readonly countsLines: boolean = inject(GitViewStateService.countsLines, { optional: true }) ?? true;
   private reads: number = 0;
+  private isCounting: boolean = false;
+  private countWanted: ICountWanted | null = null;
   private opened: number = 0;
   private branchLoads: number = 0;
   private prefilled: string = "";
@@ -159,8 +171,10 @@ export class GitViewStateService {
         return;
       if (this.phase() !== GitViewPhase.Ready)
         this.failure.set(null);
-      this.show(GitViewPhase.Ready, status);
+      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
       void this.loadSigningAsync();
+      if (this.countsLines)
+        void this.countAsync(folder, read);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -572,6 +586,37 @@ export class GitViewStateService {
     this.branches.set(null);
     await this.refreshAsync();
     return isWritten;
+  }
+
+  // Reads the shown status again with its line counts, which on a large status take most of a read's time, so the lists show before them.
+  // One counted read runs at a time: those asked for while it runs give way to the last of them, which runs once it ends.
+  private async countAsync(folder: string, read: number): Promise<void> {
+    this.countWanted = { folder, read };
+    if (this.isCounting)
+      return;
+    this.isCounting = true;
+    try {
+      for (let wanted: ICountWanted | null = this.countWanted; !Object.isNull(wanted); wanted = this.countWanted) {
+        this.countWanted = null;
+        await this.countOnceAsync(wanted.folder, wanted.read);
+      }
+    }
+    finally {
+      this.isCounting = false;
+    }
+  }
+
+  // A failed counted read keeps the lists as the uncounted read showed them; the next refresh counts again.
+  private async countOnceAsync(folder: string, read: number): Promise<void> {
+    try {
+      const status: GitStatus = await this.client.statusAsync(folder, true);
+      if (read === this.reads)
+        this.status.set(status);
+    }
+    catch (error) {
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+    }
   }
 
   private show(phase: GitViewPhase, status: GitStatus | null): void {

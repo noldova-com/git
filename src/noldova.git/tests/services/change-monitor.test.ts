@@ -326,8 +326,8 @@ describe("ChangeMonitor", () => {
     await startedAsync();
     monitor.notifyWriting(OTHER);
     monitor.notifyWritten(OTHER);
-    const original = StatusReader.prototype.readAsync;
-    const reads = vi.spyOn(StatusReader.prototype, "readAsync");
+    const original = StatusReader.prototype.readUncountedAsync;
+    const reads = vi.spyOn(StatusReader.prototype, "readUncountedAsync");
     monitor.setVisible(KEY, true);
     const held = await nextWaitAsync(DEBOUNCE);
     monitor.notifyWriting(KEY);
@@ -336,7 +336,7 @@ describe("ChangeMonitor", () => {
     const skipped = reads.mock.calls.length;
     monitor.notifyWritten(KEY);
     const hooked = Promise.withResolvers<void>();
-    reads.mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readAsync"]>) {
+    reads.mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readUncountedAsync"]>) {
       monitor.notifyWriting(KEY);
       try {
         return await original.apply(this, values);

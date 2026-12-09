@@ -72,7 +72,7 @@ describe("A status of tens of thousands of changes", () => {
   test("sends every change of the status in pages of whole entries that each fit the page's size, and puts them together as they were read", async () => {
     const status = (await reading.readAsync()).status;
     const pages = new StatusPages(1_000_000);
-    const first = pages.firstOf(repository.folder, status);
+    const first = pages.firstOf(repository.folder, status, true);
     const sent: GitStatusEntries[] = [new GitStatusEntries(first.entries, first.more)];
     for (let count = first.entries.length; sent.at(-1)?.more === true; count += sent.at(-1)?.entries.length ?? 0)
       sent.push(pages.pageAt(repository.folder, status.fingerprint, count));

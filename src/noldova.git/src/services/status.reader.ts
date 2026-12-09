@@ -50,6 +50,16 @@ export class StatusReader {
   }
 
   public async readAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {
+    return await this.readCountingAsync(folders, true, signal);
+  }
+
+  // Reads the status with every entry's line counts left null: counting is most of a large status's time, and a write's check, the change monitor and a list
+  // shown before its counts need none.
+  public async readUncountedAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {
+    return await this.readCountingAsync(folders, false, signal);
+  }
+
+  private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal): Promise<GitStatus> {
     const filters = await this.filters.readAsync(folders.top, signal);
     const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(filters), folders.top, StatusReader.LIMITS, signal));
     if (result.exit.code !== 0)
@@ -57,7 +67,7 @@ export class StatusReader {
     const parsed = StatusParser.parse(result.output, result.isTruncated);
     const checked = await this.pointers.cleanAsync(folders.top, parsed.entries, signal);
     const [entries, fingerprint, operation, remote, upstreamId, fetchedAt] = await Promise.all([
-      this.counts.countAsync(folders.top, checked.entries, filters, signal),
+      counted ? this.counts.countAsync(folders.top, checked.entries, filters, signal) : checked.entries,
       this.readFingerprintAsync(folders, result.output, parsed, signal),
       OperationReader.readAsync(folders.gitFolder),
       this.remotes.readAsync(folders.top, parsed.branch, signal),

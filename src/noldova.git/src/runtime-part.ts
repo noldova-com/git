@@ -50,6 +50,7 @@ import {
   GitResolveParams,
   GitSaveFileParams,
   GitStatusEntriesParams,
+  GitStatusParams,
   GitPredictParams,
   GitRebaseCheckParams,
   GitRebaseParams,
@@ -206,23 +207,24 @@ export class RuntimePart implements IRuntimePart {
     const register = <T extends IFolderParams>(
       name: string,
       parse: (payload: unknown) => T,
-      read: (folders: RepositoryFolders, params: T, signal: AbortSignal) => Promise<IJsonAnswer>): void =>
+      read: (folders: RepositoryFolders, params: T, signal: AbortSignal) => Promise<IJsonAnswer>,
+      laneOf: (top: string, params: T) => string = top => `${top}\u0000${name}`): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
           const params = parse(request.payload);
           const folders = await repositories.readAsync(params.folder);
-          const lane = name === GitNames.statusMethod ? folders.top : `${folders.top}\u0000${name}`;
+          const lane = laneOf(folders.top, params);
           return (await sharedReads.runAsync(lane, `${name}\u0000${JSON.stringify(request.payload)}`, request.signal,
             signal => read(folders, params, signal))).toJson();
         })
       });
-    register(GitNames.statusMethod, t => GitFolderParams.fromJson(t), async (folders, _params, signal) => {
+    register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
       const generation = monitor.generationOf(folders.top);
-      const status = await statuses.readAsync(folders, signal);
+      const status = await (params.counted ? statuses.readAsync(folders, signal) : statuses.readUncountedAsync(folders, signal));
       monitor.observe(folders.top, generation, status.fingerprint);
 
-      return pages.firstOf(folders.top, status);
-    });
+      return pages.firstOf(folders.top, status, params.counted);
+    }, (top, params) => params.counted ? top : `${top}\u0000${GitNames.statusMethod}`);
     register(GitNames.statusEntriesMethod, t => GitStatusEntriesParams.fromJson(t),
       async (folders, params) => pages.pageAt(folders.top, params.fingerprint, params.skip));
     register(GitNames.diffMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.readAsync(folders.top, params.scope, [], signal));

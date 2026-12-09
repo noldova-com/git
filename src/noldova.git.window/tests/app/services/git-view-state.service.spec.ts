@@ -42,7 +42,8 @@ describe("GitViewStateService", () => {
   const folder: string = GitFixtures.folder;
 
   const start = (context: FakeWindowPartContext): StartedState => {
-    const chosen: WritableSignal<string | null> = GitFixtures.setUp(context, [GitViewStateService]);
+    // The counted read after each refresh has its own spec, git-view-counts.spec.ts; these count and hold the uncounted reads alone.
+    const chosen: WritableSignal<string | null> = GitFixtures.setUp(context, [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }]);
     const state: GitViewStateService = TestBed.inject(GitViewStateService);
     TestBed.tick();
     return new StartedState(state, chosen);
@@ -221,7 +222,8 @@ describe("GitViewStateService", () => {
     context.raiseEvent("git.changed", { folder: "/work/other" });
     context.raiseEvent("git.changed", { folder });
 
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.status")).toEqual([["git.status", { folder }], ["git.status", { folder }]]);
+    const reads: readonly unknown[] = context.callsOf("requestAsync").filter(t => t[0] === "git.status").map(t => t[1]);
+    expect(reads.filter(t => JSON.stringify(t).includes("counted"))).toEqual([{ folder, counted: false }, { folder, counted: false }]);
   });
 
   it("keeps only the latest read's answer when an earlier read answers after it", async () => {

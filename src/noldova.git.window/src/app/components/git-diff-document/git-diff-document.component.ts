@@ -32,7 +32,7 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 @Component({
   selector: "nol-git-diff-document",
   imports: [ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
-  providers: [GitViewStateService],
+  providers: [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }],
   templateUrl: "./git-diff-document.component.html",
   styleUrl: "./git-diff-document.component.css"
 })

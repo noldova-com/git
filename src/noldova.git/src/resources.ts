@@ -631,6 +631,7 @@ export class Resources {
   public static readonly lineCountTotalBytes: number = 32 * 1024 * 1024;
   public static readonly filesReadAtOnce: number = 32;
   public static readonly statusPageCharacters: number = 4 * 1024 * 1024;
+  public static readonly statusPagesKept: number = 4;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];

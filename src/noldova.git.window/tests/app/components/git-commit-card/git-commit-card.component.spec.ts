@@ -219,7 +219,7 @@ describe("GitCommitCardComponent", () => {
     await GitFixtures.untilAsync(() => view.requested("git.commitSigning").length === 2);
     await view.fixture.whenStable();
 
-    expect([view.all(".signing").length, view.requested("git.status").length, view.requested("git.commitSigning").length]).toEqual([0, 2, 2]);
+    expect([view.all(".signing").length, view.uncountedReads(), view.requested("git.commitSigning").length]).toEqual([0, 2, 2]);
   });
 
   it("notes nothing when the repository signs in a format git doesn't know", async () => {

@@ -70,6 +70,7 @@ import {
   GitStatus,
   GitStatusEntries,
   GitStatusEntriesParams,
+  GitStatusParams,
   GitTagAtParams,
   GitTagParams,
   GitUndoCancelParams,
@@ -117,9 +118,10 @@ export class GitRuntimeClient {
     return error instanceof RuntimeRequestException && error.code === DesktopCode.Cancelled;
   }
 
-  public async statusAsync(folder: string): Promise<GitStatus> {
+  // Reads the folder's status; only a counted read carries each changed path's line counts, which on a large status take most of its time.
+  public async statusAsync(folder: string, counted: boolean = false): Promise<GitStatus> {
     for (let attempt = 1; ; attempt++) {
-      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitStatusParams(folder, counted).toJson()));
       try {
         return await this.restOfAsync(folder, status);
       } catch (error) {

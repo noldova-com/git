@@ -1948,6 +1948,52 @@ export declare class GitStatusEntriesParams {
 }
 
 /**
+ * The parameters of `git.status`: the folder, and whether the status's changed paths carry their line counts.
+ * Counting runs `git diff --numstat` over every changed file, most of a large status's time, so a caller that shows the lists before the counts reads without them first.
+ * @example
+ * ```ts
+ * import { GitStatusParams } from "@noldova/git.protocol";
+ * export const params: GitStatusParams = new GitStatusParams("/home/sample/repo", false);
+ * ```
+ */
+export declare class GitStatusParams {
+  /**
+   * The folder; absolute, at most 4096 characters, untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * Whether each changed path carries its line counts; when false, every {@link StatusEntry}'s `indexCounts` and `worktreeCounts` are null.
+   */
+  public readonly counted: boolean;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param counted Whether to count each changed path's lines; true by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the folder isn't absolute.
+   */
+  public constructor(folder: string, counted?: boolean, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form; a missing `counted` is true.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStatusParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `folder`, and `counted` only when it is false.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A page of a status's changed paths, as `git.statusEntries` answers it.
  * @example
  * ```ts
@@ -4684,7 +4730,7 @@ export declare class GitNames {
   public static readonly moduleId: string;
 
   /**
-   * `git.status`: reads a folder's {@link GitStatus}, with {@link GitFolderParams}; when its `more` is true, its changed paths go on in `git.statusEntries`.
+   * `git.status`: reads a folder's {@link GitStatus}, with {@link GitStatusParams}, whose folder-only form is {@link GitFolderParams}'s; when its `more` is true, its changed paths go on in `git.statusEntries`.
    */
   public static readonly statusMethod: string;
 

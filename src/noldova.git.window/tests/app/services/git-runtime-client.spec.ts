@@ -85,10 +85,12 @@ describe("GitRuntimeClient", () => {
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 
     expect(await client.statusAsync(folder)).toEqual(status);
+    expect(await client.statusAsync(folder, true)).toEqual(status);
     expect(await client.branchesAsync(folder)).toEqual(branches);
     expect(await client.diffAsync(folder, new DiffScope(DiffScopeKind.Staged))).toEqual(diff);
     expect(await client.pullHooksAsync(folder)).toEqual(hooks);
     expect(context.callsOf("requestAsync")).toEqual([
+      ["git.status", { folder, counted: false }],
       ["git.status", { folder }],
       ["git.branches", { folder }],
       ["git.diff", { folder, scope: { kind: "Staged" } }],
@@ -107,7 +109,7 @@ describe("GitRuntimeClient", () => {
 
     expect(await new GitRuntimeClient(context).statusAsync(folder)).toEqual(new GitStatus("main", null, null, entries, true, "f2", null, null, 1, null));
     expect(context.callsOf("requestAsync")).toEqual([
-      ["git.status", { folder }],
+      ["git.status", { folder, counted: false }],
       ["git.statusEntries", { folder, fingerprint: "f2", skip: 2 }],
       ["git.statusEntries", { folder, fingerprint: "f2", skip: 3 }]
     ]);
