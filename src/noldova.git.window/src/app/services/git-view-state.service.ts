@@ -25,6 +25,7 @@ import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { GitRunningUndo } from "../models/git-running-undo.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
+import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
@@ -55,6 +56,8 @@ export class GitViewStateService {
   private readonly countsLines: boolean = inject(GitViewStateService.countsLines, { optional: true }) ?? true;
   private reads: number = 0;
   private isCounting: boolean = false;
+  // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
+  private isMoving: boolean = false;
   private countWanted: ICountWanted | null = null;
   private opened: number = 0;
   private branchLoads: number = 0;
@@ -140,7 +143,7 @@ export class GitViewStateService {
       });
     });
     destroyed.onDestroy(this.client.onChanged(t => {
-      if (t === this.folder())
+      if (t === this.folder() && !this.isMoving)
         void this.refreshAsync();
     }));
     const focused = (): void => void (this.phase() === GitViewPhase.NotRepository ? this.followAgainAsync() : this.loadSigningAsync());
@@ -179,7 +182,12 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (read === this.reads)
+      if (read !== this.reads)
+        return;
+      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again.
+      if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
+        void this.refreshAsync();
+      else
         this.showFailure(error);
     }
   }
@@ -239,16 +247,17 @@ export class GitViewStateService {
     }
   }
 
-  public diffAsync(scope: DiffScopeKind): Promise<GitDiff> {
+  // Reads the one file's diff on this side, once for each status: a large status's whole diff would read every changed file to show one.
+  public diffAsync(scope: DiffScopeKind, path: string): Promise<GitDiff> {
     const folder: string | null = this.folder();
     const status: GitStatus | null = this.status();
     if (Object.isNull(folder) || Object.isNull(status))
       return Promise.reject(new StatusMissingException());
-    const key: string = Resources.formatDiffKey(status.fingerprint, scope);
+    const key: string = Resources.formatDiffKey(status.fingerprint, scope, path);
     const known: Promise<GitDiff> | undefined = this.diffs.get(key);
     if (!Object.isUndefined(known))
       return known;
-    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope));
+    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope), path);
     this.diffs.set(key, diff);
     void diff.catch(() => this.diffs.delete(key));
     return diff;
@@ -281,11 +290,11 @@ export class GitViewStateService {
   }
 
   public stageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
+    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths), (folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
   }
 
   public unstageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
+    return this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, paths), (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
   }
 
   public discardAsync(paths: readonly string[]): Promise<boolean> {
@@ -390,11 +399,12 @@ export class GitViewStateService {
   }
 
   public stageAllAsync(): Promise<boolean> {
-    return this.writeAsync(Resources.stageLabel, (folder, basedOn) => this.client.stageAllAsync(folder, basedOn));
+    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, t.entries.map(u => u.path)), (folder, basedOn) => this.client.stageAllAsync(folder, basedOn));
   }
 
   public unstageAllAsync(): Promise<boolean> {
-    return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAllAsync(folder, basedOn));
+    return this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, t.entries.map(u => u.path)),
+      (folder, basedOn) => this.client.unstageAllAsync(folder, basedOn));
   }
 
   public async newBranchAsync(): Promise<void> {
@@ -549,6 +559,33 @@ export class GitViewStateService {
         throw error;
       return null;
     }
+  }
+
+  // Shows the status the stage or unstage will leave at once, dropping any read under way, and writes behind it: a failed write shows the lists it moved
+  // back before its failure, and the refresh after the write shows what git did.
+  private async moveAsync(action: string, move: (status: GitStatus) => GitStatus, write: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
+    const shown: GitStatus | null = this.status();
+    if (Object.isNull(shown) || this.busy())
+      return await this.writeAsync(action, write);
+    const moved: GitStatus = move(shown);
+    this.reads++;
+    this.status.set(moved);
+    this.isMoving = true;
+    const isWritten: boolean = await this.writeAsync(action, async (folder, basedOn) => {
+      try {
+        await write(folder, basedOn);
+      }
+      catch (error) {
+        if (this.status() === moved)
+          this.status.set(shown);
+        throw error;
+      }
+      finally {
+        this.isMoving = false;
+      }
+    });
+    this.isMoving = false;
+    return isWritten;
   }
 
   // Whether the write went through; a refusal or failure posts an error notification titled by the action.

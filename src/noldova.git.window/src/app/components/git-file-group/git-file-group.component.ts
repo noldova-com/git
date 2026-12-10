@@ -208,7 +208,7 @@ export class GitFileGroupComponent {
     this.requests.set(row.key, request);
     let rows: readonly GitDiffRow[];
     try {
-      const diff: GitDiff = await this.state.diffAsync(row.scope);
+      const diff: GitDiff = await this.state.diffAsync(row.scope, row.path);
       const file: DiffFile | undefined = diff.files.find(t => t.path === row.path);
       rows = GitDiffRow.rowsOf(file ?? null);
     }

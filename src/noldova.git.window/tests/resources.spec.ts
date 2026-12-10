@@ -63,7 +63,7 @@ describe("Resources", () => {
     expect(Resources.formatSwitchBranch("main")).toBe("Switch or create a branch, main");
     expect([Resources.formatBranchOptionId(0), Resources.formatBranchOptionId(12)]).toEqual(["git-branch-option-0", "git-branch-option-12"]);
     expect(Resources.formatRowKey(GitFileGroupKind.Staged, "a/b.ts")).toBe("Staged:a/b.ts");
-    expect(Resources.formatDiffKey("f1", DiffScopeKind.Worktree)).toBe("f1:Worktree");
+    expect(Resources.formatDiffKey("f1", DiffScopeKind.Worktree, "src/a.ts")).toBe("f1:Worktree:src/a.ts");
   });
 
   it("writes the ahead and behind counts, the history title of a folder or of a bare root, the changed-file counts and a move's source", () => {

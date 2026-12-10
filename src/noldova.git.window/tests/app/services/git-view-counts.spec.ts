@@ -12,29 +12,11 @@ import { describe, expect, it } from "vitest";
 
 import { FailureCode, FileState, LineCounts } from "@noldova/git.protocol";
 
+import { Gate } from "../../fixtures/gate.fixture.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../fixtures/git-view.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
-
-// A promise the test opens.
-class Gate {
-  public readonly promise: Promise<void>;
-  public readonly resolve: () => void;
-
-  private constructor(promise: Promise<void>, resolve: () => void) {
-    this.promise = promise;
-    this.resolve = resolve;
-  }
-
-  public static closed(): Gate {
-    let open: () => void = () => undefined;
-    const promise: Promise<void> = new Promise<void>(resolve => {
-      open = resolve;
-    });
-    return new Gate(promise, () => open());
-  }
-}
 
 describe("GitViewStateService's line counts", () => {
   const statusOf = (fingerprint: string, counts: LineCounts | null): JsonValue =>
@@ -66,7 +48,7 @@ describe("GitViewStateService's line counts", () => {
     view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await Wait.until(() => view.state.status()?.fingerprint === "f2" && countedReads(view) === 2);
     const before: readonly string[] = counts(view);
-    held.resolve();
+    held.open();
     await Wait.until(() => counts(view).length === 2);
     const shown: readonly string[] = counts(view);
     fingerprint = "f3";
@@ -74,7 +56,7 @@ describe("GitViewStateService's line counts", () => {
     view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await Wait.until(() => view.state.status()?.fingerprint === "f3" && countedReads(view) === 3);
     const carried: readonly string[] = counts(view);
-    held.resolve();
+    held.open();
     await view.fixture.whenStable();
 
     expect(view.requested("git.status").slice(0, 2)).toEqual([{ folder: GitFixtures.folder, counted: false }, { folder: GitFixtures.folder }]);
@@ -97,7 +79,7 @@ describe("GitViewStateService's line counts", () => {
       await Wait.until(() => view.state.status()?.fingerprint === `f${change + 2}`);
     }
     const whileHeld: number = countedReads(view);
-    held.resolve();
+    held.open();
     await Wait.until(() => counts(view).length === 2);
     await view.fixture.whenStable();
 

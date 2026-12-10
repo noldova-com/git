@@ -65,10 +65,13 @@ export class StatusReader {
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);
+    // The fingerprint stats every changed file as git listed it, so it starts before the LFS check reads the pointers; a failed check leaves it unheard.
+    const fingerprintRead = this.readFingerprintAsync(folders, result.output, parsed, signal);
+    fingerprintRead.catch(() => undefined);
     const checked = await this.pointers.cleanAsync(folders.top, parsed.entries, signal);
     const [entries, fingerprint, operation, remote, upstreamId, fetchedAt] = await Promise.all([
       counted ? this.counts.countAsync(folders.top, checked.entries, filters, signal) : checked.entries,
-      this.readFingerprintAsync(folders, result.output, parsed, signal),
+      fingerprintRead,
       OperationReader.readAsync(folders.gitFolder),
       this.remotes.readAsync(folders.top, parsed.branch, signal),
       this.readUpstreamIdAsync(folders.top, parsed.upstream, signal),

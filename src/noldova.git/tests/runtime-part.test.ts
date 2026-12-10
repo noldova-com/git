@@ -336,6 +336,19 @@ describe("RuntimePart", () => {
       tips: [{ branch: "feature", id: tip, committedAt }, { branch: "main", id: tip, committedAt }] });
   });
 
+  it("reads and counts only the named file's diff when git.diff and git.diffTotals get a path", async () => {
+    await repository.writeAsync("a.txt", "changed" + String.fromCharCode(10));
+    await repository.writeAsync("b.txt", "first" + String.fromCharCode(10));
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.runGitAsync(["commit", "-m", "b"]);
+    await repository.writeAsync("b.txt", "second" + String.fromCharCode(10) + "third" + String.fromCharCode(10));
+
+    const diff = GitDiff.fromJson(await callAsync(GitNames.diffMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree }, path: "b.txt" }));
+    const totals = await callAsync(GitNames.diffTotalsMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree }, path: "b.txt" });
+
+    assert.deepEqual([diff.files.map(t => t.path), totals], [["b.txt"], { files: 1, added: 2, removed: 1 }]);
+  });
+
   it("registers git.mergedBranches, which answers the local branches merged into the branch a remote's HEAD names", async () => {
     await repository.runGitAsync(["remote", "add", "origin", "https://host/c/d"]);
     await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", "HEAD"]);

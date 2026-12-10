@@ -138,6 +138,22 @@ describe("GitRuntimeClient", () => {
       "status", "page of f6"]);
   });
 
+  it("shares one read among the reads of a folder asked for in the same turn, counted apart from uncounted, and reads again in a later turn", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let reads: number = 0;
+    GitFixtures.answerWith(context, { "git.status": () => new GitStatus("main", null, null, [], false, `f${++reads}`, null, null).toJson() });
+    const first: GitRuntimeClient = new GitRuntimeClient(context);
+    const second: GitRuntimeClient = new GitRuntimeClient(context);
+
+    const turn: readonly Promise<GitStatus>[] = [first.statusAsync(folder), second.statusAsync(folder), first.statusAsync(folder, true), second.statusAsync("/work/other")];
+    const shared: boolean = turn[0] === turn[1];
+    const fingerprints: readonly string[] = (await Promise.all(turn)).map(t => t.fingerprint);
+    const later: string = (await second.statusAsync(folder)).fingerprint;
+
+    expect([shared, fingerprints.length, new Set(fingerprints.slice(1)).size, later]).toEqual([true, 4, 3, "f4"]);
+    expect(context.callsOf("requestAsync").map(t => t[1])).toEqual([{ folder, counted: false }, { folder }, { folder: "/work/other", counted: false }, { folder, counted: false }]);
+  });
+
   it("reads an author's picture by their email, and parses the answer", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { "git.avatar": { image: "data:image/png;base64,QQ==" } });

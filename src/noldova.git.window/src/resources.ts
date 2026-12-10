@@ -521,8 +521,8 @@ export class Resources {
     return `folder:${folder}`;
   }
 
-  public static formatDiffKey(fingerprint: string, scope: DiffScopeKind): string {
-    return `${fingerprint}:${scope}`;
+  public static formatDiffKey(fingerprint: string, scope: DiffScopeKind, path: string): string {
+    return `${fingerprint}:${scope}:${path}`;
   }
 
   public static formatHunk(oldStart: number, oldCount: number, newStart: number, newCount: number, header: string): string {

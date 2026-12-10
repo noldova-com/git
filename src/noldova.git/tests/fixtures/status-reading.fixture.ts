@@ -34,4 +34,8 @@ export class StatusReading {
 
     return new RepositoryState(folders, await this.statuses.readAsync(folders));
   }
+
+  public async readUncountedAsync(): Promise<GitStatus> {
+    return this.statuses.readUncountedAsync(await this.repositories.readAsync(this.folder));
+  }
 }

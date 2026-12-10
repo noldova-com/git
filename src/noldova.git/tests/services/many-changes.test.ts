@@ -7,9 +7,9 @@
  */
 import assert from "node:assert/strict";
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
-import { FileState, GitStatusEntries } from "@noldova/git.protocol";
+import { FileState, type GitStatus, GitStatusEntries } from "@noldova/git.protocol";
 
 import { StatusPages } from "../../src/models/status-pages.ts";
 import { StepLog } from "../../src/models/step-log.ts";
@@ -89,6 +89,28 @@ describe("A status of tens of thousands of changes", () => {
 
     assert.deepEqual([StatusReading.countOf(some, FileState.Deleted, FileState.Unmodified), StatusReading.countOf(some, FileState.Unmodified, FileState.Deleted),
       StatusReading.countOf((await reading.readAsync()).status, FileState.Deleted, FileState.Unmodified)], [12_000, count - 12_000, count]);
+  });
+
+  test("reads the lists of 25,000 changes, half of them staged, without git's line counts, and still pages that read after a newer one", async () => {
+    const half = Array.from({ length: count / 2 }, (_, index) => `many/f${String(index).padStart(5, "0")}.txt`);
+    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), half));
+    const runs = vi.spyOn(ProgramRunner.prototype, "runAsync");
+    let lists: GitStatus;
+    let ranNumstat: boolean;
+    try {
+      lists = await reading.readUncountedAsync();
+      ranNumstat = runs.mock.calls.some(([run]) => run.arguments.includes("--numstat"));
+    } finally {
+      runs.mockRestore();
+    }
+    const pages = new StatusPages(1_000_000);
+    const first = pages.firstOf(repository.folder, lists, false);
+    await repository.writeAsync("new.txt", "x\n");
+    pages.firstOf(repository.folder, await reading.readUncountedAsync(), false);
+
+    assert.deepEqual([ranNumstat, StatusReading.countOf(lists, FileState.Deleted, FileState.Unmodified), StatusReading.countOf(lists, FileState.Unmodified, FileState.Deleted),
+      lists.entries.every(t => t.indexCounts === null && t.worktreeCounts === null)], [false, count / 2, count / 2, true]);
+    assert.deepEqual(pages.pageAt(repository.folder, lists.fingerprint, first.entries.length).entries[0], lists.entries[first.entries.length]);
   });
 
   test("discards a folder's changes by the folder's path, every one of them", async () => {

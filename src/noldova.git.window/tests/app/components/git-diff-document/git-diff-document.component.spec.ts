@@ -439,7 +439,7 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.requested("git.stageLines").length === 1);
 
     expect([before, screen.requested("git.diff"), screen.requested("git.stageLines")])
-      .toEqual([0, [{ folder: GitFixtures.folder, scope: { kind: "Worktree" } }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
+      .toEqual([0, [{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "src/a.ts" }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
   });
 
   it("stages a change edited before the status reads only once that edit saves, based on the status read after the save", async () => {
@@ -514,7 +514,7 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.requested("git.unstageLines").length === 1);
 
     expect([screen.requested("git.diff"), screen.requested("git.unstageLines")])
-      .toEqual([[{ folder: GitFixtures.folder, scope: { kind: "Staged" } }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
+      .toEqual([[{ folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/a.ts" }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
   });
 
   it("stages nothing when git's diff holds no line of the change", async () => {

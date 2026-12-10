@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitOperation,
-  LineKind, OperationKind, SigningFormat, StatusUpstream, UndoMode
+  GitStatus, LineKind, OperationKind, SigningFormat, type StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -234,6 +234,8 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
     const early: Promise<void> = state.refreshAsync();
+    // Reads asked for in one turn share a read; the late one is asked for in the next.
+    await Promise.resolve();
     const late: Promise<void> = state.refreshAsync();
     const [earlyAnswer, lateAnswer] = [await held.nextAsync("git.status"), await held.nextAsync("git.status")];
     lateAnswer(GitFixtures.status([], null, { fingerprint: "late" }).toJson());
@@ -245,6 +247,44 @@ describe("GitViewStateService", () => {
     expect([shown, state.status()?.fingerprint]).toEqual(["late", "late"]);
   });
 
+  it("keeps the lists it shows, with no failure, when the pages of every read keep moving, and reads again until one holds still", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const entry: StatusEntry = GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified);
+    const paged = (fingerprint: string): JsonValue => new GitStatus("main", null, null, [entry], false, fingerprint, null, null, 0, null, true).toJson();
+    let moving: boolean = false;
+    let reads: number = 0;
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching,
+      "git.status": () => moving ? paged(`moving${++reads}`) : GitFixtures.status([entry], null, { fingerprint: `still${++reads}` }).toJson(),
+      "git.statusEntries": () => {
+        moving = reads < 4;
+        return GitFixtures.failure(FailureCode.Stale);
+      }
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    const shown: string | undefined = state.status()?.fingerprint;
+    moving = true;
+
+    context.raiseEvent("git.changed", { folder });
+    await GitFixtures.untilAsync(() => state.status()?.fingerprint === "still5");
+
+    expect([shown, state.phase(), state.failure(), reads]).toEqual(["still1", GitViewPhase.Ready, null, 5]);
+  });
+
+  it("shows a failure in place of the lists when the pages of every read keep moving while the folder opens", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching,
+      "git.status": new GitStatus("main", null, null, [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], false, "f1", null, null, 0, null, true).toJson(),
+      "git.statusEntries": GitFixtures.failure(FailureCode.Stale, null, "The page is gone.")
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.failure()));
+
+    expect([state.phase() === GitViewPhase.Ready, state.status(), state.failure()]).toEqual([false, null, "The page is gone."]);
+  });
+
   it("ignores an earlier read's failure once a later read has answered", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], GitFixtures.watching);
@@ -253,6 +293,8 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
     const early: Promise<void> = state.refreshAsync();
+    // Reads asked for in one turn share a read; the late one is asked for in the next.
+    await Promise.resolve();
     const late: Promise<void> = state.refreshAsync();
     const [earlyAnswer, lateAnswer] = [await held.nextAsync("git.status"), await held.nextAsync("git.status")];
     lateAnswer(GitFixtures.status([], null, { fingerprint: "late" }).toJson());
@@ -658,7 +700,7 @@ describe("GitViewStateService", () => {
     ]);
   });
 
-  it("reads each diff once per status and scope, again after a failed read, and refuses one without a status", async () => {
+  it("reads each file's diff once per status, scope and file, only that file, again after a failed read, and refuses one without a status", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let fails: boolean = true;
     GitFixtures.answerWith(context, {
@@ -668,16 +710,20 @@ describe("GitViewStateService", () => {
     });
     const { state } = start(context);
 
-    await expect(state.diffAsync(DiffScopeKind.Worktree)).rejects.toThrow(StatusMissingException);
+    await expect(state.diffAsync(DiffScopeKind.Worktree, "a.ts")).rejects.toThrow(StatusMissingException);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
-    await expect(state.diffAsync(DiffScopeKind.Worktree)).rejects.toThrow("no diff");
+    await expect(state.diffAsync(DiffScopeKind.Worktree, "a.ts")).rejects.toThrow("no diff");
     fails = false;
-    const worktree: Promise<GitDiff> = state.diffAsync(DiffScopeKind.Worktree);
+    const worktree: Promise<GitDiff> = state.diffAsync(DiffScopeKind.Worktree, "a.ts");
     await worktree;
-    const again: Promise<GitDiff> = state.diffAsync(DiffScopeKind.Worktree);
+    const again: Promise<GitDiff> = state.diffAsync(DiffScopeKind.Worktree, "a.ts");
+    const [other, staged]: readonly Promise<GitDiff>[] = [state.diffAsync(DiffScopeKind.Worktree, "b.ts"), state.diffAsync(DiffScopeKind.Staged, "a.ts")];
+    await Promise.all([other, staged]);
 
-    expect(again).toBe(worktree);
-    expect(methods(context).filter(t => t === "git.diff")).toHaveLength(2);
+    expect([again === worktree, other === worktree, staged === worktree]).toEqual([true, false, false]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.diff").map(t => t[1])).toEqual([
+      { folder, scope: { kind: "Worktree" }, path: "a.ts" }, { folder, scope: { kind: "Worktree" }, path: "a.ts" },
+      { folder, scope: { kind: "Worktree" }, path: "b.ts" }, { folder, scope: { kind: "Staged" }, path: "a.ts" }]);
   });
 
   it("switches nothing without a folder, and turns amending on without reading while there is no last commit", async () => {
@@ -791,6 +837,19 @@ describe("GitViewStateService", () => {
       GitViewStateService.messageOf(GitFixtures.failure(FailureCode.Git, null, "Git refused.")), GitViewStateService.messageOf(new Error("lost")),
       GitViewStateService.messageOf("gone")
     ]).toEqual(["Git refused.", "lost", "gone"]);
+  });
+
+  it("stages nothing and moves no row before the status is read", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson(),
+      "git.stage": null });
+    const { state } = start(context);
+
+    const staged: boolean = await state.stageAsync(["a.ts"]);
+    const stages: number = context.callsOf("requestAsync").filter(t => t[0] === "git.stage").length;
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+
+    expect([staged, stages, state.status()?.entries.map(t => t.worktree)]).toEqual([false, 0, [FileState.Modified]]);
   });
 
   it("counts no files before the status is read, then the conflicted and staged files", async () => {

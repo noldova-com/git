@@ -2798,7 +2798,7 @@ export declare class GitFolderParams {
 }
 
 /**
- * The parameters of `git.diff`: the folder and what the diff compares.
+ * The parameters of `git.diff` and `git.diffTotals`: the folder, what the diff compares, and the one file it reads, or every changed file.
  * @example
  * ```ts
  * import { DiffScope, DiffScopeKind, GitDiffParams } from "@noldova/git.protocol";
@@ -2817,21 +2817,27 @@ export declare class GitDiffParams {
   public readonly scope: DiffScope;
 
   /**
+   * The one file the diff reads, relative to the folder, as a row the person expands shows it; null for every changed file.
+   */
+  public readonly path: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param scope What the diff compares.
+   * @param path The one file to read, relative to the folder; null, the default, for every changed file.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is longer than 4096 characters.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is longer than 4096 characters, or the path isn't relative to the folder.
    * @example
    * ```ts
    * import { DiffScope, DiffScopeKind, GitDiffParams } from "@noldova/git.protocol";
    * export const params: GitDiffParams = new GitDiffParams("/home/a/repo", new DiffScope(DiffScopeKind.Range, "main", "HEAD"));
    * ```
    */
-  public constructor(folder: string, scope: DiffScope, reader?: JsonReader);
+  public constructor(folder: string, scope: DiffScope, path?: string | null, reader?: JsonReader);
 
   /**
-   * Reads the parameters from their JSON form.
+   * Reads the parameters from their JSON form; a missing `path` is null.
    * @param value The parsed JSON value, untrusted.
    * @param path The parameters' path in error messages; `$` by default.
    * @returns The parameters.
@@ -2846,7 +2852,7 @@ export declare class GitDiffParams {
   public static fromJson(value: unknown, path?: string): GitDiffParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder` and `scope`.
+   * Writes the parameters' JSON form, with the fields `folder` and `scope`, and `path` only when it is set.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -4741,7 +4747,7 @@ export declare class GitNames {
   public static readonly statusEntriesMethod: string;
 
   /**
-   * `git.diff`: reads a {@link GitDiff}, with {@link GitDiffParams}.
+   * `git.diff`: reads a {@link GitDiff}, with {@link GitDiffParams}; with a path, of that one file alone.
    */
   public static readonly diffMethod: string;
 
