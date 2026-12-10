@@ -23,6 +23,7 @@ export class GitFileRow {
   public readonly counts: LineCounts | null;
   public readonly kind: string | null;
   public readonly scope: DiffScopeKind;
+  public readonly isSubmodule: boolean;
 
   public constructor(group: GitFileGroupKind, entry: StatusEntry) {
     const slash: number = entry.path.lastIndexOf(Resources.slash);
@@ -37,6 +38,7 @@ export class GitFileRow {
     this.counts = group === GitFileGroupKind.Staged ? entry.indexCounts : group === GitFileGroupKind.Changes ? entry.worktreeCounts : null;
     this.kind = Object.isNull(entry.conflict) ? null : Resources.conflictKinds[entry.conflict];
     this.scope = group === GitFileGroupKind.Staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree;
+    this.isSubmodule = !Object.isNull(entry.submodule);
   }
 
   public get key(): string {

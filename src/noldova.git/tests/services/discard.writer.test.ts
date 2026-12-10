@@ -173,6 +173,19 @@ describe("DiscardWriter", () => {
     assert.equal(await git.contentAsync("a.txt"), "a\n");
   });
 
+  test("discards every change of the working folder with all, a new file too, after a checkpoint of each path, and leaves the working tree as the index", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    await repository.writeAsync("new.txt", "new\n");
+    const { folders, status } = await git.readAsync();
+    const checkpoints = new FakeCheckpoints();
+    const write = new DiscardWriter(runner, [], new CheckpointStore(() => checkpoints), unlogged, true);
+
+    await write.runAsync(folders, status);
+
+    assert.deepEqual([write.undo, checkpoints.captures.map(t => [...(t.paths ?? [])].sort())], [UndoMode.Checkpoint, [["a.txt", "new.txt"]]]);
+    assert.deepEqual([await git.contentAsync("a.txt"), (await git.readAsync()).status.entries], ["a\n", []]);
+  });
+
   test("discards nothing when the checkpoint before it can't be taken", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     await repository.writeAsync("new.txt", "new\n");
