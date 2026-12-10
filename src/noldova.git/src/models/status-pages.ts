@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { GitStatus, GitStatusEntries, type StatusEntry } from "@noldova/git.protocol";
 
 import { StatusPageMovedException } from "../exceptions/status-page-moved.exception.ts";
+import type { IClock } from "../interfaces/i-clock.ts";
 import { Resources } from "../resources.ts";
+import { SystemClock } from "./system-clock.ts";
 
 interface IHeldStatus {
   readonly status: GitStatus;
@@ -26,20 +28,15 @@ export class StatusPages {
   private readonly characters: number;
   private readonly kept: number;
   private readonly idle: number;
-  private readonly now: () => number;
-  private sweep: NodeJS.Timeout | null = null;
+  private readonly clock: IClock;
+  private cancelSweep: (() => void) | null = null;
 
   public constructor(characters: number = Resources.statusPageCharacters, kept: number = Resources.statusPagesKept,
-    idle: number = Resources.statusPagesIdleMilliseconds, now: () => number = () => Date.now()) {
+    idle: number = Resources.statusPagesIdleMilliseconds, clock: IClock = new SystemClock()) {
     this.characters = characters;
     this.kept = kept;
     this.idle = idle;
-    this.now = now;
-  }
-
-  // The folders that still hold a status, for the tests that check what is let go.
-  public get folders(): readonly string[] {
-    return [...this.held.keys()];
+    this.clock = clock;
   }
 
   public firstOf(top: string, status: GitStatus, counted: boolean): GitStatus {
@@ -51,7 +48,7 @@ export class StatusPages {
       return status;
     }
     const held = (this.held.get(top) ?? []).filter(t => t.status.fingerprint !== status.fingerprint || t.counted !== counted);
-    held.push({ status, counted, usedAt: this.now() });
+    held.push({ status, counted, usedAt: this.clock.now() });
     this.held.set(top, held.slice(-this.kept));
     this.schedule();
 
@@ -66,20 +63,19 @@ export class StatusPages {
     const held = matching.findLast(t => t.counted) ?? matching.at(-1);
     if (Object.isUndefined(held) || skip > held.status.entries.length)
       throw new StatusPageMovedException();
-    held.usedAt = this.now();
+    held.usedAt = this.clock.now();
 
     return this.pageOf(held.status.entries, skip);
   }
 
   public dispose(): void {
-    if (!Object.isNull(this.sweep))
-      clearTimeout(this.sweep);
-    this.sweep = null;
+    this.cancelSweep?.();
+    this.cancelSweep = null;
     this.held.clear();
   }
 
   private prune(): void {
-    const since = this.now() - this.idle;
+    const since = this.clock.now() - this.idle;
     for (const [top, held] of [...this.held]) {
       const used = held.filter(t => t.usedAt > since);
       if (used.length === 0)
@@ -91,15 +87,14 @@ export class StatusPages {
 
   // One timer at a time, while anything is held, lets an idle status go even when no read comes; it never keeps the process alive.
   private schedule(): void {
-    if (!Object.isNull(this.sweep))
+    if (!Object.isNull(this.cancelSweep))
       return;
-    this.sweep = setTimeout(() => {
-      this.sweep = null;
+    this.cancelSweep = this.clock.after(this.idle, () => {
+      this.cancelSweep = null;
       this.prune();
       if (this.held.size > 0)
         this.schedule();
-    }, this.idle);
-    this.sweep.unref();
+    });
   }
 
   private pageOf(entries: readonly StatusEntry[], skip: number): GitStatusEntries {

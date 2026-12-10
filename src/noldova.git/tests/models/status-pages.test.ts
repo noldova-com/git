@@ -7,12 +7,13 @@
  */
 import assert from "node:assert/strict";
 
-import { afterEach, describe, test, vi } from "vitest";
+import { describe, test } from "vitest";
 
 import { FileState, GitStatus, GitStatusEntries, LineCounts, StatusEntry } from "@noldova/git.protocol";
 
 import { StatusPageMovedException } from "../../src/exceptions/status-page-moved.exception.ts";
 import { StatusPages } from "../../src/models/status-pages.ts";
+import { ManualClock } from "../fixtures/manual-clock.fixture.ts";
 import { StatusEntries } from "../fixtures/status-entries.fixture.ts";
 
 describe("StatusPages", () => {
@@ -23,48 +24,46 @@ describe("StatusPages", () => {
   const other = (fingerprint: string): GitStatus => new GitStatus("main", null, null, entries, true, fingerprint, null, null, 2, null);
   const counted = entries.map(t => new StatusEntry(t.path, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, new LineCounts(3, 1)));
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   test("lets a status go once no read or page has used it for the idle time, and forgets a folder with none left", () => {
-    let now = 0;
-    const pages = new StatusPages(size * 2.5, 4, 30_000, () => now);
+    const clock = new ManualClock();
+    const pages = new StatusPages(size * 2.5, 4, 30_000, clock);
     pages.firstOf("/r", status, true);
     pages.firstOf("/s", other("f2"), false);
 
-    now = 20_000;
+    clock.advance(20_000);
     const used = pages.pageAt("/r", "f1", 2);
-    now = 31_000;
-    const folders = [...pages.folders];
-    const late = (): GitStatusEntries => pages.pageAt("/s", "f2", 2);
-    assert.throws(late, StatusPageMovedException);
-    const kept = [...pages.folders];
-    now = 51_000;
+    clock.advance(11_000);
+    assert.throws(() => pages.pageAt("/s", "f2", 2), StatusPageMovedException);
+    const kept = pages.pageAt("/r", "f1", 4);
+    clock.advance(30_000);
     assert.throws(() => pages.pageAt("/r", "f1", 2), StatusPageMovedException);
 
-    assert.deepEqual([used, folders, kept, pages.folders], [new GitStatusEntries(entries.slice(2, 4), true), ["/r", "/s"], ["/r"], []]);
+    assert.deepEqual([used, kept, clock.pending], [new GitStatusEntries(entries.slice(2, 4), true), new GitStatusEntries(entries.slice(4), false), 0]);
     pages.dispose();
   });
 
-  test("lets idle statuses go on a timer when no read comes, keeping one timer while any is held, and lets all go when disposed", () => {
-    vi.useFakeTimers();
-    const pages = new StatusPages(size * 2.5, 4, 30_000);
+  test("lets idle statuses go on the clock's timer when no read comes, keeping one timer while any is held, and lets all go when disposed", () => {
+    const clock = new ManualClock();
+    const pages = new StatusPages(size * 2.5, 4, 30_000, clock);
     pages.firstOf("/r", status, true);
     pages.firstOf("/s", other("f2"), false);
-    const timers = vi.getTimerCount();
+    const timers = clock.pending;
 
-    vi.advanceTimersByTime(20_000);
+    clock.advance(20_000);
     pages.pageAt("/r", "f1", 2);
-    vi.advanceTimersByTime(10_000);
-    const afterFirst = [[...pages.folders], vi.getTimerCount()];
-    vi.advanceTimersByTime(30_000);
-    const afterSecond = [[...pages.folders], vi.getTimerCount()];
+    clock.advance(10_000);
+    const afterFirst = clock.pending;
+    assert.throws(() => pages.pageAt("/s", "f2", 2), StatusPageMovedException);
+    clock.advance(30_000);
+    const afterSecond = clock.pending;
+    assert.throws(() => pages.pageAt("/r", "f1", 2), StatusPageMovedException);
     pages.firstOf("/r", status, true);
+    const held = clock.pending;
     pages.dispose();
     pages.dispose();
 
-    assert.deepEqual([timers, afterFirst, afterSecond, pages.folders, vi.getTimerCount()], [1, [["/r"], 1], [[], 0], [], 0]);
+    assert.throws(() => pages.pageAt("/r", "f1", 2), StatusPageMovedException);
+    assert.deepEqual([timers, afterFirst, afterSecond, held, clock.pending], [1, 1, 0, 1, 0]);
   });
 
   test("answers a status that fits one page as it is, and holds no pages of it", () => {
