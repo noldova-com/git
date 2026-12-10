@@ -29,6 +29,10 @@ export class HomeFolder {
     return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== Resources.parentSegment;
   }
 
+  public asksForAccess(folder: string): boolean {
+    return this.protectedNames.size > 0 && this.isWithin(folder);
+  }
+
   public isProtected(folder: string): boolean {
     return this.protectedNames.has(path.basename(folder)) && path.relative(this.folder, path.dirname(path.resolve(folder))).length === 0;
   }

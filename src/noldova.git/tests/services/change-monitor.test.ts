@@ -820,6 +820,34 @@ describe("ChangeMonitor", () => {
       ]]);
     });
 
+    test("neither watches nor polls a home worktree whose system guards the home's folders, reading it only when the person acts", async () => {
+      await monitor.disposeAsync();
+      home = new HomeFolder(repository.folder, new Set(["Desktop"]));
+      monitor = monitorOf(TreeWatch.Whole);
+      const { watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs");
+      vi.mocked(watch).mockImplementation((folder: PathLike, _options: unknown, listener?: WatchListener<string>) => {
+        if (folder === repository.gitFolder)
+          throw new Error("No watch of the git folder.");
+        return realWatch(folder, { persistent: false }, listener);
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await new Promise(resolve => setImmediate(resolve));
+      await writeFile(path.join(repository.gitFolder, "refs", "heads", "other"), `${"0".repeat(40)}\n`);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const background = waits.filter(t => (t.milliseconds === POLL || t.milliseconds === DEBOUNCE) && !t.isCleared).length;
+      monitor.notifyWriting(KEY);
+      monitor.notifyWritten(KEY);
+
+      assert.deepEqual([treeOf(repository.folder), background, changes, lines], [undefined, 0, [{ key: KEY, sequence: 1 }], [
+        Resources.formatWatchFailed(repository.gitFolder, String(new Error("No watch of the git folder."))),
+        Resources.formatWatchFailed(repository.gitFolder, String(new Error("No watch of the git folder."))),
+        `${repository.folder} is the home folder or holds it, and git would read its protected folders, so the module neither watches its files ` +
+          "nor checks them in the background; it reads the worktree again when you act in it."
+      ]]);
+    });
+
     test("checks a shown worktree every few seconds when its files can't be watched, or once their watch fails, logging the folder", async () => {
       const { watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs");
       vi.mocked(watch).mockImplementation((folder: PathLike, options: unknown, listener?: WatchListener<string>) => {

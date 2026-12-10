@@ -1076,6 +1076,11 @@ export class Resources {
     return `Couldn't watch ${folder}; it may be being removed or not readable, so its changes are picked up by the slower check until it can be watched.`;
   }
 
+  public static formatHomeNotChecked(folder: string): string {
+    return `${folder} is the home folder or holds it, and git would read its protected folders, so the module neither watches its files ` +
+      "nor checks them in the background; it reads the worktree again when you act in it.";
+  }
+
   public static formatHomeNotWatched(folder: string): string {
     return `${folder} is the home folder or holds it, so the module doesn't watch its files and checks the worktree for changes every few seconds instead.`;
   }

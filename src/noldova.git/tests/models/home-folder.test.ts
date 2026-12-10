@@ -35,6 +35,13 @@ describe("HomeFolder", () => {
     assert.deepEqual(folders.map(t => home.isProtected(t)), [true, true, false, false, false, false]);
   });
 
+  test("says a folder that holds the home folder would ask for access only where the home folder has protected folders", () => {
+    const open: HomeFolder = new HomeFolder(me, new Set());
+
+    assert.deepEqual([home.asksForAccess(me), home.asksForAccess(root), home.asksForAccess(path.join(me, "code")), open.asksForAccess(me)],
+      [true, true, false, false]);
+  });
+
   test("takes the system's home folder and its platform's protected folders, macOS's eight and none elsewhere", () => {
     const system: HomeFolder = HomeFolder.ofSystem();
 

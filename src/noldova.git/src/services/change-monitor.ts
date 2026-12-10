@@ -64,7 +64,9 @@ export class ChangeMonitor {
         : this.addWatcher(watched, path.join(folders.commonGitFolder, ...Resources.branchRefsFolder), t => !t.endsWith(Resources.lockExtension), Resources.lockExtension)
     ];
     this.addWatcher(watched, folders.commonGitFolder, t => t === Resources.packedRefsFile, undefined);
-    if (this.treeWatch !== TreeWatch.None && this.home.isWithin(worktree))
+    if (this.home.asksForAccess(worktree))
+      this.log.write(Resources.formatHomeNotChecked(worktree));
+    else if (this.treeWatch !== TreeWatch.None && this.home.isWithin(worktree))
       this.log.write(Resources.formatHomeNotWatched(worktree));
     else if (this.treeWatch === TreeWatch.Whole)
       this.addTreeWatcher(watched);
@@ -103,6 +105,8 @@ export class ChangeMonitor {
     if (!isVisible)
       return;
     watched.poll = new AbortController();
+    if (this.home.asksForAccess(watched.worktree))
+      return;
     if (this.treeWatch === TreeWatch.Folders && !this.home.isWithin(watched.worktree))
       this.startFolderTree(watched);
     this.schedule(watched);
@@ -331,14 +335,14 @@ export class ChangeMonitor {
   }
 
   private pollAlways(watched: WatchedWorktree): void {
-    if (watched.isPolledAlways)
+    if (watched.isPolledAlways || this.home.asksForAccess(watched.worktree))
       return;
     watched.isPolledAlways = true;
     this.track(this.pollAsync(watched, watched.stop.signal, () => Resources.changePollMilliseconds));
   }
 
   private schedule(watched: WatchedWorktree): void {
-    if (watched.writing > 0 || watched.isScheduled)
+    if (watched.writing > 0 || watched.isScheduled || this.home.asksForAccess(watched.worktree))
       return;
     watched.isScheduled = true;
     watched.running = watched.running.then(() => this.debounceAsync(watched));
