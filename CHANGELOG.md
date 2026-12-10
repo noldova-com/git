@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.38
+
+- The Git module marks the approval details whose value already says what it is with Noldova Desktop's `isBare`, so an app can show them without their labels: a commit's Message and Files, the Files of stage, unstage and resolve conflict, a branch switch's Changes and a push's Commits. Every other detail keeps its label, and the values are unchanged (#453, #452).
+
 ## 0.0.37
 
 - A long stage shows its progress and can be cancelled, and git is never stopped part way (#425, #415):
