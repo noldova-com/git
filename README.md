@@ -175,7 +175,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/tools/tool-text.test.ts` | 1.5 s | 3 tests cut long reads to the agent's limit, item by item. |
 | `src/noldova.git/tests/services/file-texts.reader.test.ts` | 1.5 s | 6 tests read the real index's texts against the worktree's files, with line-ending conversion, folder links and large files. |
 | `src/noldova.git/tests/services/message-reference.reader.test.ts` | 1.1 s | 5 tests read real commits whose messages name a work item. |
-| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 0.7 s | 8 specs render the file groups in a browser and open each row's diff. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 1.0 s | 15 specs render the file groups in a browser, stage, unstage and discard their rows, and open, read and stage each row's diff. |
 
 A test that never finishes fails at the run's one limit, 160 seconds for each test and hook in `vitest.config.ts`, over three times the slowest file above (3 × 53.0 s is 159.0 s), so a hang fails, naming the test, while a slow machine never fails a test that passes; no test sets a limit of its own.
 
