@@ -17,12 +17,25 @@ import { FakeGitHub } from "../fixtures/fake-github.fixture.ts";
 import { statusOf } from "../fixtures/fake-tools.fixture.ts";
 import { draft, failTitle, failureOf, forkRig, PrToolsRig, pull, textOf } from "../fixtures/pr-tools.fixture.ts";
 
-// The request's fields that carry a value: the newer Noldova Desktop passes each optional field it knows on as undefined when the module leaves it unset.
-const valuesOf = (request: object): object => Object.fromEntries(Object.entries(request).filter(([, value]) => !Object.isUndefined(value)));
-
 describe("GitHubPrCreateTool", () => {
+  // The request's fields that carry a value: the newer Noldova Desktop passes each optional field it knows on as undefined when the module leaves it unset.
+  const valuesOf = (request: object): object => Object.fromEntries(Object.entries(request).filter(([, value]) => !Object.isUndefined(value)));
+
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("compares a permission request by its set fields, so a field left out or undefined drops out and a set one still counts", () => {
+    const base = { action: "git-github.createPullRequest", options: [PermissionOption.AllowOnce, PermissionOption.Deny] };
+
+    assert.deepEqual([valuesOf(base), valuesOf({ ...base, isAsking: undefined, labels: undefined, isRememberedOnly: undefined, isSessionOwned: undefined })], [base, base]);
+    assert.deepEqual([
+      valuesOf({ ...base, isSessionOwned: true }), valuesOf({ ...base, isAsking: false }), valuesOf({ ...base, labels: {} }),
+      valuesOf({ ...base, options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny] })
+    ], [
+      { ...base, isSessionOwned: true }, { ...base, isAsking: false }, { ...base, labels: {} },
+      { ...base, options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny] }
+    ]);
   });
 
   it("passes on a failure to read the arguments that isn't the draft's refusal, rather than refusing the call", async () => {
