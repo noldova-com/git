@@ -381,7 +381,7 @@ export class ChangeMonitor {
       return;
     const generation = watched.generation;
     try {
-      const { fingerprint } = await this.statuses.readAsync(watched.folders, watched.stop.signal);
+      const { fingerprint } = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
       if (watched.stop.signal.aborted || watched.generation !== generation || fingerprint === watched.fingerprint)
         return;
       watched.fingerprint = fingerprint;

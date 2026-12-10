@@ -216,6 +216,11 @@ export class GitViewFixture {
     return this.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
   }
 
+  // The status reads without line counts: one for each refresh, while each counted read after it may give way to a later one.
+  public uncountedReads(): number {
+    return this.requested("git.status").filter(t => Object.isObject(t) && "counted" in t && t.counted === false).length;
+  }
+
   private static missing(what: string): never {
     throw new MissingPartException(what);
   }

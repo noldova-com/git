@@ -54,6 +54,7 @@ describe("Resources", () => {
       "Fetches and fast-forwards only. Hooks that will run: post-merge, reference-transaction"
     ]);
     expect(Resources.formatPullHooksFailed("x")).toBe("The Git view couldn't read the hooks a pull runs: x");
+    expect(Resources.formatOpenHistoryFailed("/work/a", "x")).toBe("The Git view couldn't open the history of /work/a: x");
     expect(Resources.formatSigningFailed("x")).toBe("The Git view couldn't read how commits are signed: x");
     expect(Resources.signingNotes).toEqual({ OpenPgp: "Signed with a GPG key", Ssh: "Signed with SSH key", X509: "Signed with an X.509 certificate" });
     expect(Resources.formatWatchFailed("x")).toBe("Changes made outside the Git view aren't followed, since the folder couldn't be watched: x");
@@ -64,7 +65,7 @@ describe("Resources", () => {
     expect(Resources.formatSwitchBranch("main")).toBe("Switch or create a branch, main");
     expect([Resources.formatBranchOptionId(0), Resources.formatBranchOptionId(12)]).toEqual(["git-branch-option-0", "git-branch-option-12"]);
     expect(Resources.formatRowKey(GitFileGroupKind.Staged, "a/b.ts")).toBe("Staged:a/b.ts");
-    expect(Resources.formatDiffKey("f1", DiffScopeKind.Worktree)).toBe("f1:Worktree");
+    expect(Resources.formatDiffKey("f1", DiffScopeKind.Worktree, "src/a.ts")).toBe("f1:Worktree:src/a.ts");
   });
 
   it("writes the ahead and behind counts, the history title of a folder or of a bare root, the changed-file counts and a move's source", () => {

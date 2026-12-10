@@ -402,6 +402,7 @@ export class Resources {
   public static readonly submoduleRecordPattern: RegExp = /^160000 ([0-9a-f]{40}|[0-9a-f]{64}) 0	(.+)$/su;
   public static readonly submoduleRecurseArguments: readonly string[] = ["config", "--type=bool", "--get", "submodule.recurse"];
   public static readonly configTrue: string = "true";
+  public static readonly configFalse: string = "false";
   public static readonly configNotFoundExitCode: number = 1;
   public static readonly ignoreCaseArguments: readonly string[] = ["config", "--type=bool", "--get", "core.ignorecase"];
   public static readonly precomposeArguments: readonly string[] = ["config", "--type=bool", "--get", "core.precomposeUnicode"];
@@ -634,6 +635,9 @@ export class Resources {
   public static readonly lineCountTotalBytes: number = 32 * 1024 * 1024;
   public static readonly filesReadAtOnce: number = 32;
   public static readonly statusPageCharacters: number = 4 * 1024 * 1024;
+  public static readonly statusPagesKept: number = 4;
+  // How long a held status stays once no read or page has used it: far longer than a reader takes to page through it.
+  public static readonly statusPagesIdleMilliseconds: number = 30_000;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
@@ -790,7 +794,11 @@ export class Resources {
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";
   public static readonly ghProgram: string = "gh";
+  public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
+    aix: [], android: [], darwin: [], freebsd: [], haiku: [], linux: [], openbsd: [], sunos: [], win32: ["-c", "core.fscache=true"], cygwin: [], netbsd: []
+  };
   public static readonly gitWriteOptions: readonly string[] = ["-c", "core.fsmonitor=false"];
+  public static readonly fileCacheArguments: readonly string[] = ["config", "--type=bool", "--get", "core.fscache"];
   public static readonly gitReadOptions: readonly string[] = [...Resources.gitWriteOptions, "--no-optional-locks"];
   public static readonly utf8Label: string = "utf-8";
   public static readonly workingFolderName: string = "working folder";

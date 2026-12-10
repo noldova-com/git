@@ -10,38 +10,86 @@ import "@noldova/context.core";
 import { GitStatus, GitStatusEntries, type StatusEntry } from "@noldova/git.protocol";
 
 import { StatusPageMovedException } from "../exceptions/status-page-moved.exception.ts";
+import type { IClock } from "../interfaces/i-clock.ts";
 import { Resources } from "../resources.ts";
+import { HeldStatus } from "./held-status.ts";
+import { SystemClock } from "./system-clock.ts";
 
+// Holds the last statuses read past one page, per folder, so each reader pages through the status it was answered even while later reads, counted or not, come in.
+// A status that fits one page means the folder has moved on, and lets them all go; a status no read or page has used for the idle time goes too, and a folder
+// with none left, so a repository the view stops reading holds nothing.
 export class StatusPages {
-  private readonly held: Map<string, GitStatus> = new Map<string, GitStatus>();
+  private readonly held: Map<string, HeldStatus[]> = new Map<string, HeldStatus[]>();
   private readonly characters: number;
+  private readonly kept: number;
+  private readonly idle: number;
+  private readonly clock: IClock;
+  private cancelSweep: (() => void) | null = null;
 
-  public constructor(characters: number = Resources.statusPageCharacters) {
+  public constructor(characters: number = Resources.statusPageCharacters, kept: number = Resources.statusPagesKept,
+    idle: number = Resources.statusPagesIdleMilliseconds, clock: IClock = new SystemClock()) {
     this.characters = characters;
+    this.kept = kept;
+    this.idle = idle;
+    this.clock = clock;
   }
 
-  public firstOf(top: string, status: GitStatus): GitStatus {
+  public firstOf(top: string, status: GitStatus, counted: boolean): GitStatus {
+    this.prune();
     const page = this.pageOf(status.entries, 0);
     if (!page.more) {
       this.held.delete(top);
 
       return status;
     }
-    this.held.set(top, status);
+    const held = (this.held.get(top) ?? []).filter(t => t.status.fingerprint !== status.fingerprint || t.counted !== counted);
+    held.push(new HeldStatus(status, counted, this.clock.now()));
+    this.held.set(top, held.slice(-this.kept));
+    this.schedule();
 
     return new GitStatus(status.branch, status.head, status.upstream, page.entries, status.truncated, status.fingerprint, status.operation, status.remote,
       status.uncheckedLfsFiles, status.fetchedAt, true);
   }
 
+  // A counted status of the fingerprint answers before an uncounted one: its pages serve a reader of either.
   public pageAt(top: string, fingerprint: string, skip: number): GitStatusEntries {
-    const status = this.held.get(top);
-    if (Object.isUndefined(status) || status.fingerprint !== fingerprint || skip > status.entries.length)
+    this.prune();
+    const matching = (this.held.get(top) ?? []).filter(t => t.status.fingerprint === fingerprint);
+    const held = matching.findLast(t => t.counted) ?? matching.at(-1);
+    if (Object.isUndefined(held) || skip > held.status.entries.length)
       throw new StatusPageMovedException();
-    const page = this.pageOf(status.entries, skip);
-    if (!page.more)
-      this.held.delete(top);
+    held.usedAt = this.clock.now();
 
-    return page;
+    return this.pageOf(held.status.entries, skip);
+  }
+
+  public dispose(): void {
+    this.cancelSweep?.();
+    this.cancelSweep = null;
+    this.held.clear();
+  }
+
+  private prune(): void {
+    const since = this.clock.now() - this.idle;
+    for (const [top, held] of [...this.held]) {
+      const used = held.filter(t => t.usedAt > since);
+      if (used.length === 0)
+        this.held.delete(top);
+      else
+        this.held.set(top, used);
+    }
+  }
+
+  // One timer at a time, while anything is held, lets an idle status go even when no read comes; it never keeps the process alive.
+  private schedule(): void {
+    if (!Object.isNull(this.cancelSweep))
+      return;
+    this.cancelSweep = this.clock.after(this.idle, () => {
+      this.cancelSweep = null;
+      this.prune();
+      if (this.held.size > 0)
+        this.schedule();
+    });
   }
 
   private pageOf(entries: readonly StatusEntry[], skip: number): GitStatusEntries {

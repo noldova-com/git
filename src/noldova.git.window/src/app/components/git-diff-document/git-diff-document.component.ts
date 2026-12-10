@@ -32,7 +32,7 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 @Component({
   selector: "nol-git-diff-document",
   imports: [ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
-  providers: [GitViewStateService],
+  providers: [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }],
   templateUrl: "./git-diff-document.component.html",
   styleUrl: "./git-diff-document.component.css"
 })
@@ -216,7 +216,7 @@ export class GitDiffDocumentComponent {
     try {
       if (!await this.saveFirstAsync())
         return;
-      const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree);
+      const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree, target.path);
       const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
       const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
       if (lines.length > 0)

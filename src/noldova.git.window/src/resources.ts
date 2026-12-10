@@ -551,8 +551,8 @@ export class Resources {
     return `folder:${folder}`;
   }
 
-  public static formatDiffKey(fingerprint: string, scope: DiffScopeKind): string {
-    return `${fingerprint}:${scope}`;
+  public static formatDiffKey(fingerprint: string, scope: DiffScopeKind, path: string): string {
+    return `${fingerprint}:${scope}:${path}`;
   }
 
   public static formatHunk(oldStart: number, oldCount: number, newStart: number, newCount: number, header: string): string {
@@ -576,6 +576,11 @@ export class Resources {
   public static readonly openHistoryCommand: string = "git.openHistory";
   public static readonly openHistoryTitle: string = "Open history";
   public static readonly historyIcon: IconName = "history";
+
+  public static formatOpenHistoryFailed(folder: string, reason: string): string {
+    return `The Git view couldn't open the history of ${folder}: ${reason}`;
+  }
+
   public static readonly graphColorCount: number = 8;
   public static readonly graphRowPixels: number = 28;
   public static readonly centringRenders: number = 5;
@@ -1244,6 +1249,7 @@ export class Resources {
   }
 
   public static readonly recentActionsLabel: string = "Recent actions";
+  public static readonly recentActionsIcon: IconName = "manage_history";
   public static readonly noRecentActions: string = "No actions yet";
   public static readonly forcePushOfferLabel: string = "Force push\u2026";
   public static readonly forcePushTitle: string = "Force push with lease?";

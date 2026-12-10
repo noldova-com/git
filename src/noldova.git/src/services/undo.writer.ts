@@ -96,7 +96,7 @@ export class UndoWriter implements IGitWrite {
       if (UndoWriter.hasChangedPaths(entry, status))
         throw new UndoPathsChangedException();
       await this.restoreAsync(folders, entry, signal, async () => {
-        if (UndoWriter.hasChangedPaths(entry, await this.statuses.readAsync(folders, signal)))
+        if (UndoWriter.hasChangedPaths(entry, await this.statuses.readUncountedAsync(folders, signal)))
           throw new UndoPathsChangedException();
         this.beginWriting();
       });

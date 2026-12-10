@@ -31,6 +31,7 @@ import { ColumnInvalidException } from "../src/exceptions/column-invalid.excepti
 import { GitVersion } from "../src/models/git-version.ts";
 import { Resources } from "../src/resources.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
+import { StatusReader } from "../src/services/status.reader.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
@@ -288,6 +289,29 @@ describe("RuntimePart", () => {
       failure(DesktopCode.Conflict, FailureCode.Stale));
   });
 
+  it("answers git.status uncounted, every line count null and the same fingerprint, without waiting for a counted read of the folder still running", async () => {
+    await repository.writeAsync("a.txt", "changed\n");
+    const counted = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
+    const held = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const original = StatusReader.prototype.readAsync;
+    const reads = vi.spyOn(StatusReader.prototype, "readAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readAsync"]>) {
+      started.resolve();
+      await held.promise;
+      return await original.apply(this, values);
+    });
+    onTestFinished(() => reads.mockRestore());
+    const waiting = callAsync(GitNames.statusMethod, { folder: repository.folder });
+    await started.promise;
+
+    const uncounted = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder, counted: false }));
+    held.resolve();
+
+    assert.deepEqual([uncounted.entries.map(t => [t.path, t.worktreeCounts]), uncounted.fingerprint], [[["a.txt", null]], counted.fingerprint]);
+    assert.deepEqual(counted.entries.map(t => [t.path, t.worktreeCounts?.toJson()]), [["a.txt", { added: 1, removed: 1 }]]);
+    assert.equal(GitStatus.fromJson(await waiting).fingerprint, counted.fingerprint);
+  });
+
   it("publishes git.repositories, whose status read answers, for the modules that depend on git", async () => {
     await repository.writeAsync("a.txt", "changed\n");
 
@@ -311,6 +335,19 @@ describe("RuntimePart", () => {
     const committedAt: string = (await repository.runGitAsync(["log", "-1", "--format=%cI", "main"])).trim();
     assert.deepEqual(branches, { current: "main", branches: ["feature", "main"], remotes: [], remoteBranches: [], tracks: [],
       tips: [{ branch: "feature", id: tip, committedAt }, { branch: "main", id: tip, committedAt }] });
+  });
+
+  it("reads and counts only the named file's diff when git.diff and git.diffTotals get a path", async () => {
+    await repository.writeAsync("a.txt", "changed" + String.fromCharCode(10));
+    await repository.writeAsync("b.txt", "first" + String.fromCharCode(10));
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.runGitAsync(["commit", "-m", "b"]);
+    await repository.writeAsync("b.txt", "second" + String.fromCharCode(10) + "third" + String.fromCharCode(10));
+
+    const diff = GitDiff.fromJson(await callAsync(GitNames.diffMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree }, path: "b.txt" }));
+    const totals = await callAsync(GitNames.diffTotalsMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree }, path: "b.txt" });
+
+    assert.deepEqual([diff.files.map(t => t.path), totals], [["b.txt"], { files: 1, added: 2, removed: 1 }]);
   });
 
   it("registers git.mergedBranches, which answers the local branches merged into the branch a remote's HEAD names", async () => {

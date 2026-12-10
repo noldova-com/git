@@ -13,10 +13,19 @@ import { GitPart } from "../enums/git-part.ts";
 import { Resources } from "../../resources.ts";
 import { GitHistoryAsks } from "./git-history-asks.ts";
 import { GitViewOptions } from "./git-view-options.ts";
+import { GitViewStateService } from "./git-view-state.service.ts";
 
 export class GitHistorySelection {
   public static isAvailable(): boolean {
     return GitViewOptions.takes(GitPart.History);
+  }
+
+  public static async openAsync(context: IWindowPartContext, folder: string): Promise<void> {
+    try {
+      await context.runCommandAsync(Resources.openHistoryCommand, new GitFolderParams(folder).toJson());
+    } catch (error: unknown) {
+      context.log(Resources.formatOpenHistoryFailed(folder, GitViewStateService.messageOf(error)));
+    }
   }
 
   public static async selectAsync(context: IWindowPartContext, folder: string, commitId: string): Promise<void> {
