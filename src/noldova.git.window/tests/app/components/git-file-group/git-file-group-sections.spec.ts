@@ -121,7 +121,7 @@ describe("GitFileGroupComponent's section headers", () => {
       + "to what is staged, and the two new files are deleted. A checkpoint is kept, so you can undo it.", 0]);
     expect(view.context.callsOf("requestAsync").filter(t => ["git.stage", "git.unstage", "git.discard"].includes(String(t[0])))).toEqual([
       ["git.discard", { folder, paths: [], basedOn: "f1", all: true }],
-      ["git.stage", { folder, paths: [], basedOn: "f1", all: true }],
+      ["git.stage", { folder, paths: [], basedOn: "f1", all: true, progress: expect.any(String) }],
       ["git.unstage", { folder, paths: [], basedOn: "f1", all: true }]
     ]);
   });
