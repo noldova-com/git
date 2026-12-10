@@ -62,5 +62,7 @@ describe("ProgramRequest", () => {
     assert.equal(read.program, "git");
     assert.deepEqual(read.arguments, ["-c", "core.fsmonitor=false", "--no-optional-locks", "status"]);
     assert.deepEqual(write.arguments, ["-c", "core.fsmonitor=false", "add"]);
+    assert.deepEqual(new ProgramRequest(ProgramRun.readGit(new GitArguments(["status"]), "/work", limits), signal, ["-c", "core.fscache=true"]).arguments,
+      ["-c", "core.fsmonitor=false", "--no-optional-locks", "-c", "core.fscache=true", "status"]);
   });
 });

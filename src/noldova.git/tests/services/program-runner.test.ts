@@ -95,6 +95,58 @@ describe("ProgramRunner", () => {
     assert.equal(request?.inherit.includes("GH_CONFIG_DIR"), true);
   });
 
+  test("adds the platform's settings to each git run, unless the working folder's configuration sets core.fscache to false, reading it once per folder", async () => {
+    const fileCache: readonly string[] = ["-c", "core.fscache=true"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
+    const argumentsOf = (): readonly (readonly string[])[] => supervisor.requests.map(t => [t.program, ...t.arguments]);
+    const set = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => set.disposeAsync());
+    await set.runGitAsync(["config", "core.fscache", "true"]);
+    const off = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => off.disposeAsync());
+    await off.runGitAsync(["config", "core.fscache", "false"]);
+    const settled = new ProgramRunner(supervisor.context, null, fileCache);
+
+    await settled.runAsync(read(repository.folder));
+    await settled.runAsync(read(repository.folder));
+    await settled.runAsync(read(set.folder));
+    await settled.runAsync(read(off.folder));
+    await settled.runAsync(ProgramRun.runGh(Access.Read, ["print"], repository.folder, limits));
+    await new ProgramRunner(supervisor.context).runAsync(read(repository.folder));
+
+    const cached: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    assert.deepEqual(argumentsOf(), [["git", ...check], cached, cached, ["git", ...check], cached, ["git", ...check], plain, ["gh", "print"], plain]);
+  });
+
+  test("keeps the platform's settings when it can't read the working folder's configuration, and reads it again on the next run", async () => {
+    const fileCache: readonly string[] = ["-c", "core.fscache=true"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
+    let refused = 1;
+    const context = {
+      startProcessAsync: (request: Parameters<typeof supervisor.context.startProcessAsync>[0]) =>
+        request.arguments.includes("core.fscache") && refused-- > 0 ? Promise.reject(new Error("No process.")) : supervisor.context.startProcessAsync(request)
+    };
+    await repository.runGitAsync(["config", "core.fscache", "false"]);
+    const odd = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => odd.disposeAsync());
+    await odd.runGitAsync(["config", "core.fscache", "maybe"]);
+    const reading = new ProgramRunner(context, null, fileCache);
+
+    const first = await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(odd.folder));
+    await reading.runAsync(read(odd.folder));
+
+    const kept: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    assert.equal(first.output.toString(), "true\n");
+    assert.deepEqual(supervisor.requests.map(t => t.arguments), [kept, check, plain, plain, check, kept, check, kept]);
+  });
+
   test("a read gets its input on standard input, and a program that never reads it still finishes", async () => {
     const hash = await runner.runAsync(ProgramRun.readGit(new GitArguments(["hash-object", "--stdin"]), repository.folder, limits).withInput(Buffer.from("abc")));
     const unread = await runner.runAsync(ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), repository.folder, limits)
