@@ -44,6 +44,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     await PointerFixture.hoverAsync(file);
     const filePlaces: readonly ButtonPlace[] = [rows.placeOf(file, ".discard"), rows.placeOf(file, ".move")];
     const fileFill: string = getComputedStyle(file).backgroundColor;
+    await view.leavePointerAsync();
     await PointerFixture.hoverAsync(folder);
     const folderPlaces: readonly ButtonPlace[] = [rows.placeOf(folder, ".discard"), rows.placeOf(folder, ".move")];
     const folderFill: string = getComputedStyle(folder).backgroundColor;
