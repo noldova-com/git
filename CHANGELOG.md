@@ -4,6 +4,24 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.36
+
+- The packages take desktop 0.0.40:
+  - `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.40 instead of 0.0.39.
+  - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.40.
+
+  So an app moves its desktop packages to 0.0.40 with them (#435).
+- The window packages take the kit 0.0.70: `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/ui.components.angular` 0.0.70 instead of 0.0.69. An app moves its kit to 0.0.70 with them to keep one copy of it (#417).
+- With 25,000 changes, the Git view shows its lists before git has counted their lines, stage and unstage move the rows at once, and opening a file's diff reads only that file (#428, #426):
+  - `@noldova/git.protocol`'s new `GitStatusParams` (`folder`, and `counted`, which defaults to true and is written only when false) is `git.status`'s request. A caller that sends only `folder` gets the counted status as before.
+  - `@noldova/git.protocol`'s `GitDiffParams` gains `path` for `git.diff` and `git.diffTotals`, a constructor argument before `reader` and a JSON field written only when set. A caller that passes `reader` to the constructor positionally moves it one place.
+  - `@noldova/git.window`'s `GitRuntimeClient.statusAsync(folder, counted = false)` reads without line counts unless asked, and `diffAsync(folder, scope, path = null)` takes a path. `GitViewStateService.diffAsync(scope, path)` takes the row's path, and the new token `GitViewStateService.countsLines`, provided as false, reads no counts.
+  - `git.statusEntries` answers a page of any of a repository's last 4 paged statuses, no longer only the latest, until a status that fits one page clears them.
+- On Windows, each git run of the module passes `-c core.fscache=true`, so a status of 25,000 changes takes about 0.15–0.2 s instead of 0.5–0.8 s. It's an option on the module's own runs, never written to a configuration, and a working folder whose configuration sets `core.fscache` to false keeps it off (#439, #431).
+- The Git view's Staged and Changes groups fold from their headers, and stay folded while the view is open. Their headers end with icon buttons that act on the whole group, also on files a long list doesn't show: Unstage all on Staged, and Discard all and Stage all on Changes. Discard all asks first with the counts and keeps a checkpoint to undo. If the status moved while its dialog was open, it reads the status again and asks again (#432, #427).
+- The branch card's "Switch or create a branch" chevron keeps its full size beside a long branch name. The card gains an Open history button, Pull, Push and Publish become icon-only buttons with their names as labels and tooltips, and the undo list's button is named Recent actions (#433, #429, #430).
+- A discard writes one line to the module's log when its call ends, naming each step it took with its time in milliseconds and counting its paths without naming any (#422, #227).
+
 ## 0.0.35
 
 - The Git view shows every change, no longer only the first 10,000, and stage, unstage and discard take any number of them (#414, #399):
