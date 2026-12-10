@@ -194,10 +194,15 @@ export class GitViewFixture {
     return new HunkGaps(this.rem(action.left - text.right), this.rem(text.left - diff.left), this.rem(diff.right - action.right));
   }
 
-  public async tooltipsWhileHoveringAsync(targets: readonly HTMLElement[], last: string): Promise<readonly string[]> {
-    const seen: string[] = [];
+  // Moves the pointer off the page and waits until no tooltip shows, so a tooltip an earlier hover opened can't cover the next row hovered.
+  public async leavePointerAsync(): Promise<void> {
     (await AppearanceFixture.parkPointerAsync()).remove();
     await this.untilAsync(() => GitViewFixture.shownTooltip() === "");
+  }
+
+  public async tooltipsWhileHoveringAsync(targets: readonly HTMLElement[], last: string): Promise<readonly string[]> {
+    const seen: string[] = [];
+    await this.leavePointerAsync();
     const observer: MutationObserver = new MutationObserver(() => {
       const shown: string = GitViewFixture.shownTooltip();
       if (shown !== "" && seen.at(-1) !== shown)
