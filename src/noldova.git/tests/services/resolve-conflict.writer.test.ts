@@ -168,7 +168,7 @@ describe("ResolveConflictWriter", () => {
       subject: folders.top,
       title: "Resolve a.txt with our whole file",
       details: [
-        { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt" },
+        { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt", isBare: true },
         { label: "Whole file", kind: PermissionDetailKind.Text, value: "This takes the whole file from one side and drops every change from the other, not only the conflicting lines." },
         { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }
       ],
@@ -178,7 +178,7 @@ describe("ResolveConflictWriter", () => {
     await repository.runGitAsync(["config", "filter.crypt.clean", "crypt-filter"]);
     const asked = await writer("c.txt", ConflictResolution.Text, "both\n").requestAsync(folders, status, call);
     assert.deepEqual([asked?.title, asked?.details], ["Resolve c.txt with the resolved text", [
-      { label: "Files", kind: PermissionDetailKind.Code, value: "c.txt" },
+      { label: "Files", kind: PermissionDetailKind.Code, value: "c.txt", isBare: true },
       { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
       { label: "Filters that will run", kind: PermissionDetailKind.Text, value: "crypt" }
     ]]);

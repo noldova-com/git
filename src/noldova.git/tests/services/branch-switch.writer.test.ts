@@ -204,7 +204,7 @@ describe("BranchSwitchWriter", () => {
       subject: folders.top,
       title: "Switch from main to next",
       details: [
-        { label: "Changes", kind: PermissionDetailKind.Text, value: "There are no unstaged changes." },
+        { label: "Changes", kind: PermissionDetailKind.Text, value: "There are no unstaged changes.", isBare: true },
         { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }
       ],
       risk: ToolRisk.Medium,

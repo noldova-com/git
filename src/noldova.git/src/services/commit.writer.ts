@@ -81,8 +81,8 @@ export class CommitWriter implements IGitWrite {
       folders.top,
       this.amend ? Resources.formatAmendTitle(staged.length, status.branch) : Resources.formatCommitTitle(staged.length, status.branch),
       [
-        { label: Resources.messageLabel, kind: PermissionDetailKind.AgentText, value: this.message },
-        { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: staged.map(CommitWriter.lineOf).join(Resources.lineEnd) },
+        { label: Resources.messageLabel, kind: PermissionDetailKind.AgentText, value: this.message, isBare: true },
+        { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: staged.map(CommitWriter.lineOf).join(Resources.lineEnd), isBare: true },
         { label: Resources.authorLabel, kind: PermissionDetailKind.Text, value: Resources.formatAuthor(LogReader.toLine(ident.output.toString(Resources.utf8Encoding).replace(Resources.identTimePattern, ""))) },
         WritePermission.hooksDetail(hooks)
       ],

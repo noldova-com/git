@@ -54,7 +54,10 @@ export class UnstageWriter implements IGitWrite {
       folders.top,
       Resources.formatUnstageTitle(paths.length),
       [
-        { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd) },
+        {
+          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd),
+          isBare: true
+        },
         WritePermission.hooksDetail(hooks)
       ],
       ToolRisk.Low,

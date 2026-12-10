@@ -92,7 +92,7 @@ describe("UnstageWriter", () => {
       subject: folders.top,
       title: "Unstage 2 paths",
       details: [
-        { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt\ndir/b\ufffd.txt" },
+        { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt\ndir/b\ufffd.txt", isBare: true },
         { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-index-change" }
       ],
       risk: ToolRisk.Low,
