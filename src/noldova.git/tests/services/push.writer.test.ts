@@ -165,7 +165,7 @@ describe("PushWriter", () => {
       details: [
         { label: "Remote", kind: PermissionDetailKind.Text, value: `origin ${remote}` },
         { label: "Branch", kind: PermissionDetailKind.Text, value: "main, the repository's default branch" },
-        { label: "Commits", kind: PermissionDetailKind.Code, value: `${second} Second\n${first} First` },
+        { label: "Commits", kind: PermissionDetailKind.Code, value: `${second} Second\n${first} First`, isBare: true },
         { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
         { label: "Note", kind: PermissionDetailKind.Text, value: "The default branch is never allowed always." }
       ],

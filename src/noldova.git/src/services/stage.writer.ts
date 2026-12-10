@@ -70,7 +70,10 @@ export class StageWriter implements IGitWrite {
       folders.top,
       Resources.formatStageTitle(paths.length),
       [
-        { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd) },
+        {
+          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd),
+          isBare: true
+        },
         WritePermission.hooksDetail(hooks),
         ...filters.length === 0 ? [] : [WritePermission.filtersDetail(filters.map(t => LogReader.withoutControls(t)))]
       ],

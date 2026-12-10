@@ -93,7 +93,10 @@ export class PushWriter implements IGitWrite {
     const details: IPermissionDetail[] = [
       { label: Resources.remoteLabel, kind: PermissionDetailKind.Text, value: Resources.formatRemoteLine(remote.name, MethodFailures.stripUserinfo(url.replace(Resources.lineEndPattern, ""))) },
       { label: Resources.branchLabel, kind: PermissionDetailKind.Text, value: Resources.formatPushBranch(branch, isDefault, isMade) },
-      { label: Resources.commitsLabel, kind: PermissionDetailKind.Code, value: [...lines, ...(total > lines.length ? [Resources.formatMoreCommits(total - lines.length)] : [])].join(Resources.lineEnd) },
+      {
+        label: Resources.commitsLabel, kind: PermissionDetailKind.Code,
+        value: [...lines, ...(total > lines.length ? [Resources.formatMoreCommits(total - lines.length)] : [])].join(Resources.lineEnd), isBare: true
+      },
       WritePermission.hooksDetail(hooks)
     ];
     if (isDefault)

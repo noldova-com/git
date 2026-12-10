@@ -65,7 +65,7 @@ export class BranchSwitchWriter implements IGitWrite {
       folders.top,
       Object.isNull(tracked) ? Resources.formatSwitchTitle(status.branch, this.name) : Resources.formatSwitchNewTitle(status.branch, this.name, tracked),
       [
-        { label: Resources.changesLabel, kind: PermissionDetailKind.Text, value: Resources.formatUnstagedStay(unstaged, status.truncated) },
+        { label: Resources.changesLabel, kind: PermissionDetailKind.Text, value: Resources.formatUnstagedStay(unstaged, status.truncated), isBare: true },
         WritePermission.hooksDetail(risks.hooks),
         ...risks.filters.length === 0 ? [] : [WritePermission.filtersDetail(risks.filters)]
       ],

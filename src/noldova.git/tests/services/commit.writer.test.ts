@@ -135,8 +135,8 @@ describe("CommitWriter", () => {
       subject: folders.top,
       title: "Commit 2 files to main",
       details: [
-        { label: "Message", kind: PermissionDetailKind.AgentText, value: "Add b\n\n# kept as written" },
-        { label: "Files", kind: PermissionDetailKind.Code, value: "A b.txt\nR a.txt → c.txt" },
+        { label: "Message", kind: PermissionDetailKind.AgentText, value: "Add b\n\n# kept as written", isBare: true },
+        { label: "Files", kind: PermissionDetailKind.Code, value: "A b.txt\nR a.txt → c.txt", isBare: true },
         { label: "Author", kind: PermissionDetailKind.Text, value: "Noldova Test <test@example.invalid> (from your Git settings)" },
         { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "pre-commit, commit-msg" }
       ],

@@ -66,7 +66,7 @@ export class ResolveConflictWriter implements IGitWrite {
     const kind = status.entries.find(t => t.path === this.file)?.conflict ?? null;
     const wholeFile = kind === ConflictKind.BothModified && (this.resolution === ConflictResolution.Ours || this.resolution === ConflictResolution.Theirs);
     const details: IPermissionDetail[] = [
-      { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: LogReader.withoutControls(this.file) },
+      { label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: LogReader.withoutControls(this.file), isBare: true },
       ...wholeFile ? [{ label: Resources.wholeFileLabel, kind: PermissionDetailKind.Text, value: Resources.wholeFileNote }] : [],
       WritePermission.hooksDetail(hooks),
       ...filters.length === 0 ? [] : [WritePermission.filtersDetail(filters.map(t => LogReader.withoutControls(t)))]
