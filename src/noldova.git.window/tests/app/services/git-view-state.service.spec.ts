@@ -432,7 +432,7 @@ describe("GitViewStateService", () => {
     expect([ran, moved, failed]).toEqual([GitDiscardOutcome.Discarded, GitDiscardOutcome.Moved, GitDiscardOutcome.NotDiscarded]);
   });
 
-  it("clears the message after a commit, keeps it when the status moved, and posts any other refusal as an error notification titled Commit", async () => {
+  it("clears the message after a commit, keeps it and warns when the status moved, and posts other refusals as errors titled Commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let commit: JsonValue | Error = null;
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commit": () => commit });
@@ -452,11 +452,13 @@ describe("GitViewStateService", () => {
     const isCommitted: boolean = await state.commitAsync("Fix it");
 
     expect([isStaleCommitted, afterStale, isRefusedCommitted, afterRefusal, isCommitted, state.message(), state.failure()])
-      .toEqual([false, ["Fix it", 0], false, "Fix it", true, "", null]);
-    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Commit", "The hook refused.")], [GitFixtures.failedNotice("Commit", "The runtime stopped.")]]);
+      .toEqual([false, ["Fix it", 1], false, "Fix it", true, "", null]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([
+      [GitFixtures.warnedNotice("Commit", "The changes moved since the view showed them, so nothing was committed. Check them and commit again.")],
+      [GitFixtures.failedNotice("Commit", "The hook refused.")], [GitFixtures.failedNotice("Commit", "The runtime stopped.")]]);
   });
 
-  it("posts why an undo was refused when the status or a ref it would put back moved, though a commit keeps a moved status quiet, so an Undo never looks done when nothing was undone", async () => {
+  it("posts why an undo was refused when the status or a ref it would put back moved, so an Undo never looks done when nothing was undone", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const entry: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-30T17:46:00Z", "develop", "develop", [], UndoMode.Checkpoint, null, null, "c-1", ["src/b.ts"]);
     const statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
@@ -474,8 +476,9 @@ describe("GitViewStateService", () => {
     undo = null;
     undid.push(await state.undoEntryAsync(entry));
 
-    expect([afterCommit, undid, state.failure(), state.busy()]).toEqual([0, [false, false, true], null, false]);
-    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Undo", statusMoved)], [GitFixtures.failedNotice("Undo", undoMoved)]]);
+    expect([afterCommit, undid, state.failure(), state.busy()]).toEqual([1, [false, false, true], null, false]);
+    expect(context.callsOf("postNotificationAsync").slice(1))
+      .toEqual([[GitFixtures.failedNotice("Undo", statusMoved)], [GitFixtures.failedNotice("Undo", undoMoved)]]);
   });
 
   it("writes nothing without a status or while another write runs", async () => {
@@ -638,6 +641,29 @@ describe("GitViewStateService", () => {
     expect([dropped, logsAfterSwitching, shown]).toEqual([null, [], ["post-merge"]]);
     expect(context.callsOf("log")).toEqual([["The Git view couldn't read the hooks a pull runs: unreadable"]]);
     expect(methods(context).filter(t => t === "git.pullHooks")).toHaveLength(4);
+  });
+
+  it("stays busy after a stage until the status read after it answers, so a Commit clicked as the stage ends waits for the status git left", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], { ...GitFixtures.watching, "git.stage": null, "git.commit": null });
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const whileReading: readonly unknown[] = [state.busy(), state.canCommit(), state.staged(), await state.commitAsync("Fix the header")];
+    settle(GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" }).toJson());
+    const isStaged: boolean = await staging;
+    const committing: Promise<boolean> = state.commitAsync("Fix the header");
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "f3" }).toJson());
+    const isCommitted: boolean = await committing;
+
+    expect([whileReading, isStaged, isCommitted, state.busy()]).toEqual([[true, false, 1, false], true, true, false]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
+    expect(context.callsOf("postNotificationAsync"))
+      .toEqual([[GitFixtures.warnedNotice("Commit", "Git is still running Stage. Try again once it ends.")]]);
   });
 
   it("says, titled by the action tried, that Git is still running the write under way, naming it, and runs nothing more until it ends", async () => {

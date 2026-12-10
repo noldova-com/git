@@ -557,12 +557,26 @@ export class GitViewStateService {
     await this.refreshAsync();
   }
 
+  // A commit the runtime refuses as Stale says so once the view has read the status again, keeping the message, so the person checks what moved first.
   public async commitAsync(message: string): Promise<boolean> {
     const opened: number = this.opened;
     const amending: boolean = this.amending();
-    const committed: boolean = await this.writeAsync(amending ? Resources.amendCommitLabel : Resources.commitLabel,
-      (folder, basedOn) => amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
-    if (!committed || opened !== this.opened)
+    const action: string = amending ? Resources.amendCommitLabel : Resources.commitLabel;
+    let isMoved: boolean = false;
+    const committed: boolean = await this.writeAsync(action, async (folder, basedOn) => {
+      try {
+        await (amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
+      }
+      catch (error) {
+        isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
+        throw error;
+      }
+    });
+    if (opened !== this.opened)
+      return false;
+    if (isMoved)
+      await this.notices.warnAsync(action, Resources.commitMovedMessage);
+    if (!committed)
       return false;
     this.amending.set(false);
     this.fillMessage(this.prefix() ?? "");
@@ -670,6 +684,8 @@ export class GitViewStateService {
   }
 
   // Whether the write went through; a refusal or failure posts an error notification titled by the action.
+  // The view stays busy until the status read after the write answers: until then it shows the status the write started from, or the one a stage
+  // or unstage moved to, whose fingerprint the runtime would refuse as stale for the next write, such as a Commit clicked as a stage ends.
   private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false,
     actionsOf: (error: unknown) => readonly NotificationAction[] = () => []): Promise<boolean> {
     const folder: string | null = this.folder();
@@ -680,30 +696,38 @@ export class GitViewStateService {
       await this.sayRunningAsync(action);
       return false;
     }
-    let isWritten: boolean = false;
     const opened: number = this.opened;
     this.running = action;
     this.busy.set(true);
     this.discarded.set(null);
     try {
-      await write(folder, status.fingerprint);
-      isWritten = true;
+      const isWritten: boolean = await this.tryWriteAsync(action, write, folder, status.fingerprint, showsStale, actionsOf);
+      if (opened === this.opened) {
+        this.branchLoads++;
+        this.branches.set(null);
+        await this.refreshAsync();
+      }
+      return isWritten;
+    }
+    finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async tryWriteAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, folder: string, basedOn: string, showsStale: boolean,
+    actionsOf: (error: unknown) => readonly NotificationAction[]): Promise<boolean> {
+    const opened: number = this.opened;
+    try {
+      await write(folder, basedOn);
+      return true;
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       if (opened === this.opened && !GitRuntimeClient.isCancelled(error) && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
         await this.notices.failAsync(action, GitViewStateService.messageOf(error), actionsOf(error));
+      return false;
     }
-    finally {
-      this.busy.set(false);
-    }
-    if (opened !== this.opened)
-      return isWritten;
-    this.branchLoads++;
-    this.branches.set(null);
-    await this.refreshAsync();
-    return isWritten;
   }
 
   // Reads the shown status again with its line counts, which on a large status take most of a read's time, so the lists show before them.

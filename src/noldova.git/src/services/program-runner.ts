@@ -124,8 +124,12 @@ export class ProgramRunner {
     onErrors: ((chunk: Buffer) => void) | null,
     onOutput: ((chunk: Buffer) => void) | null): Promise<ProgramResult> {
     let stopping: Promise<unknown> = Promise.resolve();
+    // A run with no input closes standard input without a write: a git that ended first would break the pipe, which Desktop logs.
     process.input.on("error", () => undefined);
-    process.input.end(input);
+    if (input.length === 0)
+      process.input.end();
+    else
+      process.input.end(input);
     const listening = addAbortListener(stop, () => void process.exited.then(() => {
       process.output.destroy();
       process.errors.destroy();

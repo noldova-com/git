@@ -156,6 +156,13 @@ describe("ProgramRunner", () => {
     assert.deepEqual([unread.output.toString(), unread.exit.code], ["true\n", 0]);
   });
 
+  test("a run with no input writes nothing to standard input, so a git that ends before it is read leaves no broken pipe in Desktop's log", async () => {
+    const runs = await Promise.all(Array.from({ length: 40 }, () => runner.runAsync(ProgramRun.readGit(new GitArguments(["--version"]), repository.folder, limits))));
+
+    assert.deepEqual([...new Set(runs.map(t => t.exit.code))], [0]);
+    assert.deepEqual(supervisor.diagnostics.filter(t => t.includes("EPIPE")), []);
+  });
+
   test("a git write turns fsmonitor off before its arguments, and a gh run passes its arguments unchanged", async () => {
     await repository.writeAsync("b.txt", "b\n");
 
