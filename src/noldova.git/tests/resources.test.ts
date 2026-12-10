@@ -513,7 +513,9 @@ describe("Resources", () => {
     assert.deepEqual(Resources.inheritedEnvironment, ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"]);
     assert.equal(Resources.gitProgram, "git");
     assert.equal(Resources.ghProgram, "gh");
-    assert.deepEqual(Resources.gitWriteOptions, ["-c", "core.fsmonitor=false"]);
+    assert.deepEqual(Resources.gitPlatformOptions.win32, ["-c", "core.fscache=true"]);
+    assert.ok(Object.entries(Resources.gitPlatformOptions).every(([platform, options]) => platform === "win32" || options.length === 0));
+    assert.deepEqual(Resources.gitWriteOptions, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform]]);
     assert.deepEqual(Resources.gitReadOptions, [...Resources.gitWriteOptions, "--no-optional-locks"]);
     assert.equal(Resources.utf8Label, "utf-8");
     assert.equal(Resources.workingFolderName, "working folder");

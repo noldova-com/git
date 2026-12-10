@@ -790,7 +790,10 @@ export class Resources {
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";
   public static readonly ghProgram: string = "gh";
-  public static readonly gitWriteOptions: readonly string[] = ["-c", "core.fsmonitor=false"];
+  public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
+    aix: [], android: [], darwin: [], freebsd: [], haiku: [], linux: [], openbsd: [], sunos: [], win32: ["-c", "core.fscache=true"], cygwin: [], netbsd: []
+  };
+  public static readonly gitWriteOptions: readonly string[] = ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform]];
   public static readonly gitReadOptions: readonly string[] = [...Resources.gitWriteOptions, "--no-optional-locks"];
   public static readonly utf8Label: string = "utf-8";
   public static readonly workingFolderName: string = "working folder";

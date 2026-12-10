@@ -15,6 +15,7 @@ import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRequest } from "../../src/models/program-request.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
+import { Resources } from "../../src/resources.ts";
 
 describe("ProgramRequest", () => {
   const limits = new ProgramLimits(1, 1);
@@ -55,12 +56,12 @@ describe("ProgramRequest", () => {
     assert.equal(request.signal, signal);
   });
 
-  test("a git run turns fsmonitor off first, and only a read takes --no-optional-locks", () => {
+  test("a git run turns fsmonitor off first, and the file cache on on Windows, and only a read takes --no-optional-locks", () => {
     const read = new ProgramRequest(ProgramRun.readGit(new GitArguments(["status"]), "/work", limits), signal);
     const write = new ProgramRequest(ProgramRun.writeGit(new GitArguments(["add"]), "/work", "/work/.git", "/work/.git", limits), signal);
 
     assert.equal(read.program, "git");
-    assert.deepEqual(read.arguments, ["-c", "core.fsmonitor=false", "--no-optional-locks", "status"]);
-    assert.deepEqual(write.arguments, ["-c", "core.fsmonitor=false", "add"]);
+    assert.deepEqual(read.arguments, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "--no-optional-locks", "status"]);
+    assert.deepEqual(write.arguments, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "add"]);
   });
 });

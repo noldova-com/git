@@ -26,6 +26,7 @@ import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out
 import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
+import { Resources } from "../../src/resources.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -90,7 +91,7 @@ describe("ProgramRunner", () => {
     assert.equal(result.isTruncated, false);
     const [request] = supervisor.requests;
     assert.equal(request?.program, "git");
-    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
+    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
     assert.equal(request?.environment["GIT_TERMINAL_PROMPT"], "0");
     assert.equal(request?.inherit.includes("GH_CONFIG_DIR"), true);
   });
@@ -112,7 +113,7 @@ describe("ProgramRunner", () => {
 
     assert.equal(staged.exit.code, 0);
     assert.equal(printed.output.toString(), "printed\n");
-    assert.deepEqual(supervisor.requests.map(t => [t.program, ...t.arguments]), [["git", "-c", "core.fsmonitor=false", "add", "--", ":(literal)b.txt"], ["gh", "print"]]);
+    assert.deepEqual(supervisor.requests.map(t => [t.program, ...t.arguments]), [["git", "-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "add", "--", ":(literal)b.txt"], ["gh", "print"]]);
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "b.txt\n");
   });
 
@@ -127,10 +128,10 @@ describe("ProgramRunner", () => {
     ]);
 
     assert.deepEqual(supervisor.events, [
-      "start -c core.fsmonitor=false add -- :(literal)b.txt",
-      "exit -c core.fsmonitor=false add -- :(literal)b.txt",
-      "start -c core.fsmonitor=false add -- :(literal)c.txt",
-      "exit -c core.fsmonitor=false add -- :(literal)c.txt"
+      `start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)b.txt`,
+      `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)b.txt`,
+      `start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)c.txt`,
+      `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)c.txt`
     ]);
   });
 
@@ -179,7 +180,7 @@ describe("ProgramRunner", () => {
 
     assert.equal(result.isTruncated, true);
     assert.equal(result.output.length, 1024 * 1024);
-    assert.deepEqual(supervisor.events, ["start -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt", "exit -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt"]);
+    assert.deepEqual(supervisor.events, [`start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}--no-optional-locks cat-file blob --end-of-options :big.txt`, `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}--no-optional-locks cat-file blob --end-of-options :big.txt`]);
   });
 
   test("output exactly at the limit is whole", async () => {
