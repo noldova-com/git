@@ -231,7 +231,7 @@ describe("GitBranchCardComponent", () => {
     const handled: boolean = await escape(push);
     const afterEscape: readonly unknown[] = [view.all(".menu").length, document.activeElement === view.find(".name")];
     push.focus();
-    await escape(push);
+    await escape(view.find(".spacer"));
 
     expect([afterLeaving, afterMovingInside, handled, afterEscape]).toEqual([0, 1, true, [0, true]]);
     expect([view.all(".menu").length, document.activeElement === push]).toEqual([0, true]);
