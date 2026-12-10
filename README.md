@@ -156,7 +156,6 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 2.6 s | 42 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 4 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
 | `src/noldova.git/tests/services/rebase-plan.reader.test.ts` | 2.3 s | 6 tests read the commits a real rebase would replay and pair each fold commit with its target. |
-| `src/noldova.git.window/tests/app/components/git-view/git-view.component.spec.ts` | 2.3 s | 50 specs render the Git view in a browser, read each status uncounted and then counted, and walk its errors, notices and watch. |
 | `src/noldova.git/tests/services/lfs-pointer.reader.test.ts` | 2.2 s | 5 tests read real LFS pointers and attributes against the files in the worktree and the index. |
 | `src/noldova.git/tests/services/commit-path.reader.test.ts` | 2.2 s | 6 tests read each real commit's changed paths. |
 | `src/noldova.git/tests/services/file-texts.reader.staged.test.ts` | 2.1 s | 6 tests read the real index's and commits' texts of staged changes, new files, deletions and binary blobs, and git's failures. |
