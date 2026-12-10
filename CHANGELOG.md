@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.37
+
+- A long stage shows its progress and can be cancelled, and git is never stopped part way (#425, #415):
+  - `git.stage` runs `git add` with 2,500 paths to a run, one run after another, each with its own time limit. A stage that fails after its first run keeps what it staged, as one write that one undo reverses.
+  - `@noldova/git.protocol`'s `GitPathsParams` gains `progress`, a constructor argument after `all` and before `reader`, written only when set. A caller that passes `reader` to the constructor positionally moves it one place. A `git.stage` call that gives a progress id gets `git.stageProgress` events (`GitStageProgress`: the id, how many files git has added and how many it takes).
+  - The new `git.cancelStage` (`GitStageCancelParams`) cancels the stage with that progress id. The stage stops before git's next run, keeping what git has staged; cancelled before git first runs, it fails as `Cancelled` with nothing staged. It is for the app's main process only.
+  - In the Git view, once a stage has run for a second, a banner shows how many of its files git has added, with Cancel.
+- The Git view stays busy after a write until it has read the status again, so a Commit clicked as a stage ends no longer goes out against the status from before the stage and does nothing. A commit the status moved under now warns that nothing was committed, keeping its message (#445, #444).
+- A git run with no input closes its standard input without writing to it, so a git that ends at once no longer leaves a broken pipe in Noldova Desktop's log (#445, #444).
+
 ## 0.0.36
 
 - The packages take desktop 0.0.40:
