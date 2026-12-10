@@ -7,7 +7,6 @@
  */
 
 import { PointerFixture } from "@noldova/ui.components.angular/testing";
-import { expect } from "vitest";
 
 import { GitViewFixture } from "./git-view.fixture.ts";
 
@@ -25,12 +24,9 @@ export class GitBranchCardFixture {
   }
 
   public static async typeAsync(view: GitViewFixture, text: string): Promise<void> {
-    const field: HTMLInputElement | null = view.element.querySelector<HTMLInputElement>(".filter");
-    expect(field).not.toBeNull();
-    if (!Object.isNull(field)) {
-      field.value = text;
-      field.dispatchEvent(new Event("input"));
-    }
+    const field: HTMLInputElement = view.find<HTMLInputElement>(".filter");
+    field.value = text;
+    field.dispatchEvent(new Event("input"));
     await view.fixture.whenStable();
   }
 
