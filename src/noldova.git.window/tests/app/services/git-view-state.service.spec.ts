@@ -19,6 +19,7 @@ import {
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { GitDiscardOutcome } from "../../../src/app/enums/git-discard-outcome.ts";
 import { GitViewPhase } from "../../../src/app/enums/git-view-phase.ts";
 import { StatusMissingException } from "../../../src/app/exceptions/status-missing.exception.ts";
 import { GitForcePushOffer } from "../../../src/app/models/git-force-push-offer.ts";
@@ -369,6 +370,22 @@ describe("GitViewStateService", () => {
       ["git.journal", { folder }]
     ]);
     expect(methods(context).filter(t => t === "git.status")).toHaveLength(11);
+  });
+
+  it("answers Discarded for a discard that ran, Moved for one the runtime refused as Stale, and NotDiscarded for any other failure", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let discard: JsonValue | Error = null;
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.journal": new GitJournal([]).toJson(), "git.discard": () => discard });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const ran: GitDiscardOutcome = await state.discardAsync(["a.ts"]);
+    discard = GitFixtures.failure(FailureCode.Stale);
+    const moved: GitDiscardOutcome = await state.discardAllAsync(null);
+    discard = GitFixtures.failure(FailureCode.Git);
+    const failed: GitDiscardOutcome = await state.discardAsync(["a.ts"]);
+
+    expect([ran, moved, failed]).toEqual([GitDiscardOutcome.Discarded, GitDiscardOutcome.Moved, GitDiscardOutcome.NotDiscarded]);
   });
 
   it("clears the message after a commit, keeps it when the status moved, and posts any other refusal as an error notification titled Commit", async () => {
