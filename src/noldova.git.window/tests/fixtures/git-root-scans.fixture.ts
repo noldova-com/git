@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { GitFolderParams, GitNames, type GitRepositoryScan, type GitStatus } from "@noldova/git.protocol";
+import { GitFolderParams, GitNames, type GitRepositoryScan, type GitStatus, GitStatusParams } from "@noldova/git.protocol";
 
 import { Wait } from "./wait.fixture.ts";
 
@@ -24,7 +24,7 @@ export class GitRootScans {
   public constructor(statuses: ReadonlyMap<string, GitStatus> = new Map()) {
     this.statuses = statuses;
     this.context.answer("requestAsync", async (method: string, params: unknown): Promise<JsonValue> => {
-      const folder: string = GitFolderParams.fromJson(params).folder;
+      const folder: string = method === GitNames.statusMethod ? GitStatusParams.fromJson(params).folder : GitFolderParams.fromJson(params).folder;
       if (method === GitNames.statusMethod)
         return this.statusOf(folder).toJson();
       if (method === GitNames.watchMethod || method === GitNames.unwatchMethod) {
