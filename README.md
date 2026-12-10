@@ -90,59 +90,59 @@ The time is the file's whole time as the Test times job measures it, its median 
 
 | File | Time | Why |
 |---|---|---|
-| `src/noldova.git/tests/services/many-changes.test.ts` | 66.1 s | 4 tests read, page, stage, unstage and discard a real status of 25,000 changes. |
+| `src/noldova.git/tests/services/many-changes.test.ts` | 66.1 s | 5 tests read, page, stage, unstage and discard a real status of 25,000 changes. |
 | `src/noldova.git/tests/services/pull.writer.test.ts` | 53.0 s | 19 tests pull from real remotes, past and into uncommitted changes, with hooks, submodules and filters. |
 | `src/noldova.git/tests/services/undo.writer.test.ts` | 52.0 s | 37 tests undo real commits, stagings, switches, merges, stashes and branch changes, and refuse each undo the repository has moved past. |
-| `src/noldova.git/tests/services/worktree.service.test.ts` | 51.3 s | 43 tests create, lock, remove and recover real worktrees with real git, some five at once. |
-| `src/noldova.git/tests/services/push.writer.test.ts` | 33.9 s | 15 tests push to real remotes, publish new branches and read each refusal by git's words. |
+| `src/noldova.git/tests/services/worktree.service.test.ts` | 51.3 s | 40 tests create, lock, remove and recover real worktrees with real git, some five at once. |
+| `src/noldova.git/tests/services/push.writer.test.ts` | 33.9 s | 17 tests push to real remotes, publish new branches and read each refusal by git's words. |
 | `src/noldova.git/tests/services/stash-entry.writer.test.ts` | 33.6 s | 28 tests apply, pop and drop real stashes after a checkpoint, and undo each. |
-| `src/noldova.git/tests/tools/git-tools.test.ts` | 32.8 s | 9 tests run each agent tool through Noldova Desktop's tool registry and real git, the writes against a real remote. |
-| `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 28 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
-| `src/noldova.git/tests/services/write.runner.test.ts` | 25.9 s | 11 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
-| `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 25.9 s | 9 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |
-| `src/noldova.git/tests/services/status.reader.test.ts` | 24.5 s | 14 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |
+| `src/noldova.git/tests/tools/git-tools.test.ts` | 32.8 s | 10 tests run each agent tool through Noldova Desktop's tool registry and real git, the writes against a real remote. |
+| `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 64 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
+| `src/noldova.git/tests/services/write.runner.test.ts` | 25.9 s | 18 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
+| `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 25.9 s | 12 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |
+| `src/noldova.git/tests/services/status.reader.test.ts` | 24.5 s | 24 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |
 | `src/noldova.git.window/tests/app/components/git-view/git-view-look.spec.ts` | 23.2 s | 45 look tests draw the Git view in a 25rem dock in light, dark and forced colours, measure its cards, rows and diff in rem and save screenshots. |
-| `src/noldova.git/tests/services/diff.reader.test.ts` | 19.5 s | 15 tests read real diffs of the worktree, the index, a range, conflicts and submodules. |
-| `src/noldova.git/tests/services/commit.writer.test.ts` | 18.2 s | 11 tests commit for real, with hooks that pass and refuse. |
+| `src/noldova.git/tests/services/diff.reader.test.ts` | 19.5 s | 19 tests read real diffs of the worktree, the index, a range, conflicts and submodules. |
+| `src/noldova.git/tests/services/commit.writer.test.ts` | 18.2 s | 15 tests commit for real, with hooks that pass and refuse. |
 | `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 13 tests stash real changes, untracked files and submodules, and read git's refusals. |
-| `src/noldova.git/tests/services/program-runner.test.ts` | 15.5 s | 16 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
-| `src/noldova.git/tests/services/change-monitor.test.ts` | 14.6 s | 20 tests watch real repositories through file-system events and read each change with real git. |
-| `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 8 tests create real branches, with hooks, and name each session's own branch against its remotes. |
-| `src/noldova.git/tests/services/stage.writer.test.ts` | 13.9 s | 6 tests stage real changes, with hooks and filters, and read git's refusals. |
+| `src/noldova.git/tests/services/program-runner.test.ts` | 15.5 s | 23 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
+| `src/noldova.git/tests/services/change-monitor.test.ts` | 14.6 s | 35 tests watch real repositories through file-system events and read each change with real git. |
+| `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 9 tests create real branches, with hooks, and name each session's own branch against its remotes. |
+| `src/noldova.git/tests/services/stage.writer.test.ts` | 13.9 s | 12 tests stage real changes, with hooks and filters, and read git's refusals. |
 | `src/noldova.git.window/tests/app/components/git-conflicts/git-conflicts.component.spec.ts` | 13.0 s | 32 specs render the conflicts screen in a browser, with its operation, its files and each way to resolve them. |
 | `src/noldova.git/tests/services/filter-options.reader.test.ts` | 12.7 s | 11 tests read the filter drivers of real repositories' configuration and submodules. |
-| `src/noldova.git/tests/services/unstage.writer.test.ts` | 12.0 s | 6 tests unstage real changes, from HEAD and before the first commit, with hooks. |
+| `src/noldova.git/tests/services/unstage.writer.test.ts` | 12.0 s | 7 tests unstage real changes, from HEAD and before the first commit, with hooks. |
 | `src/noldova.git.window/tests/app/components/git-workspace/git-workspace.component.spec.ts` | 10.9 s | 51 specs render the workspace page in a browser, with its repositories, its layout and its actions. |
-| `src/noldova.git/tests/services/line-counts.reader.test.ts` | 9.9 s | 8 tests count the lines of real changes, binary and text. |
+| `src/noldova.git/tests/services/line-counts.reader.test.ts` | 9.9 s | 11 tests count the lines of real changes, binary and text. |
 | `src/noldova.git/tests/services/checkout-risks.reader.test.ts` | 9.6 s | 2 tests read the hooks and filters of real submodules at several depths. |
-| `src/noldova.git/tests/services/clone.writer.test.ts` | 9.5 s | 20 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
-| `src/noldova.git/tests/tools/git-write-tool.test.ts` | 9.3 s | 2 tests run a write tool through Noldova Desktop's tool registry and real git, and read the status after it. |
+| `src/noldova.git/tests/services/clone.writer.test.ts` | 9.5 s | 21 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
+| `src/noldova.git/tests/tools/git-write-tool.test.ts` | 9.3 s | 3 tests run a write tool through Noldova Desktop's tool registry and real git, and read the status after it. |
 | `src/noldova.git/tests/services/conflict.reader.test.ts` | 8.5 s | 16 tests read the stages and git's merge of real conflicts of every kind. |
 | `src/noldova.git.window/tests/app/components/git-workspace/git-workspace-look.spec.ts` | 8.0 s | 22 look tests draw the workspace in light, dark and forced colours and measure its panes. |
 | `src/noldova.git/tests/services/fetch.writer.test.ts` | 7.6 s | 7 tests fetch from real remotes, one or all, and refuse a status that has moved. |
 | `src/noldova.git.window/tests/app/components/git-commit-document/git-commit-document-look.spec.ts` | 7.6 s | 6 look tests draw a commit's document in light, dark and forced colours and measure it. |
 | `src/noldova.git/tests/services/operation.writer.test.ts` | 7.5 s | 12 tests continue, skip and abort real merges, cherry-picks, reverts and rebases stopped on a conflict. |
-| `src/noldova.git/tests/services/lines.writer.test.ts` | 7.1 s | 12 tests stage, unstage and discard chosen lines of real changes. |
-| `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 7 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
+| `src/noldova.git/tests/services/lines.writer.test.ts` | 7.1 s | 14 tests stage, unstage and discard chosen lines of real changes. |
+| `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 10 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request-look.spec.ts` | 6.7 s | 36 look tests draw the Azure DevOps pull request in light, dark and forced colours and measure it. |
 | `src/noldova.git.window/tests/app/components/git-repository/git-repository-look.spec.ts` | 6.7 s | 20 look tests draw the Repository panel in light, dark and forced colours and measure it. |
-| `src/noldova.git/tests/services/repository-statuses.test.ts` | 6.6 s | 2 tests read the status and a remote of real repositories, as the runtime part's methods do. |
-| `src/noldova.git/tests/services/log.reader.test.ts` | 6.4 s | 8 tests read real history, with merges and before the first commit. |
-| `src/noldova.git/tests/services/operation.reader.test.ts` | 6.4 s | 8 tests read the merge, cherry-pick, revert and rebase that real git stops in on a conflict. |
+| `src/noldova.git/tests/services/repository-statuses.test.ts` | 6.6 s | 3 tests read the status and a remote of real repositories, as the runtime part's methods do. |
+| `src/noldova.git/tests/services/log.reader.test.ts` | 6.4 s | 10 tests read real history, with merges and before the first commit. |
+| `src/noldova.git/tests/services/operation.reader.test.ts` | 6.4 s | 9 tests read the merge, cherry-pick, revert and rebase that real git stops in on a conflict. |
 | `src/noldova.git/tests/services/hooks.reader.test.ts` | 6.0 s | 11 tests read the hooks of real repositories, from their hooks folder and core.hooksPath. |
-| `src/noldova.git/tests/services/discard.writer.test.ts` | 5.2 s | 14 tests discard real changes after a checkpoint of the working folder. |
+| `src/noldova.git/tests/services/discard.writer.test.ts` | 5.2 s | 21 tests discard real changes after a checkpoint of the working folder. |
 | `src/noldova.git.github.window/tests/app/components/github-sign-in/github-sign-in-look.spec.ts` | 5.1 s | 32 look tests draw each sign-in state in Settings in light, dark and forced colours, measure its edges in rem and save screenshots. |
 | `src/noldova.git/tests/services/rebase.writer.test.ts` | 5.1 s | 9 tests reword, fold, reorder and drop real commits in a rebase, and stop at an edit step. |
 | `src/noldova.git.window/tests/app/components/git-conflicts/git-conflicts-look.spec.ts` | 5.1 s | 8 look tests draw the conflicts screen in light, dark and forced colours and measure it. |
-| `src/noldova.git/tests/services/remote.reader.test.ts` | 5.0 s | 4 tests read the remotes of real repositories. |
+| `src/noldova.git/tests/services/remote.reader.test.ts` | 5.0 s | 8 tests read the remotes of real repositories. |
 | `src/noldova.git.window/tests/app/components/git-commit-detail/git-commit-detail-look.spec.ts` | 4.9 s | 15 look tests draw a commit's detail in light, dark and forced colours and measure it. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request.component.spec.ts` | 4.6 s | 83 specs render the Azure DevOps pull request in a browser and run each of its actions. |
 | `src/noldova.git.window/tests/app/components/git-diff-document/git-diff-document.component.spec.ts` | 4.6 s | 48 tests draw the diff document in a real browser, each with its own diff, and wait on its reads, saves and stages, its menu and its tooltips. |
 | `src/noldova.git.window/tests/app/components/git-diff-document/git-diff-document-look.spec.ts` | 4.5 s | 13 look tests draw the diff document's toolbar, change actions and side headers, the one pane of an untracked file, with and without a newline at its end, and of a deleted file, the staged side and the changed-on-disk band in light and dark and measure them in rem. |
-| `src/noldova.git/tests/services/branches.reader.test.ts` | 4.5 s | 5 tests read real branches, remotes and remote branches. |
+| `src/noldova.git/tests/services/branches.reader.test.ts` | 4.5 s | 15 tests read real branches, remotes and remote branches. |
 | `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-long.spec.ts` | 4.5 s | 3 specs draw 25,000 changes in a browser, scroll to the last and walk the keyboard focus across the drawn rows' edge, in forced colours too. |
 | `src/noldova.git.window/tests/app/components/git-clone-dialog/git-clone-dialog.component.spec.ts` | 4.4 s | 16 specs render the clone dialog in a browser and clone, stop and fail through it. |
-| `src/noldova.git/tests/services/repository.reader.test.ts` | 4.2 s | 8 tests read the folders of real repositories and their linked worktrees. |
+| `src/noldova.git/tests/services/repository.reader.test.ts` | 4.2 s | 9 tests read the folders of real repositories and their linked worktrees. |
 | `src/noldova.git/tests/services/reset.writer.test.ts` | 4.2 s | 5 tests reset real branches soft, mixed and keeping changes, and undo the last commit. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-host-row/azure-devops-host-row-look.spec.ts` | 3.9 s | 19 look tests draw the Azure DevOps pull request row in light, dark and forced colours and measure it in rem. |
 | `src/noldova.git/tests/services/resolve-conflict.writer.test.ts` | 3.8 s | 7 tests resolve real conflicts with a text, a side or a deletion, and stage it. |
@@ -154,7 +154,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 3.4 s | 43 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git/tests/services/folder-tree-watch.test.ts` | 2.9 s | 23 tests watch real folder trees through file-system events and ask real git which folders it ignores. |
 | `src/noldova.git/tests/services/ref.writer.test.ts` | 2.9 s | 4 tests rename and delete real branches and make and delete real tags. |
-| `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 4 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
+| `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 6 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
 | `src/noldova.git/tests/services/rebase-plan.reader.test.ts` | 2.3 s | 6 tests read the commits a real rebase would replay and pair each fold commit with its target. |
 | `src/noldova.git.window/tests/app/components/git-view/git-view.component.spec.ts` | 2.3 s | 51 specs render the Git view in a browser and walk its reads, writes, errors, notices and watch; its median on CI's runner spreads from 1.1 s to 2.3 s with no change to the window, as runner noise. |
 | `src/noldova.git/tests/services/lfs-pointer.reader.test.ts` | 2.2 s | 5 tests read real LFS pointers and attributes against the files in the worktree and the index. |
@@ -163,9 +163,9 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/services/ref-snapshot.reader.test.ts` | 2.0 s | 6 tests read the real branches, tags, HEAD and index tree an undo compares against. |
 | `src/noldova.git/tests/services/graph.reader.test.ts` | 1.9 s | 5 tests read every branch's real commits with their labels, a page at a time. |
 | `src/noldova.git/tests/services/repository-items.reader.test.ts` | 1.9 s | 5 tests read the real tags, stashes and submodules of repositories, cut at their limits. |
-| `src/noldova.git/tests/services/repository-scan.reader.test.ts` | 1.9 s | 10 tests make real folder trees, a thousand repositories in one, and ask real git whether a folder is in a repository. |
+| `src/noldova.git/tests/services/repository-scan.reader.test.ts` | 1.9 s | 11 tests make real folder trees, a thousand repositories in one, and ask real git whether a folder is in a repository. |
 | `src/noldova.git/tests/services/commit-signature.reader.test.ts` | 1.9 s | 6 tests verify real signed commits with the person's own signers and programs. |
-| `src/noldova.git/tests/services/git-version.reader.test.ts` | 1.8 s | 4 tests start real git for its version. |
+| `src/noldova.git/tests/services/git-version.reader.test.ts` | 1.8 s | 5 tests start real git for its version. |
 | `src/noldova.git/tests/services/ignored-paths.test.ts` | 1.8 s | 10 tests ask real git which changed paths its rules ignore. |
 | `src/noldova.git/tests/services/rebase-check.reader.test.ts` | 1.8 s | 4 tests check each step of a real rebase plan with git's merge-tree. |
 | `src/noldova.git.window/tests/app/components/git-branch-card/git-branch-card.component.spec.ts` | 1.8 s | 31 specs render the branch card in a browser, open its menu and run its writes against the fake context. |
