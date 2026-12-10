@@ -135,9 +135,9 @@ describe("GitViewComponent in the kit's look", () => {
     const commitBox: DOMRect = box(commitCard);
     const commit: DOMRect = box(view.find(".commit"));
     expect([rem(commitBox.right - commit.right), rem(box(view.find(".body")).bottom - commitBox.bottom)]).toEqual([0, 0.75]);
-    expect(rem(box(view.find("nol-git-branch-card .line")).height)).toBe(1.625);
+    expect(rem(box(view.find("nol-git-branch-card .line")).height)).toBe(1.5);
     const pull: DOMRect = box(view.find("nol-git-branch-card .pull"));
-    expect([rem(pull.height), rem(box(view.find("nol-git-branch-card .push")).left - pull.right)]).toEqual([1.625, 0.5]);
+    expect([rem(pull.height), rem(box(view.find("nol-git-branch-card .push")).left - pull.right)]).toEqual([1.5, 0.5]);
     const plain: HTMLElement = view.find<HTMLElement>(".plain");
     const plainBox: DOMRect = box(plain);
     const plainIcon: DOMRect = box(plain.querySelector(".material-symbols-rounded"));
@@ -246,8 +246,10 @@ describe("GitViewComponent in the kit's look", () => {
     const card: DOMRect = box(branchCard);
     const publish: DOMRect = box(view.find("nol-git-branch-card .push"));
     const upstream: DOMRect = box(view.find("nol-git-branch-card .upstream span"));
-    expect(view.texts("nol-git-branch-card .push .nol-button-label, nol-git-branch-card .upstream span")).toEqual(["Publish branch", "No upstream yet"]);
-    expect([rem(publish.height), rem(card.right - branchCard.clientLeft - publish.right), rem(upstream.left - card.left - branchCard.clientLeft)]).toEqual([1.625, 0.625, 0.625]);
+    const recent: DOMRect = box(view.find("nol-git-branch-card .recent-actions .recent"));
+    expect([view.find("nol-git-branch-card .push").getAttribute("aria-label"), ...view.texts("nol-git-branch-card .upstream span")]).toEqual(["Publish branch", "No upstream yet"]);
+    expect([rem(publish.height), rem(publish.width), rem(card.right - branchCard.clientLeft - publish.right), rem(upstream.left - card.left - branchCard.clientLeft)])
+      .toEqual([rem(recent.height), rem(recent.width), 0.625, 0.625]);
     expect(rem(box(view.find("nol-git-file-group:nth-of-type(1) .file")).height)).toBe(1.625);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-no-upstream-${mode}.png` });

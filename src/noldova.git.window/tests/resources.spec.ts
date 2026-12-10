@@ -53,6 +53,7 @@ describe("Resources", () => {
       "Fetches and fast-forwards only. Hooks that will run: post-merge, reference-transaction"
     ]);
     expect(Resources.formatPullHooksFailed("x")).toBe("The Git view couldn't read the hooks a pull runs: x");
+    expect(Resources.formatOpenHistoryFailed("/work/a", "x")).toBe("The Git view couldn't open the history of /work/a: x");
     expect(Resources.formatSigningFailed("x")).toBe("The Git view couldn't read how commits are signed: x");
     expect(Resources.signingNotes).toEqual({ OpenPgp: "Signed with a GPG key", Ssh: "Signed with SSH key", X509: "Signed with an X.509 certificate" });
     expect(Resources.formatWatchFailed("x")).toBe("Changes made outside the Git view aren't followed, since the folder couldn't be watched: x");

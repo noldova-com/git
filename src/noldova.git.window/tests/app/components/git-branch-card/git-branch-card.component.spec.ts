@@ -14,12 +14,16 @@ import type {} from "@vitest/browser-playwright";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
+import { GitPart } from "../../../../src/app/enums/git-part.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 
 describe("GitBranchCardComponent", () => {
   const branches = GitFixtures.branches("main", ["main", "sample-branch", "release"], ["origin/sample/4321-long-branch"]).toJson();
+
+  const namesOf = (view: GitViewFixture, selector: string): readonly string[] => view.all(selector).map(t => t.getAttribute("aria-label") ?? "");
 
   const typeAsync = async (view: GitViewFixture, text: string): Promise<void> => {
     const field: HTMLInputElement | null = view.element.querySelector<HTMLInputElement>(".filter");
@@ -34,7 +38,7 @@ describe("GitBranchCardComponent", () => {
   it("names the branch, its upstream and how far apart they are, and pushes what is ahead", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.push": null, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 2, 1, false)).toJson() });
 
-    const shown: readonly string[] = view.texts(".branch, .push .nol-button-label, .upstream span");
+    const shown: readonly string[] = [...view.texts(".branch"), ...namesOf(view, ".push"), ...view.texts(".upstream span")];
     await view.clickAsync(".push");
 
     expect(shown).toEqual(["main", "Push 2", "origin/main", "↑2 ahead · ↓1 behind"]);
@@ -44,14 +48,14 @@ describe("GitBranchCardComponent", () => {
   it("disables Push with nothing ahead, and says so when the upstream is gone", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream("origin/old", 0, 0, true)).toJson() });
 
-    expect(view.texts(".push .nol-button-label, .upstream span")).toEqual(["Push", "origin/old is gone from its remote"]);
+    expect([...namesOf(view, ".push"), ...view.texts(".upstream span")]).toEqual(["Push", "origin/old is gone from its remote"]);
     expect(view.find<HTMLButtonElement>(".push").disabled).toBe(true);
   });
 
   it("offers to publish a branch with no upstream", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.push": null, "git.status": GitFixtures.status().toJson() });
 
-    const shown: readonly string[] = view.texts(".push .nol-button-label, .upstream span");
+    const shown: readonly string[] = [...namesOf(view, ".push"), ...view.texts(".upstream span")];
     await view.clickAsync(".push");
 
     expect(shown).toEqual(["Publish branch", "No upstream yet"]);
@@ -74,7 +78,7 @@ describe("GitBranchCardComponent", () => {
   it("pulls beside Push, naming what is behind, and sends the status it is based on", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.pull": null, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 0, 3, false)).toJson() });
 
-    const shown: readonly string[] = view.texts(".line .nol-button-label");
+    const shown: readonly string[] = namesOf(view, ".pull, .push");
     await view.clickAsync(".pull");
 
     expect(shown).toEqual(["Pull 3", "Push"]);
@@ -84,7 +88,7 @@ describe("GitBranchCardComponent", () => {
   it("offers Pull with nothing behind, since a pull fetches first", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, false)).toJson() });
 
-    expect([view.texts(".pull .nol-button-label"), view.find<HTMLButtonElement>(".pull").disabled]).toEqual([["Pull"], false]);
+    expect([namesOf(view, ".pull"), view.find<HTMLButtonElement>(".pull").disabled]).toEqual([["Pull"], false]);
   });
 
   it.each([
@@ -326,17 +330,20 @@ describe("GitBranchCardComponent", () => {
   });
 
   it.each([
-    ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "none", "25rem"], ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Dark, "none", "25rem"], ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "active", "25rem"],
-    ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "none", "12rem"], ["main", ThemeMode.Light, "none", "25rem"], ["main", ThemeMode.Dark, "none", "25rem"],
-    ["main", ThemeMode.Light, "active", "25rem"]
-  ] as const)("keeps the menu's chevron full size, a kit gap after the name %s, centred on its line, in %s mode, forced colours %s, %s wide", async (branch, mode, forced, width) => {
+    ["long", ThemeMode.Light, "none", "25rem"], ["long", ThemeMode.Dark, "none", "25rem"], ["long", ThemeMode.Light, "active", "25rem"], ["long", ThemeMode.Dark, "active", "25rem"],
+    ["long", ThemeMode.Light, "none", "60rem"], ["short", ThemeMode.Light, "none", "25rem"], ["short", ThemeMode.Dark, "none", "25rem"], ["short", ThemeMode.Light, "active", "25rem"],
+    ["short", ThemeMode.Light, "none", "60rem"]
+  ] as const)("lays out the chevron and icon buttons with a %s name, %s, forced colours %s, %s wide", async (kind, mode, forced, width) => {
+    const branch: string = kind === "long" ? "sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole" : "main";
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });
     onTestFinished(async () => {
       await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
     });
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { branch }).toJson() });
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream(`origin/${branch}`, 2, 1, false), { branch }).toJson()
+    });
     view.element.style.width = width;
     await view.fixture.whenStable();
 
@@ -350,7 +357,50 @@ describe("GitBranchCardComponent", () => {
     AppearanceFixture.expectPixels((chevron.top + chevron.bottom) / 2, (text.top + text.bottom) / 2);
     AppearanceFixture.expectPixels(name.right - chevron.right, AppearanceFixture.toPixels(0.25));
     expect(name.height).toBeGreaterThanOrEqual(24);
-    if (branch !== "main")
+    if (kind === "long" && width === "25rem")
       AppearanceFixture.expectTruncates(view.find(".branch"));
+
+    const card: HTMLElement = view.find("nol-git-branch-card");
+    const buttons: readonly DOMRect[] = [".recent-actions .recent", ".history", ".pull", ".push"].map(t => view.find(t).getBoundingClientRect());
+    const first: DOMRect = buttons[0]!;
+    for (const button of buttons) {
+      AppearanceFixture.expectPixels(button.width, first.width);
+      AppearanceFixture.expectPixels(button.height, first.height);
+      AppearanceFixture.expectPixels((button.top + button.bottom) / 2, (name.top + name.bottom) / 2);
+    }
+    AppearanceFixture.expectPixels(first.left - name.right, AppearanceFixture.toPixels(0.5));
+    for (const [index, button] of buttons.slice(2).entries())
+      AppearanceFixture.expectPixels(button.left - buttons[index + 1]!.right, AppearanceFixture.toPixels(0.5));
+    const right: number = card.getBoundingClientRect().right - card.clientLeft - Number.parseFloat(getComputedStyle(card).paddingRight);
+    AppearanceFixture.expectPixels(right - buttons[3]!.right, 0);
+    expect(buttons[1]!.left - first.right).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(0.5) - 0.5);
+  });
+
+  it("opens History for the folder the view shows from the card's Open history button, named in its tooltip and for screen readers, and logs a refusal", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() }, ".body", [TooltipFixture.atOnce]);
+    let refused: boolean = false;
+    view.context.answer("runCommandAsync", () => refused ? Promise.reject(new Error("No history.")) : Promise.resolve(null));
+    const history: HTMLElement = view.find(".history");
+
+    await view.clickAsync(".history");
+    refused = true;
+    const logged: Promise<void> = GitFixtures.loggedAsync(view.context, 1);
+    await view.clickAsync(".history");
+    await logged;
+    await PointerFixture.hoverAsync(history);
+    await view.untilAsync(() => document.querySelector("nol-tooltip")?.textContent?.trim() === "Open history");
+
+    expect([history.getAttribute("aria-label"), view.context.callsOf("runCommandAsync"), view.context.callsOf("log")]).toEqual([
+      "Open history", [["git.openHistory", { folder: GitFixtures.folder }], ["git.openHistory", { folder: GitFixtures.folder }]],
+      [[`The Git view couldn't open the history of ${GitFixtures.folder}: No history.`]]
+    ]);
+  });
+
+  it("shows no Open history button in a window that takes no History", async () => {
+    GitViewOptions.parts.set([GitPart.View]);
+    onTestFinished(() => GitViewOptions.parts.set(null));
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+
+    expect([view.all(".history").length, view.all(".recent-actions .recent").length]).toEqual([0, 1]);
   });
 });

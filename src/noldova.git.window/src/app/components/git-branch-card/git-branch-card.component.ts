@@ -12,17 +12,19 @@ import {
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import type { GitStatus, StatusUpstream } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, TooltipDirective } from "@noldova/ui.components.angular";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitBranchMenuKind } from "../../enums/git-branch-menu-kind.ts";
 import { GitBranchMenuItem } from "../../models/git-branch-menu-item.ts";
 import { Resources } from "../../../resources.ts";
+import { GitHistorySelection } from "../../services/git-history-selection.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.ts";
 
 @Component({
   selector: "nol-git-branch-card",
-  imports: [ButtonComponent, FormsModule, GitUndoMenuComponent, TooltipDirective],
+  imports: [FormsModule, GitUndoMenuComponent, IconButtonComponent, TooltipDirective],
   templateUrl: "./git-branch-card.component.html",
   styleUrl: "./git-branch-card.component.css",
   host: {
@@ -33,13 +35,14 @@ import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.t
 })
 export class GitBranchCardComponent {
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly trigger: Signal<ElementRef<HTMLButtonElement>> = viewChild.required<ElementRef<HTMLButtonElement>>("trigger");
   private readonly filter: Signal<ElementRef<HTMLInputElement> | undefined> = viewChild<ElementRef<HTMLInputElement>>("filter");
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly kinds: typeof GitBranchMenuKind = GitBranchMenuKind;
-  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
+  protected readonly showsHistory: Signal<boolean> = computed(() => GitHistorySelection.isAvailable() && !Object.isNull(this.state.folder()));
   protected readonly isOpen: WritableSignal<boolean> = signal(false);
   protected readonly query: WritableSignal<string> = signal("");
   protected readonly chosen: WritableSignal<number | null> = signal(null);
@@ -125,6 +128,12 @@ export class GitBranchCardComponent {
 
   protected loadPullHooks(): void {
     void this.state.loadPullHooksAsync();
+  }
+
+  protected openHistory(): void {
+    const folder: string | null = this.state.folder();
+    if (!Object.isNull(folder))
+      void GitHistorySelection.openAsync(this.context, folder);
   }
 
   protected pull(): void {
