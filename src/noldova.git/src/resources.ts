@@ -423,6 +423,10 @@ export class Resources {
   public static readonly scanDepth: number = 4;
   public static readonly scanRepositoriesLimit: number = 1000;
   public static readonly scanFoldersLimit: number = 10_000;
+  public static readonly homeProtectedFolders: Readonly<Record<string, ReadonlySet<string>>> = {
+    darwin: new Set(["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public"])
+  };
+  public static readonly parentSegment: string = "..";
   public static readonly scanSkippedFolders: ReadonlySet<string> = new Set([".git", "node_modules", "_build", "bin", "obj", "dist", "target", "vendor", ".venv", "venv", "__pycache__", ".cache"]);
   public static readonly tab: string = "\t";
   public static readonly filterPrefix: string = "filter.";
@@ -1060,12 +1064,25 @@ export class Resources {
     return Resources.treeWatches[platform] ?? TreeWatch.None;
   }
 
+  public static homeProtectedFoldersOf(platform: string): ReadonlySet<string> {
+    return Resources.homeProtectedFolders[platform] ?? new Set();
+  }
+
   public static formatTreeTooLarge(folder: string, limit: number): string {
     return `${folder} has more than ${limit} folders git doesn't ignore, more than the module watches one at a time`;
   }
 
   public static formatWatchRefused(folder: string): string {
     return `Couldn't watch ${folder}; it may be being removed or not readable, so its changes are picked up by the slower check until it can be watched.`;
+  }
+
+  public static formatHomeNotChecked(folder: string): string {
+    return `${folder} is the home folder or holds it, and git would read its protected folders, so the module neither watches its files ` +
+      "nor checks them in the background; it reads the worktree again when you act in it.";
+  }
+
+  public static formatHomeNotWatched(folder: string): string {
+    return `${folder} is the home folder or holds it, so the module doesn't watch its files and checks the worktree for changes every few seconds instead.`;
   }
 
   public static formatWatchFailed(folder: string, failure: string): string {

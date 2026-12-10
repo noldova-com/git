@@ -17,6 +17,7 @@ import type { IModuleLog } from "@noldova/desktop.runtime";
 
 import { TreeWatch } from "../enums/tree-watch.ts";
 import { WatchStart } from "../enums/watch-start.ts";
+import type { HomeFolder } from "../models/home-folder.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
@@ -31,6 +32,7 @@ export class ChangeMonitor {
   private readonly statuses: StatusReader;
   private readonly ignored: IgnoredPaths;
   private readonly treeWatch: TreeWatch;
+  private readonly home: HomeFolder;
   private readonly log: IModuleLog;
   private readonly onChanged: (key: string, sequence: number) => void;
   private readonly worktrees: Map<string, WatchedWorktree> = new Map();
@@ -39,10 +41,12 @@ export class ChangeMonitor {
   private sequence: number = 0;
   private isDisposed: boolean = false;
 
-  public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch) {
+  public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
+    home: HomeFolder) {
     this.statuses = new StatusReader(runner);
     this.ignored = new IgnoredPaths(runner);
     this.treeWatch = treeWatch;
+    this.home = home;
     this.log = log;
     this.onChanged = onChanged;
   }
@@ -60,7 +64,11 @@ export class ChangeMonitor {
         : this.addWatcher(watched, path.join(folders.commonGitFolder, ...Resources.branchRefsFolder), t => !t.endsWith(Resources.lockExtension), Resources.lockExtension)
     ];
     this.addWatcher(watched, folders.commonGitFolder, t => t === Resources.packedRefsFile, undefined);
-    if (this.treeWatch === TreeWatch.Whole)
+    if (this.home.asksForAccess(worktree))
+      this.log.write(Resources.formatHomeNotChecked(worktree));
+    else if (this.treeWatch !== TreeWatch.None && this.home.isWithin(worktree))
+      this.log.write(Resources.formatHomeNotWatched(worktree));
+    else if (this.treeWatch === TreeWatch.Whole)
       this.addTreeWatcher(watched);
     watched.started = this.startAsync(watched, cookies.filter(t => !Object.isUndefined(t)));
     this.track(watched.started.then(() => undefined, () => undefined));
@@ -97,7 +105,9 @@ export class ChangeMonitor {
     if (!isVisible)
       return;
     watched.poll = new AbortController();
-    if (this.treeWatch === TreeWatch.Folders)
+    if (this.home.asksForAccess(watched.worktree))
+      return;
+    if (this.treeWatch === TreeWatch.Folders && !this.home.isWithin(watched.worktree))
       this.startFolderTree(watched);
     this.schedule(watched);
     this.track(this.pollAsync(watched, AbortSignal.any([watched.poll.signal, watched.stop.signal]),
@@ -325,14 +335,14 @@ export class ChangeMonitor {
   }
 
   private pollAlways(watched: WatchedWorktree): void {
-    if (watched.isPolledAlways)
+    if (watched.isPolledAlways || this.home.asksForAccess(watched.worktree))
       return;
     watched.isPolledAlways = true;
     this.track(this.pollAsync(watched, watched.stop.signal, () => Resources.changePollMilliseconds));
   }
 
   private schedule(watched: WatchedWorktree): void {
-    if (watched.writing > 0 || watched.isScheduled)
+    if (watched.writing > 0 || watched.isScheduled || this.home.asksForAccess(watched.worktree))
       return;
     watched.isScheduled = true;
     watched.running = watched.running.then(() => this.debounceAsync(watched));
