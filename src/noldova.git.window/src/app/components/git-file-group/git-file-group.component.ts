@@ -12,8 +12,8 @@ import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inje
   untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, GitDiff } from "@noldova/git.protocol";
-import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
+  SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
@@ -34,6 +34,15 @@ import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
+// What the discard dialog names: the path, or every change with how many of its files are new.
+interface IDiscardAsk {
+  readonly path: string;
+  readonly untracked: boolean;
+  readonly files: number | null;
+  readonly everything: boolean;
+  readonly newFiles: number;
+}
+
 @Component({
   selector: "nol-git-file-group",
   imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, ScrollingModule,
@@ -43,6 +52,7 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 })
 export class GitFileGroupComponent {
   private static readonly NONE: ReadonlySet<number> = new Set<number>();
+  private static groupIds: number = 0;
   private readonly requests: Map<string, number> = new Map();
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -53,6 +63,10 @@ export class GitFileGroupComponent {
   protected readonly lineKinds: typeof GitDiffRowKind = GitDiffRowKind;
   protected readonly tones: typeof GitFileTone = GitFileTone;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
+  protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
+  // The id of the rows' element, which the header's fold button names as the region it controls.
+  protected readonly rowsId: string = `nol-git-file-group-${++GitFileGroupComponent.groupIds}`;
+  protected readonly isOpen: Signal<boolean> = computed(() => !this.state.foldedGroups().has(this.group().kind));
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly wrapped: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly diffs: WritableSignal<ReadonlyMap<string, readonly GitDiffRow[]>> = signal(new Map<string, readonly GitDiffRow[]>());
@@ -157,8 +171,19 @@ export class GitFileGroupComponent {
     void this.state.stageLinesAsync(row.path, lines, row.group === GitFileGroupKind.Staged);
   }
 
+  protected setOpen(isOpen: boolean): void {
+    this.state.setGroupOpen(this.group().kind, isOpen);
+  }
+
   protected moveAll(): void {
     void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAllAsync() : this.state.stageAllAsync());
+  }
+
+  // Asks before discarding every change, also those a long list doesn't show, naming how many files it changes and how many new ones it deletes.
+  protected async discardAllAsync(): Promise<void> {
+    const rows: readonly GitFileRow[] = this.group().rows;
+    await this.askAsync({ path: "", untracked: false, files: rows.length, everything: true, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length },
+      () => this.state.discardAllAsync());
   }
 
   protected move(row: GitFileRow): void {
@@ -180,16 +205,23 @@ export class GitFileGroupComponent {
   }
 
   private async askDiscardAsync(path: string, rows: readonly GitFileRow[], files: number | null): Promise<void> {
+    await this.askAsync({ path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, everything: false, newFiles: 0 },
+      () => this.state.discardAsync(rows.map(t => t.path)));
+  }
+
+  private async askAsync(ask: IDiscardAsk, discard: () => Promise<boolean>): Promise<void> {
     const undoable: boolean = await this.state.canUndoDiscardAsync();
     const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("path", path);
-    dialog.componentRef?.setInput("untracked", rows.every(t => t.tone === GitFileTone.Untracked));
+    dialog.componentRef?.setInput("path", ask.path);
+    dialog.componentRef?.setInput("untracked", ask.untracked);
     dialog.componentRef?.setInput("undoable", undoable);
-    dialog.componentRef?.setInput("files", files);
+    dialog.componentRef?.setInput("files", ask.files);
+    dialog.componentRef?.setInput("everything", ask.everything);
+    dialog.componentRef?.setInput("newFiles", ask.newFiles);
     dialog.componentInstance?.answered.subscribe(isDiscarded => {
       dialog.close();
       if (isDiscarded)
-        void this.state.discardAsync(rows.map(t => t.path));
+        void discard();
     });
   }
 

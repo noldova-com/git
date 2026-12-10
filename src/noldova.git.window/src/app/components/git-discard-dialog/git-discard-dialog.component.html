@@ -7,7 +7,9 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <nol-dialog [title]="resources.discardTitle" (dismissed)="answered.emit(false)">
-  @if (files(); as count) {
+  @if (everything()) {
+    <p class="text">{{ resources.formatDiscardAll(files() ?? 0, newFiles(), undoable()) }}</p>
+  } @else if (files(); as count) {
     <p class="text">{{ untracked() ? resources.formatDiscardUntrackedFolder(path(), count, undoable()) : resources.formatDiscardFolder(path(), count, undoable()) }}</p>
   } @else {
     <p class="text">{{ untracked() ? resources.formatDiscardUntracked(path(), undoable()) : resources.formatDiscardTracked(path(), undoable()) }}</p>

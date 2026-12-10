@@ -205,6 +205,10 @@ export class GitRuntimeClient {
     await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
+  public async discardAllAsync(folder: string, basedOn: string): Promise<void> {
+    await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, [], basedOn, true));
+  }
+
   public async predictAsync(folder: string, id: string, action: PredictionAction): Promise<GitPrediction> {
     return GitPrediction.fromJson(await this.context.requestAsync(GitNames.predictMethod, new GitPredictParams(folder, id, action).toJson()));
   }

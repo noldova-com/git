@@ -68,6 +68,9 @@ export class GitViewStateService {
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
+  // The groups the person folded, kept while the view is open, so a group that empties and comes back stays folded.
+  private readonly folded: WritableSignal<ReadonlySet<GitFileGroupKind>> = signal<ReadonlySet<GitFileGroupKind>>(new Set<GitFileGroupKind>());
+  public readonly foldedGroups: Signal<ReadonlySet<GitFileGroupKind>> = this.folded.asReadonly();
   public readonly message: WritableSignal<string> = signal("");
   public readonly amending: WritableSignal<boolean> = signal(false);
   public readonly groups: Signal<readonly GitFileGroup[]> = computed(() => GitFileGroup.groupsOf(this.status()?.entries ?? []));
@@ -274,9 +277,27 @@ export class GitViewStateService {
     return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
   }
 
+  public setGroupOpen(kind: GitFileGroupKind, isOpen: boolean): void {
+    const folded: Set<GitFileGroupKind> = new Set<GitFileGroupKind>(this.folded());
+    if (isOpen)
+      folded.delete(kind);
+    else
+      folded.add(kind);
+    this.folded.set(folded);
+  }
+
   public discardAsync(paths: readonly string[]): Promise<boolean> {
+    return this.discardWithAsync((folder, basedOn) => this.client.discardAsync(folder, paths, basedOn));
+  }
+
+  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the status the call is based on.
+  public discardAllAsync(): Promise<boolean> {
+    return this.discardWithAsync((folder, basedOn) => this.client.discardAllAsync(folder, basedOn));
+  }
+
+  private discardWithAsync(discard: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
     return this.writeAsync(Resources.discardLabel, async (folder, basedOn) => {
-      await this.client.discardAsync(folder, paths, basedOn);
+      await discard(folder, basedOn);
       const entry: GitJournalEntry | null = (await this.readJournalAsync(folder))?.entries.at(-1) ?? null;
       this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
     });
