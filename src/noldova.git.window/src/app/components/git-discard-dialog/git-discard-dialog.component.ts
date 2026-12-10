@@ -25,5 +25,8 @@ export class GitDiscardDialogComponent {
   public readonly untracked: InputSignal<boolean> = input.required<boolean>();
   public readonly undoable: InputSignal<boolean> = input.required<boolean>();
   public readonly files: InputSignal<number | null> = input<number | null>(null);
+  // Whether the discard takes every change of the working folder, and how many of its files are new, which discarding deletes.
+  public readonly everything: InputSignal<boolean> = input<boolean>(false);
+  public readonly newFiles: InputSignal<number> = input<number>(0);
   public readonly answered: OutputEmitterRef<boolean> = output<boolean>();
 }

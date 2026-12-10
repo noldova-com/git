@@ -864,6 +864,7 @@ describe("RuntimePart", () => {
       await repository.writeAsync("a.txt", "changed\n");
       assert.equal(await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "");
+      assert.ok(linesOf(context).some(t => /^Discard of 1 path: status \d+ ms, restore \d+ ms\.$/.test(t)));
       await repository.writeAsync("a.txt", "changed\n");
       assert.equal(await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "M  a.txt\n");

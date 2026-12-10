@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 
+import "@noldova/context.core";
 import { PermissionDecision, PermissionDetailKind, PermissionOption, ToolFailure, ToolFailureCode, ToolResult, ToolRisk } from "@noldova/desktop.runtime";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -17,8 +18,24 @@ import { statusOf } from "../fixtures/fake-tools.fixture.ts";
 import { draft, failTitle, failureOf, forkRig, PrToolsRig, pull, textOf } from "../fixtures/pr-tools.fixture.ts";
 
 describe("GitHubPrCreateTool", () => {
+  // The request's fields that carry a value: the newer Noldova Desktop passes each optional field it knows on as undefined when the module leaves it unset.
+  const valuesOf = (request: object): object => Object.fromEntries(Object.entries(request).filter(([, value]) => !Object.isUndefined(value)));
+
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("compares a permission request by its set fields, so a field left out or undefined drops out and a set one still counts", () => {
+    const base = { action: "git-github.createPullRequest", options: [PermissionOption.AllowOnce, PermissionOption.Deny] };
+
+    assert.deepEqual([valuesOf(base), valuesOf({ ...base, isAsking: undefined, labels: undefined, isRememberedOnly: undefined, isSessionOwned: undefined })], [base, base]);
+    assert.deepEqual([
+      valuesOf({ ...base, isSessionOwned: true }), valuesOf({ ...base, isAsking: false }), valuesOf({ ...base, labels: {} }),
+      valuesOf({ ...base, options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny] })
+    ], [
+      { ...base, isSessionOwned: true }, { ...base, isAsking: false }, { ...base, labels: {} },
+      { ...base, options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny] }
+    ]);
   });
 
   it("passes on a failure to read the arguments that isn't the draft's refusal, rather than refusing the call", async () => {
@@ -46,7 +63,7 @@ describe("GitHubPrCreateTool", () => {
     const answer = textOf(await rig.createAsync());
 
     assert.deepEqual([answer.readString("title"), answer.readString("state"), answer.readString("url")], ["Fix the bug", "Draft", pull.html_url]);
-    assert.deepEqual(rig.answerer.requests, [{
+    assert.deepEqual(rig.answerer.requests.map(valuesOf), [{
       action: "git-github.createPullRequest",
       subject: "github.com/octocat/hello-world",
       title: "Open a draft pull request in octocat/hello-world",
@@ -58,10 +75,7 @@ describe("GitHubPrCreateTool", () => {
         { label: "Body", kind: PermissionDetailKind.AgentText, value: "\nFixes #1." }
       ],
       risk: ToolRisk.High,
-      isAsking: undefined,
-      options: [PermissionOption.AllowOnce, PermissionOption.Deny],
-      labels: undefined,
-      isRememberedOnly: undefined
+      options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     }]);
     assert.deepEqual([rig.github.urls(), rig.github.requests[0]?.body], [["https://api.github.com/repos/octocat/hello-world/pulls"],
       { title: "Fix the bug", body: "Fixes #1.", head: "fix-bug", base: "main", draft: true }]);

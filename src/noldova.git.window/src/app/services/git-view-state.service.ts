@@ -17,6 +17,7 @@ import {
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { GitForcePushDialogComponent } from "../components/git-force-push-dialog/git-force-push-dialog.component.ts";
+import { GitDiscardOutcome } from "../enums/git-discard-outcome.ts";
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileLayout } from "../enums/git-file-layout.ts";
 import { GitViewPhase } from "../enums/git-view-phase.ts";
@@ -72,6 +73,9 @@ export class GitViewStateService {
   public readonly stageStopping: WritableSignal<boolean> = signal(false);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
+  // The groups the person folded, kept while the view is open, so a group that empties and comes back stays folded.
+  private readonly folded: WritableSignal<ReadonlySet<GitFileGroupKind>> = signal<ReadonlySet<GitFileGroupKind>>(new Set<GitFileGroupKind>());
+  public readonly foldedGroups: Signal<ReadonlySet<GitFileGroupKind>> = this.folded.asReadonly();
   public readonly message: WritableSignal<string> = signal("");
   public readonly amending: WritableSignal<boolean> = signal(false);
   public readonly groups: Signal<readonly GitFileGroup[]> = computed(() => GitFileGroup.groupsOf(this.status()?.entries ?? []));
@@ -278,12 +282,44 @@ export class GitViewStateService {
     return this.writeAsync(Resources.unstageLabel, (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
   }
 
-  public discardAsync(paths: readonly string[]): Promise<boolean> {
-    return this.writeAsync(Resources.discardLabel, async (folder, basedOn) => {
-      await this.client.discardAsync(folder, paths, basedOn);
+  public setGroupOpen(kind: GitFileGroupKind, isOpen: boolean): void {
+    const folded: Set<GitFileGroupKind> = new Set<GitFileGroupKind>(this.folded());
+    if (isOpen)
+      folded.delete(kind);
+    else
+      folded.add(kind);
+    this.folded.set(folded);
+  }
+
+  // Discards the paths, based on the status whose fingerprint is given, the one a dialog counted from, or else the status shown when it runs.
+  public discardAsync(paths: readonly string[], basedOn: string | null = null): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAsync(folder, paths, at));
+  }
+
+  // The fingerprint of the status the view shows, which a dialog keeps to base its write on what it counted.
+  public shownFingerprint(): string | null {
+    return this.status()?.fingerprint ?? null;
+  }
+
+  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the status whose fingerprint is given.
+  public discardAllAsync(basedOn: string | null): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAllAsync(folder, at));
+  }
+
+  // A discard based on a given status that the repository moved past is refused as Stale with no notification, and answers Moved once the view has read the status again.
+  private async discardWithAsync(basedOn: string | null, discard: (folder: string, basedOn: string) => Promise<void>): Promise<GitDiscardOutcome> {
+    let isMoved: boolean = false;
+    const isWritten: boolean = await this.writeAsync(Resources.discardLabel, async (folder, current) => {
+      try {
+        await discard(folder, basedOn ?? current);
+      } catch (error) {
+        isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
+        throw error;
+      }
       const entry: GitJournalEntry | null = (await this.readJournalAsync(folder))?.entries.at(-1) ?? null;
       this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
     });
+    return isWritten ? GitDiscardOutcome.Discarded : isMoved ? GitDiscardOutcome.Moved : GitDiscardOutcome.NotDiscarded;
   }
 
   public undoDiscardAsync(): Promise<boolean> {

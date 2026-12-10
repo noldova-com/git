@@ -76,6 +76,20 @@ describe("Resources", () => {
     expect(Resources.formatMovedFrom("old.ts")).toBe(" from old.ts");
   });
 
+  it("asks before discarding every change, naming the file count and the new files it deletes, in the singular and the plural", () => {
+    expect([
+      Resources.formatDiscardAll(1, 0, true), Resources.formatDiscardAll(3, 0, false), Resources.formatDiscardAll(1, 1, true), Resources.formatDiscardAll(2, 2, true),
+      Resources.formatDiscardAll(4, 1, true), Resources.formatDiscardAll(12, 3, true)
+    ]).toEqual([
+      "The changes to the one file in the working folder will be lost: each goes back to what is staged. A checkpoint is kept, so you can undo it.",
+      "The changes to all three files in the working folder will be lost: each goes back to what is staged. This can't be undone.",
+      "The one file in the working folder is new, so discarding deletes it. A checkpoint is kept, so you can undo it.",
+      "Both files in the working folder are new, so discarding deletes them. A checkpoint is kept, so you can undo it.",
+      "The changes to all four files in the working folder will be lost: the tracked ones go back to what is staged, and the one new file is deleted. A checkpoint is kept, so you can undo it.",
+      "The changes to all 12 files in the working folder will be lost: the tracked ones go back to what is staged, and the three new files are deleted. A checkpoint is kept, so you can undo it."
+    ]);
+  });
+
   it("writes the rebase summary in the singular and the plural", () => {
     expect([Resources.formatStackedFollow(["a"]), Resources.formatStackedFollow(["a", "b"])]).toEqual(["a follows", "a, b follow"]);
     expect([Resources.formatCommitsBecome(1, 1), Resources.formatCommitsBecome(3, 2)]).toEqual(["1 commit becomes 1", "3 commits become 2"]);

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ConflictKind, FileState, GitJournal } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitJournal, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -68,5 +68,44 @@ describe("GitFileGroupComponent's folder rows", () => {
     expect(single).toBe("Discard changes?|The one file in new isn't tracked, so discarding deletes it. A checkpoint is kept, so you can undo it.");
     expect(mixed).toBe("Discard changes?|The changes to the two files in docs will be lost: each goes back to what is staged, or is deleted if it isn't tracked. A checkpoint is kept, so you can undo it.");
     expect(view.requested("git.discard")).toEqual([{ folder: GitFixtures.folder, paths: ["docs/a.md", "docs/new/b.md"], basedOn: "f1" }]);
+  });
+
+  it("discards a folder's counted files based on the status its dialog counted from, leaving submodules out, and asks again when it moved, unless the folder emptied", async () => {
+    const submodule: StatusEntry = new StatusEntry("docs/lib", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, new SubmoduleStatus(true, false, false), null, null);
+    const others: readonly StatusEntry[] = [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified), GitFileRows.staged("s.ts")];
+    let shown: readonly StatusEntry[] = [...others, GitFileRows.changed("docs/a.md"), GitFileRows.changed("docs/b.md"), submodule, GitFileRows.changed("other.md")];
+    let fingerprint: string = "f1";
+    const basedOn = (request: unknown): unknown => (request as { readonly basedOn: unknown }).basedOn;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson(), "git.status": () => GitFixtures.status(shown, null, { fingerprint }).toJson(),
+      "git.discard": () => basedOn(view.requested("git.discard").at(-1)) === fingerprint ? null : GitFixtures.failure(FailureCode.Stale)
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const discards = [vi.spyOn(view.state, "discardAsync")];
+    const dialogText = (): string => document.querySelector("nol-git-discard-dialog .text")?.textContent ?? "";
+    const moveAsync = async (entries: readonly StatusEntry[], moved: string): Promise<void> => {
+      shown = entries;
+      fingerprint = moved;
+      await view.state.refreshAsync();
+    };
+
+    const counted: string = await rows.askDiscardAsync("docs");
+    await moveAsync([...shown, GitFileRows.changed("docs/c.md")], "f2");
+    await rows.answerDiscardAsync(".discard", discards);
+    await view.untilAsync(() => dialogText() !== "");
+    const recounted: string = dialogText();
+    await moveAsync([...others, GitFileRows.changed("other.md")], "f3");
+    await rows.answerDiscardAsync(".discard", discards);
+    await view.untilAsync(() => view.texts("nol-git-file-group:nth-of-type(3) .count").join() === "1");
+
+    expect([counted, recounted]).toEqual([
+      "Discard changes?|The changes to the two files in docs will be lost: each goes back to what is staged, or is deleted if it isn't tracked. A checkpoint is kept, so you can undo it.",
+      "The changes to the three files in docs will be lost: each goes back to what is staged, or is deleted if it isn't tracked. A checkpoint is kept, so you can undo it."
+    ]);
+    expect(view.requested("git.discard")).toEqual([
+      { folder: GitFixtures.folder, paths: ["docs/a.md", "docs/b.md"], basedOn: "f1" },
+      { folder: GitFixtures.folder, paths: ["docs/a.md", "docs/b.md", "docs/c.md"], basedOn: "f2" }
+    ]);
+    expect([view.context.callsOf("postNotificationAsync"), document.querySelector("nol-git-discard-dialog")]).toEqual([[], null]);
   });
 });

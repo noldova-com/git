@@ -27,6 +27,8 @@ import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import type { HunkGaps } from "../../../fixtures/hunk-gaps.fixture.ts";
 
 describe("GitFileGroupComponent", () => {
+  // A folding group's name is its header's label, and the Conflicts group's, which doesn't fold, is its heading.
+  const titles: string = "nol-section-header [role=heading]:not(:has(button)), nol-section-header .nol-section-header-label";
   const entries = [
     GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified),
     GitFixtures.entry("src/b.ts", FileState.Modified, FileState.Unmodified, new LineCounts(12, 1)),
@@ -40,9 +42,10 @@ describe("GitFileGroupComponent", () => {
     view.state.fileLayout.set(GitFileLayout.List);
     await view.fixture.whenStable();
 
-    expect(view.texts("nol-section-header [role=heading], nol-section-header .count")).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
+    expect(view.texts(`${titles}, nol-section-header .count`)).toEqual(["Conflicts", "1", "Staged", "1", "Changes", "3"]);
     expect(view.all("nol-git-file-group").map(t => [...t.querySelectorAll("nol-section-header [nolSectionHeaderDetail], nol-section-header [nolSectionHeaderAction]")]
-      .map(u => ["count", "layout", "move-all"].find(c => u.classList.contains(c))))).toEqual([["count", "layout"], ["count", "layout", "move-all"], ["count", "layout", "move-all"]
+      .map(u => ["count", "layout", "discard-all", "move-all"].find(c => u.classList.contains(c))))).toEqual([["count", "layout"], ["count", "layout", "move-all"],
+      ["count", "layout", "discard-all", "move-all"]
     ]);
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".state, .path, .kind, .counts")].map(u => u.textContent).join(" "))).toEqual([
       "a.ts Both changed !", "src/b.ts +12−1 M", "docs/c.md +4−1 M", "d.ts +9 U", "e.png U"
@@ -184,7 +187,7 @@ describe("GitFileGroupComponent", () => {
     expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
-  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the header of the group that takes the files, a row's Unstage on the next row's", async () => {
+  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files, a row's Unstage on the next row's", async () => {
     const paths: readonly string[] = ["c.ts", "d.ts", "e.ts", "f.ts"];
     let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
@@ -194,10 +197,10 @@ describe("GitFileGroupComponent", () => {
     await rows.pressAsync(view.find(".more"), () => view.all(".more").length === 0);
     const afterMore: boolean = document.activeElement === rows.rowOf("e.ts")?.querySelector(".name");
     entries = paths.map(t => GitFileRows.staged(t));
-    await rows.pressAsync(view.find(".move-all"), () => view.texts("nol-section-header [role=heading]").join() === "Staged");
-    const afterStageAll: boolean = !Object.isNull(document.activeElement?.closest("nol-git-file-group nol-section-header"));
+    await rows.pressAsync(view.find(".move-all"), () => view.texts(titles).join() === "Staged");
+    const afterStageAll: boolean = document.activeElement?.closest("nol-git-file-group")?.querySelector(".nol-section-header-label")?.textContent === "Staged";
     entries = [GitFileRows.changed("c.ts"), ...paths.slice(1).map(t => GitFileRows.staged(t))];
-    await rows.pressAsync(rows.rowOf("c.ts")?.querySelector(".move"), () => view.texts("nol-section-header [role=heading]").join() === "Staged,Changes");
+    await rows.pressAsync(rows.rowOf("c.ts")?.querySelector(".move"), () => view.texts(titles).join() === "Staged,Changes");
     const afterUnstage: boolean = document.activeElement === rows.rowOf("d.ts")?.querySelector(".move");
 
     expect([afterMore, afterStageAll, afterUnstage]).toEqual([true, true, true]);
