@@ -12,6 +12,7 @@ import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
 import { FolderUnreadableException } from "../exceptions/folder-unreadable.exception.ts";
 import { NotARepositoryException } from "../exceptions/not-a-repository.exception.ts";
+import type { HomeFolder } from "../models/home-folder.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { RepositoryReader } from "./repository.reader.ts";
@@ -19,9 +20,11 @@ import { RepositoryScanWalk } from "./repository-scan-walk.ts";
 
 export class RepositoryScanReader {
   private readonly repositories: RepositoryReader;
+  private readonly home: HomeFolder;
 
-  public constructor(repositories: RepositoryReader) {
+  public constructor(repositories: RepositoryReader, home: HomeFolder) {
     this.repositories = repositories;
+    this.home = home;
   }
 
   public async readAsync(folder: string, signal: AbortSignal): Promise<GitRepositoryScan> {
@@ -41,7 +44,7 @@ export class RepositoryScanReader {
         return new GitRepositoryScan(ScanEnd.Unreadable, []);
       throw error;
     }
-    const walk = new RepositoryScanWalk(signal);
+    const walk = new RepositoryScanWalk(signal, this.home);
     const end = await walk.walkAsync(folder, entries, Resources.scanDepth);
     return new GitRepositoryScan(end, walk.found.toSorted());
   }

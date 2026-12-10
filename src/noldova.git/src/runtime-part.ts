@@ -67,6 +67,7 @@ import type { IGitWrite } from "./interfaces/i-git-write.ts";
 import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts";
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
+import { HomeFolder } from "./models/home-folder.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
 import { StatusPages } from "./models/status-pages.ts";
 import { StepLog } from "./models/step-log.ts";
@@ -199,14 +200,15 @@ export class RuntimePart implements IRuntimePart {
     const conflicts = new ConflictReader(runner);
     const fileTexts = new FileTextsReader(runner);
     const markerChecks = new MarkerCheckReader(runner);
-    const scans = new RepositoryScanReader(repositories);
+    const home = HomeFolder.ofSystem();
+    const scans = new RepositoryScanReader(repositories, home);
     await new WorktreeService(context, runner).reconcileAsync();
     const changed = context.declareEvent(GitNames.changedEvent);
     const watches = new WatchTable();
     const monitor = new ChangeMonitor(runner, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
-    }, Resources.treeWatchOf(process.platform));
+    }, Resources.treeWatchOf(process.platform), home);
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
     const pages = new StatusPages();

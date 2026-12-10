@@ -20,6 +20,7 @@ import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TreeWatch } from "../../src/enums/tree-watch.ts";
 import { WatchStart } from "../../src/enums/watch-start.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
+import { HomeFolder } from "../../src/models/home-folder.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { ChangeMonitor } from "../../src/services/change-monitor.ts";
@@ -70,6 +71,7 @@ describe("ChangeMonitor", () => {
   let supervisor: DesktopFixture;
   let monitor: ChangeMonitor;
   let monitorOf: (treeWatch: TreeWatch) => ChangeMonitor;
+  let home: HomeFolder;
   let changes: IChange[];
   let lines: string[];
   let waits: IHeldWait[];
@@ -97,6 +99,7 @@ describe("ChangeMonitor", () => {
     waits = [];
     asked = [];
     heard = [];
+    home = new HomeFolder(path.join(repository.root, "elsewhere"), new Set());
     const original = timers.setTimeout;
     const originalClear = timers.clearTimeout;
     vi.spyOn(timers, "setTimeout").mockImplementation((...values: Parameters<typeof timers.setTimeout>) => {
@@ -132,7 +135,7 @@ describe("ChangeMonitor", () => {
     monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
-    }, treeWatch);
+    }, treeWatch, home);
     monitor = monitorOf(TreeWatch.None);
     cleanUps.add(() => monitor.disposeAsync());
   });
@@ -799,6 +802,24 @@ describe("ChangeMonitor", () => {
         [0, true, true, [{ key: KEY, sequence: 1 }]]);
     });
 
+    test("doesn't watch the files of the home folder or a folder holding it, logging it, and checks it every few seconds while it shows", async () => {
+      await monitor.disposeAsync();
+      home = new HomeFolder(path.join(repository.folder, "me"), new Set());
+      monitor = monitorOf(TreeWatch.Whole);
+      const plain = monitorOf(TreeWatch.None);
+      plain.watch(OTHER, repository.folder, folders());
+      await plain.disposeAsync();
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const poll = await nextWaitAsync(POLL);
+
+      assert.deepEqual([treeOf(repository.folder), poll.milliseconds, lines], [undefined, POLL, [
+        `${repository.folder} is the home folder or holds it, so the module doesn't watch its files and checks the worktree for changes every few seconds instead.`
+      ]]);
+    });
+
     test("checks a shown worktree every few seconds when its files can't be watched, or once their watch fails, logging the folder", async () => {
       const { watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs");
       vi.mocked(watch).mockImplementation((folder: PathLike, options: unknown, listener?: WatchListener<string>) => {
@@ -918,6 +939,22 @@ describe("ChangeMonitor", () => {
       await untilChangesAsync(2);
 
       assert.deepEqual(lines, [`Couldn't watch ${src}; it may be being removed or not readable, so its changes are picked up by the slower check until it can be watched.`]);
+    });
+
+    test("doesn't watch the folders of the home folder or a folder holding it, logging it, and checks it every few seconds while it shows", async () => {
+      await monitor.disposeAsync();
+      home = new HomeFolder(repository.folder, new Set());
+      monitor = monitorOf(TreeWatch.Folders);
+      const starts = vi.spyOn(FolderTreeWatch.prototype, "startAsync");
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const poll = await nextWaitAsync(POLL);
+
+      assert.deepEqual([starts.mock.calls.length, poll.milliseconds, lines], [0, POLL, [
+        `${repository.folder} is the home folder or holds it, so the module doesn't watch its files and checks the worktree for changes every few seconds instead.`
+      ]]);
     });
 
     test("checks a shown worktree every few seconds when it has more folders than the module watches or a folder's watch fails, logging why", async () => {

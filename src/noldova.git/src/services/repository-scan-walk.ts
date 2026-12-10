@@ -12,16 +12,19 @@ import path from "node:path";
 
 import { ScanEnd } from "@noldova/git.protocol";
 
+import type { HomeFolder } from "../models/home-folder.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 
 export class RepositoryScanWalk {
   public readonly found: string[] = [];
   private readonly signal: AbortSignal;
+  private readonly home: HomeFolder;
   private folders: number = 0;
 
-  public constructor(signal: AbortSignal) {
+  public constructor(signal: AbortSignal, home: HomeFolder) {
     this.signal = signal;
+    this.home = home;
   }
 
   public static async readFolderAsync(folder: string): Promise<readonly Dirent[]> {
@@ -34,12 +37,14 @@ export class RepositoryScanWalk {
       this.signal.throwIfAborted();
       if (!entry.isDirectory() || Resources.scanSkippedFolders.has(entry.name))
         continue;
+      const child = path.join(folder, entry.name);
+      if (this.home.isProtected(child))
+        continue;
       if (this.found.length === Resources.scanRepositoriesLimit)
         return ScanEnd.RepositoryLimit;
       if (this.folders === Resources.scanFoldersLimit)
         return ScanEnd.FolderLimit;
       this.folders++;
-      const child = path.join(folder, entry.name);
       const inside = await RepositoryScanWalk.readSkippingAsync(child);
       if (inside.some(t => t.name === Resources.gitEntry))
         this.found.push(child);

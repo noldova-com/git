@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "
 
 import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
+import { HomeFolder } from "../../src/models/home-folder.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -48,6 +49,7 @@ describe("RepositoryScanReader", () => {
   let folders: ScanWork;
   const cleanUps: CleanUps = new CleanUps();
   let scans: RepositoryScanReader;
+  let repositories: RepositoryReader;
   const signal: AbortSignal = new AbortController().signal;
 
   beforeAll(async () => {
@@ -56,7 +58,8 @@ describe("RepositoryScanReader", () => {
     cleanUps.add(() => repository.disposeAsync());
     cleanUps.add(() => supervisor.disposeAsync());
     const runner: ProgramRunner = new ProgramRunner(supervisor.context);
-    scans = new RepositoryScanReader(new RepositoryReader(runner, new GitVersionReader(runner)));
+    repositories = new RepositoryReader(runner, new GitVersionReader(runner));
+    scans = new RepositoryScanReader(repositories, new HomeFolder(path.join(repository.root, "elsewhere"), new Set(["notes", "site"])));
   });
 
   afterAll(async () => {
@@ -114,6 +117,27 @@ describe("RepositoryScanReader", () => {
     const scan: GitRepositoryScan = await scans.readAsync(work, signal);
 
     assert.deepEqual(scan.repositories, [kept]);
+  });
+
+  test("skips the home folder's protected folders from home or a folder above it, but scans one picked itself and a same-named folder deeper", async () => {
+    const me: string = path.join(work, "me");
+    await folders.repositoryAtAsync("me", "Desktop", "draft");
+    await folders.repositoryAtAsync("me", "Documents", "paper");
+    const code: string = await folders.repositoryAtAsync("me", "code", "site");
+    const deeper: string = await folders.repositoryAtAsync("me", "code", "Desktop", "kit");
+    const other: string = await folders.repositoryAtAsync("other", "api");
+    const desktop: string = path.join(me, "Desktop");
+    const homeScans: RepositoryScanReader = new RepositoryScanReader(repositories, new HomeFolder(me, new Set(["Desktop", "Documents"])));
+    vi.mocked(readdir).mockClear();
+
+    const scanned: GitRepositoryScan[] = [await homeScans.readAsync(me, signal), await homeScans.readAsync(work, signal)];
+    const read: string[] = vi.mocked(readdir).mock.calls.map(t => path.relative(me, String(t[0])));
+    const picked: GitRepositoryScan = await homeScans.readAsync(desktop, signal);
+
+    assert.deepEqual(scanned, [new GitRepositoryScan(ScanEnd.Complete, [deeper, code].toSorted()),
+      new GitRepositoryScan(ScanEnd.Complete, [deeper, code, other].toSorted())]);
+    assert.deepEqual([read.filter(t => t.startsWith("Desktop") || t.startsWith("Documents")), picked],
+      [[], new GitRepositoryScan(ScanEnd.Complete, [path.join(desktop, "draft")])]);
   });
 
   test("answers none for a folder with no repository under it, and that a folder gone or one it may not read can't be read", async () => {
