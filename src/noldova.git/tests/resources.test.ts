@@ -515,7 +515,9 @@ describe("Resources", () => {
     assert.equal(Resources.ghProgram, "gh");
     assert.deepEqual(Resources.gitPlatformOptions.win32, ["-c", "core.fscache=true"]);
     assert.ok(Object.entries(Resources.gitPlatformOptions).every(([platform, options]) => platform === "win32" || options.length === 0));
-    assert.deepEqual(Resources.gitWriteOptions, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform]]);
+    assert.deepEqual(Resources.gitWriteOptions, ["-c", "core.fsmonitor=false"]);
+    assert.deepEqual(Resources.fileCacheArguments, ["config", "--type=bool", "--get", "core.fscache"]);
+    assert.equal(Resources.configFalse, "false");
     assert.deepEqual(Resources.gitReadOptions, [...Resources.gitWriteOptions, "--no-optional-locks"]);
     assert.equal(Resources.utf8Label, "utf-8");
     assert.equal(Resources.workingFolderName, "working folder");

@@ -36,7 +36,6 @@ import { PushUpstreamMismatchException } from "../../src/exceptions/push-upstrea
 import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.exception.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
-import { Resources } from "../../src/resources.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
@@ -414,7 +413,7 @@ describe("PushWriter", () => {
     await (await readAsync()).runAsync(new PushWriter(runner, hooks, branches));
 
     assert.deepEqual(supervisor.requests.map(t => t.arguments.join(" ")).filter(t => t.includes(" push ")), [
-      `-c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}push --porcelain --no-follow-tags --recurse-submodules=no -- origin ${(await repository.runGitAsync(["rev-parse", "HEAD"])).trim()}:refs/heads/main`
+      `-c core.fsmonitor=false push --porcelain --no-follow-tags --recurse-submodules=no -- origin ${(await repository.runGitAsync(["rev-parse", "HEAD"])).trim()}:refs/heads/main`
     ]);
     assert.equal(await repository.runGitAsync(["-C", remote, "tag", "--list"]), "");
   });

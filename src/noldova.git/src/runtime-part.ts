@@ -177,7 +177,7 @@ export class RuntimePart implements IRuntimePart {
 
   private async startAsync(context: IRuntimePartContext): Promise<void> {
     const commands = new CommandLog();
-    const runner = new ProgramRunner(context, commands);
+    const runner = new ProgramRunner(context, commands, Resources.gitPlatformOptions[process.platform]);
     const versions = new GitVersionReader(runner);
     const repositories = new RepositoryReader(runner, versions);
     const statuses = new StatusReader(runner);

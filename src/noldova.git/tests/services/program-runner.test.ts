@@ -26,7 +26,6 @@ import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out
 import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
-import { Resources } from "../../src/resources.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -91,9 +90,46 @@ describe("ProgramRunner", () => {
     assert.equal(result.isTruncated, false);
     const [request] = supervisor.requests;
     assert.equal(request?.program, "git");
-    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
+    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
     assert.equal(request?.environment["GIT_TERMINAL_PROMPT"], "0");
     assert.equal(request?.inherit.includes("GH_CONFIG_DIR"), true);
+  });
+
+  test("adds the platform's settings to each git run, unless the working folder's configuration sets core.fscache to false, reading it once per folder", async () => {
+    const fileCache: readonly string[] = ["-c", "core.fscache=true"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
+    const argumentsOf = (): readonly (readonly string[])[] => supervisor.requests.map(t => [t.program, ...t.arguments]);
+    const set = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => set.disposeAsync());
+    await set.runGitAsync(["config", "core.fscache", "true"]);
+    const off = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => off.disposeAsync());
+    await off.runGitAsync(["config", "core.fscache", "false"]);
+    const settled = new ProgramRunner(supervisor.context, null, fileCache);
+
+    await settled.runAsync(read(repository.folder));
+    await settled.runAsync(read(repository.folder));
+    await settled.runAsync(read(set.folder));
+    await settled.runAsync(read(off.folder));
+    await settled.runAsync(ProgramRun.runGh(Access.Read, ["print"], repository.folder, limits));
+    await new ProgramRunner(supervisor.context).runAsync(read(repository.folder));
+
+    const cached: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    assert.deepEqual(argumentsOf(), [["git", ...check], cached, cached, ["git", ...check], cached, ["git", ...check], plain, ["gh", "print"], plain]);
+  });
+
+  test("keeps the platform's settings when it can't read the working folder's configuration", async () => {
+    const context = {
+      startProcessAsync: (request: Parameters<typeof supervisor.context.startProcessAsync>[0]) =>
+        request.arguments.includes("core.fscache") ? Promise.reject(new Error("No process.")) : supervisor.context.startProcessAsync(request)
+    };
+
+    const result = await new ProgramRunner(context, null, ["-c", "core.fscache=true"]).runAsync(ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), repository.folder, limits));
+
+    assert.equal(result.output.toString(), "true\n");
+    assert.deepEqual(supervisor.requests.map(t => t.arguments), [["-c", "core.fsmonitor=false", "--no-optional-locks", "-c", "core.fscache=true", "rev-parse", "--is-inside-work-tree"]]);
   });
 
   test("a read gets its input on standard input, and a program that never reads it still finishes", async () => {
@@ -113,7 +149,7 @@ describe("ProgramRunner", () => {
 
     assert.equal(staged.exit.code, 0);
     assert.equal(printed.output.toString(), "printed\n");
-    assert.deepEqual(supervisor.requests.map(t => [t.program, ...t.arguments]), [["git", "-c", "core.fsmonitor=false", ...Resources.gitPlatformOptions[process.platform], "add", "--", ":(literal)b.txt"], ["gh", "print"]]);
+    assert.deepEqual(supervisor.requests.map(t => [t.program, ...t.arguments]), [["git", "-c", "core.fsmonitor=false", "add", "--", ":(literal)b.txt"], ["gh", "print"]]);
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "b.txt\n");
   });
 
@@ -128,10 +164,10 @@ describe("ProgramRunner", () => {
     ]);
 
     assert.deepEqual(supervisor.events, [
-      `start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)b.txt`,
-      `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)b.txt`,
-      `start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)c.txt`,
-      `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}add -- :(literal)c.txt`
+      "start -c core.fsmonitor=false add -- :(literal)b.txt",
+      "exit -c core.fsmonitor=false add -- :(literal)b.txt",
+      "start -c core.fsmonitor=false add -- :(literal)c.txt",
+      "exit -c core.fsmonitor=false add -- :(literal)c.txt"
     ]);
   });
 
@@ -180,7 +216,7 @@ describe("ProgramRunner", () => {
 
     assert.equal(result.isTruncated, true);
     assert.equal(result.output.length, 1024 * 1024);
-    assert.deepEqual(supervisor.events, [`start -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}--no-optional-locks cat-file blob --end-of-options :big.txt`, `exit -c core.fsmonitor=false ${Resources.gitPlatformOptions[process.platform].map(t => `${t} `).join("")}--no-optional-locks cat-file blob --end-of-options :big.txt`]);
+    assert.deepEqual(supervisor.events, ["start -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt", "exit -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt"]);
   });
 
   test("output exactly at the limit is whole", async () => {

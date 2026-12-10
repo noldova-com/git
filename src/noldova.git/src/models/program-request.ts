@@ -15,11 +15,11 @@ import type { ProgramRun } from "./program-run.ts";
 
 export class ProgramRequest extends ProcessRequest {
 
-  public constructor(run: ProgramRun, signal: AbortSignal) {
+  public constructor(run: ProgramRun, signal: AbortSignal, settings: readonly string[] = []) {
     const isGit = run.program === Program.Git;
     super(
       isGit ? Resources.gitProgram : Resources.ghProgram,
-      isGit ? [...(run.access === Access.Read ? Resources.gitReadOptions : Resources.gitWriteOptions), ...run.arguments] : run.arguments,
+      isGit ? [...(run.access === Access.Read ? Resources.gitReadOptions : Resources.gitWriteOptions), ...settings, ...run.arguments] : run.arguments,
       run.workingFolder,
       run.access === Access.Read ? Resources.readEnvironment : Resources.programEnvironment,
       Resources.inheritedEnvironment,

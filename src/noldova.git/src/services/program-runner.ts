@@ -19,22 +19,30 @@ import { GitMissingException } from "../exceptions/git-missing.exception.ts";
 import { IndexLockedException } from "../exceptions/index-locked.exception.ts";
 import { ProgramTimedOutException } from "../exceptions/program-timed-out.exception.ts";
 import { CapturedOutput } from "../models/captured-output.ts";
+import { GitArguments } from "../models/git-arguments.ts";
+import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRequest } from "../models/program-request.ts";
 import { ProgramResult } from "../models/program-result.ts";
-import type { ProgramRun } from "../models/program-run.ts";
+import { ProgramRun } from "../models/program-run.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
 import { WriteQueue } from "./write-queue.ts";
 
 export class ProgramRunner {
+  private static readonly FILE_CACHE: GitArguments = new GitArguments(Resources.fileCacheArguments);
+  private static readonly FILE_CACHE_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private readonly context: Pick<IRuntimePartContext, "startProcessAsync">;
   private readonly writes: WriteQueue = new WriteQueue();
   private readonly commands: CommandLog | null;
+  private readonly settings: readonly string[];
+  private readonly folderSettings: Map<string, Promise<readonly string[]>> = new Map();
 
-  public constructor(context: Pick<IRuntimePartContext, "startProcessAsync">, commands: CommandLog | null = null) {
+  // The settings each git run takes on this platform, such as Git for Windows' file cache, unless the working folder's configuration turns that off.
+  public constructor(context: Pick<IRuntimePartContext, "startProcessAsync">, commands: CommandLog | null = null, settings: readonly string[] = []) {
     this.context = context;
     this.commands = commands;
+    this.settings = settings;
   }
 
   public async runAsync(run: ProgramRun): Promise<ProgramResult> {
@@ -55,10 +63,31 @@ export class ProgramRunner {
   }
 
   private async startAsync(run: ProgramRun): Promise<ProgramResult> {
+    return await this.launchAsync(run, await this.settingsOfAsync(run));
+  }
+
+  // Reads once per working folder whether the person's configuration sets core.fscache to false, on purpose, as for a network share, and then leaves it as they set it.
+  private async settingsOfAsync(run: ProgramRun): Promise<readonly string[]> {
+    if (run.program !== Program.Git || this.settings.length === 0)
+      return [];
+    let read = this.folderSettings.get(run.workingFolder);
+    if (Object.isUndefined(read)) {
+      read = this.readSettingsAsync(run.workingFolder);
+      this.folderSettings.set(run.workingFolder, read);
+    }
+    return await read;
+  }
+
+  private async readSettingsAsync(folder: string): Promise<readonly string[]> {
+    const result = await this.launchAsync(ProgramRun.readGit(ProgramRunner.FILE_CACHE, folder, ProgramRunner.FILE_CACHE_LIMITS), []).catch(() => null);
+    return result?.exit.code === 0 && result.output.toString(Resources.utf8Encoding).trim() === Resources.configFalse ? [] : this.settings;
+  }
+
+  private async launchAsync(run: ProgramRun, settings: readonly string[]): Promise<ProgramResult> {
     const limit = new AbortController();
     const timer: NodeJS.Timeout = timers.setTimeout(() => limit.abort(), run.limits.milliseconds);
     const signal = Object.isUndefined(run.signal) ? limit.signal : AbortSignal.any([run.signal, limit.signal]);
-    const request = new ProgramRequest(run, signal);
+    const request = new ProgramRequest(run, signal, settings);
     try {
       const process = await this.startProcessAsync(run, request, limit.signal);
       const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors).finally(() => this.throwIfStopped(run, request, limit.signal));
