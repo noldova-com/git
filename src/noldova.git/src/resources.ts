@@ -41,6 +41,7 @@ export class Resources {
   public static readonly worktreeWithdrawn: string = "The call ended before its request was answered, so nothing changed.";
   public static readonly cloneCancelled: string = "The clone was cancelled.";
   public static readonly undoCancelled: string = "The undo was cancelled before it changed anything.";
+  public static readonly stageCancelled: string = "The stage was cancelled before it staged anything.";
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
@@ -143,7 +144,7 @@ export class Resources {
   public static readonly invalidArgumentToolCode: string = "git.invalidArgument";
   public static readonly tooLargeToolCode: string = "git.tooLarge";
   public static readonly writeDoneToolCode: string = "git.writeDone";
-  public static readonly writeDoneCancelled: string = "The call was cancelled after the write finished: the write is done and recorded in the journal, and the status after it follows.";
+  public static readonly writeDoneCancelled: string = "The call was cancelled while the write ran: what it wrote is done and recorded in the journal, a stage stopping between its batches of 2,500 files, and the status after it follows.";
   public static readonly resultTooLarge: string = "The result is larger than a tool result holds even after cutting it.";
   public static readonly utf8Encoding: BufferEncoding = "utf8";
   public static readonly latin1Encoding: BufferEncoding = "latin1";
@@ -502,7 +503,9 @@ export class Resources {
   public static readonly removeCachedArguments: readonly string[] = ["rm", "--cached", "-r", "--quiet", "--force"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
-  public static readonly stageArguments: readonly string[] = ["add", "--all"];
+  public static readonly stageArguments: readonly string[] = ["add", "--all", "--verbose"];
+  // Paths one git add stages: a stage of more runs in batches, each counted for progress as it ends.
+  public static readonly stageBatchPaths: number = 2_500;
   public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   public static readonly addCommand: string = "add";
   public static readonly createBranchArguments: readonly string[] = ["switch", "--no-track", "--create"];

@@ -2901,7 +2901,7 @@ export declare class GitDiffPaths {
  * ```ts
  * import { GitPathsParams, type GitStatus } from "@noldova/git.protocol";
  * export function stageAll(folder: string, status: GitStatus): GitPathsParams {
- *   return new GitPathsParams(folder, [], status.fingerprint, undefined, true);
+ *   return new GitPathsParams(folder, [], status.fingerprint, true);
  * }
  * ```
  */
@@ -2931,21 +2931,28 @@ export declare class GitPathsParams {
   public readonly all: boolean;
 
   /**
+   * The id a `git.stage` call gives its progress, which each {@link GitStageProgress} it sends carries, or `null` when the caller wants none; one line, not
+   * empty. Its JSON form leaves the field out when `null`.
+   */
+  public readonly progress: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param paths The paths; 1 to 20000, each relative to the folder, or none with `all`.
    * @param basedOn The status's fingerprint; not empty.
    * @param all Whether the call takes every change of its kind; false by default.
+   * @param progress The progress id, or `null`, the default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
-   * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, or the fingerprint is empty.
+   * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, the fingerprint is empty, or the progress id is empty or not one line.
    * @example
    * ```ts
    * import { GitPathsParams } from "@noldova/git.protocol";
    * export const params: GitPathsParams = new GitPathsParams("/home/a/repo", ["src/a.ts"], "4f2a");
    * ```
    */
-  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, reader?: JsonReader);
+  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, progress?: string | null, reader?: JsonReader);
 
   /**
    * Reads the parameters from their JSON form.
@@ -2963,7 +2970,7 @@ export declare class GitPathsParams {
   public static fromJson(value: unknown, path?: string): GitPathsParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `paths` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `paths` and `basedOn`, `all` when true and `progress` when set.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -4826,7 +4833,8 @@ export declare class GitNames {
   public static readonly commitSigningMethod: string;
 
   /**
-   * `git.stage`: adds paths to the index, with {@link GitPathsParams}.
+   * `git.stage`: adds paths to the index, with {@link GitPathsParams}, 2,500 to a git run; a stage that fails after its first run keeps what it staged, as one
+   * write one undo reverses. A call with a progress id gets `git.stageProgress` events as git adds the files.
    */
   public static readonly stageMethod: string;
 
@@ -5155,6 +5163,19 @@ export declare class GitNames {
    * longer stops it, so an undo never stops part way through what it writes.
    */
   public static readonly undoProgressEvent: string;
+
+  /**
+   * `git.stageProgress`: the event that carries a running stage's {@link GitStageProgress} to the window whose `git.stage` call gave a progress id, as git
+   * adds the files: how many it has added of how many it takes.
+   */
+  public static readonly stageProgressEvent: string;
+
+  /**
+   * `git.cancelStage`: cancels the running stage that the same connection started with the {@link GitStageCancelParams}' progress id. The stage stops
+   * before its next run of git, keeping what git has staged, and answers as done, journaled as one write that one undo reverses; cancelled before git first
+   * runs, it fails as `Cancelled`, having staged nothing. Answers at once, doing nothing when no such stage runs. For the app's main process only.
+   */
+  public static readonly cancelStageMethod: string;
 
   /**
    * `git.cancelUndo`: cancels the running undo that the same connection started with the {@link GitUndoCancelParams}' progress id, while it still waits or
@@ -6794,6 +6815,45 @@ export declare class GitCloneCancelParams {
 }
 
 /**
+ * The parameters of `git.cancelStage`: the progress id of the stage to cancel.
+ * @example
+ * ```ts
+ * import { GitStageCancelParams } from "@noldova/git.protocol";
+ * export const params: GitStageCancelParams = new GitStageCancelParams("s1");
+ * ```
+ */
+export declare class GitStageCancelParams {
+  /**
+   * The progress id the stage's `git.stage` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * Creates the parameters.
+   * @param progress The id; one line, not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(progress: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStageCancelParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The parameters of `git.cancelUndo`: the progress id of the undo to cancel.
  * @example
  * ```ts
@@ -6866,6 +6926,57 @@ export declare class GitUndoProgress {
 
   /**
    * Writes the progress's JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How far a running stage is: how many files git has added of how many the stage takes, with the id its `git.stage` call gave.
+ * @example
+ * ```ts
+ * import { GitStageProgress } from "@noldova/git.protocol";
+ * export const progress: GitStageProgress = new GitStageProgress("s1", 8000, 25000);
+ * ```
+ */
+export declare class GitStageProgress {
+  /**
+   * The progress id the stage's `git.stage` parameters gave.
+   */
+  public readonly progress: string;
+
+  /**
+   * How many files git has added; 0 to `total`.
+   */
+  public readonly done: number;
+
+  /**
+   * How many files the stage takes; 0 or more.
+   */
+  public readonly total: number;
+
+  /**
+   * Creates the progress.
+   * @param progress The id; one line, not empty.
+   * @param done The files added; 0 to `total`.
+   * @param total The files the stage takes; 0 or more.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line, a count isn't a whole number of zero or more, or `done` passes `total`.
+   */
+  public constructor(progress: string, done: number, total: number, reader?: JsonReader);
+
+  /**
+   * Reads the progress from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The progress's path in error messages; `$` by default.
+   * @returns The progress.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitStageProgress;
+
+  /**
+   * Writes the progress's JSON form, with the fields `progress`, `done` and `total`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

@@ -12,7 +12,7 @@ import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
-  type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitStatus, type RebaseStep, UndoMode
+  type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -82,6 +82,10 @@ export class GitViewStateService {
   private running: string = "";
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
+  // The running stage's progress, once it has run long enough to show it.
+  public readonly staging: WritableSignal<GitStageProgress | null> = signal(null);
+  // True once the person cancelled the running stage, which stops before git's next batch.
+  public readonly stageStopping: WritableSignal<boolean> = signal(false);
   public readonly recentActions: WritableSignal<readonly GitJournalEntry[]> = signal([]);
   public readonly fileLayout: WritableSignal<GitFileLayout> = signal(GitFileLayout.Tree);
   // The groups the person folded, kept while the view is open, so a group that empties and comes back stays folded.
@@ -294,7 +298,8 @@ export class GitViewStateService {
   }
 
   public stageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths), (folder, basedOn) => this.client.stageAsync(folder, paths, basedOn));
+    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths),
+      (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress)));
   }
 
   public unstageAsync(paths: readonly string[]): Promise<boolean> {
@@ -362,6 +367,45 @@ export class GitViewStateService {
         this.undoing.set(null);
       }
     }, true);
+  }
+
+  // Runs a stage with a progress id, and shows its latest progress once it has run for a while, until it ends.
+  private async showingStageAsync(stage: (progress: string) => Promise<void>): Promise<void> {
+    const progress: string = crypto.randomUUID();
+    let latest: GitStageProgress = new GitStageProgress(progress, 0, 0);
+    let isShown: boolean = false;
+    const stop: () => void = this.client.onStageProgress(t => {
+      if (t.progress !== progress)
+        return;
+      latest = t;
+      if (isShown)
+        this.staging.set(t);
+    });
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+      isShown = true;
+      this.staging.set(latest);
+    }, Resources.stageProgressDelayMilliseconds);
+    try {
+      await stage(progress);
+    }
+    finally {
+      clearTimeout(timer);
+      stop();
+      this.staging.set(null);
+      this.stageStopping.set(false);
+    }
+  }
+
+  // Asks the running stage to stop before its next batch: what git has staged stays, and the list shows it once the stage ends.
+  public cancelStage(): void {
+    const staging: GitStageProgress | null = this.staging();
+    if (Object.isNull(staging) || this.stageStopping())
+      return;
+    this.stageStopping.set(true);
+    this.client.cancelStageAsync(staging.progress).catch((error: unknown) => {
+      this.stageStopping.set(false);
+      this.context.log(Resources.formatStageCancelFailed(GitViewStateService.messageOf(error)));
+    });
   }
 
   // Stops the running undo while it still waits or checks; once it writes, the runtime ignores a cancel, so Cancel is off then.
@@ -435,7 +479,8 @@ export class GitViewStateService {
   }
 
   public stageAllAsync(): Promise<boolean> {
-    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, t.entries.map(u => u.path)), (folder, basedOn) => this.client.stageAllAsync(folder, basedOn));
+    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, t.entries.map(u => u.path)),
+      (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAllAsync(folder, basedOn, progress)));
   }
 
   public unstageAllAsync(): Promise<boolean> {

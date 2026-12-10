@@ -16,6 +16,7 @@ describe("Resources", () => {
   it("names the counts each button and hint carries, in the singular and the plural", () => {
     expect([Resources.formatPush(0), Resources.formatPush(2), Resources.formatPull(0), Resources.formatPull(1)]).toEqual(["Push", "Push 2", "Pull", "Pull 1"]);
     expect([Resources.formatCommit(1), Resources.formatCommit(2)]).toEqual(["Commit 1 file", "Commit 2 files"]);
+    expect([Resources.formatStaging(0, 1), Resources.formatStaging(1_200, 25_000)]).toEqual(["Staging 0 of 1 file.", "Staging 1,200 of 25,000 files."]);
     expect([Resources.formatStageLines(1), Resources.formatStageLines(3), Resources.formatUnstageLines(1), Resources.formatUnstageLines(2)])
       .toEqual(["Stage 1 line", "Stage 3 lines", "Unstage 1 line", "Unstage 2 lines"]);
     expect([Resources.formatConflictHint(1, OperationKind.Merge), Resources.formatConflictHint(2, OperationKind.CherryPick)])

@@ -92,6 +92,13 @@ LICENSE file in the root directory of this source tree.
         <button nol-button type="button" class="banner-action cancel-undo" [variant]="secondary" [disabled]="undoing.isWriting" (click)="state.cancelUndo()">{{ resources.cancelLabel }}</button>
       </div>
     }
+    @if (state.staging(); as staging) {
+      <div class="banner staging" role="status">
+        <span class="banner-icon material-symbols-rounded spin" aria-hidden="true">{{ resources.stagingIcon }}</span>
+        <span class="banner-text">{{ state.stageStopping() ? resources.stageStopping : staging.total === 0 ? resources.stagingFiles : resources.formatStaging(staging.done, staging.total) }}</span>
+        <button nol-button type="button" class="banner-action cancel-stage" [variant]="secondary" [disabled]="state.stageStopping()" (click)="state.cancelStage()">{{ resources.cancelLabel }}</button>
+      </div>
+    }
     @if (state.discarded(); as discarded) {
       <div class="banner discarded" role="status">
         <span class="banner-icon material-symbols-rounded" aria-hidden="true">{{ resources.discardedIcon }}</span>

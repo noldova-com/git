@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -234,6 +234,7 @@ describe("RuntimePart", () => {
       GitNames.journalMethod,
       GitNames.commandLogMethod,
       GitNames.stageMethod,
+      GitNames.cancelStageMethod,
       GitNames.unstageMethod,
       GitNames.discardMethod,
       GitNames.createBranchMethod,
@@ -498,7 +499,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.stageProgressEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
     await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
@@ -660,10 +661,11 @@ describe("RuntimePart", () => {
       assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
     });
 
-    it("refuses git.clone, git.init, git.cancelClone and git.cancelUndo from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo and git.cancelStage from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
-        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" })];
+        new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" }),
+        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" })];
 
       for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
@@ -975,6 +977,52 @@ describe("RuntimePart", () => {
       const journal = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder }));
 
       assert.equal(journal.checkpoints, false);
+    });
+
+    it("publishes a stage's progress to the window whose call gave a progress id, up to its total, and none for a call without one", async () => {
+      const progressOf = (): readonly unknown[] => supervisor.published.filter(t => t[0] === GitNames.stageProgressEvent).map(t => {
+        const progress = GitStageProgress.fromJson(t[3]);
+        return [t[1], t[2], progress.progress, progress.total];
+      });
+      await repository.writeAsync("a.txt", "changed\n");
+      await repository.writeAsync("b.txt", "new\n");
+      await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
+      const withoutId = progressOf();
+
+      assert.equal(await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["b.txt"], basedOn: await basedOnAsync(), progress: "s1" }), null);
+
+      const last = supervisor.published.filter(t => t[0] === GitNames.stageProgressEvent).at(-1);
+      assert.ok(!Object.isUndefined(last));
+      assert.deepEqual([withoutId, new Set(progressOf().map(t => JSON.stringify(t))), GitStageProgress.fromJson(last[3]).done],
+        [[], new Set([JSON.stringify([1, 2, "s1", 1])]), 1]);
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "M  a.txt\nA  b.txt\n");
+    });
+
+    it("stops a cancelled stage before its next run of git, keeping what git staged as one write that one undo reverses, and answers a cancel with none running", async () => {
+      const cancelAsync = (progress: string): Promise<JsonValue> => {
+        const handler = supervisor.methods.get(GitNames.cancelStageMethod);
+        assert.ok(!Object.isUndefined(handler));
+        return handler.handleAsync(new RequestContext(ShellClients.mainProcess, { progress }, new AbortController().signal, 1, 2));
+      };
+      const names = Array.from({ length: Resources.stageBatchPaths + 1 }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
+      await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
+      const idle = await cancelAsync("s1");
+      const cancels: Promise<JsonValue>[] = [];
+      supervisor.onPublish = name => {
+        if (name === GitNames.stageProgressEvent && cancels.length === 0)
+          cancels.push(cancelAsync("s1"));
+      };
+      const countOf = async (mark: string): Promise<number> =>
+        (await repository.runGitAsync(["status", "--porcelain=v1", "--untracked-files=all"])).split("\n").filter(t => t.startsWith(mark)).length;
+
+      const answer = await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: [], basedOn: await basedOnAsync(), all: true, progress: "s1" });
+      const staged = [await countOf("A  "), await countOf("?? ")];
+      const stage = GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.at(-1);
+      assert.ok(!Object.isUndefined(stage));
+      await writeAsync(GitNames.undoMethod, { folder: repository.folder, id: stage.id, basedOn: await basedOnAsync() });
+
+      assert.deepEqual([idle, await Promise.all(cancels), answer, staged, stage.method, stage.undo], [null, [null], null, [Resources.stageBatchPaths, 1], GitNames.stageMethod, UndoMode.Index]);
+      assert.deepEqual([await countOf("A  "), await countOf("?? ")], [0, names.length]);
     });
 
     it("cancels a running undo for the connection that started it with the same progress id only until it starts writing, publishing its progress then", async () => {

@@ -45,6 +45,8 @@ import {
   GitUndoCommitParams,
   GitUndoCancelParams,
   GitUndoParams,
+  GitStageCancelParams,
+  GitStageProgress,
   GitUndoProgress,
   ResetMode,
   GitResolveParams,
@@ -135,6 +137,7 @@ import { GitTools } from "./tools/git-tools.ts";
 import { Journal } from "./services/journal.ts";
 import { RefSnapshotReader } from "./services/ref-snapshot.reader.ts";
 import { ResetWriter } from "./services/reset.writer.ts";
+import { StageCancel, StageCancels } from "./services/stage-cancels.ts";
 import { UndoCancel, UndoCancels } from "./services/undo-cancels.ts";
 import { UndoWriter } from "./services/undo.writer.ts";
 
@@ -335,7 +338,29 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
-    registerWrite(GitNames.stageMethod, t => GitPathsParams.fromJson(t), t => new StageWriter(runner, hooks, filters, t.paths, t.all));
+    const stageProgress = context.declareEvent(GitNames.stageProgressEvent);
+    const stageCancels = new StageCancels();
+    context.registerMethod(GitNames.stageMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        const window = windowOf(request.client, request.window);
+        const params = GitPathsParams.fromJson(request.payload);
+        const progress = params.progress;
+        const onProgress = Object.isNull(progress)
+          ? null
+          : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
+        const cancel = new StageCancel(keyOf(request.connection, progress));
+        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
+          new StageWriter(runner, hooks, filters, params.paths, params.all, onProgress, () => cancel.isCancelled), null, request.signal));
+        return null;
+      })
+    });
+    context.registerMethod(GitNames.cancelStageMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        stageCancels.cancel(keyOf(request.connection, GitStageCancelParams.fromJson(request.payload).progress));
+        return null;
+      })
+    });
     registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, t.paths, t.all));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, t.paths, checkpoints, steps, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));

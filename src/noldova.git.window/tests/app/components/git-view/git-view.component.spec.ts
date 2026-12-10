@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  GitUndoParams, UndoMode
+  GitPathsParams, GitUndoParams, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -717,6 +717,69 @@ describe("GitViewComponent", () => {
     expect(view.requested("git.cancelUndo")).toEqual([{ progress: progressOf(0) }, { progress: progressOf(0) }]);
     expect([progressOf(0) === progressOf(1), view.context.callsOf("log"), view.context.callsOf("postNotificationAsync")])
       .toEqual([false, [["The Git view couldn't cancel the undo: The runtime is restarting."]], []]);
+  });
+
+  it("shows a stage's progress only once it has run for a second, follows its own id's events, ignoring others and unreadable ones, cancels it once, and hides it when it ends", async () => {
+    const cancels: (JsonValue | Error)[] = [new RuntimeRequestException(DesktopCode.Unavailable, "The runtime is restarting.")];
+    const answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>> = {
+      ...GitFixtures.watching, "git.stage": null, "git.cancelStage": () => cancels.shift() ?? null, "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.stage"], answers);
+    const banner = (): readonly string[] => view.texts(".staging > *");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const quick: Promise<boolean> = view.state.stageAsync(["b.ts"]);
+    await held.answerAsync("git.stage", null);
+    await quick;
+    vi.advanceTimersByTime(1_000);
+    const afterQuick: unknown = view.state.staging();
+
+    const staged: Promise<boolean> = view.state.stageAllAsync();
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    const progress: string | null = GitPathsParams.fromJson(view.requested("git.stage")[1]).progress;
+    view.context.raiseEvent("git.stageProgress", { progress, done: 100, total: 25_000 });
+    vi.advanceTimersByTime(999);
+    const early: unknown = view.state.staging();
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
+    await view.waitForAsync(".staging");
+    const shown: readonly unknown[] = [banner(), view.find(".staging").getAttribute("role")];
+    view.context.raiseEvent("git.stageProgress", { progress: "another", done: 5, total: 5 });
+    view.context.raiseEvent("git.stageProgress", { progress, done: 30_000, total: 25_000 });
+    view.context.raiseEvent("git.stageProgress", { progress, done: 2_500, total: 25_000 });
+    await view.untilAsync(() => banner().includes("Staging 2,500 of 25,000 files."));
+    await view.clickAsync(".staging .cancel-stage");
+    await view.untilAsync(() => view.context.callsOf("log").length === 2 && !view.find<HTMLButtonElement>(".staging .cancel-stage").disabled);
+    const afterFailedCancel: readonly string[] = banner();
+    await view.clickAsync(".staging .cancel-stage");
+    await view.untilAsync(() => banner().includes("Stopping once git has staged the files it is adding now."));
+    const stopping: boolean = view.find<HTMLButtonElement>(".staging .cancel-stage").disabled;
+    view.state.cancelStage();
+    settle(null);
+    const result: boolean = await staged;
+    await view.untilAsync(() => banner().length === 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const uncounted: Promise<boolean> = view.state.stageAllAsync();
+    const settleUncounted: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    vi.advanceTimersByTime(1_000);
+    vi.useRealTimers();
+    await view.waitForAsync(".staging");
+    const beforeCounts: readonly string[] = banner();
+    settleUncounted(null);
+    await uncounted;
+
+    view.state.cancelStage();
+
+    expect([afterQuick, early, shown, result, beforeCounts]).toEqual([null, null, [["progress_activity", "Staging 100 of 25,000 files.", "Cancel"], "status"], true,
+      ["progress_activity", "Staging files.", "Cancel"]]);
+    expect([afterFailedCancel, stopping, view.requested("git.cancelStage")])
+      .toEqual([["progress_activity", "Staging 2,500 of 25,000 files.", "Cancel"], true, [{ progress }, { progress }]]);
+    expect([GitPathsParams.fromJson(view.requested("git.stage")[0]).progress === progress, view.context.callsOf("log")])
+      .toEqual([false, [[expect.stringMatching(/^The Git view ignored a stage's progress event it could not read: /)], ["The Git view couldn't cancel the stage: The runtime is restarting."]]]);
   });
 
   it("passes an undo of a discard that fails outside Git to the window's error handler", async () => {

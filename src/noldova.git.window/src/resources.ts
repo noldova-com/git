@@ -111,6 +111,11 @@ export class Resources {
   public static readonly undoLabel: string = "Undo";
   public static readonly discardedIcon: IconName = "restore_page";
   public static readonly undoingIcon: IconName = "progress_activity";
+  public static readonly stagingIcon: IconName = "progress_activity";
+  public static readonly stagingFiles: string = "Staging files.";
+  public static readonly stageStopping: string = "Stopping once git has staged the files it is adding now.";
+  // How long a stage runs before the view shows its progress, so a quick stage never flashes it.
+  public static readonly stageProgressDelayMilliseconds: number = 1_000;
   public static readonly undoRunning: string = "Undoing. Cancel stops it before it changes anything.";
   public static readonly undoWriting: string = "Undoing. It's changing the repository now, so it can't be cancelled.";
   public static readonly commitIcon: IconName = "check";
@@ -231,8 +236,16 @@ export class Resources {
     return `The Clone dialog ignored a progress event it could not read: ${reason}`;
   }
 
+  public static formatStageProgressRefused(reason: string): string {
+    return `The Git view ignored a stage's progress event it could not read: ${reason}`;
+  }
+
   public static formatUndoProgressRefused(reason: string): string {
     return `The Git view ignored an undo's progress event it could not read: ${reason}`;
+  }
+
+  public static formatStageCancelFailed(reason: string): string {
+    return `The Git view couldn't cancel the stage: ${reason}`;
   }
 
   public static formatUndoCancelFailed(reason: string): string {
@@ -488,6 +501,10 @@ export class Resources {
 
   public static formatDiscardUntrackedFolder(folder: string, files: number, undoable: boolean): string {
     return `The ${Resources.formatFileCount(files)} in ${folder} ${files === 1 ? "isn't" : "aren't"} tracked, so discarding deletes ${files === 1 ? "it" : "them"}. ${Resources.undoNoteOf(undoable)}`;
+  }
+
+  public static formatStaging(done: number, total: number): string {
+    return `Staging ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "file" : "files"}.`;
   }
 
   // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
