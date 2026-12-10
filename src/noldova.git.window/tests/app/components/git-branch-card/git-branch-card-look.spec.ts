@@ -14,26 +14,28 @@ import type {} from "@vitest/browser-playwright";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
+import { BranchCardLayoutCase } from "../../../fixtures/branch-card-layout-case.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 
 describe("GitBranchCardComponent look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
-  const long: string = "sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole";
 
   it.each([
-    ["short", "main", ThemeMode.Light], ["short", "main", ThemeMode.Dark], ["long", long, ThemeMode.Light], ["long", long, ThemeMode.Dark]
-  ] as const)("draws the branch card with a %s name in %s mode", async (kind, branch, mode) => {
-    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    new BranchCardLayoutCase("short", ThemeMode.Light, "none", "25rem"), new BranchCardLayoutCase("short", ThemeMode.Dark, "none", "25rem"),
+    new BranchCardLayoutCase("long", ThemeMode.Light, "none", "25rem"), new BranchCardLayoutCase("long", ThemeMode.Dark, "none", "25rem")
+  ])("draws the branch card with a $kind name in $mode mode", async item => {
+    const branch: string = item.branch;
+    AppearanceFixture.apply(DefaultTheme.theme, item.mode);
     onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream(`origin/${branch}`, 2, 1, false), { branch }).toJson()
     });
-    view.element.style.width = "25rem";
+    view.element.style.width = item.width;
     await view.fixture.whenStable();
 
     const card: HTMLElement = view.find("nol-git-branch-card");
-    await page.screenshot({ element: card, path: `${screenshots}/git-branch-card-${kind}-${mode}.png` });
+    await page.screenshot({ element: card, path: `${screenshots}/git-branch-card-${item.kind}-${item.mode}.png` });
 
     expect(card.getBoundingClientRect().width).toBeGreaterThan(0);
   });
