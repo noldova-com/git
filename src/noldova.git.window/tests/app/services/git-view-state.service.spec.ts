@@ -332,13 +332,14 @@ describe("GitViewStateService", () => {
     expect([await state.canUndoDiscardAsync(), rejected, methods(context).filter(t => t === "git.undo")]).toEqual([false, broken, []]);
   });
 
-  it("sends each write with the status's fingerprint, then reads the status again", async () => {
+  it("sends each write with the status's fingerprint, or a discard with the one its dialog counted from, then reads the status again", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.stage": null, "git.unstage": null, "git.switchBranch": null, "git.createBranch": null, "git.push": null, "git.pull": null,
       "git.stageLines": null, "git.unstageLines": null, "git.discard": null, "git.journal": new GitJournal([]).toJson(), "git.status": GitFixtures.status([], null, { fingerprint: "f9" }).toJson()
     });
     const { state } = start(context);
+    const unread: string | null = state.shownFingerprint();
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
     await state.stageAsync(["a.ts"]);
@@ -350,7 +351,9 @@ describe("GitViewStateService", () => {
     await state.stageLinesAsync("a.ts", [1], false);
     await state.stageLinesAsync("b.ts", [2, 3], true);
     await state.discardAsync(["c.ts"]);
+    await state.discardAsync(["d.ts"], "f8");
 
+    expect([unread, state.shownFingerprint()]).toEqual([null, "f9"]);
     expect(context.callsOf("requestAsync").filter(t => !["git.status", "git.watch", "git.commitSigning"].includes(String(t[0])))).toEqual([
       ["git.stage", { folder, paths: ["a.ts"], basedOn: "f9" }],
       ["git.unstage", { folder, paths: ["b.ts"], basedOn: "f9" }],
@@ -361,9 +364,11 @@ describe("GitViewStateService", () => {
       ["git.stageLines", { folder, path: "a.ts", lines: [1], basedOn: "f9" }],
       ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], basedOn: "f9" }],
       ["git.discard", { folder, paths: ["c.ts"], basedOn: "f9" }],
+      ["git.journal", { folder }],
+      ["git.discard", { folder, paths: ["d.ts"], basedOn: "f8" }],
       ["git.journal", { folder }]
     ]);
-    expect(methods(context).filter(t => t === "git.status")).toHaveLength(10);
+    expect(methods(context).filter(t => t === "git.status")).toHaveLength(11);
   });
 
   it("clears the message after a commit, keeps it when the status moved, and posts any other refusal as an error notification titled Commit", async () => {

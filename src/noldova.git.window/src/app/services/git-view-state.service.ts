@@ -17,6 +17,7 @@ import {
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { GitForcePushDialogComponent } from "../components/git-force-push-dialog/git-force-push-dialog.component.ts";
+import { GitDiscardOutcome } from "../enums/git-discard-outcome.ts";
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileLayout } from "../enums/git-file-layout.ts";
 import { GitViewPhase } from "../enums/git-view-phase.ts";
@@ -286,21 +287,35 @@ export class GitViewStateService {
     this.folded.set(folded);
   }
 
-  public discardAsync(paths: readonly string[]): Promise<boolean> {
-    return this.discardWithAsync((folder, basedOn) => this.client.discardAsync(folder, paths, basedOn));
+  // Discards the paths, based on the status whose fingerprint is given, the one a dialog counted from, or else the status shown when it runs.
+  public discardAsync(paths: readonly string[], basedOn: string | null = null): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAsync(folder, paths, at));
   }
 
-  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the status the call is based on.
-  public discardAllAsync(): Promise<boolean> {
-    return this.discardWithAsync((folder, basedOn) => this.client.discardAllAsync(folder, basedOn));
+  // The fingerprint of the status the view shows, which a dialog keeps to base its write on what it counted.
+  public shownFingerprint(): string | null {
+    return this.status()?.fingerprint ?? null;
   }
 
-  private discardWithAsync(discard: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
-    return this.writeAsync(Resources.discardLabel, async (folder, basedOn) => {
-      await discard(folder, basedOn);
+  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the status whose fingerprint is given.
+  public discardAllAsync(basedOn: string | null): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAllAsync(folder, at));
+  }
+
+  // A discard based on a given status that the repository moved past is refused as Stale with no notification, and answers Moved once the view has read the status again.
+  private async discardWithAsync(basedOn: string | null, discard: (folder: string, basedOn: string) => Promise<void>): Promise<GitDiscardOutcome> {
+    let isMoved: boolean = false;
+    const isWritten: boolean = await this.writeAsync(Resources.discardLabel, async (folder, current) => {
+      try {
+        await discard(folder, basedOn ?? current);
+      } catch (error) {
+        isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
+        throw error;
+      }
       const entry: GitJournalEntry | null = (await this.readJournalAsync(folder))?.entries.at(-1) ?? null;
       this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
     });
+    return isWritten ? GitDiscardOutcome.Discarded : isMoved ? GitDiscardOutcome.Moved : GitDiscardOutcome.NotDiscarded;
   }
 
   public undoDiscardAsync(): Promise<boolean> {

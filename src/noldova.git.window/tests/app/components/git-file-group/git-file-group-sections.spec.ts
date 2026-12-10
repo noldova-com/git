@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ConflictKind, FileState, GitJournal, type StatusEntry } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitJournal, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -124,5 +124,49 @@ describe("GitFileGroupComponent's section headers", () => {
       ["git.stage", { folder, paths: [], basedOn: "f1", all: true }],
       ["git.unstage", { folder, paths: [], basedOn: "f1", all: true }]
     ]);
+  });
+
+  it("discards only what its dialog counted, leaving submodules out, and asks again with the new counts when the status moved while the dialog was open, unless nothing is left to discard", async () => {
+    const submodule: StatusEntry = new StatusEntry("lib", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, new SubmoduleStatus(true, false, false), null, null);
+    let shown: readonly StatusEntry[] = [GitFileRows.changed("c1.ts"), untracked("n1.ts"), submodule];
+    let fingerprint: string = "f1";
+    const basedOn = (request: unknown): unknown => (request as { readonly basedOn: unknown }).basedOn;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson(), "git.status": () => GitFixtures.status(shown, null, { fingerprint }).toJson(),
+      "git.discard": () => basedOn(view.requested("git.discard").at(-1)) === fingerprint ? null : GitFixtures.failure(FailureCode.Stale)
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const writes = [vi.spyOn(view.state, "discardAllAsync")];
+    const dialogText = (): string => document.querySelector("nol-git-discard-dialog .text")?.textContent ?? "";
+
+    view.find("nol-git-file-group:nth-of-type(1) .discard-all").click();
+    await view.untilAsync(() => dialogText() !== "");
+    const counted: string = dialogText();
+    shown = [...shown, untracked("n2.ts")];
+    fingerprint = "f2";
+    await view.state.refreshAsync();
+    await rows.answerDiscardAsync(".discard", writes);
+    await view.untilAsync(() => dialogText() !== "");
+    const recounted: string = dialogText();
+    await rows.answerDiscardAsync(".discard", writes);
+    view.find(".discard-all").click();
+    await view.untilAsync(() => dialogText() !== "");
+    shown = [submodule];
+    fingerprint = "f3";
+    await view.state.refreshAsync();
+    await rows.answerDiscardAsync(".discard", writes);
+    await view.untilAsync(() => view.texts(".count").join() === "1");
+    const asked: boolean = !Object.isNull(document.querySelector("nol-git-discard-dialog"));
+
+    expect([counted, recounted]).toEqual([
+      "The changes to both files in the working folder will be lost: the tracked ones go back to what is staged, and the one new file is deleted. A checkpoint is kept, so you can undo it.",
+      "The changes to all three files in the working folder will be lost: the tracked ones go back to what is staged, and the two new files are deleted. A checkpoint is kept, so you can undo it."
+    ]);
+    expect(view.requested("git.discard")).toEqual([
+      { folder: GitFixtures.folder, paths: [], basedOn: "f1", all: true },
+      { folder: GitFixtures.folder, paths: [], basedOn: "f2", all: true },
+      { folder: GitFixtures.folder, paths: [], basedOn: "f2", all: true }
+    ]);
+    expect([view.context.callsOf("postNotificationAsync"), asked, view.find(".discard-all").hasAttribute("disabled")]).toEqual([[], false, true]);
   });
 });

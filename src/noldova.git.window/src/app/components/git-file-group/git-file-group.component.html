@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
   <nol-git-file-layout-button nolSectionHeaderAction class="layout" [layout]="state.fileLayout" />
   @if (group().kind === kinds.Changes) {
     <button nolSectionHeaderAction nol-icon-button type="button" class="discard-all" [icon]="resources.discardIcon" [label]="resources.discardAllLabel"
-      [nolTooltip]="resources.discardAllLabel" [disabled]="state.busy()" (click)="discardAllAsync()"></button>
+      [nolTooltip]="resources.discardAllLabel" [disabled]="state.busy() || discardable().length === 0" (click)="discardAllAsync()"></button>
   }
   @if (foldable) {
     @let moveAllLabel = group().kind === kinds.Staged ? resources.unstageAllLabel : resources.stageAllLabel;
