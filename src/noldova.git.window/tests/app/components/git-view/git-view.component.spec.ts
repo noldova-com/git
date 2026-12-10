@@ -628,7 +628,7 @@ describe("GitViewComponent", () => {
 
     await view.waitForAsync("[role=status]");
     const notice: readonly string[] = view.texts("[role=status] > *");
-    const reads: number = view.requested("git.status").length;
+    const reads: number = view.uncountedReads();
     watchFails = false;
     const follows = vi.spyOn(view.state, "followAgainAsync");
     await view.clickAsync("[role=status] .banner-action");
@@ -636,7 +636,7 @@ describe("GitViewComponent", () => {
     await view.fixture.whenStable();
 
     expect(notice).toEqual(["sync_problem", "Changes made outside the Git view aren't followed, since the folder couldn't be watched: no watch", "Check again"]);
-    expect([view.requested("git.watch").length, view.requested("git.status").length]).toEqual([2, reads + 1]);
+    expect([view.requested("git.watch").length, view.uncountedReads()]).toEqual([2, reads + 1]);
     expect(view.all("[role=status]")).toHaveLength(0);
   });
 

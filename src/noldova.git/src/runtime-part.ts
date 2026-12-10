@@ -50,6 +50,7 @@ import {
   GitResolveParams,
   GitSaveFileParams,
   GitStatusEntriesParams,
+  GitStatusParams,
   GitPredictParams,
   GitRebaseCheckParams,
   GitRebaseParams,
@@ -141,6 +142,7 @@ export class RuntimePart implements IRuntimePart {
   private context: IRuntimePartContext | null = null;
   private readonly reads: KeyQueue = new KeyQueue();
   private monitor: ChangeMonitor | null = null;
+  private pages: StatusPages | null = null;
   private readonly branches: SessionBranches = new SessionBranches();
   private tools: GitTools | null = null;
   private work: WriteWork | null = null;
@@ -168,6 +170,8 @@ export class RuntimePart implements IRuntimePart {
     this.tools = null;
     await this.monitor?.disposeAsync();
     this.monitor = null;
+    this.pages?.dispose();
+    this.pages = null;
     this.context = null;
   }
 
@@ -203,30 +207,33 @@ export class RuntimePart implements IRuntimePart {
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
     const pages = new StatusPages();
+    this.pages = pages;
     const register = <T extends IFolderParams>(
       name: string,
       parse: (payload: unknown) => T,
-      read: (folders: RepositoryFolders, params: T, signal: AbortSignal) => Promise<IJsonAnswer>): void =>
+      read: (folders: RepositoryFolders, params: T, signal: AbortSignal) => Promise<IJsonAnswer>,
+      laneOf: (top: string, params: T) => string = top => `${top}\u0000${name}`): void =>
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
           const params = parse(request.payload);
           const folders = await repositories.readAsync(params.folder);
-          const lane = name === GitNames.statusMethod ? folders.top : `${folders.top}\u0000${name}`;
+          const lane = laneOf(folders.top, params);
           return (await sharedReads.runAsync(lane, `${name}\u0000${JSON.stringify(request.payload)}`, request.signal,
             signal => read(folders, params, signal))).toJson();
         })
       });
-    register(GitNames.statusMethod, t => GitFolderParams.fromJson(t), async (folders, _params, signal) => {
+    register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
       const generation = monitor.generationOf(folders.top);
-      const status = await statuses.readAsync(folders, signal);
+      const status = await (params.counted ? statuses.readAsync(folders, signal) : statuses.readUncountedAsync(folders, signal));
       monitor.observe(folders.top, generation, status.fingerprint);
 
-      return pages.firstOf(folders.top, status);
-    });
+      return pages.firstOf(folders.top, status, params.counted);
+    }, (top, params) => params.counted ? top : `${top}\u0000${GitNames.statusMethod}`);
     register(GitNames.statusEntriesMethod, t => GitStatusEntriesParams.fromJson(t),
       async (folders, params) => pages.pageAt(folders.top, params.fingerprint, params.skip));
-    register(GitNames.diffMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.readAsync(folders.top, params.scope, [], signal));
-    register(GitNames.diffTotalsMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.countAsync(folders.top, params.scope, signal));
+    const pathsOf = (params: GitDiffParams): readonly string[] => Object.isNull(params.path) ? [] : [params.path];
+    register(GitNames.diffMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.readAsync(folders.top, params.scope, pathsOf(params), signal));
+    register(GitNames.diffTotalsMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.countAsync(folders.top, params.scope, signal, pathsOf(params)));
     register(GitNames.branchesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => branches.readAsync(folders.top, signal));
     register(GitNames.mergedBranchesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => branches.readMergedAsync(folders.top, signal));
     register(GitNames.remoteTracksMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => branches.readRemoteTracksAsync(folders.top, signal));

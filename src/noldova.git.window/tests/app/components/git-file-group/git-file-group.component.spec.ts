@@ -228,7 +228,7 @@ describe("GitFileGroupComponent", () => {
     expect(lines).toEqual(["div|meta-line|@@ -1,1 +1,2 @@Stage hunk", "div|| a", "button|removed-line|-b", "button|added-line|+c"]);
     expect(wrapped).toEqual([true, "true"]);
     expect([row.querySelector(".diff"), row.querySelector(".wrap")]).toEqual([null, null]);
-    expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Worktree" } }]);
+    expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "docs/c.md" }]);
   });
 
   it("chooses added and removed lines, stages a hunk's chosen lines or the whole hunk, and unstages a staged file's hunk, its action at the hunk's end", async () => {
@@ -367,7 +367,7 @@ describe("GitFileGroupComponent", () => {
 
     expect([reading, failed, GitFileRows.diffTextOf(row)]).toEqual(["Reading the diff…", "The diff timed out.", "Git shows no lines for this file."]);
     expect(view.requested("git.diff")).toEqual([
-      { folder: GitFixtures.folder, scope: { kind: "Staged" } }, { folder: GitFixtures.folder, scope: { kind: "Staged" } }
+      { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }, { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }
     ]);
   });
 

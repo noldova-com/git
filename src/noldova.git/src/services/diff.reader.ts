@@ -55,8 +55,8 @@ export class DiffReader {
     return new GitDiff(diff.files, diff.totalBytes, diff.omittedFiles, true, await this.countFilteredAsync(worktree, scope, paths, filters, signal));
   }
 
-  public async countAsync(worktree: string, scope: DiffScope, signal?: AbortSignal): Promise<DiffTotals> {
-    const totals: DiffTotals | null = await this.countFilteredAsync(worktree, scope, [], await this.filters.readAsync(worktree, signal), signal);
+  public async countAsync(worktree: string, scope: DiffScope, signal?: AbortSignal, paths: readonly string[] = []): Promise<DiffTotals> {
+    const totals: DiffTotals | null = await this.countFilteredAsync(worktree, scope, paths, await this.filters.readAsync(worktree, signal), signal);
     if (Object.isNull(totals))
       throw new UnreadableOutputException(Resources.numstatCommand, Resources.lineCountsPart);
     return totals;

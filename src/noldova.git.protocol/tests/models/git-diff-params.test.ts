@@ -22,6 +22,22 @@ describe("GitDiffParams", () => {
     assert.deepEqual(GitDiffParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
   });
 
+  it("keeps the one file it reads, written only when set, and reads it back", () => {
+    const params = new GitDiffParams("/repo", new DiffScope(DiffScopeKind.Worktree), "src/a.ts");
+
+    assert.deepEqual([params.path, new GitDiffParams("/repo", new DiffScope(DiffScopeKind.Worktree)).path], ["src/a.ts", null]);
+    assert.deepEqual(params.toJson(), { folder: "/repo", scope: { kind: "Worktree" }, path: "src/a.ts" });
+    assert.deepEqual(GitDiffParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+  });
+
+  it("refuses a file path that is absolute, climbs out of the folder or isn't a string, naming its path", () => {
+    const scope = { kind: "Worktree" };
+
+    assert.throws(() => new GitDiffParams("/repo", new DiffScope(DiffScopeKind.Worktree), "/etc/passwd"), { name: "ProtocolFieldException", field: "path" });
+    assert.throws(() => GitDiffParams.fromJson({ folder: "/repo", scope, path: "../a.ts" }), { name: "ProtocolFieldException", field: "$.path" });
+    assert.throws(() => GitDiffParams.fromJson({ folder: "/repo", scope, path: 1 }), { name: "JsonException", path: "$.path" });
+  });
+
   it("refuses a relative folder, a missing, null or invalid scope and an unknown field, naming its path", () => {
     const scope = { kind: "Staged" };
 

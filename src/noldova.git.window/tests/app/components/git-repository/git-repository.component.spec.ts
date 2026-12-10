@@ -399,7 +399,7 @@ describe("GitRepositoryComponent", () => {
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
     await domAsync(() => !Object.isNull(element.querySelector("button[title=feature]")));
-    const statusReadsOf = (read: string): number => context.callsOf("requestAsync").filter(t => t[0] === "git.status" && JSON.stringify(t[1]) === JSON.stringify({ folder: read })).length;
+    const statusReadsOf = (read: string): number => context.callsOf("requestAsync").filter(t => t[0] === "git.status" && JSON.stringify(t[1]) === JSON.stringify({ folder: read, counted: false })).length;
     const other: string = "/work/other";
 
     element.querySelector<HTMLButtonElement>(".fetch-all")?.click();

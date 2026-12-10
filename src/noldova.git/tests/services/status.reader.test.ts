@@ -256,6 +256,27 @@ describe("StatusReader", () => {
     ]);
   });
 
+  test("reads the same status uncounted, every line count null and the same fingerprint, without running git's numstat", async () => {
+    await repository.writeAsync("a.txt", "one\ntwo\n");
+    await repository.runGitAsync(["add", "a.txt"]);
+    await repository.writeAsync("a.txt", "one\n");
+    await repository.writeAsync("new.txt", "x\ny\n");
+    const counted = await readAsync();
+    const runs = vi.spyOn(ProgramRunner.prototype, "runAsync");
+    let uncounted: GitStatus;
+    let ranNumstat: boolean;
+    try {
+      uncounted = await reader.readUncountedAsync(await repositories.readAsync(repository.folder));
+      ranNumstat = runs.mock.calls.some(([run]) => run.arguments.includes("--numstat"));
+    } finally {
+      runs.mockRestore();
+    }
+
+    assert.deepEqual([states(uncounted.entries), uncounted.entries.map(t => [t.indexCounts, t.worktreeCounts]), uncounted.fingerprint],
+      [states(counted.entries), [[null, null], [null, null]], counted.fingerprint]);
+    assert.equal(ranNumstat, false);
+  });
+
   test("names the remote the branch works with, else the only remote, and none when it can't tell", async () => {
     await repository.runGitAsync(["remote", "add", "origin", "https://person:token-value@host.example/team/repo.git"]);
     assert.deepEqual((await readAsync()).remote?.toJson(), { name: "origin", host: "host.example", path: "team/repo", transport: RemoteTransport.Https });

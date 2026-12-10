@@ -70,6 +70,7 @@ import {
   GitStatus,
   GitStatusEntries,
   GitStatusEntriesParams,
+  GitStatusParams,
   GitTagAtParams,
   GitTagParams,
   GitUndoCancelParams,
@@ -86,6 +87,7 @@ import { RequestTooLargeException } from "../exceptions/request-too-large.except
 import { Resources } from "../../resources.ts";
 
 export class GitRuntimeClient {
+  private static readonly sameTurnReads: WeakMap<IWindowPartContext, Map<string, Promise<GitStatus>>> = new WeakMap<IWindowPartContext, Map<string, Promise<GitStatus>>>();
   private readonly context: IWindowPartContext;
 
   public constructor(context: IWindowPartContext) {
@@ -117,9 +119,29 @@ export class GitRuntimeClient {
     return error instanceof RuntimeRequestException && error.code === DesktopCode.Cancelled;
   }
 
-  public async statusAsync(folder: string): Promise<GitStatus> {
+  // Reads the folder's status; only a counted read carries each changed path's line counts, which on a large status take most of its time.
+  // Reads asked for in the same turn of the event loop, as every part of the window asks on one git.changed, share one read: each began after the same
+  // change, so one answer serves them all, and a read asked for later starts its own.
+  public statusAsync(folder: string, counted: boolean = false): Promise<GitStatus> {
+    let reads: Map<string, Promise<GitStatus>> | undefined = GitRuntimeClient.sameTurnReads.get(this.context);
+    if (Object.isUndefined(reads)) {
+      reads = new Map<string, Promise<GitStatus>>();
+      GitRuntimeClient.sameTurnReads.set(this.context, reads);
+    }
+    const key: string = `${folder}\u0000${String(counted)}`;
+    const shared: Promise<GitStatus> | undefined = reads.get(key);
+    if (!Object.isUndefined(shared))
+      return shared;
+    const read: Promise<GitStatus> = this.readStatusAsync(folder, counted);
+    const turn: Map<string, Promise<GitStatus>> = reads;
+    turn.set(key, read);
+    queueMicrotask(() => turn.delete(key));
+    return read;
+  }
+
+  private async readStatusAsync(folder: string, counted: boolean): Promise<GitStatus> {
     for (let attempt = 1; ; attempt++) {
-      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitStatusParams(folder, counted).toJson()));
       try {
         return await this.restOfAsync(folder, status);
       } catch (error) {
@@ -181,8 +203,9 @@ export class GitRuntimeClient {
     return GitHooks.fromJson(await this.context.requestAsync(GitNames.pullHooksMethod, new GitFolderParams(folder).toJson()));
   }
 
-  public async diffAsync(folder: string, scope: DiffScope): Promise<GitDiff> {
-    return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope).toJson()));
+  // Reads the diff of every changed file, or of the one file at the path.
+  public async diffAsync(folder: string, scope: DiffScope, path: string | null = null): Promise<GitDiff> {
+    return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path).toJson()));
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {

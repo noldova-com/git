@@ -50,15 +50,28 @@ export class StatusReader {
   }
 
   public async readAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {
+    return await this.readCountingAsync(folders, true, signal);
+  }
+
+  // Reads the status with every entry's line counts left null: counting is most of a large status's time, and a write's check, the change monitor and a list
+  // shown before its counts need none.
+  public async readUncountedAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {
+    return await this.readCountingAsync(folders, false, signal);
+  }
+
+  private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal): Promise<GitStatus> {
     const filters = await this.filters.readAsync(folders.top, signal);
     const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(filters), folders.top, StatusReader.LIMITS, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);
-    const checked = await this.pointers.cleanAsync(folders.top, parsed.entries, signal);
-    const [entries, fingerprint, operation, remote, upstreamId, fetchedAt] = await Promise.all([
-      this.counts.countAsync(folders.top, checked.entries, filters, signal),
-      this.readFingerprintAsync(folders, result.output, parsed, signal),
+    // The fingerprint stats every changed file as git listed it, so it runs while the LFS check reads the pointers.
+    const [checked, fingerprint] = await Promise.all([
+      this.pointers.cleanAsync(folders.top, parsed.entries, signal),
+      this.readFingerprintAsync(folders, result.output, parsed, signal)
+    ]);
+    const [entries, operation, remote, upstreamId, fetchedAt] = await Promise.all([
+      counted ? this.counts.countAsync(folders.top, checked.entries, filters, signal) : checked.entries,
       OperationReader.readAsync(folders.gitFolder),
       this.remotes.readAsync(folders.top, parsed.branch, signal),
       this.readUpstreamIdAsync(folders.top, parsed.upstream, signal),

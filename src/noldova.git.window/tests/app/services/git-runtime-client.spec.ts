@@ -85,10 +85,12 @@ describe("GitRuntimeClient", () => {
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 
     expect(await client.statusAsync(folder)).toEqual(status);
+    expect(await client.statusAsync(folder, true)).toEqual(status);
     expect(await client.branchesAsync(folder)).toEqual(branches);
     expect(await client.diffAsync(folder, new DiffScope(DiffScopeKind.Staged))).toEqual(diff);
     expect(await client.pullHooksAsync(folder)).toEqual(hooks);
     expect(context.callsOf("requestAsync")).toEqual([
+      ["git.status", { folder, counted: false }],
       ["git.status", { folder }],
       ["git.branches", { folder }],
       ["git.diff", { folder, scope: { kind: "Staged" } }],
@@ -107,7 +109,7 @@ describe("GitRuntimeClient", () => {
 
     expect(await new GitRuntimeClient(context).statusAsync(folder)).toEqual(new GitStatus("main", null, null, entries, true, "f2", null, null, 1, null));
     expect(context.callsOf("requestAsync")).toEqual([
-      ["git.status", { folder }],
+      ["git.status", { folder, counted: false }],
       ["git.statusEntries", { folder, fingerprint: "f2", skip: 2 }],
       ["git.statusEntries", { folder, fingerprint: "f2", skip: 3 }]
     ]);
@@ -134,6 +136,22 @@ describe("GitRuntimeClient", () => {
       "status", "page of f1", "status",
       "status", "page of f3", "status", "page of f4", "status", "page of f5",
       "status", "page of f6"]);
+  });
+
+  it("shares one read among the reads of a folder asked for in the same turn, counted apart from uncounted, and reads again in a later turn", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let reads: number = 0;
+    GitFixtures.answerWith(context, { "git.status": () => new GitStatus("main", null, null, [], false, `f${++reads}`, null, null).toJson() });
+    const first: GitRuntimeClient = new GitRuntimeClient(context);
+    const second: GitRuntimeClient = new GitRuntimeClient(context);
+
+    const turn: readonly Promise<GitStatus>[] = [first.statusAsync(folder), second.statusAsync(folder), first.statusAsync(folder, true), second.statusAsync("/work/other")];
+    const shared: boolean = turn[0] === turn[1];
+    const fingerprints: readonly string[] = (await Promise.all(turn)).map(t => t.fingerprint);
+    const later: string = (await second.statusAsync(folder)).fingerprint;
+
+    expect([shared, fingerprints.length, new Set(fingerprints.slice(1)).size, later]).toEqual([true, 4, 3, "f4"]);
+    expect(context.callsOf("requestAsync").map(t => t[1])).toEqual([{ folder, counted: false }, { folder }, { folder: "/work/other", counted: false }, { folder, counted: false }]);
   });
 
   it("reads an author's picture by their email, and parses the answer", async () => {

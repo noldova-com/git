@@ -49,7 +49,7 @@ export class GitWriteTool implements IToolHandler {
     let result: ToolResult;
     try {
       const folders = await this.repositories.readAsync(folder);
-      const before = await this.reads.runAsync(folders.top, () => this.statuses.readAsync(folders, call.signal));
+      const before = await this.reads.runAsync(folders.top, () => this.statuses.readUncountedAsync(folders, call.signal));
       await this.writes.runAsync(folders, before.fingerprint, this.create(folders.top, before.fingerprint, call), call, call.signal);
       result = await this.afterAsync(folders);
     } catch (error) {
