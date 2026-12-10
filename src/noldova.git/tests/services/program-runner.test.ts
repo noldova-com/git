@@ -120,16 +120,31 @@ describe("ProgramRunner", () => {
     assert.deepEqual(argumentsOf(), [["git", ...check], cached, cached, ["git", ...check], cached, ["git", ...check], plain, ["gh", "print"], plain]);
   });
 
-  test("keeps the platform's settings when it can't read the working folder's configuration", async () => {
+  test("keeps the platform's settings when it can't read the working folder's configuration, and reads it again on the next run", async () => {
+    const fileCache: readonly string[] = ["-c", "core.fscache=true"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
+    let refused = 1;
     const context = {
       startProcessAsync: (request: Parameters<typeof supervisor.context.startProcessAsync>[0]) =>
-        request.arguments.includes("core.fscache") ? Promise.reject(new Error("No process.")) : supervisor.context.startProcessAsync(request)
+        request.arguments.includes("core.fscache") && refused-- > 0 ? Promise.reject(new Error("No process.")) : supervisor.context.startProcessAsync(request)
     };
+    await repository.runGitAsync(["config", "core.fscache", "false"]);
+    const odd = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => odd.disposeAsync());
+    await odd.runGitAsync(["config", "core.fscache", "maybe"]);
+    const reading = new ProgramRunner(context, null, fileCache);
 
-    const result = await new ProgramRunner(context, null, ["-c", "core.fscache=true"]).runAsync(ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), repository.folder, limits));
+    const first = await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(repository.folder));
+    await reading.runAsync(read(odd.folder));
+    await reading.runAsync(read(odd.folder));
 
-    assert.equal(result.output.toString(), "true\n");
-    assert.deepEqual(supervisor.requests.map(t => t.arguments), [["-c", "core.fsmonitor=false", "--no-optional-locks", "-c", "core.fscache=true", "rev-parse", "--is-inside-work-tree"]]);
+    const kept: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    assert.equal(first.output.toString(), "true\n");
+    assert.deepEqual(supervisor.requests.map(t => t.arguments), [kept, check, plain, plain, check, kept, check, kept]);
   });
 
   test("a read gets its input on standard input, and a program that never reads it still finishes", async () => {

@@ -78,9 +78,14 @@ export class ProgramRunner {
     return await read;
   }
 
+  // A read that fails, as git that can't start or a value that isn't a boolean, keeps the settings for this run and is not remembered, so the next run reads again.
   private async readSettingsAsync(folder: string): Promise<readonly string[]> {
     const result = await this.launchAsync(ProgramRun.readGit(ProgramRunner.FILE_CACHE, folder, ProgramRunner.FILE_CACHE_LIMITS), []).catch(() => null);
-    return result?.exit.code === 0 && result.output.toString(Resources.utf8Encoding).trim() === Resources.configFalse ? [] : this.settings;
+    if (Object.isNull(result) || (result.exit.code !== 0 && result.exit.code !== Resources.configNotFoundExitCode)) {
+      this.folderSettings.delete(folder);
+      return this.settings;
+    }
+    return result.exit.code === 0 && result.output.toString(Resources.utf8Encoding).trim() === Resources.configFalse ? [] : this.settings;
   }
 
   private async launchAsync(run: ProgramRun, settings: readonly string[]): Promise<ProgramResult> {
