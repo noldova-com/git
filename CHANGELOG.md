@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.39
+
+- The Git module keeps out of the home folder's protected folders (#457, #456):
+  - "Add repositories" doesn't walk into them, whether its scan starts at the home folder or above it. On macOS they are `Desktop`, `Documents`, `Downloads`, `Library`, `Movies`, `Music`, `Pictures` and `Public`; other systems have none.
+  - The module never watches the files of a worktree that is the home folder or holds it. On macOS, where git would read the protected folders, such a worktree gets no background `git status` either and is read again when the person acts in it; on other systems it is checked every 5 seconds while it shows. The module's log says which.
+- The packages take desktop 0.0.41:
+  - `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.41 instead of 0.0.40.
+  - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.41, and the three modules need Noldova Desktop 0.0.41 or later.
+
+  So an app moves its desktop packages to 0.0.41 with them (#462, #461).
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.18 instead of 0.0.17, so an app on Checkpoints 0.0.18 keeps one copy of the protocol (#471, #468).
+
 ## 0.0.38
 
 - The Git module marks the approval details whose value already says what it is with Noldova Desktop's `isBare`, so an app can show them without their labels: a commit's Message and Files, the Files of stage, unstage and resolve conflict, a branch switch's Changes and a push's Commits. Every other detail keeps its label, and the values are unchanged (#453, #452).
