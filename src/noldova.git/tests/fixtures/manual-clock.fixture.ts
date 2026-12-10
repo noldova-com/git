@@ -6,15 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 import type { IClock } from "../../src/interfaces/i-clock.ts";
-
-interface IManualTimer {
-  readonly at: number;
-  readonly run: () => void;
-}
+import { ManualTimer } from "./manual-timer.fixture.ts";
 
 // A clock a test moves by hand: its time stands still until advanced, and a callback runs once the time reaches its delay.
 export class ManualClock implements IClock {
-  private readonly timers: Set<IManualTimer> = new Set<IManualTimer>();
+  private readonly timers: Set<ManualTimer> = new Set<ManualTimer>();
   private time: number = 0;
 
   public get pending(): number {
@@ -26,7 +22,7 @@ export class ManualClock implements IClock {
   }
 
   public after(milliseconds: number, run: () => void): () => void {
-    const timer: IManualTimer = { at: this.time + milliseconds, run };
+    const timer: ManualTimer = new ManualTimer(this.time + milliseconds, run);
     this.timers.add(timer);
 
     return () => this.timers.delete(timer);

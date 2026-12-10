@@ -12,19 +12,14 @@ import { GitStatus, GitStatusEntries, type StatusEntry } from "@noldova/git.prot
 import { StatusPageMovedException } from "../exceptions/status-page-moved.exception.ts";
 import type { IClock } from "../interfaces/i-clock.ts";
 import { Resources } from "../resources.ts";
+import { HeldStatus } from "./held-status.ts";
 import { SystemClock } from "./system-clock.ts";
-
-interface IHeldStatus {
-  readonly status: GitStatus;
-  readonly counted: boolean;
-  usedAt: number;
-}
 
 // Holds the last statuses read past one page, per folder, so each reader pages through the status it was answered even while later reads, counted or not, come in.
 // A status that fits one page means the folder has moved on, and lets them all go; a status no read or page has used for the idle time goes too, and a folder
 // with none left, so a repository the view stops reading holds nothing.
 export class StatusPages {
-  private readonly held: Map<string, IHeldStatus[]> = new Map<string, IHeldStatus[]>();
+  private readonly held: Map<string, HeldStatus[]> = new Map<string, HeldStatus[]>();
   private readonly characters: number;
   private readonly kept: number;
   private readonly idle: number;
@@ -48,7 +43,7 @@ export class StatusPages {
       return status;
     }
     const held = (this.held.get(top) ?? []).filter(t => t.status.fingerprint !== status.fingerprint || t.counted !== counted);
-    held.push({ status, counted, usedAt: this.clock.now() });
+    held.push(new HeldStatus(status, counted, this.clock.now()));
     this.held.set(top, held.slice(-this.kept));
     this.schedule();
 
