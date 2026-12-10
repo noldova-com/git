@@ -632,6 +632,8 @@ export class Resources {
   public static readonly filesReadAtOnce: number = 32;
   public static readonly statusPageCharacters: number = 4 * 1024 * 1024;
   public static readonly statusPagesKept: number = 4;
+  // How long a held status stays once no read or page has used it: far longer than a reader takes to page through it.
+  public static readonly statusPagesIdleMilliseconds: number = 30_000;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];

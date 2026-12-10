@@ -142,6 +142,7 @@ export class RuntimePart implements IRuntimePart {
   private context: IRuntimePartContext | null = null;
   private readonly reads: KeyQueue = new KeyQueue();
   private monitor: ChangeMonitor | null = null;
+  private pages: StatusPages | null = null;
   private readonly branches: SessionBranches = new SessionBranches();
   private tools: GitTools | null = null;
   private work: WriteWork | null = null;
@@ -169,6 +170,8 @@ export class RuntimePart implements IRuntimePart {
     this.tools = null;
     await this.monitor?.disposeAsync();
     this.monitor = null;
+    this.pages?.dispose();
+    this.pages = null;
     this.context = null;
   }
 
@@ -204,6 +207,7 @@ export class RuntimePart implements IRuntimePart {
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
     const pages = new StatusPages();
+    this.pages = pages;
     const register = <T extends IFolderParams>(
       name: string,
       parse: (payload: unknown) => T,

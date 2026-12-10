@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 
-import { describe, test } from "vitest";
+import { afterEach, describe, test, vi } from "vitest";
 
 import { FileState, GitStatus, GitStatusEntries, LineCounts, StatusEntry } from "@noldova/git.protocol";
 
@@ -22,6 +22,50 @@ describe("StatusPages", () => {
 
   const other = (fingerprint: string): GitStatus => new GitStatus("main", null, null, entries, true, fingerprint, null, null, 2, null);
   const counted = entries.map(t => new StatusEntry(t.path, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, new LineCounts(3, 1)));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("lets a status go once no read or page has used it for the idle time, and forgets a folder with none left", () => {
+    let now = 0;
+    const pages = new StatusPages(size * 2.5, 4, 30_000, () => now);
+    pages.firstOf("/r", status, true);
+    pages.firstOf("/s", other("f2"), false);
+
+    now = 20_000;
+    const used = pages.pageAt("/r", "f1", 2);
+    now = 31_000;
+    const folders = [...pages.folders];
+    const late = (): GitStatusEntries => pages.pageAt("/s", "f2", 2);
+    assert.throws(late, StatusPageMovedException);
+    const kept = [...pages.folders];
+    now = 51_000;
+    assert.throws(() => pages.pageAt("/r", "f1", 2), StatusPageMovedException);
+
+    assert.deepEqual([used, folders, kept, pages.folders], [new GitStatusEntries(entries.slice(2, 4), true), ["/r", "/s"], ["/r"], []]);
+    pages.dispose();
+  });
+
+  test("lets idle statuses go on a timer when no read comes, keeping one timer while any is held, and lets all go when disposed", () => {
+    vi.useFakeTimers();
+    const pages = new StatusPages(size * 2.5, 4, 30_000);
+    pages.firstOf("/r", status, true);
+    pages.firstOf("/s", other("f2"), false);
+    const timers = vi.getTimerCount();
+
+    vi.advanceTimersByTime(20_000);
+    pages.pageAt("/r", "f1", 2);
+    vi.advanceTimersByTime(10_000);
+    const afterFirst = [[...pages.folders], vi.getTimerCount()];
+    vi.advanceTimersByTime(30_000);
+    const afterSecond = [[...pages.folders], vi.getTimerCount()];
+    pages.firstOf("/r", status, true);
+    pages.dispose();
+    pages.dispose();
+
+    assert.deepEqual([timers, afterFirst, afterSecond, pages.folders, vi.getTimerCount()], [1, [["/r"], 1], [[], 0], [], 0]);
+  });
 
   test("answers a status that fits one page as it is, and holds no pages of it", () => {
     const pages = new StatusPages(size * entries.length);
