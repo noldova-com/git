@@ -11,23 +11,23 @@ LICENSE file in the root directory of this source tree.
     [nolTooltip]="resources.switchBranchLabel" [attr.aria-disabled]="state.busy()" (click)="toggle()">
     <svg class="octicon" viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="resources.branchIconPath" /></svg>
     <span class="branch" data-truncates [nolTooltip]="name()" [nolTooltipTruncated]="true">{{ name() }}</span>
-    <span class="material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.menuOpenIcon : resources.menuClosedIcon }}</span>
+    <span class="chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.menuOpenIcon : resources.menuClosedIcon }}</span>
   </button>
   <nol-git-undo-menu class="recent-actions" />
   <span class="spacer"></span>
+  @if (historyFolder(); as folder) {
+    <button nol-icon-button type="button" class="history" [icon]="resources.historyIcon" [label]="resources.openHistoryTitle" [nolTooltip]="resources.openHistoryTitle"
+      (click)="openHistory(folder)"></button>
+  }
   @if (status().branch !== null) {
     @if (upstream(); as upstream) {
-      <button nol-button type="button" class="pull" [variant]="secondary" [disabled]="!state.canPull()"
-        [nolTooltip]="resources.formatPullHooks(state.pullHooks())" (pointerenter)="loadPullHooks()" (focus)="loadPullHooks()" (click)="pull()">
-        <span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.pullIcon }}</span>{{ resources.formatPull(upstream.behind) }}
-      </button>
-      <button nol-button type="button" class="push" [variant]="secondary" [disabled]="!state.canPush()" (click)="push()">
-        <span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.pushIcon }}</span>{{ resources.formatPush(upstream.ahead) }}
-      </button>
+      <button nol-icon-button type="button" class="pull" [icon]="resources.pullIcon" [label]="resources.formatPull(upstream.behind)" [disabled]="!state.canPull()"
+        [nolTooltip]="resources.formatPullHooks(state.pullHooks())" (pointerenter)="loadPullHooks()" (focus)="loadPullHooks()" (click)="pull()"></button>
+      <button nol-icon-button type="button" class="push" [icon]="resources.pushIcon" [label]="resources.formatPush(upstream.ahead)" [disabled]="!state.canPush()"
+        [nolTooltip]="resources.formatPush(upstream.ahead)" (click)="push()"></button>
     } @else {
-      <button nol-button type="button" class="push" [variant]="secondary" [disabled]="!state.canPush()" (click)="push()">
-        <span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.publishIcon }}</span>{{ resources.publishLabel }}
-      </button>
+      <button nol-icon-button type="button" class="push" [icon]="resources.publishIcon" [label]="resources.publishLabel" [disabled]="!state.canPush()"
+        [nolTooltip]="resources.publishLabel" (click)="push()"></button>
     }
   }
 </div>

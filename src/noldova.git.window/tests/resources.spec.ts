@@ -53,6 +53,7 @@ describe("Resources", () => {
       "Fetches and fast-forwards only. Hooks that will run: post-merge, reference-transaction"
     ]);
     expect(Resources.formatPullHooksFailed("x")).toBe("The Git view couldn't read the hooks a pull runs: x");
+    expect(Resources.formatOpenHistoryFailed("/work/a", "x")).toBe("The Git view couldn't open the history of /work/a: x");
     expect(Resources.formatSigningFailed("x")).toBe("The Git view couldn't read how commits are signed: x");
     expect(Resources.signingNotes).toEqual({ OpenPgp: "Signed with a GPG key", Ssh: "Signed with SSH key", X509: "Signed with an X.509 certificate" });
     expect(Resources.formatWatchFailed("x")).toBe("Changes made outside the Git view aren't followed, since the folder couldn't be watched: x");
@@ -73,6 +74,20 @@ describe("Resources", () => {
     expect([Resources.formatChangedFiles(1), Resources.formatChangedFiles(2), Resources.formatFilesChanged(1), Resources.formatFilesChanged(4)])
       .toEqual(["1 changed file", "2 changed files", "1 file changed", "4 files changed"]);
     expect(Resources.formatMovedFrom("old.ts")).toBe(" from old.ts");
+  });
+
+  it("asks before discarding every change, naming the file count and the new files it deletes, in the singular and the plural", () => {
+    expect([
+      Resources.formatDiscardAll(1, 0, true), Resources.formatDiscardAll(3, 0, false), Resources.formatDiscardAll(1, 1, true), Resources.formatDiscardAll(2, 2, true),
+      Resources.formatDiscardAll(4, 1, true), Resources.formatDiscardAll(12, 3, true)
+    ]).toEqual([
+      "The changes to the one file in the working folder will be lost: each goes back to what is staged. A checkpoint is kept, so you can undo it.",
+      "The changes to all three files in the working folder will be lost: each goes back to what is staged. This can't be undone.",
+      "The one file in the working folder is new, so discarding deletes it. A checkpoint is kept, so you can undo it.",
+      "Both files in the working folder are new, so discarding deletes them. A checkpoint is kept, so you can undo it.",
+      "The changes to all four files in the working folder will be lost: the tracked ones go back to what is staged, and the one new file is deleted. A checkpoint is kept, so you can undo it.",
+      "The changes to all 12 files in the working folder will be lost: the tracked ones go back to what is staged, and the three new files are deleted. A checkpoint is kept, so you can undo it."
+    ]);
   });
 
   it("writes the rebase summary in the singular and the plural", () => {

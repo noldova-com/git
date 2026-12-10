@@ -138,6 +138,7 @@ export class Resources {
   public static readonly noUpstream: string = "No upstream yet";
   public static readonly stageAllLabel: string = "Stage all";
   public static readonly unstageAllLabel: string = "Unstage all";
+  public static readonly discardAllLabel: string = "Discard all";
   public static readonly stageLabel: string = "Stage";
   public static readonly unstageLabel: string = "Unstage";
   public static readonly showDiffLabel: string = "Show the diff";
@@ -489,6 +490,18 @@ export class Resources {
     return `The ${Resources.formatFileCount(files)} in ${folder} ${files === 1 ? "isn't" : "aren't"} tracked, so discarding deletes ${files === 1 ? "it" : "them"}. ${Resources.undoNoteOf(undoable)}`;
   }
 
+  // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
+  public static formatDiscardAll(files: number, untracked: number, undoable: boolean): string {
+    const every: string = files === 1 ? "the one file" : files === 2 ? "both files" : `all ${Resources.formatCount(files)} files`;
+    if (untracked === 0)
+      return `The changes to ${every} in the working folder will be lost: each goes back to what is staged. ${Resources.undoNoteOf(undoable)}`;
+    if (untracked === files)
+      return `${every.charAt(0).toUpperCase()}${every.slice(1)} in the working folder ${files === 1 ? "is" : "are"} new, so discarding deletes ${files === 1 ? "it" : "them"}. `
+        + Resources.undoNoteOf(undoable);
+    return `The changes to ${every} in the working folder will be lost: the tracked ones go back to what is staged, and the ${Resources.formatCount(untracked)} new `
+      + `${untracked === 1 ? "file is" : "files are"} deleted. ${Resources.undoNoteOf(undoable)}`;
+  }
+
   private static formatFileCount(files: number): string {
     return `${Resources.formatCount(files)} ${files === 1 ? "file" : "files"}`;
   }
@@ -546,6 +559,11 @@ export class Resources {
   public static readonly openHistoryCommand: string = "git.openHistory";
   public static readonly openHistoryTitle: string = "Open history";
   public static readonly historyIcon: IconName = "history";
+
+  public static formatOpenHistoryFailed(folder: string, reason: string): string {
+    return `The Git view couldn't open the history of ${folder}: ${reason}`;
+  }
+
   public static readonly graphColorCount: number = 8;
   public static readonly graphRowPixels: number = 28;
   public static readonly centringRenders: number = 5;
@@ -1214,6 +1232,7 @@ export class Resources {
   }
 
   public static readonly recentActionsLabel: string = "Recent actions";
+  public static readonly recentActionsIcon: IconName = "manage_history";
   public static readonly noRecentActions: string = "No actions yet";
   public static readonly forcePushOfferLabel: string = "Force push\u2026";
   public static readonly forcePushTitle: string = "Force push with lease?";

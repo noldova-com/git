@@ -59,6 +59,10 @@
   white-space: nowrap;
 }
 
+.chevron {
+  flex: none;
+}
+
 .recent-actions {
   display: flex;
   flex: none;

@@ -15,7 +15,7 @@ import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
-  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, type GitOperation, GitPrediction,
+  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
   type GitRemote, GitRepositoryScan, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
 } from "@noldova/git.protocol";
 import { onTestFinished } from "vitest";
@@ -61,6 +61,7 @@ export class GitFixtures {
     "git.watch": null, "git.unwatch": null, "git.predict": new GitPrediction(PredictionOutcome.Unavailable, []).toJson(), "git.commandLog": new GitCommandLog([]).toJson(),
     "git.commitSignature": new GitCommitSignature("0".repeat(40), SignatureState.None, null, null).toJson(),
     "git.commitSigning": new GitCommitSigning(false, SigningFormat.OpenPgp).toJson(),
+    "git.pullHooks": new GitHooks([]).toJson(),
     "git.scanRepositories": new GitRepositoryScan(ScanEnd.Repository, []).toJson()
   };
 
