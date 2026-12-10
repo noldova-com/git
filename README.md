@@ -167,11 +167,11 @@ The time is the highest of the latest runs on Linux, both macOS machines and Win
 | `src/noldova.git/tests/services/git-version.reader.test.ts` | 1.8 s | 4 tests start real git for its version. |
 | `src/noldova.git/tests/services/ignored-paths.test.ts` | 1.8 s | 10 tests ask real git which changed paths its rules ignore. |
 | `src/noldova.git/tests/services/rebase-check.reader.test.ts` | 1.8 s | 4 tests check each step of a real rebase plan with git's merge-tree. |
+| `src/noldova.git.window/tests/app/components/git-branch-card/git-branch-card.component.spec.ts` | 1.8 s | 31 specs render the branch card in a browser, open its menu and run its writes against the fake context. |
 | `src/noldova.git/tests/services/branch-at.writer.test.ts` | 1.7 s | 2 tests make real branches at a commit without switching, and read git's refusals. |
 | `src/noldova.git/tests/tools/git-read-tool.test.ts` | 1.6 s | 2 tests run a read tool through Noldova Desktop's tool registry and real git. |
 | `src/noldova.git/tests/tools/tool-text.test.ts` | 1.5 s | 3 tests cut long reads to the agent's limit, item by item. |
 | `src/noldova.git/tests/services/file-texts.reader.test.ts` | 1.5 s | 6 tests read the real index's texts against the worktree's files, with line-ending conversion, folder links and large files. |
-| `src/noldova.git.window/tests/app/components/git-branch-card/git-branch-card.component.spec.ts` | 1.4 s | 19 specs render the branch card in a browser, open its menu and run its writes against the fake context. |
 | `src/noldova.git/tests/services/message-reference.reader.test.ts` | 1.1 s | 5 tests read real commits whose messages name a work item. |
 | `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 0.7 s | 8 specs render the file groups in a browser and open each row's diff. |
 
