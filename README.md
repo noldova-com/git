@@ -171,11 +171,24 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/services/rebase-check.reader.test.ts` | 1.8 s | 4 tests check each step of a real rebase plan with git's merge-tree. |
 | `src/noldova.git.window/tests/app/components/git-branch-card/git-branch-card.component.spec.ts` | 1.8 s | 31 specs render the branch card in a browser, open its menu and run its writes against the fake context. |
 | `src/noldova.git/tests/services/branch-at.writer.test.ts` | 1.7 s | 2 tests make real branches at a commit without switching, and read git's refusals. |
+| `src/noldova.git.window/tests/app/components/git-history/git-history.component.spec.ts` | 1.7 s | 29 specs render the history in a browser, draw its graph, read its pages and show the commit a click or the arrow keys choose. |
 | `src/noldova.git/tests/tools/git-read-tool.test.ts` | 1.6 s | 2 tests run a read tool through Noldova Desktop's tool registry and real git. |
 | `src/noldova.git/tests/tools/tool-text.test.ts` | 1.5 s | 3 tests cut long reads to the agent's limit, item by item. |
 | `src/noldova.git/tests/services/file-texts.reader.test.ts` | 1.5 s | 6 tests read the real index's texts against the worktree's files, with line-ending conversion, folder links and large files. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-focus.spec.ts` | 1.5 s | 3 specs focus the file rows in a browser by mouse, script and keyboard, in forced colours too. |
+| `src/noldova.git.window/tests/app/components/git-pull-request-files/git-pull-request-files-look.spec.ts` | 1.4 s | 4 look tests draw a pull request's folder, file and conflict rows in both modes. |
+| `src/noldova.git.window/tests/app/components/git-commit-detail/git-commit-detail.component.spec.ts` | 1.4 s | 25 specs render a commit's details in a browser, its message, files, parents and their diffs. |
+| `src/noldova.git/tests/services/save-file.writer.test.ts` | 1.3 s | 17 tests save edited files in real repositories, keeping their line endings and byte order mark, and refuse each unsafe write. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-look.spec.ts` | 1.3 s | 4 look tests draw a folder row's actions and an open diff's colours in both modes. |
+| `src/noldova.git.window/tests/app/components/git-history/git-history-selection.spec.ts` | 1.2 s | 7 specs select and scroll to commits asked for in a browser, from the keyboard and from a message's reference. |
+| `src/noldova.git.window/tests/app/components/git-conflict-detail/git-conflict-detail-look.spec.ts` | 1.2 s | 4 look tests draw the Conflict view at the dock's width and narrow, in both modes. |
 | `src/noldova.git/tests/services/message-reference.reader.test.ts` | 1.1 s | 5 tests read real commits whose messages name a work item. |
+| `src/noldova.git.window/tests/app/services/git-runtime-client.spec.ts` | 1.1 s | 29 specs send the window's reads and writes to the runtime and parse each answer, its pages too. |
+| `src/noldova.git.window/tests/app/components/git-repository/git-repository.component.spec.ts` | 1.1 s | 27 specs render the repository's branches, remotes, tags and stashes in a browser and switch branches. |
 | `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 1.0 s | 15 specs render the file groups in a browser, stage, unstage and discard their rows, and open, read and stage each row's diff. |
+| `src/noldova.git/tests/fixtures/file-events.fixture.test.ts` | 1.0 s | 3 tests wait on real file events and name a stall or a slow machine when none arrives. |
+| `src/noldova.git.window/tests/app/components/git-history/git-history-reads.spec.ts` | 1.0 s | 16 specs read the history again in a browser as its folder changes, filter it by path and run its writes. |
+| `src/noldova.git.window/tests/app/components/git-commit-detail-view/git-commit-detail-view-look.spec.ts` | 1.0 s | 6 look tests draw the Commit view at the dock's width, in a narrow column and empty, in both modes. |
 
 A test that never finishes fails at the run's one limit, 160 seconds for each test and hook in `vitest.config.ts`, over three times the slowest file above (3 × 53.0 s is 159.0 s), so a hang fails, naming the test, while a slow machine never fails a test that passes; no test sets a limit of its own.
 
