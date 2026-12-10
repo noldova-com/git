@@ -42,7 +42,7 @@ export class GitBranchCardComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly kinds: typeof GitBranchMenuKind = GitBranchMenuKind;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
-  protected readonly showsHistory: Signal<boolean> = computed(() => GitHistorySelection.isAvailable() && !Object.isNull(this.state.folder()));
+  protected readonly historyFolder: Signal<string | null> = computed(() => GitHistorySelection.isAvailable() ? this.state.folder() : null);
   protected readonly isOpen: WritableSignal<boolean> = signal(false);
   protected readonly query: WritableSignal<string> = signal("");
   protected readonly chosen: WritableSignal<number | null> = signal(null);
@@ -130,10 +130,8 @@ export class GitBranchCardComponent {
     void this.state.loadPullHooksAsync();
   }
 
-  protected openHistory(): void {
-    const folder: string | null = this.state.folder();
-    if (!Object.isNull(folder))
-      void GitHistorySelection.openAsync(this.context, folder);
+  protected openHistory(folder: string): void {
+    void GitHistorySelection.openAsync(this.context, folder);
   }
 
   protected pull(): void {

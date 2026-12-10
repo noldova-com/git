@@ -15,9 +15,9 @@ LICENSE file in the root directory of this source tree.
   </button>
   <nol-git-undo-menu class="recent-actions" />
   <span class="spacer"></span>
-  @if (showsHistory()) {
+  @if (historyFolder(); as folder) {
     <button nol-icon-button type="button" class="history" [icon]="resources.historyIcon" [label]="resources.openHistoryTitle" [nolTooltip]="resources.openHistoryTitle"
-      (click)="openHistory()"></button>
+      (click)="openHistory(folder)"></button>
   }
   @if (status().branch !== null) {
     @if (upstream(); as upstream) {
