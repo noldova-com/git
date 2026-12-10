@@ -11,7 +11,7 @@ LICENSE file in the root directory of this source tree.
     [nolTooltip]="resources.switchBranchLabel" [attr.aria-disabled]="state.busy()" (click)="toggle()">
     <svg class="octicon" viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="resources.branchIconPath" /></svg>
     <span class="branch" data-truncates [nolTooltip]="name()" [nolTooltipTruncated]="true">{{ name() }}</span>
-    <span class="material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.menuOpenIcon : resources.menuClosedIcon }}</span>
+    <span class="chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.menuOpenIcon : resources.menuClosedIcon }}</span>
   </button>
   <nol-git-undo-menu class="recent-actions" />
   <span class="spacer"></span>

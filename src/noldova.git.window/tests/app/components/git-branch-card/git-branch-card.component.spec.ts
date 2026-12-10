@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { GitHooks, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
+import type {} from "@vitest/browser-playwright";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { cdp } from "vitest/browser";
 
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
@@ -321,5 +323,34 @@ describe("GitBranchCardComponent", () => {
     const shownTitle: string = await tooltipAsync(title, remote);
 
     expect([shownName, shownTitle, view.find(".name").getAttribute("aria-label")?.includes(long)]).toEqual([long, remote, true]);
+  });
+
+  it.each([
+    ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "none", "25rem"], ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Dark, "none", "25rem"], ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "active", "25rem"],
+    ["sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole", ThemeMode.Light, "none", "12rem"], ["main", ThemeMode.Light, "none", "25rem"], ["main", ThemeMode.Dark, "none", "25rem"],
+    ["main", ThemeMode.Light, "active", "25rem"]
+  ] as const)("keeps the menu's chevron full size, a kit gap after the name %s, centred on its line, in %s mode, forced colours %s, %s wide", async (branch, mode, forced, width) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });
+    onTestFinished(async () => {
+      await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
+    });
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { branch }).toJson() });
+    view.element.style.width = width;
+    await view.fixture.whenStable();
+
+    const name: DOMRect = view.find(".name").getBoundingClientRect();
+    const text: DOMRect = view.find(".branch").getBoundingClientRect();
+    const chevron: DOMRect = view.find(".chevron").getBoundingClientRect();
+
+    AppearanceFixture.expectPixels(chevron.width, AppearanceFixture.toPixels(1));
+    AppearanceFixture.expectPixels(chevron.height, AppearanceFixture.toPixels(1));
+    AppearanceFixture.expectPixels(chevron.left - text.right, AppearanceFixture.toPixels(0.25));
+    AppearanceFixture.expectPixels((chevron.top + chevron.bottom) / 2, (text.top + text.bottom) / 2);
+    AppearanceFixture.expectPixels(name.right - chevron.right, AppearanceFixture.toPixels(0.25));
+    expect(name.height).toBeGreaterThanOrEqual(24);
+    if (branch !== "main")
+      AppearanceFixture.expectTruncates(view.find(".branch"));
   });
 });
