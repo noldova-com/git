@@ -155,6 +155,7 @@ export class Resources {
   public static readonly messageLabel: string = "Commit message";
   public static readonly messagePlaceholder: string = "Message";
   public static readonly commitLabel: string = "Commit";
+  public static readonly commitMovedMessage: string = "The changes moved since the view showed them, so nothing was committed. Check them and commit again.";
   public static readonly branchPickerLabel: string = "Find or name a branch";
   public static readonly localBranchesLabel: string = "Local branches";
   public static readonly remoteBranchesLabel: string = "Remote branches";
