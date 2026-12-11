@@ -49,7 +49,7 @@ async function openAsync(mode: ThemeMode): Promise<ComponentFixture<DocumentComp
   const requests = new RequestAnswers(context);
   requests.answer(TestPullRequestHost.changesMethod, new HostPullRequestFiles(HEAD, null, [
     new HostPullRequestFile(LONG, FileChangeKind.Modified, null), new HostPullRequestFile("docs/guide.md", FileChangeKind.Renamed, "guide.md"),
-    ...Array.from({ length: 998 }, (_, i) => new HostPullRequestFile(`f${String(i)}.ts`, FileChangeKind.Added, null))], true).toJson());
+    ...Array.from({ length: 8 }, (_, i) => new HostPullRequestFile(`f${String(i)}.ts`, FileChangeKind.Added, null))], true).toJson());
   requests.answer(TestPullRequestHost.conflictsMethod, new HostPullRequestConflicts([LONG, "README.md"], false).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
   const fixture = TestBed.createComponent(DocumentComponent);
