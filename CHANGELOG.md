@@ -15,6 +15,7 @@ Each version's section is written by the pull request that changes the version, 
   - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.43, and the three modules need Noldova Desktop 0.0.43 or later.
 
   So an app moves its desktop packages to 0.0.43, the kit to 0.0.71 and Angular to 22.3.3 with them (#479, #483).
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.19 instead of 0.0.18, so an app on Checkpoints 0.0.19 keeps one copy of the protocol (#489).
 
 ## 0.0.39
 
