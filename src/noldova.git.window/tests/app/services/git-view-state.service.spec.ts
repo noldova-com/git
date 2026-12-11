@@ -694,6 +694,28 @@ describe("GitViewStateService", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
   });
 
+  it("stays busy after a stage until the read again after a stale status read answers, so a Commit sends the status git left", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], { ...GitFixtures.watching, "git.stage": null, "git.commit": null });
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    await held.answerAsync("git.status", GitFixtures.failure(FailureCode.Stale));
+    const settleRetry: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const whileRetrying: readonly unknown[] = [state.busy(), state.status()?.fingerprint];
+    settleRetry(staged.toJson());
+    const isStaged: boolean = await staging;
+    const committing: Promise<boolean> = state.commitAsync("Fix the header");
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "f3" }).toJson());
+
+    expect([whileRetrying, isStaged, await committing, state.status()?.fingerprint]).toEqual([[true, "f1"], true, true, "f3"]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
+  });
+
   it("keeps the rows a stage moved when a read asked before the stage answers while it runs", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.status", "git.stage"], GitFixtures.watching);
