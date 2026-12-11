@@ -27,6 +27,7 @@ import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent", () => {
@@ -370,15 +371,21 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.actions()).toEqual(["Unstage this change"]);
   });
 
-  it("counts the changes, and names the current one once the caret moves into it", async () => {
+  it("shows no count while the first comparison runs, then counts the changes, and names the current one once the caret moves into it", async () => {
+    const runner: GitHeldRunner = new GitHeldRunner();
+    TestBed.configureTestingModule({ providers: [{ provide: GitDiffDocumentComponent.diffRunner, useValue: runner }] });
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
     await screen.untilEditorAsync();
+    await screen.fixture.whenStable();
+    const running: readonly string[] = screen.texts(".count");
+    runner.releaseAll();
     await Wait.until(() => screen.texts(".count").length === 1);
-    const before: readonly string[] = screen.texts(".count");
+    const counted: readonly string[] = screen.texts(".count");
     screen.find(".next").click();
     await Wait.until(() => screen.texts(".count")[0] === "Change 1 of 1");
 
-    expect(before).toEqual(["1 change"]);
+    expect(running).toEqual([]);
+    expect(counted).toEqual(["1 change"]);
   });
 
   it("names each toolbar button in its tooltip, Previous change and Next change with their keys", async () => {
