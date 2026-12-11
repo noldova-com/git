@@ -25,7 +25,7 @@ export class GitLinkReferences {
     return GitLinkReferences.provided().some(t => t.opens?.(folder, url, injector) === true);
   }
 
-  public static of(folder: string): ILinkReferenceSource | null {
+  public static of(folder: string | null): ILinkReferenceSource | null {
     const sources: ILinkReferenceSource[] = [];
     for (const provided of GitLinkReferences.provided()) {
       const source = provided.referencesFor(folder);

@@ -225,7 +225,20 @@ describe("AzureDevOpsReferenceSource", () => {
   });
 
   it("finds no #N or AB#N in a message without the repository's organization", () => {
-    expect([source.findText("Fixes AB#5 and #6."), source.readerFor(null) === source]).toEqual([[], true]);
+    const reader = source.readerFor(null);
+
+    expect([source.findText("Fixes AB#5 and #6."), reader.findText?.("Fixes AB#5 and #6."), source.readerFor(null) === reader]).toEqual([[], [], true]);
+  });
+
+  it("gives a work item's card no Create a branch action outside any repository, from a read of its own, and keeps it in the repository's card", async () => {
+    context.answerModule(readMethod, () => itemOf(5));
+    const outside = source.readerFor(null).find(urlOf(5), "#5");
+    const inside = find(urlOf(5));
+
+    await Wait.until(() => expect([shown(inside), outside?.()?.reference]).toEqual([["Bug 5", "Bug", "The greeting is cut short"], "Bug 5"]));
+
+    expect([outside === inside, outside?.()?.reference, outside?.()?.action, inside()?.action?.label]).toEqual([false, "Bug 5", null, "Create a branch"]);
+    expect([reads(), source.readerFor(null).find(urlOf(5), "#5") === outside]).toEqual([[5, 5], true]);
   });
 
   it("reads a folder's Azure DevOps organization once, and finds #N and AB#N as its work items through the organization's reader", async () => {

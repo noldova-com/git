@@ -15,7 +15,16 @@ describe("AzureDevOpsReferenceLink", () => {
   it("holds what a link asks for, its key and the project a work item's link names", () => {
     const link = new AzureDevOpsReferenceLink(new WorkItemQuery("git-azure-devops", "fabrikam", 42), "fabrikam#42", "Web Site");
 
-    expect([link.query, link.key, link.project]).toEqual([new WorkItemQuery("git-azure-devops", "fabrikam", 42), "fabrikam#42", "Web Site"]);
+    expect([link.query, link.key, link.project, link.hasAction])
+      .toEqual([new WorkItemQuery("git-azure-devops", "fabrikam", 42), "fabrikam#42", "Web Site", true]);
+  });
+
+  it("makes the same link without its card's action, keyed apart so its card is read for itself", () => {
+    const link = new AzureDevOpsReferenceLink(new WorkItemQuery("git-azure-devops", "fabrikam", 42), "fabrikam#42", "Web Site");
+
+    const bare = link.withoutAction();
+
+    expect([bare.query, bare.key, bare.project, bare.hasAction, link.hasAction]).toEqual([link.query, "fabrikam#42\nwithout-action", "Web Site", false, true]);
   });
 
   it("names no project when it is given none, as for a pull request's link", () => {

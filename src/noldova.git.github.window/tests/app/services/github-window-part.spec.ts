@@ -15,7 +15,7 @@ import { BranchPullRequest, DeviceCode, HostAccount, HostAccountEntry, HostAccou
 import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitAvatars, GitBranchPullRequest, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequestList,
   GitPullRequestRow, GitPullRequests, GitPullRequestState, GitPullRequestsState, type IProvidedGitHostAccount } from "@noldova/git.window";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountsComponent } from "../../../src/app/components/github-accounts/github-accounts.component.ts";
@@ -167,6 +167,18 @@ describe("GitHubWindowPart", () => {
 
     expect([before, Object.isNull(asked), found, GitLinkReferences.of("/repository")])
       .toEqual([null, false, [[4, 34, "https://github.com/example-owner/example-repository/issues/5"]], null]);
+  });
+
+  it("gives the Git view a GitHub link source for text outside any repository, which knows a link that names its repository and no bare number", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    const found = GitLinkReferences.of(null)?.findText?.("See example-owner/example-repository#5, not #6.").map(t => [t.start, t.length, t.url]);
+
+    expect(found).toEqual([[4, 34, "https://github.com/example-owner/example-repository/issues/5"]]);
   });
 
   it("tells its link source which GitHub Enterprise servers an account is signed in to, as it reads the list and as the list changes", async () => {
