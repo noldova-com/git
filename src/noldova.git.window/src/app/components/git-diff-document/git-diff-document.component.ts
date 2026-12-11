@@ -37,7 +37,6 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
   styleUrl: "./git-diff-document.component.css"
 })
 export class GitDiffDocumentComponent {
-  // Where a diff's line comparison runs; a test provides a runner it can hold.
   public static readonly diffRunner: InjectionToken<IBackgroundRunner> = new InjectionToken<IBackgroundRunner>("GitDiffDocumentComponent.diffRunner");
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -52,8 +51,7 @@ export class GitDiffDocumentComponent {
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
-  // The view whose first comparison has landed: until then its diff has no changes yet, so the head shows no count.
-  private readonly counted: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
+  private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
@@ -83,7 +81,7 @@ export class GitDiffDocumentComponent {
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
-    if (Object.isUndefined(editor) || this.counted() !== this.view())
+    if (Object.isUndefined(editor) || this.firstComparedView() !== this.view())
       return null;
     const current: number | null = editor.currentIndex();
 
@@ -187,7 +185,10 @@ export class GitDiffDocumentComponent {
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
     const view: GitDiffView = new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing));
     this.view.set(view);
-    void diff.settledAsync().then(() => this.counted.set(view));
+    void diff.settledAsync().then(() => {
+      if (this.view() === view)
+        this.firstComparedView.set(view);
+    });
   }
 
   private sideMissingIn(original: string, modified: string): DiffSide | null {

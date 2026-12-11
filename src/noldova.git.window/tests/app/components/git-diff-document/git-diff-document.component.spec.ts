@@ -355,6 +355,25 @@ describe("GitDiffDocumentComponent", () => {
     expect([before, moves]).toEqual([[true, true], ["next", "previous"]]);
   });
 
+  it("counts the changes of a view drawn again with a missing side while the first view's comparison was still running", async () => {
+    const runner: GitHeldRunner = new GitHeldRunner();
+    TestBed.configureTestingModule({ providers: [{ provide: GitDiffDocumentComponent.diffRunner, useValue: runner }] });
+    let texts: GitFileTexts = new GitFileTexts("src/a.ts", "one\n", "two\n", false, false);
+    const screen: Screen = Screen.render({ "git.fileTexts": () => texts.toJson(),
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, texts.missing ? FileState.Deleted : FileState.Modified)]).toJson() });
+    await screen.untilEditorAsync();
+    await screen.fixture.whenStable();
+    const running: readonly string[] = screen.texts(".count");
+
+    texts = new GitFileTexts("src/a.ts", "one\n", "", false, true);
+    await screen.state.refreshAsync();
+    await Wait.until(() => screen.editor()?.diff().missingSide === DiffSide.Modified);
+    await Wait.until(() => screen.texts(".count").length === 1);
+    runner.releaseAll();
+
+    expect([running, screen.texts(".count")]).toEqual([[], ["1 change"]]);
+  });
+
   it("shows each change of the working tree with Stage this change and Revert this change in the working tree's action strip, and no bar in the code", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
     await Wait.until(() => screen.actions().length === 2);

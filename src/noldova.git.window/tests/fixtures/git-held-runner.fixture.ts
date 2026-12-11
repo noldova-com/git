@@ -10,7 +10,6 @@ import { type IBackgroundJob, type IBackgroundRunner, SlicedRunner } from "@nold
 import "@noldova/context.core";
 import type { CancellationToken } from "@noldova/context.threading";
 
-// Holds every job a diff hands it until released, then runs it, and every later one, on a sliced runner.
 export class GitHeldRunner implements IBackgroundRunner {
   private readonly runner: SlicedRunner = new SlicedRunner();
   private readonly released: Promise<void>;
