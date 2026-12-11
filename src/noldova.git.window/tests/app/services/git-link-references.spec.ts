@@ -33,6 +33,27 @@ describe("GitLinkReferences", () => {
     expect([before, both instanceof GitLinkReferenceSet, elsewhere, one, GitLinkReferences.of("/repository")]).toEqual([null, true, second, first, null]);
   });
 
+  it("asks each host with no folder for text outside any repository, and gives the sources that know links there", () => {
+    const [first, second] = [sourceOf(), sourceOf()];
+    const asked: (string | null)[] = [];
+    const withdrawFirst = GitLinkReferences.provide({
+      referencesFor: t => {
+        asked.push(t);
+        return Object.isNull(t) ? first : null;
+      }
+    });
+    const one = GitLinkReferences.of(null);
+    const withdrawSecond = GitLinkReferences.provide({ referencesFor: t => Object.isNull(t) ? second : null });
+
+    const both = GitLinkReferences.of(null);
+    const repository = GitLinkReferences.of("/repository");
+    withdrawSecond();
+    withdrawFirst();
+
+    expect([one, both instanceof GitLinkReferenceSet, repository, asked, GitLinkReferences.of(null)])
+      .toEqual([first, true, null, [null, null, "/repository"], null]);
+  });
+
   it("lets the first host that opens a link of its own take it with the window's injector, asks none without a way to, and leaves the rest to the window", () => {
     const injector = Injector.create({ providers: [] });
     const asked: string[] = [];

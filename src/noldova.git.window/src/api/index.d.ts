@@ -187,12 +187,13 @@ export interface IGitPullRequestHost {
  */
 export interface IGitLinkReferences {
   /**
-   * The links this host knows in the repository at a folder.
+   * The links this host knows in the repository at a folder, or in text that belongs to no repository.
    * The view reads it inside a computed signal, so a source whose answer depends on signals keeps the message current.
-   * @param folder The repository's folder.
+   * @param folder The repository's folder, or `null` for text outside any repository, such as a chat with no folder; the host then knows only
+   * links that name their repository, such as full addresses.
    * @returns The source, or `null` when the host knows no links there.
    */
-  referencesFor(folder: string): ILinkReferenceSource | null;
+  referencesFor(folder: string | null): ILinkReferenceSource | null;
 
   /**
    * Opens a link of the host's own, such as a reference card's action, in the repository at a folder; left out, the host opens none.
@@ -1262,12 +1263,12 @@ export declare class GitLinkReferences {
   public static opens(folder: string, url: string, injector: Injector): boolean;
 
   /**
-   * The link source for the repository at a folder.
-   * @param folder The repository's folder.
+   * The link source for the repository at a folder, or for text that belongs to no repository.
+   * @param folder The repository's folder, or `null` for text outside any repository, such as a chat with no folder: each host is asked with `null`.
    * @returns `null` when no host knows links there, the one host's source when one does, or else a source that asks each in turn: the first that
    * knows a link draws it, and a text match that overlaps an earlier one is dropped.
    */
-  public static of(folder: string): ILinkReferenceSource | null;
+  public static of(folder: string | null): ILinkReferenceSource | null;
 }
 
 /**
