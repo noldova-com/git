@@ -35,6 +35,7 @@ export class Resources {
   public static readonly accountExpected: string = "an account exactly while signed in";
   public static readonly failureExpected: string = "null, since only a sign-out has a failure";
   public static readonly eachOnceExpected: string = "each capability at most once";
+  public static readonly eachPathOnceExpected: string = "each path at most once";
   public static readonly voteExpected: string = "a number from -1 to 1";
   public static readonly finishedAtExpected: string = "a finish time exactly when the build has finished, no earlier than its start";
   public static readonly colorExpected: string = "a color of six hexadecimal digits";
@@ -75,6 +76,8 @@ export class Resources {
   public static readonly pullRequestConflictsMoreExpected: string = "more only after 100 conflicts";
   public static readonly filesField: string = "files";
   public static readonly pathsField: string = "paths";
+  public static readonly coveredField: string = "covered";
+  public static readonly connectionsField: string = "connections";
   public static readonly previousPathField: string = "previousPath";
   public static readonly maximumCommitComments: number = 100;
   public static readonly commitCommentsExpected: string = "at most 100 comments";

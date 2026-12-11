@@ -46,6 +46,7 @@ export { HostChanges } from "../models/host-changes.ts";
 export { HostComment } from "../models/host-comment.ts";
 export { HostCommitComments } from "../models/host-commit-comments.ts";
 export { HostEventKey } from "../models/host-event-key.ts";
+export { HostEventsState } from "../models/host-events-state.ts";
 export { HostCheck } from "../models/host-check.ts";
 export { HostItem } from "../models/host-item.ts";
 export { HostPerson } from "../models/host-person.ts";

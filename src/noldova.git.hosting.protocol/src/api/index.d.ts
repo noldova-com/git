@@ -907,6 +907,27 @@ export declare class HostingNames {
   public static readonly readPullRequestThreadsMethod: string;
 
   /**
+   * The method that takes a `RepositoryQuery` as JSON and starts telling the calling window about changes on the repository, through
+   * `eventsNoticed`, until it unwatches it or closes; it answers null, and a module without an events service answers null and tells nothing.
+   */
+  public static readonly watchEventsMethod: string;
+
+  /**
+   * The method that takes a `RepositoryQuery` as JSON and stops telling the calling window about changes on the repository; it answers null.
+   */
+  public static readonly unwatchEventsMethod: string;
+
+  /**
+   * The event that carries a `HostEventKey` as JSON each time an events service tells of a change on a repository a window watches.
+   */
+  public static readonly eventsNoticedEvent: string;
+
+  /**
+   * The event that carries a `HostEventsState` as JSON each time the repositories an events service covers change, or it connects.
+   */
+  public static readonly eventsChangedEvent: string;
+
+  /**
    * The field of a method failure's `details` that holds, as milliseconds since the epoch, when the host's rate limit for the account resets, on a
    * failure because that limit is used up. A window writes that time by the person's time and date format settings; the failure's message names it
    * too, for logs and agent tools.
@@ -6059,6 +6080,96 @@ export declare class HostEventKey {
    * import { HostEventKey, HostEventKind } from "@noldova/git.hosting.protocol";
    *
    * console.log(new HostEventKey("github.com", "octocat/hello-world", HostEventKind.PullRequest, 1347, null).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Which of a host's repositories an events service covers for a window now, and how many times it has connected since the window began watching,
+ * so a window that hears the count grow knows changes may have been missed while it was away and reads again.
+ *
+ * @example
+ * ```ts
+ * import { HostEventsState } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(new HostEventsState("github.com", ["octocat/hello-world"], 1).toJson());
+ * ```
+ */
+export declare class HostEventsState {
+  /**
+   * The host, such as `github.com`.
+   */
+  public readonly host: string;
+
+  /**
+   * The paths of the repositories whose changes reach the app now, each once, such as `octocat/hello-world`; none while the service isn't connected.
+   */
+  public readonly covered: readonly string[];
+
+  /**
+   * How many times the service has connected and authenticated, from 0.
+   */
+  public readonly connections: number;
+
+  /**
+   * Makes a state from its parts.
+   *
+   * @param host The host, which isn't blank.
+   * @param covered The covered repositories' paths, each a repository path as `HostEventKey` takes it, and each once.
+   * @param connections How many times the service has connected, a whole number from 0.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `covered`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.covered`.
+   * @example
+   * ```ts
+   * import { HostEventsState } from "@noldova/git.hosting.protocol";
+   *
+   * const state = new HostEventsState("github.com", [], 0);
+   * ```
+   */
+  public constructor(host: string, covered: readonly string[], connections: number, reader?: JsonReader);
+
+  /**
+   * Reads a state from its JSON.
+   *
+   * @param value The JSON, with the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The state.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostEventsState } from "@noldova/git.hosting.protocol";
+   *
+   * const state = HostEventsState.fromJson({ host: "github.com", covered: ["octocat/hello-world"], connections: 2 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostEventsState;
+
+  /**
+   * Answers whether the service covers a repository.
+   *
+   * @param path The repository's path, such as `octocat/hello-world`.
+   * @returns Whether its changes reach the app now.
+   * @example
+   * ```ts
+   * import { HostEventsState } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostEventsState("github.com", ["octocat/hello-world"], 1).covers("octocat/hello-world"));
+   * ```
+   */
+  public covers(path: string): boolean;
+
+  /**
+   * Writes the state as JSON: `host`, `covered` and `connections`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostEventsState } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostEventsState("github.com", [], 0).toJson());
    * ```
    */
   public toJson(): JsonObject;
