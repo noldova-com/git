@@ -43,7 +43,6 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private isConnecting: boolean = false;
   private pendingToken: string | null = null;
   private isAuthenticated: boolean = false;
-  private hasConnected: boolean = false;
   private attempts: number = 0;
   private stopTimer: (() => void) | null = null;
 
@@ -98,7 +97,6 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     this.resolving.abort();
     this.resolving = new AbortController();
     this.disconnect();
-    this.hasConnected = false;
     this.idOf.clear();
     this.pathOf.clear();
     this.watches.clear();
@@ -230,9 +228,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     const ids: string[] = [...this.idOf.values()];
     if (ids.length > 0)
       this.subscribe(ids);
-    if (this.hasConnected)
-      this.listener.reconnected();
-    this.hasConnected = true;
+    this.listener.connected();
   }
 
   private subscribe(ids: readonly string[]): void {

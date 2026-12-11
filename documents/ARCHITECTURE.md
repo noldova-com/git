@@ -490,6 +490,18 @@ Open is the ok status color, draft and not planned the muted text color, merged 
 The look is fixed in the module: no markup or color comes from GitHub's answers or the runtime part, and the icons are `data:` addresses an app draws as masks in the state's color, never markup it inserts.
 The Octicons and their license are listed in the window part's `THIRD-PARTY-NOTICES.md`, with the check states' `check-circle-fill`, `x-circle-fill`, `dot-fill` and `clock`, which the host row draws the same way.
 
+### Live updates from GitHub
+
+A part that shows a repository's pull requests or checks can hear about their changes at once, rather than on its next poll, through `IHostEvents` from the hosting protocol.
+The window takes one joined `IHostEvents`, `GitHostEvents.shared` in `@noldova/git.window`, to which each host module's window part gives its own with `GitHostEvents.provide`; a watch made before a module's part starts reaches it once it does.
+A key, `HostEventKey`, only says what to read again: a pull request by its number, a commit's checks or a branch's new head; the part reads the details itself with the person's sign-in, as it does on a poll.
+
+The GitHub module's runtime part keeps one WebSocket to Noldova's events relay while any window watches a github.com repository, through `git-github.watchEvents` and `git-github.unwatchEvents`, counted per window and dropped when a window closes.
+It authenticates with the read-only user token of Noldova's events app, a GitHub App apart from the sign-in's OAuth app, which the person turns on under Live updates in Settings, GitHub, with the same device sign-in and its own secret, `git-github.eventsSignIn`; the accounts' tokens, which can write, never leave the main process.
+It subscribes each watched repository by its GitHub id, which it reads with the person's sign-in, and publishes each notice as `git-github.eventsNoticed` and, each time the covered repositories change or it connects, a `HostEventsState` as `git-github.eventsChanged`; a window that sees the connection count grow tells its listeners to read everything again, since changes may have been missed.
+A dropped connection is tried again after 1 second, doubling up to 5 minutes, each wait between half and all of that at random.
+While the events app's client id or the relay's address in `GitHubNames` is empty, as until they exist, the methods follow nothing, the events sign-in answers null and the Live updates row doesn't show.
+
 ## Signing in to and reading Azure DevOps
 
 The Azure DevOps module keeps one or more accounts, each signed in to one organization from its account's dialog on Settings → Accounts and hosts: first with a personal access token the person makes in Azure DevOps and pastes, and below that, as a second option, with Microsoft, noting that the organization's admin may need to approve the app; the two swap once the app's publisher is verified.

@@ -140,8 +140,8 @@ export class HeardRelay implements IRelayListener {
     this.heard.push(`noticed ${JSON.stringify(key.toJson())}`);
   }
 
-  public reconnected(): void {
-    this.heard.push("reconnected");
+  public connected(): void {
+    this.heard.push("connected");
   }
 
   public coverageChanged(covered: readonly string[]): void {

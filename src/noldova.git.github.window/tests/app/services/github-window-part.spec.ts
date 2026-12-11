@@ -275,7 +275,8 @@ describe("GitHubWindowPart", () => {
     context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(HostSignIn.signedOut()));
 
     expect([context.callsOf("onEvent").map(t => t[0]), context.activeCallsOf("onEvent")]).toEqual([
-      [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.accountsChangedEvent], []]);
+      [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.eventsNoticedEvent, GitHubNames.eventsChangedEvent,
+        GitHubNames.accountsChangedEvent], []]);
     expect([whileWaiting, afterSignIn, account?.account.cards()]).toEqual([waitingCards, signedInCards, signedInCards]);
   });
 

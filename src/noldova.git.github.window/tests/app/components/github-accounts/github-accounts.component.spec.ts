@@ -46,6 +46,7 @@ class Page {
   }
 
   public async openAsync(chosen: string | null = null): Promise<this> {
+    this.requests.always(GitHubNames.readEventsSignInMethod, null);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context },
       { provide: GitHostAccounts.chosenAccount, useValue: chosen }] });
     this.fixture = TestBed.createComponent(GitHubAccountsComponent);

@@ -15,6 +15,9 @@ import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, Folde
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
 
+import type { IRelaySockets } from "./interfaces/i-relay-sockets.ts";
+import type { IRelayTimers } from "./interfaces/i-relay-timers.ts";
+import { EventsOptions } from "./models/events-options.ts";
 import { SignInMethod } from "./models/sign-in-method.ts";
 import { TokenConnect } from "./models/token-connect.ts";
 import { Resources } from "./resources.ts";
@@ -23,8 +26,12 @@ import { GitHubAccounts } from "./services/github-accounts.ts";
 import { GitHubApi } from "./services/github-api.ts";
 import { GitHubAvatars } from "./services/github-avatars.ts";
 import { GitHubDeviceFlow } from "./services/github-device-flow.ts";
+import { GitHubEvents } from "./services/github-events.ts";
 import { GitHubFolderUsers } from "./services/github-folder-users.ts";
 import { GitHubReads } from "./services/github-reads.ts";
+import { GitHubRepositoryIds } from "./services/github-repository-ids.ts";
+import { RelayTimers } from "./services/relay-timers.ts";
+import { WebRelaySockets } from "./services/web-relay-sockets.ts";
 import { GitHubTools } from "./tools/github-tools.ts";
 
 export class RuntimePart implements IRuntimePart {
@@ -33,6 +40,16 @@ export class RuntimePart implements IRuntimePart {
   private context: IRuntimePartContext | null = null;
   private accounts: GitHubAccounts | null = null;
   private tools: GitHubTools | null = null;
+  private events: GitHubEvents | null = null;
+  private readonly options: EventsOptions;
+  private readonly sockets: IRelaySockets;
+  private readonly timers: IRelayTimers;
+
+  public constructor(options: EventsOptions = EventsOptions.shipped, sockets: IRelaySockets = new WebRelaySockets(), timers: IRelayTimers = new RelayTimers()) {
+    this.options = options;
+    this.sockets = sockets;
+    this.timers = timers;
+  }
 
   public get isActive(): boolean {
     return !Object.isNull(this.context);
@@ -128,16 +145,22 @@ export class RuntimePart implements IRuntimePart {
     context.publishService(GitHubNames.accessService, new GitHubAccess(accounts,
       new GitHubFolderUsers(() => context.getService(GitNames.repositoriesService, GitRepositories))));
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
+    const events = new GitHubEvents(context, this.options, new GitHubDeviceFlow(fetcher, avatars, this.options.clientId, null),
+      new GitHubRepositoryIds(api, accounts), this.sockets, this.timers);
     this.context = context;
     this.accounts = accounts;
     this.tools = tools;
+    this.events = events;
     await accounts.restoreAsync();
+    await events.restoreAsync();
     tools.publish(context.tools);
   }
 
   public async deactivateAsync(): Promise<void> {
     this.tools?.dispose();
     this.tools = null;
+    this.events?.dispose();
+    this.events = null;
     this.accounts?.dispose();
     this.accounts = null;
     this.context = null;

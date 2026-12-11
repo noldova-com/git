@@ -17,6 +17,8 @@ export class Resources {
   public static readonly scope: string = "repo";
   public static readonly grantType: string = "urn:ietf:params:oauth:grant-type:device_code";
   public static readonly signInSecret: string = "git-github.signIn";
+  public static readonly eventsSignInSecret: string = "git-github.eventsSignIn";
+  public static readonly eventsOffMessage: string = "Live updates from GitHub aren't available in this version.";
   public static readonly accountsSecret: string = "git-github.accounts";
   public static readonly picksCap: number = 200;
   public static readonly usersCap: number = 200;
@@ -514,5 +516,9 @@ export class Resources {
 
   public static formatRelayTokenUnread(reason: string): string {
     return `The GitHub events relay isn't reached, since the events sign-in couldn't be read: ${reason}`;
+  }
+
+  public static formatClientKey(connection: number, window: number | null): string {
+    return `${connection}/${String(window)}`;
   }
 }

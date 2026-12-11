@@ -48,6 +48,18 @@ describe("GitHubDeviceFlow", () => {
     vi.restoreAllMocks();
   });
 
+  it("asks for a code and polls under another app's client id without a scope, as the events app's sign-in does", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json(grant), FakeGitHub.json({ access_token: "ghu_events" }));
+    const flow = new GitHubDeviceFlow(github.fetch, unread(), "Iv23liEventsApp", null);
+
+    await flow.requestCodeAsync(1_000, new AbortController().signal);
+    const poll = await flow.pollAsync(grant.device_code, new AbortController().signal);
+
+    assert.deepEqual([github.requests[0]?.body, github.requests[1]?.body, poll.token], [{ client_id: "Iv23liEventsApp" },
+      { client_id: "Iv23liEventsApp", device_code: grant.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, "ghu_events"]);
+  });
+
   it("asks GitHub for a code under Noldova's app, for the repo scope, and reads its expiry and interval in milliseconds", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json(grant));

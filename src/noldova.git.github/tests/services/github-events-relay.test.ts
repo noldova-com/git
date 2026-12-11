@@ -55,7 +55,7 @@ describe("GitHubEventsRelay", () => {
       { subscribe: { server: "github.com", repositories: ["1296269"] } }
     ]);
     assert.deepEqual(covered, [false, true, false]);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world"]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world"]);
   });
 
   it("tells each notice on a watched repository by its path, and passes over other repositories, servers and kinds", async () => {
@@ -74,6 +74,7 @@ describe("GitHubEventsRelay", () => {
       test.sockets.last.answer(notice);
 
     assert.deepEqual(test.listener.heard, [
+      "connected",
       `noticed {"host":"github.com","path":"octocat/hello-world","kind":"PullRequest","pullRequest":1347,"commit":"${commit}"}`,
       `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Checks","pullRequest":null,"commit":"${commit}"}`,
       'noticed {"host":"github.com","path":"octocat/hello-world","kind":"Push","pullRequest":null,"commit":null}'
@@ -121,7 +122,7 @@ describe("GitHubEventsRelay", () => {
       { unsubscribe: { server: "github.com", repositories: ["1300192"] } }
     ]);
     assert.equal(stillCovered, true);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world octocat/spoon-knife", "covered octocat/hello-world"]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world octocat/spoon-knife", "covered octocat/hello-world"]);
     assert.equal(test.sockets.last.isClosed, false);
   });
 
@@ -136,11 +137,11 @@ describe("GitHubEventsRelay", () => {
     await test.connectAsync("octocat/spoon-knife");
 
     assert.deepEqual([first.isClosed, test.sockets.opened.length, test.timers.started.length, test.logged], [true, 2, 0, []]);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered "]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered ", "connected"]);
     assert.deepEqual(test.sockets.last.sent.at(-1), { subscribe: { server: "github.com", repositories: ["1300192"] } });
   });
 
-  it("uncovers every repository when the connection drops, waits longer after each failed try up to five minutes, and tells a reconnect", async () => {
+  it("uncovers every repository when the connection drops, waits longer after each failed try up to five minutes, and tells each connection", async () => {
     const test: RelayCase = new RelayCase();
     await test.connectAsync("octocat/hello-world");
     test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
@@ -159,7 +160,7 @@ describe("GitHubEventsRelay", () => {
     test.sockets.last.handler.closed(1006);
 
     assert.deepEqual(test.timers.started.map(t => t.delay), [750, 1_500, 3_000, 6_000, 12_000, 24_000, 48_000, 96_000, 192_000, 225_000, 300_000, 1_000]);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered ", "reconnected"]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered ", "connected"]);
     assert.equal(test.logged[0], "The GitHub events relay closed the connection with code 1006; GitHub is read on its poll until the relay is reached again.");
     assert.deepEqual(test.sockets.last.sent, [
       { authenticate: { v: 1, server: "github.com", token: "events-token" } },
@@ -239,11 +240,11 @@ describe("GitHubEventsRelay", () => {
     test.relay.stop();
 
     assert.deepEqual([first.isClosed, first.sent.length, test.sockets.opened.length, test.timers.started.length], [true, 2, 1, 0]);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered "]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered "]);
     assert.deepEqual(test.logged, []);
   });
 
-  it("connects again with a new sign-in on restart, ignoring the old connection, and tells the reconnect once authenticated", async () => {
+  it("connects again with a new sign-in on restart, ignoring the old connection, and tells the connection once authenticated", async () => {
     const test: RelayCase = new RelayCase();
     test.relay.restart();
     await test.connectAsync("octocat/hello-world");
@@ -266,6 +267,6 @@ describe("GitHubEventsRelay", () => {
       { authenticate: { v: 1, server: "github.com", token: "new-events-token" } },
       { subscribe: { server: "github.com", repositories: ["1296269"] } }
     ]);
-    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered ", "reconnected"]);
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered ", "connected"]);
   });
 });

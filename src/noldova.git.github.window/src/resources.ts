@@ -10,6 +10,14 @@ import { CheckState, type HostAccount, type ReferenceKind, type ReferenceState, 
 import type { IconName } from "@noldova/ui.components.angular";
 
 export class Resources {
+  public static readonly eventsHost: string = "github.com";
+  public static readonly liveUpdatesTitle: string = "Live updates";
+  public static readonly liveUpdatesOffNote: string = "Pull requests and checks refresh as soon as GitHub reports a change, rather than every few minutes. Turning this on signs in to Noldova's events app on GitHub, which can only see which repositories you can read.";
+  public static readonly turnOnLiveUpdates: string = "Turn on";
+  public static readonly turnOffLiveUpdates: string = "Turn off";
+  public static readonly liveUpdatesOnIcon: IconName = "bolt";
+  public static readonly liveUpdatesOffIcon: IconName = "pause";
+  public static readonly liveUpdatesUnanswered: string = "Live updates didn't answer.";
   public static readonly accountsPage: string = "git.accounts";
   public static readonly pullRequestsUnanswered: string = "GitHub didn't answer. Try again to read this repository's pull requests.";
   public static readonly commitPullRequestUnanswered: string = "GitHub didn't answer. Its pull request reads again when the commit opens again.";
@@ -157,6 +165,10 @@ export class Resources {
 
   public static formatAvatarKey(home: string, email: string): string {
     return `${home} ${email}`;
+  }
+
+  public static formatLiveUpdatesOn(login: string): string {
+    return `On as ${login}. Repositories where Noldova's events app is installed refresh as soon as GitHub reports a change.`;
   }
 
   public static formatRequestFailed(method: string, reason: string): string {

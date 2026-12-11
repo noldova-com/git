@@ -30,15 +30,19 @@ import type { GitHubAvatars } from "./github-avatars.ts";
 export class GitHubDeviceFlow {
   private readonly fetcher: Fetcher;
   private readonly avatars: GitHubAvatars;
+  private readonly clientId: string;
+  private readonly scope: string | null;
 
-  public constructor(fetcher: Fetcher, avatars: GitHubAvatars) {
+  public constructor(fetcher: Fetcher, avatars: GitHubAvatars, clientId: string = GitHubNames.clientId, scope: string | null = Resources.scope) {
     this.fetcher = fetcher;
     this.avatars = avatars;
+    this.clientId = clientId;
+    this.scope = scope;
   }
 
   public async requestCodeAsync(now: number, signal: AbortSignal): Promise<DeviceGrant> {
-    const reader = await this.postAsync(Resources.deviceCodeUrl, { [Resources.clientIdField]: GitHubNames.clientId, [Resources.scopeField]: Resources.scope },
-      signal);
+    const reader = await this.postAsync(Resources.deviceCodeUrl, Object.isNull(this.scope) ? { [Resources.clientIdField]: this.clientId }
+      : { [Resources.clientIdField]: this.clientId, [Resources.scopeField]: this.scope }, signal);
     return GitHubDeviceFlow.read(() => {
       const deviceCode: string = reader.readNonBlankString(Resources.deviceCodeField);
       const expiresIn: number = GitHubDeviceFlow.expiryOf(reader);
@@ -49,7 +53,7 @@ export class GitHubDeviceFlow {
 
   public async pollAsync(deviceCode: string, signal: AbortSignal): Promise<DevicePoll> {
     const reader = await this.postAsync(Resources.accessTokenUrl, {
-      [Resources.clientIdField]: GitHubNames.clientId, [Resources.deviceCodeField]: deviceCode, [Resources.grantTypeField]: Resources.grantType
+      [Resources.clientIdField]: this.clientId, [Resources.deviceCodeField]: deviceCode, [Resources.grantTypeField]: Resources.grantType
     }, signal);
     return GitHubDeviceFlow.read(() => {
       if (!reader.hasField(Resources.errorField))
