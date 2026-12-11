@@ -23,7 +23,7 @@ export class AzureDevOpsReferenceLooks {
         AzureDevOpsReferenceLooks.imageOf(Resources.pullRequestSymbols[ReferenceState.Open]));
   }
 
-  public static workItemOf(item: HostWorkItem, avatar: string | null): LinkReference {
+  public static workItemOf(item: HostWorkItem, avatar: string | null, hasAction: boolean = true): LinkReference {
     const { type, assignee, iteration } = item;
     const color = AzureDevOpsReferenceLooks.colorOf(Resources.formatHexColor(type.color));
     const tone = Resources.categoryTones[item.category];
@@ -39,8 +39,8 @@ export class AzureDevOpsReferenceLooks {
         time: Object.isNull(item.changedAt) ? null : new Date(item.changedAt),
         itemHref: item.url,
         locationHref: Resources.formatProjectAddress(item.organization, item.project),
-        action: new LinkReferenceAction(Resources.branchActionLabel, Resources.formatBranchActionAddress(item.organization, item.id, item.title),
-          Resources.branchActionGlyph)
+        action: hasAction ? new LinkReferenceAction(Resources.branchActionLabel, Resources.formatBranchActionAddress(item.organization, item.id, item.title),
+          Resources.branchActionGlyph) : null
       });
   }
 

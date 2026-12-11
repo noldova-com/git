@@ -201,7 +201,7 @@ describe("AzureDevOpsWindowPart", () => {
       .toEqual([null, false, false, "Work item 5", null, []]);
   });
 
-  it("gives the Git view an Azure DevOps link source for text outside any repository, which knows a work item by its full address", async () => {
+  it("gives the Git view an Azure DevOps link source for text outside any repository, which knows a work item by its address, offering no branch", async () => {
     const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     new RequestAnswers(context).answer(AzureDevOpsNames.readAccountsMethod, signedOutList.toJson());
@@ -210,7 +210,7 @@ describe("AzureDevOpsWindowPart", () => {
 
     const found = GitLinkReferences.of(null)?.find("https://dev.azure.com/fabrikam/web/_workitems/edit/5", "#5") ?? null;
 
-    expect(found?.()?.reference).toBe("Work item 5");
+    expect([found?.()?.reference, found?.()?.action]).toEqual(["Work item 5", null]);
   });
 
   it("tells its link source which organizations an account is signed in to as it reads the list, though the source was made before", async () => {

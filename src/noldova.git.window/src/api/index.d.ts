@@ -190,13 +190,14 @@ export interface IGitLinkReferences {
    * The links this host knows in the repository at a folder, or in text that belongs to no repository.
    * The view reads it inside a computed signal, so a source whose answer depends on signals keeps the message current.
    * @param folder The repository's folder, or `null` for text outside any repository, such as a chat with no folder; the host then knows only
-   * links that name their repository, such as full addresses.
+   * links that name their repository, such as full addresses, and its cards offer no action that needs a repository, such as creating a branch.
    * @returns The source, or `null` when the host knows no links there.
    */
   referencesFor(folder: string | null): ILinkReferenceSource | null;
 
   /**
    * Opens a link of the host's own, such as a reference card's action, in the repository at a folder; left out, the host opens none.
+   * Outside any repository a card has no such action, so this is asked only with a folder.
    * @param folder The repository's folder.
    * @param url The link the person opened.
    * @param injector The window's injector, from which the host can open a kit dialog, such as with `DialogService`.
