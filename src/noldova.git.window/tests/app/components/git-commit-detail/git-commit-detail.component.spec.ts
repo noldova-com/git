@@ -154,7 +154,7 @@ describe("GitCommitDetailComponent", () => {
   it("draws a link a host knows in the message as its chip, asking for the commit's folder, and opens a link through the window", async () => {
     const issue: string = "https://github.com/example-owner/example-repository/issues/5";
     const reference = signal<LinkReference | null>(new LinkReference("example-owner/example-repository#5", "Issue", new LinkReferenceImage("data:,")));
-    const folders: string[] = [];
+    const folders: (string | null)[] = [];
     onTestFinished(GitLinkReferences.provide({
       referencesFor: folder => {
         folders.push(folder);
