@@ -32,10 +32,12 @@ describe("HostCommit", () => {
     assert.deepEqual(HostCommit.fromJson(JSON.parse(JSON.stringify(json))), commit);
   });
 
-  it("takes no author and no changes", () => {
+  it("takes no author, no changes and no file count", () => {
     const empty: HostCommit = new HostCommit(reference, hash, "Merge", url, null, 1, 0, 0, 0);
+    const uncounted: HostCommit = new HostCommit(reference, hash, "Merge", url, null, 1, 0, 0, null);
 
-    assert.deepEqual(HostCommit.fromJson(JSON.parse(JSON.stringify(empty.toJson()))), empty);
+    assert.deepEqual([HostCommit.fromJson(JSON.parse(JSON.stringify(empty.toJson()))), HostCommit.fromJson(JSON.parse(JSON.stringify(uncounted.toJson())))],
+      [empty, uncounted]);
   });
 
   it("refuses a run's reference, a short hash, a blank title, an address that isn't https, a time at zero and a count below zero", () => {

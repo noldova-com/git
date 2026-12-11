@@ -56,12 +56,12 @@ export class GitHubReads {
       return null;
     const run: HostRun | null = await this.askAsync(token, async () => {
       const [read, jobs] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(reference.id)), token, signal),
-        this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunJobsPath(reference.id)), token, signal)]);
+        this.readRunJobsAsync(repository, reference.id, token, signal)]);
       if (Object.isNull(read) || Object.isNull(jobs))
         return null;
       const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.actorField)), signal);
       signal.throwIfAborted();
-      return GitHubApi.read(() => GitHubReads.runOf(reference, read, jobs.readObjectArray(Resources.jobsField), avatar));
+      return GitHubApi.read(() => GitHubReads.runOf(reference, read, jobs, avatar));
     });
     return this.tokens.holds(token) ? run : null;
   }
@@ -310,6 +310,20 @@ export class GitHubReads {
       runs.push(...read);
       if (read.length === 0 || runs.length >= total)
         return runs;
+    }
+  }
+
+  private async readRunJobsAsync(repository: GitHubRepository, id: string, token: string, signal: AbortSignal): Promise<readonly JsonReader[] | null> {
+    const jobs: JsonReader[] = [];
+    for (let page: number = 1; ; page++) {
+      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunJobsPath(id, page)), token, signal);
+      if (Object.isNull(answer))
+        return null;
+      const total: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));
+      const read: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(Resources.jobsField));
+      jobs.push(...read);
+      if (read.length === 0 || jobs.length >= total)
+        return jobs;
     }
   }
 
@@ -634,9 +648,10 @@ export class GitHubReads {
     const message: string = commit.readString(Resources.messageField);
     const end: number = message.indexOf(Resources.messageLineSeparator);
     const title: string = (end < 0 ? message : message.slice(0, end)).trim();
+    const files: number = read.readObjectArray(Resources.filesField).length;
     return new HostCommit(reference, read.readString(Resources.shaField), title, read.readString(Resources.htmlUrlField), author,
       Date.parse(written.readString(Resources.dateField)), stats.readInteger(Resources.additionsField), stats.readInteger(Resources.deletionsField),
-      read.readObjectArray(Resources.filesField).length);
+      files < Resources.commitFilesPageSize ? files : null);
   }
 
   private static avatarIn(read: JsonReader, field: string): string | null {

@@ -139,8 +139,8 @@ export declare class GitHubNames {
   /**
    * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,
    * its message's first line, its page, its author with their avatar, or the name its commit carries when GitHub knows no account for them, when
-   * it was authored, and its added and deleted lines and changed files. Signed out, for another host, or for a commit GitHub can't show, `null`; a
-   * 401 signs out with `Revoked` and fails with `Unauthorized`.
+   * it was authored, and its added and deleted lines and changed files, the files left uncounted when GitHub's list of them is full, at 300.
+   * Signed out, for another host, or for a commit GitHub can't show, `null`; a 401 signs out with `Revoked` and fails with `Unauthorized`.
    */
   public static readonly readCommitMethod: string;
 

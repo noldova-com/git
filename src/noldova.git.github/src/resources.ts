@@ -267,6 +267,7 @@ export class Resources {
   public static readonly repositorySearchPages: number = 10;
   public static readonly checkRunsPageSize: number = 100;
   public static readonly runJobsPageSize: number = 100;
+  public static readonly commitFilesPageSize: number = 300;
   public static readonly reviewsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
   public static readonly commitPullsPageSize: number = 100;
@@ -396,8 +397,9 @@ export class Resources {
     return `actions/runs/${id}`;
   }
 
-  public static formatRunJobsPath(id: string): string {
-    return `actions/runs/${id}/jobs?per_page=${Resources.runJobsPageSize}`;
+  public static formatRunJobsPath(id: string, page: number): string {
+    const path: string = `actions/runs/${id}/jobs?per_page=${Resources.runJobsPageSize}`;
+    return page === 1 ? path : `${path}&page=${page}`;
   }
 
   public static formatCommitCommentsPath(commit: string): string {

@@ -26,10 +26,10 @@ export class HostCommit {
   public readonly authoredAt: number;
   public readonly additions: number;
   public readonly deletions: number;
-  public readonly changedFiles: number;
+  public readonly changedFiles: number | null;
 
   public constructor(reference: HostActivityReference, commit: string, title: string, url: string, author: HostPerson | null, authoredAt: number,
-    additions: number, deletions: number, changedFiles: number, reader?: JsonReader) {
+    additions: number, deletions: number, changedFiles: number | null, reader?: JsonReader) {
     if (reference.kind !== ReferenceKind.Commit)
       FieldCheck.fail(Resources.referenceField, Resources.commitReferenceExpected, reader);
     FieldCheck.requireCommit(commit, Resources.commitField, reader);
@@ -38,7 +38,8 @@ export class HostCommit {
     FieldCheck.requirePositive(authoredAt, Resources.authoredAtField, reader);
     FieldCheck.requireCount(additions, Resources.additionsField, reader);
     FieldCheck.requireCount(deletions, Resources.deletionsField, reader);
-    FieldCheck.requireCount(changedFiles, Resources.changedFilesField, reader);
+    if (!Object.isNull(changedFiles))
+      FieldCheck.requireCount(changedFiles, Resources.changedFilesField, reader);
 
     this.reference = reference;
     this.commit = commit;
@@ -64,7 +65,7 @@ export class HostCommit {
       reader.readInteger(Resources.authoredAtField),
       reader.readInteger(Resources.additionsField),
       reader.readInteger(Resources.deletionsField),
-      reader.readInteger(Resources.changedFilesField),
+      reader.readNullableInteger(Resources.changedFilesField),
       reader);
   }
 

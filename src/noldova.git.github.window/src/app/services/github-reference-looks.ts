@@ -75,7 +75,7 @@ export class GitHubReferenceLooks {
       location: Resources.formatGitHubCommitLocation(reference.owner, reference.repository, commit.commit),
       author: Object.isNull(author) ? null : new LinkReferenceAuthor(author.login, author.avatar),
       time: new Date(commit.authoredAt),
-      diff: new LinkReferenceDiff(commit.additions, commit.deletions, commit.changedFiles),
+      diff: Object.isNull(commit.changedFiles) ? null : new LinkReferenceDiff(commit.additions, commit.deletions, commit.changedFiles),
       itemHref: commit.url,
       locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
       authorHref: Object.isNull(author) || Object.isNull(author.url) ? null : author.url

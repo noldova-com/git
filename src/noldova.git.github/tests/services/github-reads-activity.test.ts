@@ -72,6 +72,20 @@ describe("GitHubReads, runs and commits", () => {
       "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/jobs?per_page=100", "https://avatars.githubusercontent.com/u/583231?s=64"]);
   });
 
+  it("reads every page of a run's jobs up to their total, counting the jobs past the first hundred", async () => {
+    const rig = new Rig();
+    const failed = Array.from({ length: 100 }, () => ({ status: "completed", conclusion: "failure" }));
+    const passed = Array.from({ length: 50 }, () => ({ status: "completed", conclusion: "success" }));
+    rig.github.answer(FakeGitHub.json({ ...run, actor: null }), FakeGitHub.json({ total_count: 150, jobs: failed }),
+      FakeGitHub.json({ total_count: 150, jobs: passed }));
+
+    const read: HostRun | null = await rig.reads.readRunAsync(runReference, signal);
+
+    assert.deepEqual([read?.failed, read?.passed, rig.github.urls().slice(1)], [100, 50, [
+      "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/jobs?per_page=100",
+      "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/jobs?per_page=100&page=2"]]);
+  });
+
   it("reads a run in each state, finished only once it completes and not before it started, without a starter or branch GitHub doesn't name", async () => {
     const rig = new Rig();
     const states = [["queued", null], ["waiting", null], ["in_progress", null], ["completed", "success"], ["completed", "cancelled"], ["completed", "failure"]];
@@ -96,6 +110,18 @@ describe("GitHubReads, runs and commits", () => {
     assert.deepEqual(read, new HostCommit(commitReference, sha, "Check the key helper", commit.html_url, octocat, Date.parse(started), 3, 2, 2));
     assert.deepEqual(rig.github.urls(), ["https://api.github.com/repos/octocat/hello-world/commits/6dcb09b",
       "https://avatars.githubusercontent.com/u/583231?s=64"]);
+  });
+
+  it("leaves a commit's file count out when GitHub's list of its files is full, since more may follow", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({ ...commit, author: null, files: Array.from({ length: 300 }, () => ({})) }),
+      FakeGitHub.json({ ...commit, author: null, files: Array.from({ length: 299 }, () => ({})) }));
+
+    const full: HostCommit | null = await rig.reads.readCommitAsync(commitReference, signal);
+    const short: HostCommit | null = await rig.reads.readCommitAsync(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit,
+      "1111111"), signal);
+
+    assert.deepEqual([full?.changedFiles, short?.changedFiles], [null, 299]);
   });
 
   it("reads a commit whose author GitHub knows no account for by the name its commit carries, with no avatar", async () => {

@@ -6251,9 +6251,9 @@ export declare class HostCommit {
   public readonly deletions: number;
 
   /**
-   * How many files the commit changes.
+   * How many files the commit changes, or null when the host doesn't tell, such as when its list of them is cut off.
    */
-  public readonly changedFiles: number;
+  public readonly changedFiles: number | null;
 
   /**
    * Makes a commit from its parts.
@@ -6266,7 +6266,7 @@ export declare class HostCommit {
    * @param authoredAt When the commit was authored, in milliseconds since 1970, a whole number above zero.
    * @param additions How many lines the commit adds, a whole number, zero or more.
    * @param deletions How many lines the commit removes, a whole number, zero or more.
-   * @param changedFiles How many files the commit changes, a whole number, zero or more.
+   * @param changedFiles How many files the commit changes, a whole number, zero or more, or null when the host doesn't tell.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
@@ -6279,7 +6279,7 @@ export declare class HostCommit {
    * ```
    */
   public constructor(reference: HostActivityReference, commit: string, title: string, url: string, author: HostPerson | null, authoredAt: number,
-    additions: number, deletions: number, changedFiles: number, reader?: JsonReader);
+    additions: number, deletions: number, changedFiles: number | null, reader?: JsonReader);
 
   /**
    * Reads a commit from its JSON.

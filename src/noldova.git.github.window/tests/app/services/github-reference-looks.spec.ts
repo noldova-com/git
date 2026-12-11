@@ -193,6 +193,13 @@ describe("GitHubReferenceLooks", () => {
         .toEqual([`https://github.com/octocat/hello-world/commit/${sha}`, "https://github.com/octocat/hello-world", "https://github.com/monalisa"]);
     });
 
+    it("leaves a commit's changes out when GitHub doesn't tell how many files it changes", () => {
+      const commit = new HostCommit(commitReference, sha, "Move every package", `https://github.com/octocat/hello-world/commit/${sha}`, null, openedAt,
+        3_000, 2_000, null);
+
+      expect(GitHubReferenceLooks.ofCommit(commit, GitHubLooks.commit).diff).toBeNull();
+    });
+
     it("leaves a commit author's page out when GitHub knows no account for them, and the author out when there is none", () => {
       const named = GitHubReferenceLooks.ofCommit(commitOf(new HostPerson("Kim Lee", null, null)), GitHubLooks.commit);
       const none = GitHubReferenceLooks.ofCommit(commitOf(null), GitHubLooks.commit);
