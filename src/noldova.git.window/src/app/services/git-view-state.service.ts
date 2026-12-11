@@ -56,6 +56,8 @@ export class GitViewStateService {
   public static readonly countsLines: InjectionToken<boolean> = new InjectionToken<boolean>("GitViewStateService.countsLines");
   private readonly countsLines: boolean = inject(GitViewStateService.countsLines, { optional: true }) ?? true;
   private reads: number = 0;
+  // The read whose status the view shows, or the folder opened or the stage or unstage that moved its rows since: an earlier read's answer is older.
+  private shownRead: number = 0;
   private isCounting: boolean = false;
   // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
   private isMoving: boolean = false;
@@ -178,8 +180,10 @@ export class GitViewStateService {
     this.readFolder.set(folder);
     try {
       const status: GitStatus = await this.client.statusAsync(folder);
-      if (read !== this.reads)
+      // A later read still under way doesn't drop this answer: a write's refresh shows the status git left before the view takes the next write.
+      if (read < this.shownRead)
         return;
+      this.shownRead = read;
       if (this.phase() !== GitViewPhase.Ready)
         this.failure.set(null);
       this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
@@ -600,6 +604,7 @@ export class GitViewStateService {
 
   private async openAsync(folder: string | null): Promise<void> {
     this.opened++;
+    this.shownRead = ++this.reads;
     this.branchLoads++;
     this.branches.set(null);
     this.pullHooks.set(null);
@@ -663,7 +668,7 @@ export class GitViewStateService {
     if (Object.isNull(shown) || this.busy())
       return await this.writeAsync(action, write);
     const moved: GitStatus = move(shown);
-    this.reads++;
+    this.shownRead = ++this.reads;
     this.status.set(moved);
     this.isMoving = true;
     const isWritten: boolean = await this.writeAsync(action, async (folder, basedOn) => {
