@@ -30,7 +30,8 @@ describe("GitHubNames", () => {
         GitHubNames.readAuthorAvatarMethod, GitHubNames.readPullRequestsMethod, GitHubNames.readReviewRequestsMethod, GitHubNames.readCommitCommentsMethod,
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
-        GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod]);
+        GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.readRunMethod,
+        GitHubNames.readCommitMethod]);
     assert.deepEqual([GitHubNames.readAccountsMethod, GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod,
       GitHubNames.useFolderMethod, GitHubNames.signInWithTokenMethod], ["git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount",
       "git-github.pickAccount", "git-github.useFolder", "git-github.signInWithToken"]);
@@ -39,6 +40,7 @@ describe("GitHubNames", () => {
       ["git-github.readPullRequests", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readRepositories", "git-github.searchRepositories"]);
     assert.deepEqual([GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod],
       ["git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest"]);
+    assert.deepEqual([GitHubNames.readRunMethod, GitHubNames.readCommitMethod], ["git-github.readRun", "git-github.readCommit"]);
     assert.deepEqual(contributes.readStringArray("events"), [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent]);
     assert.equal(GitHubNames.accountsChangedEvent, "git-github.accountsChanged");
     assert.deepEqual(contributes.readStringArray("tools"), [GitHubNames.readTool, GitHubNames.prChecksTool, GitHubNames.prCreateTool]);

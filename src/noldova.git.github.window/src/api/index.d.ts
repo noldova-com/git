@@ -7,7 +7,7 @@
  */
 
 import type { IWindowPart } from "@noldova/desktop.window";
-import type { ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import type { CheckState, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 
 /**
  * The GitHub module's window part, which Noldova Desktop activates in each window.
@@ -59,8 +59,8 @@ export declare class GitHubLookColor {
 }
 
 /**
- * How GitHub shows an issue or a pull request in one state: the kind's and the state's labels in GitHub's words, the state's
- * Octicon and its colors in light and dark.
+ * How GitHub shows an issue, a pull request, a CI run or a commit in one state: the kind's and the state's labels in GitHub's words,
+ * the state's Octicon and its colors in light and dark.
  *
  * @example
  * ```ts
@@ -73,12 +73,14 @@ export declare class GitHubLookColor {
  */
 export declare class GitHubLook {
   /**
-   * The kind's label, `Pull request` or `Issue`.
+   * The kind's label, `Pull request`, `Issue`, `CI run` or `Commit`.
    */
   public readonly kindLabel: string;
 
   /**
-   * The state's label, as GitHub's state badge reads: `Open`, `Draft`, `Merged` or `Closed`; an issue closed as done and one closed as not planned both read `Closed`, and their icons and colors tell them apart.
+   * The state's label, as GitHub's state badge reads: `Open`, `Draft`, `Merged` or `Closed`; an issue closed as done and one closed as not
+   * planned both read `Closed`, and their icons and colors tell them apart. A CI run's reads as its checks do, `Queued`, `Running`, `Passed`,
+   * `Failed` or `Skipped`, and a commit's, which has no state, reads `Commit`.
    */
   public readonly stateLabel: string;
 
@@ -137,6 +139,11 @@ export declare class GitHubLooks {
   public static readonly mark: string;
 
   /**
+   * A commit's look: the `git-commit` Octicon, muted, since a commit has no state for a color to tell.
+   */
+  public static readonly commit: GitHubLook;
+
+  /**
    * Answers GitHub's look for a kind in a state.
    *
    * @param kind The item's kind.
@@ -152,4 +159,20 @@ export declare class GitHubLooks {
    * ```
    */
   public static of(kind: ReferenceKind, state: ReferenceState): GitHubLook | null;
+
+  /**
+   * Answers GitHub's look for a CI run in a state: queued and skipped muted, running in the warning color, passed in the ok status color
+   * and failed in the failed status color, each with its check's Octicon.
+   *
+   * @param state The run's state.
+   * @returns The look.
+   * @example
+   * ```ts
+   * import { GitHubLooks } from "@noldova/git.github.window";
+   * import { CheckState } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(GitHubLooks.ofRun(CheckState.Failed).stateLabel);
+   * ```
+   */
+  public static ofRun(state: CheckState): GitHubLook;
 }

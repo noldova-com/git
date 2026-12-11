@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CheckState, type HostAccount, type ReferenceKind, type ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
+import { CheckState, type HostAccount, ReferenceKind, type ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 export class Resources {
@@ -63,6 +63,14 @@ export class Resources {
   public static readonly minuteSeconds: number = 60;
   public static readonly pullRequestLabel: string = "Pull request";
   public static readonly issueLabel: string = "Issue";
+  public static readonly runLabel: string = "CI run";
+  public static readonly commitLabel: string = "Commit";
+  public static readonly kindLabels: Readonly<Record<ReferenceKind, string>> = {
+    [ReferenceKind.PullRequest]: Resources.pullRequestLabel,
+    [ReferenceKind.Issue]: Resources.issueLabel,
+    [ReferenceKind.Run]: Resources.runLabel,
+    [ReferenceKind.Commit]: Resources.commitLabel
+  };
   public static readonly openLabel: string = "Open";
   public static readonly draftLabel: string = "Draft";
   public static readonly mergedLabel: string = "Merged";
@@ -70,6 +78,7 @@ export class Resources {
   public static readonly openColor: string = "var(--nol-status-ok)";
   public static readonly mutedColor: string = "var(--nol-text-muted)";
   public static readonly closedColor: string = "var(--nol-status-failed)";
+  public static readonly runningColor: string = "var(--nol-warning)";
   public static readonly doneLightColor: string = "#8250DF";
   public static readonly doneDarkColor: string = "#A371F7";
   public static readonly fillPercent: number = 16;
@@ -91,6 +100,10 @@ export class Resources {
   public static readonly checkRunningOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>';
   public static readonly checkQueuedOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm7-3.25v2.992l2.028.812a.75.75 0 0 1-.557 1.392l-2.5-1A.751.751 0 0 1 7 8.25v-3.5a.75.75 0 0 1 1.5 0Z"/></svg>';
   public static readonly markOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>';
+  public static readonly commitOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+    + '<path d="M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Z'
+    + 'm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/>'
+    + '</svg>';
 
   public static readonly gitHubHost: string = "github.com";
   public static readonly gitHubReferenceProtocol: string = "https:";
@@ -98,10 +111,23 @@ export class Resources {
   public static readonly gitHubPullSegment: string = "pull";
   public static readonly gitHubCompareSegment: string = "compare";
   public static readonly gitHubFilesSegment: string = "files";
+  public static readonly gitHubCommitSegment: string = "commit";
+  public static readonly gitHubActionsSegment: string = "actions";
+  public static readonly gitHubRunsSegment: string = "runs";
+  public static readonly gitHubJobSegment: string = "job";
   public static readonly gitHubAppsSegment: string = "apps";
   public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
+  public static readonly gitHubRunIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
+  public static readonly gitHubCommitPattern: RegExp = /^[0-9A-Fa-f]{7,40}$/;
+  public static readonly gitHubTextCommitPattern: RegExp =
+    /(?<![\w./@&-])[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}@)[A-Za-z0-9._-]{1,100}@[0-9A-Fa-f]{7,40}(?![\w-])/gu;
+  public static readonly gitHubTextCommitMark: string = "@";
+  public static readonly shortCommitLength: number = 7;
+  public static readonly locationSeparator: string = " · ";
+  public static readonly countFormat: Intl.NumberFormat = new Intl.NumberFormat("en-US");
+  public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly gitHubServerPattern: RegExp = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::[0-9]+)?$/;
   public static readonly gitHubTextReferencePattern: RegExp =
     /(?<![\w./#&-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}#)[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}(?![\w-])/gu;
@@ -195,6 +221,10 @@ export class Resources {
     return `light-dark(${light}, ${dark})`;
   }
 
+  public static formatActivityKey(kind: ReferenceKind, owner: string, repository: string, id: string): string {
+    return `${owner}/${repository} ${kind} ${id}`;
+  }
+
   public static formatLookKey(kind: ReferenceKind, state: ReferenceState): string {
     return `${kind} ${state}`;
   }
@@ -236,6 +266,27 @@ export class Resources {
 
   public static formatGitHubReferenceLocation(owner: string, repository: string, number: number): string {
     return `${owner}/${repository} #${number}`;
+  }
+
+  public static formatGitHubRunLocation(owner: string, repository: string, branch: string | null, commit: string | null): string {
+    const short: string | null = Object.isNull(commit) ? null : commit.slice(0, Resources.shortCommitLength);
+    return [`${owner}/${repository}`, branch, short].filter(t => !Object.isNull(t)).join(Resources.locationSeparator);
+  }
+
+  public static formatGitHubCommitLocation(owner: string, repository: string, commit: string): string {
+    return `${owner}/${repository}${Resources.locationSeparator}${commit.slice(0, Resources.shortCommitLength)}`;
+  }
+
+  public static formatFailedJobs(count: number): string {
+    return `${Resources.countFormat.format(count)} failed`;
+  }
+
+  public static formatPassedJobs(count: number): string {
+    return `${Resources.countFormat.format(count)} passed`;
+  }
+
+  public static formatGitHubTextCommitAddress(reference: string, host: string): string {
+    return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextCommitMark, `/${Resources.gitHubCommitSegment}/`)}`;
   }
 
   public static formatGitHubRepositoryAddress(owner: string, repository: string): string {

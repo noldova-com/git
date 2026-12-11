@@ -157,6 +157,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git.window/tests/app/components/git-rebase/git-rebase-look.spec.ts` | 3.7 s | 11 look tests draw the rebase plan in light, dark and forced colours and measure it. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-work-item/azure-devops-work-item-look.spec.ts` | 3.6 s | 30 look tests draw an Azure DevOps work item in light, dark and forced colours and measure it. |
 | `src/noldova.git.github.window/tests/app/components/github-host-row/github-host-row-look.spec.ts` | 3.6 s | 18 look tests draw the pull request row in light, dark and forced colours and measure it in rem. |
+| `src/noldova.git.github.window/tests/app/services/github-reference-cards-look.spec.ts` | 3.6 s | 8 look tests draw a CI run's and a commit's card open under a message and from its chip on hover, in light and dark, and save screenshots. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 3.4 s | 43 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git/tests/services/folder-tree-watch.test.ts` | 2.9 s | 23 tests watch real folder trees through file-system events and ask real git which folders it ignores. |
 | `src/noldova.git/tests/services/ref.writer.test.ts` | 2.9 s | 4 tests rename and delete real branches and make and delete real tags. |

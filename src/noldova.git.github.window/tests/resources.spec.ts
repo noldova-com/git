@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ReferenceKind } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
 import { Resources } from "../src/resources.ts";
@@ -31,5 +32,21 @@ describe("The GitHub window part's Resources", () => {
   it("writes CSS values: a url, a light-dark pair and a fill", () => {
     expect([Resources.formatCssUrl("data:image/svg+xml,a"), Resources.formatLightDark("#8250DF", "#A371F7"), Resources.formatFill("#8250DF", 14)])
       .toEqual(["url(\"data:image/svg+xml,a\")", "light-dark(#8250DF, #A371F7)", "color-mix(in srgb, #8250DF 14%, transparent)"]);
+  });
+
+  it("places a run by its repository, branch and short commit, leaving out what the run doesn't name, and a commit by its repository and short hash", () => {
+    const commit = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+
+    expect([Resources.formatGitHubRunLocation("octocat", "hello-world", "main", commit),
+      Resources.formatGitHubRunLocation("octocat", "hello-world", null, commit), Resources.formatGitHubRunLocation("octocat", "hello-world", "main", null),
+      Resources.formatGitHubCommitLocation("octocat", "hello-world", commit)])
+      .toEqual(["octocat/hello-world · main · 6dcb09b", "octocat/hello-world · 6dcb09b", "octocat/hello-world · main", "octocat/hello-world · 6dcb09b"]);
+  });
+
+  it("counts a run's failed and passed jobs with thousands grouped, and writes a commit's text reference as its address on the given host", () => {
+    expect([Resources.formatFailedJobs(1), Resources.formatPassedJobs(2186),
+      Resources.formatGitHubTextCommitAddress("octocat/hello-world@6dcb09b", "github.com"),
+      Resources.formatActivityKey(ReferenceKind.Run, "octocat", "hello-world", "30433642")])
+      .toEqual(["1 failed", "2,186 passed", "https://github.com/octocat/hello-world/commit/6dcb09b", "octocat/hello-world Run 30433642"]);
   });
 });

@@ -28,6 +28,7 @@ describe("The hosting protocol package's API", () => {
       "HostAccount",
       "HostAccountEntry",
       "HostAccountList",
+      "HostActivityReference",
       "HostAvatar",
       "HostBuild",
       "HostCapabilities",
@@ -35,6 +36,7 @@ describe("The hosting protocol package's API", () => {
       "HostChanges",
       "HostCheck",
       "HostComment",
+      "HostCommit",
       "HostCommitComments",
       "HostItem",
       "HostPerson",
@@ -58,6 +60,7 @@ describe("The hosting protocol package's API", () => {
       "HostReviewRequest",
       "HostReviewRequestList",
       "HostReviewer",
+      "HostRun",
       "HostSignIn",
       "HostThread",
       "HostWorkItem",
@@ -93,7 +96,7 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.SignInState, { SignedOut: "SignedOut", Waiting: "Waiting", SignedIn: "SignedIn" });
     assert.deepEqual(api.SignInFailure, { Expired: "Expired", Denied: "Denied", Revoked: "Revoked", Unreachable: "Unreachable", Refused: "Refused", Unkept: "Unkept",
       Unforgotten: "Unforgotten", AlreadyKept: "AlreadyKept" });
-    assert.deepEqual(api.ReferenceKind, { PullRequest: "PullRequest", Issue: "Issue" });
+    assert.deepEqual(api.ReferenceKind, { PullRequest: "PullRequest", Issue: "Issue", Run: "Run", Commit: "Commit" });
     assert.deepEqual(api.ReferenceState, { Open: "Open", Draft: "Draft", Merged: "Merged", Closed: "Closed", ClosedDone: "ClosedDone", ClosedNotPlanned: "ClosedNotPlanned" });
     assert.deepEqual(api.CheckState, { Queued: "Queued", Running: "Running", Succeeded: "Succeeded", Failed: "Failed", Neutral: "Neutral" });
     assert.deepEqual(api.FileChangeKind, { Added: "Added", Modified: "Modified", Deleted: "Deleted", Renamed: "Renamed" });

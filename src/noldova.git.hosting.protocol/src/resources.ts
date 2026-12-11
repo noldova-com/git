@@ -27,6 +27,15 @@ export class Resources {
   public static readonly reviewDecisionExpected: string = "a review decision exactly for a pull request";
   public static readonly otherBranchExpected: string = "a branch other than the head branch";
   public static readonly commitPattern: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+  public static readonly itemKindExpected: string = "PullRequest or Issue, the kinds of an item";
+  public static readonly activityKindExpected: string = "Run or Commit, the kinds of a run or commit reference";
+  public static readonly runIdExpected: string = "a run id, a whole number above zero of at most 20 digits";
+  public static readonly runIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
+  public static readonly commitIdExpected: string = "a commit hash of 7 to 40 lowercase hexadecimal digits";
+  public static readonly commitIdPattern: RegExp = /^[0-9a-f]{7,40}$/;
+  public static readonly runReferenceExpected: string = "a reference to a run";
+  public static readonly commitReferenceExpected: string = "a reference to a commit";
+  public static readonly shortCommitLength: number = 7;
   public static readonly avatarExpected: string = "a PNG, JPEG, GIF or WebP image of at most 64 KiB as a base64 data address";
   public static readonly avatarPattern: RegExp = /^data:image\/(?:png|jpeg|gif|webp);base64,((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/;
   public static readonly maximumAvatarLength: number = 87_384;
@@ -190,6 +199,7 @@ export class Resources {
   public static readonly assignToMeField: string = "assignToMe";
   public static readonly approvalsField: string = "approvals";
   public static readonly passedField: string = "passed";
+  public static readonly failedField: string = "failed";
   public static readonly failingField: string = "failing";
   public static readonly pendingField: string = "pending";
   public static readonly rowsField: string = "rows";
@@ -229,5 +239,13 @@ export class Resources {
 
   public static formatReference(owner: string, repository: string, number: number): string {
     return `${owner}/${repository}#${number}`;
+  }
+
+  public static formatRunReference(owner: string, repository: string, id: string): string {
+    return `${owner}/${repository} run ${id}`;
+  }
+
+  public static formatCommitReference(owner: string, repository: string, commit: string): string {
+    return `${owner}/${repository}@${commit}`;
   }
 }
