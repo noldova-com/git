@@ -9,7 +9,7 @@
 import type { InjectionToken, Injector, InputSignal, OutputEmitterRef, Signal, Type, WritableSignal, ɵɵComponentDeclaration, ɵɵFactoryDeclaration } from "@angular/core";
 import { Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { IWindowPart, IWindowPartContext, WindowException } from "@noldova/desktop.window";
-import type { BranchPullRequest, HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
+import type { BranchPullRequest, HostAccount, HostChanges, HostPullRequestFiles, HostReference, IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
 import type { DiffScope, GitRemote } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkOpenEvent } from "@noldova/ui.components.angular";
 
@@ -1333,6 +1333,81 @@ export declare class GitRepositoryLinks {
    * @returns The rows, in the order the hosts were added.
    */
   public static of(remote: GitRemote): readonly GitRepositoryLink[];
+}
+
+/**
+ * The host events that host modules give the app, joined into one `IHostEvents`: a part that shows a repository's pull requests or checks
+ * watches it here and hears about its changes from whichever host module serves it, and reads again at once rather than on its next poll.
+ *
+ * @example
+ * ```ts
+ * import type { HostEventKey, IHostEventsListener } from "@noldova/git.hosting.protocol";
+ * import { GitHostEvents } from "@noldova/git.window";
+ *
+ * export class PullRequestFreshness implements IHostEventsListener {
+ *   public start(): void {
+ *     GitHostEvents.shared.watch("github.com", "octocat/hello-world", this);
+ *   }
+ *
+ *   public noticed(key: HostEventKey): void {
+ *     console.log(key.kind, key.pullRequest);
+ *   }
+ *
+ *   public reconnected(host: string): void {
+ *     console.log(host);
+ *   }
+ * }
+ * ```
+ */
+export declare class GitHostEvents implements IHostEvents {
+  /**
+   * The one joined `IHostEvents` of the window.
+   */
+  public static readonly shared: GitHostEvents;
+
+  private constructor();
+
+  /**
+   * Adds a host module's events: each watch already made, and each made later, is passed to them until they're removed.
+   * @param context The providing window part's context, to which a call that throws is logged.
+   * @param events The host module's events, which pass over hosts they don't serve.
+   * @returns A function that removes them, unwatching in them each watch still made; a second call does nothing.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { IHostEvents } from "@noldova/git.hosting.protocol";
+   * import { GitHostEvents } from "@noldova/git.window";
+   *
+   * export function giveEvents(context: IWindowPartContext, events: IHostEvents): () => void {
+   *   return GitHostEvents.provide(context, events);
+   * }
+   * ```
+   */
+  public static provide(context: IWindowPartContext, events: IHostEvents): () => void;
+
+  /**
+   * Answers whether any host module's events cover a repository now; a module whose answer throws is logged to its part and counts as not covering it.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @returns Whether changes on the repository reach the app.
+   */
+  public covers(host: string, path: string): boolean;
+
+  /**
+   * Starts telling a listener about changes on a repository, passing the watch to every host module's events; the same watch twice is kept once.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   */
+  public watch(host: string, path: string, listener: IHostEventsListener): void;
+
+  /**
+   * Stops telling a listener about changes on a repository in every host module's events; a watch that wasn't made is left as it is.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   */
+  public unwatch(host: string, path: string, listener: IHostEventsListener): void;
 }
 
 /**

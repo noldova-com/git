@@ -77,6 +77,26 @@ export class Resources {
   public static readonly scopesField: string = "scopes";
   public static readonly apiUrl: string = "https://api.github.com";
   public static readonly host: string = "github.com";
+  public static readonly relayVersion: number = 1;
+  public static readonly relayCloseNormal: number = 1000;
+  public static readonly relayFirstWait: number = 1_000;
+  public static readonly relayLongestWait: number = 300_000;
+  public static readonly relayAuthenticateField: string = "authenticate";
+  public static readonly relayAuthenticatedField: string = "authenticated";
+  public static readonly relaySubscribeField: string = "subscribe";
+  public static readonly relaySubscribedField: string = "subscribed";
+  public static readonly relayUnsubscribeField: string = "unsubscribe";
+  public static readonly relayVersionField: string = "v";
+  public static readonly relayServerField: string = "server";
+  public static readonly relayTokenField: string = "token";
+  public static readonly relayRepositoriesField: string = "repositories";
+  public static readonly relayRepositoryField: string = "repository";
+  public static readonly relayKindField: string = "kind";
+  public static readonly relayPullRequestField: string = "pullRequest";
+  public static readonly relayCommitField: string = "commit";
+  public static readonly relayPullRequestKind: string = "pullRequest";
+  public static readonly relayChecksKind: string = "checks";
+  public static readonly relayPushKind: string = "push";
   public static readonly gitSuffix: string = ".git";
   public static readonly originRemote: string = "origin";
   public static readonly freshFor: number = 60_000;
@@ -478,5 +498,21 @@ export class Resources {
 
   public static formatServerUnreachable(host: string): string {
     return `${host} couldn't be reached. Check the server's name and the network, then connect again.`;
+  }
+
+  public static formatRelayClosed(code: number): string {
+    return `The GitHub events relay closed the connection with code ${code}; GitHub is read on its poll until the relay is reached again.`;
+  }
+
+  public static formatRelayMessageUnread(reason: string): string {
+    return `A message from the GitHub events relay was passed over, since it couldn't be read: ${reason}`;
+  }
+
+  public static formatRelayRepositoryUnread(path: string, reason: string): string {
+    return `The GitHub events relay doesn't follow ${path}, since the repository couldn't be read: ${reason}`;
+  }
+
+  public static formatRelayTokenUnread(reason: string): string {
+    return `The GitHub events relay isn't reached, since the events sign-in couldn't be read: ${reason}`;
   }
 }

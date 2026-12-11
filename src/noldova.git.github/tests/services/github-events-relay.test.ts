@@ -1,0 +1,271 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+
+import { describe, it } from "vitest";
+
+import { GitHubEventsRelay } from "../../src/services/github-events-relay.ts";
+import { DoubleIds, DoubleSockets, DoubleTimers, DoubleToken, HeardRelay, Pending, Settle } from "../fixtures/relay-doubles.fixture.ts";
+
+const address: string = "wss://events.example.com/live";
+const commit: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+
+class RelayCase {
+  public readonly sockets: DoubleSockets = new DoubleSockets();
+  public readonly token: DoubleToken = new DoubleToken();
+  public readonly ids: DoubleIds = new DoubleIds();
+  public readonly timers: DoubleTimers = new DoubleTimers();
+  public readonly listener: HeardRelay = new HeardRelay();
+  public readonly logged: string[] = [];
+  public readonly relay: GitHubEventsRelay;
+
+  public constructor() {
+    this.ids.ids.set("octocat/hello-world", "1296269");
+    this.ids.ids.set("octocat/spoon-knife", "1300192");
+    this.relay = new GitHubEventsRelay(address, this.sockets, this.token, this.ids, this.timers, this.listener, t => this.logged.push(t));
+  }
+
+  public async connectAsync(...paths: string[]): Promise<void> {
+    for (const path of paths)
+      this.relay.watch(path);
+    await Settle.allAsync();
+    this.sockets.last.handler.opened();
+    this.sockets.last.answer({ authenticated: { server: "github.com" } });
+  }
+}
+
+describe("GitHubEventsRelay", () => {
+  it("connects on the first watch, authenticates with the events token, subscribes the repository by its id and covers it once the relay accepts", async () => {
+    const test: RelayCase = new RelayCase();
+
+    await test.connectAsync("octocat/hello-world");
+    const covered: boolean[] = [test.relay.covers("octocat/hello-world")];
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+    covered.push(test.relay.covers("octocat/hello-world"), test.relay.covers("octocat/spoon-knife"));
+
+    assert.deepEqual([test.sockets.opened.length, test.sockets.last.address, test.token.reads], [1, address, 1]);
+    assert.deepEqual(test.sockets.last.sent, [
+      { authenticate: { v: 1, server: "github.com", token: "events-token" } },
+      { subscribe: { server: "github.com", repositories: ["1296269"] } }
+    ]);
+    assert.deepEqual(covered, [false, true, false]);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world"]);
+  });
+
+  it("tells each notice on a watched repository by its path, and passes over other repositories, servers and kinds", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+
+    for (const notice of [
+      { v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: 1347, commit },
+      { v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit },
+      { v: 1, server: "github.com", repository: "1296269", kind: "push", pullRequest: null, commit: null },
+      { v: 1, server: "github.com", repository: "1300192", kind: "push", pullRequest: null, commit },
+      { v: 1, server: "github.example.com", repository: "1296269", kind: "push", pullRequest: null, commit },
+      { v: 1, server: "github.com", repository: "1296269", kind: "release", pullRequest: null, commit },
+      { unsubscribed: { server: "github.com", repositories: [] } }
+    ])
+      test.sockets.last.answer(notice);
+
+    assert.deepEqual(test.listener.heard, [
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"PullRequest","pullRequest":1347,"commit":"${commit}"}`,
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Checks","pullRequest":null,"commit":"${commit}"}`,
+      'noticed {"host":"github.com","path":"octocat/hello-world","kind":"Push","pullRequest":null,"commit":null}'
+    ]);
+    assert.deepEqual(test.logged, []);
+  });
+
+  it("logs a message it can't read and goes on, and lets an error that isn't about the message through", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+
+    test.sockets.last.handler.message("{");
+    test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: null, commit });
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: [1296269] } });
+    test.listener.noticed = () => {
+      throw new RangeError("listener");
+    };
+
+    assert.throws(() => test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "push", pullRequest: null, commit }),
+      { name: "RangeError", message: "listener" });
+    assert.equal(test.logged.length, 3);
+    const prefix: string = "A message from the GitHub events relay was passed over, since it couldn't be read: ";
+    assert.ok(test.logged.every(t => t.startsWith(prefix)), test.logged.join("\n"));
+    assert.match(test.logged[1] ?? "", /HostingArgumentException|HostingFieldException/u);
+  });
+
+  it("subscribes a repository watched after authenticating at once, counts repeated watches, and unsubscribes and uncovers it on its last unwatch", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+
+    test.relay.watch("octocat/spoon-knife");
+    test.relay.watch("octocat/spoon-knife");
+    await Settle.allAsync();
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269", "1300192", "999"], refused: [] } });
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1300192"], refused: [] } });
+    test.relay.unwatch("octocat/spoon-knife");
+    const stillCovered: boolean = test.relay.covers("octocat/spoon-knife");
+    test.relay.unwatch("octocat/spoon-knife");
+    test.relay.unwatch("octocat/spoon-knife");
+    test.relay.unwatch("octocat/not-watched");
+
+    assert.deepEqual(test.sockets.last.sent.slice(1), [
+      { subscribe: { server: "github.com", repositories: ["1296269"] } },
+      { subscribe: { server: "github.com", repositories: ["1300192"] } },
+      { unsubscribe: { server: "github.com", repositories: ["1300192"] } }
+    ]);
+    assert.equal(stillCovered, true);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world octocat/spoon-knife", "covered octocat/hello-world"]);
+    assert.equal(test.sockets.last.isClosed, false);
+  });
+
+  it("closes the connection and forgets every repository once the last watch goes, and connects again on a later watch", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+
+    test.relay.unwatch("octocat/hello-world");
+    const first = test.sockets.last;
+    first.handler.closed(1000);
+    await test.connectAsync("octocat/spoon-knife");
+
+    assert.deepEqual([first.isClosed, test.sockets.opened.length, test.timers.started.length, test.logged], [true, 2, 0, []]);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered "]);
+    assert.deepEqual(test.sockets.last.sent.at(-1), { subscribe: { server: "github.com", repositories: ["1300192"] } });
+  });
+
+  it("uncovers every repository when the connection drops, waits longer after each failed try up to five minutes, and tells a reconnect", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+
+    for (let index = 0; index < 10; index++) {
+      test.sockets.last.handler.closed(1006);
+      test.timers.fire();
+      await Settle.allAsync();
+    }
+    test.timers.chance = 1;
+    test.sockets.last.handler.closed(1006);
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.opened();
+    test.sockets.last.answer({ authenticated: { server: "github.com" } });
+    test.sockets.last.handler.closed(1006);
+
+    assert.deepEqual(test.timers.started.map(t => t.delay), [750, 1_500, 3_000, 6_000, 12_000, 24_000, 48_000, 96_000, 192_000, 225_000, 300_000, 1_000]);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered ", "reconnected"]);
+    assert.equal(test.logged[0], "The GitHub events relay closed the connection with code 1006; GitHub is read on its poll until the relay is reached again.");
+    assert.deepEqual(test.sockets.last.sent, [
+      { authenticate: { v: 1, server: "github.com", token: "events-token" } },
+      { subscribe: { server: "github.com", repositories: ["1296269"] } }
+    ]);
+  });
+
+  it("stays off without an events sign-in, and retries after the sign-in can't be read", async () => {
+    const test: RelayCase = new RelayCase();
+    test.token.answers = [null];
+
+    test.relay.watch("octocat/hello-world");
+    await Settle.allAsync();
+    const unsigned: number = test.sockets.opened.length;
+    test.relay.unwatch("octocat/hello-world");
+    test.token.answers = [new RangeError("secrets"), "events-token"];
+    test.relay.watch("octocat/hello-world");
+    await Settle.allAsync();
+    test.timers.fire();
+    await Settle.allAsync();
+
+    assert.deepEqual([unsigned, test.sockets.opened.length, test.timers.started.map(t => t.delay)], [0, 1, [750]]);
+    assert.deepEqual(test.logged, ["The GitHub events relay isn't reached, since the events sign-in couldn't be read: RangeError: secrets"]);
+  });
+
+  it("doesn't open a second connection while the first sign-in read or a wait runs", async () => {
+    const test: RelayCase = new RelayCase();
+    const token: Pending<string | null> = new Pending<string | null>();
+    test.token.answers = [token];
+
+    test.relay.watch("octocat/hello-world");
+    test.relay.watch("octocat/spoon-knife");
+    token.resolve("events-token");
+    await Settle.allAsync();
+    test.sockets.last.handler.closed(1006);
+    test.relay.unwatch("octocat/spoon-knife");
+    test.relay.watch("octocat/spoon-knife");
+
+    assert.deepEqual([test.token.reads, test.sockets.opened.length, test.timers.started.length], [1, 1, 1]);
+  });
+
+  it("logs a repository whose id can't be read, never subscribes one the host doesn't answer, and drops an id read after its watch ends", async () => {
+    const test: RelayCase = new RelayCase();
+    const late: Pending<string | null> = new Pending<string | null>();
+    test.ids.ids.set("octocat/broken", new RangeError("api"));
+    test.ids.ids.set("octocat/late", late);
+
+    await test.connectAsync("octocat/broken", "octocat/missing", "octocat/late");
+    test.relay.unwatch("octocat/missing");
+    test.relay.unwatch("octocat/late");
+    late.resolve("42");
+    await Settle.allAsync();
+
+    assert.deepEqual(test.sockets.last.sent, [{ authenticate: { v: 1, server: "github.com", token: "events-token" } }]);
+    assert.deepEqual(test.logged, ["The GitHub events relay doesn't follow octocat/broken, since the repository couldn't be read: RangeError: api"]);
+  });
+
+  it("stops quietly: it drops pending reads, ignores the old connection's callbacks and connects again from scratch", async () => {
+    const test: RelayCase = new RelayCase();
+    const id: Pending<string | null> = new Pending<string | null>();
+    const token: Pending<string | null> = new Pending<string | null>();
+    test.ids.ids.set("octocat/late", id);
+    await test.connectAsync("octocat/hello-world", "octocat/late");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+    const first = test.sockets.last;
+
+    test.relay.stop();
+    id.reject(new RangeError("aborted"));
+    first.handler.opened();
+    first.answer({ authenticated: { server: "github.com" } });
+    first.handler.closed(1001);
+    test.token.answers = [token];
+    test.relay.watch("octocat/hello-world");
+    test.relay.stop();
+    token.reject(new RangeError("aborted"));
+    await Settle.allAsync();
+    test.relay.stop();
+
+    assert.deepEqual([first.isClosed, first.sent.length, test.sockets.opened.length, test.timers.started.length], [true, 2, 1, 0]);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered "]);
+    assert.deepEqual(test.logged, []);
+  });
+
+  it("connects again with a new sign-in on restart, ignoring the old connection, and tells the reconnect once authenticated", async () => {
+    const test: RelayCase = new RelayCase();
+    test.relay.restart();
+    await test.connectAsync("octocat/hello-world");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+    const first = test.sockets.last;
+    test.token.answers = ["new-events-token"];
+
+    test.relay.restart();
+    first.handler.closed(1000);
+    await Settle.allAsync();
+    test.sockets.last.handler.opened();
+    test.sockets.last.handler.opened();
+    test.sockets.last.answer({ authenticated: { server: "github.com" } });
+    test.token.answers = [null];
+    test.relay.restart();
+    await Settle.allAsync();
+
+    assert.deepEqual([first.isClosed, test.sockets.opened.length, test.timers.started.length, test.logged], [true, 2, 0, []]);
+    assert.deepEqual(test.sockets.opened[1]?.sent, [
+      { authenticate: { v: 1, server: "github.com", token: "new-events-token" } },
+      { subscribe: { server: "github.com", repositories: ["1296269"] } }
+    ]);
+    assert.deepEqual(test.listener.heard, ["covered octocat/hello-world", "covered ", "reconnected"]);
+  });
+});

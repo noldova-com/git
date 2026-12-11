@@ -45,6 +45,7 @@ export { CheckPoll } from "../app/services/check-poll.ts";
 export { GitLinkReferences } from "../app/services/git-link-references.ts";
 export { GitRepositoryLink } from "../app/models/git-repository-link.ts";
 export { GitRepositoryLinks } from "../app/services/git-repository-links.ts";
+export { GitHostEvents } from "../app/services/git-host-events.ts";
 export { GitPullRequests } from "../app/services/git-pull-requests.ts";
 export { GitWorkspaces } from "../app/services/git-workspaces.ts";
 export type { GitWorkspace } from "../app/models/git-workspace.ts";

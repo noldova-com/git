@@ -309,6 +309,10 @@ export class Resources {
     return `The repository panel passed over a host's pull requests, since its claim failed: ${reason}`;
   }
 
+  public static formatHostEventsFailed(reason: string): string {
+    return `Git passed over a host module's events, since a call to them failed: ${reason}`;
+  }
+
   public static formatAgentWorktrees(count: number): string {
     return count === 1 ? "1 worktree" : `${count} worktrees`;
   }
