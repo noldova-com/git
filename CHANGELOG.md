@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.45
+
+- Links to a GitHub Actions run, one of its jobs, or a commit show as link reference chips and cards, read with the signed-in account. A run card shows the workflow, the conclusion, the duration, the branch, the short commit and when it ran; a commit card shows the short hash, the message's first line, the author, when, and the lines changed. `@noldova/git.hosting.protocol` adds `ReferenceKind.Run` and `ReferenceKind.Commit`, and `@noldova/git.github.protocol` adds the `git-github.readRun` and `git-github.readCommit` methods (#518, #485).
+- In the Git view, a write whose status read fails as stale, or gives way to a newer read, stays busy until the newest read answers, so a Commit clicked right after a stage no longer goes out on the status from before it (#507, #498).
+- The diff document shows its change count only once its first comparison has landed, instead of "0 changes" for a file that has changes (#514, #511).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.47 instead of 0.0.44, and the three modules need Noldova Desktop 0.0.47 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.47 instead of 0.0.44, and on the UI kit, `@noldova/ui.components.angular`, 0.0.76 instead of 0.0.74 (#519, #513).
+- The release runs through .github's v2.66.0 workflows (#504).
+
 ## 0.0.44
 
 - 0.0.43 reached npm for only some packages, so 0.0.44 is the release that carries 0.0.43's changes to every package.
