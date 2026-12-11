@@ -79,6 +79,12 @@ The coverage gate leaves out two things, both in the two window parts and both a
 
 No package excludes any other file from coverage.
 
+### Timing a test may hold
+
+The testing standard lets code take the operation that sets a timing no product boundary controls, defaulting to the real one, and names each such operation here.
+
+- `GitDiffDocumentComponent.diffRunner`, the background runner a diff document's line comparison runs on, a `SlicedRunner` on the window's own thread when none is provided. How long a comparison takes depends only on the two texts and the machine, and no request, event or setting of the document decides when it lands. So the change-count tests provide a runner that holds the comparison, to show the head before and after it lands without waiting on the clock. No production code provides it.
+
 ### Test files over 1 second
 
 A test file finishes within 1 second.

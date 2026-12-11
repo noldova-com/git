@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
+import { Component, computed, DestroyRef, effect, ErrorHandler, inject, InjectionToken, input, type InputSignal, type Signal, signal, untracked, viewChild,
   type WritableSignal } from "@angular/core";
-import { CoreConditions, KeySequence, TextDocument, UndoHistory } from "@noldova/code.editor";
+import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
 import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
@@ -37,11 +37,13 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
   styleUrl: "./git-diff-document.component.css"
 })
 export class GitDiffDocumentComponent {
+  public static readonly diffRunner: InjectionToken<IBackgroundRunner> = new InjectionToken<IBackgroundRunner>("GitDiffDocumentComponent.diffRunner");
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly colors: GitCodeColors = inject(GitCodeColors);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly runner: IBackgroundRunner = inject(GitDiffDocumentComponent.diffRunner, { optional: true }) ?? new SlicedRunner();
   private reads: number = 0;
   private isSaving: boolean = false;
   private isDirty: boolean = false;
@@ -49,6 +51,7 @@ export class GitDiffDocumentComponent {
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
+  private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
@@ -78,7 +81,7 @@ export class GitDiffDocumentComponent {
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
-    if (Object.isUndefined(editor))
+    if (Object.isUndefined(editor) || this.firstComparedView() !== this.view())
       return null;
     const current: number | null = editor.currentIndex();
 
@@ -177,9 +180,15 @@ export class GitDiffDocumentComponent {
   private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
     this.drop();
     this.saving = Promise.resolve(true);
-    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.sideMissingIn(original, modified));
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, this.runner,
+      this.sideMissingIn(original, modified));
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing)));
+    const view: GitDiffView = new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing));
+    this.view.set(view);
+    void diff.settledAsync().then(() => {
+      if (this.view() === view)
+        this.firstComparedView.set(view);
+    });
   }
 
   private sideMissingIn(original: string, modified: string): DiffSide | null {
