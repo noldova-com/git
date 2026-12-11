@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.43
+
+- In the Git view, a commit clicked right after a stage is no longer refused as moved when another status read started during the stage: the view shows the status read after the stage, so the commit goes out on the status git left (#497, #496).
+
 ## 0.0.42
 
 - `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.20 instead of 0.0.19, so an app on Checkpoints 0.0.20 keeps one copy of the protocol (#484).
