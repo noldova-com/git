@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import type { HostChanges, HostItem, HostPerson } from "@noldova/git.hosting.protocol";
-import { LinkReference, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState } from "@noldova/ui.components.angular";
+import { CheckState, type HostChanges, type HostCommit, type HostItem, type HostPerson, type HostRun } from "@noldova/git.hosting.protocol";
+import { LinkReference, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState, LinkReferenceStatus,
+  LinkReferenceTone } from "@noldova/ui.components.angular";
 
 import type { GitHubLook } from "../models/github-look.ts";
 import type { GitHubLookColor } from "../models/github-look-color.ts";
@@ -18,6 +19,8 @@ import { GitHubLooks } from "./github-looks.ts";
 
 export class GitHubReferenceLooks {
   private static readonly mark: LinkReferenceImage = new LinkReferenceImage(GitHubLooks.mark);
+  private static readonly failedJobs: GitHubLook = GitHubLooks.ofRun(CheckState.Failed);
+  private static readonly passedJobs: GitHubLook = GitHubLooks.ofRun(CheckState.Succeeded);
 
   public static pendingOf(link: GitHubReferenceLink, look: GitHubLook): LinkReference {
     return new LinkReference(link.reference.text, look.kindLabel, new LinkReferenceImage(look.icon), { mark: GitHubReferenceLooks.mark });
@@ -27,7 +30,7 @@ export class GitHubReferenceLooks {
     const { reference, author, changes } = item;
     return new LinkReference(reference.text, look.kindLabel, new LinkReferenceImage(look.icon), {
       mark: GitHubReferenceLooks.mark,
-      state: new LinkReferenceState(look.stateLabel, GitHubReferenceLooks.colorOf(look.light), GitHubReferenceLooks.colorOf(look.dark)),
+      state: GitHubReferenceLooks.stateOf(look),
       title: item.title,
       location: Resources.formatGitHubReferenceLocation(reference.owner, reference.repository, reference.number),
       author: Object.isNull(author) ? null : new LinkReferenceAuthor(author.login, author.avatar),
@@ -40,6 +43,51 @@ export class GitHubReferenceLooks {
       diffHref: Object.isNull(changes) ? null : Resources.formatGitHubPullFilesAddress(reference.owner, reference.repository, reference.number),
       commentsHref: Object.isNull(changes) ? item.url : null
     });
+  }
+
+  public static ofRun(run: HostRun, look: GitHubLook): LinkReference {
+    const { reference, author, finishedAt } = run;
+    const statuses: readonly LinkReferenceStatus[] = [
+      ...run.failed > 0 ? [GitHubReferenceLooks.statusOf(Resources.formatFailedJobs(run.failed), GitHubReferenceLooks.failedJobs)] : [],
+      ...run.passed > 0 ? [GitHubReferenceLooks.statusOf(Resources.formatPassedJobs(run.passed), GitHubReferenceLooks.passedJobs)] : []
+    ];
+    return new LinkReference(reference.text, look.kindLabel, new LinkReferenceImage(look.icon), {
+      mark: GitHubReferenceLooks.mark,
+      state: GitHubReferenceLooks.stateOf(look),
+      title: run.name,
+      location: Resources.formatGitHubRunLocation(reference.owner, reference.repository, run.branch, run.commit),
+      author: Object.isNull(author) ? null : new LinkReferenceAuthor(author.login, author.avatar),
+      time: new Date(Object.isNull(finishedAt) ? run.startedAt : finishedAt),
+      duration: Object.isNull(finishedAt) ? null : Math.round((finishedAt - run.startedAt) / Resources.millisecondsPerSecond),
+      statuses,
+      itemHref: run.url,
+      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
+      authorHref: Object.isNull(author) ? null : GitHubReferenceLooks.addressOf(author)
+    });
+  }
+
+  public static ofCommit(commit: HostCommit, look: GitHubLook): LinkReference {
+    const { reference, author } = commit;
+    return new LinkReference(reference.text, look.kindLabel, new LinkReferenceImage(look.icon), {
+      mark: GitHubReferenceLooks.mark,
+      state: GitHubReferenceLooks.stateOf(look),
+      title: commit.title,
+      location: Resources.formatGitHubCommitLocation(reference.owner, reference.repository, commit.commit),
+      author: Object.isNull(author) ? null : new LinkReferenceAuthor(author.login, author.avatar),
+      time: new Date(commit.authoredAt),
+      diff: new LinkReferenceDiff(commit.additions, commit.deletions, commit.changedFiles),
+      itemHref: commit.url,
+      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
+      authorHref: Object.isNull(author) || Object.isNull(author.url) ? null : author.url
+    });
+  }
+
+  private static stateOf(look: GitHubLook): LinkReferenceState {
+    return new LinkReferenceState(look.stateLabel, GitHubReferenceLooks.colorOf(look.light), GitHubReferenceLooks.colorOf(look.dark));
+  }
+
+  private static statusOf(text: string, look: GitHubLook): LinkReferenceStatus {
+    return new LinkReferenceStatus(text, new LinkReferenceImage(look.icon), new LinkReferenceTone(look.light.color, look.dark.color));
   }
 
   private static diffOf(changes: HostChanges): LinkReferenceDiff | null {

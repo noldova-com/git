@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { CheckState, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { GitHubLook } from "../models/github-look.ts";
 import { GitHubLookColor } from "../models/github-look-color.ts";
@@ -18,13 +18,29 @@ export class GitHubLooks {
   private static readonly open: GitHubLookColor = GitHubLooks.colorOf(Resources.openColor, Resources.fillPercent);
   private static readonly muted: GitHubLookColor = GitHubLooks.colorOf(Resources.mutedColor, Resources.fillPercent);
   private static readonly closed: GitHubLookColor = GitHubLooks.colorOf(Resources.closedColor, Resources.closedFillPercent);
+  private static readonly running: GitHubLookColor = GitHubLooks.colorOf(Resources.runningColor, Resources.fillPercent);
   private static readonly doneLight: GitHubLookColor = GitHubLooks.colorOf(Resources.doneLightColor, Resources.doneLightFillPercent);
   private static readonly doneDark: GitHubLookColor = GitHubLooks.colorOf(Resources.doneDarkColor, Resources.doneDarkFillPercent);
   private static readonly looks: ReadonlyMap<string, GitHubLook> = GitHubLooks.lookMap();
+  private static readonly runs: Readonly<Record<CheckState, GitHubLook>> = {
+    [CheckState.Queued]: GitHubLooks.runOf(CheckState.Queued, Resources.checkQueuedOcticon, GitHubLooks.muted),
+    [CheckState.Running]: GitHubLooks.runOf(CheckState.Running, Resources.checkRunningOcticon, GitHubLooks.running),
+    [CheckState.Succeeded]: GitHubLooks.runOf(CheckState.Succeeded, Resources.checkSucceededOcticon, GitHubLooks.open),
+    [CheckState.Failed]: GitHubLooks.runOf(CheckState.Failed, Resources.checkFailedOcticon, GitHubLooks.closed),
+    [CheckState.Neutral]: GitHubLooks.runOf(CheckState.Neutral, Resources.notPlannedOcticon, GitHubLooks.muted)
+  };
+
+  public static readonly commit: GitHubLook = new GitHubLook(Resources.commitLabel, Resources.commitLabel, GitHubLooks.imageOf(Resources.commitOcticon),
+    GitHubLooks.muted, GitHubLooks.muted);
 
   public static of(kind: ReferenceKind, state: ReferenceState): GitHubLook | null {
     return GitHubLooks.looks.get(GitHubLooks.keyOf(kind, state)) ?? null;
   }
+
+  public static ofRun(state: CheckState): GitHubLook {
+    return GitHubLooks.runs[state];
+  }
+
 
   private static lookMap(): ReadonlyMap<string, GitHubLook> {
     const looks: Map<string, GitHubLook> = new Map();
@@ -40,8 +56,11 @@ export class GitHubLooks {
 
   private static add(looks: Map<string, GitHubLook>, kind: ReferenceKind, state: ReferenceState, stateLabel: string, icon: string, light: GitHubLookColor,
     dark: GitHubLookColor = light): void {
-    const kindLabel: string = kind === ReferenceKind.PullRequest ? Resources.pullRequestLabel : Resources.issueLabel;
-    looks.set(GitHubLooks.keyOf(kind, state), new GitHubLook(kindLabel, stateLabel, GitHubLooks.imageOf(icon), light, dark));
+    looks.set(GitHubLooks.keyOf(kind, state), new GitHubLook(Resources.kindLabels[kind], stateLabel, GitHubLooks.imageOf(icon), light, dark));
+  }
+
+  private static runOf(state: CheckState, icon: string, color: GitHubLookColor): GitHubLook {
+    return new GitHubLook(Resources.runLabel, Resources.checkLabels[state], GitHubLooks.imageOf(icon), color, color);
   }
 
   private static keyOf(kind: ReferenceKind, state: ReferenceState): string {

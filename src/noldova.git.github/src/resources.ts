@@ -149,6 +149,18 @@ export class Resources {
   public static readonly statusField: string = "status";
   public static readonly conclusionField: string = "conclusion";
   public static readonly nameField: string = "name";
+  public static readonly actorField: string = "actor";
+  public static readonly headBranchField: string = "head_branch";
+  public static readonly headShaField: string = "head_sha";
+  public static readonly runStartedAtField: string = "run_started_at";
+  public static readonly updatedAtField: string = "updated_at";
+  public static readonly jobsField: string = "jobs";
+  public static readonly commitField: string = "commit";
+  public static readonly messageField: string = "message";
+  public static readonly dateField: string = "date";
+  public static readonly statsField: string = "stats";
+  public static readonly filesField: string = "files";
+  public static readonly messageLineSeparator: string = "\n";
   public static readonly signedOutMessage: string = "Sign in to GitHub first.";
   public static readonly unreachableMessage: string = "GitHub couldn't be reached.";
   public static readonly unreadableAnswerMessage: string = "GitHub's answer couldn't be read.";
@@ -254,6 +266,7 @@ export class Resources {
   public static readonly repositoryPages: number = 3;
   public static readonly repositorySearchPages: number = 10;
   public static readonly checkRunsPageSize: number = 100;
+  public static readonly runJobsPageSize: number = 100;
   public static readonly reviewsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
   public static readonly commitPullsPageSize: number = 100;
@@ -377,6 +390,14 @@ export class Resources {
 
   public static formatCommitPath(commit: string): string {
     return `commits/${commit}`;
+  }
+
+  public static formatRunPath(id: string): string {
+    return `actions/runs/${id}`;
+  }
+
+  public static formatRunJobsPath(id: string): string {
+    return `actions/runs/${id}/jobs?per_page=${Resources.runJobsPageSize}`;
   }
 
   public static formatCommitCommentsPath(commit: string): string {

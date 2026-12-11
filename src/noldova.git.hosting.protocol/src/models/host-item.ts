@@ -20,7 +20,7 @@ import { HostReference } from "./host-reference.ts";
 export class HostItem {
   private static readonly FIELDS: readonly string[] = [Resources.referenceField, Resources.kindField, Resources.stateField, Resources.titleField,
     Resources.urlField, Resources.authorField, Resources.createdAtField, Resources.closedAtField, Resources.commentsField, Resources.changesField];
-  private static readonly KINDS: readonly ReferenceKind[] = Object.values(ReferenceKind);
+  private static readonly KINDS: readonly ReferenceKind[] = [ReferenceKind.PullRequest, ReferenceKind.Issue];
   private static readonly STATES: readonly ReferenceState[] = Object.values(ReferenceState);
   private static readonly PULL_REQUEST_STATES: readonly ReferenceState[] = [ReferenceState.Open, ReferenceState.Draft, ReferenceState.Merged,
     ReferenceState.Closed];
@@ -40,6 +40,8 @@ export class HostItem {
 
   public constructor(reference: HostReference, kind: ReferenceKind, state: ReferenceState, title: string, url: string, author: HostPerson | null,
     createdAt: number, closedAt: number | null, comments: number, changes: HostChanges | null, reader?: JsonReader) {
+    if (!HostItem.KINDS.includes(kind))
+      FieldCheck.fail(Resources.kindField, Resources.itemKindExpected, reader);
     const isPullRequest: boolean = kind === ReferenceKind.PullRequest;
     if (!(isPullRequest ? HostItem.PULL_REQUEST_STATES : HostItem.ISSUE_STATES).includes(state))
       FieldCheck.fail(Resources.stateField, isPullRequest ? Resources.pullRequestStateExpected : Resources.issueStateExpected, reader);

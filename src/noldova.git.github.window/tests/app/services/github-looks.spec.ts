@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { CheckState, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitHubLook, GitHubLookColor, GitHubLooks } from "../../../src/api/index.ts";
@@ -15,6 +15,7 @@ import { Resources } from "../../../src/resources.ts";
 const ok: GitHubLookColor = new GitHubLookColor("var(--nol-status-ok)", "color-mix(in srgb, var(--nol-status-ok) 16%, transparent)");
 const muted: GitHubLookColor = new GitHubLookColor("var(--nol-text-muted)", "color-mix(in srgb, var(--nol-text-muted) 16%, transparent)");
 const failed: GitHubLookColor = new GitHubLookColor("var(--nol-status-failed)", "color-mix(in srgb, var(--nol-status-failed) 14%, transparent)");
+const running: GitHubLookColor = new GitHubLookColor("var(--nol-warning)", "color-mix(in srgb, var(--nol-warning) 16%, transparent)");
 const purpleLight: GitHubLookColor = new GitHubLookColor("#8250DF", "color-mix(in srgb, #8250DF 14%, transparent)");
 const purpleDark: GitHubLookColor = new GitHubLookColor("#A371F7", "color-mix(in srgb, #A371F7 18%, transparent)");
 
@@ -43,19 +44,38 @@ describe("GitHubLooks", () => {
     }
   });
 
-  it("has no look for a state the kind doesn't have", () => {
-    const missing = [[ReferenceKind.Issue, ReferenceState.Merged], [ReferenceKind.Issue, ReferenceState.Draft], [ReferenceKind.Issue, ReferenceState.Closed],
-      [ReferenceKind.PullRequest, ReferenceState.ClosedDone], [ReferenceKind.PullRequest, ReferenceState.ClosedNotPlanned]] as const;
+  it("gives each CI run state its check's words, Octicon and color, and a commit the muted commit look", () => {
+    const cases: readonly (readonly [CheckState, string, string, GitHubLookColor])[] = [
+      [CheckState.Queued, "Queued", Resources.checkQueuedOcticon, muted],
+      [CheckState.Running, "Running", Resources.checkRunningOcticon, running],
+      [CheckState.Succeeded, "Passed", Resources.checkSucceededOcticon, ok],
+      [CheckState.Failed, "Failed", Resources.checkFailedOcticon, failed],
+      [CheckState.Neutral, "Skipped", Resources.notPlannedOcticon, muted]
+    ];
 
-    expect(missing.map(([kind, state]) => GitHubLooks.of(kind, state))).toEqual([null, null, null, null, null]);
+    for (const [state, stateLabel, icon, color] of cases) {
+      const look: GitHubLook = GitHubLooks.ofRun(state);
+      expect([look.kindLabel, look.stateLabel, svgOf(look.icon), look.light, look.dark], state).toEqual(["CI run", stateLabel, icon, color, color]);
+    }
+    expect([GitHubLooks.commit.kindLabel, GitHubLooks.commit.stateLabel, svgOf(GitHubLooks.commit.icon), GitHubLooks.commit.light, GitHubLooks.commit.dark])
+      .toEqual(["Commit", "Commit", Resources.commitOcticon, muted, muted]);
+  });
+
+  it("has no look for a state the kind doesn't have, nor through of for a run or a commit", () => {
+    const missing = [[ReferenceKind.Issue, ReferenceState.Merged], [ReferenceKind.Issue, ReferenceState.Draft], [ReferenceKind.Issue, ReferenceState.Closed],
+      [ReferenceKind.PullRequest, ReferenceState.ClosedDone], [ReferenceKind.PullRequest, ReferenceState.ClosedNotPlanned],
+      [ReferenceKind.Run, ReferenceState.Open], [ReferenceKind.Commit, ReferenceState.Open]] as const;
+
+    expect(missing.map(([kind, state]) => GitHubLooks.of(kind, state))).toEqual([null, null, null, null, null, null, null]);
   });
 
   it("gives GitHub's mark and the Octicons as 16px monochrome SVG images with nothing but paths", () => {
     const images: readonly string[] = [GitHubLooks.mark, ...Object.values(ReferenceKind).flatMap(kind => Object.values(ReferenceState)
-      .map(state => GitHubLooks.of(kind, state)?.icon ?? "")).filter(t => t.length > 0)];
+      .map(state => GitHubLooks.of(kind, state)?.icon ?? "")).filter(t => t.length > 0), ...Object.values(CheckState).map(t => GitHubLooks.ofRun(t).icon),
+      GitHubLooks.commit.icon];
 
     expect(svgOf(GitHubLooks.mark)).toBe(Resources.markOcticon);
-    expect(images).toHaveLength(8);
+    expect(images).toHaveLength(14);
     for (const image of images) {
       const svg: Document = new DOMParser().parseFromString(svgOf(image), "image/svg+xml");
       const root: Element = svg.documentElement;

@@ -8,7 +8,9 @@
 
 export const ReferenceKind = {
   PullRequest: "PullRequest",
-  Issue: "Issue"
+  Issue: "Issue",
+  Run: "Run",
+  Commit: "Commit"
 } as const;
 
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind];

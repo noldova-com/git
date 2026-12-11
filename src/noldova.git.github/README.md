@@ -1,6 +1,6 @@
 # @noldova/git.github
 
-The GitHub module for apps on Noldova Desktop: the sign-in to GitHub, a branch's pull request and its checks, and agent tools that use GitHub through permission requests.
+The GitHub module for apps on Noldova Desktop: the sign-in to GitHub, a branch's pull request and its checks, the issues, pull requests, CI runs and commits that links name, and agent tools that use GitHub through permission requests.
 It holds the module's `module.json` and `settings.json`, and its runtime part, which signs in through GitHub's device flow and reads GitHub for the other parts.
 
 It exports `./runtime`, the runtime part, and `./window`, which re-exports the published API of the window part, [`@noldova/git.github.window`](https://github.com/noldova-com/git/tree/main/src/noldova.git.github.window).

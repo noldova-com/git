@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { HostChanges, HostItem, HostPerson, HostReference, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { CheckState, HostActivityReference, HostChanges, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { describe, expect, it } from "vitest";
 
@@ -138,5 +139,75 @@ describe("GitHubReferenceLooks", () => {
     expect([...shown(pending), pending.author, pending.time, pending.diff, pending.comments])
       .toEqual(["octocat/hello-world#42", "Pull request", null, look.icon, true, GitHubLooks.mark, null, null, null, null, null, null]);
     expect([pending.itemHref, pending.locationHref, pending.authorHref, pending.diffHref, pending.commentsHref]).toEqual([null, null, null, null, null]);
+  });
+
+  describe("for a CI run or a commit", () => {
+    const sha = "1a23b654c9f0d17e2b8a4f6c3d5e7f9a0b1c2d3e";
+    const runReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "30433642");
+    const commitReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, sha);
+    const runUrl = "https://github.com/octocat/hello-world/actions/runs/30433642";
+    const runOf = (state: CheckState, failed: number = 1, passed: number = 2186, branch: string | null = "main"): HostRun => new HostRun(runReference,
+      "CI · macOS x64", state, runUrl, new HostPerson("monalisa", avatar, null), branch, sha, openedAt,
+      state === CheckState.Queued || state === CheckState.Running ? null : openedAt + 1_120_400, failed, passed);
+    const commitOf = (author: HostPerson | null): HostCommit => new HostCommit(commitReference, sha, "Use the production sign-in limit",
+      `https://github.com/octocat/hello-world/commit/${sha}`, author, openedAt, 3, 2, 1);
+
+    it("draws a run in its state's look with its workflow, branch and short commit, its duration and its failed and passed jobs", () => {
+      const look = GitHubLooks.ofRun(CheckState.Failed);
+      const chip = GitHubReferenceLooks.ofRun(runOf(CheckState.Failed), look);
+
+      expect(shown(chip)).toEqual(["octocat/hello-world run 30433642", "CI run", "Failed", look.icon, true, GitHubLooks.mark, "CI · macOS x64",
+        "octocat/hello-world · main · 1a23b65"]);
+      expect([chip.state?.light.color, chip.duration, chip.time?.toISOString(), chip.author?.name, chip.author?.image])
+        .toEqual(["var(--nol-status-failed)", 1120, "2026-11-01T09:48:40.400Z", "monalisa", avatar]);
+      expect(chip.statuses.map(t => [t.text, t.icon?.url, t.tone?.light, t.tone?.dark])).toEqual([
+        ["1 failed", GitHubLooks.ofRun(CheckState.Failed).icon, "var(--nol-status-failed)", "var(--nol-status-failed)"],
+        ["2,186 passed", GitHubLooks.ofRun(CheckState.Succeeded).icon, "var(--nol-status-ok)", "var(--nol-status-ok)"]
+      ]);
+      expect([chip.itemHref, chip.locationHref, chip.authorHref, chip.diff, chip.comments])
+        .toEqual([runUrl, "https://github.com/octocat/hello-world", "https://github.com/monalisa", null, null]);
+    });
+
+    it("leaves a running run's duration out and dates it by its start, and leaves out a job count of zero and a branch GitHub doesn't name", () => {
+      const chip = GitHubReferenceLooks.ofRun(runOf(CheckState.Running, 0, 0, null), GitHubLooks.ofRun(CheckState.Running));
+
+      expect([chip.state?.label, chip.state?.light.color, chip.duration, chip.time?.toISOString(), chip.statuses, chip.location])
+        .toEqual(["Running", "var(--nol-warning)", null, "2026-11-01T09:30:00.000Z", [], "octocat/hello-world · 1a23b65"]);
+    });
+
+    it("leaves the starter and their page out of a run GitHub names no starter for", () => {
+      const run = new HostRun(runReference, "CI", CheckState.Queued, runUrl, null, null, null, openedAt, null, 0, 0);
+      const chip = GitHubReferenceLooks.ofRun(run, GitHubLooks.ofRun(CheckState.Queued));
+
+      expect([chip.author, chip.authorHref, chip.location]).toEqual([null, null, "octocat/hello-world"]);
+    });
+
+    it("draws a commit in the muted commit look with its first line, author, time and changes, linking the author's profile when GitHub has one", () => {
+      const chip = GitHubReferenceLooks.ofCommit(commitOf(new HostPerson("monalisa", avatar, "https://github.com/monalisa")), GitHubLooks.commit);
+
+      expect(shown(chip)).toEqual(["octocat/hello-world@1a23b65", "Commit", "Commit", GitHubLooks.commit.icon, true, GitHubLooks.mark,
+        "Use the production sign-in limit", "octocat/hello-world · 1a23b65"]);
+      expect([chip.state?.light.color, chip.time?.toISOString(), chip.author?.name, chip.diff?.added, chip.diff?.removed, chip.diff?.files, chip.comments])
+        .toEqual(["var(--nol-text-muted)", "2026-11-01T09:30:00.000Z", "monalisa", 3, 2, 1, null]);
+      expect([chip.itemHref, chip.locationHref, chip.authorHref])
+        .toEqual([`https://github.com/octocat/hello-world/commit/${sha}`, "https://github.com/octocat/hello-world", "https://github.com/monalisa"]);
+    });
+
+    it("leaves a commit author's page out when GitHub knows no account for them, and the author out when there is none", () => {
+      const named = GitHubReferenceLooks.ofCommit(commitOf(new HostPerson("Kim Lee", null, null)), GitHubLooks.commit);
+      const none = GitHubReferenceLooks.ofCommit(commitOf(null), GitHubLooks.commit);
+
+      expect([named.author?.name, named.authorHref, none.author, none.authorHref]).toEqual(["Kim Lee", null, null, null]);
+    });
+
+    it("draws a run or a commit still being read with its reference, its kind's pending icon and no state", () => {
+      const run = GitHubReferenceLooks.pendingOf(new GitHubReferenceLink(runReference, ReferenceKind.Run), GitHubLooks.ofRun(CheckState.Queued));
+      const commit = GitHubReferenceLooks.pendingOf(new GitHubReferenceLink(commitReference, ReferenceKind.Commit), GitHubLooks.commit);
+
+      expect([shown(run), shown(commit)]).toEqual([
+        ["octocat/hello-world run 30433642", "CI run", null, GitHubLooks.ofRun(CheckState.Queued).icon, true, GitHubLooks.mark, null, null],
+        ["octocat/hello-world@1a23b65", "Commit", null, GitHubLooks.commit.icon, true, GitHubLooks.mark, null, null]
+      ]);
+    });
   });
 });

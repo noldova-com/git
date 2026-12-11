@@ -10,8 +10,10 @@ import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
-  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread,
+import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBuild, HostChanges, HostCheck,
+  HostComment, HostCommit, HostCommitComments, HostItem,
+  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
+  HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
   type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
@@ -45,6 +47,39 @@ export class GitHubReads {
 
   public readShownReferenceAsync(reference: HostReference, signal: AbortSignal): Promise<HostItem | null> {
     return this.readItemAsync(reference, signal, true);
+  }
+
+  public async readRunAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRun | null> {
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (Object.isNull(repository) || Object.isNull(token))
+      return null;
+    const run: HostRun | null = await this.askAsync(token, async () => {
+      const [read, jobs] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(reference.id)), token, signal),
+        this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunJobsPath(reference.id)), token, signal)]);
+      if (Object.isNull(read) || Object.isNull(jobs))
+        return null;
+      const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.actorField)), signal);
+      signal.throwIfAborted();
+      return GitHubApi.read(() => GitHubReads.runOf(reference, read, jobs.readObjectArray(Resources.jobsField), avatar));
+    });
+    return this.tokens.holds(token) ? run : null;
+  }
+
+  public async readCommitAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostCommit | null> {
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (Object.isNull(repository) || Object.isNull(token))
+      return null;
+    const commit: HostCommit | null = await this.askAsync(token, async () => {
+      const read: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatCommitPath(reference.id)), token, signal);
+      if (Object.isNull(read))
+        return null;
+      const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.authorField)), signal);
+      signal.throwIfAborted();
+      return GitHubApi.read(() => GitHubReads.commitOf(reference, read, avatar));
+    });
+    return this.tokens.holds(token) ? commit : null;
   }
 
   public async readBranchPullRequestAsync(query: BranchQuery, signal: AbortSignal, user: RemoteUser | null = null): Promise<BranchPullRequest> {
@@ -576,15 +611,51 @@ export class GitHubReads {
     return new HostPerson(team.readNonBlankString(Resources.nameField), null, GitHubReads.profileOf(team));
   }
 
+  private static runOf(reference: HostActivityReference, run: JsonReader, jobs: readonly JsonReader[], avatar: string | null): HostRun {
+    const state: CheckState = GitHubReads.stateOf(run);
+    const actor: JsonReader | null = run.readNullableObject(Resources.actorField);
+    const startedAt: number = Date.parse(run.readString(Resources.runStartedAtField));
+    const isFinished: boolean = state !== CheckState.Queued && state !== CheckState.Running;
+    const states: readonly CheckState[] = jobs.map(GitHubReads.stateOf);
+    return new HostRun(reference, run.readNonBlankString(Resources.nameField), state, run.readString(Resources.htmlUrlField),
+      Object.isNull(actor) ? null : new HostPerson(actor.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(actor)),
+      run.readNullableString(Resources.headBranchField), run.readString(Resources.headShaField), startedAt,
+      isFinished ? Math.max(startedAt, Date.parse(run.readString(Resources.updatedAtField))) : null,
+      states.filter(t => t === CheckState.Failed).length, states.filter(t => t === CheckState.Succeeded).length);
+  }
+
+  private static commitOf(reference: HostActivityReference, read: JsonReader, avatar: string | null): HostCommit {
+    const commit: JsonReader = read.readObject(Resources.commitField);
+    const written: JsonReader = commit.readObject(Resources.authorField);
+    const user: JsonReader | null = read.readNullableObject(Resources.authorField);
+    const author: HostPerson = Object.isNull(user) ? new HostPerson(written.readNonBlankString(Resources.nameField), null, null)
+      : new HostPerson(user.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(user));
+    const stats: JsonReader = read.readObject(Resources.statsField);
+    const message: string = commit.readString(Resources.messageField);
+    const end: number = message.indexOf(Resources.messageLineSeparator);
+    const title: string = (end < 0 ? message : message.slice(0, end)).trim();
+    return new HostCommit(reference, read.readString(Resources.shaField), title, read.readString(Resources.htmlUrlField), author,
+      Date.parse(written.readString(Resources.dateField)), stats.readInteger(Resources.additionsField), stats.readInteger(Resources.deletionsField),
+      read.readObjectArray(Resources.filesField).length);
+  }
+
+  private static avatarIn(read: JsonReader, field: string): string | null {
+    const user: JsonReader | null = read.readNullableObject(field);
+    return Object.isNull(user) ? null : user.readNullableString(Resources.avatarUrlField);
+  }
+
+  private static stateOf(run: JsonReader): CheckState {
+    const status: string = run.readString(Resources.statusField);
+    return status !== Resources.completedCheckStatus ? (status === Resources.runningCheckStatus ? CheckState.Running : CheckState.Queued)
+      : GitHubReads.conclusionOf(run.readString(Resources.conclusionField));
+  }
+
   private static personOf(user: JsonReader): HostPerson {
     return new HostPerson(user.readNonBlankString(Resources.loginField), null, GitHubReads.profileOf(user));
   }
 
   private static checkOf(run: JsonReader): HostCheck {
-    const status: string = run.readString(Resources.statusField);
-    const state: CheckState = status !== Resources.completedCheckStatus ? (status === Resources.runningCheckStatus ? CheckState.Running : CheckState.Queued)
-      : GitHubReads.conclusionOf(run.readString(Resources.conclusionField));
-    return new HostCheck(run.readNonBlankString(Resources.nameField), state, run.readNullableString(Resources.htmlUrlField));
+    return new HostCheck(run.readNonBlankString(Resources.nameField), GitHubReads.stateOf(run), run.readNullableString(Resources.htmlUrlField));
   }
 
   private static reviewOf(review: JsonReader): ReviewVerdict {

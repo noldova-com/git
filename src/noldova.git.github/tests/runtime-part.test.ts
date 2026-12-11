@@ -14,9 +14,10 @@ import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop
 import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
 import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostComment,
-  HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList, HostSignIn, HostThread,
-  PullRequestDraft, RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
+  HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestThreads,
+  HostReference, HostRepositoryList, HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestDraft, ReferenceKind, RepositoryAccount,
+  RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -29,6 +30,8 @@ import { RuntimeContext } from "./fixtures/runtime-context.fixture.ts";
 const grant = { device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
 const account: HostAccount = new HostAccount("octocat", "The Octocat", null, ["repo"]);
 const avatarUrl: string = "https://avatars.githubusercontent.com/u/583231";
+const runReference: HostActivityReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "30433642");
+const commitReference: HostActivityReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, "6dcb09b");
 
 class Caller {
   public readonly client: string;
@@ -117,7 +120,8 @@ describe("RuntimePart", () => {
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
-      "git-github.readReference", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readRepositories",
+      "git-github.readReference", "git-github.readRun", "git-github.readCommit", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
+      "git-github.readPullRequests", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
@@ -393,6 +397,8 @@ describe("RuntimePart", () => {
 
     await part.activateAsync(context.fake);
     const answers = [await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readRun", runReference.toJson()),
+      await Calls.callAsync(context, "git-github.readCommit", commitReference.toJson()),
       await Calls.callAsync(context, "git-github.readBranchPullRequest", new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null).toJson()),
       await Calls.callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
@@ -405,6 +411,9 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
       await Calls.callAsync(context, "git-github.readCommitPullRequest", new CommitQuery("github.com", "octocat/hello-world", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson())];
     const refusals = [await Calls.callAsync(context, "git-github.readReference", null).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readRun", { host: "git-github" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readCommit", new HostReference("git-github", "octocat", "hello-world", 1).toJson())
+        .then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readBranchPullRequest", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readAuthorAvatar", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
@@ -419,9 +428,9 @@ describe("RuntimePart", () => {
         .then(() => null, Calls.failureOf)];
     await part.deactivateAsync();
 
-    assert.deepEqual([answers, github.requests.length], [[null, new BranchPullRequest(null, []).toJson(), { avatar: null },
+    assert.deepEqual([answers, github.requests.length], [[null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
       HostPullRequestList.signedOut().toJson(), HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 12 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 14 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {
@@ -490,6 +499,33 @@ describe("RuntimePart", () => {
     assert.deepEqual([item.author?.avatar, item.closedAt], [`data:image/png;base64,${Buffer.from(png).toString("base64")}`, Date.parse("2026-11-02T09:30:00Z")]);
     assert.deepEqual([github.urls().at(-1), github.requests.at(-1)?.header("Authorization")], ["https://avatars.githubusercontent.com/u/583231?s=64", null]);
     assert.ok(!JSON.stringify(answer).includes("avatars.githubusercontent.com"));
+  });
+
+  it("answers a run and a commit as JSON that reads back the same", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeGitHub();
+    const sha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+    const run = { name: "CI", status: "completed", conclusion: "failure", html_url: "https://github.com/octocat/hello-world/actions/runs/30433642", actor: null,
+      head_branch: "main", head_sha: sha, run_started_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:18:40Z" };
+    const jobs = { total_count: 2, jobs: [{ status: "completed", conclusion: "failure" }, { status: "completed", conclusion: "success" }] };
+    const commit = { sha, html_url: `https://github.com/octocat/hello-world/commit/${sha}`, author: null, stats: { additions: 3, deletions: 2 }, files: [{}],
+      commit: { message: "Fix the key helper check\n\nMore words.", author: { name: "Kim", date: "2026-11-01T09:00:00Z" } } };
+    github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json(run), FakeGitHub.json(jobs), FakeGitHub.json(commit));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+
+    await part.activateAsync(context.fake);
+    await vi.advanceTimersByTimeAsync(0);
+    const answers = [await Calls.callAsync(context, "git-github.readRun", runReference.toJson()),
+      await Calls.callAsync(context, "git-github.readCommit", commitReference.toJson())];
+    await part.deactivateAsync();
+
+    assert.deepEqual(answers, [new HostRun(runReference, "CI", CheckState.Failed, run.html_url, null, "main", sha, Date.parse(run.run_started_at),
+      Date.parse(run.updated_at), 1, 1).toJson(), new HostCommit(commitReference, sha, "Fix the key helper check", commit.html_url,
+      new HostPerson("Kim", null, null), Date.parse("2026-11-01T09:00:00Z"), 3, 2, 1).toJson()]);
   });
 
   it("answers a pull request's comment threads as JSON that reads back the same", async () => {

@@ -129,6 +129,22 @@ export declare class GitHubNames {
   public static readonly readCommitCommentsMethod: string;
 
   /**
+   * `git-github.readRun`: takes a `HostActivityReference` of kind `Run` as JSON and answers the GitHub Actions run as `HostRun` JSON: its workflow's
+   * name, its state, its page, who started it with their avatar, its branch and commit, when it started and finished, and how many of its jobs
+   * failed and passed, from the first page of 100 jobs. Signed out, for another host, or for a run GitHub can't show, `null`; a 401 signs out
+   * with `Revoked` and fails with `Unauthorized`.
+   */
+  public static readonly readRunMethod: string;
+
+  /**
+   * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,
+   * its message's first line, its page, its author with their avatar, or the name its commit carries when GitHub knows no account for them, when
+   * it was authored, and its added and deleted lines and changed files. Signed out, for another host, or for a commit GitHub can't show, `null`; a
+   * 401 signs out with `Revoked` and fails with `Unauthorized`.
+   */
+  public static readonly readCommitMethod: string;
+
+  /**
    * `git-github.readPullRequest`: takes a `HostReference` as JSON and answers its pull request as `HostPullRequest` JSON: the pull request, its
    * description, its commit count, its reviewers by their latest review, the check runs on its head as builds, and whether it conflicts with its base;
    * no policies or work items, which GitHub doesn't have. Signed out, for another host, or for a pull request GitHub can't show, `null`.

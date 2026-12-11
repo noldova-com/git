@@ -10,8 +10,9 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
-import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostAvatar, HostingProtocolException, HostReference, PullRequestDraft,
-  RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
+import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostCommit,
+  HostingProtocolException, HostReference, type HostRun, PullRequestDraft, RepositoryAccount, RepositoryListQuery, RepositoryQuery,
+  RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
 
@@ -64,6 +65,18 @@ export class RuntimePart implements IRuntimePart {
     }
     context.registerMethod(GitHubNames.readReferenceMethod, {
       handleAsync: async request => (await reads.readShownReferenceAsync(RuntimePart.read(request, HostReference.fromJson), request.signal))?.toJson() ?? null
+    });
+    context.registerMethod(GitHubNames.readRunMethod, {
+      handleAsync: async request => {
+        const run: HostRun | null = await reads.readRunAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal);
+        return Object.isNull(run) ? null : run.toJson();
+      }
+    });
+    context.registerMethod(GitHubNames.readCommitMethod, {
+      handleAsync: async request => {
+        const commit: HostCommit | null = await reads.readCommitAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal);
+        return Object.isNull(commit) ? null : commit.toJson();
+      }
     });
     context.registerMethod(GitHubNames.readBranchPullRequestMethod, {
       handleAsync: async request => (await reads.readBranchPullRequestAsync(RuntimePart.read(request, BranchQuery.fromJson), request.signal)).toJson()
