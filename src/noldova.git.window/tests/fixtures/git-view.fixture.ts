@@ -21,6 +21,7 @@ import { GitViewStateService } from "../../src/app/services/git-view-state.servi
 import { GitViewing } from "../../src/app/services/git-viewing.ts";
 import { GitFileRows } from "./git-file-rows.fixture.ts";
 import { GitFixtures } from "./git-fixtures.fixture.ts";
+import { HoverReport } from "./hover-report.fixture.ts";
 import { HunkGaps } from "./hunk-gaps.fixture.ts";
 import { MissingPartException } from "./missing-part.exception.ts";
 
@@ -28,6 +29,7 @@ export class GitViewFixture {
   public readonly context: FakeWindowPartContext;
   public readonly fixture: ComponentFixture<object>;
   public readonly folder: WritableSignal<string | null>;
+  public readonly hovers: HoverReport;
   public readonly panel: HTMLElement;
 
   private constructor(context: FakeWindowPartContext, fixture: ComponentFixture<object>, folder: WritableSignal<string | null>, panel: HTMLElement) {
@@ -35,6 +37,8 @@ export class GitViewFixture {
     this.fixture = fixture;
     this.folder = folder;
     this.panel = panel;
+    this.hovers = new HoverReport(fixture.debugElement);
+    fixture.componentRef.onDestroy(() => this.hovers.stop());
   }
 
   public get element(): HTMLElement {
