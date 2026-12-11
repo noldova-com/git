@@ -58,6 +58,9 @@ export class GitViewStateService {
   private reads: number = 0;
   // The read whose status the view shows, or the folder opened or the stage or unstage that moved its rows since: an earlier read's answer is older.
   private shownRead: number = 0;
+  // The newest status read started and its promise: a write whose own read gives way to it stays busy until it answers.
+  private newestRead: number = 0;
+  private newestReading: Promise<void> = Promise.resolve();
   private isCounting: boolean = false;
   // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
   private isMoving: boolean = false;
@@ -170,38 +173,12 @@ export class GitViewStateService {
     await this.notices.warnAsync(action, Resources.formatWriteRunning(this.running));
   }
 
-  public async refreshAsync(): Promise<void> {
-    const folder: string | null = this.folder();
+  public refreshAsync(): Promise<void> {
     const read: number = ++this.reads;
-    if (Object.isNull(folder)) {
-      this.showNoFolder();
-      return;
-    }
-    this.readFolder.set(folder);
-    try {
-      const status: GitStatus = await this.client.statusAsync(folder);
-      // A later read still under way doesn't drop this answer: a write's refresh shows the status git left before the view takes the next write.
-      if (read < this.shownRead)
-        return;
-      this.shownRead = read;
-      if (this.phase() !== GitViewPhase.Ready)
-        this.failure.set(null);
-      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
-      void this.loadSigningAsync();
-      if (this.countsLines)
-        void this.countAsync(folder, read);
-    }
-    catch (error) {
-      if (!GitRuntimeClient.isFailure(error))
-        throw error;
-      if (read !== this.reads)
-        return;
-      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again.
-      if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
-        void this.refreshAsync();
-      else
-        this.showFailure(error);
-    }
+    const reading: Promise<void> = this.readStatusAsync(read);
+    this.newestRead = read;
+    this.newestReading = reading;
+    return reading;
   }
 
   public async loadBranchesAsync(): Promise<void> {
@@ -658,6 +635,43 @@ export class GitViewStateService {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       return null;
+    }
+  }
+
+  private async readStatusAsync(read: number): Promise<void> {
+    const folder: string | null = this.folder();
+    if (Object.isNull(folder)) {
+      this.showNoFolder();
+      return;
+    }
+    this.readFolder.set(folder);
+    try {
+      const status: GitStatus = await this.client.statusAsync(folder);
+      // A later read still under way doesn't drop this answer: a write's refresh shows the status git left before the view takes the next write.
+      if (read < this.shownRead)
+        return;
+      this.shownRead = read;
+      if (this.phase() !== GitViewPhase.Ready)
+        this.failure.set(null);
+      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
+      void this.loadSigningAsync();
+      if (this.countsLines)
+        void this.countAsync(folder, read);
+    }
+    catch (error) {
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+      // A later read takes over from a failed one, so a write whose read failed stays busy until the newest read answers.
+      if (read !== this.reads) {
+        if (this.newestRead > read)
+          await this.newestReading;
+        return;
+      }
+      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again; a write stays busy until that read answers.
+      if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
+        await this.refreshAsync();
+      else
+        this.showFailure(error);
     }
   }
 
