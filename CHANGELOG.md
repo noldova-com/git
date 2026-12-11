@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.42
+
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.20 instead of 0.0.19, so an app on Checkpoints 0.0.20 keeps one copy of the protocol (#484).
+- 0.0.41 reached npm for only some packages, so 0.0.42 is the release that carries 0.0.41's changes to every package.
+
 ## 0.0.41
 
 - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.44, and the three modules need Noldova Desktop 0.0.44 or later (#491).
