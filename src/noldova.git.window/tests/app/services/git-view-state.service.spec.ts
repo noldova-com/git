@@ -769,6 +769,28 @@ describe("GitViewStateService", () => {
     expect([duringStage, await staging, state.status()?.fingerprint]).toEqual([1, true, "f2"]);
   });
 
+  it("drops the failure of a read asked before a stage, without waiting, and keeps the rows the stage moved", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status", "git.stage"], GitFixtures.watching);
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const reading: Promise<void> = state.refreshAsync();
+    const settleEarly: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    const settleStage: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    settleEarly(GitFixtures.failure(FailureCode.Stale));
+    await reading;
+    const duringStage: readonly unknown[] = [state.busy(), state.staged(), state.failure()];
+    settleStage(null);
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", staged.toJson());
+
+    expect([duringStage, await staging, state.status()?.fingerprint]).toEqual([[true, 1, null], true, "f2"]);
+  });
+
   it("drops the answer to a read of the folder the view left, though the new folder's first read hasn't answered", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], GitFixtures.watching);
