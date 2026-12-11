@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.44
+
+- 0.0.43 reached npm for only some packages, so 0.0.44 is the release that carries 0.0.43's changes to every package.
+- The release runs through .github's v2.65.0, whose pipelines tool tries a publish again when npm can't record a package's provenance, and gives the publish 50 minutes (#502, #501).
+
 ## 0.0.43
 
 - In the Git view, a commit clicked right after a stage is no longer refused as moved when another status read started during the stage: the view shows the status read after the stage, so the commit goes out on the status git left (#497, #496).
