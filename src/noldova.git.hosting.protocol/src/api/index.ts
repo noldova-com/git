@@ -8,9 +8,13 @@
 
 export type { JsonObject, JsonValue } from "@noldova/context.json";
 
+export type { IHostEvents } from "../interfaces/i-host-events.ts";
+export type { IHostEventsListener } from "../interfaces/i-host-events-listener.ts";
+
 export { CheckState } from "../enums/check-state.ts";
 export { FileChangeKind } from "../enums/file-change-kind.ts";
 export { HostCapability } from "../enums/host-capability.ts";
+export { HostEventKind } from "../enums/host-event-kind.ts";
 export { PolicyState } from "../enums/policy-state.ts";
 export { PullRequestStatus } from "../enums/pull-request-status.ts";
 export { ReferenceKind } from "../enums/reference-kind.ts";
@@ -41,6 +45,7 @@ export { HostCapabilities } from "../models/host-capabilities.ts";
 export { HostChanges } from "../models/host-changes.ts";
 export { HostComment } from "../models/host-comment.ts";
 export { HostCommitComments } from "../models/host-commit-comments.ts";
+export { HostEventKey } from "../models/host-event-key.ts";
 export { HostCheck } from "../models/host-check.ts";
 export { HostItem } from "../models/host-item.ts";
 export { HostPerson } from "../models/host-person.ts";

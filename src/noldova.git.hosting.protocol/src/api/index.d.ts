@@ -2612,6 +2612,38 @@ export declare const HostCapability: {
 export type HostCapability = (typeof HostCapability)[keyof typeof HostCapability];
 
 /**
+ * What changed on a host, as an events service told the app.
+ *
+ * @example
+ * ```ts
+ * import { HostEventKind } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(HostEventKind.Checks);
+ * ```
+ */
+export declare const HostEventKind: {
+  /**
+   * A pull request changed: opened, edited, closed, reopened, or given new commits.
+   */
+  readonly PullRequest: "PullRequest";
+
+  /**
+   * A commit's checks changed: a check, a check suite, a workflow run or a commit status started, moved or finished.
+   */
+  readonly Checks: "Checks";
+
+  /**
+   * A branch was given new commits.
+   */
+  readonly Push: "Push";
+};
+
+/**
+ * What changed on a host, as an events service told the app.
+ */
+export type HostEventKind = (typeof HostEventKind)[keyof typeof HostEventKind];
+
+/**
  * Where a pull request's branch policy stands.
  *
  * @example
@@ -5939,4 +5971,205 @@ export declare class RepositoryAccount {
    * ```
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A change on a host that an events service told the app about: the host, the repository's path on it, what changed, and the pull request and
+ * the commit it concerns when the host named them. It only says what to read again; the host's own answer still says what is there now.
+ *
+ * @example
+ * ```ts
+ * import { HostEventKey, HostEventKind } from "@noldova/git.hosting.protocol";
+ *
+ * const key = new HostEventKey("github.com", "octocat/hello-world", HostEventKind.PullRequest, 1347, null);
+ * console.log(key.toJson());
+ * ```
+ */
+export declare class HostEventKey {
+  /**
+   * The host the repository is on, such as `github.com`.
+   */
+  public readonly host: string;
+
+  /**
+   * The repository's path on the host, such as `octocat/hello-world`.
+   */
+  public readonly path: string;
+
+  /**
+   * What changed.
+   */
+  public readonly kind: HostEventKind;
+
+  /**
+   * The pull request's number, always there for `PullRequest`, and for `Checks` when the host named the pull request the checks ran for; null otherwise.
+   */
+  public readonly pullRequest: number | null;
+
+  /**
+   * The commit the change concerns as a full hash, such as a pull request's head, the commit whose checks changed or a branch's new head, or null when
+   * the host named none.
+   */
+  public readonly commit: string | null;
+
+  /**
+   * Makes a key from its parts.
+   *
+   * @param host The host, which isn't blank.
+   * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
+   * @param kind What changed, one of `HostEventKind`'s values.
+   * @param pullRequest The pull request's number, a whole number from 1, or null; never null for `PullRequest`.
+   * @param commit The commit, a full hash of 40 or 64 lowercase hexadecimal digits, or null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `pullRequest`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.pullRequest`.
+   * @example
+   * ```ts
+   * import { HostEventKey, HostEventKind } from "@noldova/git.hosting.protocol";
+   *
+   * const key = new HostEventKey("github.com", "octocat/hello-world", HostEventKind.Checks, null, "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d");
+   * ```
+   */
+  public constructor(host: string, path: string, kind: HostEventKind, pullRequest: number | null, commit: string | null, reader?: JsonReader);
+
+  /**
+   * Reads a key from its JSON.
+   *
+   * @param value The JSON, with the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The key.
+   * @throws {JsonException} When the value isn't an object, a field is missing or of the wrong type, or `kind` isn't one of `HostEventKind`'s values;
+   * it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostEventKey } from "@noldova/git.hosting.protocol";
+   *
+   * const key = HostEventKey.fromJson({ host: "github.com", path: "octocat/hello-world", kind: "PullRequest", pullRequest: 1347, commit: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostEventKey;
+
+  /**
+   * Writes the key as JSON: `host`, `path`, `kind`, and `pullRequest` and `commit`, each null when there is none.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostEventKey, HostEventKind } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostEventKey("github.com", "octocat/hello-world", HostEventKind.PullRequest, 1347, null).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a part of the app that shows a repository's pull requests or checks hears from `IHostEvents` while it watches the repository.
+ *
+ * @example
+ * ```ts
+ * import type { HostEventKey, IHostEventsListener } from "@noldova/git.hosting.protocol";
+ *
+ * export class LoggingListener implements IHostEventsListener {
+ *   public noticed(key: HostEventKey): void {
+ *     console.log(key.kind, key.pullRequest);
+ *   }
+ *
+ *   public reconnected(host: string): void {
+ *     console.log(host);
+ *   }
+ * }
+ * ```
+ */
+export interface IHostEventsListener {
+  /**
+   * Hears that something changed on a watched repository, so the listener reads again what the key names.
+   *
+   * @param key What changed, on which repository.
+   * @example
+   * ```ts
+   * import type { HostEventKey, IHostEventsListener } from "@noldova/git.hosting.protocol";
+   *
+   * export const notice = (listener: IHostEventsListener, key: HostEventKey): void => listener.noticed(key);
+   * ```
+   */
+  noticed(key: HostEventKey): void;
+
+  /**
+   * Hears that the events service for a host is reachable again after a break, in which changes may have been missed, so the listener reads again
+   * everything it shows from that host.
+   *
+   * @param host The host, such as `github.com`.
+   * @example
+   * ```ts
+   * import type { IHostEventsListener } from "@noldova/git.hosting.protocol";
+   *
+   * export const resume = (listener: IHostEventsListener): void => listener.reconnected("github.com");
+   * ```
+   */
+  reconnected(host: string): void;
+}
+
+/**
+ * Tells parts of the app when something changes on a host's repository, so they read again at once rather than on their next poll. A repository it
+ * doesn't cover is still read on the poll alone.
+ *
+ * @example
+ * ```ts
+ * import type { IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
+ *
+ * export const follow = (events: IHostEvents, listener: IHostEventsListener): boolean => {
+ *   events.watch("github.com", "octocat/hello-world", listener);
+ *   return events.covers("github.com", "octocat/hello-world");
+ * };
+ * ```
+ */
+export interface IHostEvents {
+  /**
+   * Answers whether changes on a repository reach the app right now: an events service for its host is connected and can read the repository.
+   * The answer may change while the app runs, as the service connects or drops; a caller that polls more slowly while covered asks each time.
+   *
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @returns Whether changes on the repository reach the app.
+   * @example
+   * ```ts
+   * import type { IHostEvents } from "@noldova/git.hosting.protocol";
+   *
+   * export const pollSeconds = (events: IHostEvents): number => events.covers("github.com", "octocat/hello-world") ? 300 : 30;
+   * ```
+   */
+  covers(host: string, path: string): boolean;
+
+  /**
+   * Starts telling a listener about changes on a repository, until it's unwatched. Watching the same repository with the same listener twice
+   * tells it once.
+   *
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   * @example
+   * ```ts
+   * import type { IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
+   *
+   * export const start = (events: IHostEvents, listener: IHostEventsListener): void => events.watch("github.com", "octocat/hello-world", listener);
+   * ```
+   */
+  watch(host: string, path: string, listener: IHostEventsListener): void;
+
+  /**
+   * Stops telling a listener about changes on a repository; a listener that wasn't watching it is left as it is.
+   *
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   * @example
+   * ```ts
+   * import type { IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
+   *
+   * export const stop = (events: IHostEvents, listener: IHostEventsListener): void => events.unwatch("github.com", "octocat/hello-world", listener);
+   * ```
+   */
+  unwatch(host: string, path: string, listener: IHostEventsListener): void;
 }
