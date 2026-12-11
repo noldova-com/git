@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.41
+
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.44, and the three modules need Noldova Desktop 0.0.44 or later (#491).
+- `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.44 instead of 0.0.43, and on the UI kit, `@noldova/ui.components.angular`, 0.0.74 instead of 0.0.71 (#491).
+
 ## 0.0.40
 
 - An app can show the Git hosts' link chips in text outside any repository, such as a chat with no folder (#481, #480):
