@@ -10,7 +10,7 @@ import type { Injector } from "@angular/core";
 import type { ILinkReferenceSource } from "@noldova/ui.components.angular";
 
 export interface IGitLinkReferences {
-  referencesFor(folder: string): ILinkReferenceSource | null;
+  referencesFor(folder: string | null): ILinkReferenceSource | null;
 
   opens?(folder: string, url: string, injector: Injector): boolean;
 }

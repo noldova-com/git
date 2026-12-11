@@ -54,6 +54,7 @@ export class Resources {
   public static readonly noDescription: string = "No description.";
   public static readonly policiesTitle: string = "Policies";
   public static readonly noPolicies: string = "No branch policies.";
+  public static readonly withoutActionKeySuffix: string = "\nwithout-action";
   public static readonly writeUnanswered: string = "Azure DevOps didn't answer, so nothing changed. Try again.";
   public static readonly reviewersTitle: string = "Reviewers";
   public static readonly noReviewers: string = "No reviewers.";

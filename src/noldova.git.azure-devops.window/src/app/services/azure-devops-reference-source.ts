@@ -23,6 +23,7 @@ import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsHomeReferences } from "./azure-devops-home-references.ts";
 import { AzureDevOpsLocalFolder } from "./azure-devops-local-folder.ts";
+import { AzureDevOpsNoHomeReferences } from "./azure-devops-no-home-references.ts";
 import { AzureDevOpsReferenceLinks } from "./azure-devops-reference-links.ts";
 import { AzureDevOpsReferenceLooks } from "./azure-devops-reference-looks.ts";
 
@@ -36,6 +37,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private readonly homes: Map<string, WritableSignal<string | null>> = new Map();
   private readonly places: Map<string, WorkItemsPlace | null> = new Map();
   private readonly homeReaders: Map<string, AzureDevOpsHomeReferences> = new Map();
+  private readonly noHomeReader: AzureDevOpsNoHomeReferences = new AzureDevOpsNoHomeReferences(this);
   private readonly pages: Map<string, AzureDevOpsReferenceLink> = new Map();
   private readonly homeReads: Map<string, number> = new Map();
   private readonly stopListening: readonly (() => void)[];
@@ -91,7 +93,19 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   }
 
   public find(url: string): Signal<LinkReference | null> | null {
-    const link = this.pages.get(url) ?? AzureDevOpsReferenceLinks.of(url);
+    return this.findLink(this.linkOf(url));
+  }
+
+  public findWithoutAction(url: string): Signal<LinkReference | null> | null {
+    const link = this.linkOf(url);
+    return this.findLink(Object.isNull(link) ? null : link.withoutAction());
+  }
+
+  private linkOf(url: string): AzureDevOpsReferenceLink | null {
+    return this.pages.get(url) ?? AzureDevOpsReferenceLinks.of(url);
+  }
+
+  private findLink(link: AzureDevOpsReferenceLink | null): Signal<LinkReference | null> | null {
     if (Object.isNull(link))
       return null;
     const known = this.reads.get(link.key);
@@ -130,7 +144,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
 
   public readerFor(home: string | null): ILinkReferenceSource {
     if (Object.isNull(home))
-      return this;
+      return this.noHomeReader;
     const known = this.homeReaders.get(home);
     if (!Object.isUndefined(known))
       return known;
@@ -231,7 +245,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private async readAsync(read: AzureDevOpsReferenceRead, attempt: number): Promise<void> {
     this.running++;
     try {
-      read.show(attempt, await this.readItemAsync(read.link.query));
+      read.show(attempt, await this.readItemAsync(read.link));
     }
     catch (error) {
       if (read.show(attempt, null))
@@ -243,13 +257,13 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
     }
   }
 
-  private async readItemAsync(query: WorkItemQuery | HostReference): Promise<LinkReference | null> {
+  private async readItemAsync({ query, hasAction }: AzureDevOpsReferenceLink): Promise<LinkReference | null> {
     if (query instanceof WorkItemQuery) {
       const workItem = await this.context.requestAsync(AzureDevOpsNames.readWorkItemMethod, query.toJson());
       if (Object.isNull(workItem))
         return null;
       const read = HostWorkItem.fromJson(workItem);
-      return AzureDevOpsReferenceLooks.workItemOf(read, await this.avatarOfAsync(read.organization, read.assignee));
+      return AzureDevOpsReferenceLooks.workItemOf(read, await this.avatarOfAsync(read.organization, read.assignee), hasAction);
     }
     const item = await this.context.requestAsync(AzureDevOpsNames.readReferenceMethod, query.toJson());
     if (Object.isNull(item))

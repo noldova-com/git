@@ -88,6 +88,10 @@ describe("AzureDevOpsReferenceLooks", () => {
       "git-azure-devops:branch?organization=fabrikam&id=42&title=The+greeting+is+cut+short", "call_split"]);
   });
 
+  it("gives a work item's card no action when it's shown outside any repository, where no branch can be made", () => {
+    expect(AzureDevOpsReferenceLooks.workItemOf(workItemOf(), null, false).action).toBeNull();
+  });
+
   it("leaves the assignee, the iteration and the time out of a work item's card when it has none", () => {
     const chip = AzureDevOpsReferenceLooks.workItemOf(workItemOf(undefined, undefined, null, null, null), null);
 
