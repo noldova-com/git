@@ -196,9 +196,9 @@ export class GitViewStateService {
         throw error;
       if (read !== this.reads)
         return;
-      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again.
+      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again; a write stays busy until that read answers.
       if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
-        void this.refreshAsync();
+        await this.refreshAsync();
       else
         this.showFailure(error);
     }
