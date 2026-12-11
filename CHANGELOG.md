@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.40
+
+- An app can show the Git hosts' link chips in text outside any repository, such as a chat with no folder (#481, #480):
+  - `GitLinkReferences.of` and `IGitLinkReferences.referencesFor` take `string | null`, and `null` reaches each host as is.
+  - With `null`, GitHub's source knows the links that name their repository, such as `owner/repo#N`, and no bare `#N`. Azure DevOps' source knows a work item or pull request by its full address.
+  - Outside a repository, an Azure DevOps work item's card offers no Create a branch, which needs a repository, and `opens` is asked only with a folder.
+- The packages take desktop 0.0.43, the kit 0.0.71 and Angular 22.3.3:
+  - `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.43 instead of 0.0.41, on `@noldova/ui.components.angular` 0.0.71 instead of 0.0.70, and on Angular 22.3.3 instead of 22.3.2.
+  - `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.43, and the three modules need Noldova Desktop 0.0.43 or later.
+
+  So an app moves its desktop packages to 0.0.43, the kit to 0.0.71 and Angular to 22.3.3 with them (#479, #483).
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.19 instead of 0.0.18, so an app on Checkpoints 0.0.19 keeps one copy of the protocol (#489).
+
 ## 0.0.39
 
 - The Git module keeps out of the home folder's protected folders (#457, #456):
