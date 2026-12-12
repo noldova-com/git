@@ -8,8 +8,8 @@
 
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal,
-  untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef,
+  type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, GitDiff } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
@@ -104,11 +104,14 @@ export class GitFileGroupComponent {
 
   public constructor() {
     const host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    inject(DestroyRef).onDestroy(FocusKeeper.keep(host));
+    const destroyed: DestroyRef = inject(DestroyRef);
+    destroyed.onDestroy(FocusKeeper.keep(host));
     afterNextRender(() => {
-      const pixels: number = GitFileGroupComponent.pixelsOf(host, Resources.fileRowStride);
-      if (pixels > 0)
-        this.rowPixels.set(pixels);
+      const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
+      host.append(probe);
+      const sizes: ResizeObserver = new ResizeObserver(() => this.measure(probe));
+      sizes.observe(probe);
+      destroyed.onDestroy(() => sizes.disconnect());
     });
     effect(() => {
       this.state.status();
@@ -284,14 +287,22 @@ export class GitFileGroupComponent {
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
   }
 
-  private static pixelsOf(host: HTMLElement, length: string): number {
-    const probe: HTMLElement = document.createElement("div");
-    probe.style.blockSize = length;
-    host.append(probe);
+  private measure(probe: HTMLElement): void {
     const pixels: number = probe.getBoundingClientRect().height;
-    probe.remove();
+    if (pixels > 0)
+      this.rowPixels.set(pixels);
+  }
 
-    return pixels;
+  private static probeOf(length: string): HTMLElement {
+    const probe: HTMLElement = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.position = "absolute";
+    probe.style.inlineSize = "0";
+    probe.style.blockSize = length;
+    probe.style.visibility = "hidden";
+    probe.style.pointerEvents = "none";
+
+    return probe;
   }
 
   private static toggled<T>(current: ReadonlySet<T>, key: T): ReadonlySet<T> {

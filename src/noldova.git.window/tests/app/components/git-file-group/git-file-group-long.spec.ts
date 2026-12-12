@@ -63,6 +63,7 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
     try {
       const view: GitViewFixture = await changes.renderAsync();
+      await view.untilAsync(() => view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height) === count * 1.625);
       const tops: readonly number[] = GitLongChanges.topsOf(view);
 
       expect([...new Set(tops.slice(1).map((t, i) => Math.round((t - (tops[i] ?? 0)) * 1000) / 1000))]).toEqual([1.625]);
@@ -74,7 +75,7 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     }
   });
 
-  it("keeps the 1.75rem step for a run first drawn where it has no size, such as a hidden pane", async () => {
+  it("measures the run's step again once a run first drawn hidden is shown, at the host's tree row height", async () => {
     document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
     document.body.style.display = "none";
     try {
@@ -82,16 +83,40 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
         ...GitFixtures.watching, "git.status": GitFixtures.status(paths.map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson()
       });
       await view.untilAsync(() => view.all(".file").length > 0);
-      document.body.style.display = "";
       view.state.fileLayout.set(GitFileLayout.List);
       view.element.style.height = "20rem";
+      document.body.style.display = "";
       await view.clickAsync(".more");
       await view.untilAsync(() => view.all(".run .file").length > 2);
+      await view.untilAsync(() => view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height) === count * 1.625);
 
-      expect(view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height)).toBe(count * 1.75);
+      expect(view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height)).toBe(count * 1.625);
     }
     finally {
       document.body.style.display = "";
+      document.documentElement.style.removeProperty("--nol-tree-row-height");
+    }
+  });
+
+  it("measures the run's step again when the host sets its tree row height while the run is shown, and again when it takes it away", async () => {
+    try {
+      const view: GitViewFixture = await changes.renderAsync();
+      const spacer = (): number => view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height);
+      const steps = (): readonly number[] => {
+        const tops: readonly number[] = GitLongChanges.topsOf(view);
+        return [...new Set(tops.slice(1).map((t, i) => Math.round((t - (tops[i] ?? 0)) * 1000) / 1000))];
+      };
+      const before: number = spacer();
+
+      document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
+      await view.untilAsync(() => spacer() === count * 1.625);
+      const set: readonly number[] = steps();
+      document.documentElement.style.removeProperty("--nol-tree-row-height");
+      await view.untilAsync(() => spacer() === count * 1.75);
+
+      expect([before, set, steps()]).toEqual([count * 1.75, [1.625], [1.75]]);
+    }
+    finally {
       document.documentElement.style.removeProperty("--nol-tree-row-height");
     }
   });
