@@ -16,7 +16,7 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { GitOperation, GitStatus, OperationKind } from "@noldova/git.protocol";
+import { FileState, GitOperation, GitStatus, OperationKind, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 
 import { TreeWatch } from "../../src/enums/tree-watch.ts";
 import { WatchStart } from "../../src/enums/watch-start.ts";
@@ -1183,6 +1183,20 @@ describe("ChangeMonitor", () => {
       const status = await rememberAsync();
 
       assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
+    });
+
+    test("vouches for nothing when a status entry is a submodule, though the repository has no .gitmodules", async () => {
+      await shownAsync();
+      const read = await readAsync();
+      const library = new StatusEntry("library", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null,
+        new SubmoduleStatus(true, false, false), null, null);
+      const withSubmodule = new GitStatus(read.branch, read.head, read.upstream, [...read.entries, library], false, read.fingerprint, null, read.remote,
+        read.uncheckedLfsFiles, read.fetchedAt, read.more);
+      await rememberAsync(read);
+      const without = await monitor.vouchAsync(KEY, read.fingerprint);
+      await rememberAsync(withSubmodule);
+
+      assert.deepEqual([without === read, await monitor.vouchAsync(KEY, read.fingerprint)], [true, null]);
     });
 
     test("vouches for nothing once a watcher fails, nor where the tree isn't watched whole", async () => {
