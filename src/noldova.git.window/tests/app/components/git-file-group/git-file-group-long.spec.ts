@@ -121,6 +121,25 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     }
   });
 
+  it("keeps the run's step while a shown group is hidden again, and still has it once shown", async () => {
+    document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
+    try {
+      const view: GitViewFixture = await changes.renderAsync();
+      const spacer = (): number => view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height);
+      await view.untilAsync(() => spacer() === count * 1.625);
+
+      document.body.style.display = "none";
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      document.body.style.display = "";
+
+      expect(spacer()).toBe(count * 1.625);
+    }
+    finally {
+      document.body.style.display = "";
+      document.documentElement.style.removeProperty("--nol-tree-row-height");
+    }
+  });
+
   it("moves the keyboard focus row after row across the edge of the rows first drawn, forward and back, keeping the focused row on screen", async () => {
     const view: GitViewFixture = await changes.renderAsync();
     const rows: GitFileRows = new GitFileRows(view);
