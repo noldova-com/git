@@ -1070,6 +1070,19 @@ describe("ChangeMonitor", () => {
       assert.deepEqual(answers.map(t => t === status || t === quick), [true, false, false, true, false, false]);
     });
 
+    test("vouches for nothing when the write is cancelled while it waits at the click, and for the status while its signal stays unaborted", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const kept = new AbortController();
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint, kept.signal);
+      const cancelled = new AbortController();
+      const vouching = monitor.vouchAsync(KEY, status.fingerprint, cancelled.signal);
+      await sleepAsync(Resources.eventDeliveryMilliseconds / 2);
+      cancelled.abort();
+
+      assert.deepEqual([vouched === status, await vouching], [true, null]);
+    });
+
     test("vouches for nothing when a change's event arrives while it waits at the click, though the read was long settled", async () => {
       const tree = await shownAsync();
       const status = await rememberAsync();
