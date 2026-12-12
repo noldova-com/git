@@ -40,13 +40,13 @@ export class WriteRunner {
   private readonly snapshots: RefSnapshotReader;
   private readonly journal: Journal;
   private readonly work: WriteWork;
-  private readonly vouch: (top: string, basedOn: string) => GitStatus | null;
+  private readonly vouchAsync: (top: string, basedOn: string, signal?: AbortSignal) => Promise<GitStatus | null>;
   private readonly queue: WriteQueue = new WriteQueue();
 
   public constructor(
     statuses: StatusReader, snapshots: RefSnapshotReader, journal: Journal, onWriting: (top: string) => void, onWritten: (top: string) => void,
     isRestoring: (top: string) => boolean, work: WriteWork,
-    vouch: (top: string, basedOn: string) => GitStatus | null = () => null
+    vouchAsync: (top: string, basedOn: string, signal?: AbortSignal) => Promise<GitStatus | null> = () => Promise.resolve(null)
   ) {
     this.statuses = statuses;
     this.snapshots = snapshots;
@@ -55,7 +55,7 @@ export class WriteRunner {
     this.onWritten = onWritten;
     this.isRestoring = isRestoring;
     this.work = work;
-    this.vouch = vouch;
+    this.vouchAsync = vouchAsync;
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
@@ -136,7 +136,7 @@ export class WriteRunner {
   }
 
   private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal, vouches: boolean = false): Promise<GitStatus> {
-    const vouched = vouches ? this.vouch(folders.top, basedOn) : null;
+    const vouched = vouches ? await this.vouchAsync(folders.top, basedOn, signal) : null;
     const read = (): Promise<GitStatus> => this.statuses.readUncountedAsync(folders, signal);
     const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))

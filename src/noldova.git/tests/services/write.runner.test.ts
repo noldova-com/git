@@ -234,7 +234,7 @@ describe("WriteRunner", () => {
     const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
       (top, based) => {
         vouches.push(`${top} ${based}`);
-        return answer;
+        return Promise.resolve(answer);
       });
     const write = new RecordingWrite();
     write.isVouchable = true;
@@ -255,7 +255,7 @@ describe("WriteRunner", () => {
     const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
       (_top, based) => {
         vouches.push(based);
-        return null;
+        return Promise.resolve(null);
       });
     const plain = new RecordingWrite();
     const vouchable = new RecordingWrite(calls.request("asked"));

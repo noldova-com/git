@@ -275,13 +275,15 @@ Each write method takes a folder and `basedOn`, the fingerprint of the status th
 They are the person's own clicks: each answers `Unauthorized` to any caller but the app's main process acting for a window, before it reads its parameters, and never asks; an agent writes only through its tools, which raise Noldova Desktop's permission requests, as [SECURITY-MODEL.md](SECURITY-MODEL.md) says.
 `WriteRunner` runs each write: it reads the status and refuses one whose fingerprint moved as `Stale`, unless the write checks what it changes itself, as a discard's undo checks only that none of its paths changed in the working folder since, lets the write refuse what the status can't take, asks an agent's call the write's request, and then, one write at a time per repository, reads the status and the request again and runs the write only when both are unchanged; an agent's request is read again even when it asked nothing, so a hook or filter added while the write waited is `Stale` rather than run without an ask.
 
-A stage or an unstage, whose undo puts the index back, may skip that second status read when the change monitor vouches for the status the click was based on. The monitor keeps the last status a window's `git.status` or its own refresh read while no write ran and the watch noticed nothing, and vouches for it only when all of these hold:
+A stage or an unstage, whose undo puts the index back, may skip that second status read when the change monitor vouches for the status the click was based on. The monitor keeps the last status a window's `git.status` or its own refresh read while no write ran and the same watch noticed nothing, and vouches for it only when all of these hold:
 - the fingerprint is `basedOn`;
 - the whole tree is watched, which means Windows and macOS: the watch started with its cookies seen, no watcher failed, it isn't polling instead, and the folder is shown;
 - no write ran and the watch noticed no change since the read began, an event without a file name included, which is how Windows reports a lost change buffer;
-- no refresh is waiting and no changed paths wait for their ignore check;
+- no refresh is reading, no refresh is waiting, and no changed paths wait for or are in their ignore check;
 - no merge, rebase, cherry-pick or revert is in progress, and the status wasn't cut short;
-- the read ended between 1 and 5 seconds ago: the slowest event delivery measured was 256 ms, and a click sooner than 1 s after a read, as in a small repository, reads again.
+- the repository has no submodules, neither a `.gitmodules` file nor a submodule entry: their heads move in git folders the watch doesn't cover;
+- the read took longer than 500 ms and ended at most 5 seconds ago;
+- and all of this still holds after the vouch waits 500 ms at the click, twice the slowest event delivery measured (256 ms), so a change saved just before the click has been noticed.
 
 Otherwise the write reads the status as before. A discard, and every other write, always reads.
 A write cancelled or past its time limit after git started fails as `OutcomeUnknown`, and the repository's watch refreshes after every write that ran.

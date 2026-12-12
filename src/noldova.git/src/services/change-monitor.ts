@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { access, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import timers from "node:timers";
 
@@ -153,7 +153,7 @@ export class ChangeMonitor {
 
   public markOf(key: string): ReadMark {
     const watched = this.worktrees.get(key);
-    return new ReadMark(watched?.generation ?? 0, watched?.noticed ?? 0);
+    return new ReadMark(watched ?? null, watched?.generation ?? 0, watched?.noticed ?? 0, this.clock.now());
   }
 
   // Keeps a status read that began at the mark, when no write ran and the watch noticed nothing while it was read.
@@ -164,12 +164,18 @@ export class ChangeMonitor {
   }
 
   // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
-  // worktree since it was read and noticed nothing, and its events have had the settling time to arrive. Otherwise null, and the write reads:
-  // a read soon after another is a small repository's, quicker than waiting out the settling time.
-  public vouch(key: string, basedOn: string): GitStatus | null {
+  // worktree since that read began and noticed nothing, even once the events of changes made before the click have had time to arrive.
+  // Otherwise null, and the write reads: so does one in a repository with submodules, whose heads move in git folders outside the watch,
+  // and one whose status reads quicker than that wait.
+  public async vouchAsync(key: string, basedOn: string, signal?: AbortSignal): Promise<GitStatus | null> {
     const watched = this.worktrees.get(key);
     const seen = watched?.seen ?? null;
-    return Object.isUndefined(watched) || Object.isNull(seen) || !this.vouches(watched, seen, basedOn) ? null : seen.status;
+    if (Object.isUndefined(watched) || Object.isNull(seen) || !this.vouches(watched, seen, basedOn)
+      || seen.readAt - seen.mark.startedAt <= Resources.eventDeliveryMilliseconds || await ChangeMonitor.hasSubmodulesAsync(watched, seen.status))
+      return null;
+    const stops = Object.isUndefined(signal) ? watched.stop.signal : AbortSignal.any([signal, watched.stop.signal]);
+    await ChangeMonitor.waitAsync(Resources.eventDeliveryMilliseconds, stops);
+    return signal?.aborted !== true && this.vouches(watched, seen, basedOn) ? seen.status : null;
   }
 
   public async disposeAsync(): Promise<void> {
@@ -181,13 +187,20 @@ export class ChangeMonitor {
 
   private vouches(watched: WatchedWorktree, seen: SeenStatus, basedOn: string): boolean {
     return watched.seen === seen && seen.status.fingerprint === basedOn && ChangeMonitor.isStill(watched, seen.mark) && this.coversWhole(watched)
-      && !watched.isScheduled && watched.changed.size === 0 && Object.isNull(watched.treeQuiet) && Object.isNull(watched.treeLongest)
-      && Object.isNull(seen.status.operation) && !seen.status.truncated && this.isSettled(seen);
+      && !watched.isScheduled && !watched.isRefreshing && watched.checking === 0 && watched.changed.size === 0 && Object.isNull(watched.treeQuiet)
+      && Object.isNull(watched.treeLongest) && Object.isNull(seen.status.operation) && !seen.status.truncated
+      && this.clock.now() - seen.readAt <= Resources.vouchAgeMilliseconds;
   }
 
-  private isSettled(seen: SeenStatus): boolean {
-    const age = this.clock.now() - seen.readAt;
-    return age >= Resources.vouchSettleMilliseconds && age <= Resources.vouchAgeMilliseconds;
+  private static async hasSubmodulesAsync(watched: WatchedWorktree, status: GitStatus): Promise<boolean> {
+    if (status.entries.some(t => !Object.isNull(t.submodule)))
+      return true;
+    try {
+      await access(path.join(watched.folders.top, Resources.submodulesFile));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private coversWhole(watched: WatchedWorktree): boolean {
@@ -196,7 +209,7 @@ export class ChangeMonitor {
   }
 
   private static isStill(watched: WatchedWorktree, mark: ReadMark): boolean {
-    return watched.writing === 0 && watched.generation === mark.generation && watched.noticed === mark.noticed;
+    return mark.watch === watched && watched.writing === 0 && watched.generation === mark.generation && watched.noticed === mark.noticed;
   }
 
   private addWatcher(watched: WatchedWorktree, folder: string, accepts: (name: string) => boolean, cookieExtension: string | undefined): WatchCookie | undefined {
@@ -292,7 +305,10 @@ export class ChangeMonitor {
     ChangeMonitor.endTreeWaits(watched);
     const names = [...watched.changed];
     watched.changed.clear();
-    this.track(this.ignored.hasShownAsync(watched.folders.top, names, watched.stop.signal).then(isShown => {
+    watched.checking += 1;
+    this.track(this.ignored.hasShownAsync(watched.folders.top, names, watched.stop.signal).finally(() => {
+      watched.checking -= 1;
+    }).then(isShown => {
       if (isShown)
         this.schedule(watched);
     }, (error: unknown) => {
@@ -444,7 +460,8 @@ export class ChangeMonitor {
   private async refreshAsync(watched: WatchedWorktree): Promise<void> {
     if (watched.writing > 0)
       return;
-    const mark = new ReadMark(watched.generation, watched.noticed);
+    const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
+    watched.isRefreshing = true;
     try {
       const status = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
       const { fingerprint } = status;
@@ -457,6 +474,8 @@ export class ChangeMonitor {
     } catch (error) {
       if (!watched.stop.signal.aborted)
         this.log.write(Resources.formatRefreshFailed(watched.worktree, String(error)));
+    } finally {
+      watched.isRefreshing = false;
     }
   }
 }

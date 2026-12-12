@@ -1027,7 +1027,7 @@ describe("ChangeMonitor", () => {
         await sleepAsync(1_000);
       }
     };
-    const shownAsync = async (treeWatch: TreeWatch = TreeWatch.Whole): Promise<number> => {
+    const shownAsync = async (treeWatch: TreeWatch = TreeWatch.Whole): Promise<FSWatcher> => {
       monitor = monitorOf(treeWatch);
       cleanUps.add(() => monitor.disposeAsync());
       const from = vi.mocked(watch).mock.results.length;
@@ -1037,11 +1037,16 @@ describe("ChangeMonitor", () => {
       await fireNextAsync(DEBOUNCE);
       await untilChangesAsync(1);
       await quietAsync();
-      return from;
+      const tree = watchersOf(from).at(-1);
+      assert.ok(!Object.isUndefined(tree));
+      return tree;
     };
-    const rememberAsync = async (status?: GitStatus): Promise<GitStatus> => {
+    const readAsync = (): Promise<GitStatus> => new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+    // Keeps a read that took longer than the event delivery wait, as a large repository's does, unless one is given that began at another mark.
+    const rememberAsync = async (status?: GitStatus, took: number = Resources.eventDeliveryMilliseconds + 1): Promise<GitStatus> => {
       const mark = monitor.markOf(KEY);
-      const read = status ?? await new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+      const read = status ?? await readAsync();
+      now += took;
       monitor.remember(KEY, mark, read);
       return read;
     };
@@ -1050,34 +1055,43 @@ describe("ChangeMonitor", () => {
         await sleepAsync(20);
     };
 
-    test("vouches for a status read while nothing moved, from 1 s after the read to 5 s, and only for its own fingerprint", async () => {
+    test("vouches for a slow read while nothing moved until it is 5 s old, only for its own fingerprint, never for a quick read", async () => {
       await shownAsync();
       const status = await rememberAsync();
-      const answers: (GitStatus | null)[] = [monitor.vouch(KEY, status.fingerprint)];
-      now += Resources.vouchSettleMilliseconds - 1;
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      const answers: (GitStatus | null)[] = [await monitor.vouchAsync(KEY, status.fingerprint), await monitor.vouchAsync(KEY, "another"),
+        await monitor.vouchAsync(OTHER, status.fingerprint)];
+      now += Resources.vouchAgeMilliseconds;
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       now += 1;
-      answers.push(monitor.vouch(KEY, status.fingerprint), monitor.vouch(KEY, "another"), monitor.vouch(OTHER, status.fingerprint));
-      now += Resources.vouchAgeMilliseconds - Resources.vouchSettleMilliseconds;
-      answers.push(monitor.vouch(KEY, status.fingerprint));
-      now += 1;
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      const quick = await rememberAsync(undefined, Resources.eventDeliveryMilliseconds);
+      answers.push(await monitor.vouchAsync(KEY, quick.fingerprint));
 
-      assert.deepEqual(answers.map(t => t === status), [false, false, true, false, false, true, false]);
-      assert.deepEqual(answers.filter(t => t !== status), [null, null, null, null, null]);
+      assert.deepEqual(answers.map(t => t === status || t === quick), [true, false, false, true, false, false]);
+    });
+
+    test("vouches for nothing when a change's event arrives while it waits at the click, though the read was long settled", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      now += 2_000;
+
+      const vouching = monitor.vouchAsync(KEY, status.fingerprint);
+      await sleepAsync(Resources.eventDeliveryMilliseconds / 2);
+      tree.emit("change", "change", "a.txt");
+
+      assert.equal(await vouching, null);
     });
 
     test("vouches for nothing once the watch notices a change in the worktree, though a refresh is yet to read it", async () => {
       await shownAsync();
       const status = await rememberAsync();
-      now += Resources.vouchSettleMilliseconds;
-      const vouched = monitor.vouch(KEY, status.fingerprint);
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint);
       const noticed = monitor.markOf(KEY).noticed;
 
       await repository.writeAsync("a.txt", "changed after the read\n");
       await noticedAsync(noticed);
 
-      assert.deepEqual([vouched === status, monitor.vouch(KEY, status.fingerprint)], [true, null]);
+      assert.deepEqual([vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [true, null]);
     });
 
     test("keeps no status a read took while the watch noticed a change, nor one taken while a write ran", async () => {
@@ -1086,74 +1100,117 @@ describe("ChangeMonitor", () => {
       await repository.writeAsync("a.txt", "changed during the read\n");
       await noticedAsync(mark.noticed);
       await quietAsync();
-      const during = await new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+      const during = await readAsync();
+      now += Resources.eventDeliveryMilliseconds + 1;
       monitor.remember(KEY, mark, during);
       monitor.notifyWriting(KEY);
       const writing = await rememberAsync(during);
       monitor.notifyWritten(KEY);
-      now += Resources.vouchSettleMilliseconds;
 
-      assert.deepEqual([monitor.vouch(KEY, during.fingerprint), monitor.vouch(KEY, writing.fingerprint)], [null, null]);
+      assert.deepEqual([await monitor.vouchAsync(KEY, during.fingerprint), await monitor.vouchAsync(KEY, writing.fingerprint)], [null, null]);
+    });
+
+    test("keeps no status a read began before its folder's watch was replaced", async () => {
+      await shownAsync();
+      const mark = monitor.markOf(KEY);
+      const before = await readAsync();
+      monitor.unwatch(KEY);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await quietAsync();
+      now += Resources.eventDeliveryMilliseconds + 1;
+
+      monitor.remember(KEY, mark, before);
+
+      assert.notEqual(await monitor.vouchAsync(KEY, before.fingerprint), before);
     });
 
     test("vouches for nothing after a write, after a change event without a file name, or while the folder is hidden", async () => {
-      const from = await shownAsync();
-      const tree = watchersOf(from).at(-1);
-      assert.ok(!Object.isUndefined(tree));
+      const tree = await shownAsync();
       const status = await rememberAsync();
-      now += Resources.vouchSettleMilliseconds;
-      const answers: (GitStatus | null)[] = [monitor.vouch(KEY, status.fingerprint)];
+      const answers: (GitStatus | null)[] = [await monitor.vouchAsync(KEY, status.fingerprint)];
       monitor.notifyWriting(KEY);
       monitor.notifyWritten(KEY);
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       await rememberAsync(status);
-      now += Resources.vouchSettleMilliseconds;
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       tree.emit("change", "rename", null);
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       await fireNextAsync(DEBOUNCE);
       await quietAsync();
       await rememberAsync(status);
-      now += Resources.vouchSettleMilliseconds;
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       monitor.setVisible(KEY, false);
-      answers.push(monitor.vouch(KEY, status.fingerprint));
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
 
       assert.deepEqual(answers.map(t => t === status), [true, false, true, false, true, false]);
     });
 
-    test("vouches for nothing once a watcher fails, nor where the tree isn't watched whole", async () => {
-      const from = await shownAsync();
-      const tree = watchersOf(from).at(-1);
-      assert.ok(!Object.isUndefined(tree));
+    test("vouches for nothing while an ignore check or a refresh it started is still running", async () => {
+      const tree = await shownAsync();
+      const checks = Promise.withResolvers<boolean>();
+      const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync").mockReturnValueOnce(checks.promise);
+      tree.emit("change", "change", "a.txt");
+      while (checking.mock.calls.length === 0)
+        await sleepAsync(20);
       const status = await rememberAsync();
-      now += Resources.vouchSettleMilliseconds;
-      const before = monitor.vouch(KEY, status.fingerprint);
+      const whileChecking = await monitor.vouchAsync(KEY, status.fingerprint);
+      checks.resolve(false);
+      await sleepAsync(0);
+      const checked = await monitor.vouchAsync(KEY, status.fingerprint);
+      const refreshes = Promise.withResolvers<void>();
+      const original = StatusReader.prototype.readUncountedAsync;
+      const reading = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockImplementationOnce(async function (this: StatusReader, ...values) {
+        await refreshes.promise;
+        return await original.apply(this, values);
+      });
+      tree.emit("change", "rename", null);
+      await fireNextAsync(DEBOUNCE);
+      while (reading.mock.calls.length === 0)
+        await sleepAsync(20);
+      const again = await rememberAsync();
+      const whileRefreshing = await monitor.vouchAsync(KEY, again.fingerprint);
+      refreshes.resolve();
+
+      assert.deepEqual([whileChecking, checked === status, whileRefreshing], [null, true, null]);
+    });
+
+    test("vouches for nothing in a repository with submodules, even clean ones the status doesn't list", async () => {
+      await writeFile(path.join(repository.folder, ".gitmodules"), "[submodule \"lib\"]\n\tpath = lib\n\turl = ../lib\n");
+      await shownAsync();
+      const status = await rememberAsync();
+
+      assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
+    });
+
+    test("vouches for nothing once a watcher fails, nor where the tree isn't watched whole", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const before = await monitor.vouchAsync(KEY, status.fingerprint);
       tree.emit("error", new Error("The watch was lost."));
-      const lost = monitor.vouch(KEY, status.fingerprint);
+      const lost = await monitor.vouchAsync(KEY, status.fingerprint);
       await monitor.disposeAsync();
       await shownAsync(TreeWatch.Folders);
       const folderWise = await rememberAsync();
-      now += Resources.vouchSettleMilliseconds;
 
-      assert.deepEqual([before === status, lost, monitor.vouch(KEY, folderWise.fingerprint)], [true, null, null]);
+      assert.deepEqual([before === status, lost, await monitor.vouchAsync(KEY, folderWise.fingerprint)], [true, null, null]);
     });
 
     test("vouches for no status with an operation in progress or cut short", async () => {
       await shownAsync();
-      const read = await new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+      const read = await readAsync();
       const merge = new GitOperation(OperationKind.Merge, null, null);
       const merging = new GitStatus(read.branch, read.head, read.upstream, read.entries, false, read.fingerprint, merge, read.remote, read.uncheckedLfsFiles,
         read.fetchedAt, read.more);
       const cut = new GitStatus(read.branch, read.head, read.upstream, read.entries, true, read.fingerprint, null, read.remote, read.uncheckedLfsFiles,
         read.fetchedAt, read.more);
       await rememberAsync(merging);
-      now += Resources.vouchSettleMilliseconds;
-      const whileMerging = monitor.vouch(KEY, read.fingerprint);
+      const whileMerging = await monitor.vouchAsync(KEY, read.fingerprint);
       await rememberAsync(cut);
-      now += Resources.vouchSettleMilliseconds;
 
-      assert.deepEqual([whileMerging, monitor.vouch(KEY, read.fingerprint)], [null, null]);
+      assert.deepEqual([whileMerging, await monitor.vouchAsync(KEY, read.fingerprint)], [null, null]);
     });
   });
 });

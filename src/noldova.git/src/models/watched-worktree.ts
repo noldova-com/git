@@ -28,6 +28,8 @@ export class WatchedWorktree {
   public seen: SeenStatus | null = null;
   public start: WatchStart | null = null;
   public isWatchLost: boolean = false;
+  public checking: number = 0;
+  public isRefreshing: boolean = false;
   public isPolledAlways: boolean = false;
   public isTreeWatched: boolean = false;
   public folderTree: FolderTreeWatch | null = null;

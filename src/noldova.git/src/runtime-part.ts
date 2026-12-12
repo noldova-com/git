@@ -319,7 +319,7 @@ export class RuntimePart implements IRuntimePart {
     const work = new WriteWork(context);
     this.work = work;
     const writes = new WriteRunner(statuses, snapshots, journal, top => monitor.notifyWriting(top), top => monitor.notifyWritten(top),
-      top => checkpoints.isRestoring(top), work, (top, basedOn) => monitor.vouch(top, basedOn));
+      top => checkpoints.isRestoring(top), work, (top, basedOn, signal) => monitor.vouchAsync(top, basedOn, signal));
     const filters = new FilterOptionsReader(runner);
     const risks = new CheckoutRisksReader(hooks, filters);
     const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);
