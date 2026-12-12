@@ -25,6 +25,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 export class UnstageWriter implements IGitWrite {
   public readonly method: string = GitNames.unstageMethod;
   public readonly undo: UndoMode = UndoMode.Index;
+  public readonly isVouchable: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreStagedArguments);
   private static readonly REMOVE: GitArguments = new GitArguments(Resources.removeCachedArguments);

@@ -11,6 +11,7 @@ import type { FSWatcher } from "node:fs";
 import { WatchStart } from "../enums/watch-start.ts";
 import type { FolderTreeWatch } from "../services/folder-tree-watch.ts";
 import type { RepositoryFolders } from "./repository-folders.ts";
+import type { SeenStatus } from "./seen-status.ts";
 
 export class WatchedWorktree {
   public readonly key: string;
@@ -23,6 +24,10 @@ export class WatchedWorktree {
   public isScheduled: boolean = false;
   public writing: number = 0;
   public generation: number = 0;
+  public noticed: number = 0;
+  public seen: SeenStatus | null = null;
+  public start: WatchStart | null = null;
+  public isWatchLost: boolean = false;
   public isPolledAlways: boolean = false;
   public isTreeWatched: boolean = false;
   public folderTree: FolderTreeWatch | null = null;

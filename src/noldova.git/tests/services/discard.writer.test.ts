@@ -23,6 +23,7 @@ import { RestoreRunningException } from "../../src/exceptions/restore-running.ex
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
+import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
@@ -153,6 +154,12 @@ describe("DiscardWriter", () => {
     await write.runAsync(folders, status);
 
     assert.deepEqual([write.method, write.undo, write.checkpoint, await write.requestAsync()], [GitNames.discardMethod, UndoMode.None, null, null]);
+  });
+
+  test("always reads the status again rather than take one the change monitor vouches for, since its undo can't be sure to put files back", () => {
+    const write: IGitWrite = new DiscardWriter(runner, ["a.txt"], none, unlogged);
+
+    assert.equal(write.isVouchable, undefined);
   });
 
   test("takes a checkpoint of the working folder before git discards anything, so the journal can undo it from there", async () => {

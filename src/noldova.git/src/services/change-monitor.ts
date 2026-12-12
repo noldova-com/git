@@ -14,11 +14,16 @@ import timers from "node:timers";
 
 import "@noldova/context.core";
 import type { IModuleLog } from "@noldova/desktop.runtime";
+import type { GitStatus } from "@noldova/git.protocol";
 
 import { TreeWatch } from "../enums/tree-watch.ts";
 import { WatchStart } from "../enums/watch-start.ts";
+import type { IClock } from "../interfaces/i-clock.ts";
 import type { HomeFolder } from "../models/home-folder.ts";
+import { ReadMark } from "../models/read-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { SeenStatus } from "../models/seen-status.ts";
+import { SystemClock } from "../models/system-clock.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
 import { Resources } from "../resources.ts";
@@ -34,6 +39,7 @@ export class ChangeMonitor {
   private readonly treeWatch: TreeWatch;
   private readonly home: HomeFolder;
   private readonly log: IModuleLog;
+  private readonly clock: IClock;
   private readonly onChanged: (key: string, sequence: number) => void;
   private readonly worktrees: Map<string, WatchedWorktree> = new Map();
   private readonly running: Set<Promise<void>> = new Set();
@@ -42,12 +48,13 @@ export class ChangeMonitor {
   private isDisposed: boolean = false;
 
   public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
-    home: HomeFolder) {
+    home: HomeFolder, clock: IClock = new SystemClock()) {
     this.statuses = new StatusReader(runner);
     this.ignored = new IgnoredPaths(runner);
     this.treeWatch = treeWatch;
     this.home = home;
     this.log = log;
+    this.clock = clock;
     this.onChanged = onChanged;
   }
 
@@ -71,7 +78,9 @@ export class ChangeMonitor {
     else if (this.treeWatch === TreeWatch.Whole)
       this.addTreeWatcher(watched);
     watched.started = this.startAsync(watched, cookies.filter(t => !Object.isUndefined(t)));
-    this.track(watched.started.then(() => undefined, () => undefined));
+    this.track(watched.started.then(start => {
+      watched.start = start;
+    }, () => undefined));
   }
 
   public startedAsync(key: string): Promise<WatchStart> {
@@ -142,11 +151,52 @@ export class ChangeMonitor {
       watched.fingerprint = fingerprint;
   }
 
+  public markOf(key: string): ReadMark {
+    const watched = this.worktrees.get(key);
+    return new ReadMark(watched?.generation ?? 0, watched?.noticed ?? 0);
+  }
+
+  // Keeps a status read that began at the mark, when no write ran and the watch noticed nothing while it was read.
+  public remember(key: string, mark: ReadMark, status: GitStatus): void {
+    const watched = this.worktrees.get(key);
+    if (!Object.isUndefined(watched) && ChangeMonitor.isStill(watched, mark))
+      watched.seen = new SeenStatus(status, mark, this.clock.now());
+  }
+
+  // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
+  // worktree since it was read and noticed nothing, and its events have had the settling time to arrive. Otherwise null, and the write reads:
+  // a read soon after another is a small repository's, quicker than waiting out the settling time.
+  public vouch(key: string, basedOn: string): GitStatus | null {
+    const watched = this.worktrees.get(key);
+    const seen = watched?.seen ?? null;
+    return Object.isUndefined(watched) || Object.isNull(seen) || !this.vouches(watched, seen, basedOn) ? null : seen.status;
+  }
+
   public async disposeAsync(): Promise<void> {
     this.isDisposed = true;
     for (const key of [...this.worktrees.keys()])
       this.unwatch(key);
     await Promise.all(this.running);
+  }
+
+  private vouches(watched: WatchedWorktree, seen: SeenStatus, basedOn: string): boolean {
+    return watched.seen === seen && seen.status.fingerprint === basedOn && ChangeMonitor.isStill(watched, seen.mark) && this.coversWhole(watched)
+      && !watched.isScheduled && watched.changed.size === 0 && Object.isNull(watched.treeQuiet) && Object.isNull(watched.treeLongest)
+      && Object.isNull(seen.status.operation) && !seen.status.truncated && this.isSettled(seen);
+  }
+
+  private isSettled(seen: SeenStatus): boolean {
+    const age = this.clock.now() - seen.readAt;
+    return age >= Resources.vouchSettleMilliseconds && age <= Resources.vouchAgeMilliseconds;
+  }
+
+  private coversWhole(watched: WatchedWorktree): boolean {
+    return this.treeWatch === TreeWatch.Whole && watched.isTreeWatched && watched.start === WatchStart.Seen && !watched.isPolledAlways
+      && !watched.isWatchLost && !Object.isNull(watched.poll);
+  }
+
+  private static isStill(watched: WatchedWorktree, mark: ReadMark): boolean {
+    return watched.writing === 0 && watched.generation === mark.generation && watched.noticed === mark.noticed;
   }
 
   private addWatcher(watched: WatchedWorktree, folder: string, accepts: (name: string) => boolean, cookieExtension: string | undefined): WatchCookie | undefined {
@@ -155,11 +205,14 @@ export class ChangeMonitor {
       const watcher = watch(folder, { persistent: false }, (_event, name) => {
         if (!Object.isUndefined(cookie) && name === cookie.name)
           cookie.markSeen();
-        else if (Object.isNull(name) || accepts(name))
+        else if (Object.isNull(name) || accepts(name)) {
+          watched.noticed += 1;
           this.schedule(watched);
+        }
       });
       watcher.on("error", (error: Error) => {
         this.log.write(Resources.formatWatchFailed(folder, String(error)));
+        watched.isWatchLost = true;
         watcher.close();
         this.pollAlways(watched);
       });
@@ -185,6 +238,7 @@ export class ChangeMonitor {
       const watcher = watch(watched.worktree, { persistent: false, recursive: true }, (_event, name) => this.noteTreeChange(watched, name));
       watcher.on("error", (error: Error) => {
         this.log.write(Resources.formatWatchFailed(watched.worktree, String(error)));
+        watched.isWatchLost = true;
         watcher.close();
         watched.isTreeWatched = false;
       });
@@ -219,6 +273,7 @@ export class ChangeMonitor {
   }
 
   private noteTreeChange(watched: WatchedWorktree, name: string | null): void {
+    watched.noticed += 1;
     if (Object.isNull(watched.poll))
       return;
     if (Object.isNull(name)) {
@@ -389,10 +444,13 @@ export class ChangeMonitor {
   private async refreshAsync(watched: WatchedWorktree): Promise<void> {
     if (watched.writing > 0)
       return;
-    const generation = watched.generation;
+    const mark = new ReadMark(watched.generation, watched.noticed);
     try {
-      const { fingerprint } = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
-      if (watched.stop.signal.aborted || watched.generation !== generation || fingerprint === watched.fingerprint)
+      const status = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
+      const { fingerprint } = status;
+      if (!watched.stop.signal.aborted && ChangeMonitor.isStill(watched, mark))
+        watched.seen = new SeenStatus(status, mark, this.clock.now());
+      if (watched.stop.signal.aborted || watched.generation !== mark.generation || fingerprint === watched.fingerprint)
         return;
       watched.fingerprint = fingerprint;
       this.onChanged(watched.key, ++this.sequence);

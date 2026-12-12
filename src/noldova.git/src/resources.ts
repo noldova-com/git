@@ -318,6 +318,9 @@ export class Resources {
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
+  // How long after a status read the watch vouches for it: about four times the slowest event delivery measured on Windows and macOS.
+  public static readonly vouchSettleMilliseconds: number = 1_000;
+  public static readonly vouchAgeMilliseconds: number = 5_000;
   public static readonly cookieTouchMilliseconds: number = 100;
   public static readonly treeQuietMilliseconds: number = 300;
   public static readonly treeLongestWaitMilliseconds: number = 2_000;

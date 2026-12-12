@@ -58,6 +58,7 @@ class RecordingWrite implements IGitWrite {
   public readonly ran: GitStatus[] = [];
   public onRun: () => Promise<void> = () => Promise.resolve();
   public hasWritten: boolean = false;
+  public isVouchable: boolean = false;
 
   public constructor(...requests: (IPermissionRequest | null)[]) {
     this.requests = requests;
@@ -223,6 +224,47 @@ describe("WriteRunner", () => {
     assert.deepEqual(write.ran.map(t => t.fingerprint), [basedOn]);
     assert.equal(write.asked.length, 0);
     assert.deepEqual([writing, written], [[folders.top], [folders.top]]);
+  });
+
+  test("runs a vouchable write on the status the monitor vouches for, without reading the status again, and reads when it vouches for none", async () => {
+    const basedOn = await calls.basedOnAsync();
+    const vouched = await statuses.readUncountedAsync(folders);
+    const vouches: string[] = [];
+    let answer: GitStatus | null = vouched;
+    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
+      (top, based) => {
+        vouches.push(`${top} ${based}`);
+        return answer;
+      });
+    const write = new RecordingWrite();
+    write.isVouchable = true;
+    const before = supervisor.requests.filter(t => t.arguments.includes("status")).length;
+
+    await vouching.runAsync(folders, basedOn, write, null);
+    const read = supervisor.requests.filter(t => t.arguments.includes("status")).length - before;
+    answer = null;
+    await vouching.runAsync(folders, basedOn, write, null);
+
+    assert.deepEqual([write.ran[0] === vouched, read, write.ran[1] === vouched, write.ran[1]?.fingerprint, vouches],
+      [true, 0, false, basedOn, [`${folders.top} ${basedOn}`, `${folders.top} ${basedOn}`]]);
+  });
+
+  test("never asks the monitor for a write that isn't vouchable, nor for an agent's ask before the write's turn", async () => {
+    const basedOn = await calls.basedOnAsync();
+    const vouches: string[] = [];
+    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
+      (_top, based) => {
+        vouches.push(based);
+        return null;
+      });
+    const plain = new RecordingWrite();
+    const vouchable = new RecordingWrite(calls.request("asked"));
+    vouchable.isVouchable = true;
+
+    await vouching.runAsync(folders, basedOn, plain, null);
+    await vouching.runAsync(folders, basedOn, vouchable, calls.callOf(PermissionDecision.AllowedOnce));
+
+    assert.deepEqual([plain.ran.length, vouchable.asked.length, vouchable.ran.length, vouches], [1, 2, 1, [basedOn]]);
   });
 
   test("refuses a status that moved since the write was based on it, before anything asks or runs", async () => {

@@ -83,6 +83,10 @@ describe("UnstageWriter", () => {
     assert.equal(await write.requestAsync(...await readAsync(), call), null);
   });
 
+  test("may run on the status the change monitor vouches for, since its undo puts the index back", () => {
+    assert.equal(new UnstageWriter(runner, hooks, ["a.txt"]).isVouchable, true);
+  });
+
   test("asks an agent's unstage at low risk when a hook would run, with the paths and the hook", async () => {
     await hookAsync("post-index-change");
     const [folders, status] = await readAsync();
