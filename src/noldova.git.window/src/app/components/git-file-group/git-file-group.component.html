@@ -22,12 +22,12 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-section-header>
 @if (isOpen()) {
-  <div class="segments" [id]="rowsId">
+  <div class="segments" [id]="rowsId" tabindex="-1" data-focus-rest>
     @for (segment of segments(); track segment.key) {
       @if (!segment.isVirtual) {
         <ul class="files">
           @for (item of segment.items; track item.key) {
-            <li>
+            <li data-focus-row>
               <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
               @if (openRowOf(item); as row) {
                 <div class="diff" [class.wrapped]="wrapped().has(row.key)">
@@ -57,7 +57,7 @@ LICENSE file in the root directory of this source tree.
       } @else {
         <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels()" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
           <ul class="files">
-            <li *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
+            <li data-focus-row *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
               <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
             </li>
           </ul>

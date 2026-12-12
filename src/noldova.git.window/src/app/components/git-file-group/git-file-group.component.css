@@ -29,6 +29,19 @@ nol-git-file-layout-button {
   gap: 0.125rem;
 }
 
+.segments:focus {
+  outline: none;
+}
+
+.segments:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 .files {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

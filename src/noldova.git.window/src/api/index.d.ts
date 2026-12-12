@@ -1163,8 +1163,10 @@ export declare class GitCounts {
 /**
  * Keeps the focus on a control when the control that held it as the person pressed goes away, as a staged file's row or a dismissed banner does,
  * rather than letting it fall to the page: it moves to the control now at the pressed one's place in the nearest container that survives, such as the
- * next row's same button or the new state's first button; while none is there, as when a spinner stands in for the next state, it waits for one, until
- * the focus goes elsewhere or the person presses again. Host modules' window parts use it in their own settings and rows.
+ * new state's first button; while none is there, as when a spinner stands in for the next state, it waits for one, until the focus goes elsewhere or the
+ * person presses again. When the pressed control sat in a row marked `data-focus-row` and that row goes while a list around it marked `data-focus-rest`
+ * stays, it focuses that list, which should have `tabindex="-1"`, so no other row looks chosen. Host modules' window parts use it in their own settings
+ * and rows.
  */
 export declare class FocusKeeper {
   /**

@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  GitPathsParams, GitUndoParams, UndoMode
+  GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -32,6 +32,7 @@ import { GitViewCommands } from "../../../../src/app/services/git-view-commands.
 import { GitActionNotices } from "../../../../src/app/services/git-action-notices.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { Resources } from "../../../../src/resources.ts";
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
@@ -490,6 +491,42 @@ describe("GitViewComponent", () => {
       ["git.diffDocument", new GitDiffTarget(GitFixtures.folder, "src/a.ts", false).toInstance(), "a.ts (Working Tree)", { preview: true }]
     ]);
     expect([view.all(".diff").length, view.all(".file .name[aria-expanded]").length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["stages", "Changes", "Staged", "collapsed"],
+    ["stages", "Changes", "Staged", "expanded"],
+    ["unstages", "Staged", "Changes", "collapsed"],
+    ["unstages", "Staged", "Changes", "expanded"]
+  ])("%s the file whose diff is open from %s into a %s group %s, leaving no row chosen in the list it left and the diff as it was", async (_, from, to, fold) => {
+    const paths: readonly string[] = ["a.ts", "b.ts", "c.ts"];
+    const entryOf = (group: string, path: string): StatusEntry => group === "Staged" ? GitFileRows.staged(path) : GitFileRows.changed(path);
+    let entries: readonly StatusEntry[] = [...paths.map(t => entryOf(from, t)), entryOf(to, "z.ts")];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
+      "git.status": () => GitFixtures.status(entries).toJson() });
+    view.context.allow("openDocument");
+    const rows: GitFileRows = new GitFileRows(view);
+    const groupOf = (title: string): HTMLElement | undefined =>
+      view.all("nol-git-file-group").find(t => t.querySelector(".nol-section-header-label")?.textContent === title);
+    const pathsIn = (title: string): readonly string[] => [...groupOf(title)?.querySelectorAll(".file .path") ?? []].map(t => t.textContent ?? "");
+    if (fold === "collapsed") {
+      groupOf(to)?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
+      await view.untilAsync(() => pathsIn(to).length === 0);
+    }
+    const name: HTMLButtonElement | null | undefined = rows.rowOf("a.ts")?.querySelector<HTMLButtonElement>(".name");
+    name?.focus();
+    name?.click();
+    const opened: readonly unknown[] = [...view.context.callsOf("openDocument")];
+
+    entries = [...paths.slice(1).map(t => entryOf(from, t)), entryOf(to, "a.ts"), entryOf(to, "z.ts")];
+    await rows.pressAsync(rows.rowOf("a.ts")?.querySelector(".move"), () => !pathsIn(from).includes("a.ts"));
+    const left: HTMLElement | undefined = groupOf(from);
+
+    expect([pathsIn(from), pathsIn(to).length, opened.length]).toEqual([["b.ts", "c.ts"], fold === "collapsed" ? 0 : 2, 1]);
+    expect([document.activeElement === left?.querySelector(".segments"), view.all(":is(.file, .folder-row):focus-within").length,
+      [...left?.querySelectorAll<HTMLElement>(".file") ?? []].map(t => [GitFileRows.actionsShownOf(t), t.matches(":focus-within, .open")])])
+      .toEqual([true, 0, [[false, false], [false, false]]]);
+    expect(view.context.callsOf("openDocument")).toEqual(opened);
   });
 
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {

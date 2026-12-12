@@ -141,6 +141,55 @@ describe("FocusKeeper", () => {
     expect([shown, document.activeElement]).toEqual(["Move 1", document.body]);
   });
 
+  it("focuses the list marked to rest on once the pressed control's marked row goes, and the control at its place while the row stays or the list goes", async () => {
+    const { list } = render(3);
+    list.dataset["focusRest"] = "";
+    list.tabIndex = -1;
+    const rows: HTMLElement[] = [...list.querySelectorAll("li")];
+    rows.forEach(t => {
+      t.dataset["focusRow"] = "";
+    });
+    press(rows[0]?.querySelector(".move") ?? undefined);
+    rows[0]?.remove();
+    await settledAsync();
+    const rowGone: Element | null = document.activeElement;
+
+    press(rows[1]?.querySelector(".move") ?? undefined);
+    rows[1]?.querySelector(".move")?.remove();
+    await settledAsync();
+    const rowStays: string = focused();
+
+    press(rows[2]?.querySelector(".move") ?? undefined);
+    list.remove();
+    await settledAsync();
+
+    expect([rowGone, rowStays, focused()]).toEqual([list, "Name 1", "Head"]);
+  });
+
+  it("moves to the control at the pressed one's place when its marked row has no list to rest on, or only one outside the root", async () => {
+    const { root, list } = render(3);
+    const rows: HTMLElement[] = [...list.querySelectorAll("li")];
+    rows.forEach(t => {
+      t.dataset["focusRow"] = "";
+    });
+    press(rows[0]?.querySelector(".move") ?? undefined);
+    rows[0]?.remove();
+    await settledAsync();
+    const noList: string = focused();
+
+    const outside: HTMLElement = document.createElement("div");
+    outside.dataset["focusRest"] = "";
+    outside.tabIndex = -1;
+    document.body.append(outside);
+    roots.push(outside);
+    outside.append(root);
+    press(rows[1]?.querySelector(".move") ?? undefined);
+    rows[1]?.remove();
+    await settledAsync();
+
+    expect([noList, focused()]).toEqual(["Move 1", "Move 2"]);
+  });
+
   it("follows only the newest press, and nothing once stopped", async () => {
     const { list, stop } = render(3);
     const rows: HTMLElement[] = [...list.querySelectorAll("li")];

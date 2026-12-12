@@ -187,7 +187,7 @@ describe("GitFileGroupComponent", () => {
     expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
-  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files, a row's Unstage on the next row's", async () => {
+  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files, a row's Unstage on its list", async () => {
     const paths: readonly string[] = ["c.ts", "d.ts", "e.ts", "f.ts"];
     let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
@@ -201,7 +201,7 @@ describe("GitFileGroupComponent", () => {
     const afterStageAll: boolean = document.activeElement?.closest("nol-git-file-group")?.querySelector(".nol-section-header-label")?.textContent === "Staged";
     entries = [GitFileRows.changed("c.ts"), ...paths.slice(1).map(t => GitFileRows.staged(t))];
     await rows.pressAsync(rows.rowOf("c.ts")?.querySelector(".move"), () => view.texts(titles).join() === "Staged,Changes");
-    const afterUnstage: boolean = document.activeElement === rows.rowOf("d.ts")?.querySelector(".move");
+    const afterUnstage: boolean = document.activeElement === rows.rowOf("d.ts")?.closest(".segments");
 
     expect([afterMore, afterStageAll, afterUnstage]).toEqual([true, true, true]);
   });
