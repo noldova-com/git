@@ -29,6 +29,13 @@
   white-space: nowrap;
 }
 
+.path {
+  display: flex;
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .name {
   overflow: hidden;
   flex: 0 1 auto;
@@ -36,11 +43,17 @@
   text-overflow: ellipsis;
 }
 
-.directory {
+/* Right to left, a long path loses its first folders behind the ellipsis and keeps the ones next to the name; the crumbs inside still read left to right. */
+.folders {
   overflow: hidden;
   flex: 0 1000 auto;
   min-width: 0;
+  direction: rtl;
   text-overflow: ellipsis;
+}
+
+.separator {
+  margin-inline: 0.25rem;
 }
 
 .actions {

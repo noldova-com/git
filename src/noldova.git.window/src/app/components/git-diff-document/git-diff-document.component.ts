@@ -76,7 +76,7 @@ export class GitDiffDocumentComponent {
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
   protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
   protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
-  protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
+  protected readonly folders: Signal<readonly string[]> = computed(() => this.target().path.split(Resources.slash).slice(0, -1));
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {

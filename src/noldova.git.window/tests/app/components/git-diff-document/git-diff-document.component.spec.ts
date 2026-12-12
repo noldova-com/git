@@ -122,7 +122,9 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.texts(".nol-diff-editor-header-added").join() === "+1");
 
     expect(screen.sides()).toEqual(["one\ntwo\n", "one\n2\n", "Staged", "Working tree", false, DiffLayout.SideBySide]);
-    expect([screen.texts(".name"), screen.texts(".directory"), [...screen.element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))]).toEqual([["a.ts"], ["src"], ["Staged −1", "Working tree +1 editable"]]);
+    expect([screen.texts(".name"), screen.texts(".folders .folder, .folders .separator"),
+      [...screen.element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))])
+      .toEqual([["a.ts"], ["src", "›"], ["Staged −1", "Working tree +1 editable"]]);
     expect(new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t)))).toEqual(new Set([JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: false })]));
     expect(GitFolder.folder()).toBe(GitFixtures.folder);
   });

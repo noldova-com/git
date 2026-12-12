@@ -6,10 +6,13 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 <div class="head">
-  <span class="name" data-truncates [nolTooltip]="target().path" [nolTooltipTruncated]="true">{{ name() }}</span>
-  @if (directory().length > 0) {
-    <span class="directory muted" data-truncates [nolTooltip]="directory()" [nolTooltipTruncated]="true">{{ directory() }}</span>
-  }
+  <span class="path" [nolTooltip]="target().path" [nolTooltipTruncated]="true">
+    @if (folders().length > 0) {
+      <span class="folders muted" data-truncates><span class="crumbs" dir="ltr">@for (folder of folders(); track $index) {<span
+        class="folder">{{ folder }}</span><span class="separator" aria-hidden="true">{{ resources.pathCrumbSeparator }}</span>}</span></span>
+    }
+    <span class="name" data-truncates>{{ name() }}</span>
+  </span>
   <span class="actions">
     @if (changeNote(); as note) {
       <span class="count muted">{{ note }}</span>

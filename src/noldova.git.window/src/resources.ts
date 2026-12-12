@@ -91,6 +91,7 @@ export class Resources {
   public static readonly disabledAttribute: string = "disabled";
   public static readonly linkNotOpened: string = "The page couldn't be opened; the app's log has the details.";
   public static readonly slash: string = "/";
+  public static readonly pathCrumbSeparator: string = "›";
   public static readonly dot: string = ".";
   public static readonly ellipsis: string = "…";
   public static readonly folderTailLength: number = 12;
