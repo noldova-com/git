@@ -1,10 +1,10 @@
 {
   "id": "git-github",
-  "version": "0.0.45",
+  "version": "0.0.46",
   "displayName": "GitHub",
   "description": "Signs in to GitHub, shows its issues, pull requests and checks, and opens pull requests, and lets AI agents do the same through permission requests.",
   "parts": ["runtime", "window"],
-  "dependencies": { "git": "0.0.45" },
+  "dependencies": { "git": "0.0.46" },
   "noldovaDesktop": ">=0.0.47 <0.1.0",
   "contributes": {
     "notifications": ["git-github.actionFailed", "git-github.actionWarning", "git-github.actionDone"],

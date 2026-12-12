@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.46
+
+- The Git view's file and folder rows, in its file groups and in the diff document's file list, take their height from the UI kit's `--nol-tree-row-height`, with 1.625rem where no theme sets it, so a host that makes its trees denser gets the Git view's rows the same height. The space between rows stays 0.125rem. A long file group measures its row step again whenever that height changes, including when a group first drawn hidden is shown (#527, #526).
+- `@noldova/git` and the root take `@noldova/checkpoints.protocol` 0.0.21 instead of 0.0.20, so a host can ship checkpoints 0.0.21 with one copy of that package (#527).
+
 ## 0.0.45
 
 - Links to a GitHub Actions run, one of its jobs, or a commit show as link reference chips and cards, read with the signed-in account. A run card shows the workflow, the conclusion, the duration, the branch, the short commit and when it ran; a commit card shows the short hash, the message's first line, the author, when, and the lines changed. `@noldova/git.hosting.protocol` adds `ReferenceKind.Run` and `ReferenceKind.Commit`, and `@noldova/git.github.protocol` adds the `git-github.readRun` and `git-github.readCommit` methods (#518, #485).
