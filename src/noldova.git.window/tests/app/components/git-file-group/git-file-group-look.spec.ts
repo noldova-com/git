@@ -85,4 +85,17 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([...lowest].filter(([, ratio]) => ratio < 3), GitContrast.format(lowest)).toEqual([]);
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
   });
+
+  it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified)]).toJson()
+    });
+    const heights = (): readonly number[] => [view.find(".folder"), view.find(".file")].map(t => view.rem(t.getBoundingClientRect().height));
+    const kit: readonly number[] = heights();
+
+    view.element.style.setProperty("--nol-tree-row-height", "1.5rem");
+
+    expect([kit, heights()]).toEqual([[1.625, 1.625], [1.5, 1.5]]);
+  });
 });

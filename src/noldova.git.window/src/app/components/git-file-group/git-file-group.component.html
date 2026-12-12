@@ -55,7 +55,7 @@ LICENSE file in the root directory of this source tree.
           }
         </ul>
       } @else {
-        <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
+        <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels()" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
           <ul class="files">
             <li *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
               <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />

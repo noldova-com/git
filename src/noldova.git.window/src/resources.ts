@@ -570,6 +570,7 @@ export class Resources {
   public static readonly graphBufferPixels: number = 1200;
   public static readonly fileBufferPixels: number = 1200;
   public static readonly fileRowRem: number = 1.75;
+  public static readonly fileRowStride: string = "calc(var(--nol-tree-row-height, 1.625rem) + 0.125rem)";
   public static readonly fileRunDrawnMaximum: number = 200;
   public static readonly statusReadAttempts: number = 3;
   public static readonly requestBytesMaximum: number = 16 * 1024 * 1024 - 64 * 1024;
