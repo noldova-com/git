@@ -41,7 +41,7 @@ nol-git-file-layout-button {
   box-sizing: border-box;
   gap: 0.375rem;
   width: calc(100% + 2 * var(--git-row-outset));
-  height: 1.625rem;
+  height: var(--nol-tree-row-height, 1.625rem);
   margin-inline: calc(-1 * var(--git-row-outset));
   padding: 0 var(--git-row-outset);
   border: 0;

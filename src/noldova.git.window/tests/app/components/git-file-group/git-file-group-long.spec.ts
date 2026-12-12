@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
+import { FileState } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
+import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLongChanges } from "../../../fixtures/git-long-changes.fixture.ts";
@@ -55,6 +57,43 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     await view.untilAsync(() => view.requested("git.stage").length > 0);
 
     expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: [last], basedOn: "f1", progress: expect.any(String) }]);
+  });
+
+  it("draws rows as high as a host sets the kit's tree row height, a row and 0.125rem apart, and sizes the run by that step", async () => {
+    document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
+    try {
+      const view: GitViewFixture = await changes.renderAsync();
+      const tops: readonly number[] = GitLongChanges.topsOf(view);
+
+      expect([...new Set(tops.slice(1).map((t, i) => Math.round((t - (tops[i] ?? 0)) * 1000) / 1000))]).toEqual([1.625]);
+      expect([view.rem(view.find(".file").getBoundingClientRect().height), view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height)])
+        .toEqual([1.5, count * 1.625]);
+    }
+    finally {
+      document.documentElement.style.removeProperty("--nol-tree-row-height");
+    }
+  });
+
+  it("keeps the 1.75rem step for a run first drawn where it has no size, such as a hidden pane", async () => {
+    document.documentElement.style.setProperty("--nol-tree-row-height", "1.5rem");
+    document.body.style.display = "none";
+    try {
+      const view: GitViewFixture = await GitViewFixture.renderAsync({
+        ...GitFixtures.watching, "git.status": GitFixtures.status(paths.map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson()
+      });
+      await view.untilAsync(() => view.all(".file").length > 0);
+      document.body.style.display = "";
+      view.state.fileLayout.set(GitFileLayout.List);
+      view.element.style.height = "20rem";
+      await view.clickAsync(".more");
+      await view.untilAsync(() => view.all(".run .file").length > 2);
+
+      expect(view.rem(view.find(".cdk-virtual-scroll-spacer").getBoundingClientRect().height)).toBe(count * 1.75);
+    }
+    finally {
+      document.body.style.display = "";
+      document.documentElement.style.removeProperty("--nol-tree-row-height");
+    }
   });
 
   it("moves the keyboard focus row after row across the edge of the rows first drawn, forward and back, keeping the focused row on screen", async () => {

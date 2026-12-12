@@ -57,6 +57,25 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
   });
 
+  it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {
+    const context = new FakeWindowPartContext();
+    context.answer("requestAsync", async () => GitFixtures.diff("src/a.ts", new FixtureLine(LineKind.Added, "one")).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(GitDiffFilesComponent);
+    fixture.componentRef.setInput("folder", GitFixtures.folder);
+    fixture.componentRef.setInput("scope", new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40)));
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    await vi.waitUntil(() => element.querySelectorAll(".file-row").length === 2);
+    const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const heights = (): readonly number[] => [...element.querySelectorAll(".file-row")].map(t => t.getBoundingClientRect().height / rem);
+    const kit: readonly number[] = heights();
+
+    element.style.setProperty("--nol-tree-row-height", "1.5rem");
+
+    expect([kit, heights()]).toEqual([[1.625, 1.625], [1.5, 1.5]]);
+  });
+
   it("follows a layout it is given, such as a pull request page's own, with the layout button that sets it", async () => {
     const context = new FakeWindowPartContext();
     const layout: WritableSignal<GitFileLayout> = signal(GitFileLayout.List);
