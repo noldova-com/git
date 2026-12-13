@@ -12,10 +12,10 @@ import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, Text
 import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
-import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent,
+  MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import { GitChangeActions } from "../../models/git-change-actions.ts";
@@ -32,7 +32,8 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-diff-document",
-  imports: [ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
+  imports: [AddressBarComponent, ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
+    TooltipDirective],
   providers: [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }],
   templateUrl: "./git-diff-document.component.html",
   styleUrl: "./git-diff-document.component.css"
@@ -80,8 +81,18 @@ export class GitDiffDocumentComponent {
   private readonly missingSide: Signal<DiffSide | null> = computed(() => this.removedWhole() ? DiffSide.Modified : this.addedWhole() ? DiffSide.Original : null);
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
   protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
-  protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
-  protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
+  protected readonly borderless: AddressBarBorder = AddressBarBorder.None;
+  protected readonly filePath: Signal<string> = computed(() => `${this.target().folder}${Resources.slash}${this.target().path}`);
+  // A segment per folder from the repository's top, then the file, each with its full path.
+  protected readonly segments: Signal<readonly AddressSegment[]> = computed(() => {
+    const target: GitDiffTarget = this.target();
+    const names: readonly string[] = target.path.split(Resources.slash);
+
+    return names.map((t, i) => new AddressSegment(t, `${target.folder}${Resources.slash}${names.slice(0, i + 1).join(Resources.slash)}`,
+      i < names.length - 1 ? Resources.folderIcon : null));
+  });
+  // A folder's chevron lists the folders and files under it that the status holds, as the window can't list a folder on disk: folders first.
+  protected readonly childrenOf = (path: string): Promise<readonly AddressSegment[]> => Promise.resolve(this.changedIn(path));
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
@@ -253,6 +264,42 @@ export class GitDiffDocumentComponent {
     }
     if (await this.saveFirstAsync())
       await this.state.stageAsync([target.path]);
+  }
+
+  protected showInFolder(path: string): void {
+    void this.showInFolderAsync(path);
+  }
+
+  // A deleted file or folder can't be shown, so its nearest folder the system shows takes its place, up to the repository's.
+  private async showInFolderAsync(path: string): Promise<void> {
+    const folder: string = this.target().folder;
+    for (let shown: string = path; ; shown = shown.slice(0, shown.lastIndexOf(Resources.slash)))
+      try {
+        await this.context.showInFolderAsync(shown);
+        return;
+      } catch (error) {
+        if (!(error instanceof FileNotShownException) || shown.length <= folder.length) {
+          this.errors.handleError(error);
+          return;
+        }
+      }
+  }
+
+  private changedIn(path: string): readonly AddressSegment[] {
+    const target: GitDiffTarget = this.target();
+    const prefix: string = `${path.slice(target.folder.length + Resources.slash.length)}${Resources.slash}`;
+    const children: Map<string, boolean> = new Map<string, boolean>();
+    for (const changed of [target.path, ...(this.status()?.entries ?? []).map(t => t.path)]) {
+      if (!changed.startsWith(prefix) || changed.length === prefix.length)
+        continue;
+      const rest: string = changed.slice(prefix.length);
+      const cut: number = rest.indexOf(Resources.slash);
+      const name: string = cut < 0 ? rest : rest.slice(0, cut);
+      children.set(name, children.get(name) === true || cut >= 0);
+    }
+
+    return [...children].sort(([a, isFolder], [b, otherIsFolder]) => Number(otherIsFolder) - Number(isFolder) || a.localeCompare(b))
+      .map(([name, isFolder]) => new AddressSegment(name, `${path}${Resources.slash}${name}`, isFolder ? Resources.folderIcon : null));
   }
 
   private async openFileAsync(target: GitDiffTarget): Promise<void> {
