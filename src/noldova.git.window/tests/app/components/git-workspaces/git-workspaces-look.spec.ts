@@ -38,7 +38,8 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     AppearanceFixture.reset();
   });
 
-  it.each(AppearanceFixture.modes)("ends the header's add glyph, shown at rest, the counts, a view's badge and a host's detail 0.75rem inside the panel, and starts each 1.75rem section header's label where a row's icon starts, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the header's add glyph, shown at rest, the counts, a view's badge and a host's detail the content padding"
+    + " inside the panel, and starts each 1.75rem section header's label where a row's icon starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     localStorage.clear();
     GitWorkspaces.restore();
@@ -73,7 +74,7 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     };
     const headers: Element[] = [...element.querySelectorAll("nol-section-header")];
 
-    expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), ends)).toEqual([]);
+    expect(RightEdge.missesOf(element, RightEdge.insideOf(element, RightEdge.contentInset()), ends)).toEqual([]);
     expect(getComputedStyle(element.querySelector(".nol-section-header-actions") ?? element).opacity).toBe("1");
     expect(headers.map(t => [(t.querySelector("[role=heading]") ?? t).textContent?.trim(), Math.round(t.getBoundingClientRect().height / rem * 1000) / 1000, Math.round((textLeft(t) - icon) / rem * 1000) / 1000]))
       .toEqual([["Workspaces", 1.75, 0], ["Views", 1.75, 0], ["Hosts", 1.75, 0]]);

@@ -515,7 +515,8 @@ describe("GitHistoryComponent", () => {
     expect(GitRecentRepositories.recent().slice(0, 2)).toEqual(["/work/restored", "/work/earlier"]);
   });
 
-  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date the content padding inside the panel, with a line under the toolbar, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date"
+    + " the content padding inside the panel, with a line under the toolbar, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -551,7 +552,8 @@ describe("GitHistoryComponent", () => {
     probe.remove();
   });
 
-  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge the content padding inside the panel while the list scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge the content padding inside the panel while the list"
+    + " scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const idOf = (index: number): string => index.toString(16).padStart(40, "0");
@@ -578,7 +580,8 @@ describe("GitHistoryComponent", () => {
     expect([list.scrollHeight > list.clientHeight, without, list.offsetWidth - list.clientWidth, missesOf()]).toEqual([true, [0, []], 6, []]);
   });
 
-  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's the content padding inside it, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and"
+    + " every row's the content padding inside it, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -989,7 +992,7 @@ describe("GitHistoryComponent", () => {
         expect([element.querySelectorAll(".empty").length, element.querySelectorAll(".empty p, .empty h2").length, element.querySelectorAll(".header, [role=listbox], .note").length,
           [...element.querySelectorAll(".toolbar [data-action]")].map(t => t.getAttribute("data-action")), box(".field").width, getComputedStyle(element.querySelector(".empty .text") ?? element).color,
           (box(".empty").top - box(".toolbar").bottom) / rem, [box(".empty .heading").left, box(".empty .text").left].map(t => (t - element.getBoundingClientRect().left) / rem)])
-          .toEqual([1, 2, 0, ["Terminal"], 0, muted, 0, [0.75, 0.75]]);
+          .toEqual([1, 2, 0, ["Terminal"], 0, muted, 0, [RightEdge.contentInset(), RightEdge.contentInset()]]);
       });
   });
 });
