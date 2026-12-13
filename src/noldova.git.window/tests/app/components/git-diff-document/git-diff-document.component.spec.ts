@@ -122,9 +122,9 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.texts(".nol-diff-editor-header-added").join() === "+1");
 
     expect(screen.sides()).toEqual(["one\ntwo\n", "one\n2\n", "Staged", "Working tree", false, DiffLayout.SideBySide]);
-    expect([screen.texts(".name"), screen.texts(".folders .folder, .folders .separator"),
+    expect([screen.texts(".nol-address-bar-segment-label"),
       [...screen.element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))])
-      .toEqual([["a.ts"], ["src", "›"], ["Staged −1", "Working tree +1 editable"]]);
+      .toEqual([["src", "a.ts"], ["Staged −1", "Working tree +1 editable"]]);
     expect(new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t)))).toEqual(new Set([JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: false })]));
     expect(GitFolder.folder()).toBe(GitFixtures.folder);
   });
@@ -696,6 +696,47 @@ describe("GitDiffDocumentComponent", () => {
 
     expect([screen.context.callsOf("openFileAsync"), shownFirst, screen.context.callsOf("showInFolderAsync")])
       .toEqual([[[`${GitFixtures.folder}/src/a.ts`], [`${GitFixtures.folder}/src/a.ts`]], 0, [[`${GitFixtures.folder}/src/a.ts`]]]);
+  });
+
+  it("draws the file's path from the repository's top as an address bar the person can't type in, the file current, and shows a clicked segment "
+    + "in the system's file manager, handing on its failure", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
+    const handled: unknown[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
+    const failures: (Error | null)[] = [null, new Error("The folder is gone.")];
+    screen.context.answer("showInFolderAsync", () => {
+      const failure: Error | null = failures.shift() ?? null;
+      return Object.isNull(failure) ? Promise.resolve() : Promise.reject(failure);
+    });
+    await screen.untilEditorAsync();
+    const segments: readonly HTMLElement[] = [...screen.element.querySelectorAll<HTMLElement>(".nol-address-bar-segment")];
+    segments[0]?.click();
+    segments[1]?.click();
+    await Wait.until(() => handled.length === 1);
+
+    expect([screen.texts(".nol-address-bar-segment-label"), segments.map(t => t.getAttribute("aria-current")),
+      screen.element.querySelectorAll(".nol-address-bar-history, .nol-address-bar-browse, .nol-address-bar-input").length,
+      screen.context.callsOf("showInFolderAsync"), handled.map(t => t instanceof Error ? t.message : t)])
+      .toEqual([["src", "a.ts"], [null, "location"], 0, [[`${GitFixtures.folder}/src`], [`${GitFixtures.folder}/src/a.ts`]], ["The folder is gone."]]);
+  });
+
+  it("lists under a folder's chevron the changed folders and files under it that the status holds, folders first, and shows a chosen one "
+    + "in the system's file manager", async () => {
+    const entries = ["src/a.ts", "src/z.ts", "src/lib/b.ts", "src/lib/deep/c.ts", "docs/d.md", "srcs/e.ts"]
+      .map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.status": GitFixtures.status(entries).toJson() });
+    screen.context.answer("showInFolderAsync", () => Promise.resolve());
+    await screen.untilEditorAsync();
+    await Wait.until(() => (screen.state.status()?.entries.length ?? 0) === entries.length);
+    screen.find(".nol-address-bar-chevron").click();
+    const rows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
+    const labels = (): readonly string[] => rows().map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? "");
+    await Wait.until(() => labels().join() === "lib,a.ts,z.ts");
+    const checked: readonly (string | null)[] = rows().map(t => t.getAttribute("aria-checked"));
+    rows()[0]?.click();
+    await Wait.until(() => screen.context.callsOf("showInFolderAsync").length === 1);
+
+    expect([checked, screen.context.callsOf("showInFolderAsync")]).toEqual([["false", "true", "false"], [[`${GitFixtures.folder}/src/lib`]]]);
   });
 
   it("unstages a staged file whole from More actions", async () => {

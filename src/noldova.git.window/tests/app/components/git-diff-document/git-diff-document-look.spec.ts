@@ -70,53 +70,53 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     }
   });
 
-  it.each(AppearanceFixture.modes)("heads the diff with one toolbar row, the file's muted folders as breadcrumbs then its name at the start, the count "
-    + "and buttons in order at the end, and fills the rest with the diff, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("heads the diff with one toolbar row, the file's path from the repository's top as a borderless address bar at "
+    + "the start, folders then the current file, the count and buttons in order at the end, and fills the rest with the diff, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
     const head: DOMRect = Geometry.box(element.querySelector(".head"));
-    const name: DOMRect = Geometry.box(element.querySelector(".name"));
-    const directory: DOMRect = Geometry.box(element.querySelector(".folders"));
-    const crumbs: readonly DOMRect[] = [...element.querySelectorAll(".folders .folder, .folders .separator")].map(t => Geometry.box(t));
-    const crumbsInOrder: boolean = crumbs.every((t, i) => i === 0 || t.left >= (crumbs[i - 1]?.right ?? 0));
+    const bar: DOMRect = Geometry.box(element.querySelector(".path"));
+    const field: HTMLElement | null = element.querySelector<HTMLElement>(".nol-address-bar-field");
+    const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-segment, .nol-address-bar-chevron")];
+    const boxes: readonly DOMRect[] = crumbs.map(t => Geometry.box(t));
     const count: DOMRect = Geometry.box(element.querySelector(".count"));
     const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const panes: readonly DOMRect[] = [...element.querySelectorAll(".nol-diff-editor-pane")].map(t => Geometry.box(t));
-    const nameColor: string = getComputedStyle(element.querySelector(".name") ?? element).color;
-    const muted: boolean = getComputedStyle(element.querySelector(".folders") ?? element).color !== nameColor;
-    const strong: boolean = nameColor === getComputedStyle(element).color;
     const inOrder: boolean = buttons.every((t, i) => i === 0 ? t.left >= count.right : t.left >= (buttons[i - 1]?.right ?? 0));
-    const level: boolean = [name, directory, count, ...buttons].every(t => Math.abs((t.top + t.bottom) / 2 - (head.top + head.bottom) / 2) <= 1);
+    const crumbsInOrder: boolean = boxes.every((t, i) => i === 0 || t.left >= (boxes[i - 1]?.right ?? 0) - 0.5);
+    const level: boolean = [...boxes, count, ...buttons].every(t => Math.abs((t.top + t.bottom) / 2 - (head.top + head.bottom) / 2) <= 1);
+    const flat: boolean = Object.isNull(field) ? false : getComputedStyle(field).borderTopColor === "rgba(0, 0, 0, 0)"
+      && getComputedStyle(field).backgroundColor === "rgba(0, 0, 0, 0)";
 
-    expect([element.querySelector(".path")?.textContent?.replace(/\s+/gu, ""), crumbsInOrder, strong, Geometry.rem(name.left - (crumbs.at(-1)?.right ?? 0))])
-      .toEqual(["src›app›total.ts", true, true, 0.25]);
-    expect([Geometry.rem(head.height), Geometry.rem(directory.left - head.left), Geometry.rem(name.left - directory.right), muted, inOrder, level,
+    expect([crumbs.map(t => t.classList.contains("nol-address-bar-chevron") ? "›" : t.querySelector(".nol-address-bar-segment-label")?.textContent?.trim()),
+      crumbs.at(-1)?.getAttribute("aria-current"), crumbsInOrder, flat, element.querySelectorAll(".nol-address-bar-history").length])
+      .toEqual([["src", "›", "app", "›", "total.ts"], "location", true, true, 0]);
+    expect([Geometry.rem(head.height), Geometry.rem(bar.left - head.left), bar.right <= count.left, inOrder, level,
       Geometry.rem(head.right - (buttons[3]?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
-      .toEqual([2, 0.75, 0, true, true, true, true, 0, 0]);
+      .toEqual([2, 0.75, true, true, true, true, 0, 0]);
     expect([panes.length, Geometry.rem((panes[0]?.left ?? 0) - diff.left), Geometry.rem(diff.right - (panes[1]?.right ?? 0)), Geometry.rem((panes[1]?.left ?? 0) - (panes[0]?.right ?? 0)) <= 0.25])
       .toEqual([2, 0, 0, true]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("keeps a long path's file name whole and cuts its first folders behind an ellipsis, keeping the last ones "
-    + "by the name, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("folds a long path's first folders into More, keeping the current file's name whole and the folders nearest it, "
+    + "in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
-    const folders: HTMLElement | null = element.querySelector<HTMLElement>(".folders");
-    const name: HTMLElement | null = element.querySelector<HTMLElement>(".name");
-    const box: DOMRect = Geometry.box(folders);
-    const parts: readonly DOMRect[] = [...folders?.querySelectorAll(".folder") ?? []].map(t => Geometry.box(t));
-    const head: DOMRect = Geometry.box(element.querySelector(".head"));
+    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-segment-label")];
+    const current: HTMLElement | undefined = labels.at(-1);
+    const more: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-more"));
+    const first: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-segment"));
 
-    expect([name?.textContent, (name?.scrollWidth ?? 0) <= (name?.clientWidth ?? 0), (folders?.scrollWidth ?? 0) > (folders?.clientWidth ?? 0),
-      (parts[0]?.left ?? 0) < box.left, (parts.at(-1)?.right ?? 0) <= box.right + 0.5, (parts.at(-1)?.left ?? 0) >= box.left,
-      Geometry.rem(box.left - head.left),
-      Geometry.box(name).right <= Geometry.box(element.querySelector(".count") ?? element.querySelector(".previous")).left])
-      .toEqual(["tab.component.css", true, true, true, true, true, 0.75, true]);
+    expect([current?.textContent?.trim(), (current?.scrollWidth ?? 0) <= (current?.clientWidth ?? 0), labels.length < path.split("/").length,
+      labels.map(t => t.textContent?.trim()).slice(-2), more.right <= first.left,
+      Geometry.box(element.querySelector(".path")).right <= Geometry.box(element.querySelector(".count") ?? element.querySelector(".previous")).left])
+      .toEqual(["tab.component.css", true, true, ["tab", "tab.component.css"], true, true]);
 
     await page.screenshot({ element: element.querySelector<HTMLElement>(".head") ?? element, path: `${screenshots}/git-diff-document-long-path-${mode}.png` });
   });

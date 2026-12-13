@@ -93,7 +93,6 @@ export class Resources {
   public static readonly disabledAttribute: string = "disabled";
   public static readonly linkNotOpened: string = "The page couldn't be opened; the app's log has the details.";
   public static readonly slash: string = "/";
-  public static readonly pathCrumbSeparator: string = "›";
   public static readonly dot: string = ".";
   public static readonly ellipsis: string = "…";
   public static readonly folderTailLength: number = 12;
@@ -1226,6 +1225,7 @@ export class Resources {
   public static readonly unstageFileLabel: string = "Unstage all changes in this file";
   public static readonly discardFileLabel: string = "Discard all changes in this file…";
   public static readonly openFileLabel: string = "Open file";
+  public static readonly filePathLabel: string = "File path";
   public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
