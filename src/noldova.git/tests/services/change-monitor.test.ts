@@ -82,6 +82,7 @@ describe("ChangeMonitor", () => {
   let asked: IWaitListener[];
   let heard: IHearing[];
   let now: number;
+  let holdsDelivery: boolean;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -105,12 +106,13 @@ describe("ChangeMonitor", () => {
     asked = [];
     heard = [];
     now = 1_000_000;
+    holdsDelivery = false;
     home = new HomeFolder(path.join(repository.root, "elsewhere"), new Set());
     const original = timers.setTimeout;
     const originalClear = timers.clearTimeout;
     vi.spyOn(timers, "setTimeout").mockImplementation((...values: Parameters<typeof timers.setTimeout>) => {
       const [handler, delay] = values;
-      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY)
+      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && (delay !== DELIVERY || !holdsDelivery))
         return original(...values);
       const wait: IHeldWait = { milliseconds: delay, fire: (): void => handler(), timer: original(() => undefined, 2_147_483_647), isCleared: false, isTaken: false };
       waits.push(wait);
@@ -1062,10 +1064,15 @@ describe("ChangeMonitor", () => {
       return read;
     };
     const noticedAsync = (from: number): Promise<void> => boundedAsync(() => monitor.markOf(KEY).noticed !== from, "The watch noticed no change.");
-    // Keeps the file each vouch writes at the click from the disk, so its event never comes unless a test sends it; answers their names.
+    // Keeps the file each vouch writes at the click from the disk, so its event never comes unless a test sends it, and holds the wait for
+    // it; answers their names.
     const withheldCookies = async (): Promise<string[]> => {
       const { writeFile: write } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
       const names: string[] = [];
+      holdsDelivery = true;
+      cleanUps.add(() => {
+        vi.mocked(writeFile).mockImplementation(write);
+      });
       vi.mocked(writeFile).mockImplementation(async (file, ...rest) => {
         if (Object.isString(file) && path.dirname(file) === repository.gitFolder && path.basename(file).startsWith(Resources.watchCookiePrefix)) {
           names.push(path.basename(file));
