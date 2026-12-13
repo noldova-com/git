@@ -163,12 +163,12 @@ button.row {
   visibility: hidden;
 }
 
-/* A remote row clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. */
-.remote:not(:hover):has(> .row:focus:not(:focus-visible)) {
-  > .row:not(.sel) {
-    background: transparent;
-  }
+/* A remote clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. A focused Switch stays shown. */
+.remote:not(:hover):has(:focus:not(:focus-visible)):not(:has(> .row.sel)) > :is(.row, .actions) {
+  background: transparent;
+}
 
+.remote:not(:hover):has(> .row:focus:not(:focus-visible)) {
   > .row > .count {
     visibility: visible;
   }

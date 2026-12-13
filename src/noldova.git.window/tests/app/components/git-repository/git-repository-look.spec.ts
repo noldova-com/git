@@ -286,30 +286,39 @@ describe("GitRepositoryComponent in the kit's look", () => {
       expect(missed).toEqual([]);
     });
 
-  it.each(AppearanceFixture.modes)("fills only the remote row under the pointer, not a remote row clicked before it that still holds focus, so one row looks "
-    + "hovered at a time, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("fills only the remote row under the pointer, not a remote clicked before it whose row or Switch still holds focus, so one "
+    + "row looks hovered at a time, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync({
       "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/next"]).toJson(),
-      "git.remoteTracks": { tracks: [{ branch: "origin/main", ahead: 2, behind: 0 }] }
+      "git.remoteTracks": { tracks: [{ branch: "origin/next", ahead: 2, behind: 0 }] }
     });
     [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
     await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
     element.querySelector<HTMLElement>("[title='origin/']")?.click();
-    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/next']")));
-    const clicked: HTMLElement = element.querySelector<HTMLElement>("[title='origin/main']") ?? element;
-    const hovered: HTMLElement = element.querySelector<HTMLElement>("[title='origin/next']") ?? element;
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/next'] .count")));
+    const clicked: HTMLElement = element.querySelector<HTMLElement>("[title='origin/next']") ?? element;
+    const hovered: HTMLElement = element.querySelector<HTMLElement>("[title='origin/main']") ?? element;
     const local: HTMLElement = element.querySelector<HTMLElement>("button[title=feature]") ?? element;
+    const actions: HTMLElement = clicked.parentElement?.querySelector<HTMLElement>(".actions") ?? element;
     const rest: string = getComputedStyle(clicked).backgroundColor;
     await userEvent.click(clicked);
     local.click();
     await RepositoryLook.untilAsync(() => local.classList.contains("sel") && !clicked.classList.contains("sel"));
     await PointerFixture.hoverAsync(hovered);
-    const actionsOf = (row: HTMLElement): string => getComputedStyle(row.parentElement?.querySelector(".actions") ?? row).display;
-    const looks: readonly unknown[] = [document.activeElement === clicked, getComputedStyle(clicked).backgroundColor, actionsOf(clicked),
-      getComputedStyle(clicked.querySelector(".count") ?? clicked).visibility, getComputedStyle(hovered).backgroundColor === rest, actionsOf(hovered)];
+    const looks = (): readonly unknown[] => [getComputedStyle(clicked).backgroundColor, getComputedStyle(actions).display,
+      getComputedStyle(actions).backgroundColor, getComputedStyle(clicked.querySelector(".count") ?? clicked).visibility];
+    const rowFocused: readonly unknown[] = [document.activeElement === clicked, ...looks()];
+    const hoveredLook: readonly unknown[] = [getComputedStyle(hovered).backgroundColor === rest,
+      getComputedStyle(hovered.parentElement?.querySelector(".actions") ?? hovered).display];
+    await PointerFixture.hoverAsync(clicked);
+    actions.querySelector<HTMLElement>(".switch")?.focus();
+    await PointerFixture.hoverAsync(hovered);
+    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
 
-    expect(looks).toEqual([true, rest, "none", "visible", false, "flex"]);
+    expect(rowFocused).toEqual([true, rest, "none", rest, "visible"]);
+    expect(hoveredLook).toEqual([false, "flex"]);
+    expect(switchFocused).toEqual([true, rest, "flex", rest, "hidden"]);
   });
 
   it.each(AppearanceFixture.modes)("marks History across the panel's row, in the kit's selected fill, once a click on it selects the newest commit, in %s mode", async mode => {
