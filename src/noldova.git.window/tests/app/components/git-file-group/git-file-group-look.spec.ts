@@ -11,7 +11,7 @@ import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
@@ -60,27 +60,25 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
   });
 
-  it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row that holds focus, so one row looks hovered at a time, in %s mode",
-    async mode => {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      const view: GitViewFixture = await GitViewFixture.renderAsync({
-        ...GitFixtures.watching,
-        "git.status": GitFixtures.status(["docs/c.md", "docs/d.md"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson()
-      });
-      const folder: HTMLElement = view.find(".folder-row");
-      const files: NodeListOf<HTMLElement> = view.find("nol-git-file-group").querySelectorAll<HTMLElement>(".file");
-      const first: HTMLElement = files.item(0);
-      const second: HTMLElement = files.item(1);
-      const rest: string = getComputedStyle(first).backgroundColor;
-      folder.querySelector<HTMLElement>(".folder")?.focus();
-      first.querySelector<HTMLElement>(".name")?.focus();
-      await view.hovers.hoverAsync(second);
-      const fills: readonly string[] = [folder, first, second].map(t => getComputedStyle(t).backgroundColor);
-      const shown: readonly boolean[] = [GitFileRows.actionsShownOf(first), GitFileRows.actionsShownOf(second)];
-
-      expect([fills[0], fills[1], fills[2] === rest]).toEqual([rest, rest, false]);
-      expect(shown).toEqual([true, true]);
+  it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row clicked before it that still holds focus, so one row looks hovered at a "
+    + "time, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["docs/c.md", "src/d.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson()
     });
+    const clicked: HTMLElement = view.folderRowOf("docs");
+    const hovered: HTMLElement = view.folderRowOf("src");
+    const rest: string = getComputedStyle(clicked).backgroundColor;
+    await userEvent.click(GitFileRows.partOf(clicked, ".folder"));
+    await view.hovers.hoverAsync(hovered);
+    const focused: boolean = clicked.contains(document.activeElement);
+    const fills: readonly string[] = [clicked, hovered].map(t => getComputedStyle(t).backgroundColor);
+    const shown: readonly boolean[] = [GitFileRows.actionsShownOf(clicked), GitFileRows.actionsShownOf(hovered)];
+
+    expect([focused, fills[0], fills[1] === rest]).toEqual([true, rest, false]);
+    expect(shown).toEqual([false, true]);
+  });
 
   it.each(AppearanceFixture.modes)("keeps every syntax color readable on the context, added and removed lines of an open diff, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);

@@ -98,12 +98,25 @@ nol-git-file-layout-button {
   }
 }
 
-:is(.file, .folder-row):hover:not(.open) {
+:is(.file, .folder-row):is(:hover, :focus-within):not(.open) {
   background-color: var(--nol-hover);
 
   @media (forced-colors: active) {
     outline: var(--nol-border-width) dashed Highlight;
     outline-offset: calc(var(--nol-border-width) * -1);
+  }
+}
+
+/* A row clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. */
+:is(.file, .folder-row):not(:hover, .open):has(:is(.name, .folder):focus:not(:focus-visible)) {
+  background-color: transparent;
+
+  @media (forced-colors: active) {
+    outline: none;
+  }
+
+  > .actions {
+    display: none;
   }
 }
 
