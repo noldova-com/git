@@ -161,6 +161,7 @@ describe("GitViewComponent in the kit's look", () => {
       const ends = (): number[] => [".counts", ".state"].map(t => rem(box(row.querySelector(t)).right));
       const rest: number[] = ends();
 
+      await userEvent.keyboard("{Shift}");
       row.querySelector<HTMLElement>(".name")?.focus();
       await view.fixture.whenStable();
       const focused: number[] = ends();

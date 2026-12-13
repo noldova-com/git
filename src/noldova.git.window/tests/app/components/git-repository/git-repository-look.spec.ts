@@ -269,6 +269,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).visibility];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
 
+      await userEvent.keyboard("{Shift}");
       row.focus();
       const focused: readonly unknown[] = [ends(), ...shown()];
       row.blur();

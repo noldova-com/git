@@ -51,6 +51,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     await page.screenshot({ element: view.find("nol-git-file-group"), path: `${screenshots}/git-file-group-folder-actions-${mode}.png` });
     (await AppearanceFixture.parkPointerAsync()).remove();
     const parked: boolean = GitFileRows.actionsShownOf(folder);
+    await userEvent.keyboard("{Shift}");
     folder.querySelector<HTMLElement>(".folder")?.focus();
     const focused: boolean = GitFileRows.actionsShownOf(folder);
 
