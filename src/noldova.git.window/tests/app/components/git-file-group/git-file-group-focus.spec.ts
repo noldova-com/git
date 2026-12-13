@@ -131,6 +131,9 @@ describe("GitFileGroupComponent's row focus", () => {
     const hovered: HTMLElement = rows.item(1);
     const rest: string = getComputedStyle(clicked).backgroundColor;
     const toggle: HTMLElement = GitFileRows.partOf(clicked, ".expand");
+    const under: readonly HTMLElement[] = [GitFileRows.partOf(clicked, ".counts"), GitFileRows.partOf(clicked, ".state")];
+    const places = (): readonly number[] => under.flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
+    const resting: readonly number[] = places();
     await PointerFixture.hoverAsync(clicked);
     await userEvent.click(toggle);
     await view.untilAsync(() => clicked.classList.contains("open"));
@@ -139,10 +142,14 @@ describe("GitFileGroupComponent's row focus", () => {
     await PointerFixture.hoverAsync(hovered);
     const looks: readonly unknown[] = [document.activeElement === toggle, getComputedStyle(clicked).backgroundColor, GitFileRows.actionsShownOf(clicked),
       getComputedStyle(hovered).backgroundColor === rest];
+    const masked: readonly unknown[] = [...under.map(t => getComputedStyle(t).visibility), places()];
+    const strip: DOMRect = GitFileRows.partOf(clicked, ".actions").getBoundingClientRect();
+    const covered: boolean = under.every(t => t.getBoundingClientRect().right > strip.left);
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
     const outlines: readonly string[] = [RowOutline.of(clicked).style, RowOutline.of(hovered).style];
 
     expect(looks).toEqual([true, rest, true, false]);
+    expect([covered, masked]).toEqual([true, ["hidden", "hidden", resting]]);
     expect(outlines).toEqual(["none", "dashed"]);
   });
 

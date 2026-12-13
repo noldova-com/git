@@ -120,6 +120,11 @@ nol-git-file-layout-button {
   display: none;
 }
 
+/* With no fill under a focused action's strip, the letter and counts it lies over hide in place. */
+:is(.file, .folder-row):not(:hover, .open):has(.actions :focus:not(:focus-visible)) :is(.counts, .state) {
+  visibility: hidden;
+}
+
 :is(.name, .folder):focus {
   outline: none;
 }
