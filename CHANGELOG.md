@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.48
+
+- Staging or unstaging from the Git view no longer reads the whole status again first when the change monitor can vouch that nothing changed since the status the click was based on: the whole tree is watched with no watcher failed, the repository has no submodule, nothing was noticed or written since that read began, and the read ended at most 5 s ago. The monitor writes a file in the git folder at the click and waits up to 500 ms for its event, so every earlier change has been seen. On Windows with 25,000 changes this saves about 1 s of a stage. A discard, every other write and a teammate's ask still read (#532, #436, #533).
+- In the Staged and Changes lists, a file or folder row that was clicked and left keeps the focus but not the hover fill, so only the row under the pointer looks hovered. A focused action, such as Hide diff, stays shown, and the row's name is cut where the action's strip begins. A row the keyboard focused keeps its fill, actions and outline (#560, #559).
+- In the repository card, a remote branch row that was clicked and left rests plain the same way, with its counts shown again; a focused Switch stays shown, and the row's name is cut where its strip begins. A selected row keeps the selection fill (#561, #559).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.82 instead of 0.0.80 (#558, #557).
+- The tests' repository fixture treats `ENOTCONN` from git's closed stdin as a closed pipe, as it does `EPIPE`; no package code changes (#563, #562).
+
 ## 0.0.47
 
 - The diff document draws an added or deleted file with its one side from the first frame. Its first read waits for the Git view's status while one side is empty, instead of showing two panes for a moment and then dropping to one (#548, #544).
