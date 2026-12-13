@@ -122,7 +122,7 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.texts(".nol-diff-editor-header-added").join() === "+1");
 
     expect(screen.sides()).toEqual(["one\ntwo\n", "one\n2\n", "Staged", "Working tree", false, DiffLayout.SideBySide]);
-    expect([screen.texts(".nol-address-bar-segment-label"),
+    expect([screen.texts(".nol-address-bar-crumbs .nol-address-bar-segment-label"),
       [...screen.element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))])
       .toEqual([["src", "a.ts"], ["Staged −1", "Working tree +1 editable"]]);
     expect(new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t)))).toEqual(new Set([JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: false })]));
@@ -415,7 +415,7 @@ describe("GitDiffDocumentComponent", () => {
     onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     const shown = (): string => document.querySelector("nol-tooltip")?.textContent?.trim() ?? "";
     const tips: string[] = [];
-    for (const button of screen.element.querySelectorAll<HTMLElement>(".head button")) {
+    for (const button of screen.element.querySelectorAll<HTMLElement>(".actions button")) {
       await PointerFixture.hoverAsync(button);
       await Wait.until(() => shown().startsWith(button.getAttribute("aria-label") ?? "-"));
       tips.push(shown());
@@ -709,12 +709,12 @@ describe("GitDiffDocumentComponent", () => {
       return Object.isNull(failure) ? Promise.resolve() : Promise.reject(failure);
     });
     await screen.untilEditorAsync();
-    const segments: readonly HTMLElement[] = [...screen.element.querySelectorAll<HTMLElement>(".nol-address-bar-segment")];
+    const segments: readonly HTMLElement[] = [...screen.element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment")];
     segments[0]?.click();
     segments[1]?.click();
     await Wait.until(() => handled.length === 1);
 
-    expect([screen.texts(".nol-address-bar-segment-label"), segments.map(t => t.getAttribute("aria-current")),
+    expect([screen.texts(".nol-address-bar-crumbs .nol-address-bar-segment-label"), segments.map(t => t.getAttribute("aria-current")),
       screen.element.querySelectorAll(".nol-address-bar-history, .nol-address-bar-browse, .nol-address-bar-input").length,
       screen.context.callsOf("showInFolderAsync"), handled.map(t => t instanceof Error ? t.message : t)])
       .toEqual([["src", "a.ts"], [null, "location"], 0, [[`${GitFixtures.folder}/src`], [`${GitFixtures.folder}/src/a.ts`]], ["The folder is gone."]]);
@@ -728,7 +728,7 @@ describe("GitDiffDocumentComponent", () => {
     screen.context.answer("showInFolderAsync", () => Promise.resolve());
     await screen.untilEditorAsync();
     await Wait.until(() => (screen.state.status()?.entries.length ?? 0) === entries.length);
-    screen.find(".nol-address-bar-chevron").click();
+    screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
     const rows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
     const labels = (): readonly string[] => rows().map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? "");
     await Wait.until(() => labels().join() === "lib,a.ts,z.ts");

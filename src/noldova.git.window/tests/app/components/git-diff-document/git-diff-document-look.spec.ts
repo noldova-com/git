@@ -77,7 +77,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const head: DOMRect = Geometry.box(element.querySelector(".head"));
     const bar: DOMRect = Geometry.box(element.querySelector(".path"));
     const field: HTMLElement | null = element.querySelector<HTMLElement>(".nol-address-bar-field");
-    const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-segment, .nol-address-bar-chevron")];
+    const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-crumbs :is(.nol-address-bar-segment, .nol-address-bar-chevron)")];
     const boxes: readonly DOMRect[] = crumbs.map(t => Geometry.box(t));
     const count: DOMRect = Geometry.box(element.querySelector(".count"));
     const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
@@ -108,10 +108,10 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
     await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
-    const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-segment-label")];
+    const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
     const current: HTMLElement | undefined = labels.at(-1);
     const more: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-more"));
-    const first: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-segment"));
+    const first: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-crumbs .nol-address-bar-segment"));
 
     expect([current?.textContent?.trim(), (current?.scrollWidth ?? 0) <= (current?.clientWidth ?? 0), labels.length < path.split("/").length,
       labels.map(t => t.textContent?.trim()).slice(-2), more.right <= first.left,
