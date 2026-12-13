@@ -318,6 +318,10 @@ export class Resources {
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
+  // How long a vouch waits at the click for the events of changes made before it: about twice the slowest delivery measured on Windows and macOS, 256 ms.
+  public static readonly eventDeliveryMilliseconds: number = 500;
+  public static readonly vouchAgeMilliseconds: number = 5_000;
+  public static readonly submodulesFile: string = ".gitmodules";
   public static readonly cookieTouchMilliseconds: number = 100;
   public static readonly treeQuietMilliseconds: number = 300;
   public static readonly treeLongestWaitMilliseconds: number = 2_000;

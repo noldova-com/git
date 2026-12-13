@@ -21,6 +21,8 @@ export interface IGitWrite {
   /** True once the write has changed the repository, so a failure after that still records what it changed, for one undo. */
   readonly hasWritten?: boolean;
   readonly times?: StepTimes;
+  /** True when the write may take the status the change monitor vouches for, in place of reading it again: one the undo journal can put back. */
+  readonly isVouchable?: boolean;
 
   refuse(status: GitStatus): void;
 

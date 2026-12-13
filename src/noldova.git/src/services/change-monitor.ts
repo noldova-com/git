@@ -14,26 +14,34 @@ import timers from "node:timers";
 
 import "@noldova/context.core";
 import type { IModuleLog } from "@noldova/desktop.runtime";
+import type { GitStatus } from "@noldova/git.protocol";
 
 import { TreeWatch } from "../enums/tree-watch.ts";
 import { WatchStart } from "../enums/watch-start.ts";
+import type { IClock } from "../interfaces/i-clock.ts";
 import type { HomeFolder } from "../models/home-folder.ts";
+import { ReadMark } from "../models/read-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { SeenStatus } from "../models/seen-status.ts";
+import { SystemClock } from "../models/system-clock.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FolderTreeWatch } from "./folder-tree-watch.ts";
 import { IgnoredPaths } from "./ignored-paths.ts";
+import { IndexGitlinks } from "./index-gitlinks.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { StatusReader } from "./status.reader.ts";
 
 export class ChangeMonitor {
   private readonly statuses: StatusReader;
   private readonly ignored: IgnoredPaths;
+  private readonly gitlinks: IndexGitlinks;
   private readonly treeWatch: TreeWatch;
   private readonly home: HomeFolder;
   private readonly log: IModuleLog;
+  private readonly clock: IClock;
   private readonly onChanged: (key: string, sequence: number) => void;
   private readonly worktrees: Map<string, WatchedWorktree> = new Map();
   private readonly running: Set<Promise<void>> = new Set();
@@ -42,12 +50,14 @@ export class ChangeMonitor {
   private isDisposed: boolean = false;
 
   public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
-    home: HomeFolder) {
+    home: HomeFolder, clock: IClock = new SystemClock()) {
     this.statuses = new StatusReader(runner);
     this.ignored = new IgnoredPaths(runner);
+    this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;
     this.home = home;
     this.log = log;
+    this.clock = clock;
     this.onChanged = onChanged;
   }
 
@@ -71,7 +81,9 @@ export class ChangeMonitor {
     else if (this.treeWatch === TreeWatch.Whole)
       this.addTreeWatcher(watched);
     watched.started = this.startAsync(watched, cookies.filter(t => !Object.isUndefined(t)));
-    this.track(watched.started.then(() => undefined, () => undefined));
+    this.track(watched.started.then(start => {
+      watched.start = start;
+    }, () => undefined));
   }
 
   public startedAsync(key: string): Promise<WatchStart> {
@@ -142,11 +154,91 @@ export class ChangeMonitor {
       watched.fingerprint = fingerprint;
   }
 
+  public markOf(key: string): ReadMark {
+    const watched = this.worktrees.get(key);
+    return new ReadMark(watched ?? null, watched?.generation ?? 0, watched?.noticed ?? 0, this.clock.now());
+  }
+
+  // Keeps a status read that began at the mark, when no write ran and the watch noticed nothing while it was read.
+  public remember(key: string, mark: ReadMark, status: GitStatus): void {
+    const watched = this.worktrees.get(key);
+    if (!Object.isUndefined(watched) && ChangeMonitor.isStill(watched, mark))
+      watched.seen = new SeenStatus(status, mark, this.clock.now());
+  }
+
+  // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
+  // worktree since that read began and noticed nothing, even once every event of a change made before the click has come, as a file written
+  // at the click shows by coming back. Otherwise null, and the write reads: so does one in a repository with submodules or other gitlinks,
+  // whose heads move in git folders outside the watch, one whose git folder lies outside the watched tree, and one whose status reads
+  // quicker than events are given to arrive.
+  public async vouchAsync(key: string, basedOn: string, signal?: AbortSignal): Promise<GitStatus | null> {
+    const watched = this.worktrees.get(key);
+    const seen = watched?.seen ?? null;
+    if (Object.isUndefined(watched) || Object.isNull(seen) || !this.vouches(watched, seen, basedOn)
+      || seen.readAt - seen.mark.startedAt <= Resources.eventDeliveryMilliseconds || await this.hasSubmodulesAsync(watched, seen.status, signal))
+      return null;
+    const stops = Object.isUndefined(signal) ? watched.stop.signal : AbortSignal.any([signal, watched.stop.signal]);
+    const isSynced = await this.syncTreeAsync(watched, stops);
+    return isSynced && signal?.aborted !== true && this.vouches(watched, seen, basedOn) ? seen.status : null;
+  }
+
   public async disposeAsync(): Promise<void> {
     this.isDisposed = true;
     for (const key of [...this.worktrees.keys()])
       this.unwatch(key);
     await Promise.all(this.running);
+  }
+
+  private vouches(watched: WatchedWorktree, seen: SeenStatus, basedOn: string): boolean {
+    return watched.seen === seen && seen.status.fingerprint === basedOn && ChangeMonitor.isStill(watched, seen.mark) && this.coversWhole(watched)
+      && !watched.isScheduled && !watched.isRefreshing && watched.checking === 0 && watched.changed.size === 0 && Object.isNull(watched.treeQuiet)
+      && Object.isNull(watched.treeLongest) && Object.isNull(seen.status.operation) && !seen.status.truncated
+      && this.clock.now() - seen.readAt <= Resources.vouchAgeMilliseconds;
+  }
+
+  // A .gitmodules file or index that can't be read counts as holding submodules, so the write reads again.
+  private async hasSubmodulesAsync(watched: WatchedWorktree, status: GitStatus, signal: AbortSignal | undefined): Promise<boolean> {
+    return status.entries.some(t => !Object.isNull(t.submodule))
+      || await FilePresence.existsAsync(path.join(watched.folders.top, Resources.submodulesFile)).catch(() => true)
+      || await this.gitlinks.hasAsync(watched.folders.top, signal).catch(() => true);
+  }
+
+  // Confirms that the tree watch has given every event of a change made before now: a watch gives its events in order, so once the event of
+  // a file written now in the git folder comes back, any earlier change's has come too. False when it doesn't come back in time, or the git
+  // folder lies outside the watched tree, so the write reads again.
+  private async syncTreeAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<boolean> {
+    const relative = path.relative(watched.worktree, watched.folders.gitFolder);
+    if (relative === Resources.parentFolder || relative.startsWith(`${Resources.parentFolder}${path.sep}`) || path.isAbsolute(relative))
+      return false;
+    const name = Resources.formatWatchCookie(randomUUID(), "");
+    const file = path.join(watched.folders.gitFolder, name);
+    const seen = Promise.withResolvers<boolean>();
+    const done = new AbortController();
+    watched.syncs.set(name, () => seen.resolve(true));
+    this.cookies.add(file);
+    try {
+      await writeFile(file, "", { flag: "wx" });
+      const timedOut = ChangeMonitor.waitAsync(Resources.eventDeliveryMilliseconds, AbortSignal.any([signal, done.signal])).then(() => false);
+      return await Promise.race([seen.promise, timedOut]);
+    } catch (error) {
+      if (!FilePresence.isUnwritable(error))
+        throw error;
+      return false;
+    } finally {
+      done.abort();
+      watched.syncs.delete(name);
+      await rm(file, { force: true });
+      this.cookies.delete(file);
+    }
+  }
+
+  private coversWhole(watched: WatchedWorktree): boolean {
+    return this.treeWatch === TreeWatch.Whole && watched.isTreeWatched && watched.start === WatchStart.Seen && !watched.isPolledAlways
+      && !watched.isWatchLost && !Object.isNull(watched.poll);
+  }
+
+  private static isStill(watched: WatchedWorktree, mark: ReadMark): boolean {
+    return mark.watch === watched && watched.writing === 0 && watched.generation === mark.generation && watched.noticed === mark.noticed;
   }
 
   private addWatcher(watched: WatchedWorktree, folder: string, accepts: (name: string) => boolean, cookieExtension: string | undefined): WatchCookie | undefined {
@@ -155,11 +247,14 @@ export class ChangeMonitor {
       const watcher = watch(folder, { persistent: false }, (_event, name) => {
         if (!Object.isUndefined(cookie) && name === cookie.name)
           cookie.markSeen();
-        else if (Object.isNull(name) || accepts(name))
+        else if (Object.isNull(name) || accepts(name)) {
+          watched.noticed += 1;
           this.schedule(watched);
+        }
       });
       watcher.on("error", (error: Error) => {
         this.log.write(Resources.formatWatchFailed(folder, String(error)));
+        watched.isWatchLost = true;
         watcher.close();
         this.pollAlways(watched);
       });
@@ -185,6 +280,7 @@ export class ChangeMonitor {
       const watcher = watch(watched.worktree, { persistent: false, recursive: true }, (_event, name) => this.noteTreeChange(watched, name));
       watcher.on("error", (error: Error) => {
         this.log.write(Resources.formatWatchFailed(watched.worktree, String(error)));
+        watched.isWatchLost = true;
         watcher.close();
         watched.isTreeWatched = false;
       });
@@ -218,7 +314,18 @@ export class ChangeMonitor {
     watched.isTreeWatched = false;
   }
 
+  // The module's own files count as no change only inside the git folder, so a worktree file of the same name still does. Windows also reports
+  // the git folder's own entry when a file in it is written or removed, as each vouch's file is; a change in the git folder that counts comes
+  // under the file's own name, so the bare entry is no change.
   private noteTreeChange(watched: WatchedWorktree, name: string | null): void {
+    const gitFolder: string = path.relative(watched.worktree, watched.folders.gitFolder);
+    if (!Object.isNull(name) && name.startsWith(`${gitFolder}${path.sep}`) && path.basename(name).startsWith(Resources.watchCookiePrefix)) {
+      watched.syncs.get(path.basename(name))?.();
+      return;
+    }
+    if (name === gitFolder)
+      return;
+    watched.noticed += 1;
     if (Object.isNull(watched.poll))
       return;
     if (Object.isNull(name)) {
@@ -237,7 +344,10 @@ export class ChangeMonitor {
     ChangeMonitor.endTreeWaits(watched);
     const names = [...watched.changed];
     watched.changed.clear();
-    this.track(this.ignored.hasShownAsync(watched.folders.top, names, watched.stop.signal).then(isShown => {
+    watched.checking += 1;
+    this.track(this.ignored.hasShownAsync(watched.folders.top, names, watched.stop.signal).finally(() => {
+      watched.checking -= 1;
+    }).then(isShown => {
       if (isShown)
         this.schedule(watched);
     }, (error: unknown) => {
@@ -389,16 +499,22 @@ export class ChangeMonitor {
   private async refreshAsync(watched: WatchedWorktree): Promise<void> {
     if (watched.writing > 0)
       return;
-    const generation = watched.generation;
+    const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
+    watched.isRefreshing = true;
     try {
-      const { fingerprint } = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
-      if (watched.stop.signal.aborted || watched.generation !== generation || fingerprint === watched.fingerprint)
+      const status = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
+      const { fingerprint } = status;
+      if (!watched.stop.signal.aborted && ChangeMonitor.isStill(watched, mark))
+        watched.seen = new SeenStatus(status, mark, this.clock.now());
+      if (watched.stop.signal.aborted || watched.generation !== mark.generation || fingerprint === watched.fingerprint)
         return;
       watched.fingerprint = fingerprint;
       this.onChanged(watched.key, ++this.sequence);
     } catch (error) {
       if (!watched.stop.signal.aborted)
         this.log.write(Resources.formatRefreshFailed(watched.worktree, String(error)));
+    } finally {
+      watched.isRefreshing = false;
     }
   }
 }
