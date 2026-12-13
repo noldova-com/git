@@ -32,7 +32,11 @@ LICENSE file in the root directory of this source tree.
         <ul class="checks" [attr.aria-label]="resources.checksLabel">
           @for (check of shown.checks; track $index) {
             <li class="check" [class.failed]="check.state === states.Failed" [class.ok]="check.state === states.Succeeded">
-              <span class="material-symbols-rounded check-icon" aria-hidden="true">{{ checkIconOf(check) }}</span>
+              @if (check.state === states.Running) {
+                <nol-spinner class="check-icon" />
+              } @else {
+                <span class="material-symbols-rounded check-icon" aria-hidden="true">{{ checkIconOf(check) }}</span>
+              }
               @if (check.url; as url) {
                 <button type="button" class="name" [nolTooltip]="check.name" [nolTooltipTruncated]="true" (click)="openAsync(url)">
                   <span class="text" data-truncates>{{ check.name }}</span>

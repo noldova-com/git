@@ -163,7 +163,8 @@ class WatchedTree {
     const hear = this.hear;
     this.mocking(() => vi.spyOn(IgnoredPaths.prototype, "ignoredFoldersAsync").mockImplementation(function (this: IgnoredPaths, top: string, asked: readonly string[], signal?: AbortSignal) {
       const answer = original.call(this, top, asked, signal);
-      answers.push(answer.finally(() => {
+      // The watch handles the answer itself, so this copy only records the ask: one the watch's close aborts rejects nothing unhandled.
+      answers.push(answer.then(() => undefined, () => undefined).then(() => {
         folders.push([...asked]);
         hear();
       }));
@@ -519,6 +520,22 @@ describe("FolderTreeWatch", () => {
 
     assert.deepEqual([before, added, asked.folders.some(t => t.includes("bin/obj")), afterRemoved, failures],
       [["", "src", "src/deep"], ["", "bin", "src", "src/deep"], true, ["src"], []]);
+  });
+
+  test("records an ask git is still answering when the watch closes, leaving no rejection of its own unhandled", async () => {
+    const { tree, repository, failures, paths, askedOf } = state;
+    const asked = askedOf();
+    await tree.startAsync();
+    const started = asked.answers.length;
+    paths.forgetIndex(repository.folder);
+    tree.recheck();
+    while (asked.answers.length === started)
+      await new Promise<void>(resolve => setImmediate(resolve));
+    tree.close();
+
+    const outcomes = await Promise.allSettled(asked.answers);
+
+    assert.deepEqual([outcomes.map(t => t.status).filter(t => t !== "fulfilled"), failures], [[], []]);
   });
 
   test("forgets a folder it skips, or one Windows refused to watch, once it's gone, though the folder above never says so, as on a Windows Dev Drive", async () => {

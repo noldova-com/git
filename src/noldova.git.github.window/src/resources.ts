@@ -153,6 +153,14 @@ export class Resources {
   public static readonly tryAgain: string = "Try again";
   public static readonly openOnGitHub: string = "Open on GitHub";
   public static readonly checksLabel: string = "Checks";
+  // The kit's own glyphs, so a check reads the same under every hosting provider; a running one shows the kit's spinner in its place.
+  public static readonly checkIcons: Readonly<Record<CheckState, IconName>> = {
+    [CheckState.Failed]: "cancel",
+    [CheckState.Running]: "progress_activity",
+    [CheckState.Queued]: "radio_button_unchecked",
+    [CheckState.Succeeded]: "check_circle",
+    [CheckState.Neutral]: "block"
+  };
   public static readonly checkLabels: Readonly<Record<CheckState, string>> = {
     [CheckState.Failed]: "Failed",
     [CheckState.Running]: "Running",
