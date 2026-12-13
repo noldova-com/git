@@ -315,10 +315,11 @@ describe("GitRepositoryComponent in the kit's look", () => {
     actions.querySelector<HTMLElement>(".switch")?.focus();
     await PointerFixture.hoverAsync(hovered);
     const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
+    const covered: boolean = (clicked.querySelector(".count")?.getBoundingClientRect().right ?? 0) > actions.getBoundingClientRect().left;
 
     expect(rowFocused).toEqual([true, rest, "none", rest, "visible"]);
     expect(hoveredLook).toEqual([false, "flex"]);
-    expect(switchFocused).toEqual([true, rest, "flex", rest, "hidden"]);
+    expect([switchFocused, covered]).toEqual([[true, rest, "flex", rest, "hidden"], true]);
   });
 
   it.each(AppearanceFixture.modes)("marks History across the panel's row, in the kit's selected fill, once a click on it selects the newest commit, in %s mode", async mode => {
