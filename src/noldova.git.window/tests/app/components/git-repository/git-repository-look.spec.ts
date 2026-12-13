@@ -128,7 +128,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
       RepositoryLook.rem(spinner.top + spinner.height / 2 - reading.top - reading.height / 2)]).toEqual([0, 0, 0, 0, 0]);
   });
 
-  it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch all's at the same edge, 0.75rem inside the panel, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch"
+    + " all's at the same edge, the content padding inside the panel, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const glyph = (selector: string): DOMRect => RepositoryLook.box(element.querySelector(`${selector} .nol-icon-button-glyph`));
@@ -140,7 +141,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect([RepositoryLook.rem(glyph(".new-branch").width), RepositoryLook.rem(glyph(".fetch-all").width)]).toEqual([icon, icon]);
     expect([RepositoryLook.rem(glyph(".new-branch").right - host.right), RepositoryLook.rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
-    expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
+    const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
+    expect(RightEdge.missesOf(element, edge, [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
   });
 
   it.each(AppearanceFixture.modes)("draws Fetch all and New branch as the kit's icon buttons, ending at one edge, New branch shown at rest, in %s mode",

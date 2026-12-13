@@ -99,7 +99,8 @@ describe("GitHistoryComponent references in the kit's look", () => {
     expect(box(state).left).toBeGreaterThan(box(chip).right);
     expect(box(row).height).toBe(box(plainRow).height);
     expect([box(chip).top >= box(row).top, box(chip).bottom <= box(row).bottom]).toEqual([true, true]);
-    expect(RightEdge.missesOf(element, RightEdge.insideOf(element.querySelector(".toolbar") ?? element, 0.75), [".toolbar .field"])).toEqual([]);
+    const toolbarEdge: number = RightEdge.insideOf(element.querySelector(".toolbar") ?? element, RightEdge.contentInset());
+    expect(RightEdge.missesOf(element, toolbarEdge, [".toolbar .field"])).toEqual([]);
     await page.screenshot({ element, path: `${screenshots}/git-history-reference-chip-${mode}.png` });
   });
 
