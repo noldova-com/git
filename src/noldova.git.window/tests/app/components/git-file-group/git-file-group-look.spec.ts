@@ -60,6 +60,28 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
   });
 
+  it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row that holds focus, so one row looks hovered at a time, in %s mode",
+    async mode => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const view: GitViewFixture = await GitViewFixture.renderAsync({
+        ...GitFixtures.watching,
+        "git.status": GitFixtures.status(["docs/c.md", "docs/d.md"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson()
+      });
+      const folder: HTMLElement = view.find(".folder-row");
+      const files: NodeListOf<HTMLElement> = view.find("nol-git-file-group").querySelectorAll<HTMLElement>(".file");
+      const first: HTMLElement = files.item(0);
+      const second: HTMLElement = files.item(1);
+      const rest: string = getComputedStyle(first).backgroundColor;
+      folder.querySelector<HTMLElement>(".folder")?.focus();
+      first.querySelector<HTMLElement>(".name")?.focus();
+      await view.hovers.hoverAsync(second);
+      const fills: readonly string[] = [folder, first, second].map(t => getComputedStyle(t).backgroundColor);
+      const shown: readonly boolean[] = [GitFileRows.actionsShownOf(first), GitFileRows.actionsShownOf(second)];
+
+      expect([fills[0], fills[1], fills[2] === rest]).toEqual([rest, rest, false]);
+      expect(shown).toEqual([true, true]);
+    });
+
   it.each(AppearanceFixture.modes)("keeps every syntax color readable on the context, added and removed lines of an open diff, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
