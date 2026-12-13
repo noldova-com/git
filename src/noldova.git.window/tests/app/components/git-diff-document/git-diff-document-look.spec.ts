@@ -101,6 +101,24 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("draws the path's folders muted and the file's name in the strong text color, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false);
+    const colorOf = (token: string): string => {
+      const probe: HTMLElement = document.body.appendChild(document.createElement("div"));
+      probe.style.color = `var(${token})`;
+      const color: string = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const colors: readonly string[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment")]
+      .map(t => getComputedStyle(t).color);
+    const muted: string = colorOf("--nol-text-muted");
+    const strong: string = colorOf("--nol-text-strong");
+
+    expect([colors, muted !== strong]).toEqual([[muted, muted, strong], true]);
+  });
+
   it.each(AppearanceFixture.modes)("folds a long path's first folders into More, keeping the current file's name whole and the folders nearest it, "
     + "in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
