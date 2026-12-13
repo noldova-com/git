@@ -531,6 +531,46 @@ describe("GitViewComponent", () => {
     expect(view.context.callsOf("openDocument")).toEqual(opened);
   });
 
+  it("keeps a pane scrolled near its top where it is on every frame while a pointer stages a file, the rows above the pressed one staying in place",
+    async () => {
+    const paths: readonly string[] = Array.from({ length: 40 }, (_, i) => `f${String(i).padStart(2, "0")}.ts`);
+    let entries: readonly StatusEntry[] = [GitFileRows.staged("s.ts"), ...paths.map(t => GitFileRows.changed(t))];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null,
+      "git.status": () => GitFixtures.status(entries).toJson() });
+    const rows: GitFileRows = new GitFileRows(view);
+    const pane: HTMLElement = view.element;
+    pane.style.height = "24rem";
+    const groupOf = (title: string): HTMLElement | undefined =>
+      view.all("nol-git-file-group").find(t => t.querySelector(".nol-section-header-label")?.textContent === title);
+    groupOf("Staged")?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
+    await Wait.until(() => !Object.isNullOrUndefined(groupOf("Changes")?.querySelector(".more")));
+    groupOf("Changes")?.querySelector<HTMLElement>(".more")?.click();
+    await Wait.until(() => Object.isUndefined(rows.rowOf("s.ts")) && !Object.isUndefined(rows.rowOf("f39.ts")));
+    pane.scrollTop = 24;
+    const header: HTMLElement | null | undefined = groupOf("Changes")?.querySelector<HTMLElement>("nol-section-header");
+    const above: HTMLElement | undefined = rows.rowOf("f03.ts");
+    const placeOf = (): string => [pane.scrollTop, header?.getBoundingClientRect().top, above?.getBoundingClientRect().top].join();
+    const before: string = placeOf();
+    const frames: string[] = [];
+    let isWatching: boolean = true;
+    const watch = (): void => {
+      frames.push(placeOf());
+      if (isWatching)
+        requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+    entries = [GitFileRows.staged("s.ts"), GitFileRows.staged("f04.ts"), ...paths.filter(t => t !== "f04.ts").map(t => GitFileRows.changed(t))];
+    rows.rowOf("f04.ts")?.querySelector<HTMLElement>(".name")?.focus();
+    await rows.pointAsync(rows.rowOf("f04.ts")?.querySelector(".move"), () => Object.isUndefined(rows.rowOf("f04.ts")));
+    await Wait.until(() => frames.length >= 10);
+    const settled: number = frames.length;
+    await Wait.until(() => frames.length >= settled + 5);
+    isWatching = false;
+
+    expect([pane.scrollTop > 0, frames.filter(t => t !== before), document.activeElement === groupOf("Changes")?.querySelector(".segments")])
+      .toEqual([true, [], true]);
+  });
+
   it("stages file after file from the keyboard, Enter on a row's Stage moving the focus to the next row's Stage", async () => {
     const paths: readonly string[] = ["a.ts", "b.ts", "c.ts"];
     let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
