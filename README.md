@@ -112,7 +112,8 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/services/commit.writer.test.ts` | 18.2 s | 15 tests commit for real, with hooks that pass and refuse. |
 | `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 13 tests stash real changes, untracked files and submodules, and read git's refusals. |
 | `src/noldova.git/tests/services/program-runner.test.ts` | 15.5 s | 23 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
-| `src/noldova.git/tests/services/change-monitor.test.ts` | 14.6 s | 52 tests watch real repositories through file-system events and read each change with real git. |
+| `src/noldova.git/tests/services/change-monitor.test.ts` | 14.6 s | 53 tests watch real repositories through file-system events and read each change with real git. |
+| `src/noldova.git/tests/services/index-gitlinks.test.ts` | 0.5 s | 2 tests find a gitlink in a real index and count an index git can't list whole as holding one. |
 | `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 9 tests create real branches, with hooks, and name each session's own branch against its remotes. |
 | `src/noldova.git/tests/services/stage.writer.test.ts` | 13.9 s | 12 tests stage real changes, with hooks and filters, and read git's refusals. |
 | `src/noldova.git.window/tests/app/components/git-conflicts/git-conflicts.component.spec.ts` | 13.0 s | 32 specs render the conflicts screen in a browser, with its operation, its files and each way to resolve them. |

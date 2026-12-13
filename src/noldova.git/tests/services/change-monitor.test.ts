@@ -1168,6 +1168,18 @@ describe("ChangeMonitor", () => {
       assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
     });
 
+    test("vouches for nothing when it can't write its file in the git folder at the click, and fails on any other error writing it", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      vi.mocked(writeFile).mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "EACCES" }));
+      const denied = await monitor.vouchAsync(KEY, status.fingerprint);
+      const broken = new Error("The disk broke.");
+      vi.mocked(writeFile).mockRejectedValueOnce(broken);
+
+      await assert.rejects(monitor.vouchAsync(KEY, status.fingerprint), (error: unknown) => error === broken);
+      assert.equal(denied, null);
+    });
+
     test("vouches for nothing once the watch notices a change in the worktree, though a refresh is yet to read it", async () => {
       await shownAsync();
       const status = await rememberAsync();
