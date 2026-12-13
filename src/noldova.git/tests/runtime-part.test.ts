@@ -251,6 +251,8 @@ describe("RuntimePart", () => {
       GitNames.deleteTagMethod,
       GitNames.stageLinesMethod,
       GitNames.unstageLinesMethod,
+      GitNames.stageChangeMethod,
+      GitNames.unstageChangeMethod,
       GitNames.revertMethod,
       GitNames.undoMethod,
       GitNames.cancelUndoMethod,
@@ -604,6 +606,9 @@ describe("RuntimePart", () => {
     const unauthorized = (error: unknown): boolean =>
       error instanceof MethodFailureException && error.failure.code === DesktopCode.Unauthorized
       && error.failure.message === "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
+    const firstLine = (): Readonly<Record<string, string | number>> => ({
+      folder: repository.folder, path: "a.txt", originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1
+    });
     const writes: IWriteCase[] = [
       { name: GitNames.stageMethod, payload: basedOn => ({ folder: repository.folder, paths: ["a.txt"], basedOn }) },
       { name: GitNames.unstageMethod, payload: basedOn => ({ folder: repository.folder, paths: ["a.txt"], basedOn }) },
@@ -623,6 +628,8 @@ describe("RuntimePart", () => {
       { name: GitNames.deleteTagMethod, payload: basedOn => ({ folder: repository.folder, name: "v1", basedOn }) },
       { name: GitNames.stageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], basedOn }) },
       { name: GitNames.unstageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], basedOn }) },
+      { name: GitNames.stageChangeMethod, payload: basedOn => ({ ...firstLine(), basedOn }) },
+      { name: GitNames.unstageChangeMethod, payload: basedOn => ({ ...firstLine(), basedOn }) },
       { name: GitNames.undoMethod, payload: basedOn => ({ folder: repository.folder, id: "1", basedOn }) },
       { name: GitNames.resetMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), mode: "Soft", basedOn }) },
       { name: GitNames.undoCommitMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
@@ -842,6 +849,17 @@ describe("RuntimePart", () => {
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "MM a.txt" + String.fromCharCode(10));
       assert.equal(await writeAsync(GitNames.unstageLinesMethod, { folder: repository.folder, path: "a.txt", lines: [1], basedOn: await basedOnAsync() }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt" + String.fromCharCode(10));
+    });
+
+    it("stages and unstages one change in its place for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {
+      const change = { folder: repository.folder, path: "a.txt", originalStart: 1, originalEnd: 1, modifiedStart: 1, modifiedEnd: 2 };
+      await repository.writeAsync("a.txt", "a\nmore\n");
+
+      await assert.rejects(writeAsync(GitNames.stageChangeMethod, { ...change, basedOn: "old" }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      assert.equal(await writeAsync(GitNames.stageChangeMethod, { ...change, basedOn: await basedOnAsync() }), null);
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "M  a.txt\n");
+      assert.equal(await writeAsync(GitNames.unstageChangeMethod, { ...change, basedOn: await basedOnAsync() }), null);
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
     });
 
     it("reads a conflict, checks for leftover markers, resolves it, continues and aborts for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {

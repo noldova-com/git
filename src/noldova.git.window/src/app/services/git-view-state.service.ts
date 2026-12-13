@@ -7,6 +7,7 @@
  */
 
 import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, InjectionToken, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
+import type { LineChange } from "@noldova/code.editor.diff";
 import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -409,8 +410,15 @@ export class GitViewStateService {
     return !Object.isNull(folder) && (await this.readJournalAsync(folder))?.checkpoints === true;
   }
 
-  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean, showsStale: boolean = false): Promise<boolean> {
-    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel, (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn), showsStale);
+  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
+      (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn));
+  }
+
+  public stageChangeAsync(path: string, change: LineChange, staged: boolean): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
+      (folder, basedOn) => staged ? this.client.unstageChangeAsync(folder, path, change, basedOn) : this.client.stageChangeAsync(folder, path, change, basedOn),
+      true);
   }
 
   public async switchBranchAsync(name: string): Promise<void> {

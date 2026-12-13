@@ -39,6 +39,7 @@ import {
   GitPullParams,
   GitPushParams,
   GitLinesParams,
+  GitChangeParams,
   GitTagAtParams,
   GitTagParams,
   GitResetParams,
@@ -104,6 +105,7 @@ import { RebaseWriter } from "./services/rebase.writer.ts";
 import { RebasePlanReader } from "./services/rebase-plan.reader.ts";
 import { PullWriter } from "./services/pull.writer.ts";
 import { PushWriter } from "./services/push.writer.ts";
+import { ChangeWriter } from "./services/change.writer.ts";
 import { LinesWriter } from "./services/lines.writer.ts";
 import { RefWriter } from "./services/ref.writer.ts";
 import { RepositoryReader } from "./services/repository.reader.ts";
@@ -384,6 +386,8 @@ export class RuntimePart implements IRuntimePart {
       t => new RefWriter(runner, GitNames.deleteTagMethod, [...Resources.deleteTagArguments, Resources.formatTagRef(t.name)], Resources.updateRefCommand, null));
     registerWrite(GitNames.stageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, false));
     registerWrite(GitNames.unstageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, true));
+    registerWrite(GitNames.stageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, filters, t, false));
+    registerWrite(GitNames.unstageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, filters, t, true));
     registerWrite(GitNames.revertMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.revertMethod, t.id));
     const undoProgress = context.declareEvent(GitNames.undoProgressEvent);
     const undoCancels = new UndoCancels();

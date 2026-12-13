@@ -13,13 +13,12 @@ import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.di
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
+import { FailureCode, FileState, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent,
   MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import { GitChangeActions } from "../../models/git-change-actions.ts";
-import { GitChangeLines } from "../../models/git-change-lines.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
@@ -244,17 +243,8 @@ export class GitDiffDocumentComponent {
   }
 
   private async stageAsync(target: GitDiffTarget, change: LineChange): Promise<void> {
-    try {
-      if (!await this.saveFirstAsync())
-        return;
-      const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree, target.path);
-      const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
-      const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
-      if (lines.length > 0)
-        await this.state.stageLinesAsync(target.path, lines, target.staged, true);
-    } catch (error) {
-      this.errors.handleError(error);
-    }
+    if (await this.saveFirstAsync())
+      await this.state.stageChangeAsync(target.path, change, target.staged);
   }
 
   private async stageFileAsync(target: GitDiffTarget): Promise<void> {

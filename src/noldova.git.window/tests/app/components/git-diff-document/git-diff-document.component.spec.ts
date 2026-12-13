@@ -16,7 +16,7 @@ import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { DiffFile, DiffHunk, DiffLine, FailureCode, FileChange, FileState, GitDiff, GitFileTexts, GitJournal, type JsonValue, LineKind } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitFileTexts, GitJournal, type JsonValue } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -32,9 +32,8 @@ import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent", () => {
   const changed: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\n2\n", false, false);
-  const lines: GitDiff = new GitDiff([new DiffFile("src/a.ts", undefined, "src/a.ts", undefined, FileChange.Modified, null, null, false, null, [
-    new DiffHunk(1, 2, 1, 2, "", [new DiffLine(LineKind.Context, 1, 1, "one"), new DiffLine(LineKind.Removed, 2, null, "two"), new DiffLine(LineKind.Added, null, 2, "2")])], false)],
-  0, 0, false);
+  const whole: Readonly<Record<string, unknown>> = { path: "src/a.ts", originalStart: 1, originalEnd: 2, modifiedStart: 1, modifiedEnd: 2 };
+  const edited: Readonly<Record<string, unknown>> = { path: "src/a.ts", originalStart: 0, originalEnd: 2, modifiedStart: 0, modifiedEnd: 2 };
 
   const basedOn: (params: unknown) => unknown = params => params instanceof Object && "basedOn" in params ? params.basedOn : null;
 
@@ -96,6 +95,12 @@ describe("GitDiffDocumentComponent", () => {
     public type(text: string): void {
       const editor: DiffEditorComponent | null = this.editor();
       editor?.diff().modified.apply(new List([new TextEdit(TextRange.of(0, 0, 0, 0), text)]));
+    }
+
+    public async typeAndCompareAsync(text: string): Promise<void> {
+      this.type(text);
+      await this.editor()?.diff().settledAsync();
+      await this.fixture.whenStable();
     }
 
     public requested(method: string): readonly unknown[] {
@@ -439,7 +444,9 @@ describe("GitDiffDocumentComponent", () => {
   });
 
   it("stages a change after Reload reads the file again, once its save was refused because the file changed on disk", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale), "git.diff": lines.toJson(), "git.stageLines": null });
+    const screen: Screen = Screen.render({
+      "git.fileTexts": changed.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale), "git.stageChange": null
+    });
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
@@ -448,57 +455,57 @@ describe("GitDiffDocumentComponent", () => {
     screen.find(".reload").click();
     await Wait.until(() => screen.sides()[1] === changed.modified);
     await screen.pressAsync("Stage this change");
-    await Wait.until(() => screen.requested("git.stageLines").length === 1);
+    await Wait.until(() => screen.requested("git.stageChange").length === 1);
 
-    expect([screen.texts(".changed-text"), screen.requested("git.stageLines")]).toEqual([[], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
+    expect([screen.texts(".changed-text"), screen.requested("git.stageChange")]).toEqual([[], [expect.objectContaining(whole)]]);
   });
 
-  it("stages a change once its pending save lands, naming that change's lines in git's diff of the working tree", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": null }, false, ["git.saveFile"]);
+  it("stages a change once its pending save lands, naming the lines it has on each side", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"]);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
-    screen.type("x");
+    await screen.typeAndCompareAsync("x");
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await screen.pressAsync("Stage this change");
     await Wait.drainedAsync();
-    const before: number = screen.requested("git.stageLines").length;
+    const before: number = screen.requested("git.stageChange").length;
     save(null);
-    await Wait.until(() => screen.requested("git.stageLines").length === 1);
+    await Wait.until(() => screen.requested("git.stageChange").length === 1);
 
-    expect([before, screen.requested("git.diff"), screen.requested("git.stageLines")])
-      .toEqual([0, [{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "src/a.ts" }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
+    expect([before, screen.requested("git.diff"), screen.requested("git.stageChange")]).toEqual([0, [], [expect.objectContaining(edited)]]);
   });
 
   it("stages a change edited before the status reads only once that edit saves, based on the status read after the save", async () => {
     let disk: string = "f1";
-    const stageLines: () => JsonValue | Error = () => basedOn(screen.requested("git.stageLines").at(-1)) === disk ? null : GitFixtures.failure(FailureCode.Stale);
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": stageLines }, false, ["git.status", "git.saveFile"]);
+    const stageChange: () => JsonValue | Error = () => basedOn(screen.requested("git.stageChange").at(-1)) === disk ? null
+      : GitFixtures.failure(FailureCode.Stale);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": stageChange }, false, ["git.status", "git.saveFile"]);
     const status: () => JsonValue = () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: disk }).toJson();
     await screen.untilEditorAsync();
 
-    screen.type("x");
+    await screen.typeAndCompareAsync("x");
     await screen.pressAsync("Stage this change");
     await Wait.until(() => screen.requested("git.status").length === 2);
     await screen.held.answerAsync("git.status", status());
     await screen.held.answerAsync("git.status", status());
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await Wait.drainedAsync();
-    const before: number = screen.requested("git.stageLines").length;
+    const before: number = screen.requested("git.stageChange").length;
     disk = "f2";
     save(null);
     await screen.held.answerAsync("git.status", status());
-    await Wait.until(() => screen.requested("git.stageLines").length === 1);
+    await Wait.until(() => screen.requested("git.stageChange").length === 1);
     await screen.held.answerAsync("git.status", status());
     await Wait.drainedAsync();
 
-    expect([before, screen.requested("git.saveFile"), screen.requested("git.stageLines"), screen.context.callsOf("postNotificationAsync")])
-      .toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })], [expect.objectContaining({ lines: [1, 2], basedOn: "f2" })], []]);
+    expect([before, screen.requested("git.saveFile"), screen.requested("git.stageChange"), screen.context.callsOf("postNotificationAsync")])
+      .toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })], [expect.objectContaining({ ...edited, basedOn: "f2" })], []]);
   });
 
   it("stages nothing when the change's save fails", async () => {
     const handled: unknown[] = [];
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": null }, false, ["git.saveFile"]);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"]);
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
@@ -510,12 +517,12 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => handled.length === 1);
     await Wait.drainedAsync();
 
-    expect([screen.requested("git.diff"), screen.requested("git.stageLines")]).toEqual([[], []]);
+    expect(screen.requested("git.stageChange")).toEqual([]);
   });
 
   it("says why Stage was refused when the status moved before git staged the change", async () => {
     const moved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.stageLines": GitFixtures.failure(FailureCode.Stale, null, moved) });
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": GitFixtures.failure(FailureCode.Stale, null, moved) });
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
@@ -533,42 +540,15 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.actions()).toEqual(["Stage this change"]);
   });
 
-  it("unstages a staged change, naming its lines in git's diff of the index", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.unstageLines": null }, true);
+  it("unstages a staged change, naming the lines it has on each side", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.unstageChange": null }, true);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
     await screen.pressAsync("Unstage this change");
-    await Wait.until(() => screen.requested("git.unstageLines").length === 1);
+    await Wait.until(() => screen.requested("git.unstageChange").length === 1);
 
-    expect([screen.requested("git.diff"), screen.requested("git.unstageLines")])
-      .toEqual([[{ folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/a.ts" }], [expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]]);
-  });
-
-  it("stages nothing when git's diff holds no line of the change", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": new GitDiff([], 0, 0, false).toJson(), "git.stageLines": null });
-    await screen.untilEditorAsync();
-    await Wait.until(() => !Object.isNull(screen.state.status()));
-
-    await screen.pressAsync("Stage this change");
-    await Wait.until(() => screen.requested("git.diff").length === 1);
-    await Wait.drainedAsync();
-
-    expect(screen.requested("git.stageLines")).toEqual([]);
-  });
-
-  it("reports a diff that fails to read and stages nothing", async () => {
-    const handled: unknown[] = [];
-    const broken: Error = new Error("The channel closed.");
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": broken, "git.stageLines": null });
-    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
-    await screen.untilEditorAsync();
-    await Wait.until(() => !Object.isNull(screen.state.status()));
-
-    await screen.pressAsync("Stage this change");
-    await Wait.until(() => handled.length === 1);
-
-    expect([screen.requested("git.stageLines"), handled]).toEqual([[], [broken]]);
+    expect(screen.requested("git.unstageChange")).toEqual([expect.objectContaining(whole)]);
   });
 
   it("reverts a change in the working tree as one undo step and saves it, and undo brings the change back", async () => {
@@ -587,15 +567,15 @@ describe("GitDiffDocumentComponent", () => {
   });
 
   it("unstages a staged change from its strip button by the keyboard", async () => {
-    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.diff": lines.toJson(), "git.unstageLines": null }, true);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.unstageChange": null }, true);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()) && screen.actions().length === 1);
 
     screen.find(".nol-code-editor-strip-action").focus();
     await userEvent.keyboard("{Enter}");
-    await Wait.until(() => screen.requested("git.unstageLines").length === 1);
+    await Wait.until(() => screen.requested("git.unstageChange").length === 1);
 
-    expect(screen.requested("git.unstageLines")).toEqual([expect.objectContaining({ path: "src/a.ts", lines: [1, 2] })]);
+    expect(screen.requested("git.unstageChange")).toEqual([expect.objectContaining(whole)]);
   });
 
   it("stages the whole file from Stage all changes in this file once its pending save lands", async () => {

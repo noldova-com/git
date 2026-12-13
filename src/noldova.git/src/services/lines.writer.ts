@@ -8,19 +8,15 @@
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { FileChange, GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
-import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
-import { GitArguments } from "../models/git-arguments.ts";
-import { ProgramLimits } from "../models/program-limits.ts";
-import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
-import { DiffParser } from "./diff.parser.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
+import { IndexPatcher } from "./index-patcher.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 interface IPatchHunk {
@@ -34,20 +30,14 @@ interface IPatchHunk {
 }
 
 export class LinesWriter implements IGitWrite {
-  private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.diffOutputBytes, Resources.gitReadMilliseconds);
-  private static readonly WRITE_LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   public readonly method: string;
   public readonly undo: UndoMode = UndoMode.Index;
-  private readonly runner: ProgramRunner;
-  private readonly filters: FilterOptionsReader;
-  private readonly path: string;
+  private readonly patcher: IndexPatcher;
   private readonly lines: ReadonlySet<number>;
   private readonly staged: boolean;
 
   public constructor(runner: ProgramRunner, filters: FilterOptionsReader, path: string, lines: readonly number[], staged: boolean) {
-    this.runner = runner;
-    this.filters = filters;
-    this.path = path;
+    this.patcher = new IndexPatcher(runner, filters, path);
     this.lines = new Set(lines);
     this.staged = staged;
     this.method = staged ? GitNames.unstageLinesMethod : GitNames.stageLinesMethod;
@@ -60,31 +50,11 @@ export class LinesWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const patch = this.patchOf(await this.readDiffAsync(folders.top, signal));
-    const options = this.staged ? [...Resources.applyCachedArguments, Resources.reverseOption] : Resources.applyCachedArguments;
-    const run = ProgramRun.writeGit(new GitArguments([...options, Resources.standardInput]), folders.top, folders.gitFolder, folders.commonGitFolder, LinesWriter.WRITE_LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(patch));
-    if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.applyCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    const hunks = this.chosenOf(await this.patcher.readHunksAsync(folders.top, this.staged, [], signal));
+    await this.patcher.applyAsync(folders, hunks, this.staged ? [Resources.reverseOption] : [], signal);
   }
 
-  private async readDiffAsync(top: string, signal?: AbortSignal): Promise<Buffer> {
-    const filters = await this.filters.readAsync(top, signal);
-    const options = this.staged ? [...Resources.trackedDiffArguments, Resources.cachedOption] : Resources.trackedDiffArguments;
-    const read = ProgramRun.readGit(new GitArguments([...filters, ...options], [], [this.path]), top, LinesWriter.READ_LIMITS, signal);
-    const result = await this.runner.runAsync(read);
-    if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    const files = DiffParser.parse(result.output, result.isTruncated).files;
-    const file = files[0];
-    if (files.length !== 1 || Object.isUndefined(file) || file.change !== FileChange.Modified || file.binary || file.truncated || !Object.isNull(file.submodule)
-      || !Object.isUndefined(file.pathBytes) || file.oldMode !== file.newMode)
-      throw new LinesRefusedException(Resources.linesUnsupported);
-    return result.output;
-  }
-
-  private patchOf(output: Buffer): Buffer {
-    const body = output.subarray(output.indexOf(Resources.firstHunkMark, output.indexOf(Resources.patchStartMark)) + 1);
+  private chosenOf(body: Buffer): readonly Buffer[] {
     const hunks: IPatchHunk[] = [];
     let index = 0;
     for (const line of LinesWriter.split(body)) {
@@ -100,14 +70,8 @@ export class LinesWriter implements IGitWrite {
     const chosen = hunks.filter(t => t.changes);
     if (chosen.length === 0)
       throw new LinesRefusedException(Resources.linesNotChosen);
-    const name = Buffer.from(this.path, Resources.utf8Encoding);
-    const [oldName, newName] = [DiffParser.quote(Resources.oldPathPrefix, name), DiffParser.quote(Resources.newPathPrefix, name)];
     const end = Buffer.from(Resources.lineEnd);
-    return Buffer.concat([
-      Buffer.from(Resources.diffHeader), oldName, Buffer.from(Resources.wordSeparator), newName, end,
-      Buffer.from(Resources.oldFileMark), oldName, end, Buffer.from(Resources.newFileMark), newName, end,
-      ...chosen.flatMap(t => [Buffer.from(Resources.formatHunkHeader(t.oldStart, t.oldCount, t.newStart, t.newCount)), ...t.lines.flatMap(u => [u, end])])
-    ]);
+    return chosen.flatMap(t => [Buffer.from(Resources.formatHunkHeader(t.oldStart, t.oldCount, t.newStart, t.newCount)), ...t.lines.flatMap(u => [u, end])]);
   }
 
   private add(hunk: IPatchHunk, line: Buffer, isChosen: boolean): void {

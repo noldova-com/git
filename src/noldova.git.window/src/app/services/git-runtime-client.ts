@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { LineChange } from "@noldova/code.editor.diff";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { JsonException, type JsonObject } from "@noldova/context.json";
@@ -51,6 +52,7 @@ import {
   GitLogParams,
   GitOperationParams,
   GitNames,
+  GitChangeParams,
   GitLinesParams,
   GitPathsParams,
   GitPickParams,
@@ -278,6 +280,14 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.unstageLinesMethod, new GitLinesParams(folder, path, lines, basedOn).toJson());
   }
 
+  public async stageChangeAsync(folder: string, path: string, change: LineChange, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.stageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
+  }
+
+  public async unstageChangeAsync(folder: string, path: string, change: LineChange, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
+  }
+
   public async createBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
   }
@@ -485,6 +495,10 @@ export class GitRuntimeClient {
     if (new TextEncoder().encode(JSON.stringify(json)).length > Resources.requestBytesMaximum)
       throw new RequestTooLargeException();
     await this.context.requestAsync(method, json);
+  }
+
+  private static changeParamsOf(folder: string, path: string, change: LineChange, basedOn: string): GitChangeParams {
+    return new GitChangeParams(folder, path, change.originalStart, change.originalEnd, change.modifiedStart, change.modifiedEnd, basedOn);
   }
 
   private static isUnreadable(error: unknown): boolean {

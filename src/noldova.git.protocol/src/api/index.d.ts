@@ -3387,6 +3387,85 @@ export declare class GitCommit {
 }
 
 /**
+ * The parameters of `git.stageChange` and `git.unstageChange`: one file and one change of it, as two ranges of lines.
+ * A line is counted from 0 and ends at a CRLF, a CR or an LF, and a text that ends with a break has an empty last line after it.
+ * A range ends before its end line, and an empty range names the place between two lines.
+ * The other lines stay as they are, whatever else git's diff shows as changed.
+ * @example
+ * ```ts
+ * import { GitChangeParams } from "@noldova/git.protocol";
+ * export const params: GitChangeParams = new GitChangeParams("/home/a/repo", "src/a.ts", 3, 4, 3, 6, "fingerprint");
+ * ```
+ */
+export declare class GitChangeParams {
+  /**
+   * The repository's folder, absolute.
+   */
+  public readonly folder: string;
+
+  /**
+   * The file, relative to the repository's top.
+   */
+  public readonly path: string;
+
+  /**
+   * The change's first line in the original text: the index's for `git.stageChange`, HEAD's for `git.unstageChange`.
+   */
+  public readonly originalStart: number;
+
+  /**
+   * The line after the change's last one in the original text.
+   */
+  public readonly originalEnd: number;
+
+  /**
+   * The change's first line in the modified text: the working tree's for `git.stageChange`, the index's for `git.unstageChange`.
+   */
+  public readonly modifiedStart: number;
+
+  /**
+   * The line after the change's last one in the modified text.
+   */
+  public readonly modifiedEnd: number;
+
+  /**
+   * The fingerprint of the status the person saw; a moved status refuses the write as stale.
+   */
+  public readonly basedOn: string;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute.
+   * @param path The file; a relative path.
+   * @param originalStart The change's first line in the original text; a whole number from 0.
+   * @param originalEnd The line after its last one there; not below `originalStart`.
+   * @param modifiedStart The change's first line in the modified text; a whole number from 0.
+   * @param modifiedEnd The line after its last one there; not below `modifiedStart`, and above it when the original range is empty.
+   * @param basedOn The status fingerprint; not empty.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When a value breaks its rule above.
+   */
+  public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, basedOn: string,
+    reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitChangeParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `folder`, `path`, `originalStart`, `originalEnd`, `modifiedStart`, `modifiedEnd` and `basedOn`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The parameters of `git.stageLines` and `git.unstageLines`: one file and the lines chosen in its diff.
  * A line is named by its place in the file's diff, counting every hunk's lines in order from 0, with the "No newline at end of file" lines;
  * a chosen context line changes nothing, and a hunk is all its added and removed lines.
@@ -4919,6 +4998,16 @@ export declare class GitNames {
    * `git.unstageLines`: unstages chosen lines of one file's staged changes, with {@link GitLinesParams}; for the app's main process only.
    */
   public static readonly unstageLinesMethod: string;
+
+  /**
+   * `git.stageChange`: stages one change of a file's worktree changes in its place, with {@link GitChangeParams}; for the app's main process only.
+   */
+  public static readonly stageChangeMethod: string;
+
+  /**
+   * `git.unstageChange`: unstages one change of a file's staged changes in its place, with {@link GitChangeParams}; for the app's main process only.
+   */
+  public static readonly unstageChangeMethod: string;
 
   /**
    * `git.discard`: puts paths' working-folder changes back to the index, and removes untracked paths, with

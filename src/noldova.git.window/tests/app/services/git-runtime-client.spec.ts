@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { LineChange } from "@noldova/code.editor.diff";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, GitStatusEntries, GitStatusEntriesParams, OperationKind,
@@ -317,7 +318,8 @@ describe("GitRuntimeClient", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.stage": null, "git.unstage": null, "git.createBranch": null, "git.switchBranch": null, "git.commit": null, "git.push": null, "git.pull": null,
-      "git.stageLines": null, "git.unstageLines": null, "git.discard": null, "git.undo": null, "git.forcePush": null, "git.fetch": null,
+      "git.stageLines": null, "git.unstageLines": null, "git.stageChange": null, "git.unstageChange": null,
+      "git.discard": null, "git.undo": null, "git.forcePush": null, "git.fetch": null,
       "git.stash": null, "git.journal": new GitJournal([], true).toJson()
     });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
@@ -338,6 +340,8 @@ describe("GitRuntimeClient", () => {
     await client.pullAsync(folder, "f7");
     await client.stageLinesAsync(folder, "a.txt", [1, 2], "f8");
     await client.unstageLinesAsync(folder, "b.txt", [0], "f9");
+    await client.stageChangeAsync(folder, "a.txt", new LineChange(0, 1, 2, 3, 5), "f8");
+    await client.unstageChangeAsync(folder, "b.txt", new LineChange(1, 4, 4, 6, 7), "f9");
     await client.discardAsync(folder, ["c.txt"], "f10");
     const journal: GitJournal = await client.journalAsync(folder);
     await client.undoAsync(folder, "7", "f11");
@@ -361,6 +365,8 @@ describe("GitRuntimeClient", () => {
       ["git.pull", { folder, basedOn: "f7" }],
       ["git.stageLines", { folder, path: "a.txt", lines: [1, 2], basedOn: "f8" }],
       ["git.unstageLines", { folder, path: "b.txt", lines: [0], basedOn: "f9" }],
+      ["git.stageChange", { folder, path: "a.txt", originalStart: 1, originalEnd: 2, modifiedStart: 3, modifiedEnd: 5, basedOn: "f8" }],
+      ["git.unstageChange", { folder, path: "b.txt", originalStart: 4, originalEnd: 4, modifiedStart: 6, modifiedEnd: 7, basedOn: "f9" }],
       ["git.discard", { folder, paths: ["c.txt"], basedOn: "f10" }],
       ["git.journal", { folder }],
       ["git.undo", { folder, id: "7", basedOn: "f11" }],

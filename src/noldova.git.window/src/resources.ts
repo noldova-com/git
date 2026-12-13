@@ -1209,7 +1209,6 @@ export class Resources {
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r\n|\r|\n/gu;
-  public static readonly trailingCarriageReturnPattern: RegExp = /\r$/u;
   public static readonly indexLabel: string = "Index";
   public static readonly workingTreeLabel: string = "Working Tree";
   public static readonly previousChangeLabel: string = "Previous change";
@@ -1265,7 +1264,8 @@ export class Resources {
     "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard", "git.createBranch": "Create a branch", "git.switchBranch": "Switch branch",
     "git.commit": "Commit", "git.amend": "Amend the last commit", "git.push": "Push", "git.pull": "Pull", "git.cherryPick": "Cherry-pick", "git.revert": "Revert",
     "git.createBranchAt": "Create a branch at a commit", "git.renameBranch": "Rename a branch", "git.deleteBranch": "Delete a branch", "git.createTag": "Tag",
-    "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines", "git.undo": "Undo", "git.reset": "Reset",
+    "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines",
+    "git.stageChange": "Stage a change", "git.unstageChange": "Unstage a change", "git.undo": "Undo", "git.reset": "Reset",
     "git.undoCommit": "Undo the last commit", "git.forcePush": "Force push", "git.resolveConflict": "Resolve a conflict", "git.continueOperation": "Continue",
     "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash",
     "git.stashApply": "Apply a stash", "git.stashPop": "Pop a stash", "git.stashDrop": "Drop a stash", "git.fetch": "Fetch", "git.rebase": "Rebase"

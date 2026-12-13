@@ -47,6 +47,8 @@
       "git.deleteTag",
       "git.stageLines",
       "git.unstageLines",
+      "git.stageChange",
+      "git.unstageChange",
       "git.amend",
       "git.journal",
       "git.commandLog",

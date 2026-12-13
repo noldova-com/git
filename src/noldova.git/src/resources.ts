@@ -204,6 +204,7 @@ export class Resources {
     [GitNames.revertMethod]: "Reverting in",
     [GitNames.saveFileMethod]: "Saving a file in",
     [GitNames.skipOperationMethod]: "Skipping a step in",
+    [GitNames.stageChangeMethod]: "Staging a change in",
     [GitNames.stageLinesMethod]: "Staging lines in",
     [GitNames.stageMethod]: "Staging in",
     [GitNames.stashApplyMethod]: "Applying a stash in",
@@ -213,6 +214,7 @@ export class Resources {
     [GitNames.switchBranchMethod]: "Switching branches in",
     [GitNames.undoCommitMethod]: "Undoing the last commit in",
     [GitNames.undoMethod]: "Undoing in",
+    [GitNames.unstageChangeMethod]: "Unstaging a change in",
     [GitNames.unstageLinesMethod]: "Unstaging lines in",
     [GitNames.unstageMethod]: "Unstaging in"
   };
@@ -505,6 +507,16 @@ export class Resources {
   public static readonly linesUnsupported: string =
     "Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.";
   public static readonly linesNotChosen: string = "None of the chosen lines is an added or removed line of that file's changes, so nothing changed. Choose the lines again.";
+  public static readonly changeNotFound: string = "That change isn't in the file's changes as they are now, so nothing changed. Choose it again.";
+  public static readonly wholeFileContextOption: string = "--unified=100000000";
+  public static readonly contextLineCount: number = 3;
+  public static readonly contextMark: string = " ";
+  public static readonly removedMark: string = "-";
+  public static readonly addedMark: string = "+";
+  public static readonly noteMark: string = "\\";
+  public static readonly noLineEndMark: string = "\n\\ No newline at end of file\n";
+  public static readonly gitLinePattern: RegExp = /[^\n]*\n|[^\n]+$/gv;
+  public static readonly anyLineBreakPattern: RegExp = /\r\n|\r|\n/gv;
   public static readonly refusedValuesPart: string = "values the diff model refuses";
   public static readonly indexHooks: readonly string[] = [Resources.postIndexChangeHook];
   public static readonly restoreStagedArguments: readonly string[] = ["restore", "--staged"];
