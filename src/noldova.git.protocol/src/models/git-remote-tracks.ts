@@ -28,7 +28,7 @@ export class GitRemoteTracks {
   public static fromJson(value: unknown, path?: string): GitRemoteTracks {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitRemoteTracks.FIELDS);
-    return new GitRemoteTracks(FieldCheck.readModels(reader, Resources.tracksField, GitBranchTrack.fromJson), reader);
+    return new GitRemoteTracks(FieldCheck.readModels(reader, Resources.tracksField, GitBranchTrack.fromReader), reader);
   }
 
   public toJson(): JsonObject {

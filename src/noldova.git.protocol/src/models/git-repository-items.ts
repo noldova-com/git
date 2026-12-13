@@ -33,9 +33,9 @@ export class GitRepositoryItems {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitRepositoryItems.FIELDS);
     return new GitRepositoryItems(
-      FieldCheck.readModels(reader, Resources.tagsField, GitTag.fromJson),
-      FieldCheck.readModels(reader, Resources.stashesField, GitStash.fromJson),
-      FieldCheck.readModels(reader, Resources.submodulesField, GitSubmodule.fromJson),
+      FieldCheck.readModels(reader, Resources.tagsField, GitTag.fromReader),
+      FieldCheck.readModels(reader, Resources.stashesField, GitStash.fromReader),
+      FieldCheck.readModels(reader, Resources.submodulesField, GitSubmodule.fromReader),
       reader.readBoolean(Resources.truncatedField));
   }
 

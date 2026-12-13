@@ -28,7 +28,10 @@ export class GitRef {
   }
 
   public static fromJson(value: unknown, path?: string): GitRef {
-    const reader = JsonReader.fromValue(value, path);
+    return GitRef.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitRef {
     FieldCheck.refuseUnknownFields(reader, GitRef.FIELDS);
     return new GitRef(reader.readOneOf(Resources.kindField, Object.values(RefKind)), reader.readString(Resources.nameField), reader);
   }

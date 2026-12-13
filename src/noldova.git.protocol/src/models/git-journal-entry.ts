@@ -92,7 +92,10 @@ export class GitJournalEntry {
   }
 
   public static fromJson(value: unknown, path?: string): GitJournalEntry {
-    const reader = JsonReader.fromValue(value, path);
+    return GitJournalEntry.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitJournalEntry {
     FieldCheck.refuseUnknownFields(reader, GitJournalEntry.FIELDS);
     return new GitJournalEntry(
       reader.readString(Resources.idField),
@@ -100,7 +103,7 @@ export class GitJournalEntry {
       reader.readString(Resources.atField),
       reader.readNullableString(Resources.branchField),
       reader.readNullableString(Resources.branchAfterField),
-      FieldCheck.readModels(reader, Resources.movesField, GitRefMove.fromJson),
+      FieldCheck.readModels(reader, Resources.movesField, GitRefMove.fromReader),
       reader.readOneOf(Resources.undoField, Object.values(UndoMode)),
       reader.readNullableString(Resources.indexBeforeField),
       reader.readNullableString(Resources.indexAfterField),

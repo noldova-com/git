@@ -102,7 +102,7 @@ describe("FieldCheck", () => {
 
   it("reads a nested model that may be null, at its path", () => {
     const fields = JsonReader.fromValue({ upstream: { name: "origin/main" }, submodule: null }, "$.status");
-    const read = (value: unknown, path: string): string => `${path}=${JSON.stringify(value)}`;
+    const read = (child: JsonReader): string => `${child.path}=${JSON.stringify(child.toJson())}`;
 
     assert.deepEqual([FieldCheck.readNullableModel(fields, "upstream", read), FieldCheck.readNullableModel(fields, "submodule", read)],
       ["$.status.upstream={\"name\":\"origin/main\"}", null]);
@@ -110,7 +110,7 @@ describe("FieldCheck", () => {
   });
 
   it("reads a required nested model, at its path", () => {
-    const read = (value: unknown, path: string): string => `${path}=${JSON.stringify(value)}`;
+    const read = (child: JsonReader): string => `${child.path}=${JSON.stringify(child.toJson())}`;
 
     assert.equal(FieldCheck.readModel(JsonReader.fromValue({ scope: { kind: "Staged" } }, "$.params"), "scope", read), "$.params.scope={\"kind\":\"Staged\"}");
     assert.throws(() => FieldCheck.readModel(JsonReader.fromValue({ scope: null }), "scope", read), { name: "JsonException", path: "$.scope" });
@@ -154,7 +154,7 @@ describe("FieldCheck", () => {
   });
 
   it("reads an array of nested models, each at its index's path", () => {
-    const read = (value: unknown, path: string): string => `${path}=${JSON.stringify(value)}`;
+    const read = (child: JsonReader): string => `${child.path}=${JSON.stringify(child.toJson())}`;
 
     assert.deepEqual(FieldCheck.readModels(JsonReader.fromValue({ files: [{ a: 1 }, {}] }), "files", read), ["$.files.0={\"a\":1}", "$.files.1={}"]);
     assert.throws(() => FieldCheck.readModels(JsonReader.fromValue({ files: [1] }), "files", read), { name: "JsonException", path: "$.files.0" });

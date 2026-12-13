@@ -27,7 +27,7 @@ export class GitCommandLog {
   public static fromJson(value: unknown, path?: string): GitCommandLog {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitCommandLog.FIELDS);
-    return new GitCommandLog(FieldCheck.readModels(reader, Resources.commandsField, GitCommand.fromJson), reader);
+    return new GitCommandLog(FieldCheck.readModels(reader, Resources.commandsField, GitCommand.fromReader), reader);
   }
 
   public toJson(): JsonObject {

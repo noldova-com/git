@@ -35,7 +35,10 @@ export class RebaseStep {
   }
 
   public static fromJson(value: unknown, path?: string): RebaseStep {
-    const reader = JsonReader.fromValue(value, path);
+    return RebaseStep.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): RebaseStep {
     FieldCheck.refuseUnknownFields(reader, RebaseStep.FIELDS);
     return new RebaseStep(
       reader.readString(Resources.idField),

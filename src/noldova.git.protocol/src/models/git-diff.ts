@@ -43,11 +43,11 @@ export class GitDiff {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitDiff.FIELDS);
     return new GitDiff(
-      FieldCheck.readModels(reader, Resources.filesField, DiffFile.fromJson),
+      FieldCheck.readModels(reader, Resources.filesField, DiffFile.fromReader),
       reader.readInteger(Resources.totalBytesField),
       reader.readInteger(Resources.omittedFilesField),
       reader.readBoolean(Resources.truncatedField),
-      FieldCheck.readNullableModel(reader, Resources.totalsField, DiffTotals.fromJson),
+      FieldCheck.readNullableModel(reader, Resources.totalsField, DiffTotals.fromReader),
       reader);
   }
 

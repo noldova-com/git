@@ -35,7 +35,10 @@ export class GitRemote {
   }
 
   public static fromJson(value: unknown, path?: string): GitRemote {
-    const reader = JsonReader.fromValue(value, path);
+    return GitRemote.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitRemote {
     FieldCheck.refuseUnknownFields(reader, GitRemote.FIELDS);
     return new GitRemote(
       reader.readString(Resources.nameField),

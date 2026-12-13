@@ -33,7 +33,10 @@ export class DiffLine {
   }
 
   public static fromJson(value: unknown, path?: string): DiffLine {
-    const reader = JsonReader.fromValue(value, path);
+    return DiffLine.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiffLine {
     FieldCheck.refuseUnknownFields(reader, DiffLine.FIELDS);
     return new DiffLine(
       reader.readOneOf(Resources.kindField, Object.values(LineKind)),

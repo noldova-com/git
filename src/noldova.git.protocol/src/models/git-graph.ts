@@ -29,7 +29,7 @@ export class GitGraph {
   public static fromJson(value: unknown, path?: string): GitGraph {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitGraph.FIELDS);
-    return new GitGraph(FieldCheck.readModels(reader, Resources.commitsField, GitGraphCommit.fromJson), reader.readBoolean(Resources.truncatedField), reader);
+    return new GitGraph(FieldCheck.readModels(reader, Resources.commitsField, GitGraphCommit.fromReader), reader.readBoolean(Resources.truncatedField), reader);
   }
 
   public toJson(): JsonObject {

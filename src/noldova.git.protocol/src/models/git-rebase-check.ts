@@ -27,7 +27,7 @@ export class GitRebaseCheck {
   public static fromJson(value: unknown, path?: string): GitRebaseCheck {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitRebaseCheck.FIELDS);
-    return new GitRebaseCheck(FieldCheck.readModels(reader, Resources.stepsField, GitRebaseStepCheck.fromJson), reader);
+    return new GitRebaseCheck(FieldCheck.readModels(reader, Resources.stepsField, GitRebaseStepCheck.fromReader), reader);
   }
 
   public toJson(): JsonObject {

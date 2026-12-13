@@ -26,7 +26,10 @@ export class GitSubmodule {
   }
 
   public static fromJson(value: unknown, path?: string): GitSubmodule {
-    const reader = JsonReader.fromValue(value, path);
+    return GitSubmodule.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitSubmodule {
     FieldCheck.refuseUnknownFields(reader, GitSubmodule.FIELDS);
     return new GitSubmodule(reader.readString(Resources.pathField), reader.readString(Resources.idField), reader);
   }

@@ -31,7 +31,10 @@ export class GitMessageReference {
   }
 
   public static fromJson(value: unknown, path?: string): GitMessageReference {
-    const reader = JsonReader.fromValue(value, path);
+    return GitMessageReference.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitMessageReference {
     FieldCheck.refuseUnknownFields(reader, GitMessageReference.FIELDS);
     return new GitMessageReference(reader.readString(Resources.idField), reader.readNumberArray(Resources.numbersField), reader);
   }

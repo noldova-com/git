@@ -25,7 +25,10 @@ export class SubmoduleStatus {
   }
 
   public static fromJson(value: unknown, path?: string): SubmoduleStatus {
-    const reader = JsonReader.fromValue(value, path);
+    return SubmoduleStatus.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SubmoduleStatus {
     FieldCheck.refuseUnknownFields(reader, SubmoduleStatus.FIELDS);
     return new SubmoduleStatus(
       reader.readBoolean(Resources.commitChangedField),
