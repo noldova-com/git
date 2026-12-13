@@ -56,7 +56,7 @@ describe("GitCommitDetailComponent in the kit's look", () => {
     }
   });
 
-  it.each(AppearanceFixture.modes)("sets the message at 1.6 lines, says who authored and committed it on one line, mutes the predictions, and marks a verified signature in the status colour, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets the message at 1.5 lines, says who authored and committed it on one line, mutes the predictions, and marks a verified signature in the status colour, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
     GitViewing.show(new GitCommitView(GitFixtures.folder, commit));
@@ -77,8 +77,8 @@ describe("GitCommitDetailComponent in the kit's look", () => {
 
     const paragraph: HTMLElement = view.find(".message p");
     const when: HTMLElement = view.find(".when");
-    expect(getComputedStyle(paragraph).lineHeight).toBe("20.8px");
-    expect(Math.round(box(paragraph).height / 20.8)).toBeGreaterThanOrEqual(2);
+    expect(getComputedStyle(paragraph).lineHeight).toBe("19.5px");
+    expect(Math.round(box(paragraph).height / 19.5)).toBeGreaterThanOrEqual(2);
     expect([view.find(".committed").getClientRects().length, rem(box(when).height)]).toEqual([1, rem(parseFloat(getComputedStyle(when).lineHeight))]);
     expect([...new Set(view.all(".prediction").map(t => getComputedStyle(t).color))]).toEqual([resolve("var(--nol-text-muted)")]);
 

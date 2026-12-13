@@ -11,7 +11,7 @@
 }
 
 :host:has(.repository) {
-  padding: 0.75rem 0.75rem 0;
+  padding: 0.75rem var(--nol-content-padding-inline) 0;
 }
 
 .repository {

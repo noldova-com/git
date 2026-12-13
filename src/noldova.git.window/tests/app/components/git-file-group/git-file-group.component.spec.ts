@@ -188,7 +188,8 @@ describe("GitFileGroupComponent", () => {
     expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
-  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files, a row's Unstage on the next row's", async () => {
+  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files,"
+    + " a row's Unstage on the next row's", async () => {
     const paths: readonly string[] = ["c.ts", "d.ts", "e.ts", "f.ts"];
     let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,

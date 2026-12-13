@@ -15,6 +15,7 @@ import { page } from "vitest/browser";
 
 import { ConflictLook } from "../../../fixtures/conflict-look.fixture.ts";
 import { Geometry } from "../../../fixtures/geometry.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 describe("GitConflictDetailComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
@@ -37,9 +38,9 @@ describe("GitConflictDetailComponent in the kit's look", () => {
         .map(t => Geometry.rem(Geometry.box(ConflictLook.find(view, t)).left - host.left));
 
       expect([screen.querySelectorAll("aside").length, Geometry.rem(Geometry.box(screen).right - Geometry.box(screen.querySelector(".sides")).right)]).toEqual([0, 0.25]);
-      expect(starts).toEqual([0.75, 0.75, 0.75, 0.75, 0.75, 0.75]);
+      expect(starts).toEqual(starts.map(() => RightEdge.contentInset()));
       expect([Geometry.rem(Geometry.box(ConflictLook.find(view, ".detail-title")).top - host.top), Geometry.rem(host.bottom - Geometry.box(ConflictLook.find(view, ".detail-note")).bottom),
-        Geometry.rem(host.right - Geometry.box(ConflictLook.find(view, ".base-text")).right)]).toEqual([0.75, 0.75, 0.75]);
+        Geometry.rem(host.right - Geometry.box(ConflictLook.find(view, ".base-text")).right)]).toEqual([0.75, 0.75, RightEdge.contentInset()]);
       expect([view.scrollWidth <= view.clientWidth, getComputedStyle(view).backgroundColor, getComputedStyle(ConflictLook.find(view, ".detail-title")).color,
         getComputedStyle(ConflictLook.find(view, ".base-text")).borderTopColor, getComputedStyle(ConflictLook.find(view, ".markers .file-icon")).color])
         .toEqual([true, "rgba(0, 0, 0, 0)", ConflictLook.color("var(--nol-text-strong)"), ConflictLook.color("var(--nol-card-border)"), ConflictLook.color("var(--nol-warning)")]);
@@ -62,8 +63,9 @@ describe("GitConflictDetailComponent in the kit's look", () => {
     expect([Geometry.rem(edges.left - inner.left), Geometry.rem(inner.right - edges.right), Geometry.rem(edges.top - inner.top), Geometry.rem(inner.bottom - edges.bottom),
       Geometry.rem(line.left - inner.left), Geometry.rem(line.top - inner.top)]).toEqual([0, 0, 0, 0, 0.5, 0.25]);
     expect([view.scrollWidth <= view.clientWidth, scroller.scrollWidth > scroller.clientWidth, Geometry.rem(Geometry.box(view).right - Geometry.box(base).right),
-      Geometry.rem(Geometry.box(view).right - Geometry.box(check).right) >= 0.749, Geometry.box(check).height > parseFloat(getComputedStyle(check).lineHeight)])
-      .toEqual([true, true, 0.75, true, true]);
+      Geometry.rem(Geometry.box(view).right - Geometry.box(check).right)
+        >= RightEdge.contentInset() - 0.001, Geometry.box(check).height > parseFloat(getComputedStyle(check).lineHeight)])
+      .toEqual([true, true, RightEdge.contentInset(), true, true]);
     await page.screenshot({ element: view, path: `${screenshots}/git-conflict-detail-narrow-${mode}.png` });
   });
 });
