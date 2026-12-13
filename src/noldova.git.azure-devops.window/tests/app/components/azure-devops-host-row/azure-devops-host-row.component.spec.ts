@@ -229,8 +229,10 @@ describe("AzureDevOpsHostRowComponent", () => {
     page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
     await page.openAsync(signedIn);
 
-    expect(page.texts(".check")).toEqual(["cancel Minimum number of reviewers Failed", "progress_activity macOS arm64 Running", "schedule Pages Queued",
-      "check_circle Linux x64 Passed", "do_not_disturb_on Work items linked Neutral"]);
+    expect(page.texts(".check")).toEqual(["cancel Minimum number of reviewers Failed", "macOS arm64 Running", "radio_button_unchecked Pages Queued",
+      "check_circle Linux x64 Passed", "block Work items linked Neutral"]);
+    expect([...page.element.querySelectorAll(".check")].map(t => !Object.isNull(t.querySelector("nol-spinner.check-icon"))))
+      .toEqual([false, true, false, false, false]);
     expect([...page.element.querySelectorAll(".check")].map(t => [t.classList.contains("failed"), t.classList.contains("ok")]))
       .toEqual([[true, false], [false, false], [false, false], [false, true], [false, false]]);
     expect(page.texts("button.name")).toEqual(["macOS arm64", "Pages", "Linux x64"]);
@@ -451,7 +453,7 @@ describe("AzureDevOpsHostRowComponent", () => {
       page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, finished.toJson());
 
       window.dispatchEvent(new Event("focus"));
-      await page.untilAsync(() => page.texts(".check").includes("progress_activity macOS arm64 Running"));
+      await page.untilAsync(() => page.texts(".check").includes("macOS arm64 Running"));
       await vi.advanceTimersByTimeAsync(20_000);
       await page.requests.askedAsync(4);
       await vi.advanceTimersByTimeAsync(279_000);

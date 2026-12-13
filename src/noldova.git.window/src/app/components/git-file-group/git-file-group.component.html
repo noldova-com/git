@@ -80,11 +80,13 @@ LICENSE file in the root directory of this source tree.
     @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
     <div class="file" nolGitKeyboardRow [class.open]="isOpen">
       @if (row.group === kinds.Conflicts) {
-        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
+        <button type="button" class="name" [nolTooltip]="row.fileName" [nolTooltipTruncated]="true"
+          [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
           <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
         </button>
       } @else {
-        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
+        <button type="button" class="name" [nolTooltip]="row.fileName" [nolTooltipTruncated]="true"
+          [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
           <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
         </button>
       }
@@ -135,7 +137,8 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #nameOf let-row let-name="name">
   <nol-file-badge [fileName]="row.fileName" />
-  <span class="path">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
+  <span class="path" data-truncates aria-hidden="true">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
+  <span class="visually-hidden">{{ row.path }}</span>
   @if (row.kind; as kind) {
     <span class="kind">{{ kind }}</span>
   } @else if (row.counts; as counts) {

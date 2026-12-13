@@ -90,7 +90,6 @@
 }
 
 .state,
-.check-icon,
 .notice-mark {
   flex: none;
   width: var(--nol-icon);
@@ -103,7 +102,8 @@
 }
 
 .check-icon {
-  background-color: var(--nol-text-muted);
+  flex: none;
+  color: var(--nol-text-muted);
 }
 
 .notice-mark {
@@ -163,7 +163,7 @@ button.name {
 }
 
 .check.failed .check-icon {
-  background-color: var(--nol-status-failed);
+  color: var(--nol-status-failed);
 }
 
 .check.ok .check-state {
@@ -171,17 +171,20 @@ button.name {
 }
 
 .check.ok .check-icon {
-  background-color: var(--nol-status-ok);
+  color: var(--nol-status-ok);
 }
 
 @media (forced-colors: active) {
   .state,
-  .check-icon,
-  .notice-mark,
-  .check.failed .check-icon,
-  .check.ok .check-icon {
+  .notice-mark {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  .check-icon,
+  .check.failed .check-icon,
+  .check.ok .check-icon {
+    color: CanvasText;
   }
 
   .title {
