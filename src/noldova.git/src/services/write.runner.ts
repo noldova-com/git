@@ -40,11 +40,13 @@ export class WriteRunner {
   private readonly snapshots: RefSnapshotReader;
   private readonly journal: Journal;
   private readonly work: WriteWork;
+  private readonly vouchAsync: (top: string, basedOn: string, signal?: AbortSignal) => Promise<GitStatus | null>;
   private readonly queue: WriteQueue = new WriteQueue();
 
   public constructor(
     statuses: StatusReader, snapshots: RefSnapshotReader, journal: Journal, onWriting: (top: string) => void, onWritten: (top: string) => void,
-    isRestoring: (top: string) => boolean, work: WriteWork
+    isRestoring: (top: string) => boolean, work: WriteWork,
+    vouchAsync: (top: string, basedOn: string, signal?: AbortSignal) => Promise<GitStatus | null> = () => Promise.resolve(null)
   ) {
     this.statuses = statuses;
     this.snapshots = snapshots;
@@ -53,6 +55,7 @@ export class WriteRunner {
     this.onWritten = onWritten;
     this.isRestoring = isRestoring;
     this.work = work;
+    this.vouchAsync = vouchAsync;
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
@@ -61,7 +64,7 @@ export class WriteRunner {
       await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
         if (this.isRestoring(folders.top))
           throw new RestoreRunningException();
-        const status = await this.readAsync(folders, basedOn, write, stoppable);
+        const status = await this.readAsync(folders, basedOn, write, stoppable, write.isVouchable === true);
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
@@ -132,9 +135,10 @@ export class WriteRunner {
     return request;
   }
 
-  private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal): Promise<GitStatus> {
+  private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal, vouches: boolean = false): Promise<GitStatus> {
+    const vouched = vouches ? await this.vouchAsync(folders.top, basedOn, signal) : null;
     const read = (): Promise<GitStatus> => this.statuses.readUncountedAsync(folders, signal);
-    const status = await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
+    const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);

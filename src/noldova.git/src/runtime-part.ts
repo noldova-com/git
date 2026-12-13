@@ -228,9 +228,10 @@ export class RuntimePart implements IRuntimePart {
         })
       });
     register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
-      const generation = monitor.generationOf(folders.top);
+      const mark = monitor.markOf(folders.top);
       const status = await (params.counted ? statuses.readAsync(folders, signal) : statuses.readUncountedAsync(folders, signal));
-      monitor.observe(folders.top, generation, status.fingerprint);
+      monitor.observe(folders.top, mark.generation, status.fingerprint);
+      monitor.remember(folders.top, mark, status);
 
       return pages.firstOf(folders.top, status, params.counted);
     }, (top, params) => params.counted ? top : `${top}\u0000${GitNames.statusMethod}`);
@@ -318,7 +319,7 @@ export class RuntimePart implements IRuntimePart {
     const work = new WriteWork(context);
     this.work = work;
     const writes = new WriteRunner(statuses, snapshots, journal, top => monitor.notifyWriting(top), top => monitor.notifyWritten(top),
-      top => checkpoints.isRestoring(top), work);
+      top => checkpoints.isRestoring(top), work, (top, basedOn, signal) => monitor.vouchAsync(top, basedOn, signal));
     const filters = new FilterOptionsReader(runner);
     const risks = new CheckoutRisksReader(hooks, filters);
     const keyOf = (connection: number, progress: string | null): string => JSON.stringify([connection, progress]);

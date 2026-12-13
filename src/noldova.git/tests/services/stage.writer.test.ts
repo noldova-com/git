@@ -88,6 +88,10 @@ describe("StageWriter", () => {
     assert.equal(await (await readAsync()).requestAsync(write, call), null);
   });
 
+  test("may run on the status the change monitor vouches for, since its undo puts the index back", () => {
+    assert.equal(new StageWriter(runner, hooks, filters, ["a.txt"]).isVouchable, true);
+  });
+
   test("asks an agent's stage at low risk when a hook would run, with the paths and the hook", async () => {
     await hookAsync("post-index-change");
     const { folders, status } = await readAsync();
