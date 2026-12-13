@@ -91,8 +91,13 @@ class RepositoryLook {
 describe("GitRepositoryComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
 
-  afterEach(() => {
-    AppearanceFixture.reset();
+  afterEach(async () => {
+    try {
+      (await AppearanceFixture.parkPointerAsync()).remove();
+    }
+    finally {
+      AppearanceFixture.reset();
+    }
   });
 
   it.each(AppearanceFixture.modes)("puts the kit's spinner where the first branch's icon goes while the branches are read, centred in a branch row, in %s mode", async mode => {
@@ -264,6 +269,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).visibility];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
 
+      await userEvent.keyboard("{Shift}");
       row.focus();
       const focused: readonly unknown[] = [ends(), ...shown()];
       row.blur();
@@ -285,6 +291,55 @@ describe("GitRepositoryComponent in the kit's look", () => {
       expect(selected[1]).not.toBe(hovered[2]);
       expect(missed).toEqual([]);
     });
+
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "with"], [t, "without"]]))("fills only the remote row under the pointer, not a remote clicked before it "
+    + "whose row or Switch still holds focus, so one row looks hovered at a time, and cuts a long name where a focused Switch begins, in %s mode, %s counts",
+  async (mode, counted) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const long: string = "origin/a-remote-branch-whose-name-runs-on-past-where-switch-begins";
+    const element: HTMLElement = await RepositoryLook.renderAsync({
+      "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", long]).toJson(),
+      "git.remoteTracks": { tracks: counted === "with" ? [{ branch: long, ahead: 2, behind: 0 }] : [] }
+    });
+    element.style.width = "18rem";
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+    element.querySelector<HTMLElement>("[title='origin/']")?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(`[title='${long}']`)) && (counted === "without"
+      || !Object.isNull(element.querySelector(`[title='${long}'] .count`))));
+    const clicked: HTMLElement = element.querySelector<HTMLElement>(`[title='${long}']`) ?? element;
+    const hovered: HTMLElement = element.querySelector<HTMLElement>("[title='origin/main']") ?? element;
+    const local: HTMLElement = element.querySelector<HTMLElement>("button[title=feature]") ?? element;
+    const actions: HTMLElement = clicked.parentElement?.querySelector<HTMLElement>(".actions") ?? element;
+    const under: readonly HTMLElement[] = [...clicked.querySelectorAll<HTMLElement>(".grow, .count")];
+    const places = (): readonly number[] => under.flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
+    const rest: string = getComputedStyle(clicked).backgroundColor;
+    const resting: readonly unknown[] = [getComputedStyle(clicked).clipPath, places()];
+    await userEvent.click(clicked);
+    local.click();
+    await RepositoryLook.untilAsync(() => local.classList.contains("sel") && !clicked.classList.contains("sel"));
+    await PointerFixture.hoverAsync(hovered);
+    const looks = (): readonly unknown[] => [getComputedStyle(clicked).backgroundColor, getComputedStyle(actions).display,
+      getComputedStyle(actions).backgroundColor, under.map(t => getComputedStyle(t).visibility)];
+    const rowFocused: readonly unknown[] = [document.activeElement === clicked, ...looks(), getComputedStyle(clicked).clipPath];
+    const hoveredLook: readonly unknown[] = [getComputedStyle(hovered).backgroundColor === rest,
+      getComputedStyle(hovered.parentElement?.querySelector(".actions") ?? hovered).display];
+    await PointerFixture.hoverAsync(clicked);
+    actions.querySelector<HTMLElement>(".switch")?.focus();
+    await PointerFixture.hoverAsync(hovered);
+    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
+    const strip: DOMRect = actions.getBoundingClientRect();
+    const cut: number = Number(/^inset\([\d.]+px ([\d.]+)px/u.exec(getComputedStyle(clicked).clipPath)?.[1] ?? Number.NaN);
+    const shownTo: number = clicked.getBoundingClientRect().right - cut;
+    const reaching: readonly boolean[] = under.map(t => t.getBoundingClientRect().right > strip.left);
+    const visibilities = (counts: string): readonly string[] => counted === "with" ? ["visible", counts] : ["visible"];
+
+    expect([resting[0], places()]).toEqual(["none", resting[1]]);
+    expect(rowFocused).toEqual([true, rest, "none", rest, visibilities("visible"), "none"]);
+    expect(hoveredLook).toEqual([false, "flex"]);
+    expect([switchFocused, reaching.every(Boolean)]).toEqual([[true, rest, "flex", rest, visibilities("hidden")], true]);
+    expect(Math.abs(shownTo - strip.left)).toBeLessThan(1);
+  });
 
   it.each(AppearanceFixture.modes)("marks History across the panel's row, in the kit's selected fill, once a click on it selects the newest commit, in %s mode", async mode => {
     onTestFinished(() => {
