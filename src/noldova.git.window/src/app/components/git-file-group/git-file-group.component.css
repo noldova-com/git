@@ -120,9 +120,25 @@ nol-git-file-layout-button {
   display: none;
 }
 
-/* With no fill under a focused action's strip, the letter and counts it lies over hide in place. */
-:is(.file, .folder-row):not(:hover, .open):has(.actions :focus:not(:focus-visible)) :is(.counts, .state) {
-  visibility: hidden;
+/* With no fill under a focused action's strip, the name, counts and letter are cut where the strip begins, so no text shows through it. */
+:is(.file, .folder-row) {
+  --git-strip-buttons: 1;
+}
+
+:is(.file, .folder-row):has(> .actions > :nth-child(2)) {
+  --git-strip-buttons: 2;
+}
+
+:is(.file, .folder-row):has(> .actions > :nth-child(3)) {
+  --git-strip-buttons: 3;
+}
+
+:is(.file, .folder-row):has(> .actions > :nth-child(4)) {
+  --git-strip-buttons: 4;
+}
+
+:is(.file, .folder-row):not(:hover, .open):has(.actions :focus:not(:focus-visible)) > :is(.name, .folder) {
+  clip-path: inset(0 calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2 + var(--git-strip-buttons) * (var(--nol-icon-button-target) + 0.375rem)) 0 0);
 }
 
 :is(.name, .folder):focus {

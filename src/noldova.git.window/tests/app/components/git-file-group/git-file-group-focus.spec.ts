@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileState, LineKind } from "@noldova/git.protocol";
+import { FileState, LineCounts, LineKind } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -118,22 +118,29 @@ describe("GitFileGroupComponent's row focus", () => {
     expect([tabbed, refocused]).toEqual([[true, "solid"], [true, true, "none", true]]);
   });
 
-  it.each(AppearanceFixture.modes)("leaves a row whose diff a click hid unfilled and unoutlined once the pointer is on another row, its focused Hide diff "
-    + "still shown, in %s mode and in forced colours", async mode => {
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "with"], [t, "without"]]))("leaves a row whose diff a click hid unfilled and unoutlined once the pointer "
+    + "is on another row, its focused Hide diff still shown and its long name, %s mode, %s counts, cut where the strip begins, and in forced colours",
+  async (mode, counted) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const name: string = "a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
+    const counts: LineCounts | null = counted === "with" ? new LineCounts(2, 1) : null;
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
-      "git.status": GitFixtures.status(["a.ts", "b.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson(),
-      "git.diff": GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson()
+      "git.status": GitFixtures.status([GitFixtures.entry(name, FileState.Unmodified, FileState.Modified, counts),
+        GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson(),
+      "git.diff": GitFixtures.diff(name, new FixtureLine(LineKind.Added, "one")).toJson()
     });
+    view.element.style.width = "18rem";
+    await view.fixture.whenStable();
     const rows: NodeListOf<HTMLElement> = view.find("nol-git-file-group").querySelectorAll<HTMLElement>(".file");
     const clicked: HTMLElement = rows.item(0);
     const hovered: HTMLElement = rows.item(1);
     const rest: string = getComputedStyle(clicked).backgroundColor;
     const toggle: HTMLElement = GitFileRows.partOf(clicked, ".expand");
-    const under: readonly HTMLElement[] = [GitFileRows.partOf(clicked, ".counts"), GitFileRows.partOf(clicked, ".state")];
+    const button: HTMLElement = GitFileRows.partOf(clicked, ".name");
+    const under: readonly HTMLElement[] = [...clicked.querySelectorAll<HTMLElement>(".path, .counts, .state")];
     const places = (): readonly number[] => under.flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
-    const resting: readonly number[] = places();
+    const resting: readonly unknown[] = [getComputedStyle(button).clipPath, places()];
     await PointerFixture.hoverAsync(clicked);
     await userEvent.click(toggle);
     await view.untilAsync(() => clicked.classList.contains("open"));
@@ -142,14 +149,16 @@ describe("GitFileGroupComponent's row focus", () => {
     await PointerFixture.hoverAsync(hovered);
     const looks: readonly unknown[] = [document.activeElement === toggle, getComputedStyle(clicked).backgroundColor, GitFileRows.actionsShownOf(clicked),
       getComputedStyle(hovered).backgroundColor === rest];
-    const masked: readonly unknown[] = [...under.map(t => getComputedStyle(t).visibility), places()];
     const strip: DOMRect = GitFileRows.partOf(clicked, ".actions").getBoundingClientRect();
-    const covered: boolean = under.every(t => t.getBoundingClientRect().right > strip.left);
+    const cut: number = Number(/^inset\([\d.]+px ([\d.]+)px/u.exec(getComputedStyle(button).clipPath)?.[1] ?? Number.NaN);
+    const shownTo: number = button.getBoundingClientRect().right - cut;
+    const reaching: readonly boolean[] = under.map(t => t.getBoundingClientRect().right > strip.left);
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
     const outlines: readonly string[] = [RowOutline.of(clicked).style, RowOutline.of(hovered).style];
 
     expect(looks).toEqual([true, rest, true, false]);
-    expect([covered, masked]).toEqual([true, ["hidden", "hidden", resting]]);
+    expect([resting[0], places(), reaching.every(Boolean), reaching.length]).toEqual(["none", resting[1], true, counted === "with" ? 3 : 2]);
+    expect(Math.abs(shownTo - strip.left)).toBeLessThan(1);
     expect(outlines).toEqual(["none", "dashed"]);
   });
 
