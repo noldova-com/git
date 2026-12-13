@@ -286,6 +286,32 @@ describe("GitRepositoryComponent in the kit's look", () => {
       expect(missed).toEqual([]);
     });
 
+  it.each(AppearanceFixture.modes)("fills only the remote row under the pointer, not a remote row clicked before it that still holds focus, so one row looks "
+    + "hovered at a time, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await RepositoryLook.renderAsync({
+      "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", "origin/next"]).toJson(),
+      "git.remoteTracks": { tracks: [{ branch: "origin/main", ahead: 2, behind: 0 }] }
+    });
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+    element.querySelector<HTMLElement>("[title='origin/']")?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/next']")));
+    const clicked: HTMLElement = element.querySelector<HTMLElement>("[title='origin/main']") ?? element;
+    const hovered: HTMLElement = element.querySelector<HTMLElement>("[title='origin/next']") ?? element;
+    const local: HTMLElement = element.querySelector<HTMLElement>("button[title=feature]") ?? element;
+    const rest: string = getComputedStyle(clicked).backgroundColor;
+    await userEvent.click(clicked);
+    local.click();
+    await RepositoryLook.untilAsync(() => local.classList.contains("sel") && !clicked.classList.contains("sel"));
+    await PointerFixture.hoverAsync(hovered);
+    const actionsOf = (row: HTMLElement): string => getComputedStyle(row.parentElement?.querySelector(".actions") ?? row).display;
+    const looks: readonly unknown[] = [document.activeElement === clicked, getComputedStyle(clicked).backgroundColor, actionsOf(clicked),
+      getComputedStyle(clicked.querySelector(".count") ?? clicked).visibility, getComputedStyle(hovered).backgroundColor === rest, actionsOf(hovered)];
+
+    expect(looks).toEqual([true, rest, "none", "visible", false, "flex"]);
+  });
+
   it.each(AppearanceFixture.modes)("marks History across the panel's row, in the kit's selected fill, once a click on it selects the newest commit, in %s mode", async mode => {
     onTestFinished(() => {
       GitViewing.branch.set(null);

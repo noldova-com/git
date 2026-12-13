@@ -163,6 +163,21 @@ button.row {
   visibility: hidden;
 }
 
+/* A remote row clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. */
+.remote:not(:hover):has(> .row:focus:not(:focus-visible)) {
+  > .row:not(.sel) {
+    background: transparent;
+  }
+
+  > .row > .count {
+    visibility: visible;
+  }
+
+  > .actions {
+    display: none;
+  }
+}
+
 .remote:has(> .row.sel) > .actions {
   background-color: var(--nol-selected);
 }
