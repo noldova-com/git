@@ -208,7 +208,8 @@ describe("GitHubHostRowComponent", () => {
     page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson());
     await page.openAsync(signedIn);
 
-    expect(page.texts(".check")).toEqual(["Windows x64 Failed", "macOS arm64 Running", "Pages Queued", "Linux x64 Passed", "Lint Skipped"]);
+    expect(page.texts(".check")).toEqual(["cancel Windows x64 Failed", "macOS arm64 Running", "radio_button_unchecked Pages Queued",
+      "check_circle Linux x64 Passed", "block Lint Skipped"]);
     expect([...page.element.querySelectorAll(".check")].map(t => [t.classList.contains("failed"), t.classList.contains("ok")]))
       .toEqual([[true, false], [false, false], [false, false], [false, true], [false, false]]);
     expect(page.texts("button.name")).toEqual(["Windows x64", "macOS arm64", "Pages", "Linux x64"]);
@@ -417,7 +418,7 @@ describe("GitHubHostRowComponent", () => {
       const fresh: BranchQuery = new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true);
       expect([early, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([2, 4]);
       expect(page.requests.payloads.slice(-3)).toEqual([fresh.toJson(), fresh.toJson(), fresh.toJson()]);
-      expect(page.texts(".check")).toEqual(["Linux x64 Passed"]);
+      expect(page.texts(".check")).toEqual(["check_circle Linux x64 Passed"]);
     });
 
     it("waits as long as GitHub's rate limit asks before it reads again, on the window's focus too, keeping the checks it shows", async () => {
@@ -530,7 +531,7 @@ describe("GitHubHostRowComponent", () => {
       await vi.advanceTimersByTimeAsync(120_000);
 
       expect([counts, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([[5, 5, 5], 7]);
-      expect([page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([["Linux x64 Passed"], null]);
+      expect([page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([["check_circle Linux x64 Passed"], null]);
     });
 
     it("says GitHub didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
