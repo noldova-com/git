@@ -515,7 +515,7 @@ describe("GitHistoryComponent", () => {
     expect(GitRecentRepositories.recent().slice(0, 2)).toEqual(["/work/restored", "/work/earlier"]);
   });
 
-  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date 0.75rem inside the panel, with a line under the toolbar, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("sets its columns edge to edge at any width, giving up columns as it narrows, ending the date the content padding inside the panel, with a line under the toolbar, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -537,7 +537,7 @@ describe("GitHistoryComponent", () => {
     };
     const misses = (width: string): readonly string[] => {
       element.style.width = width;
-      return RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child"]);
+      return RightEdge.missesOf(element, RightEdge.insideOf(element, RightEdge.contentInset()), [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child"]);
     };
 
     expect([measure("80rem"), measure("50rem"), measure("30rem")]).toEqual([[5, true], [5, true], [3, true]]);
@@ -551,7 +551,7 @@ describe("GitHistoryComponent", () => {
     probe.remove();
   });
 
-  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge 0.75rem inside the panel while the list scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the toolbar field, the header's date and every row's on one edge the content padding inside the panel while the list scrolls, with and without a 0.375rem edge standing in for the scrollbar headless Chromium hides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const idOf = (index: number): string => index.toString(16).padStart(40, "0");
@@ -568,7 +568,7 @@ describe("GitHistoryComponent", () => {
     element.style.height = "15rem";
     await untilAsync(element, () => element.querySelectorAll("[role=option]").length > 4);
     const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
-    const edge: number = RightEdge.insideOf(element, 0.75);
+    const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
     const missesOf = (): readonly string[] => [...RightEdge.missesOf(element, edge, [".toolbar .field", ".header > .cell:last-child"]),
       ...[...element.querySelectorAll("[role=option]")].flatMap((_, index) => RightEdge.missesOf(element, edge, [`[role=option]:nth-child(${String(index + 1)}) > .cell:last-child`]))];
     const without: readonly unknown[] = [list.offsetWidth - list.clientWidth, missesOf()];
@@ -578,7 +578,7 @@ describe("GitHistoryComponent", () => {
     expect([list.scrollHeight > list.clientHeight, without, list.offsetWidth - list.clientWidth, missesOf()]).toEqual([true, [0, []], 6, []]);
   });
 
-  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's 0.75rem inside it, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("fills a short list's rows to the panel's edge, the header's date and every row's the content padding inside it, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -594,7 +594,7 @@ describe("GitHistoryComponent", () => {
     const list: HTMLElement = element.querySelector<HTMLElement>("cdk-virtual-scroll-viewport") ?? element;
     const fills: readonly number[] = [...element.querySelectorAll("[role=option]")].map(t => Math.abs(t.getBoundingClientRect().right - RightEdge.insideOf(element, 0)));
 
-    expect([list.offsetWidth - list.clientWidth, fills.every(t => t < 0.5), RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75),
+    expect([list.offsetWidth - list.clientWidth, fills.every(t => t < 0.5), RightEdge.missesOf(element, RightEdge.insideOf(element, RightEdge.contentInset()),
       [".toolbar .field", ".header > .cell:last-child", "[role=option] > .cell:last-child", "[role=option]:nth-child(2) > .cell:last-child"])]).toEqual([0, true, []]);
   });
 
@@ -622,7 +622,7 @@ describe("GitHistoryComponent", () => {
         groups(),
         !Object.isNull(element.querySelector(".more")),
         ends.every((t, index) => index === 0 || t.left >= (ends[index - 1]?.right ?? 0)),
-        rem(box(".field").left - last.right) >= 0.25 && rem(box(".toolbar").right - box(".field").right) === 0.75
+        rem(box(".field").left - last.right) >= 0.25 && rem(box(".toolbar").right - box(".field").right) === RightEdge.contentInset()
       ];
     };
     const unavailable = (action: string): boolean => element.querySelector(`.actions [data-action="${action}"]`)?.getAttribute("aria-disabled") === "true";
