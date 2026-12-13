@@ -1159,6 +1159,15 @@ describe("ChangeMonitor", () => {
       assert.deepEqual([vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [true, null]);
     });
 
+    test("vouches for nothing after a change to a worktree file named as the module's own files in the git folder are", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const before = monitor.markOf(KEY).noticed;
+      tree.emit("change", "change", path.join("src", `${Resources.watchCookiePrefix}notes.txt`));
+
+      assert.deepEqual([monitor.markOf(KEY).noticed - before, await monitor.vouchAsync(KEY, status.fingerprint)], [1, null]);
+    });
+
     test("vouches for nothing in a linked worktree, whose git folder lies outside the watched tree", async () => {
       const linked = path.join(repository.root, "linked");
       await repository.runGitAsync(["worktree", "add", "-q", linked]);
