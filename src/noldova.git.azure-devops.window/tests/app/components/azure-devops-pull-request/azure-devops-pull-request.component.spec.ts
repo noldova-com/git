@@ -290,7 +290,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
       page.queryAll(".vote.rejected").length]).toEqual([1, 1, 1]);
     expect(page.texts("button.row")).toEqual(["menu_book 7521 Export notes as Markdown files Active", "description 7499 Due dates ignore local times New"]);
     expect([...page.queryAll<HTMLElement>(".work-state .dot")].map(t => t.style.backgroundColor)).toEqual(["var(--nol-accent)", "var(--nol-text-muted)"]);
-    expect(page.texts("div.row")).toEqual(["check_circle site-ci · 6 min 12 s open_in_new", "schedule dependency scan"]);
+    expect(page.texts("div.row")).toEqual(["check_circle site-ci · 6 min 12 s open_in_new", "radio_button_unchecked dependency scan"]);
   });
 
   it("keeps the overview to one column and shows the reviewers, policies, builds, work items and Complete in the Pull request view, in that order", async () => {
@@ -433,7 +433,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
 
     expect(page.texts(".policy")).toEqual(["check_circle Build: garden-web PR validation 20261121.4 Required", "progress_activity Build: dependency scan 20261121.5 Optional · running",
       "progress_activity Build: smoke Required · running"]);
-    expect(page.texts("div.row")).toEqual(["check_circle PR validation · 6 min 12 s #20261121.4", "schedule dependency scan"]);
+    expect(page.texts("div.row")).toEqual(["check_circle PR validation · 6 min 12 s #20261121.4", "radio_button_unchecked dependency scan"]);
   });
 
   it("opens the pull request, a work item and a build on Azure DevOps", async () => {
