@@ -91,8 +91,13 @@ class RepositoryLook {
 describe("GitRepositoryComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
 
-  afterEach(() => {
-    AppearanceFixture.reset();
+  afterEach(async () => {
+    try {
+      (await AppearanceFixture.parkPointerAsync()).remove();
+    }
+    finally {
+      AppearanceFixture.reset();
+    }
   });
 
   it.each(AppearanceFixture.modes)("puts the kit's spinner where the first branch's icon goes while the branches are read, centred in a branch row, in %s mode", async mode => {
