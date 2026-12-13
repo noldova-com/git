@@ -314,11 +314,15 @@ export class ChangeMonitor {
     watched.isTreeWatched = false;
   }
 
+  // Windows also reports the git folder's own entry when a file in it is written or removed, as each vouch's file is; a change in the git
+  // folder that counts comes under the file's own name, so the bare entry is no change.
   private noteTreeChange(watched: WatchedWorktree, name: string | null): void {
     if (!Object.isNull(name) && path.basename(name).startsWith(Resources.watchCookiePrefix)) {
       watched.syncs.get(path.basename(name))?.();
       return;
     }
+    if (name === path.relative(watched.worktree, watched.folders.gitFolder))
+      return;
     watched.noticed += 1;
     if (Object.isNull(watched.poll))
       return;

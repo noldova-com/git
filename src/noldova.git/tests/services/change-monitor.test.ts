@@ -69,6 +69,7 @@ describe("ChangeMonitor", () => {
   const POLL = 5_000;
   const TOUCH = 100;
   const DELIVERY = Resources.eventDeliveryMilliseconds;
+  const DELIVERY_MARGIN = 10_000;
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
@@ -99,6 +100,9 @@ describe("ChangeMonitor", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     cleanUps.add(() => {
       vi.restoreAllMocks();
+      // Restoring leaves a spied module's own implementation in place, so a test's watch or write stand-in would outlive it.
+      for (const spied of [vi.mocked(watch), vi.mocked(writeFile), vi.mocked(readdir)])
+        spied.mockReset();
     });
     changes = [];
     lines = [];
@@ -112,7 +116,10 @@ describe("ChangeMonitor", () => {
     const originalClear = timers.clearTimeout;
     vi.spyOn(timers, "setTimeout").mockImplementation((...values: Parameters<typeof timers.setTimeout>) => {
       const [handler, delay] = values;
-      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && (delay !== DELIVERY || !holdsDelivery))
+      // A slow test machine may take longer than the wait for the event of the file a vouch writes, so a wait no test holds gets a margin.
+      if (delay === DELIVERY && !holdsDelivery)
+        return original(handler, DELIVERY_MARGIN);
+      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY)
         return original(...values);
       const wait: IHeldWait = { milliseconds: delay, fire: (): void => handler(), timer: original(() => undefined, 2_147_483_647), isCleared: false, isTaken: false };
       waits.push(wait);
@@ -1050,7 +1057,11 @@ describe("ChangeMonitor", () => {
       await fireNextAsync(DEBOUNCE);
       await untilChangesAsync(1);
       await quietAsync();
-      const tree = watchersOf(from).at(-1);
+      // Linux's recursive watch watches each folder through the same function, so the tree's watcher is the one asked to recurse.
+      const watchers = watchersOf(from);
+      const recursive = vi.mocked(watch).mock.calls.slice(from)
+        .findIndex(([, options]) => Object.isObject(options) && "recursive" in options && options.recursive === true);
+      const tree = recursive >= 0 ? watchers[recursive] : watchers.at(-1);
       assert.ok(!Object.isUndefined(tree));
       return tree;
     };
@@ -1070,9 +1081,6 @@ describe("ChangeMonitor", () => {
       const { writeFile: write } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
       const names: string[] = [];
       holdsDelivery = true;
-      cleanUps.add(() => {
-        vi.mocked(writeFile).mockImplementation(write);
-      });
       vi.mocked(writeFile).mockImplementation(async (file, ...rest) => {
         if (Object.isString(file) && path.dirname(file) === repository.gitFolder && path.basename(file).startsWith(Resources.watchCookiePrefix)) {
           names.push(path.basename(file));
@@ -1139,6 +1147,16 @@ describe("ChangeMonitor", () => {
       (await nextWaitAsync(DELIVERY)).fire();
 
       assert.deepEqual([names.length, vouched === status, await unconfirmed], [2, true, null]);
+    });
+
+    test("vouches past an event of the git folder's own entry, as Windows gives for a file written in it, but not past a file's in it", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      tree.emit("change", "change", ".git");
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint);
+      tree.emit("change", "change", path.join(".git", "config"));
+
+      assert.deepEqual([vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [true, null]);
     });
 
     test("vouches for nothing in a linked worktree, whose git folder lies outside the watched tree", async () => {
