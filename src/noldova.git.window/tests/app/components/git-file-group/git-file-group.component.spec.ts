@@ -288,9 +288,9 @@ describe("GitFileGroupComponent", () => {
     ]);
   });
 
-  it("ends a hunk's header text before its action in a narrow panel, ellipsized with the whole header in the kit's tooltip only while cut, and keeps the header in view while the code scrolls", async () => {
+  it("ends a hunk's header text before its action in a narrow panel, ellipsized with no tooltip, and keeps the header in view while the code scrolls",
+    async () => {
     const header: string = "namespace Sample.Inventory.Orders.Shipping.Labels.Printing";
-    const full: string = `@@ -1,1 +1,2 @@ ${header}`;
     const group: string = "nol-git-file-group:nth-of-type(3)";
     const tolerance: number = 1 / 64;
     const view: GitViewFixture = await GitViewFixture.renderAsync({
@@ -310,7 +310,7 @@ describe("GitFileGroupComponent", () => {
     const atStart: HunkGaps = view.hunkGapsOf(group);
     const start: number = text.getBoundingClientRect().left;
     AppearanceFixture.expectTruncates(text);
-    const cut: readonly string[] = await view.tooltipsWhileHoveringAsync([text], full);
+    const cut: readonly string[] = await view.tooltipsWhileHoveringAsync([text, view.find(`${group} li:has(.file) .expand`)], Resources.hideDiffLabel);
     const ellipsis: string = getComputedStyle(text).textOverflow;
     diff.scrollLeft = diff.scrollWidth;
     await view.untilAsync(() => diff.scrollLeft > 0);
@@ -324,10 +324,34 @@ describe("GitFileGroupComponent", () => {
     expect(overflows).toBe(true);
     expect([atStart, scrolled].flatMap(t => [t.gap >= 0.5 - tolerance, t.inset > 0, t.end >= 0])).toEqual([true, true, true, true, true, true]);
     expect(moved).toBeLessThan(0.125);
-    expect([cut, ellipsis, fitting]).toEqual([[full], "ellipsis", [Resources.hideDiffLabel]]);
+    expect([cut, ellipsis, fitting]).toEqual([[Resources.hideDiffLabel], "ellipsis", [Resources.hideDiffLabel]]);
   });
 
-  it("shows a file row's name in a tooltip only while it is cut, never its path, and keeps the path in the row's accessible name, in the tree and in the list",
+  it("opens the file a pointer clicks in the row over a cut file name it hovered, where that name's tooltip used to open", async () => {
+    const long: string = "z-file-name-far-too-long-for-a-narrow-git-panel.md";
+    const shown: readonly StatusEntry[] = [GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified),
+      GitFixtures.entry(`docs/${long}`, FileState.Unmodified, FileState.Modified)];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(shown).toJson() }, ".body",
+      [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    view.context.allow("openDocument");
+    view.element.style.width = "16rem";
+    await view.fixture.whenStable();
+    const cut: HTMLButtonElement = view.fileName(long);
+    const above: HTMLButtonElement = view.fileName("docs/c.md");
+    AppearanceFixture.expectTruncates(GitFileRows.partOf(cut, ".path"));
+    await userEvent.hover(cut);
+    await new Promise<void>(resolve => setTimeout(resolve, 100));
+    const box: DOMRect = above.getBoundingClientRect();
+    const hit: Element | null = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    await userEvent.click(above);
+
+    expect([GitViewFixture.shownTooltip(), above.contains(hit), view.context.callsOf("openDocument").map(t => String(t[1]).includes("docs/c.md"))])
+      .toEqual(["", true, [true]]);
+  });
+
+  it("shows no tooltip on a file row, cut or not, nor on a folder row, while the group's buttons keep theirs, and keeps the path in the row's accessible name, "
+    + "in the tree and in the list",
     async () => {
     const long: string = "a-file-name-far-too-long-for-a-narrow-git-panel.md";
     const shown: readonly StatusEntry[] = [GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified),
@@ -350,11 +374,12 @@ describe("GitFileGroupComponent", () => {
       const cut: HTMLButtonElement = view.fileName(long);
       const moveAll: HTMLElement | null | undefined = fitting.closest("nol-git-file-group")?.querySelector<HTMLElement>(".move-all");
       AppearanceFixture.expectTruncates(GitFileRows.partOf(cut, ".path"));
-      const hovered: readonly string[] = await view.tooltipsWhileHoveringAsync([fitting, ...moveAll ? [moveAll] : []], Resources.stageAllLabel);
-      seen.push([spokenOf(fitting).includes("docs/c.md"), spokenOf(cut).includes(`docs/${long}`), hovered, await view.tooltipsWhileHoveringAsync([cut], long)]);
+      const folder: readonly HTMLElement[] = view.all(".folder-row .folder");
+      const hovered: readonly string[] = await view.tooltipsWhileHoveringAsync([fitting, cut, ...folder, ...moveAll ? [moveAll] : []], Resources.stageAllLabel);
+      seen.push([spokenOf(fitting).includes("docs/c.md"), spokenOf(cut).includes(`docs/${long}`), folder.length, hovered]);
     }
 
-    expect(seen).toEqual([[true, true, [Resources.stageAllLabel], [long]], [true, true, [Resources.stageAllLabel], [long]]]);
+    expect(seen).toEqual([[true, true, 1, [Resources.stageAllLabel]], [true, true, 0, [Resources.stageAllLabel]]]);
   });
 
   it("colors an open diff's code as the editor does, its signs plain and its lines on their added and removed backgrounds, reading only the open diff's lines", async () => {

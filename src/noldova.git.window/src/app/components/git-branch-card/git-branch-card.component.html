@@ -60,7 +60,7 @@ LICENSE file in the root directory of this source tree.
         <div [id]="resources.formatBranchOptionId(index)" class="item" role="option" [class.active]="index === active()" [class.current]="item.isCurrent"
           [attr.aria-selected]="index === active()" (pointerdown)="$event.preventDefault()" (pointerenter)="chosen.set(index)" (click)="choose(item)">
           <span class="material-symbols-rounded" [class.hidden]="item.kind !== kinds.Create && !item.isCurrent" aria-hidden="true">{{ item.kind === kinds.Create ? resources.createBranchIcon : resources.currentBranchIcon }}</span>
-          <span class="title" data-truncates [nolTooltip]="item.title" [nolTooltipTruncated]="true">{{ item.title }}</span>
+          <span class="title" data-truncates>{{ item.title }}</span>
         </div>
       }
     </div>
