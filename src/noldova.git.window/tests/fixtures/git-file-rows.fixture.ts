@@ -131,6 +131,16 @@ export class GitFileRows {
     await this.view.fixture.whenStable();
   }
 
+  public async pointAsync(control: HTMLElement | null | undefined, done: () => boolean): Promise<void> {
+    if (Object.isNullOrUndefined(control))
+      throw new MissingPartException("control to press");
+    await this.view.untilAsync(() => !control.matches(":disabled"));
+    control.focus();
+    control.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    await this.view.untilAsync(done);
+    await this.view.fixture.whenStable();
+  }
+
   public discardDialog(): HTMLElement | null {
     return document.querySelector(GitFileRows.DIALOG);
   }
