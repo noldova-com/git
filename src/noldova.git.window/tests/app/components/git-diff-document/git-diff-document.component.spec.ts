@@ -722,7 +722,7 @@ describe("GitDiffDocumentComponent", () => {
 
   it("lists under a folder's chevron the changed folders and files under it that the status holds, folders first, and shows a chosen one "
     + "in the system's file manager", async () => {
-    const entries = ["src/a.ts", "src/z.ts", "src/lib/b.ts", "src/lib/deep/c.ts", "docs/d.md", "srcs/e.ts"]
+    const entries = ["src/a.ts", "src/z.ts", "src/lib/b.ts", "src/lib/deep/c.ts", "docs/d.md", "srcs/e.ts", "src/"]
       .map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.status": GitFixtures.status(entries).toJson() });
     screen.context.answer("showInFolderAsync", () => Promise.resolve());
