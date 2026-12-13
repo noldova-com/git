@@ -86,6 +86,8 @@ export class Resources {
   public static readonly getGitAddress: string = "https://git-scm.com/downloads";
   public static readonly focusableSelector: string = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
   public static readonly focusedSelector: string = ":focus";
+  public static readonly focusRowSelector: string = "[data-focus-row]";
+  public static readonly focusRestSelector: string = "[data-focus-rest]";
   public static readonly rowButtonFocusedSelector: string = ":scope > :is(.name, .folder):focus";
   public static readonly keyboardFocusOrigin: string = "keyboard";
   public static readonly disabledAttribute: string = "disabled";

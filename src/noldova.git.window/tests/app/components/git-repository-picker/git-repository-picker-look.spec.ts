@@ -30,7 +30,9 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     AppearanceFixture.reset();
   });
 
-  it.each(AppearanceFixture.modes)("starts the icon and ends the chevron 0.75rem inside the panel, centers the text on the row, keeps a short name whole beside a long branch, truncates a long name and branch, and shows the open row in the hover color, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("starts the icon and ends the chevron the content padding inside the panel,"
+    + " centers the text on the row, keeps a short name whole"
+    + " beside a long branch, truncates a long name and branch, and shows the open row in the hover color, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
     picker.element.style.width = "16rem";
@@ -46,8 +48,10 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     });
     const branch: Element | null = picker.element.querySelector(".branch");
 
-    expect(Math.round(((picker.element.querySelector(".icon")?.getBoundingClientRect().left ?? 0) - host.left) / rem * 1000) / 1000).toBe(0.75);
-    expect((RightEdge.insideOf(picker.element, 0.75) - (picker.element.querySelector(".chevron")?.getBoundingClientRect().right ?? 0)) / rem).toBeCloseTo(0, 2);
+    const iconLeft: number = (picker.element.querySelector(".icon")?.getBoundingClientRect().left ?? 0) - host.left;
+    expect(Math.round(iconLeft / rem * 1000) / 1000).toBe(Math.round(RightEdge.contentInset() * 1000) / 1000);
+    const chevronRight: number = picker.element.querySelector(".chevron")?.getBoundingClientRect().right ?? 0;
+    expect((RightEdge.insideOf(picker.element, RightEdge.contentInset()) - chevronRight) / rem).toBeCloseTo(0, 2);
     expect(middles).toEqual([0, 0, 0, 0]);
     const short: Element | null = picker.element.querySelector(".name");
     expect([row.right <= host.right, (branch?.scrollWidth ?? 0) > (branch?.clientWidth ?? 0), (short?.scrollWidth ?? 1) <= (short?.clientWidth ?? 0)]).toEqual([true, true, true]);

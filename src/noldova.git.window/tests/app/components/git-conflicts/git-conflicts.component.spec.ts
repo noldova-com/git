@@ -18,6 +18,8 @@ import {
   ConflictKind, ConflictResolution, FailureCode, FileState, GitConflict, GitMarkerCheck, GitOperation, GitPrediction, type GitStatus, type JsonValue, OperationKind,
   PredictionOutcome, type StatusEntry
 } from "@noldova/git.protocol";
+import { DefaultTheme } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitConflictDetailComponent } from "../../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
@@ -27,6 +29,7 @@ import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitConflictsComponent", () => {
@@ -457,7 +460,10 @@ describe("GitConflictsComponent", () => {
     expect([screen.texts(".base-note"), screen.all(".base-text")]).toEqual([["No base: both sides added this text."], []]);
   });
 
-  it("leaves the detail out of the document, the merge taking the width to 0.25rem from its right, and shows it in the Conflict view with 0.75rem inside", async () => {
+  it("leaves the detail out of the document, the merge taking the width to 0.25rem from its"
+    + " right, and shows it in the Conflict view with the content padding inside", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const rem = (pixels: number): number => pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const screen: Screen = Screen.render({ "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(), "git.conflict": marked.toJson() });
     screen.element.style.height = "30rem";
@@ -471,7 +477,7 @@ describe("GitConflictsComponent", () => {
 
     expect([screen.element.querySelectorAll("aside, .detail, .checklist, .detail-note").length, rem(host.right - sides.right)]).toEqual([0, 0.25]);
     expect([rem(title.left - detail.left), rem(title.top - detail.top), view.querySelector(".detail-note")?.textContent?.trim()])
-      .toEqual([0.75, 0.75, "Resolutions are remembered (rerere), so the same conflict resolves itself the next time it comes up."]);
+      .toEqual([RightEdge.contentInset(), 0.75, "Resolutions are remembered (rerere), so the same conflict resolves itself the next time it comes up."]);
   });
 
   it("opens the Conflict view once, through openView only, when the document in front shows a file, and leaves it to the person after", async () => {

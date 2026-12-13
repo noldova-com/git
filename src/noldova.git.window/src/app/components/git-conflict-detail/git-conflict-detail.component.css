@@ -24,7 +24,7 @@
   gap: 0.75rem;
   box-sizing: border-box;
   min-height: 100%;
-  padding: 0.75rem;
+  padding: 0.75rem var(--nol-content-padding-inline);
 }
 
 .empty-view {

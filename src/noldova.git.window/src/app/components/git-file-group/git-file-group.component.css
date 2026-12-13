@@ -29,6 +29,19 @@ nol-git-file-layout-button {
   gap: 0.125rem;
 }
 
+.segments:focus {
+  outline: none;
+}
+
+.segments:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 .files {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -203,6 +216,15 @@ nol-git-file-layout-button {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

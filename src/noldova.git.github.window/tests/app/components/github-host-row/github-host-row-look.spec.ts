@@ -60,6 +60,13 @@ const answer: BranchPullRequest = new BranchPullRequest(merged, [
   new HostCheck(longCheck, CheckState.Succeeded, `${runs}3`),
   new HostCheck("Windows x64", CheckState.Failed, `${runs}4`)
 ]);
+const everyState: BranchPullRequest = new BranchPullRequest(merged, [
+  new HostCheck("Lint", CheckState.Neutral, `${runs}5`),
+  new HostCheck("Linux x64", CheckState.Succeeded, `${runs}1`),
+  new HostCheck("Docs", CheckState.Queued, `${runs}6`),
+  new HostCheck("macOS arm64", CheckState.Running, `${runs}2`),
+  new HostCheck("Windows x64", CheckState.Failed, `${runs}4`)
+]);
 const screenshots: string = "../../../../../../_build/github-window/screenshots";
 const purple: Readonly<Record<ThemeMode, string>> = { [ThemeMode.Light]: "rgb(130, 80, 223)", [ThemeMode.Dark]: "rgb(163, 113, 247)" };
 
@@ -266,11 +273,26 @@ describe("GitHubHostRowComponent in the kit's look", () => {
     expect(getComputedStyle(find(root, ".title")).color).toBe(resolve("var(--nol-link)"));
     expect(all(root, ".check-state").map(t => getComputedStyle(t).color)).toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-text-muted)"),
       resolve("var(--nol-status-ok)"), resolve("var(--nol-status-ok)")]);
-    expect(all(root, ".check-icon").map(t => getComputedStyle(t).backgroundColor)).toEqual([resolve("var(--nol-status-failed)"),
+    expect(all(root, ".check-icon").map(t => getComputedStyle(t).color)).toEqual([resolve("var(--nol-status-failed)"),
       resolve("var(--nol-text-muted)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-status-ok)")]);
 
     expect(RightEdge.missesOf(root, RightEdge.endOf(find(root, ".check-state")), [".pr .line .open"])).toEqual([]);
     await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-pull-request-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows each check state's glyph from the kit, the spinner while it runs, in its colour and named beside it, in %s mode",
+    async mode => {
+    const fixture = await openAsync(mode, HostSignIn.signedIn(account), everyState);
+    const root: HTMLElement = fixture.nativeElement;
+    const muted: string = resolve("var(--nol-text-muted)");
+
+    const glyphOf = (icon: HTMLElement): string | null => icon.localName === "nol-spinner" ? "spinner" : icon.textContent;
+
+    expect(all(root, ".check").map(t => [glyphOf(find(t, ".check-icon")), getComputedStyle(find(t, ".check-icon")).color, find(t, ".check-state").textContent]))
+      .toEqual([["cancel", resolve("var(--nol-status-failed)"), "Failed"], ["spinner", muted, "Running"], ["radio_button_unchecked", muted, "Queued"],
+        ["check_circle", resolve("var(--nol-status-ok)"), "Passed"], ["block", muted, "Skipped"]]);
+    expect(all(root, ".check-icon").map(t => getComputedStyle(t).maskImage)).toEqual(["none", "none", "none", "none", "none"]);
+    await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-check-states-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("draws each pull request state's icon in GitHub's colour for that state, in %s mode", async mode => {
@@ -376,11 +398,25 @@ describe("GitHubHostRowComponent in the kit's look", () => {
     const text = resolve("CanvasText");
     const card = getComputedStyle(find(root, ".pr"));
 
-    expect([getComputedStyle(find(root, ".state")).backgroundColor, ...all(root, ".check-icon").map(t => getComputedStyle(t).backgroundColor)])
+    expect([getComputedStyle(find(root, ".state")).backgroundColor, ...all(root, ".check-icon").map(t => getComputedStyle(t).color)])
       .toEqual([text, text, text, text, text]);
     expect([getComputedStyle(find(root, ".title")).color, card.borderTopStyle]).toEqual([resolve("LinkText"), "solid"]);
     expect(all(root, ".check-state").map(t => getComputedStyle(t).color)).toEqual([text, text, text, text]);
 
     await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-pull-request-forced.png` });
+  });
+
+  it("shows each check state's glyph and the spinner in the system's text colour, in forced colours", async () => {
+    await emulateForcedColorsAsync("active");
+    const fixture = await openAsync(ThemeMode.Light, HostSignIn.signedIn(account), everyState);
+    const root: HTMLElement = fixture.nativeElement;
+    const text = resolve("CanvasText");
+
+    const icons: readonly HTMLElement[] = all(root, ".check-icon");
+
+    expect([icons.map(t => t.localName === "nol-spinner" ? "spinner" : t.textContent), icons.map(t => getComputedStyle(t).color)])
+      .toEqual([["cancel", "spinner", "radio_button_unchecked", "check_circle", "block"], [text, text, text, text, text]]);
+
+    await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-check-states-forced.png` });
   });
 });

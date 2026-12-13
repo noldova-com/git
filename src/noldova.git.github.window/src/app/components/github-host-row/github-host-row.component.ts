@@ -37,13 +37,6 @@ import { SignInEvents } from "../../services/sign-in-events.ts";
 export class GitHubHostRowComponent implements OnInit {
   private static readonly WORST_FIRST: readonly CheckState[] = [CheckState.Failed, CheckState.Running, CheckState.Queued, CheckState.Succeeded,
     CheckState.Neutral];
-  private static readonly CHECK_ICONS: Readonly<Record<CheckState, string>> = {
-    [CheckState.Failed]: GitHubHostRowComponent.imageOf(Resources.checkFailedOcticon),
-    [CheckState.Running]: GitHubHostRowComponent.imageOf(Resources.checkRunningOcticon),
-    [CheckState.Queued]: GitHubHostRowComponent.imageOf(Resources.checkQueuedOcticon),
-    [CheckState.Succeeded]: GitHubHostRowComponent.imageOf(Resources.checkSucceededOcticon),
-    [CheckState.Neutral]: GitHubHostRowComponent.imageOf(Resources.notPlannedOcticon)
-  };
   private readonly attempt: WritableSignal<number> = signal<number>(0);
   private shownQuery: BranchQuery | null = null;
   private signInEvents: number = 0;
@@ -154,7 +147,7 @@ export class GitHubHostRowComponent implements OnInit {
   }
 
   protected checkIconOf(check: HostCheck): string {
-    return Resources.formatCssUrl(GitHubHostRowComponent.CHECK_ICONS[check.state]);
+    return Resources.checkIcons[check.state];
   }
 
   protected checkLabelOf(check: HostCheck): string {
@@ -332,9 +325,5 @@ export class GitHubHostRowComponent implements OnInit {
 
   private static isSameBranch(a: BranchQuery | null, b: BranchQuery | null): boolean {
     return Object.isNull(a) || Object.isNull(b) ? a === b : a.host === b.host && a.path === b.path && a.branch === b.branch;
-  }
-
-  private static imageOf(svg: string): string {
-    return Resources.svgImagePrefix + encodeURIComponent(svg);
   }
 }

@@ -17,6 +17,7 @@ import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, typ
 import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
   TooltipDirective } from "@noldova/ui.components.angular";
 
+import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import { GitChangeActions } from "../../models/git-change-actions.ts";
 import { GitChangeLines } from "../../models/git-change-lines.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
@@ -37,6 +38,7 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
   styleUrl: "./git-diff-document.component.css"
 })
 export class GitDiffDocumentComponent {
+  private static readonly COMING: readonly GitViewPhase[] = [GitViewPhase.NoFolder, GitViewPhase.Loading];
   public static readonly diffRunner: InjectionToken<IBackgroundRunner> = new InjectionToken<IBackgroundRunner>("GitDiffDocumentComponent.diffRunner");
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -67,6 +69,9 @@ export class GitDiffDocumentComponent {
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
   private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
+  // The view's folder status is still coming, so whether an empty side is missing isn't known yet.
+  private readonly statusComing: Signal<boolean> = computed(() => this.state.folder() === this.target().folder
+    && GitDiffDocumentComponent.COMING.includes(this.state.phase()));
   private readonly removedWhole: Signal<boolean> = computed(() => this.missing() || this.entryIs(this.target().staged ? t => t.index === FileState.Deleted
     : t => t.worktree === FileState.Deleted));
   private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
@@ -94,6 +99,7 @@ export class GitDiffDocumentComponent {
     effect(() => {
       const target: GitDiffTarget = this.target();
       this.status();
+      this.statusComing();
       untracked(() => {
         this.resumeSave();
         void this.readAsync(target);
@@ -157,7 +163,7 @@ export class GitDiffDocumentComponent {
     const read: number = ++this.reads;
     try {
       const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged);
-      if (read !== this.reads || (!isReload && this.isHeld()))
+      if (read !== this.reads || (!isReload && this.isHeld()) || this.waitsForSide(texts))
         return;
       this.readFailure.set(null);
       this.binary.set(texts.binary);
@@ -170,6 +176,11 @@ export class GitDiffDocumentComponent {
       if (read === this.reads)
         this.readFailure.set(GitViewStateService.messageOf(error));
     }
+  }
+
+  // A first view drawn with both sides before the status says one is missing would flash two panes, so it waits for the status, which reads the texts again.
+  private waitsForSide(texts: GitFileTexts): boolean {
+    return Object.isNull(this.view()) && this.statusComing() && !texts.missing && (texts.original.length === 0 || texts.modified.length === 0);
   }
 
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
