@@ -38,7 +38,7 @@ export class FocusKeeper {
         // A list leaves no row chosen when the pressed one's row goes, as the row after it is a file the person never picked.
         if (!Object.isNull(row) && !row.isConnected && !Object.isNull(rest) && rest.isConnected && root.contains(rest)) {
           stop();
-          rest.focus();
+          rest.focus({ preventScroll: true });
           return;
         }
         const survivor: FocusSurvivor | null = FocusKeeper.survivorOf(places);
