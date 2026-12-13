@@ -19,6 +19,7 @@ import { userEvent } from "vitest/browser";
 
 import { GitFileGroupComponent } from "../../../../src/app/components/git-file-group/git-file-group.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { DiffRowBuilds } from "../../../fixtures/diff-row-builds.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -299,7 +300,6 @@ describe("GitFileGroupComponent", () => {
     }, ".body", [TooltipFixture.atOnce]);
     onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     view.element.style.width = "16rem";
-    const name: HTMLElement = view.find(`${group} li:has(.file) .name`);
     view.find(`${group} li:has(.file) .expand`).click();
     await view.waitForAsync(`${group} .hunk-action`);
     const diff: HTMLElement = view.find(`${group} .diff`);
@@ -318,12 +318,42 @@ describe("GitFileGroupComponent", () => {
     await view.tooltipsWhileHoveringAsync([diff], "");
     view.element.style.width = "60rem";
     await view.untilAsync(() => text.scrollWidth <= text.clientWidth);
-    const fitting: readonly string[] = await view.tooltipsWhileHoveringAsync([text, name], "docs/c.md");
+    const fitting: readonly string[] = await view.tooltipsWhileHoveringAsync([text, view.find(`${group} li:has(.file) .expand`)], Resources.hideDiffLabel);
 
     expect(overflows).toBe(true);
     expect([atStart, scrolled].flatMap(t => [t.gap >= 0.5 - tolerance, t.inset > 0, t.end >= 0])).toEqual([true, true, true, true, true, true]);
     expect(moved).toBeLessThan(0.125);
-    expect([cut, ellipsis, fitting]).toEqual([[full], "ellipsis", ["docs/c.md"]]);
+    expect([cut, ellipsis, fitting]).toEqual([[full], "ellipsis", [Resources.hideDiffLabel]]);
+  });
+
+  it("shows a file row's name in a tooltip only while it is cut, never its path, and keeps the path in the row's accessible name, in the tree and in the list",
+    async () => {
+    const long: string = "a-file-name-far-too-long-for-a-narrow-git-panel.md";
+    const shown: readonly StatusEntry[] = [GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified),
+      GitFixtures.entry(`docs/${long}`, FileState.Unmodified, FileState.Modified)];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(shown).toJson() }, ".body",
+      [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    view.element.style.width = "16rem";
+    const spokenOf = (button: HTMLElement): string => {
+      const copy: HTMLElement = button.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("[aria-hidden='true']").forEach(t => t.remove());
+      return copy.textContent ?? "";
+    };
+    const seen: unknown[] = [];
+
+    for (const layout of [GitFileLayout.Tree, GitFileLayout.List]) {
+      view.state.fileLayout.set(layout);
+      await view.fixture.whenStable();
+      const fitting: HTMLButtonElement = view.fileName("docs/c.md");
+      const cut: HTMLButtonElement = view.fileName(long);
+      const moveAll: HTMLElement | null | undefined = fitting.closest("nol-git-file-group")?.querySelector<HTMLElement>(".move-all");
+      AppearanceFixture.expectTruncates(GitFileRows.partOf(cut, ".path"));
+      const hovered: readonly string[] = await view.tooltipsWhileHoveringAsync([fitting, ...moveAll ? [moveAll] : []], Resources.stageAllLabel);
+      seen.push([spokenOf(fitting).includes("docs/c.md"), spokenOf(cut).includes(`docs/${long}`), hovered, await view.tooltipsWhileHoveringAsync([cut], long)]);
+    }
+
+    expect(seen).toEqual([[true, true, [Resources.stageAllLabel], [long]], [true, true, [Resources.stageAllLabel], [long]]]);
   });
 
   it("colors an open diff's code as the editor does, its signs plain and its lines on their added and removed backgrounds, reading only the open diff's lines", async () => {
