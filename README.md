@@ -182,7 +182,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/tools/git-read-tool.test.ts` | 1.6 s | 2 tests run a read tool through Noldova Desktop's tool registry and real git. |
 | `src/noldova.git/tests/tools/tool-text.test.ts` | 1.5 s | 3 tests cut long reads to the agent's limit, item by item. |
 | `src/noldova.git/tests/services/file-texts.reader.test.ts` | 1.5 s | 6 tests read the real index's texts against the worktree's files, with line-ending conversion, folder links and large files. |
-| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-focus.spec.ts` | 1.5 s | 5 specs focus the file rows in a browser by mouse, script and keyboard, in forced colours too. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-focus.spec.ts` | 2.0 s | 7 specs focus the file rows in a browser by mouse, script and keyboard, in forced colours too. |
 | `src/noldova.git.window/tests/app/components/git-pull-request-files/git-pull-request-files-look.spec.ts` | 1.4 s | 4 look tests draw a pull request's folder, file and conflict rows in both modes. |
 | `src/noldova.git.window/tests/app/components/git-commit-detail/git-commit-detail.component.spec.ts` | 1.4 s | 37 specs render a commit's details in a browser, its message, files, parents and their diffs. |
 | `src/noldova.git/tests/services/save-file.writer.test.ts` | 1.3 s | 17 tests save edited files in real repositories, keeping their line endings and byte order mark, and refuse each unsafe write. |

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileState } from "@noldova/git.protocol";
+import { FileState, LineKind } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
-import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import { RowFocusStep } from "../../../fixtures/row-focus-step.fixture.ts";
 import { RowOutline } from "../../../fixtures/row-outline.fixture.ts";
@@ -116,6 +116,34 @@ describe("GitFileGroupComponent's row focus", () => {
     const refocused: readonly unknown[] = [document.activeElement === name, name.matches(":focus-visible"), RowOutline.of(file).style, GitFileRows.actionsShownOf(file)];
 
     expect([tabbed, refocused]).toEqual([[true, "solid"], [true, true, "none", true]]);
+  });
+
+  it.each(AppearanceFixture.modes)("leaves a row whose diff a click hid unfilled and unoutlined once the pointer is on another row, its focused Hide diff "
+    + "still shown, in %s mode and in forced colours", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["a.ts", "b.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson(),
+      "git.diff": GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson()
+    });
+    const rows: NodeListOf<HTMLElement> = view.find("nol-git-file-group").querySelectorAll<HTMLElement>(".file");
+    const clicked: HTMLElement = rows.item(0);
+    const hovered: HTMLElement = rows.item(1);
+    const rest: string = getComputedStyle(clicked).backgroundColor;
+    const toggle: HTMLElement = GitFileRows.partOf(clicked, ".expand");
+    await PointerFixture.hoverAsync(clicked);
+    await userEvent.click(toggle);
+    await view.untilAsync(() => clicked.classList.contains("open"));
+    await userEvent.click(toggle);
+    await view.untilAsync(() => !clicked.classList.contains("open"));
+    await PointerFixture.hoverAsync(hovered);
+    const looks: readonly unknown[] = [document.activeElement === toggle, getComputedStyle(clicked).backgroundColor, GitFileRows.actionsShownOf(clicked),
+      getComputedStyle(hovered).backgroundColor === rest];
+    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+    const outlines: readonly string[] = [RowOutline.of(clicked).style, RowOutline.of(hovered).style];
+
+    expect(looks).toEqual([true, rest, true, false]);
+    expect(outlines).toEqual(["none", "dashed"]);
   });
 
   it("outlines a row Tab focuses in Highlight, twice the border's width, in forced colours", async () => {
