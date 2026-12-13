@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.47
+
+- The diff document draws an added or deleted file with its one side from the first frame. Its first read waits for the Git view's status while one side is empty, instead of showing two panes for a moment and then dropping to one (#548, #544).
+- A file row in the Git panel's Staged and Changes lists no longer shows its whole path as a tooltip. It shows the file name only while an ellipsis cuts it, and the row's accessible name still carries the path (#551, #549).
+- A pull request's check rows, on GitHub and Azure DevOps, take each state's glyph from the UI kit with the state named beside it: a spinner while running, a hollow circle while queued, then passed, failed and skipped glyphs. A running check no longer reads as an idle grey dot (#552, #547).
+- Pressing a file's stage or unstage button with the pointer leaves no row chosen once that row leaves its list, while staging from the keyboard keeps the focus on the next row. Each file row's action buttons form a named group (#546, #543).
+- Every panel's right edge, and the history toolbar's, follows the UI kit's `--nol-content-padding-inline` instead of a fixed 0.75rem, so it lines up with the content edge under the dock's tabs. A commit message's lines are 1.5 high, as the kit's Markdown paragraphs are (#554, #553).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.51 instead of 0.0.47, and the three modules need Noldova Desktop 0.0.51 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.51 instead of 0.0.47, and on the UI kit, `@noldova/ui.components.angular`, 0.0.80 instead of 0.0.76 (#525, #531, #537, #535, #539, #554).
+
 ## 0.0.46
 
 - The Git view's file and folder rows, in its file groups and in the diff document's file list, take their height from the UI kit's `--nol-tree-row-height`, with 1.625rem where no theme sets it, so a host that makes its trees denser gets the Git view's rows the same height. The space between rows stays 0.125rem. A long file group measures its row step again whenever that height changes, including when a group first drawn hidden is shown (#527, #526).
