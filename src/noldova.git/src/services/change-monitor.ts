@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
-import { access, readdir, rm, writeFile } from "node:fs/promises";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import timers from "node:timers";
 
@@ -30,12 +30,14 @@ import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FolderTreeWatch } from "./folder-tree-watch.ts";
 import { IgnoredPaths } from "./ignored-paths.ts";
+import { IndexGitlinks } from "./index-gitlinks.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { StatusReader } from "./status.reader.ts";
 
 export class ChangeMonitor {
   private readonly statuses: StatusReader;
   private readonly ignored: IgnoredPaths;
+  private readonly gitlinks: IndexGitlinks;
   private readonly treeWatch: TreeWatch;
   private readonly home: HomeFolder;
   private readonly log: IModuleLog;
@@ -51,6 +53,7 @@ export class ChangeMonitor {
     home: HomeFolder, clock: IClock = new SystemClock()) {
     this.statuses = new StatusReader(runner);
     this.ignored = new IgnoredPaths(runner);
+    this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;
     this.home = home;
     this.log = log;
@@ -164,18 +167,19 @@ export class ChangeMonitor {
   }
 
   // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
-  // worktree since that read began and noticed nothing, even once the events of changes made before the click have had time to arrive.
-  // Otherwise null, and the write reads: so does one in a repository with submodules, whose heads move in git folders outside the watch,
-  // and one whose status reads quicker than that wait.
+  // worktree since that read began and noticed nothing, even once every event of a change made before the click has come, as a file written
+  // at the click shows by coming back. Otherwise null, and the write reads: so does one in a repository with submodules or other gitlinks,
+  // whose heads move in git folders outside the watch, one whose git folder lies outside the watched tree, and one whose status reads
+  // quicker than events are given to arrive.
   public async vouchAsync(key: string, basedOn: string, signal?: AbortSignal): Promise<GitStatus | null> {
     const watched = this.worktrees.get(key);
     const seen = watched?.seen ?? null;
     if (Object.isUndefined(watched) || Object.isNull(seen) || !this.vouches(watched, seen, basedOn)
-      || seen.readAt - seen.mark.startedAt <= Resources.eventDeliveryMilliseconds || await ChangeMonitor.hasSubmodulesAsync(watched, seen.status))
+      || seen.readAt - seen.mark.startedAt <= Resources.eventDeliveryMilliseconds || await this.hasSubmodulesAsync(watched, seen.status, signal))
       return null;
     const stops = Object.isUndefined(signal) ? watched.stop.signal : AbortSignal.any([signal, watched.stop.signal]);
-    await ChangeMonitor.waitAsync(Resources.eventDeliveryMilliseconds, stops);
-    return signal?.aborted !== true && this.vouches(watched, seen, basedOn) ? seen.status : null;
+    const isSynced = await this.syncTreeAsync(watched, stops);
+    return isSynced && signal?.aborted !== true && this.vouches(watched, seen, basedOn) ? seen.status : null;
   }
 
   public async disposeAsync(): Promise<void> {
@@ -192,14 +196,39 @@ export class ChangeMonitor {
       && this.clock.now() - seen.readAt <= Resources.vouchAgeMilliseconds;
   }
 
-  private static async hasSubmodulesAsync(watched: WatchedWorktree, status: GitStatus): Promise<boolean> {
-    if (status.entries.some(t => !Object.isNull(t.submodule)))
-      return true;
-    try {
-      await access(path.join(watched.folders.top, Resources.submodulesFile));
-      return true;
-    } catch {
+  // A .gitmodules file or index that can't be read counts as holding submodules, so the write reads again.
+  private async hasSubmodulesAsync(watched: WatchedWorktree, status: GitStatus, signal: AbortSignal | undefined): Promise<boolean> {
+    return status.entries.some(t => !Object.isNull(t.submodule))
+      || await FilePresence.existsAsync(path.join(watched.folders.top, Resources.submodulesFile)).catch(() => true)
+      || await this.gitlinks.hasAsync(watched.folders.top, signal).catch(() => true);
+  }
+
+  // Confirms that the tree watch has given every event of a change made before now: a watch gives its events in order, so once the event of
+  // a file written now in the git folder comes back, any earlier change's has come too. False when it doesn't come back in time, or the git
+  // folder lies outside the watched tree, so the write reads again.
+  private async syncTreeAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<boolean> {
+    const relative = path.relative(watched.worktree, watched.folders.gitFolder);
+    if (relative === Resources.parentFolder || relative.startsWith(`${Resources.parentFolder}${path.sep}`) || path.isAbsolute(relative))
       return false;
+    const name = Resources.formatWatchCookie(randomUUID(), "");
+    const file = path.join(watched.folders.gitFolder, name);
+    const seen = Promise.withResolvers<boolean>();
+    const done = new AbortController();
+    watched.syncs.set(name, () => seen.resolve(true));
+    this.cookies.add(file);
+    try {
+      await writeFile(file, "", { flag: "wx" });
+      const timedOut = ChangeMonitor.waitAsync(Resources.eventDeliveryMilliseconds, AbortSignal.any([signal, done.signal])).then(() => false);
+      return await Promise.race([seen.promise, timedOut]);
+    } catch (error) {
+      if (!FilePresence.isUnwritable(error))
+        throw error;
+      return false;
+    } finally {
+      done.abort();
+      watched.syncs.delete(name);
+      await rm(file, { force: true });
+      this.cookies.delete(file);
     }
   }
 
@@ -286,6 +315,10 @@ export class ChangeMonitor {
   }
 
   private noteTreeChange(watched: WatchedWorktree, name: string | null): void {
+    if (!Object.isNull(name) && path.basename(name).startsWith(Resources.watchCookiePrefix)) {
+      watched.syncs.get(path.basename(name))?.();
+      return;
+    }
     watched.noticed += 1;
     if (Object.isNull(watched.poll))
       return;

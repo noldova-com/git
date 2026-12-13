@@ -25,8 +25,10 @@ import { HomeFolder } from "../../src/models/home-folder.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { ChangeMonitor } from "../../src/services/change-monitor.ts";
+import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
 import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
+import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -66,6 +68,7 @@ describe("ChangeMonitor", () => {
   const DEBOUNCE = 200;
   const POLL = 5_000;
   const TOUCH = 100;
+  const DELIVERY = Resources.eventDeliveryMilliseconds;
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
@@ -107,7 +110,7 @@ describe("ChangeMonitor", () => {
     const originalClear = timers.clearTimeout;
     vi.spyOn(timers, "setTimeout").mockImplementation((...values: Parameters<typeof timers.setTimeout>) => {
       const [handler, delay] = values;
-      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH)
+      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY)
         return original(...values);
       const wait: IHeldWait = { milliseconds: delay, fire: (): void => handler(), timer: original(() => undefined, 2_147_483_647), isCleared: false, isTaken: false };
       waits.push(wait);
@@ -1021,17 +1024,25 @@ describe("ChangeMonitor", () => {
     const sleepAsync = (milliseconds: number): Promise<void> => new Promise(resolve => {
       timers.setTimeout(resolve, milliseconds);
     });
+    const boundedAsync = async (isDone: () => boolean, missing: string): Promise<void> => {
+      for (let tries = 0; !isDone(); tries++) {
+        assert.ok(tries < 250, missing);
+        await sleepAsync(20);
+      }
+    };
     const quietAsync = async (): Promise<void> => {
-      for (let noticed = -1; noticed !== monitor.markOf(KEY).noticed;) {
+      for (let noticed = -1, rounds = 0; noticed !== monitor.markOf(KEY).noticed; rounds++) {
+        assert.ok(rounds < 10, "The watch kept noticing changes for 10 s.");
         noticed = monitor.markOf(KEY).noticed;
         await sleepAsync(1_000);
       }
     };
-    const shownAsync = async (treeWatch: TreeWatch = TreeWatch.Whole): Promise<FSWatcher> => {
+    const shownAsync = async (treeWatch: TreeWatch = TreeWatch.Whole, worktree: string = repository.folder,
+      at: RepositoryFolders = folders()): Promise<FSWatcher> => {
       monitor = monitorOf(treeWatch);
       cleanUps.add(() => monitor.disposeAsync());
       const from = vi.mocked(watch).mock.results.length;
-      monitor.watch(KEY, repository.folder, folders());
+      monitor.watch(KEY, worktree, at);
       await startedAsync();
       monitor.setVisible(KEY, true);
       await fireNextAsync(DEBOUNCE);
@@ -1050,9 +1061,19 @@ describe("ChangeMonitor", () => {
       monitor.remember(KEY, mark, read);
       return read;
     };
-    const noticedAsync = async (from: number): Promise<void> => {
-      while (monitor.markOf(KEY).noticed === from)
-        await sleepAsync(20);
+    const noticedAsync = (from: number): Promise<void> => boundedAsync(() => monitor.markOf(KEY).noticed !== from, "The watch noticed no change.");
+    // Keeps the file each vouch writes at the click from the disk, so its event never comes unless a test sends it; answers their names.
+    const withheldCookies = async (): Promise<string[]> => {
+      const { writeFile: write } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+      const names: string[] = [];
+      vi.mocked(writeFile).mockImplementation(async (file, ...rest) => {
+        if (Object.isString(file) && path.dirname(file) === repository.gitFolder && path.basename(file).startsWith(Resources.watchCookiePrefix)) {
+          names.push(path.basename(file));
+          return;
+        }
+        await write(file, ...rest);
+      });
+      return names;
     };
 
     test("vouches for a slow read while nothing moved until it is 5 s old, only for its own fingerprint, never for a quick read", async () => {
@@ -1075,24 +1096,51 @@ describe("ChangeMonitor", () => {
       const status = await rememberAsync();
       const kept = new AbortController();
       const vouched = await monitor.vouchAsync(KEY, status.fingerprint, kept.signal);
+      await withheldCookies();
       const cancelled = new AbortController();
       const vouching = monitor.vouchAsync(KEY, status.fingerprint, cancelled.signal);
-      await sleepAsync(Resources.eventDeliveryMilliseconds / 2);
+      await nextWaitAsync(DELIVERY);
       cancelled.abort();
 
       assert.deepEqual([vouched === status, await vouching], [true, null]);
     });
 
-    test("vouches for nothing when a change's event arrives while it waits at the click, though the read was long settled", async () => {
+    test("vouches for nothing when a change's event comes before that of the file it writes at the click, though the read had long settled", async () => {
       const tree = await shownAsync();
       const status = await rememberAsync();
       now += 2_000;
+      const names = await withheldCookies();
 
       const vouching = monitor.vouchAsync(KEY, status.fingerprint);
-      await sleepAsync(Resources.eventDeliveryMilliseconds / 2);
+      await nextWaitAsync(DELIVERY);
       tree.emit("change", "change", "a.txt");
+      tree.emit("change", "rename", path.join(".git", names[0] ?? ""));
 
-      assert.equal(await vouching, null);
+      assert.deepEqual([names.length, await vouching], [1, null]);
+    });
+
+    test("vouches only once the event of the file it writes at the click comes back, and for nothing when it doesn't come in time", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const names = await withheldCookies();
+
+      const confirmed = monitor.vouchAsync(KEY, status.fingerprint);
+      await nextWaitAsync(DELIVERY);
+      tree.emit("change", "rename", path.join(".git", names[0] ?? ""));
+      const vouched = await confirmed;
+      const unconfirmed = monitor.vouchAsync(KEY, status.fingerprint);
+      (await nextWaitAsync(DELIVERY)).fire();
+
+      assert.deepEqual([names.length, vouched === status, await unconfirmed], [2, true, null]);
+    });
+
+    test("vouches for nothing in a linked worktree, whose git folder lies outside the watched tree", async () => {
+      const linked = path.join(repository.root, "linked");
+      await repository.runGitAsync(["worktree", "add", "-q", linked]);
+      await shownAsync(TreeWatch.Whole, linked, new RepositoryFolders(linked, path.join(repository.gitFolder, "worktrees", "linked"), repository.gitFolder));
+      const status = await rememberAsync();
+
+      assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
     });
 
     test("vouches for nothing once the watch notices a change in the worktree, though a refresh is yet to read it", async () => {
@@ -1166,8 +1214,7 @@ describe("ChangeMonitor", () => {
       const checks = Promise.withResolvers<boolean>();
       const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync").mockReturnValueOnce(checks.promise);
       tree.emit("change", "change", "a.txt");
-      while (checking.mock.calls.length === 0)
-        await sleepAsync(20);
+      await boundedAsync(() => checking.mock.calls.length > 0, "The watch started no ignore check.");
       const status = await rememberAsync();
       const whileChecking = await monitor.vouchAsync(KEY, status.fingerprint);
       checks.resolve(false);
@@ -1181,8 +1228,7 @@ describe("ChangeMonitor", () => {
       });
       tree.emit("change", "rename", null);
       await fireNextAsync(DEBOUNCE);
-      while (reading.mock.calls.length === 0)
-        await sleepAsync(20);
+      await boundedAsync(() => reading.mock.calls.length > 0, "The refresh read no status.");
       const again = await rememberAsync();
       const whileRefreshing = await monitor.vouchAsync(KEY, again.fingerprint);
       refreshes.resolve();
@@ -1210,6 +1256,32 @@ describe("ChangeMonitor", () => {
       await rememberAsync(withSubmodule);
 
       assert.deepEqual([without === read, await monitor.vouchAsync(KEY, read.fingerprint)], [true, null]);
+    });
+
+    test("vouches for nothing with a clean gitlink in the index, an embedded repository though the repository has no .gitmodules", async () => {
+      const head = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await repository.runGitAsync(["update-index", "--add", "--cacheinfo", `160000,${head},vendor`]);
+      await repository.runGitAsync(["commit", "-q", "-m", "Record an embedded repository"]);
+      await mkdir(path.join(repository.folder, "vendor"));
+      await shownAsync();
+      const status = await rememberAsync();
+
+      assert.deepEqual([status.entries.some(t => t.path === "vendor"), await monitor.vouchAsync(KEY, status.fingerprint)], [false, null]);
+    });
+
+    test("vouches for nothing when it can't tell whether .gitmodules is there, nor when it can't list the index", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const exists = FilePresence.existsAsync.bind(FilePresence);
+      const checking = vi.spyOn(FilePresence, "existsAsync").mockImplementation(async (file, mode) => path.basename(file) === Resources.submodulesFile
+        ? await Promise.reject(Object.assign(new Error("Access is denied."), { code: "EACCES" }))
+        : await exists(file, mode));
+      const denied = await monitor.vouchAsync(KEY, status.fingerprint);
+      checking.mockRestore();
+      vi.spyOn(IndexGitlinks.prototype, "hasAsync").mockRejectedValueOnce(new Error("The index couldn't be listed."));
+      const unlisted = await monitor.vouchAsync(KEY, status.fingerprint);
+
+      assert.deepEqual([denied, unlisted, await monitor.vouchAsync(KEY, status.fingerprint) === status], [null, null, true]);
     });
 
     test("vouches for nothing once a watcher fails, nor where the tree isn't watched whole", async () => {

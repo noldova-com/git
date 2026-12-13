@@ -34,6 +34,7 @@ export class WatchedWorktree {
   public isTreeWatched: boolean = false;
   public folderTree: FolderTreeWatch | null = null;
   public readonly changed: Set<string> = new Set();
+  public readonly syncs: Map<string, () => void> = new Map();
   public treeQuiet: NodeJS.Timeout | null = null;
   public treeLongest: NodeJS.Timeout | null = null;
   public running: Promise<void> = Promise.resolve();
