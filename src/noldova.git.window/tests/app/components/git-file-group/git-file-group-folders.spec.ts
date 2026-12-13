@@ -35,7 +35,7 @@ describe("GitFileGroupComponent's folder rows", () => {
 
     const folder: string = GitFixtures.folder;
     expect(labels).toEqual(["Unstage src", "Stage docs", "Stage src", "Stage src/app", "Stage srcs"]);
-    expect(tooltips).toEqual(["docs", "Discard changes to docs", "Stage docs"]);
+    expect(tooltips).toEqual(["Discard changes to docs", "Stage docs"]);
     expect(view.all(".folder-row .discard").map(t => t.getAttribute("aria-label"))).toEqual(["Discard changes to docs", "Discard changes to src", "Discard changes to src/app",
       "Discard changes to srcs"]);
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
