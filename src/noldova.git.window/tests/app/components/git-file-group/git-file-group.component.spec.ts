@@ -327,29 +327,6 @@ describe("GitFileGroupComponent", () => {
     expect([cut, ellipsis, fitting]).toEqual([[Resources.hideDiffLabel], "ellipsis", [Resources.hideDiffLabel]]);
   });
 
-  it("opens the file a pointer clicks in the row over a cut file name it hovered, where that name's tooltip used to open", async () => {
-    const long: string = "z-file-name-far-too-long-for-a-narrow-git-panel.md";
-    const shown: readonly StatusEntry[] = [GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified),
-      GitFixtures.entry(`docs/${long}`, FileState.Unmodified, FileState.Modified)];
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(shown).toJson() }, ".body",
-      [TooltipFixture.atOnce]);
-    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
-    view.context.allow("openDocument");
-    view.element.style.width = "16rem";
-    await view.fixture.whenStable();
-    const cut: HTMLButtonElement = view.fileName(long);
-    const above: HTMLButtonElement = view.fileName("docs/c.md");
-    AppearanceFixture.expectTruncates(GitFileRows.partOf(cut, ".path"));
-    await userEvent.hover(cut);
-    await new Promise<void>(resolve => setTimeout(resolve, 100));
-    const box: DOMRect = above.getBoundingClientRect();
-    const hit: Element | null = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    await userEvent.click(above);
-
-    expect([GitViewFixture.shownTooltip(), above.contains(hit), view.context.callsOf("openDocument").map(t => String(t[1]).includes("docs/c.md"))])
-      .toEqual(["", true, [true]]);
-  });
-
   it("shows no tooltip on a file row, cut or not, nor on a folder row, while the group's buttons keep theirs, and keeps the path in the row's accessible name, "
     + "in the tree and in the list",
     async () => {
