@@ -552,20 +552,21 @@ describe("GitViewComponent", () => {
     const placeOf = (): string => [pane.scrollTop, header?.getBoundingClientRect().top, above?.getBoundingClientRect().top].join();
     const before: string = placeOf();
     const frames: string[] = [];
-    let isWatching: boolean = true;
     const watch = (): void => {
       frames.push(placeOf());
-      if (isWatching)
-        requestAnimationFrame(watch);
+      frame = requestAnimationFrame(watch);
     };
-    requestAnimationFrame(watch);
-    entries = [GitFileRows.staged("s.ts"), GitFileRows.staged("f04.ts"), ...paths.filter(t => t !== "f04.ts").map(t => GitFileRows.changed(t))];
-    rows.rowOf("f04.ts")?.querySelector<HTMLElement>(".name")?.focus();
-    await rows.pointAsync(rows.rowOf("f04.ts")?.querySelector(".move"), () => Object.isUndefined(rows.rowOf("f04.ts")));
-    await Wait.until(() => frames.length >= 10);
-    const settled: number = frames.length;
-    await Wait.until(() => frames.length >= settled + 5);
-    isWatching = false;
+    let frame: number = requestAnimationFrame(watch);
+    try {
+      entries = [GitFileRows.staged("s.ts"), GitFileRows.staged("f04.ts"), ...paths.filter(t => t !== "f04.ts").map(t => GitFileRows.changed(t))];
+      rows.rowOf("f04.ts")?.querySelector<HTMLElement>(".name")?.focus();
+      await rows.pointAsync(rows.rowOf("f04.ts")?.querySelector(".move"), () => Object.isUndefined(rows.rowOf("f04.ts")));
+      await Wait.until(() => frames.length >= 10);
+      const settled: number = frames.length;
+      await Wait.until(() => frames.length >= settled + 5);
+    } finally {
+      cancelAnimationFrame(frame);
+    }
 
     expect([pane.scrollTop > 0, frames.filter(t => t !== before), document.activeElement === groupOf("Changes")?.querySelector(".segments")])
       .toEqual([true, [], true]);

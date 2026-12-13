@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.49
+
+- Staging or unstaging a file with the pointer no longer scrolls the Git pane. Once the pressed row left its list, the list took the focus and the browser scrolled the list's top to the pane's top, so the repository row, the branch card and the group headers left the view; the list now takes the focus without scrolling (#567, #566).
+
 ## 0.0.48
 
 - Staging or unstaging from the Git view no longer reads the whole status again first when the change monitor can vouch that nothing changed since the status the click was based on: the whole tree is watched with no watcher failed, the repository has no submodule, nothing was noticed or written since that read began, and the read ended at most 5 s ago. The monitor writes a file in the git folder at the click and waits up to 500 ms for its event, so every earlier change has been seen. On Windows with 25,000 changes this saves about 1 s of a stage. A discard, every other write and a teammate's ask still read (#532, #436, #533).
