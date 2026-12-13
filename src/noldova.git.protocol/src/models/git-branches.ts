@@ -57,8 +57,8 @@ export class GitBranches {
       reader.readStringArray(Resources.branchesField),
       reader.readStringArray(Resources.remotesField),
       reader.readStringArray(Resources.remoteBranchesField),
-      FieldCheck.readModels(reader, Resources.tracksField, GitBranchTrack.fromJson),
-      FieldCheck.readModels(reader, Resources.tipsField, GitBranchTip.fromJson),
+      FieldCheck.readModels(reader, Resources.tracksField, GitBranchTrack.fromReader),
+      FieldCheck.readModels(reader, Resources.tipsField, GitBranchTip.fromReader),
       reader);
   }
 

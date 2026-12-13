@@ -26,7 +26,7 @@ export class GitCommitPaths {
   public static fromJson(value: unknown, path?: string): GitCommitPaths {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitCommitPaths.FIELDS);
-    return new GitCommitPaths(FieldCheck.readModels(reader, Resources.commitsField, GitCommitPath.fromJson), reader);
+    return new GitCommitPaths(FieldCheck.readModels(reader, Resources.commitsField, GitCommitPath.fromReader), reader);
   }
 
   public toJson(): JsonObject {

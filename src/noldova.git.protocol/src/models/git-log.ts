@@ -29,7 +29,7 @@ export class GitLog {
   public static fromJson(value: unknown, path?: string): GitLog {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitLog.FIELDS);
-    return new GitLog(FieldCheck.readModels(reader, Resources.commitsField, GitCommit.fromJson), reader.readBoolean(Resources.truncatedField), reader);
+    return new GitLog(FieldCheck.readModels(reader, Resources.commitsField, GitCommit.fromReader), reader.readBoolean(Resources.truncatedField), reader);
   }
 
   public toJson(): JsonObject {

@@ -30,7 +30,7 @@ export class GitStatusEntries {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitStatusEntries.FIELDS);
 
-    return new GitStatusEntries(FieldCheck.readModels(reader, Resources.entriesField, StatusEntry.fromJson), reader.readBoolean(Resources.moreField), reader);
+    return new GitStatusEntries(FieldCheck.readModels(reader, Resources.entriesField, StatusEntry.fromReader), reader.readBoolean(Resources.moreField), reader);
   }
 
   public toJson(): JsonObject {

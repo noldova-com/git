@@ -29,10 +29,13 @@ export class GitGraphCommit {
   }
 
   public static fromJson(value: unknown, path?: string): GitGraphCommit {
-    const reader = JsonReader.fromValue(value, path);
+    return GitGraphCommit.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitGraphCommit {
     FieldCheck.refuseUnknownFields(reader, GitGraphCommit.FIELDS);
-    return new GitGraphCommit(FieldCheck.readModel(reader, Resources.commitField, GitCommit.fromJson), reader.readString(Resources.emailField),
-      FieldCheck.readModels(reader, Resources.refsField, GitRef.fromJson), reader);
+    return new GitGraphCommit(FieldCheck.readModel(reader, Resources.commitField, GitCommit.fromReader), reader.readString(Resources.emailField),
+      FieldCheck.readModels(reader, Resources.refsField, GitRef.fromReader), reader);
   }
 
   public toJson(): JsonObject {

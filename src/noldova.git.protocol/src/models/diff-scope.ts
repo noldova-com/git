@@ -34,7 +34,10 @@ export class DiffScope {
   }
 
   public static fromJson(value: unknown, path?: string): DiffScope {
-    const reader = JsonReader.fromValue(value, path);
+    return DiffScope.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiffScope {
     FieldCheck.refuseUnknownFields(reader, DiffScope.FIELDS);
     return new DiffScope(
       reader.readOneOf(Resources.kindField, Object.values(DiffScopeKind)),

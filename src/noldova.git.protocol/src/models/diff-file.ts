@@ -91,7 +91,10 @@ export class DiffFile {
   }
 
   public static fromJson(value: unknown, path?: string): DiffFile {
-    const reader = JsonReader.fromValue(value, path);
+    return DiffFile.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiffFile {
     FieldCheck.refuseUnknownFields(reader, DiffFile.FIELDS);
     return new DiffFile(
       reader.readString(Resources.pathField),
@@ -102,8 +105,8 @@ export class DiffFile {
       reader.readNullableString(Resources.oldModeField),
       reader.readNullableString(Resources.newModeField),
       reader.readBoolean(Resources.binaryField),
-      FieldCheck.readNullableModel(reader, Resources.submoduleField, SubmoduleChange.fromJson),
-      FieldCheck.readModels(reader, Resources.hunksField, DiffHunk.fromJson),
+      FieldCheck.readNullableModel(reader, Resources.submoduleField, SubmoduleChange.fromReader),
+      FieldCheck.readModels(reader, Resources.hunksField, DiffHunk.fromReader),
       reader.readBoolean(Resources.truncatedField),
       reader.hasField(Resources.similarityField) ? reader.readInteger(Resources.similarityField) : null,
       reader);

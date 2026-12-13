@@ -30,7 +30,10 @@ export class GitBranchTip {
   }
 
   public static fromJson(value: unknown, path?: string): GitBranchTip {
-    const reader = JsonReader.fromValue(value, path);
+    return GitBranchTip.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitBranchTip {
     FieldCheck.refuseUnknownFields(reader, GitBranchTip.FIELDS);
     return new GitBranchTip(reader.readString(Resources.branchField), reader.readString(Resources.idField), reader.readString(Resources.committedAtField), reader);
   }

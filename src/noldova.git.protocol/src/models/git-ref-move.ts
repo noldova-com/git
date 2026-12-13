@@ -35,7 +35,10 @@ export class GitRefMove {
   }
 
   public static fromJson(value: unknown, path?: string): GitRefMove {
-    const reader = JsonReader.fromValue(value, path);
+    return GitRefMove.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitRefMove {
     FieldCheck.refuseUnknownFields(reader, GitRefMove.FIELDS);
     return new GitRefMove(reader.readString(Resources.nameField), reader.readNullableString(Resources.beforeField), reader.readNullableString(Resources.afterField), reader);
   }

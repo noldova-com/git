@@ -8,10 +8,14 @@
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { JsonReader } from "@noldova/context.json";
+import { describe, it, vi } from "vitest";
 
 import { FileChange } from "../../src/enums/file-change.ts";
+import { LineKind } from "../../src/enums/line-kind.ts";
 import { DiffFile } from "../../src/models/diff-file.ts";
+import { DiffHunk } from "../../src/models/diff-hunk.ts";
+import { DiffLine } from "../../src/models/diff-line.ts";
 import { DiffTotals } from "../../src/models/diff-totals.ts";
 import { GitDiff } from "../../src/models/git-diff.ts";
 
@@ -27,6 +31,20 @@ describe("GitDiff", () => {
     assert.deepEqual([whole.truncated, whole.totals], [false, null]);
     assert.deepEqual(whole.toJson(), { files: [], totalBytes: 0, omittedFiles: 0, truncated: false, totals: null });
     assert.deepEqual(GitDiff.fromJson(JSON.parse(JSON.stringify(whole.toJson()))), whole);
+  });
+
+  it("converts its message to JSON values once, whatever its files, hunks and lines", () => {
+    const hunk = new DiffHunk(0, 0, 1, 2, "", [new DiffLine(LineKind.Added, null, 1, "a"), new DiffLine(LineKind.Added, null, 2, "b")]);
+    const diff = new GitDiff([new DiffFile("a", undefined, "a", undefined, FileChange.Added, null, "100644", false, null, [hunk], false), file], 180, 0, false);
+    const json = diff.toJson();
+    const convert = vi.spyOn(JsonReader, "toJsonValue");
+    try {
+      assert.deepEqual(GitDiff.fromJson(json), diff);
+      assert.equal(convert.mock.calls.length, 1);
+    }
+    finally {
+      convert.mockRestore();
+    }
   });
 
   it("a diff that left files out is truncated, and only a truncated diff has totals", () => {

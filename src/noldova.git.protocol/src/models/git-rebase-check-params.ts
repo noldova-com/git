@@ -33,7 +33,7 @@ export class GitRebaseCheckParams {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitRebaseCheckParams.FIELDS);
     return new GitRebaseCheckParams(reader.readString(Resources.folderField), reader.readString(Resources.ontoField),
-      FieldCheck.readModels(reader, Resources.stepsField, RebaseStep.fromJson), reader);
+      FieldCheck.readModels(reader, Resources.stepsField, RebaseStep.fromReader), reader);
   }
 
   public toJson(): JsonObject {

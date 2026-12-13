@@ -28,7 +28,8 @@ export class GitJournal {
   public static fromJson(value: unknown, path?: string): GitJournal {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitJournal.FIELDS);
-    return new GitJournal(FieldCheck.readModels(reader, Resources.entriesField, GitJournalEntry.fromJson), reader.readBoolean(Resources.checkpointsField), reader);
+    return new GitJournal(FieldCheck.readModels(reader, Resources.entriesField, GitJournalEntry.fromReader),
+      reader.readBoolean(Resources.checkpointsField), reader);
   }
 
   public toJson(): JsonObject {

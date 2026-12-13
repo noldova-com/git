@@ -44,7 +44,10 @@ export class DiffHunk {
   }
 
   public static fromJson(value: unknown, path?: string): DiffHunk {
-    const reader = JsonReader.fromValue(value, path);
+    return DiffHunk.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiffHunk {
     FieldCheck.refuseUnknownFields(reader, DiffHunk.FIELDS);
     return new DiffHunk(
       reader.readInteger(Resources.oldStartField),
@@ -52,7 +55,7 @@ export class DiffHunk {
       reader.readInteger(Resources.newStartField),
       reader.readInteger(Resources.newCountField),
       reader.readString(Resources.headerField),
-      FieldCheck.readModels(reader, Resources.linesField, DiffLine.fromJson),
+      FieldCheck.readModels(reader, Resources.linesField, DiffLine.fromReader),
       reader);
   }
 

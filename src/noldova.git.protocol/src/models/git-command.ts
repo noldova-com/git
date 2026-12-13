@@ -40,7 +40,10 @@ export class GitCommand {
   }
 
   public static fromJson(value: unknown, path?: string): GitCommand {
-    const reader = JsonReader.fromValue(value, path);
+    return GitCommand.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitCommand {
     FieldCheck.refuseUnknownFields(reader, GitCommand.FIELDS);
     return new GitCommand(reader.readString(Resources.idField), reader.readString(Resources.atField), reader.readString(Resources.lineField),
       reader.readNullableInteger(Resources.exitCodeField), reader.readInteger(Resources.millisecondsField), reader);

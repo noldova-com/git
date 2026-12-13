@@ -31,7 +31,10 @@ export class SubmoduleChange {
   }
 
   public static fromJson(value: unknown, path?: string): SubmoduleChange {
-    const reader = JsonReader.fromValue(value, path);
+    return SubmoduleChange.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SubmoduleChange {
     FieldCheck.refuseUnknownFields(reader, SubmoduleChange.FIELDS);
     return new SubmoduleChange(
       reader.readNullableString(Resources.oldCommitField),

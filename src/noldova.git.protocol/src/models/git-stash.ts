@@ -29,7 +29,10 @@ export class GitStash {
   }
 
   public static fromJson(value: unknown, path?: string): GitStash {
-    const reader = JsonReader.fromValue(value, path);
+    return GitStash.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitStash {
     FieldCheck.refuseUnknownFields(reader, GitStash.FIELDS);
     return new GitStash(reader.readInteger(Resources.indexField), reader.readString(Resources.messageField), reader.readString(Resources.idField), reader);
   }

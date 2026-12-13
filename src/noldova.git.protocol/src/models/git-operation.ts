@@ -33,7 +33,10 @@ export class GitOperation {
   }
 
   public static fromJson(value: unknown, path?: string): GitOperation {
-    const reader = JsonReader.fromValue(value, path);
+    return GitOperation.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitOperation {
     FieldCheck.refuseUnknownFields(reader, GitOperation.FIELDS);
     return new GitOperation(
       reader.readOneOf(Resources.kindField, Object.values(OperationKind)),
