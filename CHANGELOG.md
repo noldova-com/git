@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.50
+
+- A diff tab's header shows the file's path from the repository's top, in reading order, with the UI kit's address bar: each folder muted with its icon, then the file's name in the strong text color, with chevrons between them. A long path folds its first folders into More and keeps the file's name whole, and the name isn't capped while there's room. Choosing a folder or the file shows it in the system's file manager; a deleted path shows its nearest folder that still exists. A folder's chevron lists the changed folders and files under it that the Git view's status holds (#550, #545).
+- The Git panel's rows no longer show a tooltip: a file's name, cut or not, a folder row, a diff hunk's header and a branch menu row. A cut file name's tooltip opened over the next row and took the pointer's click, so that row's file sometimes couldn't be opened. A cut name still ends in an ellipsis, and the icon buttons keep their tooltips (#577, #574).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.83 instead of 0.0.82 (#550).
+- The pointer stage scroll spec cancels its frame watcher in a `finally`; no package code changes (#569, #568).
+
 ## 0.0.49
 
 - Staging or unstaging a file with the pointer no longer scrolls the Git pane. Once the pressed row left its list, the list took the focus and the browser scrolled the list's top to the pane's top, so the repository row, the branch card and the group headers left the view; the list now takes the focus without scrolling (#567, #566).
