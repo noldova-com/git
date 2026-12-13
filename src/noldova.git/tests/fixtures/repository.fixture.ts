@@ -141,7 +141,7 @@ export class RepositoryFixture {
   }
 
   private static isClosedPipe(error: NodeJS.ErrnoException): boolean {
-    return error.code === "EPIPE" || (process.platform === "win32" && error.code === "EOF");
+    return error.code === "EPIPE" || error.code === "ENOTCONN" || (process.platform === "win32" && error.code === "EOF");
   }
 
   private isolatedEnvironment(): Record<string, string> {
