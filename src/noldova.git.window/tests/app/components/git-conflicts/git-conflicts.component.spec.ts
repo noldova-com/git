@@ -18,6 +18,8 @@ import {
   ConflictKind, ConflictResolution, FailureCode, FileState, GitConflict, GitMarkerCheck, GitOperation, GitPrediction, type GitStatus, type JsonValue, OperationKind,
   PredictionOutcome, type StatusEntry
 } from "@noldova/git.protocol";
+import { DefaultTheme } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitConflictDetailComponent } from "../../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
@@ -460,6 +462,8 @@ describe("GitConflictsComponent", () => {
 
   it("leaves the detail out of the document, the merge taking the width to 0.25rem from its"
     + " right, and shows it in the Conflict view with the content padding inside", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const rem = (pixels: number): number => pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     const screen: Screen = Screen.render({ "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(), "git.conflict": marked.toJson() });
     screen.element.style.height = "30rem";
