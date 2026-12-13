@@ -29,7 +29,9 @@
   white-space: nowrap;
 }
 
+/* No segment is capped, so the file's name takes the room there is; the kit folds the first folders when the path doesn't fit. */
 .path {
+  --nol-address-bar-segment-width: none;
   flex: 1 1 auto;
   min-width: 0;
 }

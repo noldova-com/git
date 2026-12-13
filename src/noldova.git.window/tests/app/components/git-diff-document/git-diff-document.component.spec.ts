@@ -14,7 +14,7 @@ import { DiffSide } from "@noldova/code.editor.diff";
 import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
-import { FileNotOpenedException, WindowPartTokens } from "@noldova/desktop.window";
+import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { DiffFile, DiffHunk, DiffLine, FailureCode, FileChange, FileState, GitDiff, GitFileTexts, GitJournal, type JsonValue, LineKind } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
@@ -718,6 +718,29 @@ describe("GitDiffDocumentComponent", () => {
       screen.element.querySelectorAll(".nol-address-bar-history, .nol-address-bar-browse, .nol-address-bar-input").length,
       screen.context.callsOf("showInFolderAsync"), handled.map(t => t instanceof Error ? t.message : t)])
       .toEqual([["src", "a.ts"], [null, "location"], 0, [[`${GitFixtures.folder}/src`], [`${GitFixtures.folder}/src/a.ts`]], ["The folder is gone."]]);
+  });
+
+  it("shows a deleted file's or folder's nearest folder the system shows, up to the repository's, and hands on a refusal of the repository's own "
+    + "folder", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });
+    const handled: unknown[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
+    const gone: Set<string> = new Set([`${GitFixtures.folder}/src/a.ts`]);
+    screen.context.answer("showInFolderAsync", (path: string) => gone.has(path)
+      ? Promise.reject(new FileNotShownException("Noldova", "no file can be read at the path.")) : Promise.resolve());
+    await screen.untilEditorAsync();
+    const file = (): HTMLElement => [...screen.element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment")].at(-1)
+      ?? screen.element;
+    file().click();
+    await Wait.until(() => screen.context.callsOf("showInFolderAsync").length === 2);
+    const before: number = handled.length;
+    gone.add(`${GitFixtures.folder}/src`).add(GitFixtures.folder);
+    file().click();
+    await Wait.until(() => handled.length === 1);
+
+    expect([before, screen.context.callsOf("showInFolderAsync"), handled.map(t => t instanceof FileNotShownException ? t.reason : t)])
+      .toEqual([0, [[`${GitFixtures.folder}/src/a.ts`], [`${GitFixtures.folder}/src`], [`${GitFixtures.folder}/src/a.ts`], [`${GitFixtures.folder}/src`],
+        [GitFixtures.folder]], ["no file can be read at the path."]]);
   });
 
   it("lists under a folder's chevron the changed folders and files under it that the status holds, folders first, and shows a chosen one "

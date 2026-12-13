@@ -121,6 +121,20 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element: element.querySelector<HTMLElement>(".head") ?? element, path: `${screenshots}/git-diff-document-long-path-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("shows a file's name wider than the kit's 16rem segment whole when the header has room for it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const path: string = "src/app/a-file-whose-name-runs-on-well-past-the-kits-sixteen-rem-segment-width.component.spec.ts";
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified],
+      new GitFileTexts(path, original, modified, false, false), "72rem");
+    const labels = (): readonly HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
+    await Wait.until(() => labels().length === 3);
+    const current: HTMLElement | undefined = labels().at(-1);
+
+    expect([current?.textContent?.trim(), Geometry.rem(current?.getBoundingClientRect().width ?? 0) > 16,
+      (current?.scrollWidth ?? 0) <= (current?.clientWidth ?? 0), element.querySelectorAll(".nol-address-bar-more").length])
+      .toEqual([path.split("/").at(-1), true, true, 0]);
+  });
+
   it.each(AppearanceFixture.modes)("puts each change's Stage and Revert buttons in the working tree's action strip at its gutter's start, on the change's first row, shown for the current change, with headers naming both sides, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
