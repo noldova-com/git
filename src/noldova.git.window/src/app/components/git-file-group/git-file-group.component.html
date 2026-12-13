@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-section-header>
 @if (isOpen()) {
-  <div class="segments" [id]="rowsId" tabindex="-1" data-focus-rest>
+  <div class="segments" role="group" [attr.aria-label]="resources.groupTitles[group().kind]" [id]="rowsId" tabindex="-1" data-focus-rest>
     @for (segment of segments(); track segment.key) {
       @if (!segment.isVirtual) {
         <ul class="files">
