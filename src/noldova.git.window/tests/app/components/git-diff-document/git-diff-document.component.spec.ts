@@ -739,6 +739,17 @@ describe("GitDiffDocumentComponent", () => {
     expect([checked, screen.context.callsOf("showInFolderAsync")]).toEqual([["false", "true", "false"], [[`${GitFixtures.folder}/src/lib`]]]);
   });
 
+  it("lists under a folder's chevron only the open file while the status is yet to come", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, ["git.status"]);
+    await screen.untilEditorAsync();
+    screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
+    const labels = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item] .nol-menu-item-label")]
+      .map(t => t.textContent?.trim() ?? "");
+    await Wait.until(() => labels().length > 0);
+
+    expect([screen.state.status(), labels()]).toEqual([null, ["a.ts"]]);
+  });
+
   it("unstages a staged file whole from More actions", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.unstage": null }, true);
     await screen.untilEditorAsync();
