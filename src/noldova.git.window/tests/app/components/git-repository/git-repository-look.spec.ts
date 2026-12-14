@@ -249,7 +249,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
   });
 
   it.each(AppearanceFixture.modes)("draws a remote branch's Switch to branch at its row's end on the row's fill in place of its "
-    + "counts when it is hovered or focused, its glyph where the counts end and its name keeping its place, in %s mode",
+    + "counts when it is hovered or focused, its glyph where the counts end and its name keeping its place, "
+    + "and keeps the counts in its accessible name, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const element: HTMLElement = await RepositoryLook.renderAsync({
@@ -265,17 +266,21 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const actions: HTMLElement = wrap.querySelector<HTMLElement>(".actions") ?? wrap;
       const start = (): number => RepositoryLook.rem(RepositoryLook.box(row.querySelector(".grow")).left);
       const shown = (): readonly string[] => [getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, getComputedStyle(row).backgroundColor,
-        getComputedStyle(row.querySelector(".count") ?? row).visibility];
+        getComputedStyle(row.querySelector(".count") ?? row).clipPath];
+      const isNamed = (): boolean => page.getByRole("button", { name: /next.*2.*1/u }).elements().includes(row);
       const rest: number = start();
-      const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).visibility];
+      const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).clipPath];
+      const named: boolean[] = [isNamed()];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
 
       await userEvent.keyboard("{Shift}");
       row.focus();
       const focused: readonly unknown[] = [start(), ...shown()];
+      named.push(isNamed());
       row.blur();
       await PointerFixture.hoverAsync(row);
       const hovered: readonly unknown[] = [start(), ...shown()];
+      named.push(isNamed());
       const missed: readonly string[] = RightEdge.missesOf(wrap, end, [".switch"]);
       await page.screenshot({ element, path: `${screenshots}/git-repository-remote-switch-${mode}.png` });
       await userEvent.unhover(row);
@@ -283,11 +288,12 @@ describe("GitRepositoryComponent in the kit's look", () => {
       await RepositoryLook.untilAsync(() => row.classList.contains("sel"));
       const selected: readonly string[] = shown();
 
-      expect(atRest).toEqual(["none", "visible"]);
+      expect(atRest).toEqual(["none", "none"]);
+      expect(named).toEqual([true, true, true]);
       expect([focused[0], hovered[0], focused[1], hovered[1]]).toEqual([rest, rest, "flex", "flex"]);
       expect([focused[2], hovered[2]]).toEqual([focused[3], hovered[3]]);
       expect(focused[2]).not.toBe("rgba(0, 0, 0, 0)");
-      expect([focused[4], hovered[4]]).toEqual(["hidden", "hidden"]);
+      expect([focused[4], hovered[4]]).toEqual(["inset(50%)", "inset(50%)"]);
       expect(selected[1]).toBe(selected[2]);
       expect(selected[1]).not.toBe(hovered[2]);
       expect(missed).toEqual([]);
@@ -322,7 +328,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
     await RepositoryLook.untilAsync(() => local.classList.contains("sel") && !clicked.classList.contains("sel"));
     await PointerFixture.hoverAsync(hovered);
     const looks = (): readonly unknown[] => [getComputedStyle(clicked).backgroundColor, getComputedStyle(actions).display,
-      getComputedStyle(actions).backgroundColor, under.map(t => getComputedStyle(t).visibility)];
+      getComputedStyle(actions).backgroundColor, under.map(t => getComputedStyle(t).clipPath)];
     const rowFocused: readonly unknown[] = [document.activeElement === clicked, ...looks(), places()];
     const hoveredLook: readonly unknown[] = [getComputedStyle(hovered).backgroundColor === rest,
       getComputedStyle(hovered.parentElement?.querySelector(".actions") ?? hovered).display];
@@ -332,11 +338,11 @@ describe("GitRepositoryComponent in the kit's look", () => {
     const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
     const strip: DOMRect = actions.getBoundingClientRect();
     const cut: DOMRect = name.getBoundingClientRect();
-    const visibilities = (counts: string): readonly string[] => counted === "with" ? ["visible", counts] : ["visible"];
+    const clips = (counts: string): readonly string[] => counted === "with" ? ["none", counts] : ["none"];
 
-    expect(rowFocused).toEqual([true, rest, "none", rest, visibilities("visible"), resting]);
+    expect(rowFocused).toEqual([true, rest, "none", rest, clips("none"), resting]);
     expect(hoveredLook).toEqual([false, "flex"]);
-    expect(switchFocused).toEqual([true, rest, "flex", rest, visibilities("hidden")]);
+    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)")]);
     expect(cut.left).toBe(resting[0]);
     expect(Math.abs(cut.right - strip.left)).toBeLessThan(1);
   });

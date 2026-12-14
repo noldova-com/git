@@ -26,6 +26,7 @@ import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
@@ -150,7 +151,8 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("keeps a file row's counts and letter where they rest when it is focused or hovered, its actions drawn over the name's end on the row's fill, in %s mode",
+  it.each(AppearanceFixture.modes)("hides a file row's counts and letter while it is focused or hovered, its name keeping its place "
+    + "and its actions on the row's fill, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
@@ -158,20 +160,21 @@ describe("GitViewComponent in the kit's look", () => {
       await view.fixture.whenStable();
       view.element.style.width = "25rem";
       const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .file");
-      const ends = (): number[] => [".counts", ".state"].map(t => rem(box(row.querySelector(t)).right));
-      const rest: number[] = ends();
+      const looks = (): readonly unknown[] => [rem(box(row.querySelector(".path")).left), GitFileRows.detailsShownOf(row)];
+      const start: number = rem(box(row.querySelector(".path")).left);
+      const rest: readonly unknown[] = looks();
 
       await userEvent.keyboard("{Shift}");
       row.querySelector<HTMLElement>(".name")?.focus();
       await view.fixture.whenStable();
-      const focused: number[] = ends();
+      const focused: readonly unknown[] = looks();
       const focusedFill: string = getComputedStyle(row.querySelector(".actions") ?? row).backgroundColor;
       row.querySelector<HTMLElement>(".name")?.blur();
       await PointerFixture.hoverAsync(row);
-      const hovered: number[] = ends();
+      const hovered: readonly unknown[] = looks();
       const actions: HTMLElement = row.querySelector<HTMLElement>(".actions") ?? row;
 
-      expect([focused, hovered]).toEqual([rest, rest]);
+      expect([rest, focused, hovered]).toEqual([[start, [true, true]], [start, [false, false]], [start, [false, false]]]);
       expect([getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, focusedFill]).toEqual(["flex", resolve("var(--nol-hover)"), resolve("var(--nol-hover)")]);
       expect(RightEdge.missesOf(row, RightEdge.insideOf(view.element, RightEdge.contentInset()), [".move"])).toEqual([]);
     });

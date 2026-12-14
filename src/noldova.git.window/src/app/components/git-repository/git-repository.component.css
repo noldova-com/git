@@ -159,13 +159,17 @@ button.row {
   background: var(--nol-hover);
 }
 
-/* While a remote shows its Switch, its name ends where the Switch begins, and its counts are hidden whole. */
+/* While a remote shows its Switch, its name ends where the Switch begins, and its counts are hidden whole; a screen reader still reads them. */
 .remote:is(:hover, :focus-within):not(:not(:hover):has(> .row:focus:not(:focus-visible))) > .row {
   padding-inline-end: calc(0.5rem + (var(--nol-icon) - var(--nol-icon-button-target)) / 2 + 0.375rem + var(--nol-icon-button-target));
 
   > .count {
     position: absolute;
-    visibility: hidden;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
