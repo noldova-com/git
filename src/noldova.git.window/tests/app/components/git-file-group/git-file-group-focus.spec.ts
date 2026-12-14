@@ -119,7 +119,8 @@ describe("GitFileGroupComponent's row focus", () => {
   });
 
   it.each(AppearanceFixture.modes.flatMap(t => [[t, "with"], [t, "without"]]))("leaves a row whose diff a click hid unfilled and unoutlined once the pointer "
-    + "is on another row, its focused Hide diff still shown and its long name, %s mode, %s counts, cut where the strip begins, and in forced colours",
+    + "is on another row, its focused Hide diff still shown, its long name cut where the strip begins and its counts and letter hidden, %s mode, "
+    + "%s counts, and in forced colours",
   async (mode, counted) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const name: string = "a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
@@ -138,9 +139,9 @@ describe("GitFileGroupComponent's row focus", () => {
     const rest: string = getComputedStyle(clicked).backgroundColor;
     const toggle: HTMLElement = GitFileRows.partOf(clicked, ".expand");
     const button: HTMLElement = GitFileRows.partOf(clicked, ".name");
-    const under: readonly HTMLElement[] = [...clicked.querySelectorAll<HTMLElement>(".path, .counts, .state")];
-    const places = (): readonly number[] => under.flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
-    const resting: readonly unknown[] = [getComputedStyle(button).clipPath, places()];
+    const path: HTMLElement = GitFileRows.partOf(button, ".path");
+    const left: number = path.getBoundingClientRect().left;
+    const resting: readonly boolean[] = GitFileRows.detailsShownOf(clicked);
     await PointerFixture.hoverAsync(clicked);
     await userEvent.click(toggle);
     await view.untilAsync(() => clicked.classList.contains("open"));
@@ -150,15 +151,15 @@ describe("GitFileGroupComponent's row focus", () => {
     const looks: readonly unknown[] = [document.activeElement === toggle, getComputedStyle(clicked).backgroundColor, GitFileRows.actionsShownOf(clicked),
       getComputedStyle(hovered).backgroundColor === rest];
     const strip: DOMRect = GitFileRows.partOf(clicked, ".actions").getBoundingClientRect();
-    const cut: number = Number(/^inset\([\d.]+px ([\d.]+)px/u.exec(getComputedStyle(button).clipPath)?.[1] ?? Number.NaN);
-    const shownTo: number = button.getBoundingClientRect().right - cut;
-    const reaching: readonly boolean[] = under.map(t => t.getBoundingClientRect().right > strip.left);
+    const cut: DOMRect = path.getBoundingClientRect();
+    const details: readonly boolean[] = GitFileRows.detailsShownOf(clicked);
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
     const outlines: readonly string[] = [RowOutline.of(clicked).style, RowOutline.of(hovered).style];
 
     expect(looks).toEqual([true, rest, true, false]);
-    expect([resting[0], places(), reaching.every(Boolean), reaching.length]).toEqual(["none", resting[1], true, counted === "with" ? 3 : 2]);
-    expect(Math.abs(shownTo - strip.left)).toBeLessThan(1);
+    expect([resting, details]).toEqual(counted === "with" ? [[true, true], [false, false]] : [[true], [false]]);
+    expect(cut.left).toBe(left);
+    expect(Math.abs(cut.right - strip.left)).toBeLessThan(1);
     expect(outlines).toEqual(["none", "dashed"]);
   });
 
