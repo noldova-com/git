@@ -849,11 +849,11 @@ describe("RuntimePart", () => {
       const old = { folder: repository.folder, path: "a.txt", lines: [1], hunks: [], basedOn: "old" };
       await assert.rejects(writeAsync(GitNames.stageLinesMethod, old), failure(DesktopCode.Conflict, FailureCode.Stale));
       assert.equal(await writeAsync(GitNames.stageLinesMethod, {
-        folder: repository.folder, path: "a.txt", lines: [2], hunks: await hunksAsync(DiffScopeKind.Worktree), basedOn: await basedOnAsync()
+        folder: repository.folder, path: "a.txt", lines: [0, 2], hunks: await hunksAsync(DiffScopeKind.Worktree), basedOn: await basedOnAsync()
       }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "MM a.txt" + String.fromCharCode(10));
       assert.equal(await writeAsync(GitNames.unstageLinesMethod, {
-        folder: repository.folder, path: "a.txt", lines: [1], hunks: await hunksAsync(DiffScopeKind.Staged), basedOn: await basedOnAsync()
+        folder: repository.folder, path: "a.txt", lines: [0, 1], hunks: await hunksAsync(DiffScopeKind.Staged), basedOn: await basedOnAsync()
       }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt" + String.fromCharCode(10));
     });

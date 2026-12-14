@@ -290,6 +290,28 @@ describe("GitFileGroupComponent", () => {
     ]);
   });
 
+  it("sends only the hunks of the file whose lines it stages when another file of the group is open too", async () => {
+    const files: readonly DiffFile[] = ["docs/c.md", "src/a.ts"].flatMap(t =>
+      GitFixtures.diff(t, new FixtureLine(LineKind.Context, t), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(files.map(t => GitFixtures.entry(t.path, FileState.Unmodified, FileState.Modified))).toJson(),
+      "git.stageLines": null,
+      "git.diff": new GitDiff(files, 0, 0, false).toJson()
+    });
+    const group: string = "nol-git-file-group:nth-of-type(3)";
+
+    for (const expand of view.all(`${group} li:has(.file) .expand`))
+      (expand as HTMLElement).click();
+    await view.untilAsync(() => view.all(`${group} .hunk-action`).length === 2);
+    view.find<HTMLElement>(`${group} .hunk-action`).click();
+    await view.untilAsync(() => view.requested("git.stageLines").length === 1);
+
+    expect(view.requested("git.stageLines")).toEqual([
+      { folder: GitFixtures.folder, path: "docs/c.md", lines: [1, 2], hunks: files.slice(0, 1).flatMap(t => t.hunks.map(u => u.toJson())), basedOn: "f1" }
+    ]);
+  });
+
   it("ends a hunk's header text before its action in a narrow panel, ellipsized with no tooltip, and keeps the header in view while the code scrolls",
     async () => {
     const header: string = "namespace Sample.Inventory.Orders.Shipping.Labels.Printing";

@@ -49,8 +49,6 @@ export class LinesWriter implements IGitWrite {
     const { index, written } = new ChosenLines(diff.rows, this.chosenIn(diff), this.staged);
     if (Object.isNull(written))
       throw new LinesRefusedException(Resources.linesUnclear);
-    if (written === index)
-      throw new LinesRefusedException(Resources.linesNotChosen);
     await this.patcher.applyAsync(folders, TextHunk.of(index, written, Resources.latin1Encoding), signal);
   }
 
@@ -66,13 +64,15 @@ export class LinesWriter implements IGitWrite {
         isPastShown = true;
         continue;
       }
-      if (this.lines.has(next))
+      if (this.lines.has(next) && (line.kind === LineKind.Added || line.kind === LineKind.Removed))
         chosen.add(place);
       next++;
       isPastShown = false;
     }
     if (next < this.shown.length)
       throw new FileChangedException();
+    if (chosen.size < this.lines.size)
+      throw new LinesRefusedException(Resources.linesNotChosen);
     return chosen;
   }
 }

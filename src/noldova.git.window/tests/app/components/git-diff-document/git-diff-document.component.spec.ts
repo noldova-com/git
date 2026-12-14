@@ -25,6 +25,7 @@ import { GitDiffDocumentComponent } from "../../../../src/app/components/git-dif
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
@@ -567,7 +568,7 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.requested("git.stageChange")).toEqual([expect.objectContaining(whole)]);
   });
 
-  it("stages nothing once the view has gone to another repository while the change's save ran", async () => {
+  it("stages nothing, and says so, once the view has gone to another repository while the change's save ran", async () => {
     const active: WritableSignal<boolean> = signal(true);
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"], active);
     await screen.untilEditorAsync();
@@ -580,9 +581,31 @@ describe("GitDiffDocumentComponent", () => {
     active.set(false);
     await Wait.until(() => screen.state.folder() === "/other");
     save(null);
+    await Wait.until(() => screen.context.callsOf("postNotificationAsync").length > 0);
     await Wait.drainedAsync();
 
     expect(screen.requested("git.stageChange")).toEqual([]);
+    expect(screen.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.warnedNotice(
+      Resources.formatRepositoryAction("Stage this change", GitFixtures.folder), Resources.repositoryLeftNote)]]);
+  });
+
+  it("says only why the save failed when the view has gone to another repository while it ran", async () => {
+    const active: WritableSignal<boolean> = signal(true);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"], active);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    await screen.pressAsync("Stage this change");
+    onTestFinished(GitFolder.show("/other"));
+    active.set(false);
+    await Wait.until(() => screen.state.folder() === "/other");
+    save(GitFixtures.failure(FailureCode.Stale));
+    await Wait.drainedAsync();
+
+    expect(screen.requested("git.stageChange")).toEqual([]);
+    expect(JSON.stringify(screen.context.callsOf("postNotificationAsync"))).not.toContain(Resources.repositoryLeftNote);
   });
 
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {

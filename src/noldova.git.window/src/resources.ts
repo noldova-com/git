@@ -1229,6 +1229,8 @@ export class Resources {
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
+  public static readonly repositoryLeftNote: string =
+    "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";
   public static readonly stageChangeLabel: string = "Stage this change";
   public static readonly unstageChangeAction: string = "unstage";

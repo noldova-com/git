@@ -7,11 +7,7 @@
  */
 
 import { ChangedLines } from "./changed-lines.fixture.ts";
-
-interface IFilePart {
-  readonly original: string;
-  readonly modified: string;
-}
+import { FilePart } from "./file-part.fixture.ts";
 
 // A file made of parts whose two sides are known, so the bytes the index must hold once one change is staged alone are known without any diff.
 export class GeneratedFile {
@@ -22,7 +18,7 @@ export class GeneratedFile {
   private readonly mark: string;
   private readonly breaks: readonly string[];
   private readonly endsWithBreak: boolean;
-  private readonly parts: readonly IFilePart[];
+  private readonly parts: readonly FilePart[];
   private written: number = 0;
 
   public constructor(shape: string, mark: string, breaks: readonly string[], endsWithBreak: boolean) {
@@ -54,11 +50,11 @@ export class GeneratedFile {
     const before = this.parts.slice(0, change);
     const originalStart = GeneratedFile.lineAfter(before.map(t => t.original).join(""));
     const modifiedStart = isAlone ? originalStart : GeneratedFile.lineAfter(before.map(t => t.modified).join(""));
-    const { original, modified } = this.parts[change] ?? { original: "", modified: "" };
+    const { original, modified } = this.parts[change] ?? new FilePart("", "");
     return new ChangedLines(originalStart, originalStart + GeneratedFile.lineCount(original), modifiedStart, modifiedStart + GeneratedFile.lineCount(modified));
   }
 
-  private partsOf(shape: string): readonly IFilePart[] {
+  private partsOf(shape: string): readonly FilePart[] {
     switch (shape) {
       case "adds":
         return [this.part([], ["new"]), this.same("a"), this.part(["b"], ["x", "y"]), ...this.endOf("", "last")];
@@ -71,22 +67,22 @@ export class GeneratedFile {
   }
 
   // The line before the last one, and the last one. With no break at the file's end, a last line that comes or goes brings or takes the break before it.
-  private endOf(original: string, modified: string): readonly IFilePart[] {
+  private endOf(original: string, modified: string): readonly FilePart[] {
     if (this.endsWithBreak)
       return [this.same("z"), this.part(original === "" ? [] : [original], modified === "" ? [] : [modified])];
     if (original !== "" && modified !== "")
-      return [this.same("z"), { original, modified }];
+      return [this.same("z"), new FilePart(original, modified)];
     const lineBreak = this.nextBreak();
-    return [{ original: "z", modified: "z" }, { original: original && lineBreak + original, modified: modified && lineBreak + modified }];
+    return [new FilePart("z", "z"), new FilePart(original && lineBreak + original, modified && lineBreak + modified)];
   }
 
-  private part(original: readonly string[], modified: readonly string[]): IFilePart {
-    return { original: original.map(t => t + this.nextBreak()).join(""), modified: modified.map(t => t + this.nextBreak()).join("") };
+  private part(original: readonly string[], modified: readonly string[]): FilePart {
+    return new FilePart(original.map(t => t + this.nextBreak()).join(""), modified.map(t => t + this.nextBreak()).join(""));
   }
 
-  private same(line: string): IFilePart {
+  private same(line: string): FilePart {
     const text = line + this.nextBreak();
-    return { original: text, modified: text };
+    return new FilePart(text, text);
   }
 
   private nextBreak(): string {

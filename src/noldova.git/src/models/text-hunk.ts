@@ -8,7 +8,8 @@
 
 import { Resources } from "../resources.ts";
 
-// The one hunk that turns a text into another, with every other line of the text as context, so git applies it only to that text.
+// The one hunk that turns a text into another, with every other line of the text as context, so git refuses it when any of those lines has changed or moved.
+// Lines added after the text's end don't refuse it, and stay.
 export class TextHunk {
   public static of(before: string, after: string, encoding: BufferEncoding): Buffer {
     const [oldLines, newLines] = [TextHunk.linesOf(before), TextHunk.linesOf(after)];

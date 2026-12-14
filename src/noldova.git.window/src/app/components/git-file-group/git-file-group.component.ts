@@ -180,7 +180,7 @@ export class GitFileGroupComponent {
   }
 
   protected stageLines(row: GitFileRow, lines: readonly number[]): void {
-    const hunks: readonly DiffHunk[] = [...this.hunks()].flatMap(([key, shown]) => key === row.key ? shown : []);
+    const hunks: readonly DiffHunk[] = [...this.hunks()].filter(([key]) => key === row.key).flatMap(([, shown]) => shown);
     void this.state.stageLinesAsync(row.path, lines, hunks, row.group === GitFileGroupKind.Staged);
   }
 

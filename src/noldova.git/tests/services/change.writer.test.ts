@@ -170,6 +170,17 @@ describe("ChangeWriter", () => {
     assert.deepEqual(await indexesAsync("remove.txt", "a\nx\nb\nc\n", "  a\n  b\n  c\n", new ChangedLines(1, 2, 1, 1)), ["a\nb\nc\n", "  a\nx\n  b\n  c\n"]);
   });
 
+  test("puts the first and the last line of a wrapper in their place, around the lines it moved a level deeper, when it comes and when it goes", async () => {
+    const [bare, wrapped] = ["a\nb\nc\n", "try {\n  a\n  b\n  c\n}\n"];
+    const [opened, closed] = [new ChangedLines(0, 0, 0, 1), new ChangedLines(3, 3, 4, 5)];
+    const [openedAway, closedAway] = [new ChangedLines(0, 1, 0, 0), new ChangedLines(4, 5, 3, 3)];
+
+    assert.deepEqual(await indexesAsync("wrap-first.txt", bare, wrapped, opened), ["try {\na\nb\nc\n", "  a\n  b\n  c\n}\n"]);
+    assert.deepEqual(await indexesAsync("wrap-last.txt", bare, wrapped, closed), ["a\nb\nc\n}\n", "try {\n  a\n  b\n  c\n"]);
+    assert.deepEqual(await indexesAsync("unwrap-first.txt", wrapped, bare, openedAway), ["  a\n  b\n  c\n}\n", "try {\na\nb\nc\n"]);
+    assert.deepEqual(await indexesAsync("unwrap-last.txt", wrapped, bare, closedAway), ["try {\n  a\n  b\n  c\n", "a\nb\nc\n}\n"]);
+  });
+
   test("puts a change in its place in a file whose line endings changed", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
 
@@ -214,14 +225,16 @@ describe("ChangeWriter", () => {
       await repository.runGitAsync(["commit", "--quiet", "-m", "Add the files"]);
       for (const file of files)
         await repository.writeAsync(file.name, file.modified);
+      const folders = await repositories.readAsync(repository.folder);
+      const status = await statuses.readAsync(folders);
       const unmarked = (text: string): string => text.slice(mark.length);
 
       for (const file of files)
         for (const change of file.changes) {
           const alone = file.withOnly(change);
-          await writeAsync(changeOf(file.name, file.linesOf(change, false), unmarked(file.original), unmarked(file.modified)), false);
+          await writerOf(changeOf(file.name, file.linesOf(change, false), unmarked(file.original), unmarked(file.modified)), false).runAsync(folders, status);
           const staged = await indexAsync(file.name);
-          await writeAsync(changeOf(file.name, file.linesOf(change, true), unmarked(file.original), unmarked(alone)), true);
+          await writerOf(changeOf(file.name, file.linesOf(change, true), unmarked(file.original), unmarked(alone)), true).runAsync(folders, status);
 
           assert.deepEqual([staged, await indexAsync(file.name)], [alone, file.original], `${file.name}, change ${change}`);
         }

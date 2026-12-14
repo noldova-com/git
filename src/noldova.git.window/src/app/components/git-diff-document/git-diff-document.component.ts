@@ -25,6 +25,7 @@ import { GitDiffView } from "../../models/git-diff-view.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
 import { Resources } from "../../../resources.ts";
 import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
@@ -245,7 +246,8 @@ export class GitDiffDocumentComponent {
 
   // A refused change is one the file no longer holds as shown, so the document shows the file as it is now.
   private async stageAsync(target: GitDiffTarget, change: GitShownChange): Promise<void> {
-    if (await this.saveFirstAsync(target) && !await this.state.stageChangeAsync(target.path, change, target.staged))
+    if (await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel)
+      && !await this.state.stageChangeAsync(target.path, change, target.staged))
       await this.readAsync(this.target());
   }
 
@@ -254,7 +256,7 @@ export class GitDiffDocumentComponent {
       await this.state.unstageAsync([target.path]);
       return;
     }
-    if (await this.saveFirstAsync(target))
+    if (await this.saveFirstAsync(target, Resources.stageLabel))
       await this.state.stageAsync([target.path]);
   }
 
@@ -322,7 +324,8 @@ export class GitDiffDocumentComponent {
   }
 
   // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
-  private async saveFirstAsync(target: GitDiffTarget): Promise<boolean> {
+  // When it isn't, a notice names the repository whose write was skipped.
+  private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<boolean> {
     let isSaved: boolean = await this.saving;
     if (!Object.isNull(this.resume)) {
       await this.state.refreshAsync();
@@ -332,7 +335,13 @@ export class GitDiffDocumentComponent {
     if (isSaved)
       await this.state.refreshAsync();
 
-    return isSaved && this.state.folder() === target.folder;
+    if (this.state.folder() === target.folder)
+      return isSaved;
+    if (isSaved)
+      await new GitActionNotices(this.context, Resources.gitModule)
+        .warnAsync(Resources.formatRepositoryAction(action, target.folder), Resources.repositoryLeftNote);
+
+    return false;
   }
 
   private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {

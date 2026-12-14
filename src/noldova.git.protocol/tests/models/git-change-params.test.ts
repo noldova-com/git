@@ -13,6 +13,16 @@ import { describe, it } from "vitest";
 import { GitChangeParams } from "../../src/models/git-change-params.ts";
 
 describe("GitChangeParams", () => {
+  class Refusal {
+    public readonly field: string;
+    public readonly change: Readonly<Record<string, unknown>>;
+
+    public constructor(field: string, change: Readonly<Record<string, unknown>>) {
+      this.field = field;
+      this.change = change;
+    }
+  }
+
   it("keeps its parts, and reads back the same", () => {
     const params = new GitChangeParams("/home/a/repo", "src/a.ts", 3, 4, 3, 6, "one\n", "", "f1");
 
@@ -31,13 +41,14 @@ describe("GitChangeParams", () => {
 
   it("refuses a line that isn't a count, a range that ends before it starts, a change of no line, a missing part and an unknown field, naming its path", () => {
     const json = new GitChangeParams("/home/a/repo", "src/a.ts", 3, 4, 3, 6, "", "", "f1").toJson();
-    const refusals: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
-      ["folder", { folder: "repo" }], ["path", { path: "../a.ts" }], ["originalStart", { originalStart: -1 }], ["originalEnd", { originalEnd: -1 }],
-      ["modifiedStart", { modifiedStart: -1 }], ["modifiedEnd", { modifiedEnd: -1 }], ["originalEnd", { originalEnd: 2 }], ["modifiedEnd", { modifiedEnd: 2 }],
-      ["modifiedEnd", { originalEnd: 3, modifiedEnd: 3 }], ["basedOn", { basedOn: "" }], ["lines", { lines: [1] }]
+    const refusals: readonly Refusal[] = [
+      new Refusal("folder", { folder: "repo" }), new Refusal("path", { path: "../a.ts" }), new Refusal("originalStart", { originalStart: -1 }),
+      new Refusal("originalEnd", { originalEnd: -1 }), new Refusal("modifiedStart", { modifiedStart: -1 }), new Refusal("modifiedEnd", { modifiedEnd: -1 }),
+      new Refusal("originalEnd", { originalEnd: 2 }), new Refusal("modifiedEnd", { modifiedEnd: 2 }),
+      new Refusal("modifiedEnd", { originalEnd: 3, modifiedEnd: 3 }), new Refusal("basedOn", { basedOn: "" }), new Refusal("lines", { lines: [1] })
     ];
 
-    for (const [field, change] of refusals)
+    for (const { field, change } of refusals)
       assert.throws(() => GitChangeParams.fromJson({ ...json, ...change }, "$.params"), { name: "ProtocolFieldException", field: `$.params.${field}` });
     for (const field of ["modifiedStart", "original", "modified"])
       assert.throws(() => GitChangeParams.fromJson({ ...json, [field]: undefined }), { name: "JsonException", path: `$.${field}` });
