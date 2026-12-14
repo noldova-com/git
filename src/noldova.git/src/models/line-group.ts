@@ -26,7 +26,8 @@ export class LineGroup {
     this.addedEnd = addedEnd;
   }
 
-  // The group cut at each pair it holds, in order. The lines between two pairs are a change, or unclear where a null among the pairs says another match joins them.
+  // The group cut at each pair it holds, in order.
+  // The lines between two pairs are a change, or unclear where a null among the pairs says another match joins them.
   public cutAt(pairs: readonly (LineGroup | null)[]): readonly LineGroup[] {
     const groups: LineGroup[] = [];
     let [removedStart, addedStart] = [this.removedStart, this.addedStart];
