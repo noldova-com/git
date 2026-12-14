@@ -8,8 +8,8 @@
 
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef,
-  type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, output,
+  type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, DiffHunk, GitDiff } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
@@ -54,6 +54,8 @@ interface IDiscardAsk {
 export class GitFileGroupComponent {
   private static readonly NONE: ReadonlySet<number> = new Set<number>();
   private static groupIds: number = 0;
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private readonly requests: Map<string, number> = new Map();
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -100,11 +102,13 @@ export class GitFileGroupComponent {
   });
 
   public readonly group: InputSignal<GitFileGroup> = input.required<GitFileGroup>();
+  // The key of the row whose diff is in the active tab, in whichever group it is.
+  public readonly current: InputSignal<string | null> = input<string | null>(null);
   public readonly openConflict: OutputEmitterRef<string> = output<string>();
   public readonly openDiff: OutputEmitterRef<GitFileRow> = output<GitFileRow>();
 
   public constructor() {
-    const host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const host: HTMLElement = this.host;
     const destroyed: DestroyRef = inject(DestroyRef);
     destroyed.onDestroy(FocusKeeper.keep(host));
     afterNextRender(() => {
@@ -123,6 +127,34 @@ export class GitFileGroupComponent {
             this.load(row);
       });
     });
+  }
+
+  // Scrolls the current row into view, as little as that takes, showing a long list whole when it cuts the row off. A row in a closed folder or a folded
+  // group stays hidden.
+  public reveal(): void {
+    const isCurrent = (row: GitFileRow): boolean => row.key === this.current();
+    if (this.group().rows.some(isCurrent) && !this.shownRows().some(isCurrent)) {
+      this.showsAll.set(true);
+      afterNextRender(() => this.reveal(), { injector: this.injector });
+      return;
+    }
+    const segments: readonly GitFileSegment[] = this.segments();
+    const at: number = segments.findIndex(t => t.items.some(u => u.key === this.current()));
+    const segment: GitFileSegment | undefined = segments[at];
+    const drawn: Element | undefined = this.host.querySelectorAll(Resources.fileSegmentSelector)[at];
+    if (Object.isUndefined(segment) || Object.isUndefined(drawn))
+      return;
+    const index: number = segment.items.findIndex(t => t.key === this.current());
+    if (!segment.isVirtual) {
+      [...drawn.children].slice(index, index + 1).forEach(t => t.scrollIntoView({ block: "nearest" }));
+      return;
+    }
+    // A long run draws only the rows near the screen, so a probe stands where the row will be.
+    const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
+    probe.style.insetBlockStart = `${index * this.rowPixels()}px`;
+    drawn.append(probe);
+    probe.scrollIntoView({ block: "nearest" });
+    probe.remove();
   }
 
   protected toggle(row: GitFileRow): void {

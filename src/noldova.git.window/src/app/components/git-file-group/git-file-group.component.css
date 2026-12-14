@@ -98,7 +98,26 @@ nol-git-file-layout-button {
   }
 }
 
-:is(.file, .folder-row):is(:hover, :focus-within):not(.open) {
+/* The row of the diff in the active tab looks as the kit's tree draws its current row, in forced colours too. */
+.file.current {
+  --nol-text-muted: var(--nol-text);
+  background-color: var(--nol-selected);
+
+  @media (forced-colors: active) {
+    --nol-text: HighlightText;
+    --nol-text-muted: HighlightText;
+    --nol-icon-color: HighlightText;
+    --nol-added: HighlightText;
+    --nol-removed: HighlightText;
+    --nol-status-failed: HighlightText;
+
+    color: HighlightText;
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
+:is(.file, .folder-row):is(:hover, :focus-within):not(.open, .current) {
   background-color: var(--nol-hover);
 
   @media (forced-colors: active) {
@@ -108,7 +127,7 @@ nol-git-file-layout-button {
 }
 
 /* A row clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. A focused action stays shown. */
-:is(.file, .folder-row):not(:hover, .open):has(:focus:not(:focus-visible)) {
+:is(.file, .folder-row):not(:hover, .open, .current):has(:focus:not(:focus-visible)) {
   background-color: transparent;
 
   @media (forced-colors: active) {

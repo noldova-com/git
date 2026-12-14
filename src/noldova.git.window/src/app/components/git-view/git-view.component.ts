@@ -7,7 +7,8 @@
  */
 
 import { CdkVirtualScrollableElement } from "@angular/cdk/scrolling";
-import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, type Signal, signal, untracked, viewChildren,
+  type WritableSignal } from "@angular/core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
@@ -23,6 +24,8 @@ import { GitOperationName } from "../../models/git-operation-name.ts";
 import { Resources } from "../../../resources.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitDiffDocuments } from "../../services/git-diff-documents.ts";
+import { GitDiffPages } from "../../services/git-diff-pages.ts";
+import { GitFolderKeys } from "../../services/git-folder-keys.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
 import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
@@ -70,6 +73,22 @@ export class GitViewComponent {
   private readonly lookFolder: Signal<string | null> = computed(() => this.state.phase() === GitViewPhase.NotRepository ? this.state.readFolder() : null);
   private readonly offer = (folder: string, scan: GitRepositoryScan): void => GitRepositoryScans.offerAsTabs(this.dialogs, this.context, this.errors, folder, scan);
 
+  // The key of the row whose diff is in the active tab: of the two a file can have, the one the diff shows, or the one that is left once the file moved.
+  protected readonly current: Signal<string | null> = computed(() => {
+    const target: GitDiffTarget | null = GitDiffPages.current();
+    if (Object.isNull(target) || !GitFolderKeys.ofWindow.isSame(target.folder, this.state.readFolder()))
+      return null;
+    const rows: readonly GitFileRow[] = this.state.groups().flatMap(t => t.rows).filter(t => t.path === target.path);
+
+    return (rows.find(t => (t.group === GitFileGroupKind.Staged) === target.staged) ?? rows[0])?.key ?? null;
+  });
+
+  private readonly lists: Signal<readonly GitFileGroupComponent[]> = viewChildren(GitFileGroupComponent);
+  private readonly injector: Injector = inject(Injector);
+  private followed: string | null = GitDiffPages.current()?.toInstance() ?? null;
+  private chosen: string | null = null;
+  private isRevealing: boolean = false;
+
   public constructor() {
     const destroyed: DestroyRef = inject(DestroyRef);
     destroyed.onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
@@ -79,6 +98,12 @@ export class GitViewComponent {
       untracked(() => this.lookUnder(folder));
     });
     destroyed.onDestroy(() => this.lookUnder(null));
+    effect(() => {
+      const target: GitDiffTarget | null = GitDiffPages.current();
+      const isListed: boolean = !Object.isNull(target) && !Object.isNull(this.state.status())
+        && GitFolderKeys.ofWindow.isSame(target.folder, this.state.readFolder());
+      untracked(() => this.follow(target?.toInstance() ?? null, isListed));
+    });
   }
 
   protected async getGitAsync(): Promise<void> {
@@ -108,7 +133,9 @@ export class GitViewComponent {
   }
 
   protected openDiff(folder: string, row: GitFileRow): void {
-    GitDiffDocuments.open(this.context, new GitDiffTarget(folder, row.path, row.group === GitFileGroupKind.Staged));
+    const target: GitDiffTarget = new GitDiffTarget(folder, row.path, row.group === GitFileGroupKind.Staged);
+    this.chosen = target.toInstance();
+    GitDiffDocuments.open(this.context, target);
   }
 
   protected undoDiscard(): void {
@@ -147,6 +174,20 @@ export class GitViewComponent {
 
   protected skipOperation(): void {
     void this.state.skipOperationAsync().catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  // Scrolls to the row of a diff that came to the front another way than by a click in the lists, once its repository's files are listed.
+  private follow(instance: string | null, isListed: boolean): void {
+    if (instance !== this.followed) {
+      this.followed = instance;
+      this.isRevealing = !Object.isNull(instance) && instance !== this.chosen;
+      if (!Object.isNull(instance))
+        this.chosen = null;
+    }
+    if (!this.isRevealing || !isListed)
+      return;
+    this.isRevealing = false;
+    afterNextRender(() => this.lists().forEach(t => t.reveal()), { injector: this.injector });
   }
 
   private lookUnder(folder: string | null): void {
