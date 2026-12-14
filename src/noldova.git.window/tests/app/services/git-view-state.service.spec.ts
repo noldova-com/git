@@ -14,6 +14,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
+  type DiffHunk,
   ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitOperation,
   GitStatus, LineKind, OperationKind, SigningFormat, type StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
@@ -387,14 +388,16 @@ describe("GitViewStateService", () => {
     const unread: string | null = state.shownFingerprint();
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
+    const hunks: readonly DiffHunk[] = GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "a")).files.flatMap(t => t.hunks);
+
     await state.stageAsync(["a.ts"]);
     await state.unstageAsync(["b.ts"]);
     await state.switchBranchAsync("main");
     await state.createBranchAsync("feature");
     await state.pushAsync();
     await state.pullAsync();
-    await state.stageLinesAsync("a.ts", [1], false);
-    await state.stageLinesAsync("b.ts", [2, 3], true);
+    await state.stageLinesAsync("a.ts", [1], hunks, false);
+    await state.stageLinesAsync("b.ts", [2, 3], [], true);
     await state.discardAsync(["c.ts"]);
     await state.discardAsync(["d.ts"], "f8");
 
@@ -406,14 +409,30 @@ describe("GitViewStateService", () => {
       ["git.createBranch", { folder, name: "feature", basedOn: "f9" }],
       ["git.push", { folder, basedOn: "f9" }],
       ["git.pull", { folder, basedOn: "f9" }],
-      ["git.stageLines", { folder, path: "a.ts", lines: [1], basedOn: "f9" }],
-      ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], basedOn: "f9" }],
+      ["git.stageLines", { folder, path: "a.ts", lines: [1], hunks: hunks.map(t => t.toJson()), basedOn: "f9" }],
+      ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], hunks: [], basedOn: "f9" }],
       ["git.discard", { folder, paths: ["c.ts"], basedOn: "f9" }],
       ["git.journal", { folder }],
       ["git.discard", { folder, paths: ["d.ts"], basedOn: "f8" }],
       ["git.journal", { folder }]
     ]);
     expect(methods(context).filter(t => t === "git.status")).toHaveLength(11);
+  });
+
+  it("tells why lines weren't staged when the file has other changes than the ones shown, and reads the status again", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.stageLines": GitFixtures.failure(FailureCode.Stale, null, "The file changed.")
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    const reads = (): number => context.callsOf("requestAsync").filter(t => t[0] === "git.status").length;
+    const before: number = reads();
+
+    const isStaged: boolean = await state.stageLinesAsync("a.ts", [0], [], false);
+
+    expect([isStaged, reads() > before]).toEqual([false, true]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Stage", "The file changed.")]]);
   });
 
   it("answers Discarded for a discard that ran, Moved for one the runtime refused as Stale, and NotDiscarded for any other failure", async () => {

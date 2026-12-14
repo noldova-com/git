@@ -14,7 +14,9 @@ import { Resources } from "../../resources.ts";
 
 export class GitChangeRevert {
   public static of(diff: DocumentDiff, change: LineChange, time: number): EditTransaction {
-    const atEnd: boolean = change.modifiedEnd === diff.modified.lineCount && change.modifiedStart > 0;
+    // Last lines that come or go take the break before them along; a last line that only changes leaves that break as it is.
+    const atEnd: boolean = change.modifiedEnd === diff.modified.lineCount && change.modifiedStart > 0
+      && (change.modifiedStart === change.modifiedEnd || change.originalStart === change.originalEnd);
     const start: number = GitChangeRevert.startOf(diff.modified, change.modifiedStart, atEnd);
     const end: number = GitChangeRevert.startOf(diff.modified, change.modifiedEnd, false);
     const text: string = GitChangeRevert.withEndingOf(diff.modified, diff.original.textBetween(GitChangeRevert.startOf(diff.original, change.originalStart, atEnd),
