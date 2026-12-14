@@ -463,7 +463,8 @@ describe("RuntimePart", () => {
 
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
 
-    assert.deepEqual(context.callsOf("postNotification").map(([t]) => t instanceof NotificationPost ? [t.kind.toString(), t.title] : t), [["git.actionWarning", "A file save was cut short"]]);
+    assert.deepEqual(context.callsOf("postNotification").map(([t]) => t instanceof NotificationPost ? [t.kind.toString(), t.title] : t),
+      [["git.actionWarning", "A file save was cut short"]]);
   });
 
   it("registers git.scanRepositories, which answers that a repository is one, with its top folder, and lists the repositories in a folder's subfolders, and refuses a call without a folder", async () => {
