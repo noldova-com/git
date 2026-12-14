@@ -27,6 +27,7 @@ import { Resources } from "../../../resources.ts";
 import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
 import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
+import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -124,7 +125,9 @@ export class GitDiffDocumentComponent {
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
-    destroy.onDestroy(GitFolder.follow(folder, inject(WindowPartTokens.activeDocument)));
+    const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
+    destroy.onDestroy(GitFolder.follow(folder, active));
+    destroy.onDestroy(GitDiffPages.follow(this.target, active));
     destroy.onDestroy(() => this.drop());
   }
 

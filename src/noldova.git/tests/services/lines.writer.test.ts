@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { type DiffHunk, type DiffLine, DiffScope, DiffScopeKind, FailureCode, GitNames, LineKind, UndoMode } from "@noldova/git.protocol";
+import { type DiffHunk, DiffScope, DiffScopeKind, FailureCode, GitNames, LineKind, UndoMode } from "@noldova/git.protocol";
 
 import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -100,9 +100,10 @@ describe("LinesWriter", () => {
   const refused = (message: string) => (error: unknown): boolean =>
     error instanceof LinesRefusedException && error.code === FailureCode.Refused && Object.isNull(error.gitCode) && Object.isNull(error.output) && error.message === message;
   const unsupported = refused("Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.");
-  const unclear = refused("The lines you left out leave more than one place for the chosen ones, so nothing changed. "
+  const unclear = refused("The chosen lines have no one sure place among the lines you left out, so nothing changed. "
     + "Choose the lines they replace too, or the whole hunk.");
   const changed = (error: unknown): boolean => error instanceof FileChangedException && error.code === FailureCode.Stale;
+  const same = refused("The chosen lines leave the staged text as it is, so nothing changed.");
   const notChosen = refused("Not every chosen line is an added or removed line of that file's changes, so nothing changed. Choose the lines again.");
 
   test("names its method by direction, undoes the index, never refuses up front and never asks: only the person's click makes one", async () => {
@@ -165,13 +166,8 @@ describe("LinesWriter", () => {
     assert.deepEqual([staged, await indexAsync("block.txt")], ["a\nx\nd\n", "a\nb\nd\n"]);
   });
 
-  test.each([
-    { before: "old\na\nb\n", after: "  a\nnew\n  b\n", lines: [0, 4] },
-    { before: "a\nb\nc\n", after: "a\nx\n  c\n", lines: [1, 3] },
-    { before: "a\nb\n", after: "x\r\na\r\nb\r\n", lines: [4] },
-    { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [3] },
-    { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [7] }
-  ])("writes nothing, in both directions, when a chosen line would join lines of its block that stay, %j", async ({ before, after, lines }) => {
+  // Two files: one changes from the first text to the second, the other, already staged, the other way round. The same lines are chosen in both.
+  const forthAndBackAsync = async (before: string, after: string, lines: readonly number[]): Promise<readonly number[]> => {
     await commitAsync("forth.txt", before);
     await repository.writeAsync("forth.txt", after);
     await commitAsync("back.txt", after);
@@ -179,7 +175,41 @@ describe("LinesWriter", () => {
     await repository.runGitAsync(["add", "back.txt"]);
     const rows = (await shownAsync("back.txt", true)).flatMap(t => t.lines);
     const chosen = (await shownAsync("forth.txt", false)).flatMap(t => t.lines).filter((_, index) => lines.includes(index));
-    const back = rows.flatMap((row, index) => chosen.some(t => t.text === row.text && t.kind !== row.kind) ? [index] : []);
+    return rows.flatMap((row, index) => chosen.some(t => t.text === row.text && t.kind !== row.kind) ? [index] : []);
+  };
+
+  test.each([
+    { before: "old\na\nb\n", after: "  a\nnew\n  b\n", lines: [0, 4], written: "a\nnew\nb\n" },
+    { before: "a\nb\nc\n", after: "a\nx\n  c\n", lines: [1, 3], written: "a\nx\nc\n" },
+    { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [3], written: "try {\na\nb\nc\n" },
+    { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [7], written: "a\nb\nc\n}\n" },
+    { before: "a\nb\n", after: "x\r\na\r\nb\r\n", lines: [4], written: "a\nb\r\n" }
+  ])("puts chosen lines in their place among the lines of their block that stay, in both directions, %j", async ({ before, after, lines, written }) => {
+    const back = await forthAndBackAsync(before, after, lines);
+
+    await writeAsync("forth.txt", lines, false);
+    await writeAsync("back.txt", back, true);
+
+    assert.deepEqual([back.length, await indexAsync("forth.txt"), await indexAsync("back.txt")], [lines.length, written, written]);
+  });
+
+  test("stages a new line right after the old one that stays when only the new one is chosen, and puts the old one back right before it", async () => {
+    await commitAsync("alone.txt", "a\nb\nc\n");
+    await repository.writeAsync("alone.txt", "a\nx\nc\n");
+
+    await writeAsync("alone.txt", [2], false);
+    const staged = await indexAsync("alone.txt");
+    await repository.runGitAsync(["add", "alone.txt"]);
+    await writeAsync("alone.txt", [1], true);
+
+    assert.deepEqual([staged, await indexAsync("alone.txt")], ["a\nb\nx\nc\n", "a\nb\nx\nc\n"]);
+  });
+
+  test.each([
+    { before: "a\n}\n", after: "a\n  }\n\t}\n", lines: [2] },
+    { before: "b\nc\n", after: "B\nC\n", lines: [0, 2] }
+  ])("writes nothing, in both directions, when a chosen line has more than one place, %j", async ({ before, after, lines }) => {
+    const back = await forthAndBackAsync(before, after, lines);
 
     await assert.rejects(writeAsync("forth.txt", lines, false), unclear);
     await assert.rejects(writeAsync("back.txt", back, true), unclear);
@@ -187,16 +217,13 @@ describe("LinesWriter", () => {
     assert.deepEqual([back.length, await indexAsync("forth.txt"), await indexAsync("back.txt")], [lines.length, before, before]);
   });
 
-  test("writes nothing when the lines left out leave more than one place for the chosen ones, in both directions", async () => {
-    await repository.writeAsync("a.txt", "b\nc\n");
+  test("refuses lines that leave the staged text as it is, such as a line that only gets the byte order mark of a first one that stays", async () => {
+    await commitAsync("same.txt", "\uFEFFa\nb\n");
+    await repository.writeAsync("same.txt", "\uFEFFb\n");
 
-    await assert.rejects(writeAsync("a.txt", [1], false), unclear);
-    const staged = await indexAsync();
-    await repository.writeAsync("a.txt", "b\n");
-    await repository.runGitAsync(["add", "a.txt"]);
-    await assert.rejects(writeAsync("a.txt", [0], true), unclear);
+    await assert.rejects(writeAsync("same.txt", [1, 2], false), same);
 
-    assert.deepEqual([staged, await indexAsync()], ["a\n", "b\n"]);
+    assert.equal(await indexAsync("same.txt"), "\uFEFFa\nb\n");
   });
 
   test("refuses as stale lines shown before the file changed, though the same places still hold changes, and lines of a change not shown", async () => {
@@ -236,20 +263,9 @@ describe("LinesWriter", () => {
     assert.equal((await repository.runGitAsync(["rev-parse", ":latin.txt"])).trim(), (await repository.runGitAsync(["hash-object", "latin.txt"])).trim());
   });
 
-  // Whether a block of changes next to each other has a chosen added line and a removed one left out.
-  const joinsLinesThatStay = (lines: readonly DiffLine[], chosen: ReadonlySet<number>): boolean => {
-    let [stays, joins] = [false, false];
-    for (const [index, { kind }] of lines.entries()) {
-      [stays, joins] = kind === LineKind.Context ? [false, false]
-        : [stays || (kind === LineKind.Removed && !chosen.has(index)), joins || (kind === LineKind.Added && chosen.has(index))];
-      if (stays && joins)
-        return true;
-    }
-    return false;
-  };
   const endings: readonly (readonly string[])[] = [["\n"], ["\r\n"], ["\n", "\r\n"]];
   test.each(["", "\uFEFF"].flatMap(mark => endings.flatMap(breaks => [true, false].map(endsWithBreak => ({ mark, breaks, endsWithBreak })))))(
-    "stages each change's lines alone, to the exact bytes meant, and then unstages them, or writes nothing when their place isn't sure, %j",
+    "stages each change's lines alone, to the exact bytes meant, and then unstages them, %j",
     async ({ mark, breaks, endsWithBreak }) => {
       await repository.runGitAsync(["config", "core.autocrlf", "false"]);
       const files: readonly GeneratedFile[] = GeneratedFile.shapes.map(t => new GeneratedFile(t, mark, breaks, endsWithBreak));
@@ -276,13 +292,7 @@ describe("LinesWriter", () => {
           const chosen = hunks.flatMap(t => t.lines).flatMap(({ kind, oldNumber, newNumber }, index) => kind !== LineKind.Context && (
             (!Object.isNull(oldNumber) && oldNumber > originalStart - before && oldNumber <= originalEnd + after)
             || (!Object.isNull(newNumber) && newNumber > modifiedStart - before && newNumber <= modifiedEnd + after)) ? [index] : []);
-          const stage = new LinesWriter(runner, filters, file.name, chosen, hunks, false);
-          if (joinsLinesThatStay(hunks.flatMap(t => t.lines), new Set(chosen))) {
-            await assert.rejects(stage.runAsync(folders, status), unclear);
-            assert.equal(await indexAsync(file.name), file.original);
-            continue;
-          }
-          await stage.runAsync(folders, status);
+          await new LinesWriter(runner, filters, file.name, chosen, hunks, false).runAsync(folders, status);
           const staged = await indexAsync(file.name);
           const shown = await shownAsync(file.name, true);
           const all = shown.flatMap(t => t.lines).flatMap((t, index) => t.kind === LineKind.Added || t.kind === LineKind.Removed ? [index] : []);

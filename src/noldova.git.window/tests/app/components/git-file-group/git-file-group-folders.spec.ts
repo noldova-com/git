@@ -28,14 +28,15 @@ describe("GitFileGroupComponent's folder rows", () => {
 
     const labels: readonly (string | null)[] = view.all(".folder-row .move").map(t => t.getAttribute("aria-label"));
     const docs: HTMLElement = view.folderRow("docs");
-    const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...view.folderRowOf("docs").querySelectorAll<HTMLElement>(".actions button")], "Stage docs");
+    const docsButtons: readonly HTMLElement[] = [...view.folderRowOf("docs").querySelectorAll<HTMLElement>(".actions button")];
+    const tooltips: readonly string[] = await view.tooltipsWhileHoveringAsync([docs, ...docsButtons], "Stage");
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src']"), writes);
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Stage src/app']"), writes);
     await rows.writeAsync(view.find(".folder-row .move[aria-label='Unstage src']"), writes);
 
     const folder: string = GitFixtures.folder;
     expect(labels).toEqual(["Unstage src", "Stage docs", "Stage src", "Stage src/app", "Stage srcs"]);
-    expect(tooltips).toEqual(["Discard changes to docs", "Stage docs"]);
+    expect(tooltips).toEqual(["Discard changes", "Stage"]);
     expect(view.all(".folder-row .discard").map(t => t.getAttribute("aria-label"))).toEqual(["Discard changes to docs", "Discard changes to src", "Discard changes to src/app",
       "Discard changes to srcs"]);
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stage" || t[0] === "git.unstage")).toEqual([
@@ -43,6 +44,26 @@ describe("GitFileGroupComponent's folder rows", () => {
       ["git.stage", { folder, paths: ["src/app/b.ts"], basedOn: "f1", progress: expect.any(String) }],
       ["git.unstage", { folder, paths: ["src/s.ts"], basedOn: "f1" }]
     ]);
+  });
+
+  it("names only the action in the tooltips of a file's and a folder's buttons, staged or not, and the path in the buttons' accessible names", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFileRows.changed("docs/d.md"), GitFileRows.staged("src/s.ts")]).toJson()
+    }, ".body", [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    const buttonsOf = (path: string): readonly HTMLElement[] =>
+      [...view.fileName(path).closest(".file")?.querySelectorAll<HTMLElement>(".discard, .move") ?? []];
+    const changed: readonly HTMLElement[] = buttonsOf("docs/d.md");
+    const staged: readonly HTMLElement[] = buttonsOf("src/s.ts");
+    const folder: readonly HTMLElement[] = [...view.folderRowOf("src").querySelectorAll<HTMLElement>(".actions button")];
+
+    const ofChanged: readonly string[] = await view.tooltipsWhileHoveringAsync([view.fileName("docs/d.md"), ...changed], "Stage");
+    const ofStaged: readonly string[] = await view.tooltipsWhileHoveringAsync([view.fileName("src/s.ts"), ...staged], "Unstage");
+    const ofFolder: readonly string[] = await view.tooltipsWhileHoveringAsync([view.folderRow("src"), ...folder], "Unstage");
+
+    expect([ofChanged, ofStaged, ofFolder]).toEqual([["Discard changes", "Stage"], ["Unstage"], ["Unstage"]]);
+    expect([...changed, ...staged, ...folder].map(t => t.getAttribute("aria-label")))
+      .toEqual(["Discard changes to docs/d.md", "Stage docs/d.md", "Unstage src/s.ts", "Unstage src"]);
   });
 
   it("discards a Changes folder's files only after asking, naming the folder and its file count with the undo note, and says untracked ones are deleted", async () => {

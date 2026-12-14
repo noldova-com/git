@@ -506,12 +506,17 @@ export class Resources {
   public static readonly linesNotChosen: string =
     "Not every chosen line is an added or removed line of that file's changes, so nothing changed. Choose the lines again.";
   public static readonly linesUnclear: string =
-    "The lines you left out leave more than one place for the chosen ones, so nothing changed. Choose the lines they replace too, or the whole hunk.";
+    "The chosen lines have no one sure place among the lines you left out, so nothing changed. Choose the lines they replace too, or the whole hunk.";
+  public static readonly linesSame: string = "The chosen lines leave the staged text as it is, so nothing changed.";
   public static readonly changeNotFound: string = "That change isn't in the file's changes as they are now, so nothing changed. Choose it again.";
   public static readonly changeFiltered: string =
     "A filter in your Git configuration changes this file's lines as Git stores them, so one change can't be staged or unstaged alone. "
     + "Stage or unstage the whole file. Nothing changed.";
   public static readonly wholeFileContextOption: string = "--unified=100000000";
+  // More than a block of 4,000 lines on each side: its lines aren't matched, so what only a match tells is refused.
+  public static readonly maximumAlignedCells: number = 4_001 * 4_001;
+  // The space around a line, one character to a byte; other bytes JavaScript takes as space may be part of a letter.
+  public static readonly lineEdgeSpaces: ReadonlySet<string> = new Set("\t\n\v\f\r ");
   public static readonly contextMark: string = " ";
   public static readonly removedMark: string = "-";
   public static readonly addedMark: string = "+";
@@ -982,6 +987,7 @@ export class Resources {
   public static readonly saveFailed: string = "The file couldn't be saved, so it keeps its old text. Check that the disk has room, then save again.";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
   public static readonly byteOrderMark: string = "\uFEFF";
+  public static readonly latin1ByteOrderMark: string = "\u00EF\u00BB\u00BF";
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
   public static readonly lineEnds: RegExp = /(?<=\n)/u;

@@ -88,6 +88,7 @@ export class Resources {
   public static readonly focusedSelector: string = ":focus";
   public static readonly focusRowSelector: string = "[data-focus-row]";
   public static readonly focusRestSelector: string = "[data-focus-rest]";
+  public static readonly fileSegmentSelector: string = ":scope > .segments > :is(.files, .run)";
   public static readonly rowButtonFocusedSelector: string = ":scope > :is(.name, .folder):focus";
   public static readonly keyboardFocusOrigin: string = "keyboard";
   public static readonly disabledAttribute: string = "disabled";
@@ -109,6 +110,7 @@ export class Resources {
   public static readonly unstageIcon: IconName = "remove";
   public static readonly discardIcon: IconName = "undo";
   public static readonly discardLabel: string = "Discard";
+  public static readonly discardChangesLabel: string = "Discard changes";
   public static readonly discardTitle: string = "Discard changes?";
   public static readonly undoLabel: string = "Undo";
   public static readonly discardedIcon: IconName = "restore_page";
@@ -487,7 +489,7 @@ export class Resources {
   }
 
   public static formatDiscard(path: string): string {
-    return `Discard changes to ${path}`;
+    return `${Resources.discardChangesLabel} to ${path}`;
   }
 
   public static formatDiscardTracked(path: string, undoable: boolean): string {
