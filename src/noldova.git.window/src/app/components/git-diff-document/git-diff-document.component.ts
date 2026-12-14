@@ -95,9 +95,10 @@ export class GitDiffDocumentComponent {
       i < names.length - 1 ? Resources.folderIcon : null));
   });
   // A folder's chevron lists the folders and files under it that the status holds, as the window can't list a folder on disk: folders first.
-  // A list opened while the status is still coming waits for it, or it would hold the open file alone.
+  // A list opened while the status is still coming waits for it, or it would hold the open file alone; any other is there by the next frame.
   protected readonly childrenOf = async (path: string): Promise<readonly AddressSegment[]> => {
-    await this.statusCameAsync();
+    if (this.statusComing())
+      await this.statusCameAsync();
     return this.changedIn(path);
   };
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);

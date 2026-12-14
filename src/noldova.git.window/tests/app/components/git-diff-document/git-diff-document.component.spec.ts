@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type DebugElement, ErrorHandler, signal, type WritableSignal } from "@angular/core";
+import { ApplicationRef, type DebugElement, ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
@@ -799,8 +799,8 @@ describe("GitDiffDocumentComponent", () => {
         [GitFixtures.folder]], ["no file can be read at the path."]]);
   });
 
-  it("lists under a folder's chevron the changed folders and files under it that the status holds, folders first, and shows a chosen one "
-    + "in the system's file manager", async () => {
+  it("lists under a folder's chevron, in the first redraw after the click, the changed folders and files under it that the status holds, folders first, "
+    + "and shows a chosen one in the system's file manager", async () => {
     const entries = ["src/a.ts", "src/z.ts", "src/lib/b.ts", "src/lib/deep/c.ts", "docs/d.md", "srcs/e.ts", "src/"]
       .map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.status": GitFixtures.status(entries).toJson() });
@@ -810,12 +810,16 @@ describe("GitDiffDocumentComponent", () => {
     screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
     const rows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")];
     const labels = (): readonly string[] => rows().map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim() ?? "");
-    await Wait.until(() => labels().join() === "lib,a.ts,z.ts");
+    // The click itself draws the menu before any list can answer, so the list must be there in the redraw that comes before the next frame.
+    await Promise.resolve();
+    TestBed.inject(ApplicationRef).tick();
+    const first: readonly string[] = labels();
     const checked: readonly (string | null)[] = rows().map(t => t.getAttribute("aria-checked"));
     rows()[0]?.click();
     await Wait.until(() => screen.context.callsOf("showInFolderAsync").length === 1);
 
-    expect([checked, screen.context.callsOf("showInFolderAsync")]).toEqual([["false", "true", "false"], [[`${GitFixtures.folder}/src/lib`]]]);
+    expect([first, checked, screen.context.callsOf("showInFolderAsync")])
+      .toEqual([["lib", "a.ts", "z.ts"], ["false", "true", "false"], [[`${GitFixtures.folder}/src/lib`]]]);
   });
 
   const twoChanged: JsonValue = GitFixtures.status(["src/a.ts", "src/z.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified)))
