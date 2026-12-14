@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.52
+
+- Saving a file from its diff leaves the old text or the new one, whole, so a full disk or an app that ends during the save can't leave it empty or cut short. On Linux and macOS a full copy with the new text takes the file's place, with the same mode, extended attributes and access control list. Where that isn't possible, as on Windows or for a file with more than one hard link, the file is written in place: the old text is kept in the repository's git folder first and put back when the write fails. When it can't be put back, the message names the kept file, or says to copy the text from the document where none could be kept. When the repository is next opened after a save was cut short, a notification names the file and where its old text is (#601, #591).
+- A diff leaves out changes of whitespace at the start and end of lines, so a block moved a level deeper shows only the lines whose text changed. Show whitespace changes, in the diff's More actions menu, shows them too. It's off by default, every open diff in the window follows it, and the choice is kept after a restart. A file where only such whitespace changed says so in its diff (#621, #616, #624, #582).
+- In a diff, the lines of a reworked block stand beside the ones they came from, and a changed line marks whole words (#621, #616).
+- A folder's list in a diff's path, opened before the Git status had arrived, shows its loading row and then every changed file under the folder. It used to hold only the open file and stay that way (#613, #611).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.55 instead of 0.0.54, and the three modules need Noldova Desktop 0.0.55 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.55 instead of 0.0.54 and on the UI kit, `@noldova/ui.components.angular`, 0.0.86 instead of 0.0.85, and `@noldova/git.window` takes the code editor's packages from 0.0.10 instead of 0.0.9 (#610, #623, #621).
+
 ## 0.0.51
 
 - Stage change and Unstage change put a change in its place in the index. Where the diff view splits one of Git's hunks into several changes, such as an edit inside lines that moved a level deeper, the change's lines landed in the wrong order. `git.stageChange` and `git.unstageChange` take the change's range of lines on each side with the texts it was counted in, and write nothing when the file no longer has those texts. `git.stageLines` and `git.unstageLines` also take the hunks the person saw, and refuse as stale when the file's changes aren't those any more (#585, #583).
