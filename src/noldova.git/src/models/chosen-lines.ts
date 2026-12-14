@@ -103,15 +103,28 @@ export class ChosenLines {
     const placed: FileLine[] = [];
     for (const group of new LineAlignment(removedWords, addedWords).groups) {
       const isCompared = group.kind === LineGroupKind.Change && ChosenLines.isJoined(linesOf(group).filter(t => ChosenLines.stays(t, own)));
-      for (const part of isCompared ? new AlikeLines(removedWords, addedWords, group).groups : [group]) {
-        const lines = ChosenLines.placedGroup(part.kind, linesOf(part), own);
-        if (Object.isNull(lines))
-          return null;
-        for (const t of lines)
-          placed.push(t);
-      }
+      const matches = isCompared ? new AlikeLines(removedWords, addedWords, group).matches : [[group]];
+      const lines = ChosenLines.agreed(matches, linesOf, own);
+      if (Object.isNull(lines))
+        return null;
+      for (const t of lines)
+        placed.push(t);
     }
     return placed;
+  }
+
+  // The lines in the one order every match puts them in, or null when two differ or one has no sure place for a line.
+  private static agreed(matches: readonly (readonly LineGroup[])[], linesOf: (group: LineGroup) => readonly FileLine[],
+    own: string): readonly FileLine[] | null {
+    let agreed: readonly FileLine[] | null = null;
+    for (const match of matches) {
+      const groups = match.map(t => ChosenLines.placedGroup(t.kind, linesOf(t), own));
+      const order = groups.flatMap(t => t ?? []);
+      if (groups.some(t => Object.isNull(t)) || agreed?.some((t, index) => t !== order[index]) === true)
+        return null;
+      agreed = order;
+    }
+    return agreed;
   }
 
   // Of two lines that say the same, the chosen one replaces the other. Elsewhere old lines come before new ones, as the person sees them.

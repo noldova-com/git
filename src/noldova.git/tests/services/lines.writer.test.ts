@@ -184,7 +184,8 @@ describe("LinesWriter", () => {
     { before: "a\nb\nc\n", after: "a\nx\n  c\n", lines: [1, 3], written: "a\nx\nc\n" },
     { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [3], written: "try {\na\nb\nc\n" },
     { before: "a\nb\nc\n", after: "try {\n  a\n  b\n  c\n}\n", lines: [7], written: "a\nb\nc\n}\n" },
-    { before: "a\nb\n", after: "x\r\na\r\nb\r\n", lines: [4], written: "a\nb\r\n" }
+    { before: "a\nb\n", after: "x\r\na\r\nb\r\n", lines: [4], written: "a\nb\r\n" },
+    { before: "a\nreturn read(x);\n", after: "a\nlog(x);\nreturn read(y);\nreturn read(z);\n", lines: [2], written: "a\nlog(x);\nreturn read(x);\n" }
   ])("puts chosen lines in their place among the lines of their block that stay, in both directions, %j", async ({ before, after, lines, written }) => {
     const back = await forthAndBackAsync(before, after, lines);
 

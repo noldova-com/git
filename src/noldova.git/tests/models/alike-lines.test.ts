@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { TextDocument } from "@noldova/code.editor";
 import { DocumentDiff } from "@noldova/code.editor.diff";
+import { LineMatcher } from "@noldova/diff";
 import { describe, test } from "vitest";
 
 import { AlikeLines } from "../../src/models/alike-lines.ts";
@@ -19,29 +20,32 @@ import { LineGroupKind } from "../../src/enums/line-group-kind.ts";
 
 describe("AlikeLines", () => {
   const groupsOf = (removed: readonly string[], added: readonly string[]): readonly string[] =>
-    new AlikeLines(removed, added, new LineGroup(LineGroupKind.Change, 0, removed.length, 0, added.length)).groups
-      .map(t => `${t.kind} ${t.removedStart}-${t.removedEnd} ${t.addedStart}-${t.addedEnd}`);
+    new AlikeLines(removed, added, new LineGroup(LineGroupKind.Change, 0, removed.length, 0, added.length)).matches
+      .map(match => match.map(t => `${t.kind} ${t.removedStart}-${t.removedEnd} ${t.addedStart}-${t.addedEnd}`).join(", "));
   const writtenOf = (removed: readonly string[], added: readonly string[], chosen: readonly number[], staged: boolean = false): string | null =>
     new ChosenLines([...removed.map(t => `-${t}\n`), ...added.map(t => `+${t}\n`)], new Set(chosen), staged).written;
 
-  test("gives the lines that stand for each other, the lines between them, and what another match as good would join", () => {
-    assert.deepEqual(groupsOf(["return read(x);"], ["log(x);", "return read(y);"]), ["Change 0-0 0-1", "Alike 0-1 1-2", "Change 1-1 2-2"]);
-    assert.deepEqual(groupsOf(["use(a, b);", "end();"], ["use(a, c);", "use(a, d);"]), ["Unclear 0-2 0-2"]);
-    assert.deepEqual(groupsOf(["a();"], ["b();"]), ["Change 0-1 0-1"]);
+  test("gives the lines that stand for each other and the lines between them, in the two outermost of the matches as good", () => {
+    const only = "Change 0-0 0-1, Alike 0-1 1-2, Change 1-1 2-2";
+
+    assert.deepEqual(groupsOf(["return read(x);"], ["log(x);", "return read(y);"]), [only, only]);
+    assert.deepEqual(groupsOf(["use(a, b);", "end();"], ["use(a, c);", "use(a, d);"]),
+      ["Change 0-0 0-1, Alike 0-1 1-2, Change 1-2 2-2", "Change 0-0 0-0, Alike 0-1 0-1, Change 1-2 1-2"]);
+    assert.deepEqual(groupsOf(["a();"], ["b();"]), ["Change 0-1 0-1", "Change 0-1 0-1"]);
   });
 
   test("matches the lines of its change only, counted from the block's start", () => {
-    const groups = new AlikeLines(["read(a, b);", "read(a, b);"], ["x", "read(a, c);"], new LineGroup(LineGroupKind.Change, 1, 2, 1, 2)).groups;
+    const { matches } = new AlikeLines(["read(a, b);", "read(a, b);"], ["x", "read(a, c);"], new LineGroup(LineGroupKind.Change, 1, 2, 1, 2));
+    const expected = [[LineGroupKind.Change, 1, 1, 1, 1], [LineGroupKind.Alike, 1, 2, 1, 2], [LineGroupKind.Change, 2, 2, 2, 2]];
 
-    assert.deepEqual(groups.map(t => [t.kind, t.removedStart, t.removedEnd, t.addedStart, t.addedEnd]),
-      [[LineGroupKind.Change, 1, 1, 1, 1], [LineGroupKind.Alike, 1, 2, 1, 2], [LineGroupKind.Change, 2, 2, 2, 2]]);
+    assert.deepEqual(matches.map(match => match.map(t => [t.kind, t.removedStart, t.removedEnd, t.addedStart, t.addedEnd])), [expected, expected]);
   });
 
   test("reads a letter of more than one byte as one, as the diff view does", () => {
     const bytesOf = (text: string): string => Buffer.from(text).toString("latin1");
 
-    assert.deepEqual(groupsOf([bytesOf("\u00E9t\u00E9 un")], ["x", bytesOf("\u00E9t\u00EA un")]), ["Change 0-1 0-2"]);
-    assert.deepEqual(groupsOf([bytesOf("\u00E9t\u00E9 un a")], ["x", bytesOf("\u00E9t\u00E9 un b")]), ["Change 0-0 0-1", "Alike 0-1 1-2", "Change 1-1 2-2"]);
+    assert.equal(groupsOf([bytesOf("\u00E9t\u00E9 un")], ["x", bytesOf("\u00E9t\u00EA un")])[0], "Change 0-1 0-2");
+    assert.equal(groupsOf([bytesOf("\u00E9t\u00E9 un a")], ["x", bytesOf("\u00E9t\u00E9 un b")])[0], "Change 0-0 0-1, Alike 0-1 1-2, Change 1-1 2-2");
   });
 
   test("tells nothing in a change too large to compare, so a line chosen alone there has no sure place", () => {
@@ -69,11 +73,27 @@ describe("AlikeLines", () => {
     assert.equal(writtenOf(removed, added, [1, 3]), "open(file);\nstart();\nstop();\n");
   });
 
-  test("writes nothing when a chosen line's place depends on which of two lines as alike the old one became", () => {
-    const [removed, added] = [["use(a, b);"], ["use(a, c);", "use(a, d);"]];
+  test("writes a line whose place is the same whichever of the lines as alike the old one became, and nothing where the place depends on it", () => {
+    const [removed, added] = [["return read(x);"], ["log(x);", "return read(y);", "return read(z);"]];
 
-    assert.deepEqual([writtenOf(removed, added, [1]), writtenOf(removed, added, [2]), writtenOf(added, removed, [0], true)], [null, null, null]);
-    assert.equal(writtenOf(removed, added, [0, 2]), "use(a, d);\n");
+    assert.deepEqual([1, 2, 3].map(t => writtenOf(removed, added, [t])),
+      ["log(x);\nreturn read(x);\n", null, "return read(x);\nreturn read(z);\n"]);
+    assert.deepEqual([0, 1, 2].map(t => writtenOf(added, removed, [t], true)),
+      ["log(x);\nreturn read(x);\n", "return read(y);\nreturn read(x);\n", null]);
+    assert.equal(writtenOf(removed, added, [0], true), null);
+    assert.equal(writtenOf(removed, added, [0, 2]), "return read(y);\n");
+  });
+
+  test("writes a line above or below several old ones that each could have become more than one new one", () => {
+    const [removed, added] = [["use(a, b);", "use(a, c);"], ["start();", "use(a, d);", "use(a, e);", "use(a, f);", "stop();"]];
+
+    assert.deepEqual([writtenOf(removed, added, [2]), writtenOf(removed, added, [6])],
+      ["start();\nuse(a, b);\nuse(a, c);\n", "use(a, b);\nuse(a, c);\nstop();\n"]);
+    assert.deepEqual([3, 4, 5].map(t => writtenOf(removed, added, [t])), [null, null, "use(a, b);\nuse(a, c);\nuse(a, f);\n"]);
+  });
+
+  test("puts a line after the first old one it's alike to, also when an unlike old line follows", () => {
+    assert.equal(writtenOf(["return read(x);", "stop();"], ["return read(y);"], [2]), "return read(x);\nreturn read(y);\nstop();\n");
   });
 
   test("puts old lines before new ones where no two are alike, as the diff shows them", () => {
@@ -90,16 +110,20 @@ describe("AlikeLines", () => {
     { before: ["one(a, b);", "two(c, d);", "gone();"], after: ["one(a, x);", "two(c, d, e);"] },
     { before: ["if (a) {"], after: ["while (b) {", "if (c) {"] },
     { before: ["return read(x);"], after: ["log(x);", "return read(y);"] },
+    { before: ["return read(x);", "stop();"], after: ["return read(y);"] },
     { before: ["return x;"], after: ["log(x);", "return y;"] }
   ])("puts each new line chosen alone where the diff view lines it up, %j", async ({ before, after }) => {
     using diff = new DocumentDiff(TextDocument.fromText(before.join("\n")), TextDocument.fromText(after.join("\n")));
     await diff.settledAsync();
     // The old lines that come before each new line in the view: up to its own one, or all of its section.
+    // The view keeps no anchor for a pair at a change's start, since its two lines share the change's first row anyway.
     const expected = diff.changes.toArray().flatMap(change => change.sections.toArray().flatMap(section =>
       Array.from({ length: section.modifiedEnd - section.modifiedStart }, (_, index) => {
         const line = section.modifiedStart + index;
         const anchor = change.anchors.toArray().find(t => t.modified === line);
-        const place = anchor === undefined ? section.originalEnd : anchor.original + 1;
+        const isFirstPair = line === change.modifiedStart && LineMatcher.match(before.slice(change.originalStart, change.originalEnd),
+          after.slice(change.modifiedStart, change.modifiedEnd))?.some(t => t.original === 0 && t.modified === 0) === true;
+        const place = isFirstPair ? change.originalStart + 1 : anchor === undefined ? section.originalEnd : anchor.original + 1;
         return [...before.slice(0, place), after[line], ...before.slice(place), ""].join("\n");
       })));
     const changed = diff.changes.toArray().flatMap(t => Array.from({ length: t.modifiedEnd - t.modifiedStart }, (_, index) => t.modifiedStart + index));

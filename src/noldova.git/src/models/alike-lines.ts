@@ -14,17 +14,18 @@ import { Resources } from "../resources.ts";
 import { LineGroup } from "./line-group.ts";
 
 // The lines of a change, where no two say the same, matched by the rule the diff view lines up a reworked line by: it stands for the one it came from.
-// Only two lines that stand for each other in every match as good are alike for sure, and in a change too large to compare nothing is.
+// Where several matches are as good, the two outermost: every other one puts each line between the places these two give it.
 export class AlikeLines {
-  public readonly groups: readonly LineGroup[];
+  // The change cut by each match, or the whole change as unclear when it's too large to compare.
+  public readonly matches: readonly (readonly LineGroup[])[];
 
   public constructor(removed: readonly string[], added: readonly string[], change: LineGroup) {
-    const matches = LineMatcher.match(removed.slice(change.removedStart, change.removedEnd).map(t => AlikeLines.textOf(t)),
+    const bounds = LineMatcher.bounds(removed.slice(change.removedStart, change.removedEnd).map(t => AlikeLines.textOf(t)),
       added.slice(change.addedStart, change.addedEnd).map(t => AlikeLines.textOf(t)));
-    this.groups = change.cutAt(Object.isNull(matches) ? [null] : matches.map(t => {
+    this.matches = Object.isNull(bounds) ? [change.cutAt([null])] : [bounds.earliest, bounds.latest].map(match => change.cutAt(match.map(t => {
       const [row, column] = [change.removedStart + t.original, change.addedStart + t.modified];
-      return t.isCertain ? new LineGroup(LineGroupKind.Alike, row, row + 1, column, column + 1) : null;
-    }));
+      return new LineGroup(LineGroupKind.Alike, row, row + 1, column, column + 1);
+    })));
   }
 
   // The text a person reads, since a letter of more than one byte is one part of a word there.
