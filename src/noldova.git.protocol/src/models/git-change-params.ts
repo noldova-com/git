@@ -13,7 +13,7 @@ import { FieldCheck } from "./field-check.ts";
 
 export class GitChangeParams {
   private static readonly FIELDS: readonly string[] = [Resources.folderField, Resources.pathField, Resources.originalStartField, Resources.originalEndField,
-    Resources.modifiedStartField, Resources.modifiedEndField, Resources.basedOnField];
+    Resources.modifiedStartField, Resources.modifiedEndField, Resources.originalField, Resources.modifiedField, Resources.basedOnField];
 
   public readonly folder: string;
   public readonly path: string;
@@ -21,10 +21,12 @@ export class GitChangeParams {
   public readonly originalEnd: number;
   public readonly modifiedStart: number;
   public readonly modifiedEnd: number;
+  public readonly original: string;
+  public readonly modified: string;
   public readonly basedOn: string;
 
-  public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, basedOn: string,
-    reader?: JsonReader) {
+  public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, original: string,
+    modified: string, basedOn: string, reader?: JsonReader) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     FieldCheck.requireCount(originalStart, Resources.originalStartField, reader);
@@ -45,6 +47,8 @@ export class GitChangeParams {
     this.originalEnd = originalEnd;
     this.modifiedStart = modifiedStart;
     this.modifiedEnd = modifiedEnd;
+    this.original = original;
+    this.modified = modified;
     this.basedOn = basedOn;
   }
 
@@ -58,6 +62,8 @@ export class GitChangeParams {
       reader.readInteger(Resources.originalEndField),
       reader.readInteger(Resources.modifiedStartField),
       reader.readInteger(Resources.modifiedEndField),
+      reader.readString(Resources.originalField),
+      reader.readString(Resources.modifiedField),
       reader.readString(Resources.basedOnField),
       reader);
   }
@@ -70,6 +76,8 @@ export class GitChangeParams {
       [Resources.originalEndField]: this.originalEnd,
       [Resources.modifiedStartField]: this.modifiedStart,
       [Resources.modifiedEndField]: this.modifiedEnd,
+      [Resources.originalField]: this.original,
+      [Resources.modifiedField]: this.modified,
       [Resources.basedOnField]: this.basedOn
     };
   }

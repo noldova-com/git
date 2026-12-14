@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { LineChange } from "@noldova/code.editor.diff";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { JsonException, type JsonObject } from "@noldova/context.json";
 import {
   type ConflictResolution,
+  type DiffHunk,
   type DiffScope,
   FailureCode,
   GitAvatar,
@@ -88,6 +88,7 @@ import {
 } from "@noldova/git.protocol";
 
 import { RequestTooLargeException } from "../exceptions/request-too-large.exception.ts";
+import type { GitShownChange } from "../models/git-shown-change.ts";
 import { Resources } from "../../resources.ts";
 
 export class GitRuntimeClient {
@@ -272,19 +273,19 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.cancelUndoMethod, new GitUndoCancelParams(progress).toJson());
   }
 
-  public async stageLinesAsync(folder: string, path: string, lines: readonly number[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.stageLinesMethod, new GitLinesParams(folder, path, lines, basedOn).toJson());
+  public async stageLinesAsync(folder: string, path: string, lines: readonly number[], hunks: readonly DiffHunk[], basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.stageLinesMethod, new GitLinesParams(folder, path, lines, hunks, basedOn).toJson());
   }
 
-  public async unstageLinesAsync(folder: string, path: string, lines: readonly number[], basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.unstageLinesMethod, new GitLinesParams(folder, path, lines, basedOn).toJson());
+  public async unstageLinesAsync(folder: string, path: string, lines: readonly number[], hunks: readonly DiffHunk[], basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.unstageLinesMethod, new GitLinesParams(folder, path, lines, hunks, basedOn).toJson());
   }
 
-  public async stageChangeAsync(folder: string, path: string, change: LineChange, basedOn: string): Promise<void> {
+  public async stageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.stageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
   }
 
-  public async unstageChangeAsync(folder: string, path: string, change: LineChange, basedOn: string): Promise<void> {
+  public async unstageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
   }
 
@@ -497,8 +498,9 @@ export class GitRuntimeClient {
     await this.context.requestAsync(method, json);
   }
 
-  private static changeParamsOf(folder: string, path: string, change: LineChange, basedOn: string): GitChangeParams {
-    return new GitChangeParams(folder, path, change.originalStart, change.originalEnd, change.modifiedStart, change.modifiedEnd, basedOn);
+  private static changeParamsOf(folder: string, path: string, change: GitShownChange, basedOn: string): GitChangeParams {
+    const { lines, original, modified } = change;
+    return new GitChangeParams(folder, path, lines.originalStart, lines.originalEnd, lines.modifiedStart, lines.modifiedEnd, original, modified, basedOn);
   }
 
   private static isUnreadable(error: unknown): boolean {

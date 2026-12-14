@@ -11,8 +11,8 @@ import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { TextMateTokenizer } from "@noldova/code.editor.textmate";
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
-import { ConflictKind, FailureCode, FileState, GitDiff, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { ConflictKind, type DiffFile, FailureCode, FileState, GitDiff, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -234,15 +234,17 @@ describe("GitFileGroupComponent", () => {
   });
 
   it("chooses added and removed lines, stages a hunk's chosen lines or the whole hunk, and unstages a staged file's hunk, its action at the hunk's end", async () => {
+    const files: readonly DiffFile[] = [
+      GitFixtures.diff("docs/c.md", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")),
+      GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "old"), new FixtureLine(LineKind.Added, "c"))
+    ].flatMap(t => t.files);
+    const hunksOf = (path: string): readonly JsonObject[] => files.filter(t => t.path === path).flatMap(t => t.hunks.map(u => u.toJson()));
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status(entries).toJson(),
       "git.stageLines": null,
       "git.unstageLines": null,
-      "git.diff": new GitDiff([
-        ...GitFixtures.diff("docs/c.md", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files,
-        ...GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files
-      ], 0, 0, false).toJson()
+      "git.diff": new GitDiff(files, 0, 0, false).toJson()
     });
     const rows: GitFileRows = new GitFileRows(view);
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
@@ -282,9 +284,9 @@ describe("GitFileGroupComponent", () => {
     expect(view.rem(hunk.left - diff.left)).toBeCloseTo(view.rem(context.left - diff.left));
     const folder: string = GitFixtures.folder;
     expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stageLines" || t[0] === "git.unstageLines")).toEqual([
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1], basedOn: "f1" }],
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1, 2], basedOn: "f1" }],
-      ["git.unstageLines", { folder, path: "src/b.ts", lines: [2], basedOn: "f1" }]
+      ["git.stageLines", { folder, path: "docs/c.md", lines: [1], hunks: hunksOf("docs/c.md"), basedOn: "f1" }],
+      ["git.stageLines", { folder, path: "docs/c.md", lines: [1, 2], hunks: hunksOf("docs/c.md"), basedOn: "f1" }],
+      ["git.unstageLines", { folder, path: "src/b.ts", lines: [2], hunks: hunksOf("src/b.ts"), basedOn: "f1" }]
     ]);
   });
 

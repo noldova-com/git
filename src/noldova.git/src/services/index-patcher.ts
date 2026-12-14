@@ -15,6 +15,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { WholeFileDiff } from "../models/whole-file-diff.ts";
 import { Resources } from "../resources.ts";
 import { DiffParser } from "./diff.parser.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
@@ -33,10 +34,10 @@ export class IndexPatcher {
     this.path = path;
   }
 
-  // The file's hunks as git writes them, from the first hunk's header on.
-  public async readHunksAsync(top: string, staged: boolean, formatOptions: readonly string[], signal?: AbortSignal): Promise<Buffer> {
+  // The file's changes with its every other line as context, so git gives them as one hunk.
+  public async readAsync(top: string, staged: boolean, signal?: AbortSignal): Promise<WholeFileDiff> {
     const filters = await this.filters.readAsync(top, signal);
-    const options = [...Resources.trackedDiffArguments, ...formatOptions, ...(staged ? [Resources.cachedOption] : [])];
+    const options = [...Resources.trackedDiffArguments, Resources.wholeFileContextOption, ...(staged ? [Resources.cachedOption] : [])];
     const read = ProgramRun.readGit(new GitArguments([...filters, ...options], [], [this.path]), top, IndexPatcher.READ_LIMITS, signal);
     const result = await this.runner.runAsync(read);
     if (result.exit.code !== 0)
@@ -46,25 +47,27 @@ export class IndexPatcher {
     if (files.length !== 1 || Object.isUndefined(file) || file.change !== FileChange.Modified || file.binary || file.truncated || !Object.isNull(file.submodule)
       || !Object.isUndefined(file.pathBytes) || file.oldMode !== file.newMode)
       throw new LinesRefusedException(Resources.linesUnsupported);
-    return result.output.subarray(result.output.indexOf(Resources.firstHunkMark, result.output.indexOf(Resources.patchStartMark)) + 1);
+    const hunk = result.output.subarray(result.output.indexOf(Resources.firstHunkMark, result.output.indexOf(Resources.patchStartMark)) + 1);
+    const [, ...rows] = Array.from(hunk.toString(Resources.latin1Encoding).matchAll(Resources.gitLinePattern), t => t[0]);
+    return new WholeFileDiff(rows, file.hunks.flatMap(t => t.lines));
   }
 
-  public async applyAsync(folders: RepositoryFolders, hunks: readonly Buffer[], applyOptions: readonly string[], signal?: AbortSignal): Promise<void> {
-    const options = new GitArguments([...Resources.applyCachedArguments, ...applyOptions, Resources.standardInput]);
+  public async applyAsync(folders: RepositoryFolders, hunk: Buffer, signal?: AbortSignal): Promise<void> {
+    const options = new GitArguments([...Resources.applyCachedArguments, Resources.standardInput]);
     const run = ProgramRun.writeGit(options, folders.top, folders.gitFolder, folders.commonGitFolder, IndexPatcher.WRITE_LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(this.patchOf(hunks)));
+    const result = await this.runner.runAsync(run.withInput(this.patchOf(hunk)));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.applyCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private patchOf(hunks: readonly Buffer[]): Buffer {
+  private patchOf(hunk: Buffer): Buffer {
     const name = Buffer.from(this.path, Resources.utf8Encoding);
     const [oldName, newName] = [DiffParser.quote(Resources.oldPathPrefix, name), DiffParser.quote(Resources.newPathPrefix, name)];
     const end = Buffer.from(Resources.lineEnd);
     return Buffer.concat([
       Buffer.from(Resources.diffHeader), oldName, Buffer.from(Resources.wordSeparator), newName, end,
       Buffer.from(Resources.oldFileMark), oldName, end, Buffer.from(Resources.newFileMark), newName, end,
-      ...hunks
+      hunk
     ]);
   }
 }

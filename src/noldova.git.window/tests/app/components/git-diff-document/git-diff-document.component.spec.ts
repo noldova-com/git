@@ -32,8 +32,12 @@ import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent", () => {
   const changed: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\n2\n", false, false);
-  const whole: Readonly<Record<string, unknown>> = { path: "src/a.ts", originalStart: 1, originalEnd: 2, modifiedStart: 1, modifiedEnd: 2 };
-  const edited: Readonly<Record<string, unknown>> = { path: "src/a.ts", originalStart: 0, originalEnd: 2, modifiedStart: 0, modifiedEnd: 2 };
+  const whole: Readonly<Record<string, unknown>> = {
+    path: "src/a.ts", originalStart: 1, originalEnd: 2, modifiedStart: 1, modifiedEnd: 2, original: changed.original, modified: changed.modified
+  };
+  const edited: Readonly<Record<string, unknown>> = {
+    path: "src/a.ts", originalStart: 0, originalEnd: 2, modifiedStart: 0, modifiedEnd: 2, original: changed.original, modified: "xone\n2\n"
+  };
 
   const basedOn: (params: unknown) => unknown = params => params instanceof Object && "basedOn" in params ? params.basedOn : null;
 
@@ -530,6 +534,55 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.context.callsOf("postNotificationAsync").length === 1);
 
     expect(screen.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Stage", moved)]]);
+  });
+
+  it("names a change's lines in the texts shown at the click, though the file is typed in while its save runs", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"]);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    await screen.typeAndCompareAsync("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    await screen.pressAsync("Stage this change");
+    screen.type("new\n");
+    save(null);
+    await screen.held.answerAsync("git.saveFile", null);
+    await Wait.until(() => screen.requested("git.stageChange").length === 1);
+
+    expect([screen.requested("git.saveFile").length, screen.requested("git.stageChange")]).toEqual([2, [expect.objectContaining(edited)]]);
+  });
+
+  it("shows the file as it is now once a change is refused because the file no longer holds it", async () => {
+    const now: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "new\none\n2\n", false, false);
+    const screen: Screen = Screen.render({
+      "git.fileTexts": () => (screen.requested("git.stageChange").length === 0 ? changed : now).toJson(),
+      "git.stageChange": GitFixtures.failure(FailureCode.Stale, null, "The file changed since it was read.")
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    await screen.pressAsync("Stage this change");
+    await Wait.until(() => screen.sides()[1] === now.modified);
+
+    expect(screen.requested("git.stageChange")).toEqual([expect.objectContaining(whole)]);
+  });
+
+  it("stages nothing once the view has gone to another repository while the change's save ran", async () => {
+    const active: WritableSignal<boolean> = signal(true);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"], active);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    await screen.pressAsync("Stage this change");
+    onTestFinished(GitFolder.show("/other"));
+    active.set(false);
+    await Wait.until(() => screen.state.folder() === "/other");
+    save(null);
+    await Wait.drainedAsync();
+
+    expect(screen.requested("git.stageChange")).toEqual([]);
   });
 
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {

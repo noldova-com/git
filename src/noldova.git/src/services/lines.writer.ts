@@ -8,37 +8,32 @@
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
+import { type DiffHunk, GitNames, type GitStatus, LineKind, UndoMode } from "@noldova/git.protocol";
 
+import { FileChangedException } from "../exceptions/file-changed.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
+import { ChosenLines } from "../models/chosen-lines.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
-import { Required } from "../models/required.ts";
+import { TextHunk } from "../models/text-hunk.ts";
+import type { WholeFileDiff } from "../models/whole-file-diff.ts";
 import { Resources } from "../resources.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import { IndexPatcher } from "./index-patcher.ts";
 import type { ProgramRunner } from "./program-runner.ts";
-
-interface IPatchHunk {
-  readonly oldStart: string;
-  readonly newStart: string;
-  readonly lines: Buffer[];
-  oldCount: number;
-  newCount: number;
-  changes: boolean;
-  kept: boolean;
-}
 
 export class LinesWriter implements IGitWrite {
   public readonly method: string;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly lines: ReadonlySet<number>;
+  private readonly shown: readonly string[];
   private readonly staged: boolean;
 
-  public constructor(runner: ProgramRunner, filters: FilterOptionsReader, path: string, lines: readonly number[], staged: boolean) {
+  public constructor(runner: ProgramRunner, filters: FilterOptionsReader, path: string, lines: readonly number[], hunks: readonly DiffHunk[], staged: boolean) {
     this.patcher = new IndexPatcher(runner, filters, path);
     this.lines = new Set(lines);
+    this.shown = hunks.flatMap(t => t.lines.map(u => JSON.stringify(u.toJson())));
     this.staged = staged;
     this.method = staged ? GitNames.unstageLinesMethod : GitNames.stageLinesMethod;
   }
@@ -50,55 +45,34 @@ export class LinesWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const hunks = this.chosenOf(await this.patcher.readHunksAsync(folders.top, this.staged, [], signal));
-    await this.patcher.applyAsync(folders, hunks, this.staged ? [Resources.reverseOption] : [], signal);
-  }
-
-  private chosenOf(body: Buffer): readonly Buffer[] {
-    const hunks: IPatchHunk[] = [];
-    let index = 0;
-    for (const line of LinesWriter.split(body)) {
-      const header = Resources.hunkPattern.exec(line.toString(Resources.latin1Encoding));
-      if (Object.isNull(header))
-        this.add(Required.at(hunks, hunks.length - 1, Resources.applyCommand, Resources.unknownLinePart), line, this.lines.has(index++));
-      else
-        hunks.push({
-          oldStart: Required.at(header, 1, Resources.applyCommand, Resources.shortHunkPart), newStart: Required.at(header, 3, Resources.applyCommand, Resources.shortHunkPart),
-          lines: [], oldCount: 0, newCount: 0, changes: false, kept: false
-        });
-    }
-    const chosen = hunks.filter(t => t.changes);
-    if (chosen.length === 0)
+    const diff = await this.patcher.readAsync(folders.top, this.staged, signal);
+    const { index, written } = new ChosenLines(diff.rows, this.chosenIn(diff), this.staged);
+    if (Object.isNull(written))
+      throw new LinesRefusedException(Resources.linesUnclear);
+    if (written === index)
       throw new LinesRefusedException(Resources.linesNotChosen);
-    const end = Buffer.from(Resources.lineEnd);
-    return chosen.flatMap(t => [Buffer.from(Resources.formatHunkHeader(t.oldStart, t.oldCount, t.newStart, t.newCount)), ...t.lines.flatMap(u => [u, end])]);
+    await this.patcher.applyAsync(folders, TextHunk.of(index, written, Resources.latin1Encoding), signal);
   }
 
-  private add(hunk: IPatchHunk, line: Buffer, isChosen: boolean): void {
-    const mark = line[0];
-    if (mark === Resources.backslashByte) {
-      if (hunk.kept)
-        hunk.lines.push(line);
-      return;
+  // The chosen lines by their place in the whole file's diff, which has every line the person saw and, besides them, only lines that don't change.
+  private chosenIn(diff: WholeFileDiff): ReadonlySet<number> {
+    const chosen = new Set<number>();
+    let next = 0;
+    let isPastShown = false;
+    for (const [place, line] of diff.lines.entries()) {
+      if (JSON.stringify(line.toJson()) !== this.shown[next]) {
+        if (line.kind !== LineKind.Context && !(isPastShown && line.kind === LineKind.NoNewlineAtEnd))
+          throw new FileChangedException();
+        isPastShown = true;
+        continue;
+      }
+      if (this.lines.has(next))
+        chosen.add(place);
+      next++;
+      isPastShown = false;
     }
-    const isChange = mark === Resources.addedByte || mark === Resources.removedByte;
-    hunk.kept = !isChange || isChosen || (mark === Resources.addedByte) === this.staged;
-    if (!hunk.kept)
-      return;
-    const shown = isChange && !isChosen ? Buffer.concat([Buffer.from(Resources.wordSeparator), line.subarray(1)]) : line;
-    hunk.changes ||= isChange && isChosen;
-    hunk.lines.push(shown);
-    hunk.oldCount += Number(shown[0] !== Resources.addedByte);
-    hunk.newCount += Number(shown[0] !== Resources.removedByte);
-  }
-
-  private static split(bytes: Buffer): Buffer[] {
-    const lines: Buffer[] = [];
-    let start = 0;
-    for (let end = bytes.indexOf(Resources.lineEndByte); end >= 0; end = bytes.indexOf(Resources.lineEndByte, start)) {
-      lines.push(bytes.subarray(start, end));
-      start = end + 1;
-    }
-    return lines;
+    if (next < this.shown.length)
+      throw new FileChangedException();
+    return chosen;
   }
 }

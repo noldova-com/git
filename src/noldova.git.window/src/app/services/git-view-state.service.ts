@@ -7,13 +7,13 @@
  */
 
 import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, InjectionToken, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
-import type { LineChange } from "@noldova/code.editor.diff";
 import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
-  type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus, type RebaseStep, UndoMode
+  type ConflictResolution, type DiffHunk, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning,
+  type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus,
+  type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -26,6 +26,7 @@ import { StatusMissingException } from "../exceptions/status-missing.exception.t
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { GitRunningUndo } from "../models/git-running-undo.ts";
+import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { Resources } from "../../resources.ts";
@@ -410,12 +411,14 @@ export class GitViewStateService {
     return !Object.isNull(folder) && (await this.readJournalAsync(folder))?.checkpoints === true;
   }
 
-  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean): Promise<boolean> {
+  public stageLinesAsync(path: string, lines: readonly number[], hunks: readonly DiffHunk[], staged: boolean): Promise<boolean> {
     return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
-      (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn));
+      (folder, basedOn) => staged
+        ? this.client.unstageLinesAsync(folder, path, lines, hunks, basedOn) : this.client.stageLinesAsync(folder, path, lines, hunks, basedOn),
+      true);
   }
 
-  public stageChangeAsync(path: string, change: LineChange, staged: boolean): Promise<boolean> {
+  public stageChangeAsync(path: string, change: GitShownChange, staged: boolean): Promise<boolean> {
     return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
       (folder, basedOn) => staged ? this.client.unstageChangeAsync(folder, path, change, basedOn) : this.client.stageChangeAsync(folder, path, change, basedOn),
       true);

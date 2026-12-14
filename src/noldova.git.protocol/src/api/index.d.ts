@@ -3387,14 +3387,15 @@ export declare class GitCommit {
 }
 
 /**
- * The parameters of `git.stageChange` and `git.unstageChange`: one file and one change of it, as two ranges of lines.
+ * The parameters of `git.stageChange` and `git.unstageChange`: one file and one change of it, as two ranges of lines and the two texts they count in.
+ * The write is refused as stale when the file no longer holds those texts, a byte order mark and CRLF against LF aside.
  * A line is counted from 0 and ends at a CRLF, a CR or an LF, and a text that ends with a break has an empty last line after it.
  * A range ends before its end line, and an empty range names the place between two lines.
  * The other lines stay as they are, whatever else git's diff shows as changed.
  * @example
  * ```ts
  * import { GitChangeParams } from "@noldova/git.protocol";
- * export const params: GitChangeParams = new GitChangeParams("/home/a/repo", "src/a.ts", 3, 4, 3, 6, "fingerprint");
+ * export const params: GitChangeParams = new GitChangeParams("/home/a/repo", "src/a.ts", 1, 2, 1, 2, "one\ntwo\n", "one\n2\n", "fingerprint");
  * ```
  */
 export declare class GitChangeParams {
@@ -3429,6 +3430,16 @@ export declare class GitChangeParams {
   public readonly modifiedEnd: number;
 
   /**
+   * The original text the person saw, without its byte order mark, whose lines the original range counts.
+   */
+  public readonly original: string;
+
+  /**
+   * The modified text the person saw, without its byte order mark, whose lines the modified range counts.
+   */
+  public readonly modified: string;
+
+  /**
    * The fingerprint of the status the person saw; a moved status refuses the write as stale.
    */
   public readonly basedOn: string;
@@ -3441,12 +3452,14 @@ export declare class GitChangeParams {
    * @param originalEnd The line after its last one there; not below `originalStart`.
    * @param modifiedStart The change's first line in the modified text; a whole number from 0.
    * @param modifiedEnd The line after its last one there; not below `modifiedStart`, and above it when the original range is empty.
+   * @param original The original text the ranges were found in; may be empty.
+   * @param modified The modified text the ranges were found in; may be empty.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, basedOn: string,
-    reader?: JsonReader);
+  public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, original: string,
+    modified: string, basedOn: string, reader?: JsonReader);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3459,7 +3472,8 @@ export declare class GitChangeParams {
   public static fromJson(value: unknown, path?: string): GitChangeParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `path`, `originalStart`, `originalEnd`, `modifiedStart`, `modifiedEnd` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `path`, `originalStart`, `originalEnd`, `modifiedStart`, `modifiedEnd`,
+   * `original`, `modified` and `basedOn`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -3492,6 +3506,11 @@ export declare class GitLinesParams {
   public readonly lines: readonly number[];
 
   /**
+   * The file's hunks as the person saw them, whose lines the chosen ones count; a file with other changes by now refuses the write as stale.
+   */
+  public readonly hunks: readonly DiffHunk[];
+
+  /**
    * The fingerprint of the status the person saw; a moved status refuses the write as stale.
    */
   public readonly basedOn: string;
@@ -3501,11 +3520,12 @@ export declare class GitLinesParams {
    * @param folder The folder; absolute.
    * @param path The file; a relative path.
    * @param lines The chosen lines; 1 to 100000 different whole numbers from 0.
+   * @param hunks The file's hunks as the person saw them.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, path: string, lines: readonly number[], basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, path: string, lines: readonly number[], hunks: readonly DiffHunk[], basedOn: string, reader?: JsonReader);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3518,7 +3538,7 @@ export declare class GitLinesParams {
   public static fromJson(value: unknown, path?: string): GitLinesParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `path`, `lines` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `path`, `lines`, `hunks` and `basedOn`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

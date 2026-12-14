@@ -213,10 +213,10 @@ describe("Resources", () => {
     assert.deepEqual(Resources.deleteBranchArguments, ["branch", "-d"]);
     assert.deepEqual([Resources.renameBranchArguments, Resources.createTagArguments, Resources.deleteTagArguments, Resources.updateRefCommand, Resources.noOldValue, Resources.formatTagRef("v1")],
       [["branch", "--move"], ["update-ref"], ["update-ref", "-d"], "update-ref", "", "refs/tags/v1"]);
-    assert.deepEqual([Resources.applyCachedArguments, Resources.reverseOption, Resources.standardInput, Resources.applyCommand, Resources.formatHunkHeader("3", 2, "4", 1)],
-      [["apply", "--cached", "--recount", "--whitespace=nowarn"], "--reverse", "-", "apply", "@@ -3,2 +4,1 @@\n"]);
-    assert.deepEqual([[...Resources.patchStartMark], [...Resources.firstHunkMark], Resources.oldFileMark, Resources.newFileMark, Resources.addedByte, Resources.removedByte],
-      [[0, ...Buffer.from("diff --git ")], [...Buffer.from("\n@@ -")], "--- ", "+++ ", 0x2b, 0x2d]);
+    assert.deepEqual([Resources.applyCachedArguments, Resources.standardInput, Resources.applyCommand, Resources.formatHunkHeader("3", 2, "4", 1)],
+      [["apply", "--cached", "--recount", "--whitespace=nowarn"], "-", "apply", "@@ -3,2 +4,1 @@\n"]);
+    assert.deepEqual([[...Resources.patchStartMark], [...Resources.firstHunkMark], Resources.oldFileMark, Resources.newFileMark],
+      [[0, ...Buffer.from("diff --git ")], [...Buffer.from("\n@@ -")], "--- ", "+++ "]);
     assert.deepEqual(Resources.readUpstreamArguments, ["for-each-ref", "--format=%(upstream)"]);
     assert.deepEqual(Resources.isAncestorArguments, ["merge-base", "--is-ancestor"]);
     assert.equal(Resources.notAncestorExitCode, 1);
