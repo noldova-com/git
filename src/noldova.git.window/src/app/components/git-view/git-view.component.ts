@@ -134,7 +134,9 @@ export class GitViewComponent {
 
   protected openDiff(folder: string, row: GitFileRow): void {
     const target: GitDiffTarget = new GitDiffTarget(folder, row.path, row.group === GitFileGroupKind.Staged);
-    this.chosen = target.toInstance();
+    const instance: string = target.toInstance();
+    // A click on the row of the diff that is already in front opens nothing, so it's no reason to leave a later switch to its tab unfollowed.
+    this.chosen = GitDiffPages.current()?.toInstance() === instance ? null : instance;
     GitDiffDocuments.open(this.context, target);
   }
 

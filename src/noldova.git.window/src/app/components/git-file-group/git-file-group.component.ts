@@ -8,8 +8,8 @@
 
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, output,
-  type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, linkedSignal,
+  output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, DiffHunk, GitDiff } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
@@ -55,7 +55,6 @@ export class GitFileGroupComponent {
   private static readonly NONE: ReadonlySet<number> = new Set<number>();
   private static groupIds: number = 0;
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly injector: Injector = inject(Injector);
   private readonly requests: Map<string, number> = new Map();
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -76,10 +75,17 @@ export class GitFileGroupComponent {
   protected readonly hunks: WritableSignal<ReadonlyMap<string, readonly DiffHunk[]>> = signal(new Map<string, readonly DiffHunk[]>());
   protected readonly chosen: WritableSignal<ReadonlyMap<string, ReadonlySet<number>>> = signal(new Map<string, ReadonlySet<number>>());
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
+  // The current row a long list would hide. It stays listed once another row is current, so the rows don't move under the pointer of a person who clicks one.
+  private readonly keptRow: Signal<string | null> = linkedSignal<string | null, string | null>({
+    source: () => this.group().rows.slice(Resources.shownFilesMaximum - 1).find(t => t.key === this.current())?.key ?? null,
+    computation: (hidden, previous) => hidden ?? previous?.value ?? null
+  });
   protected readonly shownRows: Signal<readonly GitFileRow[]> = computed(() => {
     const rows: readonly GitFileRow[] = this.group().rows;
+    const kept: string | null = this.keptRow();
 
-    return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows : rows.slice(0, Resources.shownFilesMaximum - 1);
+    return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows
+      : rows.filter((t, i) => i < Resources.shownFilesMaximum - 1 || t.key === kept);
   });
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly items: Signal<readonly GitFileItem[]> = computed(() => GitFileTree.itemsOf(this.shownRows(), this.state.fileLayout(), this.closed()));
@@ -129,15 +135,8 @@ export class GitFileGroupComponent {
     });
   }
 
-  // Scrolls the current row into view, as little as that takes, showing a long list whole when it cuts the row off. A row in a closed folder or a folded
-  // group stays hidden.
+  // Scrolls the current row into view, as little as that takes. A row in a closed folder or a folded group stays hidden.
   public reveal(): void {
-    const isCurrent = (row: GitFileRow): boolean => row.key === this.current();
-    if (this.group().rows.some(isCurrent) && !this.shownRows().some(isCurrent)) {
-      this.showsAll.set(true);
-      afterNextRender(() => this.reveal(), { injector: this.injector });
-      return;
-    }
     const segments: readonly GitFileSegment[] = this.segments();
     const at: number = segments.findIndex(t => t.items.some(u => u.key === this.current()));
     const segment: GitFileSegment | undefined = segments[at];
