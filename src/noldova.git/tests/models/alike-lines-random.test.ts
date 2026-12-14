@@ -31,11 +31,12 @@ describe("ChosenLines in random blocks of reworked lines", () => {
   }
 
   // The share of two lines' words that both have, or 0 when it isn't over half: written apart from the rule's own package.
+  // It's in 840ths, which are whole for every count of up to 8 words, so two totals are the same or not.
   const likenessOf = (removed: string, added: string): number => {
     const [left, right] = [removed.split(" "), added.split(" ")];
     const shared = words.reduce((count, word) => count + Math.min(left.filter(t => t === word).length, right.filter(t => t === word).length), 0);
-    const likeness = 2 * shared / (left.length + right.length);
-    return likeness > 0.5 ? likeness : 0;
+    const count = left.length + right.length;
+    return 4 * shared > count ? 840 * 2 * shared / count : 0;
   };
   const matchesOf = (removed: readonly string[], added: readonly string[], start: AlikePair): readonly (readonly AlikePair[])[] => [
     [],
@@ -49,7 +50,7 @@ describe("ChosenLines in random blocks of reworked lines", () => {
     const matches = matchesOf(removed, added, new AlikePair(-1, -1, 0));
     const totalOf = (match: readonly AlikePair[]): number => match.reduce((total, t) => total + t.likeness, 0);
     const most = Math.max(...matches.map(totalOf));
-    return matches.filter(t => totalOf(t) > most - 1e-9);
+    return matches.filter(t => totalOf(t) === most);
   };
   // The block's text by one match, or null where an old line is replaced beside one that stays, so the new line's place isn't sure.
   const textBy = (match: readonly AlikePair[], removed: readonly string[], added: readonly string[], chosen: ReadonlySet<number>,

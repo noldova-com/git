@@ -97,6 +97,16 @@ describe("AlikeLines", () => {
     assert.equal(writtenOf(removed, added, [1, 2, 3, 4]), "c b b\na b d d\n");
   });
 
+  test("places a line by the better of two matches whose totals differ by less than a billionth", () => {
+    const lineOf = (...counts: readonly string[]): string => counts.flatMap(t => Array.from({ length: Number(t.slice(1)) }, () => t.charAt(0))).join(" ");
+    const four = [lineOf("a91"), lineOf("b67"), lineOf("c91"), lineOf("d67")];
+    const six = [lineOf("a59", "x79"), lineOf("a63", "b58", "x9"), lineOf("b55", "x84"),
+      lineOf("c59", "y79"), lineOf("c63", "d58", "y9"), lineOf("d55", "y84")];
+
+    assert.equal(writtenOf(four, six, [7]), [...four.slice(0, 3), six[3], four[3], ""].join("\n"));
+    assert.equal(writtenOf(six, four, [3], true), [...four.slice(0, 2), six[3], ...four.slice(2), ""].join("\n"));
+  });
+
   test("writes a line above or below several old ones that each could have become more than one new one", () => {
     const [removed, added] = [["use(a, b);", "use(a, c);"], ["start();", "use(a, d);", "use(a, e);", "use(a, f);", "stop();"]];
 
