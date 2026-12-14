@@ -10,8 +10,8 @@ import { ApplicationRef, type DebugElement, ErrorHandler, signal, type WritableS
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
-import { DiffSide } from "@noldova/code.editor.diff";
-import { DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
+import { DiffSide, type LineChange } from "@noldova/code.editor.diff";
+import { DiffEditorComponent, DiffEditorRegistries, DiffEditorSettings, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
@@ -446,6 +446,32 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.actions().length === 1);
 
     expect(screen.actions()).toEqual(["Revert this change"]);
+  });
+
+  const spaced: GitFileTexts = new GitFileTexts("src/a.ts", "a b\nc\nd\n", "a  b\n  c\nD\n", false, false);
+  const indented: GitFileTexts = new GitFileTexts("src/a.ts", "a\nb\nc\n", "  a\nb\nC\n", false, false);
+  const reworked: GitFileTexts = new GitFileTexts("src/a.ts", "const total = price * count;\nsend(total);\nlog(\"sent\");\nend();\n",
+    "const rate = tax(country);\nconst total = price * count * rate;\nsend(total, country);\nlog(\"sent\");\nfinish();\n", false, false);
+  it.each([false, true].flatMap(staged => [
+    ["spaces inside a line, beside a line moved a level deeper", staged, spaced, false, 1, 1, 0],
+    ["spaces at a line's start, once the diff shows them", staged, indented, true, 1, 1, 0],
+    ["a reworked block whose lines are paired", staged, reworked, false, 2, 3, 2]
+  ] as const))("sends exactly the shown change's lines, with both texts whole, for %s (staged: %s)", async (_case, staged, texts, showsWhitespace, originalEnd,
+    modifiedEnd, anchors) => {
+    const method: string = staged ? "git.unstageChange" : "git.stageChange";
+    const screen: Screen = Screen.render({ "git.fileTexts": texts.toJson(), [method]: null }, staged);
+    TestBed.inject(DiffEditorRegistries).registries.settings.setUserValues({ [DiffEditorSettings.showWhitespaceChanges.id]: showsWhitespace });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    await screen.editor()?.diff().settledAsync();
+    await screen.fixture.whenStable();
+    await screen.pressAsync(staged ? "Unstage this change" : "Stage this change");
+    await Wait.until(() => screen.requested(method).length === 1);
+
+    const changes: readonly LineChange[] = [...screen.editor()?.diff().changes ?? []];
+    expect([changes.length, changes[0]?.anchors.count()]).toEqual([2, anchors]);
+    expect(screen.requested(method)).toEqual([expect.objectContaining({ originalStart: 0, originalEnd, modifiedStart: 0, modifiedEnd, original: texts.original,
+      modified: texts.modified })]);
   });
 
   it("stages a change after Reload reads the file again, once its save was refused because the file changed on disk", async () => {
