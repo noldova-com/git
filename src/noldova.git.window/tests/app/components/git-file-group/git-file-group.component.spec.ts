@@ -299,12 +299,11 @@ describe("GitFileGroupComponent", () => {
       "git.stageLines": null,
       "git.diff": new GitDiff(files, 0, 0, false).toJson()
     });
-    const group: string = "nol-git-file-group:nth-of-type(3)";
 
-    for (const expand of view.all(`${group} li:has(.file) .expand`))
-      (expand as HTMLElement).click();
-    await view.untilAsync(() => view.all(`${group} .hunk-action`).length === 2);
-    view.find<HTMLElement>(`${group} .hunk-action`).click();
+    for (const expand of view.all("li:has(.file) .expand"))
+      expand.click();
+    await view.untilAsync(() => view.all(".hunk-action").length === 2);
+    view.find(".hunk-action").click();
     await view.untilAsync(() => view.requested("git.stageLines").length === 1);
 
     expect(view.requested("git.stageLines")).toEqual([
