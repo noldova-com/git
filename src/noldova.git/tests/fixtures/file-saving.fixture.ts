@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, symlink, writeFile } from "node:fs/promises";
+import { readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import type { FileCopier } from "../../src/services/file-copier.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import type { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -22,12 +23,15 @@ export class FileSaving {
   private readonly repository: RepositoryFixture;
   private readonly repositories: RepositoryReader;
 
-  public constructor(repository: RepositoryFixture, runner: ProgramRunner) {
+  public copier: FileCopier;
+
+  public constructor(repository: RepositoryFixture, runner: ProgramRunner, copier: FileCopier) {
     this.repository = repository;
+    this.copier = copier;
     this.repositories = new RepositoryReader(runner, new GitVersionReader(runner));
   }
 
-  public static isRefused(type: new () => Error): (error: unknown) => boolean {
+  public static isRefused(type: abstract new (...values: never[]) => Error): (error: unknown) => boolean {
     return error => error instanceof type;
   }
 
@@ -49,7 +53,14 @@ export class FileSaving {
   }
 
   public async saveAsync(file: string, text: string, expected: string, folders?: RepositoryFolders): Promise<void> {
-    await new SaveFileWriter(file, text, expected).runAsync(folders ?? await this.foldersAsync());
+    await new SaveFileWriter(this.copier, file, text, expected).runAsync(folders ?? await this.foldersAsync());
+  }
+
+  // Every file kept in the git folder for a save that didn't finish.
+  public async keptAsync(): Promise<readonly string[]> {
+    const folder = path.join(this.repository.gitFolder, "noldova-unfinished-saves");
+    const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+    return entries.filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
   }
 
   public bytesAsync(file: string): Promise<Buffer> {

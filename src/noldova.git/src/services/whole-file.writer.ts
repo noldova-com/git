@@ -1,0 +1,101 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomUUID } from "node:crypto";
+import { type BigIntStats, constants } from "node:fs";
+import { type FileHandle, lstat, open, rename } from "node:fs/promises";
+import path from "node:path";
+
+import "@noldova/context.core";
+
+import { FileChangedException } from "../exceptions/file-changed.exception.ts";
+import { SaveCutShortException } from "../exceptions/save-cut-short.exception.ts";
+import { SaveFailedException } from "../exceptions/save-failed.exception.ts";
+import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { Resources } from "../resources.ts";
+import { FileBytes } from "./file-bytes.ts";
+import type { FileCopier } from "./file-copier.ts";
+import { FilePresence } from "./file-presence.ts";
+import { UnfinishedSave } from "./unfinished-save.ts";
+
+// Writes a file's new content so that the file holds its old content or the new one, whole, whatever fails.
+export class WholeFileWriter {
+  private readonly copier: FileCopier;
+
+  public constructor(copier: FileCopier) {
+    this.copier = copier;
+  }
+
+  // The handle is open for reading and writing on the target, whose state was read before its current content was.
+  public async writeAsync(folders: RepositoryFolders, handle: FileHandle, target: string, read: BigIntStats, current: Buffer, next: Buffer): Promise<void> {
+    // A move would part a file from its other hard links, so one that has any is written in place.
+    if (read.nlink === 1n && await this.replaceAsync(target, read, next))
+      return;
+    const kept = await UnfinishedSave.keepAsync(folders, target, current, next);
+    try {
+      await WholeFileWriter.requireUnchangedAsync(target, read);
+    } catch (error) {
+      await kept.removeAsync();
+      throw error;
+    }
+    await WholeFileWriter.overwriteAsync(handle, kept, current, next);
+    await kept.removeAsync();
+  }
+
+  // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place.
+  private async replaceAsync(target: string, read: BigIntStats, next: Buffer): Promise<boolean> {
+    const copy = path.join(path.dirname(target), `${Resources.saveCopyPrefix}${randomUUID()}`);
+    try {
+      if (!await this.copier.copyAsync(target, copy) || !await WholeFileWriter.fillAsync(copy, read, next))
+        return false;
+      await WholeFileWriter.requireUnchangedAsync(target, read);
+      await rename(copy, target);
+      return true;
+    } catch (error) {
+      if (!FilePresence.isUnreadable(error))
+        throw error;
+      return false;
+    } finally {
+      await this.copier.removeAsync(copy);
+    }
+  }
+
+  // False when the copy has another owner, group or mode than the file.
+  private static async fillAsync(copy: string, read: BigIntStats, next: Buffer): Promise<boolean> {
+    const handle = await open(copy, constants.O_RDWR | constants.O_NOFOLLOW);
+    try {
+      const { uid, gid, mode } = await handle.stat({ bigint: true });
+      if (uid !== read.uid || gid !== read.gid || mode !== read.mode)
+        return false;
+      await FileBytes.writeAsync(handle, next);
+      return true;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  private static async requireUnchangedAsync(target: string, read: BigIntStats): Promise<void> {
+    const now = await lstat(target, { bigint: true }).catch(() => null);
+    if (Object.isNull(now) || now.dev !== read.dev || now.ino !== read.ino || now.size !== read.size || now.mtimeNs !== read.mtimeNs)
+      throw new FileChangedException();
+  }
+
+  private static async overwriteAsync(handle: FileHandle, kept: UnfinishedSave, current: Buffer, next: Buffer): Promise<void> {
+    try {
+      await FileBytes.writeAsync(handle, next);
+    } catch (error) {
+      try {
+        await FileBytes.writeAsync(handle, current);
+      } catch {
+        throw new SaveCutShortException(kept.file, error);
+      }
+      await kept.removeAsync();
+      throw new SaveFailedException(error);
+    }
+  }
+}

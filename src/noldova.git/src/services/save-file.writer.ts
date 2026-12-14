@@ -19,17 +19,21 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { FileText } from "../models/file-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { FileCopier } from "./file-copier.ts";
 import { FilePresence } from "./file-presence.ts";
+import { WholeFileWriter } from "./whole-file.writer.ts";
 import { WorktreeFile } from "./worktree-file.ts";
 
 export class SaveFileWriter implements IGitWrite {
   public readonly method: string = GitNames.saveFileMethod;
   public readonly undo: UndoMode = UndoMode.None;
+  private readonly files: WholeFileWriter;
   private readonly file: string;
   private readonly text: string;
   private readonly expected: string;
 
-  public constructor(file: string, text: string, expected: string) {
+  public constructor(copier: FileCopier, file: string, text: string, expected: string) {
+    this.files = new WholeFileWriter(copier);
     this.file = file;
     this.text = text;
     this.expected = expected;
@@ -49,33 +53,23 @@ export class SaveFileWriter implements IGitWrite {
     const target = await SaveFileWriter.targetAsync(folders, this.file);
     const handle = await SaveFileWriter.openAsync(target);
     try {
-      await this.saveAsync(handle, target);
+      await this.saveAsync(folders, handle, target);
     } finally {
       await handle.close();
     }
   }
 
-  private async saveAsync(handle: FileHandle, target: string): Promise<void> {
+  private async saveAsync(folders: RepositoryFolders, handle: FileHandle, target: string): Promise<void> {
     const [opened, entry] = await Promise.all([handle.stat({ bigint: true }), lstat(target, { bigint: true })]);
     if (!entry.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino)
       throw new FileNotSavableException();
-    const current = opened.size > BigInt(Resources.fileTextBytes) ? null : FileText.decode(await handle.readFile());
+    const content = opened.size > BigInt(Resources.fileTextBytes) ? Buffer.alloc(0) : await handle.readFile();
+    const current = opened.size > BigInt(Resources.fileTextBytes) ? null : FileText.decode(content);
     if (Object.isNull(current) || SaveFileWriter.comparable(current) !== SaveFileWriter.comparable(this.expected))
       throw new FileChangedException();
     const text = FileText.withEndingsOf(this.text, FileText.withoutBom(current));
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
-    await handle.truncate(0);
-    await SaveFileWriter.writeAllAsync(handle, bytes);
-  }
-
-  private static async writeAllAsync(handle: FileHandle, bytes: Buffer): Promise<void> {
-    let written = 0;
-    while (written < bytes.length) {
-      const { bytesWritten } = await handle.write(bytes, written, bytes.length - written, written);
-      if (bytesWritten === 0)
-        throw new FileNotSavableException();
-      written += bytesWritten;
-    }
+    await this.files.writeAsync(folders, handle, target, opened, content, bytes);
   }
 
   private static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {

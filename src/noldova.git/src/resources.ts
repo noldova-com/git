@@ -939,6 +939,24 @@ export class Resources {
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
   public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
+  public static readonly copyProgram: string = "/bin/cp";
+  // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
+  public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
+  public static readonly modeProgram: string = "/bin/chmod";
+  public static readonly noAccessListOption: string = "-N";
+  public static readonly copyMilliseconds: number = 30_000;
+  public static readonly saveCopyPrefix: string = ".noldova-git-save-";
+  public static readonly unfinishedSavePattern: RegExp = /^([0-9a-f]{16})-([0-9a-f]{16})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly contentMarkLength: number = 16;
+  public static readonly randomMarkLength: number = 8;
+  public static readonly markSeparator: string = "-";
+  public static readonly warningKind: string = "git.actionWarning";
+  public static readonly saveCutShortTitle: string = "A file save was cut short";
+  public static readonly unfinishedSavesFolder: string = "noldova-unfinished-saves";
+  public static readonly privateFolderMode: number = 0o700;
+  public static readonly privateFileMode: number = 0o600;
+  public static readonly newFileFlags: string = "wx";
+  public static readonly saveFailed: string = "The file couldn't be saved, so it keeps its old text. Check that the disk has room, then save again.";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
   public static readonly byteOrderMark: string = "\uFEFF";
   public static readonly carriageReturnLineFeed: string = "\r\n";
@@ -1615,6 +1633,14 @@ export class Resources {
 
   public static formatRebaseStepLine(action: string, id: string, subject: string): string {
     return `${action} ${id} ${subject}`;
+  }
+
+  public static formatSaveFoundCutShort(file: string, kept: string): string {
+    return `The last save of ${file} didn't finish, so the file may be missing text. Its old text is in ${kept}. Take what you need from it, then delete it.`;
+  }
+
+  public static formatSaveCutShort(kept: string): string {
+    return `The file couldn't be saved whole, and its old text couldn't be put back. The old text is in ${kept}. Copy it from there.`;
   }
 
   public static formatTodoLine(command: string, argument: string): string {

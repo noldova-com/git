@@ -1,0 +1,127 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmod, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
+
+import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
+
+import { FileCopier } from "../../src/services/file-copier.ts";
+import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+
+vi.mock(import("node:fs/promises"), { spy: true });
+
+describe("FileCopier", () => {
+  const cleanUps: CleanUps = new CleanUps();
+  let supervisor: DesktopFixture;
+  let file: string;
+  let copy: string;
+
+  // Runs a script of Node's in place of each system program, and keeps what was asked.
+  class NodePrograms implements Pick<IRuntimePartContext, "startProcessAsync"> {
+    public readonly asked: (readonly string[])[] = [];
+    private readonly script: string;
+
+    public constructor(script: string) {
+      this.script = script;
+    }
+
+    public async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
+      this.asked.push([request.program, ...request.arguments]);
+      const scriptArguments = ["--eval", this.script, "--", ...request.arguments.slice(-2)];
+      return await supervisor.context.startProcessAsync(
+        new ProcessRequest(process.execPath, scriptArguments, request.workingFolder, request.environment, [], request.signal));
+    }
+  }
+
+  beforeEach(async () => {
+    supervisor = await DesktopFixture.createAsync({ PATH: process.env["PATH"] ?? "" });
+    cleanUps.add(() => supervisor.disposeAsync());
+    file = path.join(path.dirname(supervisor.workFolder), "a.txt");
+    copy = `${file}.copy`;
+    vi.mocked(rm).mockReset();
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "a\n");
+  });
+
+  afterEach(async () => {
+    await cleanUps.runAsync();
+  });
+
+  test("asks the system's cp for everything the file keeps, with the paths after --, on Linux and macOS", async () => {
+    const programs = new NodePrograms("fs.copyFileSync(process.argv.at(-2), process.argv.at(-1))");
+
+    assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
+    assert.equal(await new FileCopier(programs, "darwin").copyAsync(file, copy), true);
+    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/cp", "-p", "--", file, copy]]);
+  });
+
+  test("makes no copy on Windows, and says so when cp fails or isn't there", async () => {
+    const failing = new NodePrograms("process.exitCode = 1");
+    const missing = { startProcessAsync: () => Promise.reject(new Error("There is no such program.")) };
+
+    assert.deepEqual([await new FileCopier(failing, "win32").copyAsync(file, copy), failing.asked], [false, []]);
+    assert.equal(await new FileCopier(failing, "linux").copyAsync(file, copy), false);
+    assert.equal(await new FileCopier(missing, "linux").copyAsync(file, copy), false);
+  });
+
+  test("keeps the mode and the time with the real cp, and on macOS the extended attributes, the flags and the access control list", async context => {
+    context.skip(process.platform === "win32", "Windows has no cp.");
+    const isMac = process.platform === "darwin";
+    const copier = new FileCopier(supervisor.context, process.platform);
+    await utimes(file, 1_000_000, 1_000_000);
+    await chmod(file, 0o640);
+    const run = (program: string, ...programArguments: readonly string[]): string => execFileSync(program, programArguments, { encoding: "utf8" });
+    if (isMac) {
+      cleanUps.add(() => {
+        execFileSync("/bin/sh", ["-c", "for f in \"$1\"/*; do /bin/chmod -N \"$f\"; done", "sh", path.dirname(file)]);
+        return Promise.resolve();
+      });
+      run("/usr/bin/xattr", "-w", "user.mark", "kept", file);
+      run("/usr/bin/chflags", "hidden", file);
+      run("/bin/chmod", "+a", "everyone deny delete", file);
+    }
+
+    assert.equal(await copier.copyAsync(file, copy), true);
+    const { mode, mtimeMs } = await stat(copy);
+    assert.deepEqual([mode & 0o777, mtimeMs], [0o640, 1_000_000_000]);
+    if (isMac) {
+      assert.deepEqual([run("/usr/bin/xattr", "-p", "user.mark", copy), run("/usr/bin/stat", "-f", "%Sf", copy)], ["kept\n", "hidden\n"]);
+      assert.match(run("/bin/ls", "-le", copy), /everyone deny delete/u);
+    }
+    await copier.removeAsync(copy);
+
+    assert.deepEqual(await readdir(path.dirname(file)).then(t => t.filter(u => u.startsWith("a.txt"))), ["a.txt"]);
+  });
+
+  test("removes a copy, or none, and clears the access control list of one the system won't delete before it tries again", async () => {
+    const programs = new NodePrograms("");
+    const copier = new FileCopier(programs, "darwin");
+    await copier.removeAsync(copy);
+    await writeFile(copy, "a\n");
+    const before = programs.asked.length;
+    vi.mocked(rm).mockRejectedValueOnce(Object.assign(new Error("The system refused."), { code: "EACCES" }));
+
+    await copier.removeAsync(copy);
+
+    assert.deepEqual([before, programs.asked], [0, [["/bin/chmod", "-N", copy]]]);
+    await assert.rejects(readFile(copy), { code: "ENOENT" });
+  });
+
+  test("passes on a failure to remove a copy that isn't a refusal", async () => {
+    const broken = Object.assign(new Error("The disk failed."), { code: "EIO" });
+    vi.mocked(rm).mockRejectedValueOnce(broken);
+
+    await assert.rejects(new FileCopier(supervisor.context, process.platform).removeAsync(copy), (error: unknown) => error === broken);
+  });
+});
