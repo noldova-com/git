@@ -11,7 +11,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, linkedSignal,
   output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import type { DiffFile, DiffHunk, GitDiff } from "@noldova/git.protocol";
+import type { DiffFile, DiffHunk, GitDiff, LineCounts } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
   SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -166,6 +166,12 @@ export class GitFileGroupComponent {
 
   protected openRowOf(item: GitFileItem): GitFileRow | null {
     return !Object.isNull(item.row) && this.open().has(item.row.key) ? item.row : null;
+  }
+
+  // How many characters a row shows between its name and its letter, without the counts' signs.
+  protected detailCharactersOf(row: GitFileRow): number {
+    const counts: LineCounts | null = row.counts;
+    return Object.isNull(counts) ? row.kind?.length ?? 0 : `${counts.added}${row.tone === GitFileTone.Untracked ? "" : counts.removed}`.length;
   }
 
   protected insetOf(depth: number): number | null {

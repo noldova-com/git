@@ -13,6 +13,7 @@ import { TextMateTokenizer } from "@noldova/code.editor.textmate";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ConflictKind, FailureCode, FileState, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -57,6 +58,8 @@ describe("GitFileGroupComponent", () => {
   });
 
   it("shows every group as a tree, then by folder or as a list from any group's menu, each folder's files a step in under its icon", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([

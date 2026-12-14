@@ -46,14 +46,14 @@ LICENSE file in the root directory of this source tree.
       }
       @for (entry of rows(); track $index) {
         @if (entry.item; as file) {
-          <div class="row" [title]="file.path" [style.padding-inline-start.rem]="insetOf(entry.depth)">
+          <div class="row" [title]="file.path" [style.--git-inset.rem]="insetOf(entry.depth)">
             <nol-file-badge [fileName]="nameOf(file.path)" />
             <span class="path">{{ entry.name }}@if (file.previousPath; as previous) {<span class="from">{{ resources.formatPullRequestFileMovedFrom(previous) }}</span>}</span>
             <span class="letter">{{ letterOf(file) }}</span>
           </div>
         } @else {
           <button type="button" class="row folder" [title]="entry.folder" [attr.aria-expanded]="!closed().has(entry.folder)"
-            [style.padding-inline-start.rem]="insetOf(entry.depth)" (click)="toggle(entry.folder)">
+            [style.--git-inset.rem]="insetOf(entry.depth)" (click)="toggle(entry.folder)">
             <span class="ms">{{ closed().has(entry.folder) ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
             <span class="ms">{{ resources.folderIcon }}</span>
             <span class="path">{{ entry.name }}</span>
