@@ -818,16 +818,24 @@ describe("GitDiffDocumentComponent", () => {
     expect([checked, screen.context.callsOf("showInFolderAsync")]).toEqual([["false", "true", "false"], [[`${GitFixtures.folder}/src/lib`]]]);
   });
 
-  it("lists under a folder's chevron only the open file while the status is yet to come", async () => {
+  const twoChanged: JsonValue = GitFixtures.status(["src/a.ts", "src/z.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified)))
+    .toJson();
+  it.each([
+    ["every changed file", twoChanged, ["a.ts", "z.ts"]],
+    ["only the open file", GitFixtures.failure(FailureCode.Refused), ["a.ts"]]
+  ])("shows a folder's list opened before the status as loading, then lists %s once it has come or failed", async (_listed, answer, expected) => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, ["git.status"]);
     await screen.untilEditorAsync();
     screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
-    const labels = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item] .nol-menu-item-label")]
-      .map(t => t.textContent?.trim() ?? "");
-    // The menu opens on a row with a spinner, which the list's rows replace once they come.
-    await Wait.until(() => labels().length > 0 && Object.isNull(document.querySelector("button[nol-menu-item] nol-spinner")));
+    const isLoading = (): boolean => !Object.isNull(document.querySelector("button[nol-menu-item] nol-spinner"));
+    await Wait.until(isLoading);
+    await Wait.drainedAsync();
+    const whileComing: boolean = isLoading();
+    await screen.held.answerAsync("git.status", answer);
+    await Wait.until(() => !isLoading());
 
-    expect([screen.state.status(), labels()]).toEqual([null, ["a.ts"]]);
+    const rows: readonly Element[] = [...document.querySelectorAll("button[nol-menu-item] .nol-menu-item-label")];
+    expect([whileComing, rows.map(t => t.textContent?.trim())]).toEqual([true, expected]);
   });
 
   it("unstages a staged file whole from More actions", async () => {
