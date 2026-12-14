@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.53
+
+- In a narrow dock, a file several folders deep keeps its line counts and status letter whole, inside its row. They used to run past the row's end and were cut. Each row gives up only as much of its indent as its own counts need, so rows that fit keep their whole indent, and a file's open diff still starts where its row does. A conflict's text that doesn't fit ends in an ellipsis before the letter. This holds in the Git view, in a diff's files and in a pull request's files (#620, #590).
+- `@noldova/git.window` takes the code editor's packages from 0.0.11 instead of 0.0.10 (#619).
+
 ## 0.0.52
 
 - Saving a file from its diff leaves the old text or the new one, whole, so a full disk or an app that ends during the save can't leave it empty or cut short. On Linux and macOS a full copy with the new text takes the file's place, with the same mode, extended attributes and access control list. Where that isn't possible, as on Windows or for a file with more than one hard link, the file is written in place: the old text is kept in the repository's git folder first and put back when the write fails. When it can't be put back, the message names the kept file, or says to copy the text from the document where none could be kept. When the repository is next opened after a save was cut short, a notification names the file and where its old text is (#601, #591).
