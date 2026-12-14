@@ -45,6 +45,10 @@ export class Resources {
   public static readonly nameField: string = "name";
   public static readonly newNameField: string = "newName";
   public static readonly linesField: string = "lines";
+  public static readonly originalStartField: string = "originalStart";
+  public static readonly originalEndField: string = "originalEnd";
+  public static readonly modifiedStartField: string = "modifiedStart";
+  public static readonly modifiedEndField: string = "modifiedEnd";
   public static readonly aheadField: string = "ahead";
   public static readonly behindField: string = "behind";
   public static readonly goneField: string = "gone";
@@ -111,6 +115,8 @@ export class Resources {
   public static readonly relativePathExpected: string =
     "a relative path of 1 to 4096 characters, not starting with a drive and colon, a colon or a backslash, without a .. segment or a NUL character";
   public static readonly pathCountExpected: string = "1 to 20000 paths, or none with all";
+  public static readonly rangeEndExpected: string = "a line not before the range's start";
+  public static readonly changedLineExpected: string = "a change of at least one line";
   public static readonly lineCountExpected: string = "1 to 100000 different lines";
   public static readonly diffPathCountExpected: string = "0 to 10000 paths";
   public static readonly branchNameExpected: string =

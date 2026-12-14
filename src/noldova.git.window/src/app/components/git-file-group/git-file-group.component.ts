@@ -11,7 +11,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef,
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import type { DiffFile, GitDiff } from "@noldova/git.protocol";
+import type { DiffFile, DiffHunk, GitDiff } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
   SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -71,6 +71,7 @@ export class GitFileGroupComponent {
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly wrapped: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly diffs: WritableSignal<ReadonlyMap<string, readonly GitDiffRow[]>> = signal(new Map<string, readonly GitDiffRow[]>());
+  protected readonly hunks: WritableSignal<ReadonlyMap<string, readonly DiffHunk[]>> = signal(new Map<string, readonly DiffHunk[]>());
   protected readonly chosen: WritableSignal<ReadonlyMap<string, ReadonlySet<number>>> = signal(new Map<string, ReadonlySet<number>>());
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
   protected readonly shownRows: Signal<readonly GitFileRow[]> = computed(() => {
@@ -179,7 +180,8 @@ export class GitFileGroupComponent {
   }
 
   protected stageLines(row: GitFileRow, lines: readonly number[]): void {
-    void this.state.stageLinesAsync(row.path, lines, row.group === GitFileGroupKind.Staged);
+    const hunks: readonly DiffHunk[] = [...this.hunks()].filter(([key]) => key === row.key).flatMap(([, shown]) => shown);
+    void this.state.stageLinesAsync(row.path, lines, hunks, row.group === GitFileGroupKind.Staged);
   }
 
   protected setOpen(isOpen: boolean): void {
@@ -271,10 +273,12 @@ export class GitFileGroupComponent {
     const request: number = (this.requests.get(row.key) ?? 0) + 1;
     this.requests.set(row.key, request);
     let rows: readonly GitDiffRow[];
+    let hunks: readonly DiffHunk[] = [];
     try {
       const diff: GitDiff = await this.state.diffAsync(row.scope, row.path);
       const file: DiffFile | undefined = diff.files.find(t => t.path === row.path);
       rows = GitDiffRow.rowsOf(file ?? null);
+      hunks = file?.hunks ?? [];
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -284,6 +288,7 @@ export class GitFileGroupComponent {
     if (this.requests.get(row.key) !== request)
       return;
     this.diffs.update(t => new Map([...t, [row.key, rows]]));
+    this.hunks.update(t => new Map([...t, [row.key, hunks]]));
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
   }
 

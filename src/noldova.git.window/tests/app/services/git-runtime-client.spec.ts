@@ -6,10 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { LineChange } from "@noldova/code.editor.diff";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ClonePhase, ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitAvatar, GitBranches, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks, GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan, GitStatus, GitStatusEntries, GitStatusEntriesParams, OperationKind,
-  FileState, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat, GitStageProgress, GitUndoProgress
+  ClonePhase, ConflictKind, ConflictResolution, DiffHunk, DiffLine, DiffScope, DiffScopeKind, FailureCode, FileState, GitAvatar, GitBranches,
+  GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
+  GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan,
+  GitStageProgress, GitStatus, GitStatusEntries, GitStatusEntriesParams, GitUndoProgress, LineKind, OperationKind, PredictionAction,
+  PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
@@ -17,6 +21,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { describe, expect, it } from "vitest";
 
 import { RequestTooLargeException } from "../../../src/app/exceptions/request-too-large.exception.ts";
+import { GitShownChange } from "../../../src/app/models/git-shown-change.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
@@ -317,10 +322,13 @@ describe("GitRuntimeClient", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.stage": null, "git.unstage": null, "git.createBranch": null, "git.switchBranch": null, "git.commit": null, "git.push": null, "git.pull": null,
-      "git.stageLines": null, "git.unstageLines": null, "git.discard": null, "git.undo": null, "git.forcePush": null, "git.fetch": null,
+      "git.stageLines": null, "git.unstageLines": null, "git.stageChange": null, "git.unstageChange": null,
+      "git.discard": null, "git.undo": null, "git.forcePush": null, "git.fetch": null,
       "git.stash": null, "git.journal": new GitJournal([], true).toJson()
     });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
+
+    const hunk: DiffHunk = new DiffHunk(1, 1, 1, 1, "", [new DiffLine(LineKind.Removed, 1, null, "a"), new DiffLine(LineKind.Added, null, 1, "b")]);
 
     await client.stageAsync(folder, ["a.txt"], "f1");
     await client.unstageAsync(folder, ["b.txt"], "f2");
@@ -336,8 +344,10 @@ describe("GitRuntimeClient", () => {
     await client.stashAsync(folder, "Lanes", false, "f6");
     await client.stashAsync(folder, null, true, "f6");
     await client.pullAsync(folder, "f7");
-    await client.stageLinesAsync(folder, "a.txt", [1, 2], "f8");
-    await client.unstageLinesAsync(folder, "b.txt", [0], "f9");
+    await client.stageLinesAsync(folder, "a.txt", [1, 2], [hunk], "f8");
+    await client.unstageLinesAsync(folder, "b.txt", [0], [], "f9");
+    await client.stageChangeAsync(folder, "a.txt", new GitShownChange(new LineChange(0, 1, 2, 3, 5), "one\n", "two\n"), "f8");
+    await client.unstageChangeAsync(folder, "b.txt", new GitShownChange(new LineChange(1, 4, 4, 6, 7), "", "three\n"), "f9");
     await client.discardAsync(folder, ["c.txt"], "f10");
     const journal: GitJournal = await client.journalAsync(folder);
     await client.undoAsync(folder, "7", "f11");
@@ -359,8 +369,14 @@ describe("GitRuntimeClient", () => {
       ["git.stash", { folder, message: "Lanes", includeUntracked: false, basedOn: "f6" }],
       ["git.stash", { folder, message: null, includeUntracked: true, basedOn: "f6" }],
       ["git.pull", { folder, basedOn: "f7" }],
-      ["git.stageLines", { folder, path: "a.txt", lines: [1, 2], basedOn: "f8" }],
-      ["git.unstageLines", { folder, path: "b.txt", lines: [0], basedOn: "f9" }],
+      ["git.stageLines", { folder, path: "a.txt", lines: [1, 2], hunks: [hunk.toJson()], basedOn: "f8" }],
+      ["git.unstageLines", { folder, path: "b.txt", lines: [0], hunks: [], basedOn: "f9" }],
+      ["git.stageChange", {
+        folder, path: "a.txt", originalStart: 1, originalEnd: 2, modifiedStart: 3, modifiedEnd: 5, original: "one\n", modified: "two\n", basedOn: "f8"
+      }],
+      ["git.unstageChange", {
+        folder, path: "b.txt", originalStart: 4, originalEnd: 4, modifiedStart: 6, modifiedEnd: 7, original: "", modified: "three\n", basedOn: "f9"
+      }],
       ["git.discard", { folder, paths: ["c.txt"], basedOn: "f10" }],
       ["git.journal", { folder }],
       ["git.undo", { folder, id: "7", basedOn: "f11" }],
