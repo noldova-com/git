@@ -43,7 +43,8 @@ nol-git-file-layout-button {
   width: calc(100% + 2 * var(--git-row-outset));
   height: var(--nol-tree-row-height, 1.625rem);
   margin-inline: calc(-1 * var(--git-row-outset));
-  padding: 0 var(--git-row-outset);
+  /* A row indents by its depth only as far as leaves room for its badge, its counts, up to four digits each, and its letter, so they stay in the row. */
+  padding: 0 var(--git-row-outset) 0 max(var(--git-row-outset), min(var(--git-inset, 0.5rem), 100% - 7.25rem));
   border: 0;
   border-radius: 0.375rem;
   background: transparent;

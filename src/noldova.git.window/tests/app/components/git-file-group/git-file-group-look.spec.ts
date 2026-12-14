@@ -10,10 +10,11 @@ import { FileState, LineCounts } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
+import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -152,6 +153,39 @@ describe("GitFileGroupComponent in the kit's look", () => {
     probe.remove();
     expect([...lowest].filter(([, ratio]) => ratio < 3), GitContrast.format(lowest)).toEqual([]);
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
+  });
+
+  it("keeps a deep file's counts and status letter whole and in its row at the narrowest dock, with its badge in place while its buttons show, and indents it "
+    + "by its whole depth in a wide one", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const counts: LineCounts = new LineCounts(1234, 5678);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(DeepRows.paths.map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified, counts))).toJson()
+    });
+    view.find(".more").click();
+    await vi.waitUntil(() => view.all(".file").length === DeepRows.paths.length);
+    // Folders come first, so the deepest file does too.
+    const rows: readonly HTMLElement[] = view.all(".file");
+    const cut = (): readonly string[] => rows.flatMap(t => DeepRows.cutOf(t, ".counts, .state"));
+    const beyond = (): readonly string[] => [...view.element.querySelectorAll<HTMLElement>(":is(.file, .folder-row), :is(.file, .folder-row) *")]
+      .filter(t => t.getBoundingClientRect().right > view.element.getBoundingClientRect().right + 0.5).map(t => t.className);
+    view.element.style.width = "40rem";
+    await view.leavePointerAsync();
+    const wide: readonly unknown[] = [DeepRows.startsOf(rows).map(t => view.rem(t)), cut()];
+    view.element.style.width = "var(--nol-dock-min-size)";
+    const starts: readonly number[] = DeepRows.startsOf(rows);
+    const narrow: readonly unknown[] = [cut(), beyond(), rows.map(t => GitFileRows.detailsShownOf(t))];
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-deep.png` });
+    const pointed: number[] = [];
+    for (const row of rows) {
+      await PointerFixture.hoverAsync(row);
+      pointed.push(...DeepRows.startsOf([row]));
+    }
+
+    expect(wide).toEqual([[7.375, 6, 4.625, 3.25, 1.875], []]);
+    expect(narrow).toEqual([[], [], rows.map(() => [true, true])]);
+    expect([pointed, starts.every((t, i) => i === 0 || t <= (starts[i - 1] ?? 0))]).toEqual([starts, true]);
   });
 
   it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {

@@ -19,16 +19,16 @@ LICENSE file in the root directory of this source tree.
     </nol-section-header>
     @for (row of rows(); track row.key + row.isFolder) {
       @if (row.isFolder) {
-        <button type="button" class="file-row folder" [title]="row.key" [attr.aria-expanded]="!closed().has(row.key)" [style.padding-inline-start.rem]="insetOf(row.depth)"
-          (click)="toggle(row.key)">
+        <button type="button" class="file-row folder" [title]="row.key" [attr.aria-expanded]="!closed().has(row.key)"
+          [style.--git-inset.rem]="insetOf(row.depth)" (click)="toggle(row.key)">
           <span class="ms">{{ closed().has(row.key) ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
           <span class="ms">{{ resources.folderIcon }}</span>
           <span class="grow ellipsis">{{ row.name }}</span>
         </button>
       } @else {
         @let isOpen = open().has(row.key);
-        <button type="button" class="file-row" [class.open]="isOpen" [title]="titleOf(row)" [attr.aria-expanded]="isOpen" [style.padding-inline-start.rem]="insetOf(row.depth)"
-          (click)="toggleFile(row.key)">
+        <button type="button" class="file-row" [class.open]="isOpen" [title]="titleOf(row)" [attr.aria-expanded]="isOpen"
+          [style.--git-inset.rem]="insetOf(row.depth)" (click)="toggleFile(row.key)">
           <nol-file-badge [fileName]="row.name" />
           <span class="grow ellipsis">{{ row.name }}@if (row.from.length > 0) {<span class="muted">{{ resources.formatMovedFrom(nameOf(row.from)) }}</span>}</span>
           @if (row.added !== null && row.added > 0) {

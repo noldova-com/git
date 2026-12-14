@@ -12,13 +12,14 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FileChangeKind, HostChanges, HostPullRequestConflicts, HostPullRequestFile, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
-import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitPullRequestConflictsComponent } from "../../../../src/app/components/git-pull-request-conflicts/git-pull-request-conflicts.component.ts";
 import { GitPullRequestFilesComponent } from "../../../../src/app/components/git-pull-request-files/git-pull-request-files.component.ts";
+import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
@@ -43,12 +44,13 @@ class DocumentComponent {
   protected readonly changes: HostChanges = HostChanges.uncounted("feature/export-notes", "main", HEAD);
 }
 
-async function openAsync(mode: ThemeMode): Promise<ComponentFixture<DocumentComponent>> {
+async function openAsync(mode: ThemeMode, paths: readonly string[] = []): Promise<ComponentFixture<DocumentComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
   const requests = new RequestAnswers(context);
   requests.answer(TestPullRequestHost.changesMethod, new HostPullRequestFiles(HEAD, null, [
     new HostPullRequestFile(LONG, FileChangeKind.Modified, null), new HostPullRequestFile("docs/guide.md", FileChangeKind.Renamed, "guide.md"),
+    ...paths.map(t => new HostPullRequestFile(t, FileChangeKind.Modified, null)),
     ...Array.from({ length: 8 }, (_, i) => new HostPullRequestFile(`f${String(i)}.ts`, FileChangeKind.Added, null))], true).toJson());
   requests.answer(TestPullRequestHost.conflictsMethod, new HostPullRequestConflicts([LONG, "README.md"], false).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
@@ -109,6 +111,18 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     AppearanceFixture.expectPixels(hint.left, icon.left);
     AppearanceFixture.expectPixels(cap.left + px(0.25), icon.left);
     await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });
+  });
+
+  it("keeps a deep file's letter in its row at the narrowest dock, and indents it by its whole depth in a wide page", async () => {
+    const root: HTMLElement = (await openAsync(ThemeMode.Light, DeepRows.paths)).nativeElement;
+    const column = find(root, ".document");
+    const rows = DeepRows.paths.map(t => find(root, `.row[title="${t}"]`));
+    const wide = DeepRows.startsOf(rows).map(t => t / px(1));
+    const cut = rows.flatMap(t => DeepRows.cutOf(t, ".letter"));
+    column.style.width = "var(--nol-dock-min-size)";
+
+    expect([wide, cut]).toEqual([[1.75, 3.25, 4.75, 6.25, 7.75], []]);
+    expect([rows.flatMap(t => DeepRows.cutOf(t, ".letter")), rows.every(t => find(t, ".path").clientWidth > 0)]).toEqual([[], true]);
   });
 
   it.each(AppearanceFixture.modes)("lays a conflict row out as a file row: its icon at the inset and a long path cut at the row's end, in %s mode", async mode => {
