@@ -25,6 +25,8 @@ describe("AlikeLines", () => {
       .map(match => match.map(t => `${t.kind} ${t.removedStart}-${t.removedEnd} ${t.addedStart}-${t.addedEnd}`).join(", "));
   const writtenOf = (removed: readonly string[], added: readonly string[], chosen: readonly number[], staged: boolean = false): string | null =>
     new ChosenLines([...removed.map(t => `-${t}\n`), ...added.map(t => `+${t}\n`)], new Set(chosen), staged).written;
+  // A line of words given by their letter and how often each comes, such as "a3".
+  const lineOf = (...counts: readonly string[]): string => counts.flatMap(t => Array.from({ length: Number(t.slice(1)) }, () => t.charAt(0))).join(" ");
 
   test("gives the lines that stand for each other and the lines between them, in the two outermost of the matches as good", () => {
     const only = "Change 0-0 0-1, Alike 0-1 1-2, Change 1-1 2-2";
@@ -98,13 +100,22 @@ describe("AlikeLines", () => {
   });
 
   test("places a line by the better of two matches whose totals differ by less than a billionth", () => {
-    const lineOf = (...counts: readonly string[]): string => counts.flatMap(t => Array.from({ length: Number(t.slice(1)) }, () => t.charAt(0))).join(" ");
     const four = [lineOf("a91"), lineOf("b67"), lineOf("c91"), lineOf("d67")];
     const six = [lineOf("a59", "x79"), lineOf("a63", "b58", "x9"), lineOf("b55", "x84"),
       lineOf("c59", "y79"), lineOf("c63", "d58", "y9"), lineOf("d55", "y84")];
 
     assert.equal(writtenOf(four, six, [7]), [...four.slice(0, 3), six[3], four[3], ""].join("\n"));
     assert.equal(writtenOf(six, four, [3], true), [...four.slice(0, 2), six[3], ...four.slice(2), ""].join("\n"));
+  });
+
+  test("refuses a line between two long lines that share the same part of their words with the old one", () => {
+    // Both share 20 parts of 37 with it, in 74 words and in 37.
+    const [old, long, short] = [lineOf("a20"), lineOf("a20", "x34"), lineOf("a10", "y7")];
+
+    for (const [first = "", second = ""] of [[long, short], [short, long]]) {
+      assert.deepEqual([1, 2].map(t => writtenOf([old], [first, second], [t])), [null, `${old}\n${second}\n`]);
+      assert.deepEqual([0, 1].map(t => writtenOf([first, second], [old], [t], true)), [`${first}\n${old}\n`, null]);
+    }
   });
 
   test("writes a line above or below several old ones that each could have become more than one new one", () => {

@@ -31,12 +31,12 @@ describe("ChosenLines in random blocks of reworked lines", () => {
   }
 
   // The share of two lines' words that both have, or 0 when it isn't over half: written apart from the rule's own package.
-  // It's in 840ths, which are whole for every count of up to 8 words, so two totals are the same or not.
+  // It's the whole number that defines a best match there, so two totals are the same or not.
   const likenessOf = (removed: string, added: string): number => {
     const [left, right] = [removed.split(" "), added.split(" ")];
     const shared = words.reduce((count, word) => count + Math.min(left.filter(t => t === word).length, right.filter(t => t === word).length), 0);
     const count = left.length + right.length;
-    return 4 * shared > count ? 840 * 2 * shared / count : 0;
+    return 4 * shared > count ? Math.round(2 * shared / count * 32_607_253_879_200) : 0;
   };
   const matchesOf = (removed: readonly string[], added: readonly string[], start: AlikePair): readonly (readonly AlikePair[])[] => [
     [],
