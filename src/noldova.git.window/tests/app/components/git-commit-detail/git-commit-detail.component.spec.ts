@@ -101,6 +101,8 @@ describe("GitCommitDetailComponent", () => {
   });
 
   it("opens a file's diff from the commit's own read under its row, a step in under its folder, and closes it, without reading again", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await showAsync(commitOf(["d".repeat(40)]),
       GitFixtures.diff("src/services/reader.ts", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")));
     await view.waitForAsync(".files");
