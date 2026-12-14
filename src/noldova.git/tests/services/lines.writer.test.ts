@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { type DiffHunk, DiffScope, DiffScopeKind, FailureCode, GitNames, LineKind, UndoMode } from "@noldova/git.protocol";
+import { type DiffHunk, type DiffLine, DiffScope, DiffScopeKind, FailureCode, GitNames, LineKind, UndoMode } from "@noldova/git.protocol";
 
 import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -67,6 +67,7 @@ describe("LinesWriter", () => {
     const scope = new DiffScope(staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree);
     return (await new DiffReader(runner).readAsync(repository.folder, scope, [file])).files.flatMap(t => t.hunks);
   };
+  const isChange = (line: DiffLine): boolean => line.kind === LineKind.Added || line.kind === LineKind.Removed;
   const writeAsync = async (file: string, lines: readonly number[], staged: boolean, shown?: readonly DiffHunk[]): Promise<void> => {
     const folders = await repositories.readAsync(repository.folder);
     const hunks = shown ?? await shownAsync(file, staged);
@@ -203,6 +204,49 @@ describe("LinesWriter", () => {
     await writeAsync("alone.txt", [1], true);
 
     assert.deepEqual([staged, await indexAsync("alone.txt")], ["a\nb\nx\nc\n", "a\nb\nx\nc\n"]);
+  });
+
+  test.each([
+    { ending: "\n", last: "\n" },
+    { ending: "\r\n", last: "\r\n" },
+    { ending: "\n", last: "" },
+    { ending: "\r\n", last: "" }
+  ])("gives the index its exact bytes back when a line staged alone is unstaged, with each line of the file in turn, %j", async ({ ending, last }) => {
+    const textOf = (...lines: readonly string[]): string => lines.join(ending) + last;
+    const before = textOf("start();", "return read(x, \u00E9);", "stop(a, c);", "end();");
+    await commitAsync("round.txt", before);
+    await repository.writeAsync("round.txt", textOf("start();", "log(x);", "return read(y, \u00E9);", "halt();", "stop(b, c);", "end();", "more();"));
+    const rows = (await shownAsync("round.txt", false)).flatMap(t => t.lines);
+    const results: string[] = [];
+
+    for (const [index, row] of rows.entries()) {
+      if (!isChange(row))
+        continue;
+      await writeAsync("round.txt", [index], false).catch((error: unknown) => {
+        if (!unclear(error))
+          throw error;
+      });
+      const staged = (await shownAsync("round.txt", true)).flatMap(t => t.lines);
+      const changes = staged.flatMap((line, place) => isChange(line) ? [place] : []);
+      if (changes.length > 0)
+        await writeAsync("round.txt", changes, true);
+      results.push(`${row.text} ${changes.length > 0 ? "staged" : "refused"} ${await indexAsync("round.txt") === before ? "back" : "changed"}`);
+    }
+
+    // A line after a last one that stays without its break is the only one with no sure place.
+    assert.deepEqual([results.length, results.filter(t => !t.endsWith(" staged back"))], last === "" ? [9, ["more(); refused back"]] : [7, []]);
+  });
+
+  test("stages a new line chosen alone before the old one that stays when the file has it there, and puts that old one back there", async () => {
+    await commitAsync("order.txt", "a\nreturn read(x);\n");
+    await repository.writeAsync("order.txt", "a\nlog(x);\nreturn read(y);\n");
+
+    await writeAsync("order.txt", [2], false);
+    const staged = await indexAsync("order.txt");
+    await repository.runGitAsync(["add", "order.txt"]);
+    await writeAsync("order.txt", [1], true);
+
+    assert.deepEqual([staged, await indexAsync("order.txt")], ["a\nlog(x);\nreturn read(x);\n", "a\nlog(x);\nreturn read(x);\nreturn read(y);\n"]);
   });
 
   test.each([

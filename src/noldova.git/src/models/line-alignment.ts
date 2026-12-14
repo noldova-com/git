@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { LineGroupKind } from "../enums/line-group-kind.ts";
 import { Resources } from "../resources.ts";
 import { LineGroup } from "./line-group.ts";
@@ -18,24 +16,8 @@ export class LineAlignment {
   public readonly groups: readonly LineGroup[];
 
   public constructor(removed: readonly string[], added: readonly string[]) {
-    this.groups = (removed.length + 1) * (added.length + 1) > Resources.maximumAlignedCells
-      ? [new LineGroup(LineGroupKind.Unclear, 0, removed.length, 0, added.length)] : LineAlignment.groupsOf(removed, added);
-  }
-
-  private static groupsOf(removed: readonly string[], added: readonly string[]): readonly LineGroup[] {
-    const groups: LineGroup[] = [];
-    let [removedStart, addedStart] = [0, 0];
-    let kind: LineGroupKind = LineGroupKind.Change;
-    for (const pair of LineAlignment.pairsOf(removed, added)) {
-      if (Object.isNull(pair)) {
-        kind = LineGroupKind.Unclear;
-        continue;
-      }
-      groups.push(new LineGroup(kind, removedStart, pair.removedStart, addedStart, pair.addedStart), pair);
-      [removedStart, addedStart] = [pair.removedEnd, pair.addedEnd];
-      kind = LineGroupKind.Change;
-    }
-    return [...groups, new LineGroup(kind, removedStart, removed.length, addedStart, added.length)];
+    const whole = new LineGroup(LineGroupKind.Unclear, 0, removed.length, 0, added.length);
+    this.groups = (removed.length + 1) * (added.length + 1) > Resources.maximumAlignedCells ? [whole] : whole.cutAt(LineAlignment.pairsOf(removed, added));
   }
 
   // For each place in the longest match, the one pair of lines it can hold there, or null when it can hold others too.

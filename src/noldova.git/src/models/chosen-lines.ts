@@ -10,8 +10,10 @@ import "@noldova/context.core";
 
 import { LineGroupKind } from "../enums/line-group-kind.ts";
 import { Resources } from "../resources.ts";
+import { AlikeLines } from "./alike-lines.ts";
 import { FileLine } from "./file-line.ts";
 import { LineAlignment } from "./line-alignment.ts";
+import type { LineGroup } from "./line-group.ts";
 
 // The index's text with the chosen lines of a whole file's diff staged or unstaged, one character to a byte.
 export class ChosenLines {
@@ -88,25 +90,46 @@ export class ChosenLines {
   }
 
   // A run is the lines only one side has and then the ones only the other has, so git's order doesn't tell where a line of one goes among the other's.
-  // When both stay in part, the two sides' lines that say the same tell it.
+  // When both stay in part, the two sides' lines that say the same tell it, and between those the lines that are alike.
   private static placedRun(run: readonly FileLine[], firsts: ReadonlySet<FileLine>, own: string): readonly FileLine[] | null {
-    const isKept = (line: FileLine): boolean => (line.mark === own) !== line.isChosen;
-    const kept = run.filter(isKept);
-    if (kept.every(t => t.mark === own) || kept.every(t => t.mark !== own))
+    const kept = run.filter(t => ChosenLines.stays(t, own));
+    if (!ChosenLines.isJoined(kept))
       return kept;
     const [removed, added] = [run.filter(t => t.mark === Resources.removedMark), run.filter(t => t.mark === Resources.addedMark)];
     const wordsOf = (line: FileLine): string => ChosenLines.trimmed(ChosenLines.unmarkedOf(line, firsts));
+    const [removedWords, addedWords] = [removed.map(wordsOf), added.map(wordsOf)];
+    const linesOf = (group: LineGroup): readonly FileLine[] =>
+      [...removed.slice(group.removedStart, group.removedEnd), ...added.slice(group.addedStart, group.addedEnd)];
     const placed: FileLine[] = [];
-    for (const group of new LineAlignment(removed.map(wordsOf), added.map(wordsOf)).groups) {
-      const lines = [...removed.slice(group.removedStart, group.removedEnd), ...added.slice(group.addedStart, group.addedEnd)];
-      const stay = lines.filter(isKept);
-      const isJoined = stay.some(t => t.isChosen) && stay.some(t => !t.isChosen);
-      if (isJoined && (group.kind === LineGroupKind.Unclear || (group.kind === LineGroupKind.Change && lines.some(t => t.isChosen && t.mark === own))))
-        return null;
-      // Of two lines that say the same, the chosen one replaces the other. Elsewhere old lines come before new ones, as the person sees them.
-      for (const t of isJoined && group.kind === LineGroupKind.Pair ? stay.filter(u => u.isChosen) : stay)
-        placed.push(t);
+    for (const group of new LineAlignment(removedWords, addedWords).groups) {
+      const isCompared = group.kind === LineGroupKind.Change && ChosenLines.isJoined(linesOf(group).filter(t => ChosenLines.stays(t, own)));
+      for (const part of isCompared ? new AlikeLines(removedWords, addedWords, group).groups : [group]) {
+        const lines = ChosenLines.placedGroup(part.kind, linesOf(part), own);
+        if (Object.isNull(lines))
+          return null;
+        for (const t of lines)
+          placed.push(t);
+      }
     }
     return placed;
+  }
+
+  // Of two lines that say the same, the chosen one replaces the other. Elsewhere old lines come before new ones, as the person sees them.
+  private static placedGroup(kind: LineGroupKind, lines: readonly FileLine[], own: string): readonly FileLine[] | null {
+    const stay = lines.filter(t => ChosenLines.stays(t, own));
+    if (!ChosenLines.isJoined(stay))
+      return stay;
+    if (kind === LineGroupKind.Pair)
+      return stay.filter(t => t.isChosen);
+    return kind === LineGroupKind.Unclear || lines.some(t => t.isChosen && t.mark === own) ? null : stay;
+  }
+
+  private static stays(line: FileLine, own: string): boolean {
+    return (line.mark === own) !== line.isChosen;
+  }
+
+  // Whether lines of both sides are among the ones that stay: the chosen ones are the other side's.
+  private static isJoined(stay: readonly FileLine[]): boolean {
+    return stay.some(t => t.isChosen) && stay.some(t => !t.isChosen);
   }
 }
