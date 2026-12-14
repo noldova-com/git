@@ -147,7 +147,7 @@ describe("UnfinishedSaves", () => {
     assert.deepEqual([posts, (await readdir(root)).length], [[], 2]);
   });
 
-  test("does nothing when nothing was kept or the content can't be read, and passes on any other failure", async () => {
+  test("does nothing when nothing was kept or the git folder or the content can't be read, and passes on any other failure", async () => {
     await saves.tellAsync(folders);
     await keepAsync();
     const { readdir: realReaddir } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -157,6 +157,8 @@ describe("UnfinishedSaves", () => {
     const failSecond = (error: Error): void => {
       vi.mocked(readdir).mockImplementationOnce(realReaddir).mockRejectedValueOnce(error);
     };
+    vi.mocked(readdir).mockRejectedValueOnce(refused);
+    await saves.tellAsync(folders);
     failSecond(refused);
     await saves.tellAsync(folders);
     failSecond(broken);
