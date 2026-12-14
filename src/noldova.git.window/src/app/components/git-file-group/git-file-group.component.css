@@ -175,9 +175,11 @@ nol-git-file-layout-button {
   }
 }
 
-/* A row indents by its depth only as far as leaves room for its badge, its counts, up to four digits each, and its letter, so they stay in the row. */
+/* A row indents by its depth only as far as leaves room for its badge, its counts, up to four digits each, and its letter, so they stay in the row. The counts
+   are measured in the row's own digits, since fonts differ: two signs and eight digits, in a smaller text than the row's, and the gap between them. */
 :is(.name, .folder) {
-  --git-row-start: max(0.5rem, min(var(--git-inset, 0.5rem), 100% - 8.25rem));
+  --git-row-room: calc(2 * var(--nol-icon) + 3 * var(--nol-space-2) + var(--nol-count-gap) + 10ch);
+  --git-row-start: max(0.5rem, min(var(--git-inset, 0.5rem), 100% - var(--git-row-room)));
 }
 
 .name {

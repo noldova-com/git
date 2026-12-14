@@ -183,6 +183,13 @@ describe("GitFileGroupComponent in the kit's look", () => {
       pointed.push(...DeepRows.startsOf([row]));
     }
 
+    await view.leavePointerAsync();
+    // A font with wide digits, in a dock where they fit.
+    view.element.style.setProperty("--nol-font-sans", "Verdana, \"DejaVu Sans\"");
+    view.element.style.fontFamily = "var(--nol-font-sans)";
+    view.element.style.width = "calc(var(--nol-dock-min-size) + 1rem)";
+
+    expect(cut()).toEqual([]);
     expect(wide).toEqual([[7.375, 6, 4.625, 3.25, 1.875], []]);
     expect(narrow).toEqual([[], [], rows.map(() => [true, true])]);
     expect([pointed, starts.every((t, i) => i === 0 || t <= (starts[i - 1] ?? 0))]).toEqual([starts, true]);

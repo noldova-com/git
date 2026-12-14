@@ -83,7 +83,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     onTestFinished(() => AppearanceFixture.reset());
     const context = new FakeWindowPartContext();
-    const lines: readonly FixtureLine[] = Array.from({ length: 1234 }, (_, i) => new FixtureLine(i % 2 === 0 ? LineKind.Added : LineKind.Removed, "x"));
+    const lines: readonly FixtureLine[] = Array.from({ length: 2468 }, (_, i) => new FixtureLine(i % 2 === 0 ? LineKind.Added : LineKind.Removed, "x"));
     context.answer("requestAsync", async () => new GitDiff(DeepRows.paths.flatMap(t => GitFixtures.diff(t, ...lines).files), 0, 0, false).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     const fixture = TestBed.createComponent(GitDiffFilesComponent);
