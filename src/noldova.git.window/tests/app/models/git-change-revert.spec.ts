@@ -45,6 +45,21 @@ describe("GitChangeRevert", () => {
     expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
   });
 
+  it("puts one change back in a block moved a level deeper, and leaves the lines around it with the whitespace the working tree's text has", async () => {
+    const cases: readonly RevertCase[] = [
+      new RevertCase("a\nb\nc\n", "  a\n  X\n  c\n", 0, "  a\nb\n  c\n"),
+      new RevertCase("a\nb\nc\n", "  a\n  c\n", 0, "  a\nb\n  c\n"),
+      new RevertCase("a\nc\n", "  a\n  X\n  c\n", 0, "  a\n  c\n"),
+      new RevertCase("a\nb", "  a", 0, "  a\nb"),
+      new RevertCase("a", "  a\nX", 0, "  a"),
+      new RevertCase("a\nb\nc\nd", "a  \nX\n  c\nY", 1, "a  \nX\n  c\nd")
+    ];
+
+    const results: readonly (readonly string[])[] = await Promise.all(cases.map(t => revertedAsync(t)));
+
+    expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
+  });
+
   it("leaves the ending before a changed last line as it is, in a file of mixed endings", async () => {
     const item: RevertCase = new RevertCase("a\nb\nc\r\nd", "a\nb\nc\r\nX", 0, "a\nb\nc\r\nd");
 
