@@ -114,7 +114,8 @@ describe("Resources", () => {
     assert.equal(Resources.formatSaveFoundCutShort("a.txt", "/r/a.txt"),
       "The last save of a.txt didn't finish, so the file may be missing text. Its old text is in /r/a.txt. Take what you need from it, then delete it.");
     assert.equal(Resources.formatSaveCutShort("/r/a.txt"),
-      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/a.txt. Copy it from there.");
+      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/a.txt. "
+        + "Take what you need from it, then delete it.");
     assert.equal(Resources.formatCaptureFailed("Later", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
     assert.equal(Resources.formatCaptureFailed("TooLarge", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. "
       + "The files it changes are over the checkpoint's size limit together: choose fewer files, or move the large ones out of the repository's folder first.");

@@ -48,7 +48,7 @@ describe("FileCopier", () => {
     supervisor = await DesktopFixture.createAsync({ PATH: process.env["PATH"] ?? "" });
     cleanUps.add(() => supervisor.disposeAsync());
     file = path.join(path.dirname(supervisor.workFolder), "a.txt");
-    copy = `${file}.copy`;
+    copy = path.join(path.dirname(file), "copies", "a.txt");
     vi.mocked(rm).mockReset();
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, "a\n");
@@ -84,7 +84,7 @@ describe("FileCopier", () => {
     const run = (program: string, ...programArguments: readonly string[]): string => execFileSync(program, programArguments, { encoding: "utf8" });
     if (isMac) {
       cleanUps.add(() => {
-        execFileSync("/bin/sh", ["-c", "for f in \"$1\"/*; do /bin/chmod -N \"$f\"; done", "sh", path.dirname(file)]);
+        execFileSync("/bin/sh", ["-c", "/bin/chmod -R -N \"$1\"", "sh", path.dirname(file)]);
         return Promise.resolve();
       });
       run("/usr/bin/xattr", "-w", "user.mark", "kept", file);
@@ -94,34 +94,36 @@ describe("FileCopier", () => {
 
     assert.equal(await copier.copyAsync(file, copy), true);
     const { mode, mtimeMs } = await stat(copy);
-    assert.deepEqual([mode & 0o777, mtimeMs], [0o640, 1_000_000_000]);
+    assert.deepEqual([mode & 0o777, mtimeMs, (await stat(path.dirname(copy))).mode & 0o777], [0o640, 1_000_000_000, 0o700]);
     if (isMac) {
       assert.deepEqual([run("/usr/bin/xattr", "-p", "user.mark", copy), run("/usr/bin/stat", "-f", "%Sf", copy)], ["kept\n", "hidden\n"]);
       assert.match(run("/bin/ls", "-le", copy), /everyone deny delete/u);
     }
-    await copier.removeAsync(copy);
+    await copier.removeAsync(path.dirname(copy));
 
-    assert.deepEqual(await readdir(path.dirname(file)).then(t => t.filter(u => u.startsWith("a.txt"))), ["a.txt"]);
+    assert.deepEqual([(await readdir(path.dirname(file))).includes("copies"), await readFile(file, "utf8")], [false, "a\n"]);
   });
 
   test("removes a copy, or none, and clears the access control list of one the system won't delete before it tries again", async () => {
     const programs = new NodePrograms("");
     const copier = new FileCopier(programs, "darwin");
-    await copier.removeAsync(copy);
+    const folder = path.dirname(copy);
+    await copier.removeAsync(folder);
+    await mkdir(folder);
     await writeFile(copy, "a\n");
     const before = programs.asked.length;
     vi.mocked(rm).mockRejectedValueOnce(Object.assign(new Error("The system refused."), { code: "EACCES" }));
 
-    await copier.removeAsync(copy);
+    await copier.removeAsync(folder);
 
-    assert.deepEqual([before, programs.asked], [0, [["/bin/chmod", "-N", copy]]]);
-    await assert.rejects(readFile(copy), { code: "ENOENT" });
+    assert.deepEqual([before, programs.asked], [0, [["/bin/chmod", "-R", "-N", folder]]]);
+    await assert.rejects(readdir(folder), { code: "ENOENT" });
   });
 
   test("passes on a failure to remove a copy that isn't a refusal", async () => {
     const broken = Object.assign(new Error("The disk failed."), { code: "EIO" });
     vi.mocked(rm).mockRejectedValueOnce(broken);
 
-    await assert.rejects(new FileCopier(supervisor.context, process.platform).removeAsync(copy), (error: unknown) => error === broken);
+    await assert.rejects(new FileCopier(supervisor.context, process.platform).removeAsync(path.dirname(copy)), (error: unknown) => error === broken);
   });
 });

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmod, copyFile, stat } from "node:fs/promises";
+import { chmod, copyFile, mkdir, stat } from "node:fs/promises";
+import path from "node:path";
 
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
 
@@ -25,6 +26,7 @@ export class FakeCopier extends FileCopier {
 
   public override async copyAsync(file: string, copy: string): Promise<boolean> {
     if (this.isCopying) {
+      await mkdir(path.dirname(copy));
       await copyFile(file, copy);
       await chmod(copy, (await stat(file)).mode);
     }

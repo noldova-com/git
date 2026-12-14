@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from "node:crypto";
 import { type BigIntStats, constants } from "node:fs";
 import { type FileHandle, lstat, open, rename } from "node:fs/promises";
 import path from "node:path";
@@ -34,7 +33,7 @@ export class WholeFileWriter {
   // The handle is open for reading and writing on the target, whose state was read before its current content was.
   public async writeAsync(folders: RepositoryFolders, handle: FileHandle, target: string, read: BigIntStats, current: Buffer, next: Buffer): Promise<void> {
     // A move would part a file from its other hard links, so one that has any is written in place.
-    if (read.nlink === 1n && await this.replaceAsync(target, read, next))
+    if (read.nlink === 1n && await this.replaceAsync(folders, target, read, next))
       return;
     const kept = await UnfinishedSave.keepAsync(folders, target, current, next);
     try {
@@ -47,9 +46,11 @@ export class WholeFileWriter {
     await kept.removeAsync();
   }
 
-  // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place.
-  private async replaceAsync(target: string, read: BigIntStats, next: Buffer): Promise<boolean> {
-    const copy = path.join(path.dirname(target), `${Resources.saveCopyPrefix}${randomUUID()}`);
+  // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
+  // The copy is made in the git folder, where nobody commits it and the next run finds it when the app ends before the save does.
+  private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer): Promise<boolean> {
+    const folder = path.join(folders.gitFolder, UnfinishedSave.nameOf(Resources.saveCopyPrefix));
+    const copy = path.join(folder, path.basename(target));
     try {
       if (!await this.copier.copyAsync(target, copy) || !await WholeFileWriter.fillAsync(copy, read, next))
         return false;
@@ -61,7 +62,7 @@ export class WholeFileWriter {
         throw error;
       return false;
     } finally {
-      await this.copier.removeAsync(copy);
+      await this.copier.removeAsync(folder);
     }
   }
 

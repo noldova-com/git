@@ -15,29 +15,34 @@ import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/
 import { ContentMark } from "../models/content-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { FileCopier } from "./file-copier.ts";
 import { FilePresence } from "./file-presence.ts";
 
-// The old contents an earlier run of the app left in a repository's git folder because it ended while it wrote a file in place.
+// What an earlier run of the app left in a repository's git folder because it ended during a save: a copy, or the old content of a file written in place.
 export class UnfinishedSaves {
   private readonly post: (notification: NotificationPost) => void;
+  private readonly copier: FileCopier;
   private readonly session: string;
   private readonly told: Set<string> = new Set();
 
-  public constructor(post: (notification: NotificationPost) => void, session: string) {
+  public constructor(post: (notification: NotificationPost) => void, copier: FileCopier, session: string) {
     this.post = post;
+    this.copier = copier;
     this.session = session;
   }
 
   // Says once per run which files a save left cut short and where their old content is, and removes what no save needs any more.
   public async tellAsync(folders: RepositoryFolders): Promise<void> {
-    const root = path.join(folders.gitFolder, Resources.unfinishedSavesFolder);
-    for (const name of await UnfinishedSaves.namesAsync(root)) {
-      const folder = path.join(root, name);
+    for (const name of await UnfinishedSaves.namesAsync(folders.gitFolder)) {
+      const folder = path.join(folders.gitFolder, name);
+      const copied = Resources.saveCopyPattern.exec(name);
       const marks = Resources.unfinishedSavePattern.exec(name);
-      if (Object.isNull(marks) || marks[3] === this.session || this.told.has(folder))
-        continue;
       try {
-        await this.tellOfAsync(folders.top, folder, marks[1], marks[2]);
+        // Another app's save whose copy this takes away writes the file in place instead.
+        if (!Object.isNull(copied) && copied[1] !== this.session)
+          await this.copier.removeAsync(folder);
+        if (!Object.isNull(marks) && marks[3] !== this.session && !this.told.has(folder))
+          await this.tellOfAsync(folders.top, folder, marks[1], marks[2]);
       } catch (error) {
         if (!FilePresence.isUnreadable(error))
           throw error;
@@ -76,9 +81,9 @@ export class UnfinishedSaves {
     }
   }
 
-  private static async namesAsync(root: string): Promise<readonly string[]> {
+  private static async namesAsync(gitFolder: string): Promise<readonly string[]> {
     try {
-      return await readdir(root);
+      return await readdir(gitFolder);
     } catch (error) {
       if (!FilePresence.isUnreadable(error))
         throw error;

@@ -56,11 +56,16 @@ export class FileSaving {
     await new SaveFileWriter(this.copier, file, text, expected).runAsync(folders ?? await this.foldersAsync());
   }
 
-  // Every file kept in the git folder for a save that didn't finish.
+  // Every folder a save made in the git folder and left there.
+  public async leftAsync(): Promise<readonly string[]> {
+    const names = await readdir(this.repository.gitFolder);
+    return names.filter(t => t.startsWith("noldova-")).map(t => path.join(this.repository.gitFolder, t));
+  }
+
+  // Every file in those folders.
   public async keptAsync(): Promise<readonly string[]> {
-    const folder = path.join(this.repository.gitFolder, "noldova-unfinished-saves");
-    const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
-    return entries.filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
+    const entries = await Promise.all((await this.leftAsync()).map(t => readdir(t, { recursive: true, withFileTypes: true })));
+    return entries.flat().filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
   }
 
   public bytesAsync(file: string): Promise<Buffer> {

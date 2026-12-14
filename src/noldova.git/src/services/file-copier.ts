@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -25,21 +25,24 @@ export class FileCopier {
     this.platform = platform;
   }
 
-  // False when the system has no such program, or it fails, as where it doesn't know the option.
+  // Makes the copy in a folder only the person can open. False when the system has no such program, or it fails, as where it doesn't know the option.
   public async copyAsync(file: string, copy: string): Promise<boolean> {
     const options = Resources.copyOptions[this.platform];
-    return !Object.isUndefined(options) && await this.runAsync(Resources.copyProgram, [...options, file, copy]);
+    if (Object.isUndefined(options))
+      return false;
+    await mkdir(path.dirname(copy), { recursive: true, mode: Resources.privateFolderMode });
+    return await this.runAsync(Resources.copyProgram, [...options, file, copy]);
   }
 
-  // A copied access control list can deny deleting the copy, so it's cleared first when the system refuses.
-  public async removeAsync(copy: string): Promise<void> {
+  // Removes a copy's folder. A copied access control list can deny deleting the copy, so it's cleared first when the system refuses.
+  public async removeAsync(folder: string): Promise<void> {
     try {
-      await rm(copy, { force: true });
+      await rm(folder, { recursive: true, force: true });
     } catch (error) {
       if (!FilePresence.isDenied(error))
         throw error;
-      await this.runAsync(Resources.modeProgram, [Resources.noAccessListOption, copy]);
-      await rm(copy, { force: true });
+      await this.runAsync(Resources.modeProgram, [...Resources.noAccessListOptions, folder]);
+      await rm(folder, { recursive: true, force: true });
     }
   }
 

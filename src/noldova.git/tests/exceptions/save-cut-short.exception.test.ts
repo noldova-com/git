@@ -24,6 +24,7 @@ describe("SaveCutShortException", () => {
     assert.ok(error instanceof GitFailureException);
     assert.deepEqual([error.name, error.code, error.gitCode, error.output, error.cause], ["SaveCutShortException", FailureCode.Refused, null, null, cause]);
     assert.equal(error.message,
-      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/.git/kept/a.txt. Copy it from there.");
+      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/.git/kept/a.txt. "
+        + "Take what you need from it, then delete it.");
   });
 });

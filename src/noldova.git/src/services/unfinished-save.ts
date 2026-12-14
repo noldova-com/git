@@ -33,8 +33,8 @@ export class UnfinishedSave {
   // The folder's name starts with a mark of the new content and one of the old, which tell a save that was cut short from one that never started or
   // only wasn't tidied up.
   public static async keepAsync(folders: RepositoryFolders, target: string, current: Buffer, next: Buffer): Promise<UnfinishedSave> {
-    const name = [ContentMark.ofBytes(next), ContentMark.ofBytes(current), UnfinishedSave.session, UnfinishedSave.randomMark()].join(Resources.markSeparator);
-    const folder = path.join(folders.gitFolder, Resources.unfinishedSavesFolder, name);
+    const name = UnfinishedSave.nameOf(Resources.unfinishedSavePrefix, ContentMark.ofBytes(next), ContentMark.ofBytes(current));
+    const folder = path.join(folders.gitFolder, name);
     const save = new UnfinishedSave(folder, path.join(folder, path.relative(await realpath(folders.top), target)));
     try {
       await mkdir(path.dirname(save.file), { recursive: true, mode: Resources.privateFolderMode });
@@ -49,6 +49,11 @@ export class UnfinishedSave {
       await save.removeAsync();
       throw new SaveFailedException(error);
     }
+  }
+
+  // A name no other save has, for a save's own folder in the git folder. Each is private, so none is shared by the people of a shared repository.
+  public static nameOf(prefix: string, ...marks: readonly string[]): string {
+    return `${prefix}${[...marks, UnfinishedSave.session, UnfinishedSave.randomMark()].join(Resources.markSeparator)}`;
   }
 
   private static randomMark(): string {

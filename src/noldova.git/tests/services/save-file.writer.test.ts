@@ -151,7 +151,14 @@ describe("SaveFileWriter", () => {
     assert.deepEqual([await saving.textAsync("a.txt.old"), await readFile(outside, "utf8")], ["a\n", "a\n"]);
   });
 
-  type Write = Promise<{ readonly bytesWritten: number }>;
+  class Written {
+    public readonly bytesWritten: number;
+
+    public constructor(bytesWritten: number) {
+      this.bytesWritten = bytesWritten;
+    }
+  }
+  type Write = Promise<Written>;
   // The file's handle, opened first, with another write: what each write in turn does, the real one once the list ends.
   const writeThrough = async (...writes: readonly ((write: (count: number) => Write) => Write)[]): Promise<void> => {
     const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -172,7 +179,7 @@ describe("SaveFileWriter", () => {
   const full = Object.assign(new Error("No space left on the disk."), { code: "ENOSPC", syscall: "write" });
   const entriesAsync = async (): Promise<readonly string[]> => (await readdir(repository.folder)).toSorted();
 
-  test("puts a whole new file in the old one's place, with its mode and no file left beside it", async context => {
+  test("puts a whole new file in the old one's place, with its mode and nothing left beside it or in the git folder", async context => {
     context.skip(process.platform === "win32", "Windows writes in place.");
     const target = path.join(repository.folder, "a.txt");
     await chmod(target, 0o750);
@@ -183,20 +190,21 @@ describe("SaveFileWriter", () => {
     const after = await stat(target);
     assert.notEqual(after.ino, before.ino);
     assert.deepEqual([await saving.textAsync("a.txt"), after.mode], ["changed\n", before.mode]);
-    assert.deepEqual([await entriesAsync(), await saving.keptAsync()], [[".git", "a.txt"], []]);
+    assert.deepEqual([await entriesAsync(), await saving.leftAsync()], [[".git", "a.txt"], []]);
   });
 
-  test("moves the filled copy over the file, and writes nothing in place", async () => {
+  test("moves the filled copy from the git folder over the file, and writes nothing in place", async () => {
     saving.copier = new FakeCopier(supervisor.context, true);
     const moved: string[] = [];
     vi.mocked(rename).mockImplementationOnce(async (copy, target) => {
-      moved.push(path.relative(path.dirname(String(target)), path.dirname(String(copy))), path.basename(String(target)), await readFile(copy, "utf8"));
+      moved.push(path.basename(path.resolve(String(copy), "..", "..")), path.basename(String(target)), await readFile(copy, "utf8"));
+      assert.deepEqual([await entriesAsync(), (await saving.leftAsync()).length], [[".git", "a.txt"], 1]);
     });
 
     await saving.saveAsync("a.txt", "changed\n", "a\n");
 
-    assert.deepEqual(moved, ["", "a.txt", "changed\n"]);
-    assert.deepEqual([await entriesAsync(), await saving.textAsync("a.txt")], [[".git", "a.txt"], "a\n"]);
+    assert.deepEqual(moved, [path.basename(repository.gitFolder), "a.txt", "changed\n"]);
+    assert.deepEqual([await saving.leftAsync(), await saving.textAsync("a.txt")], [[], "a\n"]);
   });
 
   test("writes a file with more than one hard link in place, so every name has the new text", async () => {
@@ -262,7 +270,7 @@ describe("SaveFileWriter", () => {
     saving.copier = new FakeCopier(supervisor.context, false);
     await repository.writeAsync("a.txt", "old text, longer than what was written\n");
 
-    for (const failing of [() => Promise.reject(full), () => Promise.resolve({ bytesWritten: 0 })]) {
+    for (const failing of [() => Promise.reject(full), () => Promise.resolve(new Written(0))]) {
       await writeThrough(write => write(2), failing);
       await assert.rejects(saving.saveAsync("a.txt", "changed\n", "old text, longer than what was written\n"), FileSaving.isRefused(SaveFailedException));
       assert.deepEqual([await saving.textAsync("a.txt"), await saving.keptAsync()], ["old text, longer than what was written\n", []]);
@@ -279,7 +287,7 @@ describe("SaveFileWriter", () => {
 
     const [kept = ""] = await saving.keptAsync();
     assert.ok(failure instanceof SaveCutShortException && failure.cause === full && failure.message.includes(path.join("docs", "b.txt")));
-    assert.deepEqual([await readFile(kept, "utf8"), path.relative(repository.gitFolder, kept).split(path.sep).slice(2)], ["old\n", ["docs", "b.txt"]]);
+    assert.deepEqual([await readFile(kept, "utf8"), path.relative(repository.gitFolder, kept).split(path.sep).slice(1)], ["old\n", ["docs", "b.txt"]]);
     assert.equal(await repository.runGitAsync(["status", "--porcelain=v1", "--untracked-files=all"]), "?? docs/b.txt\n");
   });
 
@@ -290,7 +298,7 @@ describe("SaveFileWriter", () => {
     await assert.rejects(saving.saveAsync("a.txt", "changed\n", "a\n"), FileSaving.isRefused(SaveFailedException));
     assert.deepEqual([await saving.textAsync("a.txt"), await saving.keptAsync()], ["a\n", []]);
     vi.mocked(rm).mockImplementation(async file => {
-      if (String(file).includes("noldova-unfinished-saves"))
+      if (String(file).includes("noldova-unfinished-save-"))
         throw Object.assign(new Error("Another program has it open."), { code: "EBUSY" });
     });
 

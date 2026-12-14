@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -18,6 +18,7 @@ import { type NotificationPost, NotificationSeverity } from "@noldova/desktop.pr
 import { ContentMark } from "../../src/models/content-mark.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { FileCopier } from "../../src/services/file-copier.ts";
 import { UnfinishedSave } from "../../src/services/unfinished-save.ts";
 import { UnfinishedSaves } from "../../src/services/unfinished-saves.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -25,6 +26,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("UnfinishedSaves", () => {
+  const copier: FileCopier = new FileCopier({ startProcessAsync: () => Promise.reject(new Error("There is no such program.")) }, process.platform);
   const cleanUps: CleanUps = new CleanUps();
   let folders: RepositoryFolders;
   let root: string;
@@ -36,12 +38,13 @@ describe("UnfinishedSaves", () => {
     const top = await realpath(await mkdtemp(path.join(tmpdir(), "git-unfinished-")));
     cleanUps.add(() => rm(top, { recursive: true, force: true }));
     folders = new RepositoryFolders(top, path.join(top, ".git"), path.join(top, ".git"));
-    root = path.join(folders.gitFolder, "noldova-unfinished-saves");
+    root = folders.gitFolder;
     file = path.join(top, "docs", "b.txt");
     await mkdir(path.dirname(file));
+    await mkdir(root);
     await writeFile(file, "new");
     posts = [];
-    saves = new UnfinishedSaves(t => void posts.push(t), "another run");
+    saves = new UnfinishedSaves(t => void posts.push(t), copier, "another run");
     cleanUps.add(() => void vi.mocked(readdir).mockReset());
   });
 
@@ -69,7 +72,7 @@ describe("UnfinishedSaves", () => {
     await saves.tellAsync(folders);
     await mkdir(file);
 
-    await new UnfinishedSaves(t => void posts.push(t), "another run").tellAsync(folders);
+    await new UnfinishedSaves(t => void posts.push(t), copier, "another run").tellAsync(folders);
 
     assert.equal(posts.length, 2);
   });
@@ -113,11 +116,33 @@ describe("UnfinishedSaves", () => {
     assert.deepEqual([posts, await readdir(root)], [[], []]);
   });
 
+  test("removes a copy an earlier run left without a word, and leaves one of its own run", async () => {
+    const [left, own] = ["noldova-save-copy-00000001-00000000", "noldova-save-copy-00000002-00000000"];
+    for (const name of [left, own]) {
+      await mkdir(path.join(root, name));
+      await writeFile(path.join(root, name, "b.txt"), "new te");
+    }
+
+    await new UnfinishedSaves(t => void posts.push(t), copier, "00000002").tellAsync(folders);
+
+    assert.deepEqual([posts, await readdir(root), await readFile(file, "utf8")], [[], [own], "new"]);
+  });
+
+  test("keeps each save's old content in a private folder of its own, directly in the git folder, so nobody's save needs another's folder", async () => {
+    const before = (await stat(root)).mode;
+
+    const folder = path.dirname(path.dirname((await keepAsync()).file));
+
+    assert.deepEqual([path.dirname(folder), (await stat(root)).mode], [root, before]);
+    if (process.platform !== "win32")
+      assert.equal((await stat(folder)).mode & 0o777, 0o700);
+  });
+
   test("leaves the saves of its own run, and anything else in the folder, alone", async () => {
     await keepAsync();
     await writeFile(path.join(root, "notes.txt"), "mine");
 
-    await new UnfinishedSaves(t => void posts.push(t), UnfinishedSave.session).tellAsync(folders);
+    await new UnfinishedSaves(t => void posts.push(t), copier, UnfinishedSave.session).tellAsync(folders);
 
     assert.deepEqual([posts, (await readdir(root)).length], [[], 2]);
   });
@@ -130,7 +155,7 @@ describe("UnfinishedSaves", () => {
     const refused = Object.assign(new Error("The system refused."), { code: "EACCES", syscall: "scandir" });
     const broken = new Error("Broken.");
     const failSecond = (error: Error): void => {
-      vi.mocked(readdir).mockImplementationOnce(() => Promise.resolve(names as never)).mockRejectedValueOnce(error);
+      vi.mocked(readdir).mockImplementationOnce(realReaddir).mockRejectedValueOnce(error);
     };
     failSecond(refused);
     await saves.tellAsync(folders);

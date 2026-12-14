@@ -211,7 +211,7 @@ export class RuntimePart implements IRuntimePart {
     await new WorktreeService(context, runner).reconcileAsync();
     const changed = context.declareEvent(GitNames.changedEvent);
     const watches = new WatchTable();
-    const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), UnfinishedSave.session);
+    const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session);
     const monitor = new ChangeMonitor(runner, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
