@@ -18,7 +18,8 @@ export class SaveCutShortException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor(kept: string, cause: unknown) {
+  // Without a kept file when the old text was only in memory.
+  public constructor(kept: string | null, cause: unknown) {
     super(Resources.formatSaveCutShort(kept), new ExceptionOptions(cause));
   }
 }

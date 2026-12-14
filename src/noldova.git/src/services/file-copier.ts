@@ -27,16 +27,25 @@ export class FileCopier {
   }
 
   // Makes the copy in a folder only the person can open. False when the system has no such program, or it fails, as where it doesn't know the option,
-  // and when the copy's access control list isn't the file's: on macOS, cp copies only the entries set on the file itself, and the copy takes the inherited
-  // ones from the folder it's made in.
+  // and when the copy's access control list may not be the file's. On macOS, cp leaves out the entries the file inherited. On Linux, the copy of a file
+  // without a list keeps the entries its folder passes on.
   public async copyAsync(file: string, copy: string): Promise<boolean> {
     const options = Resources.copyOptions[this.platform];
     if (Object.isUndefined(options))
       return false;
-    await mkdir(path.dirname(copy), { recursive: true, mode: Resources.privateFolderMode });
-    if (Object.isNull(await this.runAsync(Resources.copyProgram, [...options, file, copy])))
+    if (!await this.makePrivateFolderAsync(path.dirname(copy)) || Object.isNull(await this.runAsync(Resources.copyProgram, [...options, file, copy])))
       return false;
-    return this.platform !== "darwin" || await this.hasSameAccessListAsync(file, copy);
+    return await this.hasSameAccessListAsync(file, copy);
+  }
+
+  // Makes a folder only the person can open. On macOS it inherits access control entries whatever its mode, so they are cleared. False when they can't be.
+  // On Linux the mode masks the entries it inherits.
+  public async makePrivateFolderAsync(folder: string): Promise<boolean> {
+    await mkdir(folder, { recursive: true, mode: Resources.privateFolderMode });
+    if (this.platform !== "darwin")
+      return true;
+    await this.runAsync(Resources.modeProgram, [...Resources.noAccessListOptions, folder]);
+    return await this.accessListOfAsync(folder) === "";
   }
 
   // Removes a copy's folder. A copied access control list can deny deleting the copy, so it's cleared first when the system refuses.
@@ -56,7 +65,12 @@ export class FileCopier {
     return !Object.isNull(ofFile) && ofFile === ofCopy;
   }
 
+  // Null when the list can't be read, and on Linux when there is one, since ls says no more of it there.
   private async accessListOfAsync(file: string): Promise<string | null> {
+    if (this.platform === "linux") {
+      const marked = await this.runAsync(Resources.listProgram, [...Resources.accessMarkOptions, file]);
+      return !Object.isNull(marked) && Resources.noAccessEntriesPattern.test(marked) ? "" : null;
+    }
     const listed = await this.runAsync(Resources.listProgram, [...Resources.accessListOptions, file]);
     return Object.isNull(listed) ? null : (listed.match(Resources.accessEntryPattern) ?? []).join("\n");
   }

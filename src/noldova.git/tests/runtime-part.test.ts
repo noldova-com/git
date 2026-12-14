@@ -33,12 +33,14 @@ import { Resources } from "../src/resources.ts";
 import { RepositoryFolders } from "../src/models/repository-folders.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
 import { StatusReader } from "../src/services/status.reader.ts";
+import { FileCopier } from "../src/services/file-copier.ts";
 import { UnfinishedSave } from "../src/services/unfinished-save.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "./fixtures/fake-checkpoints.fixture.ts";
 import { FileEventsFixture } from "./fixtures/file-events.fixture.ts";
+import { MissingProgram } from "./fixtures/missing-program.fixture.ts";
 import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 
 interface IWriteCase {
@@ -455,9 +457,10 @@ describe("RuntimePart", () => {
   });
 
   it("says when a window starts watching a repository which file an earlier run's save left cut short", async () => {
-    const { file } = await UnfinishedSave.keepAsync(new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder),
-      path.join(await realpath(repository.folder), "a.txt"), Buffer.from("old\n"), Buffer.from("new\n"));
-    const folder = path.dirname(file);
+    const folders = new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
+    const target = path.join(await realpath(repository.folder), "a.txt");
+    const kept = await UnfinishedSave.keepAsync(new FileCopier(new MissingProgram(), "linux"), folders, target, Buffer.from("old\n"), Buffer.from("new\n"));
+    const folder = path.dirname(kept.file ?? assert.fail("Nothing was kept."));
     await rename(folder, folder.replace(`-${UnfinishedSave.session}-`, "-00000000-"));
     context.answer("postNotification", () => new NotificationHandle("n1", () => true, () => undefined));
 

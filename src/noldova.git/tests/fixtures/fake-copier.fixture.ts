@@ -18,10 +18,18 @@ export class FakeCopier extends FileCopier {
   private readonly isCopying: boolean;
   private readonly copiedAsync: () => Promise<void>;
 
+  // Whether the folders it makes are private.
+  public isPrivate: boolean = true;
+
   public constructor(context: Pick<IRuntimePartContext, "startProcessAsync">, isCopying: boolean, copiedAsync: () => Promise<void> = () => Promise.resolve()) {
     super(context, process.platform);
     this.isCopying = isCopying;
     this.copiedAsync = copiedAsync;
+  }
+
+  public override async makePrivateFolderAsync(folder: string): Promise<boolean> {
+    await mkdir(folder);
+    return this.isPrivate;
   }
 
   public override async copyAsync(file: string, copy: string): Promise<boolean> {

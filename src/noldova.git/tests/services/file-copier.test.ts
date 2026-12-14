@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
 import { FileCopier } from "../../src/services/file-copier.ts";
+import { AccessLists } from "../fixtures/access-lists.fixture.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
@@ -45,9 +46,11 @@ describe("FileCopier", () => {
     }
   }
 
-  // Copies as cp does, and lists a file with the entry that the script's expression gives its path.
-  const copyingAndListing = (entry: string): NodePrograms => new NodePrograms("const [first, target] = process.argv.slice(-2); "
-    + `if (first === "--") console.log("-rw-r--r--+ 1 a\\n" + (${entry})); else fs.copyFileSync(first, target);`);
+  // Copies as cp does, clears nothing, and lists a file with what the script's expressions give its path: the mark after its mode, and its entry.
+  const copyingAndListing = (mark: string, entry: string): NodePrograms => new NodePrograms("const [first, target] = process.argv.slice(-2); "
+    + `if (first === "--") console.log("-rw-r--r--" + (${mark}) + " 1 a\\n" + (${entry})); else if (first !== "-N") fs.copyFileSync(first, target);`);
+  const ofFile: string = "target.endsWith('a.txt') && !target.includes('copies')";
+  const ofCopy: string = "target.endsWith('a.txt') && target.includes('copies')";
 
   beforeEach(async () => {
     supervisor = await DesktopFixture.createAsync({ PATH: process.env["PATH"] ?? "" });
@@ -64,47 +67,51 @@ describe("FileCopier", () => {
   });
 
   test("asks the system's cp for everything the file keeps, with the paths after --, on Linux and macOS", async () => {
-    const programs = copyingAndListing("''");
+    const programs = copyingAndListing("''", "''");
+    const folder = path.dirname(copy);
 
     assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
     assert.equal(await new FileCopier(programs, "darwin").copyAsync(file, copy), true);
-    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/cp", "-p", "--", file, copy],
-      ["/bin/ls", "-leq", "--", file], ["/bin/ls", "-leq", "--", copy]]);
+    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/ls", "-lndq", "--", file], ["/bin/ls", "-lndq", "--", copy],
+      ["/bin/chmod", "-R", "-N", folder], ["/bin/ls", "-ledq", "--", folder], ["/bin/cp", "-p", "--", file, copy],
+      ["/bin/ls", "-ledq", "--", file], ["/bin/ls", "-ledq", "--", copy]]);
   });
 
-  test("says so on macOS when the copy's access control list isn't the file's, or can't be read", async () => {
+  test("says so on macOS when the copy's access control list isn't the file's, when its folder keeps one, or when one can't be read", async () => {
     const entry = "' 0: group:everyone allow read'";
-    const onlyOne = (hasCopy: boolean): string => `target.includes("copies") === ${hasCopy} ? ${entry} : ''`;
-    const programs = [entry, onlyOne(true), onlyOne(false), "process.exit(1)"].map(t => new FileCopier(copyingAndListing(t), "darwin"));
+    const entries = ["target.endsWith('a.txt')", ofCopy, ofFile, "target.endsWith('copies')"].map(t => `${t} ? ${entry} : ''`);
 
     const copied: boolean[] = [];
-    for (const copier of programs)
-      copied.push(await copier.copyAsync(file, copy));
+    for (const listed of [...entries, "process.exit(1)"])
+      copied.push(await new FileCopier(copyingAndListing("''", listed), "darwin").copyAsync(file, copy));
 
-    assert.deepEqual(copied, [true, false, false, false]);
+    assert.deepEqual(copied, [true, false, false, false, false]);
   });
 
-  test("says so with the real cp on macOS when the file or its copy inherits an access control entry from its folder", async context => {
-    context.skip(process.platform !== "darwin", "Only macOS passes access control entries on this way.");
-    const copier = new FileCopier(supervisor.context, process.platform);
-    const folder = path.join(path.dirname(file), "shared");
-    const inheriting = path.join(folder, "b.txt");
-    const entry = "everyone allow read,file_inherit";
-    cleanUps.add(() => {
-      execFileSync("/bin/chmod", ["-R", "-N", path.dirname(file)]);
-      return Promise.resolve();
-    });
-    await mkdir(folder);
-    execFileSync("/bin/chmod", ["+a", entry, folder]);
-    await writeFile(inheriting, "b\n");
+  test("says so on Linux when the file or its copy has an access control list, or ls fails, and not for a security context", async () => {
+    const copied: boolean[] = [];
+    for (const mark of ["'.'", `${ofFile} ? '+' : ''`, `${ofCopy} ? '+' : ''`, "'+'", "process.exit(1)"])
+      copied.push(await new FileCopier(copyingAndListing(mark, "''"), "linux").copyAsync(file, copy));
 
-    const ofInheriting = await copier.copyAsync(inheriting, copy);
-    await copier.removeAsync(path.dirname(copy));
-    await mkdir(path.dirname(copy));
-    execFileSync("/bin/chmod", ["+a", entry, path.dirname(copy)]);
-    const intoPassingOn = await copier.copyAsync(file, copy);
+    assert.deepEqual(copied, [true, false, false, false, false]);
+  });
 
-    assert.deepEqual([ofInheriting, intoPassingOn], [false, false]);
+  test("makes a folder that takes no access control entry from the one it's in, so nobody else reads what is in it", async context => {
+    context.skip(process.platform === "win32", "Windows has no private mode.");
+    const parent = path.join(path.dirname(file), "shared");
+    const folder = path.join(parent, "private");
+    const inside = path.join(folder, "b.txt");
+    cleanUps.add(() => AccessLists.clear(path.dirname(file)));
+    await mkdir(parent);
+    AccessLists.passOn(parent);
+
+    assert.equal(await new FileCopier(supervisor.context, process.platform).makePrivateFolderAsync(folder), true);
+    await writeFile(inside, "b\n", { mode: 0o600 });
+
+    // On Linux the group's part of the mode is the mask that bounds every entry.
+    assert.deepEqual([(await stat(folder)).mode & 0o777, (await stat(inside)).mode & 0o777], [0o700, 0o600]);
+    if (process.platform === "darwin")
+      assert.deepEqual([AccessLists.read(folder), AccessLists.read(inside)], ["", ""]);
   });
 
   test("makes no copy on Windows, and says so when cp fails or isn't there", async () => {

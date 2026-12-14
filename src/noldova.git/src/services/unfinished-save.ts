@@ -11,10 +11,12 @@ import { mkdir, open, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { SaveFailedException } from "../exceptions/save-failed.exception.ts";
+import { ContentMark } from "../models/content-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
-import { ContentMark } from "../models/content-mark.ts";
 import { FileBytes } from "./file-bytes.ts";
+import type { FileCopier } from "./file-copier.ts";
+import { FilePresence } from "./file-presence.ts";
 
 // A file's old content, kept in the git folder while the file is written in place, so it can be found when the app ends before the write does.
 export class UnfinishedSave {
@@ -22,31 +24,39 @@ export class UnfinishedSave {
   public static readonly session: string = UnfinishedSave.randomMark();
 
   private readonly folder: string;
-  // The kept content, under the path the file has in the repository.
-  public readonly file: string;
+  // The kept content, under the path the file has in the repository. Null when the git folder takes none, so only the caller's memory holds it.
+  public readonly file: string | null;
 
-  private constructor(folder: string, file: string) {
+  private constructor(folder: string, file: string | null) {
     this.folder = folder;
     this.file = file;
   }
 
   // The folder's name starts with a mark of the new content and one of the old, which tell a save that was cut short from one that never started or
-  // only wasn't tidied up.
-  public static async keepAsync(folders: RepositoryFolders, target: string, current: Buffer, next: Buffer): Promise<UnfinishedSave> {
+  // only wasn't tidied up. Where the person can't write to the git folder, or others could read what is kept there, nothing is kept and the file can still
+  // be saved. A full disk, which can cut the save itself short, refuses it.
+  public static async keepAsync(copier: FileCopier, folders: RepositoryFolders, target: string, current: Buffer, next: Buffer): Promise<UnfinishedSave> {
     const name = UnfinishedSave.nameOf(Resources.unfinishedSavePrefix, ContentMark.ofBytes(next), ContentMark.ofBytes(current));
     const folder = path.join(folders.gitFolder, name);
-    const save = new UnfinishedSave(folder, path.join(folder, path.relative(await realpath(folders.top), target)));
+    const file = path.join(folder, path.relative(await realpath(folders.top), target));
+    const unkept = new UnfinishedSave(folder, null);
     try {
-      await mkdir(path.dirname(save.file), { recursive: true, mode: Resources.privateFolderMode });
-      const handle = await open(save.file, Resources.newFileFlags, Resources.privateFileMode);
+      if (!await copier.makePrivateFolderAsync(folder)) {
+        await unkept.removeAsync();
+        return unkept;
+      }
+      await mkdir(path.dirname(file), { recursive: true, mode: Resources.privateFolderMode });
+      const handle = await open(file, Resources.newFileFlags, Resources.privateFileMode);
       try {
         await FileBytes.writeAsync(handle, current);
       } finally {
         await handle.close();
       }
-      return save;
+      return new UnfinishedSave(folder, file);
     } catch (error) {
-      await save.removeAsync();
+      await unkept.removeAsync();
+      if (FilePresence.isUnwritable(error))
+        return unkept;
       throw new SaveFailedException(error);
     }
   }

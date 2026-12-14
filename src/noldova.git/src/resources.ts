@@ -958,8 +958,12 @@ export class Resources {
   public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
   public static readonly listProgram: string = "/bin/ls";
   // Lists a file with its access control entries, and prints a line break in its name as a question mark.
-  public static readonly accessListOptions: readonly string[] = ["-leq", "--"];
+  public static readonly accessListOptions: readonly string[] = ["-ledq", "--"];
+  // Lists a file on Linux, where a mark after the mode says it has access control entries.
+  public static readonly accessMarkOptions: readonly string[] = ["-lndq", "--"];
   public static readonly accessEntryPattern: RegExp = /^ \d+: .*$/gmu;
+  // A file's mode with no mark after it, or with the one that says it has a security context.
+  public static readonly noAccessEntriesPattern: RegExp = /^-\S{9}\.? /u;
   public static readonly modeProgram: string = "/bin/chmod";
   public static readonly noAccessListOptions: readonly string[] = ["-R", "-N"];
   public static readonly copyMilliseconds: number = 30_000;
@@ -1658,7 +1662,9 @@ export class Resources {
     return `The last save of ${file} didn't finish, so the file may be missing text. Its old text is in ${kept}. Take what you need from it, then delete it.`;
   }
 
-  public static formatSaveCutShort(kept: string): string {
+  public static formatSaveCutShort(kept: string | null): string {
+    if (Object.isNull(kept))
+      return "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.";
     return `The file couldn't be saved whole, and its old text couldn't be put back. The old text is in ${kept}. `
       + "Take what you need from it, then delete it.";
   }

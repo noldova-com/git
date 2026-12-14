@@ -35,7 +35,7 @@ export class WholeFileWriter {
     // A move would part a file from its other hard links, so one that has any is written in place.
     if (read.nlink === 1n && await this.replaceAsync(folders, target, read, next))
       return;
-    const kept = await UnfinishedSave.keepAsync(folders, target, current, next);
+    const kept = await UnfinishedSave.keepAsync(this.copier, folders, target, current, next);
     try {
       await WholeFileWriter.requireUnchangedAsync(target, read);
     } catch (error) {

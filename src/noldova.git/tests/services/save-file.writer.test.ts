@@ -22,9 +22,11 @@ import { FileOutsideRepositoryException } from "../../src/exceptions/file-outsid
 import { SaveCutShortException } from "../../src/exceptions/save-cut-short.exception.ts";
 import { SaveFailedException } from "../../src/exceptions/save-failed.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { Resources } from "../../src/resources.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
+import { AccessLists } from "../fixtures/access-lists.fixture.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCopier } from "../fixtures/fake-copier.fixture.ts";
@@ -305,6 +307,77 @@ describe("SaveFileWriter", () => {
     await saving.saveAsync("a.txt", "changed\n", "a\n");
 
     assert.deepEqual([await saving.textAsync("a.txt"), (await saving.keptAsync()).length], ["changed\n", 1]);
+  });
+
+  test("saves in place where the person can write to the working tree but not to the git folder, making nothing there", async context => {
+    context.skip(process.platform === "win32", "Windows folders have no read-only mode.");
+    cleanUps.add(() => chmod(repository.gitFolder, 0o755));
+    const target = path.join(repository.folder, "a.txt");
+    const { ino } = await stat(target);
+    const folders = await saving.foldersAsync();
+    await chmod(repository.gitFolder, 0o555);
+    await assert.rejects(mkdir(path.join(repository.gitFolder, "probe")), { code: "EACCES" });
+
+    await saving.saveAsync("a.txt", "changed\n", "a\n", folders);
+
+    assert.deepEqual([await saving.textAsync("a.txt"), (await stat(target)).ino, await saving.leftAsync()], ["changed\n", ino, []]);
+  });
+
+  // Each way in which the old text can't be kept on disk while the file can still be written.
+  const unkept: readonly ((copier: FakeCopier) => void)[] = [
+    copier => void (copier.isPrivate = false),
+    ...["EACCES", "EPERM", "EROFS"].map(code => (copier: FakeCopier): void => {
+      vi.spyOn(copier, "makePrivateFolderAsync").mockRejectedValueOnce(Object.assign(new Error("The system refused."), { code, syscall: "mkdir" }));
+    })
+  ];
+
+  test("holds the old text in memory when the git folder can't keep it, and puts it back when the write fails", async () => {
+    for (const arrange of unkept) {
+      const copier = new FakeCopier(supervisor.context, false);
+      saving.copier = copier;
+      await repository.writeAsync("a.txt", "a\n");
+      arrange(copier);
+      await writeThrough(write => write(2), () => Promise.reject(full));
+      await assert.rejects(saving.saveAsync("a.txt", "changed\n", "a\n"), FileSaving.isRefused(SaveFailedException));
+      assert.deepEqual([await saving.textAsync("a.txt"), await saving.leftAsync()], ["a\n", []]);
+      arrange(copier);
+
+      await saving.saveAsync("a.txt", "changed\n", "a\n");
+
+      assert.deepEqual([await saving.textAsync("a.txt"), await saving.leftAsync()], ["changed\n", []]);
+    }
+  });
+
+  test("says that the old text is nowhere when it was only in memory and can't be put back", async () => {
+    const copier = new FakeCopier(supervisor.context, false);
+    copier.isPrivate = false;
+    saving.copier = copier;
+    await writeThrough(write => write(2), () => Promise.reject(full), () => Promise.reject(full));
+
+    await assert.rejects(saving.saveAsync("a.txt", "changed\n", "a\n"),
+      (error: unknown) => error instanceof SaveCutShortException && error.cause === full && error.message === Resources.formatSaveCutShort(null));
+    assert.deepEqual(await saving.leftAsync(), []);
+  });
+
+  test("leaves a file exactly the access control entries it has: its own, inherited ones, or none where the git folder passes some on", async context => {
+    context.skip(process.platform === "win32", "Windows writes in place.");
+    cleanUps.add(() => AccessLists.clear(repository.root));
+    const shared = path.join(repository.folder, "shared");
+    await mkdir(shared);
+    AccessLists.passOn(shared);
+    AccessLists.passOn(repository.gitFolder);
+    const files = ["a.txt", "own.txt", path.join("shared", "inherited.txt")];
+    for (const file of files)
+      await repository.writeAsync(file, "a\n");
+    AccessLists.grant(path.join(repository.folder, "own.txt"));
+    const read = (): readonly string[] => files.map(t => AccessLists.read(path.join(repository.folder, t)));
+    const before = read();
+
+    for (const file of files)
+      await saving.saveAsync(file, "changed\n", "a\n");
+
+    assert.deepEqual([before.map(t => t === ""), read()], [[true, false, false], before]);
+    assert.deepEqual([await Promise.all(files.map(t => saving.textAsync(t))), await saving.leftAsync()], [files.map(() => "changed\n"), []]);
   });
 
   test("passes on a failure to open the file that isn't about its path", async () => {

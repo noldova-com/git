@@ -27,7 +27,7 @@ import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("UnfinishedSaves", () => {
-  const copier: FileCopier = new FileCopier(new MissingProgram(), process.platform);
+  const copier: FileCopier = new FileCopier(new MissingProgram(), "linux");
   const cleanUps: CleanUps = new CleanUps();
   let folders: RepositoryFolders;
   let root: string;
@@ -53,10 +53,12 @@ describe("UnfinishedSaves", () => {
     await cleanUps.runAsync();
   });
 
-  const keepAsync = (): Promise<UnfinishedSave> => UnfinishedSave.keepAsync(folders, file, Buffer.from("old text\n"), Buffer.from("new text\n"));
+  // The path of the kept content.
+  const keepAsync = async (): Promise<string> =>
+    (await UnfinishedSave.keepAsync(copier, folders, file, Buffer.from("old text\n"), Buffer.from("new text\n"))).file ?? assert.fail("Nothing was kept.");
 
   test("says which file was cut short and where its old content is, once in a run, and leaves the content there", async () => {
-    const { file: kept } = await keepAsync();
+    const kept = await keepAsync();
 
     await saves.tellAsync(folders);
     await saves.tellAsync(folders);
@@ -90,7 +92,7 @@ describe("UnfinishedSaves", () => {
   });
 
   test("removes what a save kept only in part before it wrote to the file", async () => {
-    const { file: partial } = await keepAsync();
+    const partial = await keepAsync();
     await writeFile(partial, "old");
     await writeFile(file, "old text\n");
 
@@ -100,7 +102,7 @@ describe("UnfinishedSaves", () => {
   });
 
   test("leaves old content the person has changed, saying nothing", async () => {
-    const { file: kept } = await keepAsync();
+    const kept = await keepAsync();
     await writeFile(kept, "theirs\n");
 
     await saves.tellAsync(folders);
@@ -109,7 +111,7 @@ describe("UnfinishedSaves", () => {
   });
 
   test("removes the folder of old content the person has deleted", async () => {
-    const { file: deleted } = await keepAsync();
+    const deleted = await keepAsync();
     await rm(deleted);
 
     await saves.tellAsync(folders);
@@ -169,7 +171,7 @@ describe("UnfinishedSaves", () => {
   test("keeps each save's old content in a private folder of its own, directly in the git folder, so nobody's save needs another's folder", async () => {
     const before = (await stat(root)).mode;
 
-    const folder = path.dirname(path.dirname((await keepAsync()).file));
+    const folder = path.dirname(path.dirname(await keepAsync()));
 
     assert.deepEqual([path.dirname(folder), (await stat(root)).mode], [root, before]);
     if (process.platform !== "win32")
