@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
+import { SaveFailedException } from "../../src/exceptions/save-failed.exception.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
 import { AccessLists } from "../fixtures/access-lists.fixture.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -43,6 +44,15 @@ describe("FileCopier", () => {
       const scriptArguments = ["--eval", this.script, "--", request.program, ...request.arguments];
       return await supervisor.context.startProcessAsync(
         new ProcessRequest(process.execPath, scriptArguments, request.workingFolder, request.environment, [], request.signal));
+    }
+  }
+
+  // Programs whose output breaks off while they run.
+  class BrokenPrograms extends NodePrograms {
+    public override async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
+      const started = await super.startProcessAsync(request);
+      setImmediate(() => started.output.destroy(new Error("The output broke off.")));
+      return started;
     }
   }
 
@@ -115,13 +125,18 @@ describe("FileCopier", () => {
       assert.deepEqual([AccessLists.read(folder), AccessLists.read(inside)], ["", ""]);
   });
 
-  test("makes no copy on Windows, and says so when cp fails or isn't there", async () => {
+  test("makes no copy on Windows, and says so when the system's programs aren't there", async () => {
     const failing = new NodePrograms("process.exitCode = 1");
     const missing = new MissingProgram();
 
     assert.deepEqual([await new FileCopier(failing, "win32").copyAsync(file, copy), failing.asked], [false, []]);
-    assert.equal(await new FileCopier(failing, "linux").copyAsync(file, copy), false);
-    assert.equal(await new FileCopier(missing, "linux").copyAsync(file, copy), false);
+    for (const platform of ["linux", "darwin"] as const)
+      assert.equal(await new FileCopier(missing, platform).copyAsync(file, copy), false, platform);
+  });
+
+  test("refuses the save when cp fails or can't be followed to its end, as a full disk may be why", async () => {
+    for (const programs of [new NodePrograms("process.exitCode = 1"), new BrokenPrograms("setTimeout(() => {}, 200)")])
+      await assert.rejects(new FileCopier(programs, "linux").copyAsync(file, copy), SaveFailedException);
   });
 
   test("keeps the mode and the time with the real cp, and on macOS the extended attributes, the flags and the access control list", async context => {

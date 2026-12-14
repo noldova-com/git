@@ -91,14 +91,14 @@ describe("UnfinishedSaves", () => {
     }
   });
 
-  test("removes what a save kept only in part before it wrote to the file", async () => {
+  test("leaves what a save kept only in part before it wrote to the file, as it isn't exactly the old content, saying nothing", async () => {
     const partial = await keepAsync();
     await writeFile(partial, "old");
     await writeFile(file, "old text\n");
 
     await saves.tellAsync(folders);
 
-    assert.deepEqual([posts, await readdir(root)], [[], []]);
+    assert.deepEqual([posts, await readFile(partial, "utf8")], [[], "old"]);
   });
 
   test("leaves old content the person has changed, saying nothing", async () => {
@@ -108,6 +108,33 @@ describe("UnfinishedSaves", () => {
     await saves.tellAsync(folders);
 
     assert.deepEqual([posts, await readFile(kept, "utf8")], [[], "theirs\n"]);
+  });
+
+  test("leaves old content the person has changed, saying nothing, also once the file holds its new or its old text whole", async () => {
+    const changed: readonly string[] = ["theirs\n", "old text\nand theirs\n", "old"];
+    const kept: string[] = [];
+    for (const text of changed) {
+      const copy = await keepAsync();
+      await writeFile(copy, text);
+      kept.push(copy);
+    }
+
+    for (const text of ["new text\n", "old text\n"]) {
+      await writeFile(file, text);
+      await saves.tellAsync(folders);
+
+      assert.deepEqual([posts, await Promise.all(kept.map(t => readFile(t, "utf8")))], [[], changed], text);
+    }
+  });
+
+  test("leaves a file the person put beside the old content, and the old content with it, saying nothing once the file is whole", async () => {
+    const kept = await keepAsync();
+    await writeFile(`${kept}.mine`, "theirs\n");
+    await writeFile(file, "new text\n");
+
+    await saves.tellAsync(folders);
+
+    assert.deepEqual([posts, await readFile(kept, "utf8"), await readFile(`${kept}.mine`, "utf8")], [[], "old text\n", "theirs\n"]);
   });
 
   test("removes the folder of old content the person has deleted", async () => {

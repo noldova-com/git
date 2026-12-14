@@ -668,6 +668,7 @@ export class Resources {
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
+  public static readonly fullDiskCodes: readonly string[] = ["ENOSPC", "EDQUOT"];
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";

@@ -218,7 +218,7 @@ describe("SaveFileWriter", () => {
     assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("other.txt"), await saving.keptAsync()], ["changed\n", "changed\n", []]);
   });
 
-  test("writes in place when the copy isn't made, can't be filled or moved, or has another mode", async () => {
+  test("writes in place when the copy isn't made, can't be opened or moved, or has another mode", async () => {
     const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     const target = path.join(repository.folder, "a.txt");
     const { ino } = await stat(target);
@@ -230,10 +230,10 @@ describe("SaveFileWriter", () => {
       Object.defineProperty(handle, "stat", { value: async () => Object.assign(read, { mode: read.mode ^ 1n }) });
       return handle;
     });
-    const noRoom = (): void => void vi.mocked(open).mockImplementationOnce(realOpen).mockRejectedValueOnce(full);
+    const noOpen = (): void => void vi.mocked(open).mockImplementationOnce(realOpen).mockRejectedValueOnce(refused);
 
     let text = "a\n";
-    for (const [index, arrange] of [(): void => undefined, refuse, otherMode, noRoom].entries()) {
+    for (const [index, arrange] of [(): void => undefined, refuse, otherMode, noOpen].entries()) {
       saving.copier = new FakeCopier(supervisor.context, index > 0);
       arrange();
       const next = `changed ${index}\n`;
@@ -242,6 +242,50 @@ describe("SaveFileWriter", () => {
       assert.deepEqual([await entriesAsync(), await saving.keptAsync()], [[".git", "a.txt"], []], next);
       text = next;
     }
+  });
+
+  test("refuses the save without writing to the file when the copy fails, or the disk or the person's share of it is full", async () => {
+    const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const failure = (code: string): Error => Object.assign(new Error("No room."), { code, syscall: "write" });
+    const filling = (code: string) => (): void => void vi.mocked(open).mockImplementationOnce(async (file, flags) => {
+      const handle = await realOpen(file, flags);
+      Object.defineProperty(handle, "write", { value: () => Promise.reject(failure(code)) });
+      return handle;
+    });
+    const opening = (code: string) => (): void => void vi.mocked(open).mockRejectedValueOnce(failure(code));
+    const copying = (): void => void (saving.copier = new FakeCopier(supervisor.context, true, () => Promise.reject(new SaveFailedException(null))));
+
+    for (const [index, arrange] of [filling("ENOSPC"), filling("EDQUOT"), filling("EIO"), opening("ENOSPC"), opening("EDQUOT"), copying].entries()) {
+      saving.copier = new FakeCopier(supervisor.context, true);
+      let writes = 0;
+      await writeThrough(write => {
+        writes++;
+        return write(1);
+      });
+      arrange();
+
+      await assert.rejects(saving.saveAsync("a.txt", "changed\n", "a\n"), FileSaving.isRefused(SaveFailedException), String(index));
+
+      const left = await saving.leftAsync();
+      assert.deepEqual([writes, await saving.textAsync("a.txt"), await entriesAsync(), left], [0, "a\n", [".git", "a.txt"], []], String(index));
+    }
+  });
+
+  test("writes in place a file that got another hard link or mode while it was copied, so it keeps them", async () => {
+    const target = path.join(repository.folder, "a.txt");
+    const other = path.join(repository.folder, "other.txt");
+    const { ino } = await stat(target);
+    saving.copier = new FakeCopier(supervisor.context, true, () => link(target, other));
+    await saving.saveAsync("a.txt", "changed\n", "a\n");
+    assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("other.txt"), (await stat(target)).ino], ["changed\n", "changed\n", ino]);
+    await rm(other);
+    saving.copier = new FakeCopier(supervisor.context, true, () => chmod(target, 0o600));
+
+    await saving.saveAsync("a.txt", "again\n", "changed\n");
+
+    assert.deepEqual([await saving.textAsync("a.txt"), await saving.leftAsync()], ["again\n", []]);
+    if (process.platform !== "win32")
+      assert.deepEqual([(await stat(target)).ino, (await stat(target)).mode & 0o777], [ino, 0o600]);
   });
 
   test("refuses as changed a file another program wrote or removed while it was copied, or before the write in place, leaving it as it is", async () => {

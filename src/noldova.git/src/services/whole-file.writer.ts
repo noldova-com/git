@@ -48,16 +48,21 @@ export class WholeFileWriter {
 
   // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
   // The copy is made in the git folder, where nobody commits it and the next run finds it when the app ends before the save does.
+  // A copy that can't be made or filled whole, as on a full disk, refuses the save here, while the file is untouched.
   private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer): Promise<boolean> {
     const folder = path.join(folders.gitFolder, UnfinishedSave.nameOf(Resources.saveCopyPrefix));
     const copy = path.join(folder, path.basename(target));
     try {
       if (!await this.copier.copyAsync(target, copy) || !await WholeFileWriter.fillAsync(copy, read, next))
         return false;
-      await WholeFileWriter.requireUnchangedAsync(target, read);
+      // The copy has the mode and the one link the file had when it was read, so a file that got others since is written in place, which keeps them.
+      if (!WholeFileWriter.hasSameMetadata(await WholeFileWriter.requireUnchangedAsync(target, read), read))
+        return false;
       await rename(copy, target);
       return true;
     } catch (error) {
+      if (FilePresence.isDiskFull(error))
+        throw new SaveFailedException(error);
       if (!FilePresence.isUnreadable(error))
         throw error;
       return false;
@@ -73,17 +78,30 @@ export class WholeFileWriter {
       const { uid, gid, mode } = await handle.stat({ bigint: true });
       if (uid !== read.uid || gid !== read.gid || mode !== read.mode)
         return false;
-      await FileBytes.writeAsync(handle, next);
+      await WholeFileWriter.fillWholeAsync(handle, next);
       return true;
     } finally {
       await handle.close();
     }
   }
 
-  private static async requireUnchangedAsync(target: string, read: BigIntStats): Promise<void> {
+  private static async fillWholeAsync(copy: FileHandle, next: Buffer): Promise<void> {
+    try {
+      await FileBytes.writeAsync(copy, next);
+    } catch (error) {
+      throw new SaveFailedException(error);
+    }
+  }
+
+  private static hasSameMetadata(now: BigIntStats, read: BigIntStats): boolean {
+    return now.ctimeNs === read.ctimeNs && now.mode === read.mode && now.nlink === read.nlink;
+  }
+
+  private static async requireUnchangedAsync(target: string, read: BigIntStats): Promise<BigIntStats> {
     const now = await lstat(target, { bigint: true }).catch(() => null);
     if (Object.isNull(now) || now.dev !== read.dev || now.ino !== read.ino || now.size !== read.size || now.mtimeNs !== read.mtimeNs)
       throw new FileChangedException();
+    return now;
   }
 
   private static async overwriteAsync(handle: FileHandle, kept: UnfinishedSave, current: Buffer, next: Buffer): Promise<void> {

@@ -435,6 +435,7 @@ describe("Resources", () => {
     assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
       [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
+    assert.deepEqual(Resources.fullDiskCodes, ["ENOSPC", "EDQUOT"]);
     assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);
     assert.equal(Resources.lineDiffEdits, 500);
     assert.deepEqual(["a\r\nb\nc".split(Resources.lineEnds), ["a\n", "a\r\n"].map(t => t.replace(Resources.loneLineFeedEnd, "!"))], [["a\r\n", "b\n", "c"], ["a!", "a\r\n"]]);

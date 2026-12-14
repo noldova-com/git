@@ -11,8 +11,9 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
-import { type IRuntimePartContext, ProcessRequest } from "@noldova/desktop.runtime";
+import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
+import { SaveFailedException } from "../exceptions/save-failed.exception.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 
@@ -26,15 +27,20 @@ export class FileCopier {
     this.platform = platform;
   }
 
-  // Makes the copy in a folder only the person can open. False when the system has no such program, or it fails, as where it doesn't know the option,
-  // and when the copy's access control list may not be the file's. On macOS, cp leaves out the entries the file inherited. On Linux, the copy of a file
-  // without a list keeps the entries its folder passes on.
+  // Makes the copy in a folder only the person can open. False when the system has no such program, and when the copy's access control list may not be the
+  // file's. A copy that fails refuses the save: a full disk may be why, and would cut a write in place short too.
+  // On macOS, cp leaves out the entries the file inherited. On Linux, the copy of a file without a list keeps the entries its folder passes on.
   public async copyAsync(file: string, copy: string): Promise<boolean> {
     const options = Resources.copyOptions[this.platform];
     if (Object.isUndefined(options))
       return false;
-    if (!await this.makePrivateFolderAsync(path.dirname(copy)) || Object.isNull(await this.runAsync(Resources.copyProgram, [...options, file, copy])))
+    if (!await this.makePrivateFolderAsync(path.dirname(copy)))
       return false;
+    const copying = await this.startAsync(Resources.copyProgram, [...options, file, copy]);
+    if (Object.isNull(copying))
+      return false;
+    if (Object.isNull(await FileCopier.outputAsync(copying)))
+      throw new SaveFailedException(null);
     return await this.hasSameAccessListAsync(file, copy);
   }
 
@@ -74,10 +80,24 @@ export class FileCopier {
 
   // What the program wrote, or null when it failed or couldn't be started.
   private async runAsync(program: string, programArguments: readonly string[]): Promise<string | null> {
+    const process = await this.startAsync(program, programArguments);
+    return Object.isNull(process) ? null : await FileCopier.outputAsync(process);
+  }
+
+  // Null when the program couldn't be started.
+  private async startAsync(program: string, programArguments: readonly string[]): Promise<OwnedProcess | null> {
+    const folder = path.dirname(programArguments.slice(-1).join(""));
+    const request = new ProcessRequest(program, programArguments, folder, Resources.programEnvironment, [], AbortSignal.timeout(Resources.copyMilliseconds));
     try {
-      const folder = path.dirname(programArguments.slice(-1).join(""));
-      const process = await this.context.startProcessAsync(
-        new ProcessRequest(program, programArguments, folder, Resources.programEnvironment, [], AbortSignal.timeout(Resources.copyMilliseconds)));
+      return await this.context.startProcessAsync(request);
+    } catch {
+      return null;
+    }
+  }
+
+  // What a program wrote, or null when it failed.
+  private static async outputAsync(process: OwnedProcess): Promise<string | null> {
+    try {
       process.input.destroy();
       process.errors.resume();
       const [output, exit] = await Promise.all([text(process.output), process.exited]);

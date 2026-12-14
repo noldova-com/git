@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 
 import { ContentMark } from "../models/content-mark.ts";
+import { KeptFile } from "../models/kept-file.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { FileCopier } from "./file-copier.ts";
@@ -70,32 +71,36 @@ export class UnfinishedSaves {
 
   private async tellOfAsync(top: string, folder: string, next: string | undefined, old: string | undefined): Promise<void> {
     const entries = await readdir(folder, { recursive: true, withFileTypes: true });
-    const files = entries.filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
-    const whole = await Promise.all(files.map(t => UnfinishedSaves.isWholeAsync(path.join(top, path.relative(folder, t)), next, old)));
-    // No file is left once the person has deleted the old content.
-    if (files.length === 0 || whole.includes(true)) {
+    // Links count too, so nothing the person put there goes with the rest.
+    const files = await Promise.all(entries.filter(t => !t.isDirectory()).map(async t => {
+      const file = path.join(t.parentPath, t.name);
+      const targetMark = await UnfinishedSaves.markAsync(path.join(top, path.relative(folder, file)));
+      return new KeptFile(file, await ContentMark.ofFileAsync(file) === old, targetMark === next || targetMark === old);
+    }));
+    // Only what the app wrote is removed, once the file is whole. No file is left once the person has deleted the old content.
+    if (files.every(t => t.isOld && t.isTargetWhole)) {
       await rm(folder, { recursive: true, force: true });
       return;
     }
-    const marks = await Promise.all(files.map(t => ContentMark.ofFileAsync(t)));
-    const kept = files.find((_file, index) => marks[index] === old);
-    // Content that isn't the old one, as when the person has changed it, stays, and nothing is said of it.
+    const kept = files.find(t => t.isOld && !t.isTargetWhole);
+    // Anything else stays, and nothing is said of it: old content the person has changed, a file they put beside it, or content kept only in part, by a
+    // save that ended before it wrote to the file, which can't be told from a changed one.
     if (Object.isUndefined(kept))
       return;
     this.told.add(folder);
-    const text = Resources.formatSaveFoundCutShort(path.relative(folder, kept), kept);
+    const text = Resources.formatSaveFoundCutShort(path.relative(folder, kept.file), kept.file);
     const kind = QualifiedName.parse(Resources.warningKind);
     this.post(new NotificationPost(kind, folder, Resources.saveCutShortTitle, text, NotificationSeverity.Warning, null, [], null));
   }
 
-  private static async isWholeAsync(file: string, next: string | undefined, old: string | undefined): Promise<boolean> {
+  // Null for a file that is gone, can't be read or isn't a regular one.
+  private static async markAsync(file: string): Promise<string | null> {
     try {
-      const mark = await ContentMark.ofFileAsync(file);
-      return mark === next || mark === old;
+      return await ContentMark.ofFileAsync(file);
     } catch (error) {
       if (!FilePresence.isUnreadable(error))
         throw error;
-      return false;
+      return null;
     }
   }
 
