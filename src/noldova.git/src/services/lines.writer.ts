@@ -49,6 +49,8 @@ export class LinesWriter implements IGitWrite {
     const { index, written } = new ChosenLines(diff.rows, this.chosenIn(diff), this.staged);
     if (Object.isNull(written))
       throw new LinesRefusedException(Resources.linesUnclear);
+    if (written === index)
+      throw new LinesRefusedException(Resources.linesSame);
     await this.patcher.applyAsync(folders, TextHunk.of(index, written, Resources.latin1Encoding), signal);
   }
 

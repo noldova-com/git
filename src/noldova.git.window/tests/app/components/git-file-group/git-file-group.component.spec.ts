@@ -19,6 +19,7 @@ import { userEvent } from "vitest/browser";
 
 import { GitFileGroupComponent } from "../../../../src/app/components/git-file-group/git-file-group.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { DiffRowBuilds } from "../../../fixtures/diff-row-builds.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
@@ -231,6 +232,22 @@ describe("GitFileGroupComponent", () => {
     expect(wrapped).toEqual([true, "true"]);
     expect([row.querySelector(".diff"), row.querySelector(".wrap")]).toEqual([null, null]);
     expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "docs/c.md" }]);
+  });
+
+  it.each([true, false])("has a button that opens each row's diff, but for a conflict's, only in an app that shows the inline diff, %s here, and "
+    + "keeps its rows once the app changes that", async isShown => {
+    onTestFinished(() => GitViewOptions.showsInlineDiff.set(true));
+    GitViewOptions.showsInlineDiff.set(isShown);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson() });
+
+    GitViewOptions.showsInlineDiff.set(!isShown);
+    view.state.fileLayout.set(GitFileLayout.List);
+    await view.fixture.whenStable();
+
+    const diff: readonly string[] = isShown ? [Resources.showDiffLabel] : [];
+    const changed = (path: string): readonly string[] => [...diff, `Discard changes to ${path}`, `Stage ${path}`];
+    expect(view.all(".file").map(t => [...t.querySelectorAll(".actions button")].map(u => u.getAttribute("aria-label"))))
+      .toEqual([["Stage a.ts"], [...diff, "Unstage src/b.ts"], changed("docs/c.md"), changed("d.ts"), changed("e.png")]);
   });
 
   it("ends a hunk's header text before its action in a narrow panel, ellipsized with no tooltip, and keeps the header in view while the code scrolls",

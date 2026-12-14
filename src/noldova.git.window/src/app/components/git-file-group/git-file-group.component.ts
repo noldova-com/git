@@ -33,6 +33,7 @@ import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 // What the discard dialog names: the path, or every change with how many of its files are new.
@@ -64,6 +65,7 @@ export class GitFileGroupComponent {
   protected readonly kinds: typeof GitFileGroupKind = GitFileGroupKind;
   protected readonly lineKinds: typeof GitDiffRowKind = GitDiffRowKind;
   protected readonly tones: typeof GitFileTone = GitFileTone;
+  protected readonly offersInlineDiff: boolean = GitViewOptions.offersInlineDiff;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   // The id of the rows' element, which the header's fold button names as the region it controls.
