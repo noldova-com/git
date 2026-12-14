@@ -45,6 +45,12 @@ describe("GitChangeRevert", () => {
     expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
   });
 
+  it("leaves the ending before a changed last line as it is, in a file of mixed endings", async () => {
+    const item: RevertCase = new RevertCase("a\nb\nc\r\nd", "a\nb\nc\r\nX", 0, "a\nb\nc\r\nd");
+
+    expect(await revertedAsync(item)).toEqual([item.reverted, item.modified]);
+  });
+
   it("puts the original lines back with the working tree's main line ending, as with core.autocrlf on, where the index has line feeds and the file carriage returns", async () => {
     const cases: readonly RevertCase[] = [
       new RevertCase("a\nb\nc", "a\r\nB\r\nc", 0, "a\r\nb\r\nc"),

@@ -65,7 +65,7 @@ export class SaveFileWriter implements IGitWrite {
       throw new FileNotSavableException();
     const content = opened.size > BigInt(Resources.fileTextBytes) ? Buffer.alloc(0) : await handle.readFile();
     const current = opened.size > BigInt(Resources.fileTextBytes) ? null : FileText.decode(content);
-    if (Object.isNull(current) || SaveFileWriter.comparable(current) !== SaveFileWriter.comparable(this.expected))
+    if (!FileText.isShownAs(current, this.expected))
       throw new FileChangedException();
     const text = FileText.withEndingsOf(this.text, FileText.withoutBom(current));
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
@@ -90,9 +90,5 @@ export class SaveFileWriter implements IGitWrite {
         throw new FileNotSavableException();
       throw error;
     }
-  }
-
-  private static comparable(text: string): string {
-    return FileText.withLineFeeds(FileText.withoutBom(text));
   }
 }

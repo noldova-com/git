@@ -42,7 +42,7 @@ describe("UnfinishedSaves", () => {
     await writeFile(file, "new");
     posts = [];
     saves = new UnfinishedSaves(t => void posts.push(t), "another run");
-    cleanUps.add(() => vi.mocked(readdir).mockReset());
+    cleanUps.add(() => void vi.mocked(readdir).mockReset());
   });
 
   afterEach(async () => {

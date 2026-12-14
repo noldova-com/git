@@ -41,6 +41,8 @@ export class GitNames {
   public static readonly deleteTagMethod: string = "git.deleteTag";
   public static readonly stageLinesMethod: string = "git.stageLines";
   public static readonly unstageLinesMethod: string = "git.unstageLines";
+  public static readonly stageChangeMethod: string = "git.stageChange";
+  public static readonly unstageChangeMethod: string = "git.unstageChange";
   public static readonly discardMethod: string = "git.discard";
   public static readonly journalMethod: string = "git.journal";
   public static readonly commandLogMethod: string = "git.commandLog";

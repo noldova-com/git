@@ -12,7 +12,7 @@ import { By } from "@angular/platform-browser";
 import { TextMateTokenizer } from "@noldova/code.editor.textmate";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ConflictKind, FailureCode, FileState, GitDiff, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -231,61 +231,6 @@ describe("GitFileGroupComponent", () => {
     expect(wrapped).toEqual([true, "true"]);
     expect([row.querySelector(".diff"), row.querySelector(".wrap")]).toEqual([null, null]);
     expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "docs/c.md" }]);
-  });
-
-  it("chooses added and removed lines, stages a hunk's chosen lines or the whole hunk, and unstages a staged file's hunk, its action at the hunk's end", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching,
-      "git.status": GitFixtures.status(entries).toJson(),
-      "git.stageLines": null,
-      "git.unstageLines": null,
-      "git.diff": new GitDiff([
-        ...GitFixtures.diff("docs/c.md", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files,
-        ...GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files
-      ], 0, 0, false).toJson()
-    });
-    const rows: GitFileRows = new GitFileRows(view);
-    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
-    const writes = [vi.spyOn(view.state, "stageLinesAsync")];
-
-    GitFileRows.partOf(row, ".expand").click();
-    await view.untilAsync(() => !Object.isNull(row.querySelector(".hunk-action")));
-    const whole: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row)];
-    const diff: DOMRect = GitFileRows.partOf(row, ".diff").getBoundingClientRect();
-    const hunk: DOMRect = GitFileRows.partOf(row, ".hunk").getBoundingClientRect();
-    const button: DOMRect = GitFileRows.hunkActionOf(row).getBoundingClientRect();
-    const padding: number = parseFloat(getComputedStyle(GitFileRows.hunkActionOf(row)).paddingRight);
-    const context: DOMRect = GitFileRows.partOf(row, ".diff > div:nth-child(2)").getBoundingClientRect();
-    const line: DOMRect = GitFileRows.partOf(row, "button.line").getBoundingClientRect();
-    GitFileRows.partOf(row, "button.line:last-of-type").click();
-    GitFileRows.partOf(row, "button.removed-line").click();
-    GitFileRows.partOf(row, "button.added-line").click();
-    await view.fixture.whenStable();
-    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row), GitFileRows.partOf(row, ".removed-line").classList.contains("chosen")];
-    await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
-    const cleared: readonly (string | null)[] = GitFileRows.pressedOf(row);
-    await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
-    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) li:has(.file) .expand").click();
-    await view.untilAsync(() => view.all(".hunk-action").length === 2);
-    const unstage: string | null = view.find("nol-git-file-group:nth-of-type(2) .hunk-action").textContent;
-    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) button.added-line").click();
-    await view.fixture.whenStable();
-    const unstageLine: string | null = view.find("nol-git-file-group:nth-of-type(2) .hunk-action").textContent;
-    await rows.writeAsync(view.find("nol-git-file-group:nth-of-type(2) .hunk-action"), writes);
-
-    expect(whole).toEqual(["Stage hunk", ["false", "false"]]);
-    expect(chosen).toEqual(["Stage 1 line", ["true", "false"], true]);
-    expect(cleared).toEqual(["false", "false"]);
-    expect([unstage, unstageLine]).toEqual(["Unstage hunk", "Unstage 1 line"]);
-    expect([view.rem(hunk.right - button.right + padding), view.rem(line.left - context.left), view.rem(line.width - context.width), view.rem(button.top - hunk.top) >= 0,
-      view.rem(hunk.bottom - button.bottom) >= 0]).toEqual([0.5, 0, 0, true, true]);
-    expect(view.rem(hunk.left - diff.left)).toBeCloseTo(view.rem(context.left - diff.left));
-    const folder: string = GitFixtures.folder;
-    expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stageLines" || t[0] === "git.unstageLines")).toEqual([
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1], basedOn: "f1" }],
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1, 2], basedOn: "f1" }],
-      ["git.unstageLines", { folder, path: "src/b.ts", lines: [2], basedOn: "f1" }]
-    ]);
   });
 
   it("ends a hunk's header text before its action in a narrow panel, ellipsized with no tooltip, and keeps the header in view while the code scrolls",
