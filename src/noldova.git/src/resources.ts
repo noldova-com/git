@@ -956,12 +956,16 @@ export class Resources {
   public static readonly copyProgram: string = "/bin/cp";
   // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
   public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
+  public static readonly listProgram: string = "/bin/ls";
+  // Lists a file with its access control entries, and prints a line break in its name as a question mark.
+  public static readonly accessListOptions: readonly string[] = ["-leq", "--"];
+  public static readonly accessEntryPattern: RegExp = /^ \d+: .*$/gmu;
   public static readonly modeProgram: string = "/bin/chmod";
   public static readonly noAccessListOptions: readonly string[] = ["-R", "-N"];
   public static readonly copyMilliseconds: number = 30_000;
   public static readonly saveCopyPrefix: string = "noldova-save-copy-";
-  public static readonly saveCopyPattern: RegExp = /^noldova-save-copy-([0-9a-f]{8})-[0-9a-f]{8}$/u;
-  public static readonly unfinishedSavePattern: RegExp = /^noldova-unfinished-save-([0-9a-f]{16})-([0-9a-f]{16})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly saveCopyPattern: RegExp = /^noldova-save-copy-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly unfinishedSavePattern: RegExp = /^noldova-unfinished-save-([0-9a-f]{16})-([0-9a-f]{16})-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
   public static readonly contentMarkLength: number = 16;
   public static readonly randomMarkLength: number = 8;
   public static readonly markSeparator: string = "-";

@@ -51,9 +51,10 @@ export class UnfinishedSave {
     }
   }
 
-  // A name no other save has, for a save's own folder in the git folder. Each is private, so none is shared by the people of a shared repository.
+  // A name no other save has, with the process it's made in, for a save's own folder in the git folder. Each is private, so none is shared by the people
+  // of a shared repository.
   public static nameOf(prefix: string, ...marks: readonly string[]): string {
-    return `${prefix}${[...marks, UnfinishedSave.session, UnfinishedSave.randomMark()].join(Resources.markSeparator)}`;
+    return `${prefix}${[...marks, String(process.pid), UnfinishedSave.session, UnfinishedSave.randomMark()].join(Resources.markSeparator)}`;
   }
 
   private static randomMark(): string {

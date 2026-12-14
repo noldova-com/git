@@ -8,6 +8,7 @@
 
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
 import { type IRuntimePartContext, ProcessRequest } from "@noldova/desktop.runtime";
@@ -25,13 +26,17 @@ export class FileCopier {
     this.platform = platform;
   }
 
-  // Makes the copy in a folder only the person can open. False when the system has no such program, or it fails, as where it doesn't know the option.
+  // Makes the copy in a folder only the person can open. False when the system has no such program, or it fails, as where it doesn't know the option,
+  // and when the copy's access control list isn't the file's: on macOS, cp copies only the entries set on the file itself, and the copy takes the inherited
+  // ones from the folder it's made in.
   public async copyAsync(file: string, copy: string): Promise<boolean> {
     const options = Resources.copyOptions[this.platform];
     if (Object.isUndefined(options))
       return false;
     await mkdir(path.dirname(copy), { recursive: true, mode: Resources.privateFolderMode });
-    return await this.runAsync(Resources.copyProgram, [...options, file, copy]);
+    if (Object.isNull(await this.runAsync(Resources.copyProgram, [...options, file, copy])))
+      return false;
+    return this.platform !== "darwin" || await this.hasSameAccessListAsync(file, copy);
   }
 
   // Removes a copy's folder. A copied access control list can deny deleting the copy, so it's cleared first when the system refuses.
@@ -46,17 +51,28 @@ export class FileCopier {
     }
   }
 
-  private async runAsync(program: string, programArguments: readonly string[]): Promise<boolean> {
+  private async hasSameAccessListAsync(file: string, copy: string): Promise<boolean> {
+    const [ofFile, ofCopy] = await Promise.all([this.accessListOfAsync(file), this.accessListOfAsync(copy)]);
+    return !Object.isNull(ofFile) && ofFile === ofCopy;
+  }
+
+  private async accessListOfAsync(file: string): Promise<string | null> {
+    const listed = await this.runAsync(Resources.listProgram, [...Resources.accessListOptions, file]);
+    return Object.isNull(listed) ? null : (listed.match(Resources.accessEntryPattern) ?? []).join("\n");
+  }
+
+  // What the program wrote, or null when it failed or couldn't be started.
+  private async runAsync(program: string, programArguments: readonly string[]): Promise<string | null> {
     try {
       const folder = path.dirname(programArguments.slice(-1).join(""));
       const process = await this.context.startProcessAsync(
         new ProcessRequest(program, programArguments, folder, Resources.programEnvironment, [], AbortSignal.timeout(Resources.copyMilliseconds)));
       process.input.destroy();
-      process.output.resume();
       process.errors.resume();
-      return (await process.exited).code === 0;
+      const [output, exit] = await Promise.all([text(process.output), process.exited]);
+      return exit.code === 0 ? output : null;
     } catch {
-      return false;
+      return null;
     }
   }
 }

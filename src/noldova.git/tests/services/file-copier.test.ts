@@ -18,6 +18,7 @@ import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@no
 import { FileCopier } from "../../src/services/file-copier.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
 
@@ -44,6 +45,10 @@ describe("FileCopier", () => {
     }
   }
 
+  // Copies as cp does, and lists a file with the entry that the script's expression gives its path.
+  const copyingAndListing = (entry: string): NodePrograms => new NodePrograms("const [first, target] = process.argv.slice(-2); "
+    + `if (first === "--") console.log("-rw-r--r--+ 1 a\\n" + (${entry})); else fs.copyFileSync(first, target);`);
+
   beforeEach(async () => {
     supervisor = await DesktopFixture.createAsync({ PATH: process.env["PATH"] ?? "" });
     cleanUps.add(() => supervisor.disposeAsync());
@@ -59,16 +64,52 @@ describe("FileCopier", () => {
   });
 
   test("asks the system's cp for everything the file keeps, with the paths after --, on Linux and macOS", async () => {
-    const programs = new NodePrograms("fs.copyFileSync(process.argv.at(-2), process.argv.at(-1))");
+    const programs = copyingAndListing("''");
 
     assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
     assert.equal(await new FileCopier(programs, "darwin").copyAsync(file, copy), true);
-    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/cp", "-p", "--", file, copy]]);
+    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/cp", "-p", "--", file, copy],
+      ["/bin/ls", "-leq", "--", file], ["/bin/ls", "-leq", "--", copy]]);
+  });
+
+  test("says so on macOS when the copy's access control list isn't the file's, or can't be read", async () => {
+    const entry = "' 0: group:everyone allow read'";
+    const onlyOne = (hasCopy: boolean): string => `target.includes("copies") === ${hasCopy} ? ${entry} : ''`;
+    const programs = [entry, onlyOne(true), onlyOne(false), "process.exit(1)"].map(t => new FileCopier(copyingAndListing(t), "darwin"));
+
+    const copied: boolean[] = [];
+    for (const copier of programs)
+      copied.push(await copier.copyAsync(file, copy));
+
+    assert.deepEqual(copied, [true, false, false, false]);
+  });
+
+  test("says so with the real cp on macOS when the file or its copy inherits an access control entry from its folder", async context => {
+    context.skip(process.platform !== "darwin", "Only macOS passes access control entries on this way.");
+    const copier = new FileCopier(supervisor.context, process.platform);
+    const folder = path.join(path.dirname(file), "shared");
+    const inheriting = path.join(folder, "b.txt");
+    const entry = "everyone allow read,file_inherit";
+    cleanUps.add(() => {
+      execFileSync("/bin/chmod", ["-R", "-N", path.dirname(file)]);
+      return Promise.resolve();
+    });
+    await mkdir(folder);
+    execFileSync("/bin/chmod", ["+a", entry, folder]);
+    await writeFile(inheriting, "b\n");
+
+    const ofInheriting = await copier.copyAsync(inheriting, copy);
+    await copier.removeAsync(path.dirname(copy));
+    await mkdir(path.dirname(copy));
+    execFileSync("/bin/chmod", ["+a", entry, path.dirname(copy)]);
+    const intoPassingOn = await copier.copyAsync(file, copy);
+
+    assert.deepEqual([ofInheriting, intoPassingOn], [false, false]);
   });
 
   test("makes no copy on Windows, and says so when cp fails or isn't there", async () => {
     const failing = new NodePrograms("process.exitCode = 1");
-    const missing = { startProcessAsync: () => Promise.reject(new Error("There is no such program.")) };
+    const missing = new MissingProgram();
 
     assert.deepEqual([await new FileCopier(failing, "win32").copyAsync(file, copy), failing.asked], [false, []]);
     assert.equal(await new FileCopier(failing, "linux").copyAsync(file, copy), false);

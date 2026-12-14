@@ -38,15 +38,33 @@ export class UnfinishedSaves {
       const copied = Resources.saveCopyPattern.exec(name);
       const marks = Resources.unfinishedSavePattern.exec(name);
       try {
-        // Another app's save whose copy this takes away writes the file in place instead.
-        if (!Object.isNull(copied) && copied[1] !== this.session)
+        if (!Object.isNull(copied) && this.hasEnded(copied[1], copied[2]))
           await this.copier.removeAsync(folder);
-        if (!Object.isNull(marks) && marks[3] !== this.session && !this.told.has(folder))
+        if (!Object.isNull(marks) && this.hasEnded(marks[3], marks[4]) && !this.told.has(folder))
           await this.tellOfAsync(folders.top, folder, marks[1], marks[2]);
       } catch (error) {
         if (!FilePresence.isUnreadable(error))
           throw error;
       }
+    }
+  }
+
+  // Whether the run that made a folder is over. Another app that still runs may be in the middle of its save. An earlier run can have had this one's process
+  // id, which the session tells apart.
+  private hasEnded(processId: string | undefined, session: string | undefined): boolean {
+    if (session === this.session)
+      return false;
+    const id = Number(processId);
+    return id === process.pid || !UnfinishedSaves.isRunning(id);
+  }
+
+  private static isRunning(processId: number): boolean {
+    try {
+      process.kill(processId, 0);
+      return true;
+    } catch (error) {
+      // The system refuses to signal another person's process, which runs all the same.
+      return !(error instanceof Error && "code" in error && error.code === "ESRCH");
     }
   }
 

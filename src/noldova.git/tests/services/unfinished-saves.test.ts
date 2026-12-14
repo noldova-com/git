@@ -22,11 +22,12 @@ import { FileCopier } from "../../src/services/file-copier.ts";
 import { UnfinishedSave } from "../../src/services/unfinished-save.ts";
 import { UnfinishedSaves } from "../../src/services/unfinished-saves.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("UnfinishedSaves", () => {
-  const copier: FileCopier = new FileCopier({ startProcessAsync: () => Promise.reject(new Error("There is no such program.")) }, process.platform);
+  const copier: FileCopier = new FileCopier(new MissingProgram(), process.platform);
   const cleanUps: CleanUps = new CleanUps();
   let folders: RepositoryFolders;
   let root: string;
@@ -117,15 +118,52 @@ describe("UnfinishedSaves", () => {
   });
 
   test("removes a copy an earlier run left without a word, and leaves one of its own run", async () => {
-    const [left, own] = ["noldova-save-copy-00000001-00000000", "noldova-save-copy-00000002-00000000"];
+    const [left = "", own = ""] = ["00000001", "00000002"].map(t => path.join(root, `noldova-save-copy-${process.pid}-${t}-00000000`));
     for (const name of [left, own]) {
-      await mkdir(path.join(root, name));
-      await writeFile(path.join(root, name, "b.txt"), "new te");
+      await mkdir(name);
+      await writeFile(path.join(name, "b.txt"), "new te");
     }
 
     await new UnfinishedSaves(t => void posts.push(t), copier, "00000002").tellAsync(folders);
 
-    assert.deepEqual([posts, await readdir(root), await readFile(file, "utf8")], [[], [own], "new"]);
+    assert.deepEqual([posts, await readdir(root), await readFile(file, "utf8")], [[], [path.basename(own)], "new"]);
+  });
+
+  const folderOf = (processId: number): string => {
+    const marks = ["new text\n", "old text\n"].map(t => ContentMark.ofBytes(Buffer.from(t)));
+    return path.join(root, `noldova-unfinished-save-${marks.join("-")}-${processId}-00000001-00000000`);
+  };
+
+  test("leaves the folders of another app that still runs, empty or with the file not yet written, and takes them up once it has ended", async () => {
+    // No system gives a process an id this high.
+    const ended = 2_147_483_645;
+    const copyOf = (processId: number): string => path.join(root, `noldova-save-copy-${processId}-00000001-00000000`);
+    await writeFile(file, "old text\n");
+    for (const processId of [process.ppid, ended])
+      await Promise.all([mkdir(copyOf(processId)), mkdir(folderOf(processId))]);
+
+    await saves.tellAsync(folders);
+    const whileEmpty = await readdir(root);
+    await mkdir(path.join(folderOf(process.ppid), "docs"));
+    await writeFile(path.join(folderOf(process.ppid), "docs", "b.txt"), "old text\n");
+    await saves.tellAsync(folders);
+    await writeFile(file, "new");
+    await saves.tellAsync(folders);
+
+    const running = [copyOf(process.ppid), folderOf(process.ppid)].map(t => path.basename(t));
+    assert.deepEqual([posts, whileEmpty.toSorted(), (await readdir(root)).toSorted()], [[], running, running]);
+  });
+
+  test("takes another person's app, which the system won't let it signal, as one that still runs", async () => {
+    await mkdir(folderOf(process.ppid));
+    const kill = vi.spyOn(process, "kill").mockImplementationOnce(() => {
+      throw Object.assign(new Error("Not permitted."), { code: "EPERM" });
+    });
+    cleanUps.add(() => kill.mockRestore());
+
+    await saves.tellAsync(folders);
+
+    assert.deepEqual([kill.mock.calls, await readdir(root)], [[[process.ppid, 0]], [path.basename(folderOf(process.ppid))]]);
   });
 
   test("keeps each save's old content in a private folder of its own, directly in the git folder, so nobody's save needs another's folder", async () => {
