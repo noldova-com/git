@@ -668,6 +668,7 @@ export class Resources {
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
+  public static readonly fullDiskCodes: readonly string[] = ["ENOSPC", "EDQUOT"];
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
@@ -958,6 +959,35 @@ export class Resources {
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
   public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
+  public static readonly copyProgram: string = "/bin/cp";
+  // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
+  public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
+  public static readonly listProgram: string = "/bin/ls";
+  // Lists files with their access control entries, and prints a line break in a name as a question mark.
+  public static readonly accessListOptions: readonly string[] = ["-ledq", "--"];
+  // Lists files on Linux, where a mark after the mode says that a file has access control entries.
+  public static readonly accessMarkOptions: readonly string[] = ["-lndq", "--"];
+  public static readonly accessEntryPattern: RegExp = /^ \d+: /mu;
+  // Where each file's part of a list starts: its entries come indented below its own line.
+  public static readonly listedFilePattern: RegExp = /^(?=\S)/mu;
+  // A file's mode with no mark after it, or with the one that says it has a security context.
+  public static readonly noAccessEntriesPattern: RegExp = /^-\S{9}\.? /u;
+  public static readonly modeProgram: string = "/bin/chmod";
+  public static readonly noAccessListOptions: readonly string[] = ["-R", "-N"];
+  public static readonly copyMilliseconds: number = 30_000;
+  public static readonly saveCopyPrefix: string = "noldova-save-copy-";
+  public static readonly saveCopyPattern: RegExp = /^noldova-save-copy-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly unfinishedSavePattern: RegExp = /^noldova-unfinished-save-([0-9a-f]{16})-([0-9a-f]{16})-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly contentMarkLength: number = 16;
+  public static readonly randomMarkLength: number = 8;
+  public static readonly markSeparator: string = "-";
+  public static readonly warningKind: string = "git.actionWarning";
+  public static readonly saveCutShortTitle: string = "A file save was cut short";
+  public static readonly unfinishedSavePrefix: string = "noldova-unfinished-save-";
+  public static readonly privateFolderMode: number = 0o700;
+  public static readonly privateFileMode: number = 0o600;
+  public static readonly newFileFlags: string = "wx";
+  public static readonly saveFailed: string = "The file couldn't be saved, so it keeps its old text. Check that the disk has room, then save again.";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
   public static readonly byteOrderMark: string = "\uFEFF";
   public static readonly latin1ByteOrderMark: string = "\u00EF\u00BB\u00BF";
@@ -1635,6 +1665,17 @@ export class Resources {
 
   public static formatRebaseStepLine(action: string, id: string, subject: string): string {
     return `${action} ${id} ${subject}`;
+  }
+
+  public static formatSaveFoundCutShort(file: string, kept: string): string {
+    return `The last save of ${file} didn't finish, so the file may be missing text. Its old text is in ${kept}. Take what you need from it, then delete it.`;
+  }
+
+  public static formatSaveCutShort(kept: string | null): string {
+    if (Object.isNull(kept))
+      return "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.";
+    return `The file couldn't be saved whole, and its old text couldn't be put back. The old text is in ${kept}. `
+      + "Take what you need from it, then delete it.";
   }
 
   public static formatTodoLine(command: string, argument: string): string {
