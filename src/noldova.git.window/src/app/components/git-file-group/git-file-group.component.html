@@ -96,7 +96,7 @@ LICENSE file in the root directory of this source tree.
           <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
             (click)="toggleWrap(row)"></button>
         }
-        @if (row.group !== kinds.Conflicts) {
+        @if (offersInlineDiff && row.group !== kinds.Conflicts) {
           @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
           <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
             [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>

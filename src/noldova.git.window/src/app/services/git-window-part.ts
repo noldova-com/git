@@ -49,6 +49,7 @@ export class GitWindowPart implements IWindowPart {
   private unfollowAccounts: (() => void) | null = null;
   private withdrawUndo: (() => void) | null = null;
   private withdrawContext: (() => void) | null = null;
+  private releaseOptions: (() => void) | null = null;
 
   public readonly moduleId: string = GitNames.moduleId;
   public readonly padding: ContentPadding = ContentPadding.None;
@@ -60,6 +61,7 @@ export class GitWindowPart implements IWindowPart {
   public async activateAsync(context: IWindowPartContext): Promise<void> {
     this.context = context;
     this.withdrawContext = GitWindowContext.provide(context);
+    this.releaseOptions = GitViewOptions.fix();
     this.withdrawGravatars = GitAvatars.provideFallback(new GitGravatars(new GitRuntimeClient(context)));
     if (GitViewOptions.takes(GitPart.View)) {
       context.registerView(new ViewContribution(Resources.viewName, Resources.viewTitle, Resources.viewIcon, DockSide.Right, true,
@@ -200,6 +202,8 @@ export class GitWindowPart implements IWindowPart {
     this.withdrawUndo = null;
     this.withdrawContext?.();
     this.withdrawContext = null;
+    this.releaseOptions?.();
+    this.releaseOptions = null;
     this.context = null;
   }
 
