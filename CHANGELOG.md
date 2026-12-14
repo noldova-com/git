@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.51
+
+- Stage change and Unstage change put a change in its place in the index. Where the diff view splits one of Git's hunks into several changes, such as an edit inside lines that moved a level deeper, the change's lines landed in the wrong order. `git.stageChange` and `git.unstageChange` take the change's range of lines on each side with the texts it was counted in, and write nothing when the file no longer has those texts. `git.stageLines` and `git.unstageLines` also take the hunks the person saw, and refuse as stale when the file's changes aren't those any more (#585, #583).
+- Chosen lines staged or unstaged in the Git view go in their place among the lines of their block that stay, such as only the new line of a changed pair, or a `try {` around lines that moved a level deeper. A choice with more than one possible place is refused, and nothing is written (#593, #586).
+- The row of the file whose diff is in the active tab is marked as current in the Git view, in the tree and in the list, and to a screen reader. The mark follows the active tab. The row is scrolled into view when the diff came to the front another way than by a click in the list; closed folders and folded groups stay closed (#600, #596).
+- `GitViewOptions.showsInlineDiff`, `true` by default, lets an app turn off the button that opens a file's diff inside the Git view's list: `GitViewOptions.showsInlineDiff.set(false)`, before the window part activates (#602, #595).
+- The tooltips on a file's and a folder's row buttons name only the action: Stage, Unstage or Discard changes. The buttons' accessible names keep the path (#603, #594).
+- While a file or folder row shows its buttons, its line counts and status letter are hidden whole instead of being cut under them, and its name ends where the buttons begin. A remote branch's name ends where Switch to branch begins (#587, #584).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.54 instead of 0.0.51, and the three modules need Noldova Desktop 0.0.54 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.54 instead of 0.0.51, on the UI kit, `@noldova/ui.components.angular`, 0.0.85 instead of 0.0.83, and `@noldova/git.window` takes the code editor's packages from 0.0.9 instead of 0.0.8 (#573, #589, #576, #598).
+
 ## 0.0.50
 
 - A diff tab's header shows the file's path from the repository's top, in reading order, with the UI kit's address bar: each folder muted with its icon, then the file's name in the strong text color, with chevrons between them. A long path folds its first folders into More and keeps the file's name whole, and the name isn't capped while there's room. Choosing a folder or the file shows it in the system's file manager; a deleted path shows its nearest folder that still exists. A folder's chevron lists the changed folders and files under it that the Git view's status holds (#550, #545).
