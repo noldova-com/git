@@ -130,7 +130,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git.window/tests/app/components/git-commit-document/git-commit-document-look.spec.ts` | 7.6 s | 6 look tests draw a commit's document in light, dark and forced colours and measure it. |
 | `src/noldova.git/tests/services/operation.writer.test.ts` | 7.5 s | 12 tests continue, skip and abort real merges, cherry-picks, reverts and rebases stopped on a conflict. |
 | `src/noldova.git/tests/services/change.writer.test.ts` | 25.0 s | 26 tests stage and unstage single changes of real files, with and without a byte order mark, of LF, CRLF and mixed endings, and read the index's bytes after each. |
-| `src/noldova.git/tests/services/lines.writer.test.ts` | 20.0 s | 36 tests stage and unstage chosen lines of real changes, with and without a byte order mark, of LF, CRLF and mixed endings, and read the index's bytes after each. |
+| `src/noldova.git/tests/services/lines.writer.test.ts` | 20.0 s | 39 tests stage and unstage chosen lines of real changes, with and without a byte order mark, of LF, CRLF and mixed endings, and read the index's bytes after each. |
 | `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 10 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request-look.spec.ts` | 6.7 s | 36 look tests draw the Azure DevOps pull request in light, dark and forced colours and measure it. |
 | `src/noldova.git.window/tests/app/components/git-repository/git-repository-look.spec.ts` | 6.7 s | 24 look tests draw the Repository panel in light, dark and forced colours and measure it. |
