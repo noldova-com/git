@@ -35,6 +35,15 @@ npm install --save-exact @noldova/git @noldova/git.github
 }
 ```
 
+The app chooses how the Git view looks in its own window code, with `GitViewOptions`, before the window part activates.
+For example, a file's row has a button that opens its diff inside the list, and an app where the diff's own tab is enough turns it off:
+
+```ts
+import { GitViewOptions } from "@noldova/git.window";
+
+GitViewOptions.showsInlineDiff.set(false);
+```
+
 [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) says how the modules are built and what each part does, and [documents/SECURITY-MODEL.md](documents/SECURITY-MODEL.md) what an agent's writes ask.
 
 Each name opens the package's folder; each badge opens it on npm.
@@ -193,7 +202,7 @@ The time is the file's whole time as the Test times job measures it, its median 
 | `src/noldova.git/tests/services/message-reference.reader.test.ts` | 1.1 s | 5 tests read real commits whose messages name a work item. |
 | `src/noldova.git.window/tests/app/services/git-runtime-client.spec.ts` | 1.1 s | 29 specs send the window's reads and writes to the runtime and parse each answer, its pages too. |
 | `src/noldova.git.window/tests/app/components/git-repository/git-repository.component.spec.ts` | 1.1 s | 37 specs render the repository's branches, remotes, tags and stashes in a browser and switch branches. |
-| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 1.0 s | 15 specs render the file groups in a browser, stage, unstage and discard their rows, open and read each row's diff, and show no tooltip on a file or folder row. |
+| `src/noldova.git.window/tests/app/components/git-file-group/git-file-group.component.spec.ts` | 1.0 s | 17 specs render the file groups in a browser, stage, unstage and discard their rows, open and read each row's diff, and show no tooltip on a file or folder row. |
 | `src/noldova.git/tests/fixtures/file-events.fixture.test.ts` | 1.0 s | 3 tests wait on real file events and name a stall or a slow machine when none arrives. |
 | `src/noldova.git.window/tests/app/components/git-history/git-history-reads.spec.ts` | 1.0 s | 20 specs read the history again in a browser as its folder changes, filter it by path and run its writes. |
 | `src/noldova.git.window/tests/app/components/git-commit-detail-view/git-commit-detail-view-look.spec.ts` | 1.0 s | 6 look tests draw the Commit view at the dock's width, in a narrow column and empty, in both modes. |
