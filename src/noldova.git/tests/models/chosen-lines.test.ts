@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 
-import { describe, test } from "vitest";
+import { describe, onTestFinished, test, vi } from "vitest";
 
 import { ChosenLines } from "../../src/models/chosen-lines.ts";
 
@@ -103,6 +103,27 @@ describe("ChosenLines", () => {
   test("takes a byte order mark only one side has along with its line, and tells no place when another line would come before it", () => {
     assert.deepEqual([writtenOf(["-a", `+${mark}a`], [0, 1]), writtenOf([`-${mark}a`, "+a"], [0, 1]), writtenOf(["-a", "-b", `+${mark}x`, "+y"], [0, 1, 3]),
       writtenOf(["-a", "-b", `+${mark}x`], [2])], [`${mark}a\n`, "a\n", "y\n", null]);
+  });
+
+  test("takes a byte order mark at the start of any line but a side's first as part of what the line says, in both directions", () => {
+    const rows = [" head", "-alpha", `+${mark}alpha`];
+
+    assert.deepEqual([writtenOf(rows, [2]), writtenOf(rows, [1], true), writtenOf(rows, [1, 2])],
+      [`head\nalpha\n${mark}alpha\n`, `head\nalpha\n${mark}alpha\n`, `head\n${mark}alpha\n`]);
+    assert.deepEqual([writtenOf(["-alpha", `+${mark}alpha`], [1]), writtenOf([`-${mark}alpha`, "+alpha"], [1])], [`${mark}alpha\n`, "alpha\n"]);
+  });
+
+  test("reads only the ends of the lines it matches, not a long run of spaces inside one, nor a line that stays the same", () => {
+    const padded = `a${" ".repeat(200_000)}b`;
+    const rows = [...Array.from({ length: 100 }, () => ` ${padded}`), `-${padded}`, `+\t${padded}\t `, "+c"];
+    const read = vi.spyOn(String.prototype, "charAt");
+    onTestFinished(() => read.mockRestore());
+
+    const written = writtenOf(rows, [101, 102]);
+    const reads = read.mock.calls.length;
+
+    assert.ok(reads > 0 && reads < 20, `${reads} characters read`);
+    assert.equal(written, `${`${padded}\n`.repeat(100)}\t${padded}\t \nc\n`);
   });
 
   test("gives the index's own text as it is", () => {

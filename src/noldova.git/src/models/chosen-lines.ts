@@ -26,7 +26,7 @@ export class ChosenLines {
     this.index = ChosenLines.textOf(ownLines);
     const firsts = new Set([...ownLines.slice(0, 1), ...otherLines.slice(0, 1)].filter(t => t.text.startsWith(Resources.latin1ByteOrderMark)));
     const isMarked = this.index.startsWith(Resources.latin1ByteOrderMark) && ChosenLines.textOf(otherLines).startsWith(Resources.latin1ByteOrderMark);
-    const written = ChosenLines.placed(lines, own);
+    const written = ChosenLines.placed(lines, firsts, own);
     this.written = Object.isNull(written) ? null : ChosenLines.joined(written, firsts, isMarked);
   }
 
@@ -36,7 +36,22 @@ export class ChosenLines {
       return null;
     if (!isMarked || lines.length === 0)
       return ChosenLines.textOf(lines);
-    return Resources.latin1ByteOrderMark + lines.map(t => firsts.has(t) ? t.text.slice(Resources.latin1ByteOrderMark.length) : t.text).join("");
+    return Resources.latin1ByteOrderMark + lines.map(t => ChosenLines.unmarkedOf(t, firsts)).join("");
+  }
+
+  // The line's text without the byte order mark its side starts with; in any other line the mark is content.
+  private static unmarkedOf(line: FileLine, firsts: ReadonlySet<FileLine>): string {
+    return firsts.has(line) ? line.text.slice(Resources.latin1ByteOrderMark.length) : line.text;
+  }
+
+  // Reads inward from each end, so the space inside a line, however long, is never read.
+  private static trimmed(text: string): string {
+    let [start, end] = [0, text.length];
+    while (start < end && Resources.lineEdgeSpaces.has(text.charAt(start)))
+      start++;
+    while (start < end && Resources.lineEdgeSpaces.has(text.charAt(end - 1)))
+      end--;
+    return text.slice(start, end);
   }
 
   private static linesOf(rows: readonly string[], chosen: ReadonlySet<number>): readonly FileLine[] {
@@ -52,7 +67,7 @@ export class ChosenLines {
     return lines.map(t => t.text).join("");
   }
 
-  private static placed(lines: readonly FileLine[], own: string): readonly FileLine[] | null {
+  private static placed(lines: readonly FileLine[], firsts: ReadonlySet<FileLine>, own: string): readonly FileLine[] | null {
     const written: FileLine[] = [];
     let run: FileLine[] = [];
     for (const line of lines) {
@@ -60,7 +75,7 @@ export class ChosenLines {
         run.push(line);
         continue;
       }
-      const placed = ChosenLines.placedRun(run, own);
+      const placed = ChosenLines.placedRun(run, firsts, own);
       if (Object.isNull(placed))
         return null;
       for (const t of placed)
@@ -68,20 +83,21 @@ export class ChosenLines {
       written.push(line);
       run = [];
     }
-    const last = ChosenLines.placedRun(run, own);
+    const last = ChosenLines.placedRun(run, firsts, own);
     return Object.isNull(last) ? null : [...written, ...last];
   }
 
   // A run is the lines only one side has and then the ones only the other has, so git's order doesn't tell where a line of one goes among the other's.
   // When both stay in part, the two sides' lines that say the same tell it.
-  private static placedRun(run: readonly FileLine[], own: string): readonly FileLine[] | null {
+  private static placedRun(run: readonly FileLine[], firsts: ReadonlySet<FileLine>, own: string): readonly FileLine[] | null {
     const isKept = (line: FileLine): boolean => (line.mark === own) !== line.isChosen;
     const kept = run.filter(isKept);
     if (kept.every(t => t.mark === own) || kept.every(t => t.mark !== own))
       return kept;
     const [removed, added] = [run.filter(t => t.mark === Resources.removedMark), run.filter(t => t.mark === Resources.addedMark)];
+    const wordsOf = (line: FileLine): string => ChosenLines.trimmed(ChosenLines.unmarkedOf(line, firsts));
     const placed: FileLine[] = [];
-    for (const group of new LineAlignment(removed.map(t => t.words), added.map(t => t.words)).groups) {
+    for (const group of new LineAlignment(removed.map(wordsOf), added.map(wordsOf)).groups) {
       const lines = [...removed.slice(group.removedStart, group.removedEnd), ...added.slice(group.addedStart, group.addedEnd)];
       const stay = lines.filter(isKept);
       const isJoined = stay.some(t => t.isChosen) && stay.some(t => !t.isChosen);

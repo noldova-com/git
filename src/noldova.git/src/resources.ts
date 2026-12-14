@@ -515,8 +515,8 @@ export class Resources {
   public static readonly wholeFileContextOption: string = "--unified=100000000";
   // More than a block of 4,000 lines on each side: its lines aren't matched, so what only a match tells is refused.
   public static readonly maximumAlignedCells: number = 4_001 * 4_001;
-  // A byte order mark and the space around a line, one character to a byte; other bytes JavaScript takes as space may be part of a letter.
-  public static readonly lineEdgePattern: RegExp = /^(?:\u{EF}\u{BB}\u{BF})?[\t\n\v\f\r ]*|[\t\n\v\f\r ]+$/gv;
+  // The space around a line, one character to a byte; other bytes JavaScript takes as space may be part of a letter.
+  public static readonly lineEdgeSpaces: ReadonlySet<string> = new Set("\t\n\v\f\r ");
   public static readonly contextMark: string = " ";
   public static readonly removedMark: string = "-";
   public static readonly addedMark: string = "+";
