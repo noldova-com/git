@@ -170,6 +170,16 @@ describe("ChangeWriter", () => {
     assert.deepEqual(await indexesAsync("remove.txt", "a\nx\nb\nc\n", "  a\n  b\n  c\n", new ChangedLines(1, 2, 1, 1)), ["a\nb\nc\n", "  a\nx\n  b\n  c\n"]);
   });
 
+  test("puts a change whose sides differ only in spaces, and a reworked block of paired lines, in its place, and leaves the next change out", async () => {
+    const [log, total] = ["log(\"sent\");\n", "const total = price * count;\nsend(total);\n"];
+    const reworked = "const rate = tax(country);\nconst total = price * count * rate;\nsend(total, country);\n";
+
+    assert.deepEqual(await indexesAsync("inside.txt", "a b\nc\nd\n", "a  b\n  c\nD\n", first), ["a  b\nc\nd\n", "a b\n  c\nD\n"]);
+    assert.deepEqual(await indexesAsync("start.txt", "a\nb\nc\n", "  a\nb\nC\n", first), ["  a\nb\nc\n", "a\nb\nC\n"]);
+    assert.deepEqual(await indexesAsync("paired.txt", `${total}${log}end();\n`, `${reworked}${log}finish();\n`, new ChangedLines(0, 2, 0, 3)),
+      [`${reworked}${log}end();\n`, `${total}${log}finish();\n`]);
+  });
+
   test("puts the first and the last line of a wrapper in their place, around the lines it moved a level deeper, when it comes and when it goes", async () => {
     const [bare, wrapped] = ["a\nb\nc\n", "try {\n  a\n  b\n  c\n}\n"];
     const [opened, closed] = [new ChangedLines(0, 0, 0, 1), new ChangedLines(3, 3, 4, 5)];

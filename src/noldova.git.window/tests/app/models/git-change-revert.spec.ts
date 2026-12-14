@@ -17,6 +17,7 @@ import { RevertCase } from "../../fixtures/revert-case.fixture.ts";
 describe("GitChangeRevert", () => {
   const revertedAsync = async (item: RevertCase): Promise<readonly string[]> => {
     using diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(item.original), TextDocument.fromText(item.modified));
+    diff.showsWhitespaceChanges = item.showsWhitespace;
     await diff.settledAsync();
     const history: UndoHistory = new UndoHistory(diff.modified);
     const change: LineChange = diff.changes.get(item.change);
@@ -53,6 +54,21 @@ describe("GitChangeRevert", () => {
       new RevertCase("a\nb", "  a", 0, "  a\nb"),
       new RevertCase("a", "  a\nX", 0, "  a"),
       new RevertCase("a\nb\nc\nd", "a  \nX\n  c\nY", 1, "a  \nX\n  c\nd")
+    ];
+
+    const results: readonly (readonly string[])[] = await Promise.all(cases.map(t => revertedAsync(t)));
+
+    expect(results).toEqual(cases.map(t => [t.reverted, t.modified]));
+  });
+
+  it("puts back a change whose sides differ only in spaces, and a reworked block whose lines are paired, and leaves the next change", async () => {
+    const [log, total] = ["log(\"sent\");\n", "const total = price * count;\nsend(total);\n"];
+    const reworked: string = "const rate = tax(country);\nconst total = price * count * rate;\nsend(total, country);\n";
+    const cases: readonly RevertCase[] = [
+      new RevertCase("a b\nc\nd\n", "a  b\n  c\nD\n", 0, "a b\n  c\nD\n"),
+      new RevertCase("a\nb\nc\n", "  a\nb\nC\n", 0, "a\nb\nC\n", true),
+      new RevertCase("a\nb\nc\n", "a  \nb\nC\n", 0, "a\nb\nC\n", true),
+      new RevertCase(`${total}${log}end();\n`, `${reworked}${log}finish();\n`, 0, `${total}${log}finish();\n`)
     ];
 
     const results: readonly (readonly string[])[] = await Promise.all(cases.map(t => revertedAsync(t)));
