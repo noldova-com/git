@@ -111,6 +111,13 @@ describe("Resources", () => {
 
   test("format the texts of a write's refusals and requests, counting one and many", () => {
     assert.equal(Resources.formatAlreadyOnBranch("main"), "HEAD is already on main.");
+    assert.equal(Resources.formatSaveFoundCutShort("a.txt", "/r/a.txt"),
+      "The last save of a.txt didn't finish, so the file may be missing text. Its old text is in /r/a.txt. Take what you need from it, then delete it.");
+    assert.equal(Resources.formatSaveCutShort(null),
+      "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.");
+    assert.equal(Resources.formatSaveCutShort("/r/a.txt"),
+      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/a.txt. "
+        + "Take what you need from it, then delete it.");
     assert.equal(Resources.formatCaptureFailed("Later", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
     assert.equal(Resources.formatCaptureFailed("TooLarge", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. "
       + "The files it changes are over the checkpoint's size limit together: choose fewer files, or move the large ones out of the repository's folder first.");
@@ -428,6 +435,7 @@ describe("Resources", () => {
     assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
       [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
+    assert.deepEqual(Resources.fullDiskCodes, ["ENOSPC", "EDQUOT"]);
     assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);
     assert.equal(Resources.lineDiffEdits, 500);
     assert.deepEqual(["a\r\nb\nc".split(Resources.lineEnds), ["a\n", "a\r\n"].map(t => t.replace(Resources.loneLineFeedEnd, "!"))], [["a\r\n", "b\n", "c"], ["a!", "a\r\n"]]);

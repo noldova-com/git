@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -16,8 +16,8 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi } from "vitest";
 
 import { JsonReader } from "@noldova/context.json";
-import { FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
-import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@noldova/desktop.protocol";
+import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
@@ -30,13 +30,17 @@ import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
 import { Resources } from "../src/resources.ts";
+import { RepositoryFolders } from "../src/models/repository-folders.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
 import { StatusReader } from "../src/services/status.reader.ts";
+import { FileCopier } from "../src/services/file-copier.ts";
+import { UnfinishedSave } from "../src/services/unfinished-save.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "./fixtures/fake-checkpoints.fixture.ts";
 import { FileEventsFixture } from "./fixtures/file-events.fixture.ts";
+import { MissingProgram } from "./fixtures/missing-program.fixture.ts";
 import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 
 interface IWriteCase {
@@ -450,6 +454,20 @@ describe("RuntimePart", () => {
     await chmod(hook, 0o755);
 
     assert.deepEqual(await callAsync(GitNames.pullHooksMethod, { folder: repository.folder }), { hooks: ["post-merge"] });
+  });
+
+  it("says when a window starts watching a repository which file an earlier run's save left cut short", async () => {
+    const folders = new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
+    const target = path.join(await realpath(repository.folder), "a.txt");
+    const kept = await UnfinishedSave.keepAsync(new FileCopier(new MissingProgram(), "linux"), folders, target, Buffer.from("old\n"), Buffer.from("new\n"));
+    const folder = path.dirname(kept.file ?? assert.fail("Nothing was kept."));
+    await rename(folder, folder.replace(`-${UnfinishedSave.session}-`, "-00000000-"));
+    context.answer("postNotification", () => new NotificationHandle("n1", () => true, () => undefined));
+
+    assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
+
+    assert.deepEqual(context.callsOf("postNotification").map(([t]) => t instanceof NotificationPost ? [t.kind.toString(), t.title] : t),
+      [["git.actionWarning", "A file save was cut short"]]);
   });
 
   it("registers git.scanRepositories, which answers that a repository is one, with its top folder, and lists the repositories in a folder's subfolders, and refuses a call without a folder", async () => {

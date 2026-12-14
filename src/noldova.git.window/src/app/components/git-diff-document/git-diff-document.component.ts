@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ErrorHandler, inject, InjectionToken, input, type InputSignal, type Signal, signal, untracked, viewChild,
-  type WritableSignal } from "@angular/core";
+import { Component, computed, DestroyRef, effect, type EffectRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, type Signal, signal,
+  untracked, viewChild, type WritableSignal } from "@angular/core";
 import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
 import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
@@ -44,6 +44,7 @@ export class GitDiffDocumentComponent {
   private static readonly COMING: readonly GitViewPhase[] = [GitViewPhase.NoFolder, GitViewPhase.Loading];
   public static readonly diffRunner: InjectionToken<IBackgroundRunner> = new InjectionToken<IBackgroundRunner>("GitDiffDocumentComponent.diffRunner");
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly injector: Injector = inject(Injector);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly colors: GitCodeColors = inject(GitCodeColors);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -94,7 +95,12 @@ export class GitDiffDocumentComponent {
       i < names.length - 1 ? Resources.folderIcon : null));
   });
   // A folder's chevron lists the folders and files under it that the status holds, as the window can't list a folder on disk: folders first.
-  protected readonly childrenOf = (path: string): Promise<readonly AddressSegment[]> => Promise.resolve(this.changedIn(path));
+  // A list opened while the status is still coming waits for it, or it would hold the open file alone; any other is there by the next frame.
+  protected readonly childrenOf = async (path: string): Promise<readonly AddressSegment[]> => {
+    if (this.statusComing())
+      await this.statusCameAsync();
+    return this.changedIn(path);
+  };
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
@@ -280,6 +286,17 @@ export class GitDiffDocumentComponent {
           return;
         }
       }
+  }
+
+  private statusCameAsync(): Promise<void> {
+    return new Promise<void>(resolve => {
+      const wait: EffectRef = effect(() => {
+        if (this.statusComing())
+          return;
+        wait.destroy();
+        resolve();
+      }, { injector: this.injector });
+    });
   }
 
   private changedIn(path: string): readonly AddressSegment[] {
