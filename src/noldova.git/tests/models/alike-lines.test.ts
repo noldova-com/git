@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { TextDocument } from "@noldova/code.editor";
 import { DocumentDiff } from "@noldova/code.editor.diff";
+import "@noldova/context.core";
 import { LineMatcher } from "@noldova/diff";
 import { describe, test } from "vitest";
 
@@ -84,6 +85,12 @@ describe("AlikeLines", () => {
     assert.equal(writtenOf(removed, added, [0, 2]), "return read(y);\n");
   });
 
+  test("writes a line above or below an old one that two new ones are as alike to", () => {
+    const [removed, added] = [["use(a, b);"], ["log(start);", "use(a, c);", "use(a, d);", "done();"]];
+
+    assert.deepEqual([writtenOf(removed, added, [1]), writtenOf(removed, added, [4])], ["log(start);\nuse(a, b);\n", "use(a, b);\ndone();\n"]);
+  });
+
   test("writes a line above or below several old ones that each could have become more than one new one", () => {
     const [removed, added] = [["use(a, b);", "use(a, c);"], ["start();", "use(a, d);", "use(a, e);", "use(a, f);", "stop();"]];
 
@@ -123,7 +130,7 @@ describe("AlikeLines", () => {
         const anchor = change.anchors.toArray().find(t => t.modified === line);
         const isFirstPair = line === change.modifiedStart && LineMatcher.match(before.slice(change.originalStart, change.originalEnd),
           after.slice(change.modifiedStart, change.modifiedEnd))?.some(t => t.original === 0 && t.modified === 0) === true;
-        const place = isFirstPair ? change.originalStart + 1 : anchor === undefined ? section.originalEnd : anchor.original + 1;
+        const place = isFirstPair ? change.originalStart + 1 : Object.isUndefined(anchor) ? section.originalEnd : anchor.original + 1;
         return [...before.slice(0, place), after[line], ...before.slice(place), ""].join("\n");
       })));
     const changed = diff.changes.toArray().flatMap(t => Array.from({ length: t.modifiedEnd - t.modifiedStart }, (_, index) => t.modifiedStart + index));
