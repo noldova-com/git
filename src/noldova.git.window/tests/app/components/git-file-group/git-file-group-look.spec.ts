@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileState, LineCounts } from "@noldova/git.protocol";
+import { ConflictKind, FileState, LineCounts, type StatusEntry } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
@@ -19,6 +19,7 @@ import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitFileGroupComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
@@ -164,7 +165,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
       "git.status": GitFixtures.status(DeepRows.paths.map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified, counts))).toJson()
     });
     view.find(".more").click();
-    await vi.waitUntil(() => view.all(".file").length === DeepRows.paths.length);
+    await Wait.until(() => view.all(".file").length === DeepRows.paths.length);
     // Folders come first, so the deepest file does too.
     const rows: readonly HTMLElement[] = view.all(".file");
     const cut = (): readonly string[] => rows.flatMap(t => DeepRows.cutOf(t, ".counts, .state"));
@@ -193,6 +194,52 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(wide).toEqual([[7.375, 6, 4.625, 3.25, 1.875], []]);
     expect(narrow).toEqual([[], [], rows.map(() => [true, true])]);
     expect([pointed, starts.every((t, i) => i === 0 || t <= (starts[i - 1] ?? 0))]).toEqual([starts, true]);
+  });
+
+  it.each(AppearanceFixture.modes)("keeps the whole indent of the rows that fit with it at the narrowest dock, beside a deep file whose long counts take its "
+    + "indent, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const small: LineCounts = new LineCounts(3, 1);
+    const changed = (path: string, counts: LineCounts | null): StatusEntry => GitFixtures.entry(path, FileState.Unmodified, FileState.Modified, counts);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([
+        ...DeepRows.paths.map((t, i) => changed(t, i === DeepRows.paths.length - 1 ? new LineCounts(1234, 5678) : small)), changed("one/two/module", null),
+        GitFixtures.entry("one/fresh.ts", FileState.Unmodified, FileState.Untracked, small), changed("main.ts", small)
+      ]).toJson()
+    });
+    view.element.style.width = "var(--nol-dock-min-size)";
+    await view.leavePointerAsync();
+    view.find(".more").click();
+    await Wait.until(() => view.all(".file").length === 8);
+    const files: readonly HTMLElement[] = view.all(".file");
+    const starts: readonly number[] = DeepRows.startsOf(files).map(t => view.rem(t));
+    const folders: readonly number[] = view.all(".folder").map(t => view.rem(parseFloat(getComputedStyle(t).paddingInlineStart)));
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-mixed-${mode}.png` });
+
+    expect(starts.slice(3)).toEqual([3.25, 3.25, 1.875, 1.875, 0.5]);
+    expect(folders).toEqual([0.5, 1.875, 3.25, 4.625, 6]);
+    expect([(starts[0] ?? Number.NaN) < 1.875, files.flatMap(t => DeepRows.cutOf(t, ".counts, .state"))]).toEqual([true, []]);
+  });
+
+  it("keeps a conflict's letter in its row at the narrowest dock, its text ending in an ellipsis only where its name and indent have nothing left to "
+    + "give", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["docs/one/two/a.ts", "docs/b.ts", "c.ts"]
+        .map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem))).toJson()
+    });
+    const rows: readonly HTMLElement[] = view.all(".file");
+    const cutAt = (width: string): readonly (readonly string[])[] => {
+      view.element.style.width = width;
+      return [".state", ".kind"].map(t => rows.flatMap(u => DeepRows.cutOf(u, t)).map(u => u.slice(0, u.indexOf(":"))));
+    };
+    await view.leavePointerAsync();
+
+    expect(cutAt("13rem")).toEqual([[], []]);
+    expect(cutAt("8rem")).toEqual([[], ["kind", "kind", "kind"]]);
+    expect(cutAt("var(--nol-dock-min-size)")[0]).toEqual([]);
   });
 
   it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {

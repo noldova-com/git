@@ -95,8 +95,9 @@ export class GitDiffFilesComponent {
     return depth === 0 ? null : Resources.filledRowStartRem + depth * Resources.commitFileStepRem;
   }
 
-  protected diffInsetOf(depth: number): number | null {
-    return depth === 0 ? null : depth * Resources.commitFileStepRem;
+  // The added and removed lines a file's row shows: none for a side that has none, or that wasn't counted.
+  protected countsOf(row: GitCommitFileRow): readonly number[] {
+    return [row.added, row.removed].filter(t => !Object.isNull(t)).filter(t => t > 0);
   }
 
   protected nameOf(path: string): string {

@@ -27,8 +27,10 @@ LICENSE file in the root directory of this source tree.
         </button>
       } @else {
         @let isOpen = open().has(row.key);
+        @let counts = countsOf(row);
         <button type="button" class="file-row" [class.open]="isOpen" [title]="titleOf(row)" [attr.aria-expanded]="isOpen"
-          [style.--git-inset.rem]="insetOf(row.depth)" (click)="toggleFile(row.key)">
+          [style.--git-inset.rem]="insetOf(row.depth)" [style.--git-counts]="counts.length" [style.--git-count-digits]="counts.join('').length"
+          (click)="toggleFile(row.key)">
           <nol-file-badge [fileName]="row.name" />
           <span class="grow ellipsis">{{ row.name }}@if (row.from.length > 0) {<span class="muted">{{ resources.formatMovedFrom(nameOf(row.from)) }}</span>}</span>
           @if (row.added !== null && row.added > 0) {
@@ -40,13 +42,16 @@ LICENSE file in the root directory of this source tree.
           <span class="small muted letter">{{ row.letter }}</span>
         </button>
         @if (isOpen) {
-          <div class="diff" [style.margin-inline-start.rem]="diffInsetOf(row.depth)">
-            @let codes = openCodes().get(row.key) ?? [];
-            @for (line of openLines().get(row.key) ?? []; track $index) {
-              <div [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
-                [class.meta-line]="line.kind === lineKinds.Meta"
-                [class.marked-line]="isMarked(row.key, $index)">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</div>
-            }
+          <div class="diff-place" [style.--git-inset.rem]="insetOf(row.depth)" [style.--git-counts]="counts.length"
+            [style.--git-count-digits]="counts.join('').length">
+            <div class="diff">
+              @let codes = openCodes().get(row.key) ?? [];
+              @for (line of openLines().get(row.key) ?? []; track $index) {
+                <div [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
+                  [class.meta-line]="line.kind === lineKinds.Meta"
+                  [class.marked-line]="isMarked(row.key, $index)">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</div>
+              }
+            </div>
           </div>
         }
       }

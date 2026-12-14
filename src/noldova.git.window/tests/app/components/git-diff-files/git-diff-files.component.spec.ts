@@ -93,13 +93,45 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     const element: HTMLElement = fixture.nativeElement;
     // As the pane that holds it: the host itself has no box.
     element.style.cssText = "display: block; width: 40rem; padding-inline: 0.5rem; box-sizing: border-box; font: var(--nol-text-panel) var(--nol-font-sans)";
-    await vi.waitUntil(() => element.querySelectorAll(".file-row:not(.folder)").length === DeepRows.paths.length);
+    await Wait.until(() => element.querySelectorAll(".file-row:not(.folder)").length === DeepRows.paths.length);
     const rows: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".file-row:not(.folder)")];
     const cut = (): readonly string[] => rows.flatMap(t => DeepRows.cutOf(t, ".added, .removed, .letter"));
     const wide: readonly unknown[] = [DeepRows.startsOf(rows).map(t => t / AppearanceFixture.toPixels(1)), cut()];
     element.style.width = "var(--nol-dock-min-size)";
 
     expect([wide, cut()]).toEqual([[[8, 6.5, 5, 3.5, 2], []], []]);
+  });
+
+  it("starts a file's open diff where its row does, by its whole depth where the row fits with it, and no further in than its row where it "
+    + "doesn't", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    onTestFinished(() => AppearanceFixture.reset());
+    const context = new FakeWindowPartContext();
+    const long: readonly FixtureLine[] = Array.from({ length: 240 }, (_, i) => new FixtureLine(i % 2 === 0 ? LineKind.Added : LineKind.Removed, "x"));
+    context.answer("requestAsync", async () => new GitDiff([
+      ...DeepRows.paths.flatMap((t, i) => GitFixtures.diff(t, ...long.slice(0, i === DeepRows.paths.length - 1 ? long.length : 2)).files),
+      ...GitFixtures.diff("b.ts", ...long.slice(0, 1)).files
+    ], 0, 0, false).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(GitDiffFilesComponent);
+    fixture.componentRef.setInput("folder", GitFixtures.folder);
+    fixture.componentRef.setInput("scope", new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40)));
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.cssText = "display: block; width: 40rem; padding-inline: 0.5rem; box-sizing: border-box; font: var(--nol-text-panel) var(--nol-font-sans)";
+    await Wait.until(() => element.querySelectorAll(".file-row:not(.folder)").length === 6);
+    for (const row of element.querySelectorAll<HTMLElement>(".file-row:not(.folder)"))
+      row.click();
+    await Wait.until(() => element.querySelectorAll(".diff").length === 6);
+    const startsOf = (selector: string): readonly number[] => [...element.querySelectorAll(selector)]
+      .map(t => (t.getBoundingClientRect().left - element.getBoundingClientRect().left) / AppearanceFixture.toPixels(1) - 0.5);
+    const apart = (): readonly boolean[] => startsOf(".diff").map((t, i) => Math.abs(t - (startsOf("nol-file-badge")[i] ?? Number.NaN)) > 0.01);
+    const wide: readonly unknown[] = [startsOf(".diff"), apart()];
+    element.style.width = "var(--nol-dock-min-size)";
+    const narrow: readonly number[] = startsOf(".diff");
+
+    expect(wide).toEqual([[7.5, 6, 4.5, 3, 1.5, 0], Array.from({ length: 6 }, () => false)]);
+    expect([(narrow[0] ?? Number.NaN) < 4.5, narrow.slice(4), apart()]).toEqual([true, [1.5, 0], Array.from({ length: 6 }, () => false)]);
   });
 
   it("follows a layout it is given, such as a pull request page's own, with the layout button that sets it", async () => {
