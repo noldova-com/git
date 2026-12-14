@@ -130,12 +130,15 @@ import { WriteRunner } from "./services/write.runner.ts";
 import { WriteWork } from "./services/write-work.ts";
 import { CommandLog } from "./services/command-log.ts";
 import { ConflictReader } from "./services/conflict.reader.ts";
+import { FileCopier } from "./services/file-copier.ts";
 import { FileTextsReader } from "./services/file-texts.reader.ts";
 import { MarkerCheckReader } from "./services/marker-check.reader.ts";
 import { MessageReferenceReader } from "./services/message-reference.reader.ts";
 import { OperationWriter } from "./services/operation.writer.ts";
 import { ResolveConflictWriter } from "./services/resolve-conflict.writer.ts";
 import { SaveFileWriter } from "./services/save-file.writer.ts";
+import { UnfinishedSave } from "./services/unfinished-save.ts";
+import { UnfinishedSaves } from "./services/unfinished-saves.ts";
 import { GitTools } from "./tools/git-tools.ts";
 import { Journal } from "./services/journal.ts";
 import { RefSnapshotReader } from "./services/ref-snapshot.reader.ts";
@@ -183,6 +186,7 @@ export class RuntimePart implements IRuntimePart {
 
   private async startAsync(context: IRuntimePartContext): Promise<void> {
     const commands = new CommandLog();
+    const copier = new FileCopier(context, process.platform);
     const runner = new ProgramRunner(context, commands, Resources.gitPlatformOptions[process.platform]);
     const versions = new GitVersionReader(runner);
     const repositories = new RepositoryReader(runner, versions);
@@ -207,6 +211,7 @@ export class RuntimePart implements IRuntimePart {
     await new WorktreeService(context, runner).reconcileAsync();
     const changed = context.declareEvent(GitNames.changedEvent);
     const watches = new WatchTable();
+    const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session);
     const monitor = new ChangeMonitor(runner, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
@@ -296,6 +301,7 @@ export class RuntimePart implements IRuntimePart {
           monitor.unwatch(folders.top);
           throw error;
         }
+        await unfinishedSaves.tellAsync(folders);
         return null;
       })
     });
@@ -417,7 +423,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
     registerWrite(GitNames.resolveConflictMethod, t => GitResolveParams.fromJson(t),
       t => new ResolveConflictWriter(runner, hooks, filters, t.path, t.resolution, t.text));
-    registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(t.path, t.text, t.expected));
+    registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(copier, t.path, t.text, t.expected));
     registerWrite(GitNames.continueOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.continueOperationMethod));
     registerWrite(GitNames.abortOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.abortOperationMethod));
     registerWrite(GitNames.skipOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.skipOperationMethod));
