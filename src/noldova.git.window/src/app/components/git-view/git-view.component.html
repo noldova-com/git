@@ -108,7 +108,8 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
     @for (group of state.groups(); track group.kind) {
-      <nol-git-file-group [group]="group" (openConflict)="openConflict(state.folder() ?? '', $event)" (openDiff)="openDiff(state.folder() ?? '', $event)" />
+      <nol-git-file-group [group]="group" [current]="current()"
+        (openConflict)="openConflict(state.folder() ?? '', $event)" (openDiff)="openDiff(state.folder() ?? '', $event)" />
     } @empty {
       <p class="quiet">{{ resources.noChanges }}</p>
     }

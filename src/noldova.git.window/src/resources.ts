@@ -88,6 +88,7 @@ export class Resources {
   public static readonly focusedSelector: string = ":focus";
   public static readonly focusRowSelector: string = "[data-focus-row]";
   public static readonly focusRestSelector: string = "[data-focus-rest]";
+  public static readonly fileSegmentSelector: string = ":scope > .segments > :is(.files, .run)";
   public static readonly rowButtonFocusedSelector: string = ":scope > :is(.name, .folder):focus";
   public static readonly keyboardFocusOrigin: string = "keyboard";
   public static readonly disabledAttribute: string = "disabled";
