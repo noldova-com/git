@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFinishe
 
 import { JsonReader } from "@noldova/context.json";
 import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@noldova/desktop.protocol";
-import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
@@ -459,7 +459,7 @@ describe("RuntimePart", () => {
       path.join(await realpath(repository.folder), "a.txt"), Buffer.from("old\n"), Buffer.from("new\n"));
     const folder = path.dirname(file);
     await rename(folder, folder.replace(`-${UnfinishedSave.session}-`, "-00000000-"));
-    context.allow("postNotification");
+    context.answer("postNotification", () => new NotificationHandle("n1", () => true, () => undefined));
 
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
 
