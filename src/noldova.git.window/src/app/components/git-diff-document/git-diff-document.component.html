@@ -33,6 +33,8 @@ LICENSE file in the root directory of this source tree.
       <button nol-menu-item data-action="discard" [label]="resources.discardFileLabel" [icon]="resources.discardIcon" [disabled]="view() === null"
         (triggered)="discardFile()"></button>
     }
+    <button nol-menu-item data-action="whitespace" [label]="resources.showWhitespaceChangesLabel" [checked]="whitespace.isShown()"
+      (triggered)="whitespace.toggle()"></button>
   </nol-menu>
 </ng-template>
 @if (changedOnDisk()) {

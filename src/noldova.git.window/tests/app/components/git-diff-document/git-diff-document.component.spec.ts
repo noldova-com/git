@@ -68,11 +68,20 @@ describe("GitDiffDocumentComponent", () => {
         ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson(), ...answers
       });
       GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: active }, TooltipFixture.atOnce]);
+      return Screen.open(context, requests, folder, staged);
+    }
+
+    private static open(context: FakeWindowPartContext, requests: GitHeldRequests, folder: string, staged: boolean): Screen {
       const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
       fixture.componentRef.setInput("instance", new GitDiffTarget(folder, "src/a.ts", staged).toInstance());
       fixture.autoDetectChanges();
       document.body.append(fixture.nativeElement);
       return new Screen(context, fixture, requests);
+    }
+
+    // Another diff document in the same window.
+    public openNext(staged: boolean): Screen {
+      return Screen.open(this.context, this.held, GitFixtures.folder, staged);
     }
 
     public texts(selector: string): readonly string[] {
@@ -755,7 +764,59 @@ describe("GitDiffDocumentComponent", () => {
     screen.find(".more").click();
     await Wait.until(() => document.querySelectorAll("button[nol-menu-item][data-action=open]").length > 0);
 
-    expect([...document.querySelectorAll("button[nol-menu-item]")].map(t => t.getAttribute("data-action"))).toEqual(["open", "unstage"]);
+    expect([...document.querySelectorAll("button[nol-menu-item]")].map(t => t.getAttribute("data-action"))).toEqual(["open", "unstage", "whitespace"]);
+  });
+
+  it("leaves a block's deeper indent out of the diff until Show whitespace changes is on in More actions, and keeps the choice for the next diff", async () => {
+    localStorage.removeItem("git.diffShowsWhitespace");
+    onTestFinished(() => localStorage.removeItem("git.diffShowsWhitespace"));
+    const deeper: GitFileTexts = new GitFileTexts("src/a.ts", "a\nb\nc\n", "  a\n  x\n  c\n", false, false);
+    const item = (): HTMLElement | null => document.querySelector<HTMLElement>("button[nol-menu-item][data-action=whitespace]");
+    const ranges = (screen: Screen): readonly (readonly number[])[] => [...screen.editor()?.diff().changes ?? []].map(t => [t.originalStart, t.originalEnd]);
+    const toggleAsync = async (screen: Screen): Promise<string | null | undefined> => {
+      screen.find(".more").click();
+      await Wait.until(() => !Object.isNull(item()));
+      const checked: string | null | undefined = item()?.getAttribute("aria-checked");
+      item()?.click();
+      await screen.fixture.whenStable();
+      await screen.editor()?.diff().settledAsync();
+
+      return checked;
+    };
+    const screen: Screen = Screen.render({ "git.fileTexts": deeper.toJson() });
+    await screen.untilEditorAsync();
+    await screen.editor()?.diff().settledAsync();
+
+    const hidden: readonly unknown[] = ranges(screen);
+    const before: string | null | undefined = await toggleAsync(screen);
+    const whole: readonly unknown[] = ranges(screen);
+    screen.fixture.destroy();
+    const next: Screen = screen.openNext(false);
+    await next.untilEditorAsync();
+    await next.editor()?.diff().settledAsync();
+    const kept: readonly unknown[] = ranges(next);
+    const after: string | null | undefined = await toggleAsync(next);
+
+    expect([hidden, before, whole]).toEqual([[[1, 2]], "false", [[0, 3]]]);
+    expect([kept, after, ranges(next)]).toEqual([[[0, 3]], "true", [[1, 2]]]);
+  });
+
+  it("says that only whitespace changed in a file, and shows the change in every open diff once Show whitespace changes is on", async () => {
+    localStorage.removeItem("git.diffShowsWhitespace");
+    onTestFinished(() => localStorage.removeItem("git.diffShowsWhitespace"));
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "a\nb\n", "a\n  b\n", false, false).toJson() });
+    const second: Screen = screen.openNext(true);
+    const seen = (): readonly unknown[] => [screen, second].map(t => [t.texts(".count"), t.texts(".nol-diff-editor-whitespace")]);
+    await Promise.all([screen.untilEditorAsync(), second.untilEditorAsync()]);
+    await Wait.until(() => [screen, second].every(t => t.texts(".nol-diff-editor-whitespace").length === 1));
+    const hidden: readonly unknown[] = seen();
+    screen.find(".more").click();
+    await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=whitespace]")));
+    document.querySelector<HTMLElement>("button[nol-menu-item][data-action=whitespace]")?.click();
+    await Wait.until(() => [screen, second].every(t => t.texts(".count")[0] === "1 change"));
+
+    const note: string = "Only whitespace at the start or end of lines changed.";
+    expect([hidden, seen()]).toEqual([[[["0 changes"], [note]], [["0 changes"], [note]]], [[["1 change"], []], [["1 change"], []]]]);
   });
 
   it("opens the file from More actions, and shows it in its folder when the system won't open its kind", async () => {

@@ -1226,6 +1226,7 @@ export class Resources {
   public static readonly unstageFileLabel: string = "Unstage all changes in this file";
   public static readonly discardFileLabel: string = "Discard all changes in this file…";
   public static readonly openFileLabel: string = "Open file";
+  public static readonly showWhitespaceChangesLabel: string = "Show whitespace changes";
   public static readonly filePathLabel: string = "File path";
   public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
