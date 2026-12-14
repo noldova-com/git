@@ -824,7 +824,8 @@ describe("GitDiffDocumentComponent", () => {
     screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
     const labels = (): readonly string[] => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item] .nol-menu-item-label")]
       .map(t => t.textContent?.trim() ?? "");
-    await Wait.until(() => labels().length > 0);
+    // The menu opens on a row with a spinner, which the list's rows replace once they come.
+    await Wait.until(() => labels().length > 0 && Object.isNull(document.querySelector("button[nol-menu-item] nol-spinner")));
 
     expect([screen.state.status(), labels()]).toEqual([null, ["a.ts"]]);
   });
