@@ -954,6 +954,20 @@ export declare class GitViewOptions {
    */
   public static readonly showsAiFeatures: WritableSignal<boolean>;
   /**
+   * Whether a file's row has the button that opens its diff inline, under the row, `true` by default. An app where choosing a file, which opens the
+   * diff in its own tab, is enough turns it off; nothing then opens a diff in the list. An app sets it before the window part activates: the choice
+   * is fixed while the part is active, and a later change reaches no view.
+   * @example
+   * ```ts
+   * import { GitViewOptions } from "@noldova/git.window";
+   *
+   * export function hideInlineDiff(): void {
+   *   GitViewOptions.showsInlineDiff.set(false);
+   * }
+   * ```
+   */
+  public static readonly showsInlineDiff: WritableSignal<boolean>;
+  /**
    * The parts the module registers, `null` by default for every part. An app sets it before the window part activates; a part left out never
    * registers its views, documents or commands, so it reaches no layout, Reset layout, menu, Search or shortcut, and no part taken opens it. The
    * Conflicts document with its Conflict view, the command log, the accounts settings page and the status bar stay with every choice; the status
