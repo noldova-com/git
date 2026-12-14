@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FileState } from "@noldova/git.protocol";
+import { FileState, LineCounts } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -59,6 +59,53 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(folderPlaces).toEqual(filePlaces);
     expect(folderPlaces.map(t => t.centreOffset)).toEqual([0, 0]);
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
+  });
+
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("hides a row's long line "
+    + "counts and status letter whole while its two or three buttons show, for the pointer or the keyboard, and cuts its name only where they begin, in %s "
+    + "mode at a dock's %s width", async (mode, size, width) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const long: string = "a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
+    const counts: LineCounts = new LineCounts(12345, 6789);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([long, "b.ts"].map(t => GitFixtures.entry(t, FileState.Modified, FileState.Modified, counts))).toJson()
+    });
+    view.element.style.width = width;
+    await view.leavePointerAsync();
+    const rows: readonly HTMLElement[] = view.all(".file");
+    const boxOf = (row: HTMLElement, selector: string): DOMRect => GitFileRows.partOf(row, selector).getBoundingClientRect();
+    const places = (row: HTMLElement): readonly number[] => [boxOf(row, "nol-file-badge").left, boxOf(row, ".path").left];
+    const starts: readonly (readonly number[])[] = rows.map(places);
+    const resting: readonly unknown[] = rows.map(t => [GitFileRows.detailsShownOf(t), places(t)]);
+    const pointed: unknown[] = [];
+    const pointedGaps: number[] = [];
+    for (const row of rows) {
+      await PointerFixture.hoverAsync(row);
+      pointed.push([row.querySelectorAll(".actions button").length, GitFileRows.detailsShownOf(row), places(row)]);
+      pointedGaps.push(boxOf(row, ".actions").left - boxOf(row, ".path").right);
+    }
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-counts-${size}-${mode}.png` });
+    const [clicked, other]: readonly (HTMLElement | undefined)[] = rows;
+    await userEvent.click(GitFileRows.partOf(clicked ?? view.element, ".name"));
+    await PointerFixture.hoverAsync(other ?? view.element);
+    const clickedThenLeft: readonly unknown[] = [clicked?.contains(document.activeElement), GitFileRows.detailsShownOf(clicked ?? view.element)];
+    GitFileRows.partOf(clicked ?? view.element, ".name").blur();
+    await view.leavePointerAsync();
+    const left: readonly unknown[] = rows.map(t => [GitFileRows.detailsShownOf(t), places(t)]);
+    await userEvent.keyboard("{Shift}");
+    const focused: unknown[] = [];
+    for (const row of rows) {
+      GitFileRows.partOf(row, ".name").focus();
+      focused.push([row.querySelectorAll(".actions button").length, GitFileRows.detailsShownOf(row), places(row)]);
+    }
+
+    expect(resting).toEqual(starts.map(t => [[true, true], t]));
+    expect(clickedThenLeft).toEqual([true, [true, true]]);
+    expect(left).toEqual(resting);
+    expect(pointed).toEqual(starts.map((t, i) => [i < 2 ? 2 : 3, [false, false], t]));
+    expect(focused).toEqual(pointed);
+    expect(pointedGaps.map(t => Math.abs(t) < 1)).toEqual([true, true, true, true]);
   });
 
   it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row clicked before it that still holds focus, so one row looks hovered at a "

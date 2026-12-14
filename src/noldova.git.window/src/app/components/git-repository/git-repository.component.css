@@ -159,8 +159,14 @@ button.row {
   background: var(--nol-hover);
 }
 
-.remote:is(:hover, :focus-within) > .row > .count {
-  visibility: hidden;
+/* While a remote shows its Switch, its name ends where the Switch begins, and its counts are hidden whole. */
+.remote:is(:hover, :focus-within):not(:not(:hover):has(> .row:focus:not(:focus-visible))) > .row {
+  padding-inline-end: calc(0.5rem + (var(--nol-icon) - var(--nol-icon-button-target)) / 2 + 0.375rem + var(--nol-icon-button-target));
+
+  > .count {
+    position: absolute;
+    visibility: hidden;
+  }
 }
 
 /* A remote clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. A focused Switch stays shown. */
@@ -168,19 +174,8 @@ button.row {
   background: transparent;
 }
 
-/* With no fill under a click-focused Switch, the row is cut where the Switch's strip begins, so no text shows through it. */
-.remote:not(:hover):has(.actions :focus:not(:focus-visible)):not(:has(> .row.sel)) > .row {
-  clip-path: inset(0 calc(0.5rem + (var(--nol-icon) - var(--nol-icon-button-target)) / 2 + 0.375rem + var(--nol-icon-button-target)) 0 0);
-}
-
-.remote:not(:hover):has(> .row:focus:not(:focus-visible)) {
-  > .row > .count {
-    visibility: visible;
-  }
-
-  > .actions {
-    display: none;
-  }
+.remote:not(:hover):has(> .row:focus:not(:focus-visible)) > .actions {
+  display: none;
 }
 
 .remote:has(> .row.sel) > .actions {
