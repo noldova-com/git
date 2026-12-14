@@ -104,11 +104,11 @@ LICENSE file in the root directory of this source tree.
         }
         @if (row.group === kinds.Changes) {
           @let discardLabel = resources.formatDiscard(row.path);
-          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
-            [disabled]="state.busy()" (click)="discardAsync(row)"></button>
+          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel"
+            [nolTooltip]="resources.discardChangesLabel" [disabled]="state.busy()" (click)="discardAsync(row)"></button>
         }
         <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
-          [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
+          [nolTooltip]="row.group === kinds.Staged ? resources.unstageLabel : resources.stageLabel" [disabled]="state.busy()" (click)="move(row)"></button>
       </span>
     </div>
   } @else {
@@ -125,11 +125,12 @@ LICENSE file in the root directory of this source tree.
         <span class="actions">
           @if (group().kind === kinds.Changes) {
             @let folderDiscardLabel = resources.formatDiscard(item.folder);
-            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel" [nolTooltip]="folderDiscardLabel"
-              [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
+            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel"
+              [nolTooltip]="resources.discardChangesLabel" [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
           }
           <button nol-icon-button type="button" class="move" [icon]="group().kind === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="folderMoveLabel"
-            [nolTooltip]="folderMoveLabel" [disabled]="state.busy()" (click)="moveFolder(item.folder)"></button>
+            [nolTooltip]="group().kind === kinds.Staged ? resources.unstageLabel : resources.stageLabel" [disabled]="state.busy()"
+            (click)="moveFolder(item.folder)"></button>
         </span>
       }
     </div>

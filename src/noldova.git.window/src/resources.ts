@@ -110,6 +110,7 @@ export class Resources {
   public static readonly unstageIcon: IconName = "remove";
   public static readonly discardIcon: IconName = "undo";
   public static readonly discardLabel: string = "Discard";
+  public static readonly discardChangesLabel: string = "Discard changes";
   public static readonly discardTitle: string = "Discard changes?";
   public static readonly undoLabel: string = "Undo";
   public static readonly discardedIcon: IconName = "restore_page";
@@ -488,7 +489,7 @@ export class Resources {
   }
 
   public static formatDiscard(path: string): string {
-    return `Discard changes to ${path}`;
+    return `${Resources.discardChangesLabel} to ${path}`;
   }
 
   public static formatDiscardTracked(path: string, undoable: boolean): string {
