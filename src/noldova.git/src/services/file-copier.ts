@@ -45,7 +45,8 @@ export class FileCopier {
     if (this.platform !== "darwin")
       return true;
     await this.runAsync(Resources.modeProgram, [...Resources.noAccessListOptions, folder]);
-    return await this.accessListOfAsync(folder) === "";
+    const listed = await this.runAsync(Resources.listProgram, [...Resources.accessListOptions, folder]);
+    return !Object.isNull(listed) && !Resources.accessEntryPattern.test(listed);
   }
 
   // Removes a copy's folder. A copied access control list can deny deleting the copy, so it's cleared first when the system refuses.
@@ -60,19 +61,15 @@ export class FileCopier {
     }
   }
 
+  // On Linux, ls says only that a file has a list, so both files must have none.
   private async hasSameAccessListAsync(file: string, copy: string): Promise<boolean> {
-    const [ofFile, ofCopy] = await Promise.all([this.accessListOfAsync(file), this.accessListOfAsync(copy)]);
-    return !Object.isNull(ofFile) && ofFile === ofCopy;
-  }
-
-  // Null when the list can't be read, and on Linux when there is one, since ls says no more of it there.
-  private async accessListOfAsync(file: string): Promise<string | null> {
-    if (this.platform === "linux") {
-      const marked = await this.runAsync(Resources.listProgram, [...Resources.accessMarkOptions, file]);
-      return !Object.isNull(marked) && Resources.noAccessEntriesPattern.test(marked) ? "" : null;
-    }
-    const listed = await this.runAsync(Resources.listProgram, [...Resources.accessListOptions, file]);
-    return Object.isNull(listed) ? null : (listed.match(Resources.accessEntryPattern) ?? []).join("\n");
+    const isLinux = this.platform === "linux";
+    const listed = await this.runAsync(Resources.listProgram, [...isLinux ? Resources.accessMarkOptions : Resources.accessListOptions, file, copy]);
+    if (Object.isNull(listed))
+      return false;
+    if (isLinux)
+      return listed.trimEnd().split("\n").every(t => Resources.noAccessEntriesPattern.test(t));
+    return new Set(listed.split(Resources.listedFilePattern).map(t => t.slice(t.indexOf("\n")))).size === 1;
   }
 
   // What the program wrote, or null when it failed or couldn't be started.

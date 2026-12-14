@@ -962,11 +962,13 @@ export class Resources {
   // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
   public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
   public static readonly listProgram: string = "/bin/ls";
-  // Lists a file with its access control entries, and prints a line break in its name as a question mark.
+  // Lists files with their access control entries, and prints a line break in a name as a question mark.
   public static readonly accessListOptions: readonly string[] = ["-ledq", "--"];
-  // Lists a file on Linux, where a mark after the mode says it has access control entries.
+  // Lists files on Linux, where a mark after the mode says that a file has access control entries.
   public static readonly accessMarkOptions: readonly string[] = ["-lndq", "--"];
-  public static readonly accessEntryPattern: RegExp = /^ \d+: .*$/gmu;
+  public static readonly accessEntryPattern: RegExp = /^ \d+: /mu;
+  // Where each file's part of a list starts: its entries come indented below its own line.
+  public static readonly listedFilePattern: RegExp = /^(?=\S)/mu;
   // A file's mode with no mark after it, or with the one that says it has a security context.
   public static readonly noAccessEntriesPattern: RegExp = /^-\S{9}\.? /u;
   public static readonly modeProgram: string = "/bin/chmod";

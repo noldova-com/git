@@ -40,15 +40,19 @@ describe("FileCopier", () => {
 
     public async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
       this.asked.push([request.program, ...request.arguments]);
-      const scriptArguments = ["--eval", this.script, "--", ...request.arguments.slice(-2)];
+      const scriptArguments = ["--eval", this.script, "--", request.program, ...request.arguments];
       return await supervisor.context.startProcessAsync(
         new ProcessRequest(process.execPath, scriptArguments, request.workingFolder, request.environment, [], request.signal));
     }
   }
 
-  // Copies as cp does, clears nothing, and lists a file with what the script's expressions give its path: the mark after its mode, and its entry.
-  const copyingAndListing = (mark: string, entry: string): NodePrograms => new NodePrograms("const [first, target] = process.argv.slice(-2); "
-    + `if (first === "--") console.log("-rw-r--r--" + (${mark}) + " 1 a\\n" + (${entry})); else if (first !== "-N") fs.copyFileSync(first, target);`);
+  // Copies as cp does, clears nothing, and lists each file with what the script's expressions give its path: the mark after its mode, and its entry.
+  const copyingAndListing = (mark: string, entry: string): NodePrograms => new NodePrograms("const [program, ...given] = process.argv.slice(1); "
+    + "const files = given.slice(given.indexOf('--') + 1); if (program === '/bin/cp') fs.copyFileSync(...files); "
+    + `if (program === '/bin/ls') for (const target of files) console.log("-rw-r--r--" + (${mark}) + " 1 a" + (${entry}));`);
+  // Copies with each of the programs, all at once.
+  const copyWithAsync = (platform: NodeJS.Platform, programs: readonly NodePrograms[]): Promise<readonly boolean[]> =>
+    Promise.all(programs.map((t, index) => new FileCopier(t, platform).copyAsync(file, path.join(path.dirname(file), `copies${index}`, "a.txt"))));
   const ofFile: string = "target.endsWith('a.txt') && !target.includes('copies')";
   const ofCopy: string = "target.endsWith('a.txt') && target.includes('copies')";
 
@@ -72,26 +76,23 @@ describe("FileCopier", () => {
 
     assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
     assert.equal(await new FileCopier(programs, "darwin").copyAsync(file, copy), true);
-    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/ls", "-lndq", "--", file], ["/bin/ls", "-lndq", "--", copy],
+    assert.deepEqual(programs.asked, [["/bin/cp", "--preserve=all", "--", file, copy], ["/bin/ls", "-lndq", "--", file, copy],
       ["/bin/chmod", "-R", "-N", folder], ["/bin/ls", "-ledq", "--", folder], ["/bin/cp", "-p", "--", file, copy],
-      ["/bin/ls", "-ledq", "--", file], ["/bin/ls", "-ledq", "--", copy]]);
+      ["/bin/ls", "-ledq", "--", file, copy]]);
   });
 
   test("says so on macOS when the copy's access control list isn't the file's, when its folder keeps one, or when one can't be read", async () => {
-    const entry = "' 0: group:everyone allow read'";
-    const entries = ["target.endsWith('a.txt')", ofCopy, ofFile, "target.endsWith('copies')"].map(t => `${t} ? ${entry} : ''`);
+    const entry = "'\\n 0: group:everyone allow read'";
+    const entries = ["target.endsWith('a.txt')", ofCopy, ofFile, "!target.endsWith('a.txt')"].map(t => `${t} ? ${entry} : ''`);
 
-    const copied: boolean[] = [];
-    for (const listed of [...entries, "process.exit(1)"])
-      copied.push(await new FileCopier(copyingAndListing("''", listed), "darwin").copyAsync(file, copy));
+    const copied = await copyWithAsync("darwin", [...entries, "process.exit(1)"].map(t => copyingAndListing("''", t)));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
 
   test("says so on Linux when the file or its copy has an access control list, or ls fails, and not for a security context", async () => {
-    const copied: boolean[] = [];
-    for (const mark of ["'.'", `${ofFile} ? '+' : ''`, `${ofCopy} ? '+' : ''`, "'+'", "process.exit(1)"])
-      copied.push(await new FileCopier(copyingAndListing(mark, "''"), "linux").copyAsync(file, copy));
+    const marks = ["'.'", `${ofFile} ? '+' : ''`, `${ofCopy} ? '+' : ''`, "'+'", "process.exit(1)"];
+    const copied = await copyWithAsync("linux", marks.map(t => copyingAndListing(t, "''")));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
