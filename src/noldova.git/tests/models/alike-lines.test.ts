@@ -91,6 +91,12 @@ describe("AlikeLines", () => {
     assert.deepEqual([writtenOf(removed, added, [1]), writtenOf(removed, added, [4])], ["log(start);\nuse(a, b);\n", "use(a, b);\ndone();\n"]);
   });
 
+  test("writes the one order the matches give where a match between the two outermost has no sure place for the line", () => {
+    const [removed, added] = [["c b b", "e e", "b c", "a b"], ["a b d d", "e e b c", "d c a"]];
+
+    assert.equal(writtenOf(removed, added, [1, 2, 3, 4]), "c b b\na b d d\n");
+  });
+
   test("writes a line above or below several old ones that each could have become more than one new one", () => {
     const [removed, added] = [["use(a, b);", "use(a, c);"], ["start();", "use(a, d);", "use(a, e);", "use(a, f);", "stop();"]];
 

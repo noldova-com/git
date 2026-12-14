@@ -83,13 +83,14 @@ describe("ChosenLines in random blocks of reworked lines", () => {
       for (const chosen of [...[...rows.keys()].map(t => new Set([t])), new Set([...rows.keys()].filter(() => random.below(2) === 0))]) {
         for (const staged of [false, true]) {
           const texts = new Set(best.map(t => textBy(t, removed, added, chosen, staged)));
-          const [expected = null] = texts.size === 1 ? texts : [];
+          const [expected = null, ...others] = [...texts].filter(t => !Object.isNull(t));
           const { written } = new ChosenLines(rows, chosen, staged);
-          if (written !== expected)
+          // Where one match has no sure place for a line and all others agree, their order may be written: it's the only one any match gives.
+          if (others.length > 0 ? !Object.isNull(written) : written !== expected && (texts.size === 1 || !Object.isNull(written)))
             wrong.push(JSON.stringify({ rows, chosen: [...chosen], staged, written, texts: [...texts] }));
-          placed += Number(!Object.isNull(expected));
-          shared += Number(!Object.isNull(expected) && best.length > 1);
-          refused += Number(Object.isNull(expected));
+          placed += Number(!Object.isNull(written));
+          shared += Number(!Object.isNull(written) && best.length > 1);
+          refused += Number(Object.isNull(written));
         }
       }
     }
