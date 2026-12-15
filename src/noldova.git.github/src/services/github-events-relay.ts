@@ -48,7 +48,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private isAuthenticated: boolean = false;
   private attempts: number = 0;
   private stopTimer: (() => void) | null = null;
-  private lookups: number = 0;
+  private readonly lookups: Map<string, number> = new Map<string, number>();
+  private readonly due: Set<string> = new Set<string>();
   private stopLookup: (() => void) | null = null;
 
   public constructor(address: string, sockets: IRelaySockets, token: IEventsToken, ids: IRepositoryIds, timers: IRelayTimers, listener: IRelayListener,
@@ -85,6 +86,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
       return;
     }
     this.watches.delete(path);
+    this.lookups.delete(path);
+    this.due.delete(path);
     const id: string | undefined = this.idOf.get(path);
     if (!Object.isUndefined(id)) {
       this.idOf.delete(path);
@@ -115,7 +118,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
 
   public lookAgain(): void {
     this.endLookups();
-    this.resolveMissing();
+    this.resolveMissing(this.watches.keys());
   }
 
   public opened(link: RelayLink): void {
@@ -237,8 +240,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     return [...this.idOf].filter(t => t[1] === id).map(t => t[0]);
   }
 
-  private resolveMissing(): void {
-    for (const path of this.watches.keys())
+  private resolveMissing(paths: Iterable<string>): void {
+    for (const path of paths)
       if (!this.idOf.has(path) && !this.asking.has(path))
         void this.resolveAsync(path, this.resolving.signal);
   }
@@ -246,17 +249,24 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private endLookups(): void {
     this.stopLookup?.();
     this.stopLookup = null;
-    this.lookups = 0;
+    this.lookups.clear();
+    this.due.clear();
   }
 
-  private planLookup(): void {
-    if (!this.isAuthenticated || !Object.isNull(this.stopLookup) || this.lookups >= Resources.relayLookupLimit)
+  private planLookup(path: string): void {
+    const tries: number = this.lookups.get(path) ?? 0;
+    if (!this.isAuthenticated || tries >= Resources.relayLookupLimit)
       return;
-    this.stopLookup = this.timers.start(this.delayAfter(this.lookups), () => {
+    this.lookups.set(path, tries + 1);
+    this.due.add(path);
+    if (!Object.isNull(this.stopLookup))
+      return;
+    this.stopLookup = this.timers.start(this.delayAfter(tries), () => {
       this.stopLookup = null;
-      this.resolveMissing();
+      const due: readonly string[] = [...this.due];
+      this.due.clear();
+      this.resolveMissing(due);
     });
-    this.lookups++;
   }
 
   private async resolveAsync(path: string, signal: AbortSignal): Promise<void> {
@@ -275,7 +285,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     if (!this.watches.has(path))
       return;
     if (Object.isNull(id)) {
-      this.planLookup();
+      this.planLookup(path);
       return;
     }
     const isCovered: boolean = this.pathsOf(id).some(t => this.covered.has(t));
@@ -293,7 +303,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     if (ids.length > 0)
       this.subscribe(ids);
     this.listener.connected();
-    this.resolveMissing();
+    this.resolveMissing(this.watches.keys());
   }
 
   private subscribe(ids: readonly string[]): void {

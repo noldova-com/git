@@ -93,8 +93,10 @@ export class DoubleToken implements IEventsToken {
 
 export class DoubleIds implements IRepositoryIds {
   public readonly ids: Map<string, string | null | Error | Pending<string | null>> = new Map<string, string | null | Error | Pending<string | null>>();
+  public readonly asked: string[] = [];
 
   public async idOfAsync(path: string, _signal: AbortSignal): Promise<string | null> {
+    this.asked.push(path);
     const id: string | null | Error | Pending<string | null> | undefined = this.ids.get(path);
     if (Object.isUndefined(id))
       return null;

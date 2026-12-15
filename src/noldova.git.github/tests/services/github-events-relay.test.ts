@@ -318,6 +318,53 @@ describe("GitHubEventsRelay", () => {
     assert.deepEqual(test.sockets.last.sent.slice(1), [{ subscribe: { server: "github.com", repositories: ["42"] } }]);
   });
 
+  it("gives a repository watched later its own five tries, and leaves one that used up its tries alone", async () => {
+    const test: RelayCase = new RelayCase();
+    test.ids.ids.set("octocat/later", new RangeError("api"));
+    await test.connectAsync("octocat/missing");
+    await Settle.allAsync();
+    for (let index = 0; index < 5; index++) {
+      test.timers.fire();
+      await Settle.allAsync();
+    }
+    const asked: number = test.ids.asked.length;
+
+    test.relay.watch("octocat/later");
+    await Settle.allAsync();
+    test.timers.fire();
+    await Settle.allAsync();
+    test.ids.ids.set("octocat/later", "42");
+    test.timers.fire();
+    await Settle.allAsync();
+
+    assert.deepEqual(test.timers.started.slice(5).map(t => t.delay), [6_000, 11_000]);
+    assert.deepEqual(test.ids.asked.slice(asked), ["octocat/later", "octocat/later", "octocat/later"]);
+    assert.deepEqual(test.sockets.last.sent.slice(1), [{ subscribe: { server: "github.com", repositories: ["42"] } }]);
+  });
+
+  it("looks repositories that wait together up with one timer, but none whose watch ended, which starts over once it is watched again", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/first", "octocat/second");
+    await Settle.allAsync();
+    const asked: number = test.ids.asked.length;
+    test.timers.fire();
+    await Settle.allAsync();
+    test.relay.unwatch("octocat/first");
+    test.timers.fire();
+    await Settle.allAsync();
+    const together: readonly string[] = test.ids.asked.slice(asked);
+    const delays: readonly number[] = test.timers.started.map(t => t.delay);
+
+    test.relay.watch("octocat/first");
+    await Settle.allAsync();
+    test.relay.unwatch("octocat/second");
+    test.timers.fire();
+    await Settle.allAsync();
+
+    assert.deepEqual(together, ["octocat/first", "octocat/second", "octocat/second"]);
+    assert.deepEqual([delays, test.timers.started.slice(3).map(t => t.delay)], [[6_000, 11_000, 21_000], [11_000]]);
+  });
+
   it("follows two paths of one repository by its one id, whichever is read first, and unsubscribes it only after the last of them goes", async () => {
     const test: RelayCase = new RelayCase();
     const late: Pending<string | null> = new Pending<string | null>();
