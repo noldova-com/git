@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { HostEventKey } from "@noldova/git.hosting.protocol";
 
 import type { IEventsToken } from "../../src/interfaces/i-events-token.ts";

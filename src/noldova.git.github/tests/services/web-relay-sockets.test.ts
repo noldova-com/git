@@ -11,37 +11,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import type { IRelaySocket } from "../../src/interfaces/i-relay-socket.ts";
-import type { IRelaySocketHandler } from "../../src/interfaces/i-relay-socket-handler.ts";
 import { WebRelaySockets } from "../../src/services/web-relay-sockets.ts";
+import { HeardSocket } from "../fixtures/heard-socket.fixture.ts";
 import { RelayServerDouble } from "../fixtures/relay-server.fixture.ts";
-
-class HeardSocket implements IRelaySocketHandler {
-  public readonly heard: string[] = [];
-  private readonly waiters: (() => void)[] = [];
-
-  public opened(): void {
-    this.hear("opened");
-  }
-
-  public message(text: string): void {
-    this.hear(`message ${text}`);
-  }
-
-  public closed(code: number): void {
-    this.hear(`closed ${code}`);
-  }
-
-  public async heardAsync(count: number): Promise<void> {
-    while (this.heard.length < count)
-      await new Promise<void>(resolve => this.waiters.push(resolve));
-  }
-
-  private hear(line: string): void {
-    this.heard.push(line);
-    for (const waiter of this.waiters.splice(0))
-      waiter();
-  }
-}
 
 describe("WebRelaySockets", () => {
   let server: RelayServerDouble = new RelayServerDouble();

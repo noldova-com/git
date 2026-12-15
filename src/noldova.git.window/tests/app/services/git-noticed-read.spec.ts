@@ -15,12 +15,22 @@ import { GitHostEvents } from "../../../src/app/services/git-host-events.ts";
 import { GitNoticedRead } from "../../../src/app/services/git-noticed-read.ts";
 import { NoticeSource } from "../../fixtures/notice-source.fixture.ts";
 
+class StartedRead {
+  public readonly at: number;
+  public readonly isNamed: boolean;
+
+  public constructor(at: number, isNamed: boolean) {
+    this.at = at;
+    this.isNamed = isNamed;
+  }
+}
+
 describe("GitNoticedRead", () => {
   const start: number = 1_800_000_000_000;
   const path: string = "octocat/hello-world";
   const issue: HostEventKey = new HostEventKey("github.com", path, HostEventKind.Issue, null, null, null, 7);
   const checks: HostEventKey = new HostEventKey("github.com", path, HostEventKind.Checks, null, null);
-  const reads: (readonly [number, boolean])[] = [];
+  const reads: StartedRead[] = [];
   let length: number = 0;
   let source: NoticeSource;
   let withdraw: () => void;
@@ -32,7 +42,7 @@ describe("GitNoticedRead", () => {
     source = new NoticeSource();
     withdraw = GitHostEvents.provide(new FakeWindowPartContext(), source);
     noticed = new GitNoticedRead("github.com", path, new GitReadPace(2, 10_000), t => t.kind === HostEventKind.Issue, async isNamed => {
-      reads.push([Date.now() - start, isNamed]);
+      reads.push(new StartedRead(Date.now() - start, isNamed));
       if (length > 0)
         await new Promise<void>(resolve => setTimeout(resolve, length));
     });
@@ -55,7 +65,7 @@ describe("GitNoticedRead", () => {
     source.notice(checks);
     await vi.advanceTimersByTimeAsync(5_000);
 
-    expect(reads).toEqual([[1_250, true]]);
+    expect(reads).toEqual([new StartedRead(1_250, true)]);
   });
 
   it("runs one read at a time, with a single one after it for all that was noticed meanwhile", async () => {
@@ -66,7 +76,7 @@ describe("GitNoticedRead", () => {
     source.notice(issue);
     await vi.advanceTimersByTimeAsync(9_000);
 
-    expect(reads).toEqual([[250, true], [3_500, true]]);
+    expect(reads).toEqual([new StartedRead(250, true), new StartedRead(3_500, true)]);
   });
 
   it("waits with the next read once the pace's reads have started within its time", async () => {
@@ -75,7 +85,7 @@ describe("GitNoticedRead", () => {
       await vi.advanceTimersByTimeAsync(1_000);
     }
 
-    expect(reads.map(([at]) => at)).toEqual([250, 1_250, 10_250, 11_250]);
+    expect(reads.map(t => t.at)).toEqual([250, 1_250, 10_250, 11_250]);
   });
 
   it("reads once the repository is covered, saying no notice asked for it, and tells whether it is covered", async () => {
@@ -86,7 +96,7 @@ describe("GitNoticedRead", () => {
     source.notice(issue);
     await vi.advanceTimersByTimeAsync(250);
 
-    expect([before, noticed.isCovered, reads]).toEqual([false, true, [[250, false], [500, true]]]);
+    expect([before, noticed.isCovered, reads]).toEqual([false, true, [new StartedRead(250, false), new StartedRead(500, true)]]);
   });
 
   it("drops the read that waits, and the one owed after a running read, when it stops", async () => {
@@ -102,6 +112,6 @@ describe("GitNoticedRead", () => {
     noticed.stop();
     await vi.advanceTimersByTimeAsync(10_000);
 
-    expect([watched, reads]).toEqual([[], [[1_250, true]]]);
+    expect([watched, reads]).toEqual([[], [new StartedRead(1_250, true)]]);
   });
 });

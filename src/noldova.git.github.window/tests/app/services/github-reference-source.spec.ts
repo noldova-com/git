@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostCommit, HostEventKey, HostEventKind, HostItem, HostPerson, HostReference,
+import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostChanges, HostCommit, HostEventKey, HostEventKind, HostItem, HostPerson, HostReference,
   HostRun, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitHostEvents } from "@noldova/git.window";
@@ -39,6 +39,9 @@ describe("GitHubReferenceSource", () => {
   const itemOf = (number: number, title: string = "Fix the greeting"): JsonValue =>
     new HostItem(new HostReference("git-github", "octocat", "hello-world", number), ReferenceKind.Issue, ReferenceState.Open, title, urlOf(number),
       new HostPerson("monalisa", null, null), Date.parse("2026-11-01T09:30:00.000Z"), null, 2, null).toJson();
+  const mergedOf = (number: number): JsonValue =>
+    new HostItem(new HostReference("git-github", "octocat", "hello-world", number), ReferenceKind.PullRequest, ReferenceState.Merged, "Fix the greeting", urlOf(number, "pull"), null,
+      Date.parse("2026-11-01T09:30:00.000Z"), Date.parse("2026-11-02T09:30:00.000Z"), 2, HostChanges.uncounted("fix", "main", "6dcb09b5b57875f334f61aebed695e2e4193db5e")).toJson();
   const numberOf = (parameters: JsonValue): number => HostReference.fromJson(parameters).number;
   const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
   const signedOut = HostSignIn.signedOut().toJson();
@@ -524,7 +527,40 @@ describe("GitHubReferenceSource", () => {
 
     await Wait.until(() => expect(reads()).toHaveLength(502));
     expect([kept === first, keptAgain === first, reads().at(-1)]).toEqual([true, true, 2]);
-    expect(notices.watched).toHaveLength(500);
+    expect(notices.watched).toHaveLength(100);
+  });
+
+  it("follows the 100 items named last, and reads one named again after it was left, once, if it can still change", async () => {
+    context.answerModule(readMethod, t => numberOf(t) === 2 ? mergedOf(2) : itemOf(numberOf(t)));
+    const notices = new NoticeSource();
+    onTestFinished(GitHostEvents.provide(new ReferenceContext(), notices));
+    notices.isCovering = true;
+    for (let number = 1; number <= 102; number++)
+      find(urlOf(number));
+    await Wait.until(() => expect(reads()).toHaveLength(102));
+    const noticeOf = (number: number): HostEventKey => new HostEventKey("github.com", "octocat/hello-world", HostEventKind.Issue, null, null, null, number);
+
+    notices.notice(noticeOf(1));
+    notices.notice(noticeOf(102));
+    await Wait.until(() => expect(reads().slice(102)).toEqual([102]));
+    for (const number of [2, 1, 1, 102])
+      find(urlOf(number));
+    await Wait.until(() => expect(reads().slice(103)).toEqual([1]));
+
+    expect(notices.watched).toHaveLength(100);
+  });
+
+  it("leaves an item it forgets, also one among commits, which nothing follows", async () => {
+    context.answerModule(readMethod, () => null).answerModule("git-github.readCommit", () => null);
+    const notices = new NoticeSource();
+    onTestFinished(GitHostEvents.provide(new ReferenceContext(), notices));
+    find(urlOf(1));
+    const before: number = notices.watched.length;
+    for (let number = 0; number < 500; number++)
+      find(`https://github.com/octocat/hello-world/commit/${number.toString(16).padStart(40, "0")}`);
+
+    expect([before, notices.watched.length]).toEqual([1, 0]);
+    await Wait.until(() => expect(context.methods.filter(t => t === "git-github.readCommit")).toHaveLength(500));
   });
 
   it("stops following GitHub and turns its chips plain when released, and has no source for a context it doesn't know", async () => {
@@ -575,20 +611,22 @@ describe("GitHubReferenceSource", () => {
       expect(items.map(t => shown(t)?.[2])).toEqual(["Read 2", "Read 2", "Read 1"]);
     });
 
-    it("reads only what is still open once the coverage begins, a closed one when a notice names it, and follows no commit or server", async () => {
-      context.answerModule(readMethod, t => numberOf(t) === 1 ? closedOf(1) : itemOf(numberOf(t))).answerModule(commitMethod, () => null);
-      const items = [1, 2].map(t => find(urlOf(t)));
+    it("reads all but merged items each time the coverage begins, since a closed one can open again, a merged one when a notice names it, and follows no commit or server", async () => {
+      context.answerModule(readMethod, t => [mergedOf(1), closedOf(2)][numberOf(t) - 1] ?? itemOf(numberOf(t))).answerModule(commitMethod, () => null);
+      const items = [1, 2, 3].map(t => find(urlOf(t)));
       find(`https://github.com/${path}/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e`);
       find("https://ghe.example.com/octocat/hello-world/issues/9");
-      await Wait.until(() => expect(items.map(t => shown(t)?.[1])).toEqual(["Closed", "Open"]));
+      await Wait.until(() => expect(items.map(t => shown(t)?.[1])).toEqual(["Merged", "Closed", "Open"]));
 
       const watched = notices.watched;
+      context.answerModule(readMethod, t => numberOf(t) === 1 ? mergedOf(1) : itemOf(numberOf(t)));
       notices.cover(path);
-      await Wait.until(() => expect(reads()).toEqual([1, 2, 2]));
-      notices.notice(noticeOf(HostEventKind.Issue, null, null, 1));
-      await Wait.until(() => expect(reads()).toEqual([1, 2, 2, 1]));
+      await Wait.until(() => expect(items.map(t => shown(t)?.[1])).toEqual(["Merged", "Open", "Open"]));
+      await Wait.until(() => expect(reads()).toEqual([1, 2, 3, 2, 3]));
+      notices.notice(noticeOf(HostEventKind.PullRequest, 1, null, null));
+      await Wait.until(() => expect(reads()).toEqual([1, 2, 3, 2, 3, 1]));
 
-      expect(watched).toEqual([path, path]);
+      expect(watched).toEqual([path, path, path]);
     });
 
     it("reads nothing again while signed out, puts an item that already waits for its turn in line once, and follows nothing once released", async () => {

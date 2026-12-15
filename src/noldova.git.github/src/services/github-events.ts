@@ -63,6 +63,10 @@ export class GitHubEvents {
       await this.signIn.restoreAsync();
   }
 
+  public accountsChanged(): void {
+    this.relay.lookAgain();
+  }
+
   public dispose(): void {
     this.relay.stop();
     this.signIn.dispose();
@@ -75,6 +79,8 @@ export class GitHubEvents {
       return;
     this.isSignedIn = isSignedIn;
     this.relay.restart();
+    if (!isSignedIn)
+      this.publisher.signedOut();
   }
 
   private onSignIn(): GitHubSignIn {

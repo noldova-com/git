@@ -37,7 +37,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private readonly log: (message: string) => void;
   private readonly watches: Map<string, number> = new Map<string, number>();
   private readonly idOf: Map<string, string> = new Map<string, string>();
-  private readonly pathOf: Map<string, string> = new Map<string, string>();
+  private readonly asking: Set<string> = new Set<string>();
   private readonly covered: Set<string> = new Set<string>();
   private resolving: AbortController = new AbortController();
   private connecting: AbortController = new AbortController();
@@ -48,6 +48,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private isAuthenticated: boolean = false;
   private attempts: number = 0;
   private stopTimer: (() => void) | null = null;
+  private lookups: number = 0;
+  private stopLookup: (() => void) | null = null;
 
   public constructor(address: string, sockets: IRelaySockets, token: IEventsToken, ids: IRepositoryIds, timers: IRelayTimers, listener: IRelayListener,
     log: (message: string) => void) {
@@ -86,8 +88,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     const id: string | undefined = this.idOf.get(path);
     if (!Object.isUndefined(id)) {
       this.idOf.delete(path);
-      this.pathOf.delete(id);
-      if (this.isAuthenticated)
+      if (this.isAuthenticated && this.pathsOf(id).length === 0)
         this.send({ [Resources.relayUnsubscribeField]: { [Resources.relayServerField]: Resources.host, [Resources.relayRepositoriesField]: [id] } });
     }
     if (this.covered.delete(path))
@@ -101,7 +102,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     this.resolving = new AbortController();
     this.disconnect();
     this.idOf.clear();
-    this.pathOf.clear();
+    this.asking.clear();
     this.watches.clear();
   }
 
@@ -110,6 +111,11 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
       return;
     this.disconnect();
     void this.connectAsync(this.connecting.signal);
+  }
+
+  public lookAgain(): void {
+    this.endLookups();
+    this.resolveMissing();
   }
 
   public opened(link: RelayLink): void {
@@ -146,13 +152,16 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   public closed(link: RelayLink, code: number): void {
     if (link !== this.link)
       return;
+    const sentToken: string | null = this.sentToken;
     this.link = null;
     this.pendingToken = null;
+    this.sentToken = null;
     this.isAuthenticated = false;
+    this.endLookups();
     this.uncover();
     this.log(Resources.formatRelayClosed(code));
-    if (code === Resources.relayCloseRefused && !Object.isNull(this.sentToken))
-      this.token.recheck(this.sentToken);
+    if (code === Resources.relayCloseRefused && !Object.isNull(sentToken))
+      this.token.recheck(sentToken);
     if (code === Resources.relayCloseTooMany)
       this.listener.limitReached();
     if (code === Resources.relayCloseAgain)
@@ -169,6 +178,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     this.attempts = 0;
     this.isConnecting = false;
     this.pendingToken = null;
+    this.sentToken = null;
+    this.endLookups();
     const link: RelayLink | null = this.link;
     this.link = null;
     this.isAuthenticated = false;
@@ -207,9 +218,12 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   private retry(signal: AbortSignal): void {
-    const spread: number = Math.min(Resources.relayLongestSpread, Resources.relayFirstSpread * 2 ** this.attempts);
+    this.wait(this.delayAfter(this.attempts), signal);
     this.attempts++;
-    this.wait(Resources.relayShortestWait + spread * this.timers.random(), signal);
+  }
+
+  private delayAfter(tries: number): number {
+    return Resources.relayShortestWait + Math.min(Resources.relayLongestSpread, Resources.relayFirstSpread * 2 ** tries) * this.timers.random();
   }
 
   private wait(delay: number, signal: AbortSignal): void {
@@ -219,31 +233,67 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     });
   }
 
+  private pathsOf(id: string): readonly string[] {
+    return [...this.idOf].filter(t => t[1] === id).map(t => t[0]);
+  }
+
+  private resolveMissing(): void {
+    for (const path of this.watches.keys())
+      if (!this.idOf.has(path) && !this.asking.has(path))
+        void this.resolveAsync(path, this.resolving.signal);
+  }
+
+  private endLookups(): void {
+    this.stopLookup?.();
+    this.stopLookup = null;
+    this.lookups = 0;
+  }
+
+  private planLookup(): void {
+    if (!this.isAuthenticated || !Object.isNull(this.stopLookup) || this.lookups >= Resources.relayLookupLimit)
+      return;
+    this.stopLookup = this.timers.start(this.delayAfter(this.lookups), () => {
+      this.stopLookup = null;
+      this.resolveMissing();
+    });
+    this.lookups++;
+  }
+
   private async resolveAsync(path: string, signal: AbortSignal): Promise<void> {
-    let id: string | null;
+    this.asking.add(path);
+    let id: string | null = null;
     try {
       id = await this.ids.idOfAsync(path, signal);
     }
     catch (error) {
       if (!signal.aborted)
         this.log(Resources.formatRelayRepositoryUnread(path, String(error)));
+    }
+    if (signal.aborted)
+      return;
+    this.asking.delete(path);
+    if (!this.watches.has(path))
+      return;
+    if (Object.isNull(id)) {
+      this.planLookup();
       return;
     }
-    if (signal.aborted || Object.isNull(id) || !this.watches.has(path))
-      return;
+    const isCovered: boolean = this.pathsOf(id).some(t => this.covered.has(t));
     this.idOf.set(path, id);
-    this.pathOf.set(id, path);
-    if (this.isAuthenticated)
+    if (isCovered)
+      this.cover([id]);
+    else if (this.isAuthenticated)
       this.subscribe([id]);
   }
 
   private authenticated(): void {
     this.isAuthenticated = true;
     this.attempts = 0;
-    const ids: string[] = [...this.idOf.values()];
+    const ids: string[] = [...new Set<string>(this.idOf.values())];
     if (ids.length > 0)
       this.subscribe(ids);
     this.listener.connected();
+    this.resolveMissing();
   }
 
   private subscribe(ids: readonly string[]): void {
@@ -251,26 +301,27 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   private subscribed(reader: JsonReader): void {
-    let changed: boolean = false;
-    for (const id of reader.readStringArray(Resources.relayRepositoriesField)) {
-      const path: string | undefined = this.pathOf.get(id);
-      if (!Object.isUndefined(path) && !this.covered.has(path)) {
-        this.covered.add(path);
-        changed = true;
-      }
-    }
-    if (changed)
-      this.listener.coverageChanged([...this.covered]);
+    this.cover(reader.readStringArray(Resources.relayRepositoriesField));
+  }
+
+  private cover(ids: readonly string[]): void {
+    const added: readonly string[] = ids.flatMap(t => this.pathsOf(t)).filter(t => !this.covered.has(t));
+    if (added.length === 0)
+      return;
+    for (const path of added)
+      this.covered.add(path);
+    this.listener.coverageChanged([...this.covered]);
   }
 
   private noticed(reader: JsonReader): void {
-    const path: string | undefined = this.pathOf.get(reader.readString(Resources.relayRepositoryField));
+    const paths: readonly string[] = this.pathsOf(reader.readString(Resources.relayRepositoryField));
     const kind: HostEventKind | undefined = GitHubEventsRelay.KINDS.get(reader.readString(Resources.relayKindField));
-    if (Object.isUndefined(path) || Object.isUndefined(kind) || reader.readString(Resources.relayServerField) !== Resources.host)
+    if (Object.isUndefined(kind) || reader.readString(Resources.relayServerField) !== Resources.host)
       return;
-    this.listener.noticed(new HostEventKey(Resources.host, path, kind, reader.readNullableInteger(Resources.relayPullRequestField),
-      reader.readNullableString(Resources.relayCommitField), reader.readNullableString(Resources.relayRunField),
-      reader.readNullableInteger(Resources.relayIssueField)));
+    for (const path of paths)
+      this.listener.noticed(new HostEventKey(Resources.host, path, kind, reader.readNullableInteger(Resources.relayPullRequestField),
+        reader.readNullableString(Resources.relayCommitField), reader.readNullableString(Resources.relayRunField),
+        reader.readNullableInteger(Resources.relayIssueField)));
   }
 
   private send(message: JsonObject): void {

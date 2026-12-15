@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest";
 
 import { GitHubHostEvents } from "../../../src/app/services/github-host-events.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../fixtures/window-failure.fixture.ts";
 
 const commit: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
@@ -36,6 +38,15 @@ class HeardEvents implements IHostEventsListener {
   }
 }
 
+class ThrowingListener implements IHostEventsListener {
+  public noticed(): void {
+    throw new RangeError("listener");
+  }
+
+  public covered(): void {
+  }
+}
+
 class EventsCase {
   public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
@@ -45,6 +56,7 @@ class EventsCase {
   public constructor() {
     this.requests.always(GitHubNames.watchEventsMethod, null);
     this.requests.always(GitHubNames.unwatchEventsMethod, null);
+    this.requests.always(GitHubNames.readEventsStateMethod, null);
     this.events = new GitHubHostEvents(this.context);
   }
 
@@ -74,7 +86,8 @@ describe("GitHubHostEvents", () => {
     await Promise.resolve();
 
     const query = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
-    expect([test.requests.methods, test.requests.payloads]).toEqual([[GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod], [query, query]]);
+    expect([test.requests.methods, test.requests.payloads]).toEqual([[GitHubNames.readEventsStateMethod, GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod],
+      [null, query, query]]);
   });
 
   it("tells each notice to the listeners of its repository only, and stops telling after the window part stops", () => {
@@ -102,30 +115,73 @@ describe("GitHubHostEvents", () => {
     test.events.watch("github.com", "octocat/spoon-knife", test.listener("other"));
     const covered: boolean[] = [test.events.covers("github.com", "octocat/hello-world")];
 
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world"], 1).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world"]).toJson());
     covered.push(test.events.covers("github.com", "octocat/hello-world"), test.events.covers("github.example.com", "octocat/hello-world"),
       test.events.covers("github.com", "octocat/spoon-knife"));
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", [], 1).toJson());
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.example.com", ["octocat/hello-world"], 5).toJson());
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world"], 2).toJson());
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world", "octocat/spoon-knife", "octocat/other"], 2).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", []).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.example.com", ["octocat/hello-world"]).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world"]).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world", "octocat/spoon-knife", "octocat/other"]).toJson());
     covered.push(test.events.covers("github.com", "octocat/hello-world"));
 
     expect([covered, test.heard]).toEqual([[false, true, false, false, true], ["shared covered github.com/octocat/hello-world", "shared covered github.com/octocat/hello-world",
       "shared covered github.com/octocat/spoon-knife", "other covered github.com/octocat/spoon-knife"]]);
   });
 
+  it("starts with the state the main process has already, so a window opened later is covered too, and tells its listeners", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: RequestAnswers = new RequestAnswers(context);
+    requests.always(GitHubNames.watchEventsMethod, null);
+    requests.answer(GitHubNames.readEventsStateMethod, new HostEventsState("github.com", ["octocat/hello-world"]).toJson());
+    const events: GitHubHostEvents = new GitHubHostEvents(context);
+    const heard: string[] = [];
+    events.watch("github.com", "octocat/hello-world", new HeardEvents("first", heard));
+    await Wait.until(() => expect(heard).toHaveLength(1));
+
+    expect([events.covers("github.com", "octocat/hello-world"), heard]).toEqual([true, ["first covered github.com/octocat/hello-world"]]);
+  });
+
+  it("keeps a state it heard before its first read was answered, drops an answer after it stops, and logs a read that fails or can't be read", async () => {
+    const answers: boolean[] = [];
+    const contexts: FakeWindowPartContext[] = [];
+    const answered = new HostEventsState("github.com", ["octocat/hello-world"]).toJson();
+    for (const before of [(events: GitHubHostEvents, context: FakeWindowPartContext): void => {
+      events.covers("github.com", "octocat/hello-world");
+      context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", []).toJson());
+    }, (events: GitHubHostEvents): void => events.stop()]) {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const requests: RequestAnswers = new RequestAnswers(context);
+      const release = requests.hold(GitHubNames.readEventsStateMethod);
+      const events: GitHubHostEvents = new GitHubHostEvents(context);
+      before(events, context);
+      release(answered);
+      await requests.answered[0];
+      await Promise.resolve();
+      answers.push(events.covers("github.com", "octocat/hello-world"));
+      contexts.push(context);
+    }
+    const failed: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(failed).fail(GitHubNames.readEventsStateMethod, new WindowFailure("The runtime stopped."));
+    const unread: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(unread).answer(GitHubNames.readEventsStateMethod, { host: "github.com" });
+    for (const context of [failed, unread]) {
+      new GitHubHostEvents(context);
+      await Wait.until(() => expect(context.callsOf("log")).toHaveLength(1));
+    }
+
+    expect([answers, contexts.map(t => t.callsOf("log").length)]).toEqual([[false, false], [0, 0]]);
+    expect([failed, unread].map(t => String(t.callsOf("log")[0]?.[0]).split(":")[0])).toEqual([`The GitHub module's ${GitHubNames.readEventsStateMethod} request failed`,
+      `The GitHub module's ${GitHubNames.readEventsStateMethod} event couldn't be read`]);
+  });
+
   it("logs an event it can't read and a watch the main process fails, and lets other errors through", async () => {
     const test: EventsCase = new EventsCase();
     const failing: EventsCase = new EventsCase();
     failing.requests.fail(GitHubNames.watchEventsMethod, new WindowFailure("The runtime stopped."));
-    const thrower: IHostEventsListener = { noticed: () => {
-      throw new RangeError("listener");
-    }, covered: () => undefined };
-    test.events.watch("github.com", "octocat/hello-world", thrower);
+    test.events.watch("github.com", "octocat/hello-world", new ThrowingListener());
 
     test.context.raiseEvent(GitHubNames.eventsNoticedEvent, { host: "github.com" });
-    test.context.raiseEvent(GitHubNames.eventsChangedEvent, { host: "github.com", covered: ["a/b"], connections: -1 });
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, { host: "github.com", covered: ["a/b", "a/b"], isOverLimit: false });
     failing.events.watch("github.com", "octocat/hello-world", failing.listener("first"));
     await Promise.resolve();
     await Promise.resolve();
@@ -136,5 +192,23 @@ describe("GitHubHostEvents", () => {
       `The GitHub module's ${GitHubNames.eventsChangedEvent} event couldn't be read`]);
     expect(failing.context.callsOf("log").map(t => String(t[0]))).toEqual([
       `The GitHub module's ${GitHubNames.watchEventsMethod} request failed: WindowFailure: The runtime stopped.`]);
+  });
+
+  it("passes on a failure of its first read or of a watch that isn't the window's", async () => {
+    const test: EventsCase = new EventsCase();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const unread: TypeError = new TypeError("Unread.");
+    const unwatched: TypeError = new TypeError("Unwatched.");
+    new RequestAnswers(context).fail(GitHubNames.readEventsStateMethod, unread);
+    test.requests.fail(GitHubNames.watchEventsMethod, unwatched);
+
+    const first: Promise<unknown> = UnhandledRejections.nextAsync();
+    new GitHubHostEvents(context);
+    const errors: unknown[] = [await first];
+    const second: Promise<unknown> = UnhandledRejections.nextAsync();
+    test.events.watch("github.com", "octocat/hello-world", test.listener("first"));
+    errors.push(await second);
+
+    expect([errors, context.callsOf("log"), test.context.callsOf("log")]).toEqual([[unread, unwatched], [], []]);
   });
 });

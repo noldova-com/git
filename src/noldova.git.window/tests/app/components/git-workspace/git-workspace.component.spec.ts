@@ -39,6 +39,7 @@ import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
 import { GitWorkspaceSorts } from "../../../../src/app/services/git-workspace-sorts.ts";
+import { FollowedHost } from "../../../fixtures/followed-host.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitWorkspaceComponent", () => {
@@ -585,7 +586,7 @@ describe("GitWorkspaceComponent", () => {
       localStorage.removeItem("git.cloneParent");
       GitCloneFolders.restore();
     });
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
     TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
     const failures: unknown[] = [];
     const refused = (event: PromiseRejectionEvent): void => {
@@ -1049,6 +1050,23 @@ describe("GitWorkspaceComponent", () => {
     visible.visibleChange.emit(false);
 
     expect([screen.folders("git.watch"), screen.folders("git.unwatch")]).toEqual([["/work/a"], ["/work/a"]]);
+  });
+
+  it("follows its repositories' pull requests and review requests while it's open, each repository's once, and leaves them when it closes", async () => {
+    const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/site", RemoteTransport.Https);
+    const host: FollowedHost = new FollowedHost();
+    onTestFinished(GitPullRequests.provide(new FakeWindowPartContext(), host));
+    const status: JsonValue = GitFixtures.status([], null, { remote }).toJson();
+    const workspace: GitWorkspace = fresh("/work/site", "/work/copy", "/work/plain");
+    const screen: Screen = Screen.render(workspace.id, { "/work/site": status, "/work/copy": status });
+    await screen.untilAsync(() => host.calls.length === 2);
+
+    const followed: readonly string[] = [...host.calls].sort();
+    screen.fixture.destroy();
+
+    const list: string = followed[0]?.slice("follow ".length) ?? "";
+    expect([followed.length, list.endsWith(" example-owner/site"), followed[1]]).toEqual([2, true, "follow reviews example-owner/site"]);
+    expect(host.calls.slice(2).sort()).toEqual([`leave ${list}`, "leave reviews example-owner/site"]);
   });
 
   it("shows each branch's open pull request, its checks and the repository's open count once its row is on screen, reads them again when the window takes the focus, and opens one", async () => {

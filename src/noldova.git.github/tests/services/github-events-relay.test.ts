@@ -258,7 +258,7 @@ describe("GitHubEventsRelay", () => {
     assert.deepEqual([test.token.reads, test.sockets.opened.length, test.timers.started.length], [1, 1, 1]);
   });
 
-  it("logs a repository whose id can't be read, never subscribes one the host doesn't answer, and drops an id read after its watch ends", async () => {
+  it("logs a repository whose id can't be read each time it asks, never subscribes one the host doesn't answer, and drops an id read after its watch ends", async () => {
     const test: RelayCase = new RelayCase();
     const late: Pending<string | null> = new Pending<string | null>();
     test.ids.ids.set("octocat/broken", new RangeError("api"));
@@ -271,7 +271,105 @@ describe("GitHubEventsRelay", () => {
     await Settle.allAsync();
 
     assert.deepEqual(test.sockets.last.sent, [{ authenticate: { v: 1, server: "github.com", token: "events-token" } }]);
-    assert.deepEqual(test.logged, ["The GitHub events relay doesn't follow octocat/broken, since the repository couldn't be read: RangeError: api"]);
+    const unread: string = "The GitHub events relay doesn't follow octocat/broken, since the repository couldn't be read: RangeError: api";
+    assert.deepEqual([test.logged, test.timers.started.map(t => t.delay)], [[unread, unread], [6_000]]);
+  });
+
+  it("looks a repository's id up again after growing waits while connected, and subscribes it once GitHub answers", async () => {
+    const test: RelayCase = new RelayCase();
+    test.ids.ids.set("octocat/later", new RangeError("api"));
+    await test.connectAsync("octocat/later");
+    await Settle.allAsync();
+    test.timers.fire();
+    await Settle.allAsync();
+
+    test.ids.ids.set("octocat/later", "42");
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["42"], refused: [] } });
+
+    assert.deepEqual(test.sockets.last.sent.slice(1), [{ subscribe: { server: "github.com", repositories: ["42"] } }]);
+    assert.deepEqual([test.timers.started.map(t => t.delay), test.relay.covers("octocat/later")], [[6_000, 11_000], true]);
+  });
+
+  it("gives up looking an id up after five more tries, until the accounts change or it connects again", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/missing");
+    await Settle.allAsync();
+    for (let index = 0; index < 5; index++) {
+      test.timers.fire();
+      await Settle.allAsync();
+    }
+    const tried: readonly number[] = test.timers.started.map(t => t.delay);
+
+    test.relay.lookAgain();
+    await Settle.allAsync();
+    const afterChange: readonly number[] = test.timers.started.slice(5).map(t => t.delay);
+    test.sockets.last.handler.closed(4003);
+    const isStopped: boolean | undefined = test.timers.started[5]?.isStopped;
+    test.timers.fire();
+    await Settle.allAsync();
+    test.ids.ids.set("octocat/missing", "42");
+    test.sockets.last.handler.opened();
+    test.sockets.last.answer({ authenticated: { server: "github.com" } });
+    await Settle.allAsync();
+
+    assert.deepEqual([tried, afterChange, isStopped], [[6_000, 11_000, 21_000, 41_000, 81_000], [6_000], true]);
+    assert.deepEqual(test.sockets.last.sent.slice(1), [{ subscribe: { server: "github.com", repositories: ["42"] } }]);
+  });
+
+  it("follows two paths of one repository by its one id, whichever is read first, and unsubscribes it only after the last of them goes", async () => {
+    const test: RelayCase = new RelayCase();
+    const late: Pending<string | null> = new Pending<string | null>();
+    test.ids.ids.set("octocat/old-name", late);
+    await test.connectAsync("octocat/hello-world", "octocat/old-name", "octocat/spoon-knife");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269", "1300192"], refused: [] } });
+
+    late.resolve("1296269");
+    await Settle.allAsync();
+    test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit: null, run: null, issue: null });
+    test.relay.unwatch("octocat/hello-world");
+    const isStillCovered: boolean = test.relay.covers("octocat/old-name");
+    const sentBefore: number = test.sockets.last.sent.length;
+    test.relay.unwatch("octocat/old-name");
+
+    assert.deepEqual([isStillCovered, sentBefore], [true, 2]);
+    assert.deepEqual(test.sockets.last.sent.slice(1), [{ subscribe: { server: "github.com", repositories: ["1296269", "1300192"] } },
+      { unsubscribe: { server: "github.com", repositories: ["1296269"] } }]);
+    assert.deepEqual(test.listener.heard.filter(t => t.startsWith("noticed")).map(t => JSON.parse(t.slice("noticed ".length)).path),
+      ["octocat/hello-world", "octocat/old-name"]);
+  });
+
+  it("subscribes a repository again when its second path is read only after the first one went", async () => {
+    const test: RelayCase = new RelayCase();
+    const late: Pending<string | null> = new Pending<string | null>();
+    test.ids.ids.set("octocat/old-name", late);
+    await test.connectAsync("octocat/hello-world", "octocat/old-name");
+
+    test.relay.unwatch("octocat/hello-world");
+    late.resolve("1296269");
+    await Settle.allAsync();
+
+    const subscribe = { subscribe: { server: "github.com", repositories: ["1296269"] } };
+    assert.deepEqual(test.sockets.last.sent.slice(1), [subscribe, { unsubscribe: { server: "github.com", repositories: ["1296269"] } }, subscribe]);
+  });
+
+  it("doesn't have a token checked when the connection that follows it is refused before it sent its own", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+    test.sockets.last.handler.closed(4003);
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.closed(4001);
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.opened();
+
+    test.relay.restart();
+    await Settle.allAsync();
+    test.sockets.last.handler.closed(4001);
+
+    assert.deepEqual([test.sockets.opened.length, test.token.rechecked], [4, []]);
   });
 
   it("stops quietly: it drops pending reads, ignores the old connection's callbacks and connects again from scratch", async () => {

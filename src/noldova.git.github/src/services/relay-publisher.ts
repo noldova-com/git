@@ -18,7 +18,6 @@ export class RelayPublisher implements IRelayListener {
   private readonly changes: EventChannel;
   private readonly reads: GitHubReads;
   private covered: readonly string[] = [];
-  private connections: number = 0;
   private isOverLimit: boolean = false;
 
   public constructor(notices: EventChannel, changes: EventChannel, reads: GitHubReads) {
@@ -28,7 +27,7 @@ export class RelayPublisher implements IRelayListener {
   }
 
   public get state(): HostEventsState {
-    return new HostEventsState(Resources.host, this.covered, this.connections, this.isOverLimit);
+    return new HostEventsState(Resources.host, this.covered, this.isOverLimit);
   }
 
   public noticed(key: HostEventKey): void {
@@ -37,9 +36,7 @@ export class RelayPublisher implements IRelayListener {
   }
 
   public connected(): void {
-    this.connections++;
-    this.isOverLimit = false;
-    this.changes.publish(this.state.toJson());
+    this.endLimit();
   }
 
   public limitReached(): void {
@@ -49,10 +46,21 @@ export class RelayPublisher implements IRelayListener {
     this.changes.publish(this.state.toJson());
   }
 
+  public signedOut(): void {
+    this.endLimit();
+  }
+
   public coverageChanged(covered: readonly string[]): void {
     for (const path of covered.filter(t => !this.covered.includes(t)))
       this.reads.covered(Resources.host, path);
     this.covered = [...covered];
+    this.changes.publish(this.state.toJson());
+  }
+
+  private endLimit(): void {
+    if (!this.isOverLimit)
+      return;
+    this.isOverLimit = false;
     this.changes.publish(this.state.toJson());
   }
 }

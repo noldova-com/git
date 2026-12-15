@@ -92,6 +92,7 @@ export class Resources {
   public static readonly relayShortestWait: number = 1_000;
   public static readonly relayFirstSpread: number = 10_000;
   public static readonly relayLongestSpread: number = 300_000;
+  public static readonly relayLookupLimit: number = 5;
   public static readonly relayAuthenticateField: string = "authenticate";
   public static readonly relayAuthenticatedField: string = "authenticated";
   public static readonly relaySubscribeField: string = "subscribe";

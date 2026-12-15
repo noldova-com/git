@@ -72,18 +72,18 @@ describe("GitHubReferenceRead", () => {
     expect([failed, kept, stopped]).toEqual([[true, null], [false, true, read], [true, null]]);
   });
 
-  it("counts as open until an answer says otherwise, and again once it stops", () => {
+  it("counts as able to change until an answer says otherwise, and again once it stops", () => {
     const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
-    const open: boolean[] = [item.isOpen];
+    const canChange: boolean[] = [item.canChange];
 
     item.show(item.start(), read, false);
-    open.push(item.isOpen);
+    canChange.push(item.canChange);
     item.show(item.start(), read);
-    open.push(item.isOpen);
+    canChange.push(item.canChange);
     item.show(item.start(), read, false);
     item.stop();
-    open.push(item.isOpen);
+    canChange.push(item.canChange);
 
-    expect(open).toEqual([true, false, true, true]);
+    expect(canChange).toEqual([true, false, true, true]);
   });
 });

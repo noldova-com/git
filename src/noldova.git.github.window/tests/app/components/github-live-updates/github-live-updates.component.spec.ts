@@ -15,10 +15,11 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { DeviceCode, HostAccount, HostEventsState, HostSignIn, SignInFailure } from "@noldova/git.hosting.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubLiveUpdatesComponent } from "../../../../src/app/components/github-live-updates/github-live-updates.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
 const code: DeviceCode = new DeviceCode("WDJB-MJHT", "https://github.com/login/device", Date.now() + 872_000);
@@ -45,7 +46,7 @@ class Page {
     return writer instanceof ClipboardWriterFixture ? writer.texts : [];
   }
 
-  public async openAsync(first: HostSignIn | null, state: JsonObject | null = new HostEventsState("github.com", [], 0).toJson()): Promise<this> {
+  public async openAsync(first: HostSignIn | null, state: JsonObject | null = new HostEventsState("github.com", []).toJson()): Promise<this> {
     this.requests.answer(GitHubNames.readEventsSignInMethod, Object.isNull(first) ? null : first.toJson());
     this.requests.always(GitHubNames.readEventsStateMethod, state);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
@@ -75,6 +76,10 @@ class Page {
 }
 
 describe("GitHubLiveUpdatesComponent", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows nothing while the main process answers that live updates are off", async () => {
     const page = await new Page().openAsync(null);
     page.context.raiseEvent(GitHubNames.eventsSignInChangedEvent, signedIn.toJson());
@@ -97,7 +102,8 @@ describe("GitHubLiveUpdatesComponent", () => {
     await page.clickAsync("Turn off");
 
     expect(off).toEqual(["Live updates", "Pull requests and checks refresh as soon as GitHub reports a change, rather than every few minutes. Turning this on"
-      + " signs in to Noldova's events app on GitHub, which can only see which repositories you can read.", "Turn on"]);
+      + " signs you in to Noldova's events app on GitHub. Where it's installed, the app can read issues, pull requests, Actions, checks and commit statuses, but not code, and it"
+      + " can't change anything. Noldova's relay uses your sign-in only to see which repositories you can read, and passes on what changed, by number and commit.", "Turn on"]);
     expect(waiting).toEqual(["Live updates", "WDJB-MJHT", "Copy code", "Open the page again", "Cancel"]);
     expect(on).toEqual(["Live updates", "On as octocat. Repositories where Noldova's events app is installed refresh as soon as GitHub reports a change.",
       "Turn off"]);
@@ -108,7 +114,7 @@ describe("GitHubLiveUpdatesComponent", () => {
   });
 
   it("says that live updates can't take all of the person's repositories, from its first read and from each change", async () => {
-    const [over, connected] = [new HostEventsState("github.com", [], 0, true).toJson(), new HostEventsState("github.com", [], 1).toJson()];
+    const [over, connected] = [new HostEventsState("github.com", [], true).toJson(), new HostEventsState("github.com", []).toJson()];
     const page = await new Page().openAsync(signedIn, over);
     const notes = [page.texts("p")];
     for (const state of [connected, over, { host: "github.com" }]) {
@@ -131,8 +137,8 @@ describe("GitHubLiveUpdatesComponent", () => {
     page.fixture = TestBed.createComponent(GitHubLiveUpdatesComponent);
     page.fixture.detectChanges();
     await Promise.resolve();
-    page.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", [], 0, true).toJson());
-    answer(new HostEventsState("github.com", [], 0).toJson());
+    page.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", [], true).toJson());
+    answer(new HostEventsState("github.com", []).toJson());
     await page.settleAsync();
     expect(page.texts("p")[0]).toContain("but GitHub is read every few minutes instead");
 
@@ -175,6 +181,78 @@ describe("GitHubLiveUpdatesComponent", () => {
     await page.settleAsync();
 
     expect([page.element.querySelector("section"), page.logs.length]).toEqual([null, 1]);
+  });
+
+  it("counts down to the code's expiry each second, and asks the person to enter a code the clipboard refused", async () => {
+    vi.useFakeTimers({ now: code.expiresAt - 872_000, toFake: ["Date", "setInterval", "clearInterval"] });
+    const page = await new Page().openAsync(HostSignIn.waiting(code));
+    const writer = TestBed.inject(ClipboardWriter);
+    if (writer instanceof ClipboardWriterFixture)
+      writer.answer = (): Promise<boolean> => Promise.resolve(false);
+    await page.clickAsync("Copy code");
+    const first = page.texts("p, [role=timer]");
+
+    vi.advanceTimersByTime(1_000);
+    await page.settleAsync();
+
+    expect([first, page.texts("[role=timer]")]).toEqual([["Enter this code at github.com/login/device.", "Waiting for GitHub. The code expires in 14:32."],
+      ["Waiting for GitHub. The code expires in 14:31."]]);
+  });
+
+  it("opens nothing when turning live updates on answers without a code, and says why", async () => {
+    const page = await new Page().openAsync(HostSignIn.signedOut());
+    page.requests.answer(GitHubNames.startEventsSignInMethod, HostSignIn.signedOut(SignInFailure.Unreachable).toJson());
+    await page.clickAsync("Turn on");
+
+    expect([page.clipboard, page.texts("[role=alert] .nol-git-github-strong").length]).toEqual([[], 1]);
+  });
+
+  it("keeps a change it heard while a request was out, also one in the same state", async () => {
+    const page = await new Page().openAsync(HostSignIn.signedOut());
+    const release = page.requests.hold(GitHubNames.startEventsSignInMethod);
+    const other = new DeviceCode("QXRT-PLMN", code.verificationUri, code.expiresAt);
+    page.context.answer("openLinkAsync", async () => undefined);
+    const clicked = page.clickAsync("Turn on");
+    await page.requests.askedAsync(3);
+    page.context.raiseEvent(GitHubNames.eventsSignInChangedEvent, HostSignIn.waiting(code).toJson());
+    page.context.raiseEvent(GitHubNames.eventsSignInChangedEvent, HostSignIn.waiting(other).toJson());
+    release(HostSignIn.waiting(code).toJson());
+    await clicked;
+    await page.settleAsync();
+
+    expect(page.texts(".nol-git-github-code")).toEqual(["QXRT-PLMN"]);
+  });
+
+  it("passes on a failure of a request or a link that isn't the window's", async () => {
+    const failures: unknown[] = [];
+    const unexpected = new TypeError("Unexpected.");
+    for (const fail of [(page: Page): void => page.requests.fail(GitHubNames.readEventsSignInMethod, unexpected), (page: Page): void => page.requests.fail(GitHubNames.readEventsStateMethod, unexpected)]) {
+      const page = new Page();
+      fail(page);
+      const rejected = UnhandledRejections.nextAsync();
+      await page.openAsync(signedIn);
+      failures.push(await rejected, page.logs.length);
+      TestBed.resetTestingModule();
+    }
+    const opened = await new Page().openAsync(HostSignIn.waiting(code));
+    opened.context.answer("openLinkAsync", () => Promise.reject(unexpected));
+    const rejected = UnhandledRejections.nextAsync();
+    await opened.clickAsync("Open the page again");
+    failures.push(await rejected, opened.logs.length);
+
+    expect(failures).toEqual([unexpected, 0, unexpected, 0, unexpected, 0]);
+  });
+
+  it("passes on a failure to read an event that isn't the event's shape", async () => {
+    const page = await new Page().openAsync(signedIn);
+    const payload = { get host(): string {
+      throw new RangeError("Unexpected.");
+    }, get state(): string {
+      throw new RangeError("Unexpected.");
+    } };
+
+    for (const event of [GitHubNames.eventsChangedEvent, GitHubNames.eventsSignInChangedEvent])
+      expect(() => page.context.raiseEvent(event, payload)).toThrow("Unexpected.");
   });
 
   it("shows a link that didn't open as a failure and logs it", async () => {

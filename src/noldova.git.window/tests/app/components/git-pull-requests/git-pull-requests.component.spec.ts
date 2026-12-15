@@ -13,7 +13,7 @@ import { DatePattern, FailureCode } from "@noldova/desktop.protocol";
 import { LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitPullRequestsComponent } from "../../../../src/app/components/git-pull-requests/git-pull-requests.component.ts";
 import type { IGitPullRequests } from "../../../../src/app/interfaces/i-git-pull-requests.ts";
@@ -38,6 +38,12 @@ describe("GitPullRequestsComponent", () => {
     readonly handled: unknown[];
   }
 
+  let isShown: WritableSignal<boolean>;
+
+  beforeEach(() => {
+    isShown = signal(true);
+  });
+
   const mount = async (host: Partial<IGitPullRequests> = {}): Promise<IMounted> => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const list: WritableSignal<GitPullRequestList | null> = signal<GitPullRequestList | null>(null);
@@ -47,7 +53,7 @@ describe("GitPullRequestsComponent", () => {
       claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
       listFor: () => list, refresh: (folder, remote) => refreshed.push(`${folder} ${remote.path ?? ""}`), ...host
     }));
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: isShown }] });
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
     const fixture: ComponentFixture<GitPullRequestsComponent> = TestBed.createComponent(GitPullRequestsComponent);
     fixture.componentRef.setInput("folder", "/work/site");
@@ -114,6 +120,30 @@ describe("GitPullRequestsComponent", () => {
       ["/work/site example-owner/example-repository"],
       ["/work/site example-owner/example-repository", "/work/other example-owner/example-repository", "/work/other example-owner/fork", "/work/other example-owner/fork"]
     ]);
+  });
+
+  it("has the host follow the list while the page shows it, and leave it when the page hides, shows another remote or closes", async () => {
+    const calls: string[] = [];
+    const mounted: IMounted = await mount({ follow: (folder, remote) => {
+      const list: string = `${folder} ${remote.path ?? ""}`;
+      calls.push(`follow ${list}`);
+      return () => calls.push(`leave ${list}`);
+    } });
+
+    isShown.set(false);
+    await mounted.fixture.whenStable();
+    isShown.set(true);
+    await mounted.fixture.whenStable();
+    mounted.fixture.componentRef.setInput("remote", remoteOf("example-owner/fork"));
+    await mounted.fixture.whenStable();
+    mounted.fixture.componentRef.setInput("remote", new GitRemote("origin", "gitlab.com", "example-owner/fork", RemoteTransport.Https));
+    await mounted.fixture.whenStable();
+    mounted.fixture.componentRef.setInput("remote", remoteOf());
+    await mounted.fixture.whenStable();
+    mounted.fixture.destroy();
+
+    const [first, fork] = ["/work/site example-owner/example-repository", "/work/site example-owner/fork"];
+    expect(calls).toEqual([`follow ${first}`, `leave ${first}`, `follow ${first}`, `leave ${first}`, `follow ${fork}`, `leave ${fork}`, `follow ${first}`, `leave ${first}`]);
   });
 
   it("says the host reads until it answers, keeps the last rows while it reads again, says when there are none, and offers a signed-out host's sign-in in Settings", async () => {

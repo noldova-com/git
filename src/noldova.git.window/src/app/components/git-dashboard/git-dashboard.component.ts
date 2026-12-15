@@ -21,7 +21,8 @@ import { GitWorkspaceComponent } from "../git-workspace/git-workspace.component.
   styleUrl: "./git-dashboard.component.css",
   providers: [
     { provide: WindowPartTokens.context, useFactory: (): IWindowPartContext => GitWindowContext.current() },
-    { provide: WindowPartTokens.activeDocument, useValue: signal(true) }
+    { provide: WindowPartTokens.activeDocument, useValue: signal(true) },
+    { provide: WindowPartTokens.shown, useValue: signal(true) }
   ]
 })
 export class GitDashboardComponent {

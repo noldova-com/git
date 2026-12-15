@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { IRelaySocket } from "../interfaces/i-relay-socket.ts";
 import type { IRelaySocketHandler } from "../interfaces/i-relay-socket-handler.ts";
 import { Resources } from "../resources.ts";
@@ -17,7 +19,7 @@ export class WebRelaySocket implements IRelaySocket {
     this.socket = socket;
     socket.addEventListener("open", () => handler.opened());
     socket.addEventListener("message", event => {
-      if (typeof event.data === "string")
+      if (Object.isString(event.data))
         handler.message(event.data);
     });
     socket.addEventListener("close", event => handler.closed(event.code));

@@ -16,7 +16,7 @@ export class GitHubReferenceRead {
   private readonly shown: WritableSignal<LinkReference | null>;
   private attempt: number = 0;
   private isAnswered: boolean = false;
-  private isOpenAnswer: boolean = true;
+  private canChangeAnswer: boolean = true;
 
   public readonly reference: HostReference | HostActivityReference;
   public readonly pending: LinkReference;
@@ -31,8 +31,8 @@ export class GitHubReferenceRead {
     return this.shown.asReadonly();
   }
 
-  public get isOpen(): boolean {
-    return this.isOpenAnswer;
+  public get canChange(): boolean {
+    return this.canChangeAnswer;
   }
 
   public start(): number {
@@ -44,15 +44,15 @@ export class GitHubReferenceRead {
   public stop(): void {
     this.attempt++;
     this.isAnswered = false;
-    this.isOpenAnswer = true;
+    this.canChangeAnswer = true;
     this.shown.set(null);
   }
 
-  public show(attempt: number, item: LinkReference | null, isOpen: boolean = true): boolean {
+  public show(attempt: number, item: LinkReference | null, canChange: boolean = true): boolean {
     if (attempt !== this.attempt)
       return false;
     this.isAnswered = true;
-    this.isOpenAnswer = isOpen;
+    this.canChangeAnswer = canChange;
     this.shown.set(item);
     return true;
   }

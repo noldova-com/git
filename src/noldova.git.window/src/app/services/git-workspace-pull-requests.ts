@@ -14,6 +14,7 @@ import { GitPullRequestState } from "../enums/git-pull-request-state.ts";
 import { GitPullRequestsState } from "../enums/git-pull-requests-state.ts";
 import type { IGitPullRequests } from "../interfaces/i-git-pull-requests.ts";
 import { GitBranchPullRequest } from "../models/git-branch-pull-request.ts";
+import { GitFollowedList } from "../models/git-followed-list.ts";
 import type { GitPullRequestList } from "../models/git-pull-request-list.ts";
 import type { GitPullRequestRow } from "../models/git-pull-request-row.ts";
 import type { GitRepositorySummary } from "../models/git-repository-summary.ts";
@@ -166,6 +167,15 @@ export class GitWorkspacePullRequests {
       this.refreshed.add(key);
       this.attempt(() => refreshReviews.call(host, remote), undefined);
     }
+  }
+
+  public followedOf(rows: readonly GitWorkspaceRow[]): readonly GitFollowedList[] {
+    return rows.flatMap(row => {
+      const remote: GitRemote | null = row.summary()?.remote ?? null;
+      const host: IGitPullRequests | null = Object.isNull(remote) ? null : GitPullRequests.of(remote);
+      return Object.isNull(remote) || Object.isNull(host) ? []
+        : [new GitFollowedList(host, row.folder, remote, false), new GitFollowedList(host, row.folder, remote, true)];
+    });
   }
 
   public openReview(review: GitWorkspaceReview): boolean {

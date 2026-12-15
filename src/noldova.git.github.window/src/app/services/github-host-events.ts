@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import { type IWindowPartContext, WindowException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostEventKey, HostEventsState, HostingProtocolException, type IHostEvents, type IHostEventsListener, RepositoryQuery }
   from "@noldova/git.hosting.protocol";
@@ -19,7 +19,8 @@ export class GitHubHostEvents implements IHostEvents {
   private readonly context: IWindowPartContext;
   private readonly listeners: Map<string, Set<IHostEventsListener>> = new Map<string, Set<IHostEventsListener>>();
   private readonly unfollow: readonly (() => void)[];
-  private state: HostEventsState = new HostEventsState(Resources.eventsHost, [], 0);
+  private state: HostEventsState = new HostEventsState(Resources.eventsHost, []);
+  private hasHeard: boolean = false;
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -27,8 +28,9 @@ export class GitHubHostEvents implements IHostEvents {
       context.onEvent(GitHubNames.eventsNoticedEvent,
         payload => this.read(GitHubNames.eventsNoticedEvent, () => this.noticed(HostEventKey.fromJson(payload)))),
       context.onEvent(GitHubNames.eventsChangedEvent,
-        payload => this.read(GitHubNames.eventsChangedEvent, () => this.changed(HostEventsState.fromJson(payload))))
+        payload => this.read(GitHubNames.eventsChangedEvent, () => this.heard(HostEventsState.fromJson(payload))))
     ];
+    void this.readStateAsync();
   }
 
   public covers(host: string, path: string): boolean {
@@ -56,6 +58,7 @@ export class GitHubHostEvents implements IHostEvents {
   }
 
   public stop(): void {
+    this.hasHeard = true;
     for (const unfollow of this.unfollow)
       unfollow();
     this.listeners.clear();
@@ -66,6 +69,11 @@ export class GitHubHostEvents implements IHostEvents {
       return;
     for (const listener of [...this.listeners.get(key.path) ?? []])
       listener.noticed(key);
+  }
+
+  private heard(state: HostEventsState): void {
+    this.hasHeard = true;
+    this.changed(state);
   }
 
   private changed(state: HostEventsState): void {
@@ -89,11 +97,28 @@ export class GitHubHostEvents implements IHostEvents {
     }
   }
 
+  private async readStateAsync(): Promise<void> {
+    let answer: unknown;
+    try {
+      answer = await this.context.requestAsync(GitHubNames.readEventsStateMethod, null);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(GitHubNames.readEventsStateMethod, String(error)));
+      return;
+    }
+    if (!this.hasHeard && !Object.isNull(answer))
+      this.read(GitHubNames.readEventsStateMethod, () => this.changed(HostEventsState.fromJson(answer)));
+  }
+
   private async sendAsync(method: string, path: string): Promise<void> {
     try {
       await this.context.requestAsync(method, new RepositoryQuery(Resources.eventsHost, path).toJson());
     }
     catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
       this.context.log(Resources.formatRequestFailed(method, String(error)));
     }
   }

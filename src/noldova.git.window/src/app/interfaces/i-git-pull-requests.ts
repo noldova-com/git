@@ -25,6 +25,8 @@ export interface IGitPullRequests {
 
   refresh(folder: string, remote: GitRemote): void;
 
+  follow?(folder: string, remote: GitRemote): () => void;
+
   branchFor?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): Signal<GitBranchPullRequest | null>;
 
   refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): void;
@@ -38,6 +40,8 @@ export interface IGitPullRequests {
   reviewsFor?(remote: GitRemote): Signal<GitPullRequestList | null>;
 
   refreshReviews?(remote: GitRemote): void;
+
+  followReviews?(remote: GitRemote): () => void;
 
   newPullRequestUrl?(remote: GitRemote, source: string, target: string): string | null;
 

@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, signal, type Signal, untracked, viewChild,
-  type WritableSignal } from "@angular/core";
+import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, type OnInit, signal, type Signal, untracked,
+  viewChild, type WritableSignal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
@@ -42,6 +42,7 @@ import { GitWorkspaceSide } from "../../models/git-workspace-side.ts";
 import { GitAddRequests } from "../../services/git-add-requests.ts";
 import { GitAgents } from "../../services/git-agents.ts";
 import type { GitDetailView } from "../../services/git-detail-view.ts";
+import { GitFollowedLists } from "../../services/git-followed-lists.ts";
 import { GitPullRequests } from "../../services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
@@ -67,7 +68,7 @@ import { GitWorkspaceViewCount } from "../../models/git-workspace-view-count.ts"
   templateUrl: "./git-workspace.component.html",
   styleUrl: "./git-workspace.component.css"
 })
-export class GitWorkspaceComponent {
+export class GitWorkspaceComponent implements OnInit {
   public readonly instance: InputSignal<string> = input.required<string>();
 
   protected readonly resources: typeof Resources = Resources;
@@ -123,6 +124,7 @@ export class GitWorkspaceComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly summaries: GitRepositorySummaries = new GitRepositorySummaries(this.context);
   private readonly pullRequests: GitWorkspacePullRequests = new GitWorkspacePullRequests(this.errors);
+  private readonly followedLists: GitFollowedLists = new GitFollowedLists(() => this.pullRequests.followedOf(this.allRows()));
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
@@ -218,6 +220,10 @@ export class GitWorkspaceComponent {
       window.removeEventListener("focus", refresh);
       this.summaries.dispose();
     });
+  }
+
+  public ngOnInit(): void {
+    this.followedLists.start();
   }
 
   protected async fetchAllAsync(): Promise<void> {

@@ -159,9 +159,10 @@ export class GitHubLiveUpdatesComponent implements OnInit {
       return;
     }
     this.events++;
-    if (Object.isNull(this.signIn()))
+    const shown: HostSignIn | null = this.signIn();
+    if (Object.isNull(shown))
       return;
-    if (next.state !== this.signIn()?.state)
+    if (next.state !== shown.state)
       this.failure.set(null);
     this.signIn.set(next);
   }

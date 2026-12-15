@@ -323,6 +323,17 @@ export interface IGitPullRequests {
   refresh(folder: string, remote: GitRemote): void;
 
   /**
+   * Keeps the list up to date while a view shows it, for a host that hears of changes as they happen: the panel and the workspace page ask when
+   * they show a list and call the answer once when they hide it or close. Several views may show one list at a time, so the host follows it until
+   * the last of them leaves, and reads it once when a view follows it again after changes it didn't hear of. Left out, the list changes only when
+   * it is read again.
+   * @param folder The repository's folder.
+   * @param remote The current branch's remote.
+   * @returns The function that says the view no longer shows the list.
+   */
+  follow?(folder: string, remote: GitRemote): () => void;
+
+  /**
    * A branch's newest pull request in any state, with its checks, or its head commit's checks when it has none; the workspace page reads it
    * inside a computed signal, so the host answers the same signal for a folder, remote, branch and head commit each time and updates it, a newer
    * read overtaking an older one. Left out, the workspace page finds the branch's pull request among {@link listFor}'s open ones.
@@ -392,6 +403,13 @@ export interface IGitPullRequests {
    * @param remote A listed repository's remote on this host.
    */
   refreshReviews?(remote: GitRemote): void;
+
+  /**
+   * Keeps the review requests up to date while the workspace page shows them, as {@link follow} does for the list.
+   * @param remote A listed repository's remote on this host.
+   * @returns The function that says the page no longer shows them.
+   */
+  followReviews?(remote: GitRemote): () => void;
 
   /**
    * The host's page that opens a new pull request, which the history's branch drop opens in the browser. Left out, or answering null, the drop holds

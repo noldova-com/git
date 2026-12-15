@@ -20,6 +20,7 @@ import type { IRemotePlace } from "../interfaces/i-remote-place.ts";
 import { CommitRead } from "../models/commit-read.ts";
 import { GitHubReferenceLink } from "../models/github-reference-link.ts";
 import { ListRead } from "../models/list-read.ts";
+import { NoticedList } from "../models/noticed-list.ts";
 import { ReadQueue } from "../models/read-queue.ts";
 import { AccountEvents } from "./account-events.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
@@ -42,8 +43,8 @@ export class GitHubPullRequests implements IGitPullRequests {
   private readonly reviews: Map<string, WritableSignal<GitPullRequestList | null>> = new Map();
   private readonly reviewReads: Map<string, number> = new Map();
   private readonly reviewQueries: Map<string, RepositoryQuery> = new Map();
-  private readonly notices: Map<string, GitNoticedRead> = new Map();
-  private readonly reviewNotices: Map<string, GitNoticedRead> = new Map();
+  private readonly notices: Map<string, NoticedList> = new Map();
+  private readonly reviewNotices: Map<string, NoticedList> = new Map();
   private readonly comments: Map<string, WritableSignal<GitCommitComments | null>> = new Map();
   private readonly commentQueries: Map<string, CommitRead<GitCommitComments>> = new Map();
   private readonly commentReads: Map<string, number> = new Map();
@@ -90,13 +91,11 @@ export class GitHubPullRequests implements IGitPullRequests {
   public refresh(folder: string, remote: GitRemote): void {
     if (Object.isNull(remote.host) || Object.isNull(remote.path))
       return;
-    const query: RepositoryQuery = new RepositoryQuery(remote.host, remote.path);
-    void this.readAsync(folder, remote, query);
-    GitHubPullRequests.follow(this.notices, query, GitHubPullRequests.LIST_KINDS, async () => {
-      const read: ListRead | undefined = this.queries.get(GitHubPullRequests.keyOf(query));
-      if (!Object.isUndefined(read))
-        await this.readAsync(read.folder, read.remote, read.query, true);
-    });
+    void this.readAsync(folder, remote, new RepositoryQuery(remote.host, remote.path));
+  }
+
+  public follow(folder: string, remote: GitRemote): () => void {
+    return GitHubPullRequests.followIn(this.notices, remote, GitHubPullRequests.LIST_KINDS, query => this.readAsync(folder, remote, query, true));
   }
 
   public commentsFor(folder: string, remote: GitRemote, commitId: string): Signal<GitCommitComments | null> {
@@ -136,9 +135,11 @@ export class GitHubPullRequests implements IGitPullRequests {
   public refreshReviews(remote: GitRemote): void {
     if (Object.isNull(remote.host) || Object.isNull(remote.path))
       return;
-    const query: RepositoryQuery = new RepositoryQuery(remote.host, remote.path);
-    void this.readReviewsAsync(query);
-    GitHubPullRequests.follow(this.reviewNotices, query, GitHubPullRequests.REVIEW_KINDS, () => this.readReviewsAsync(query, true));
+    void this.readReviewsAsync(new RepositoryQuery(remote.host, remote.path));
+  }
+
+  public followReviews(remote: GitRemote): () => void {
+    return GitHubPullRequests.followIn(this.reviewNotices, remote, GitHubPullRequests.REVIEW_KINDS, query => this.readReviewsAsync(query, true));
   }
 
   private readAgainFor(list: HostAccountList): void {
@@ -236,13 +237,20 @@ export class GitHubPullRequests implements IGitPullRequests {
     }
   }
 
-  private static follow(notices: Map<string, GitNoticedRead>, query: RepositoryQuery, kinds: readonly HostEventKind[], readAsync: () => Promise<void>): void {
+  private static followIn(notices: Map<string, NoticedList>, remote: GitRemote, kinds: readonly HostEventKind[],
+    readAsync: (query: RepositoryQuery) => Promise<void>): () => void {
+    if (Object.isNull(remote.host) || Object.isNull(remote.path))
+      return () => undefined;
+    const query: RepositoryQuery = new RepositoryQuery(remote.host, remote.path);
     const key: string = GitHubPullRequests.keyOf(query);
-    if (notices.has(key))
-      return;
-    const noticed: GitNoticedRead = new GitNoticedRead(query.host, query.path, GitReadPace.list, t => kinds.includes(t.kind), readAsync);
-    notices.set(key, noticed);
-    noticed.start();
+    const list: NoticedList = notices.get(key)
+      ?? new NoticedList(new GitNoticedRead(query.host, query.path, GitReadPace.list, t => kinds.includes(t.kind), () => readAsync(query)));
+    notices.set(key, list);
+    list.add(query.host, query.path);
+    return () => {
+      if (list.remove() && notices.get(key) === list)
+        notices.delete(key);
+    };
   }
 
   private static isReady(list: Signal<GitPullRequestList | null>): boolean {

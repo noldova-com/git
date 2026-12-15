@@ -651,6 +651,7 @@ describe("GitHubPullRequests", () => {
       host.requests.fail(GitHubNames.readPullRequestsMethod, new WindowFailure("GitHub didn't answer."));
       const list = host.pullRequests.listFor(FOLDER, remote);
       host.pullRequests.refresh(FOLDER, remote);
+      host.pullRequests.follow(FOLDER, remote);
       await vi.advanceTimersByTimeAsync(0);
 
       notice(HostEventKind.Issue);
@@ -677,6 +678,7 @@ describe("GitHubPullRequests", () => {
       host.requests.fail(GitHubNames.readReviewRequestsMethod, new WindowFailure("GitHub didn't answer."));
       const reviews = host.pullRequests.reviewsFor(remote);
       host.pullRequests.refreshReviews(remote);
+      host.pullRequests.followReviews(remote);
       await vi.advanceTimersByTimeAsync(0);
 
       notice(HostEventKind.Checks);
@@ -695,6 +697,8 @@ describe("GitHubPullRequests", () => {
       }
       failing.pullRequests.refresh(FOLDER, remote);
       failing.pullRequests.refreshReviews(remote);
+      failing.pullRequests.follow(FOLDER, remote);
+      failing.pullRequests.followReviews(remote);
       await vi.advanceTimersByTimeAsync(0);
       notice(HostEventKind.PullRequest);
       await vi.advanceTimersByTimeAsync(1_000);
@@ -705,20 +709,45 @@ describe("GitHubPullRequests", () => {
         .toEqual([GitPullRequestsState.Failed, GitPullRequestsState.Failed]);
     });
 
-    it("follows a repository once for its list and once for its review requests however often they're refreshed, and neither once it stops", async () => {
+    it("follows a list and review requests only while a view shows them, reads them once when they show again, and follows nothing once it stops", async () => {
       const host = new Host();
       host.requests.always(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
       host.requests.always(GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([], false).toJson());
-      for (let count: number = 0; count < 2; count++) {
-        host.pullRequests.refresh(FOLDER, remote);
-        host.pullRequests.refreshReviews(remote);
-      }
+      host.pullRequests.refresh(FOLDER, remote);
+      host.pullRequests.refreshReviews(remote);
       await vi.advanceTimersByTimeAsync(0);
+      const unfollowed: readonly string[] = source.watched;
+      const leave: readonly (() => void)[] = [host.pullRequests.follow(FOLDER, remote), host.pullRequests.follow("/work/copy", remote), host.pullRequests.followReviews(remote)];
       const watched: readonly string[] = source.watched;
 
-      host.pullRequests.stop();
+      for (const leaveList of leave)
+        leaveList();
+      const left: readonly string[] = source.watched;
+      notice(HostEventKind.PullRequest);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const hidden: number = host.reads.length;
+      source.isCovering = true;
+      const leaveAgain: () => void = host.pullRequests.follow(FOLDER, remote);
+      host.pullRequests.followReviews(remote);
+      await vi.advanceTimersByTimeAsync(1_000);
 
-      expect([watched, source.watched]).toEqual([["octocat/site", "octocat/site"], []]);
+      host.pullRequests.stop();
+      leaveAgain();
+
+      expect([unfollowed, watched, left, hidden, host.reads.length]).toEqual([[], ["octocat/site", "octocat/site"], [], 2, 4]);
+      expect(source.watched).toEqual([]);
+    });
+
+    it("follows nothing for a remote without a host or a path", () => {
+      const host = new Host();
+      const remotes: readonly GitRemote[] = [new GitRemote("origin", null, "octocat/site", RemoteTransport.Https), new GitRemote("origin", "github.com", null, RemoteTransport.Https)];
+
+      for (const where of remotes) {
+        host.pullRequests.follow(FOLDER, where)();
+        host.pullRequests.followReviews(where)();
+      }
+
+      expect(source.watched).toEqual([]);
     });
   });
 });

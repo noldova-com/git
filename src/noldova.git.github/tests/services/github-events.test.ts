@@ -120,8 +120,8 @@ describe("GitHubEvents", () => {
     assert.deepEqual([rig.sockets.opened.length, socket.address, stillOpen, socket.isClosed], [1, "wss://events.example.com/live", true, true]);
     assert.deepEqual(socket.sent, [{ authenticate: { v: 1, server: "github.com", token: "ghu_events" } },
       { subscribe: { server: "github.com", repositories: ["1296269"] } }, { unsubscribe: { server: "github.com", repositories: ["1296269"] } }]);
-    assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [{ host: "github.com", covered: [], connections: 1, isOverLimit: false },
-      { host: "github.com", covered: ["octocat/hello-world"], connections: 1, isOverLimit: false }, { host: "github.com", covered: [], connections: 1, isOverLimit: false }]);
+    assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [{ host: "github.com", covered: ["octocat/hello-world"], isOverLimit: false },
+      { host: "github.com", covered: [], isOverLimit: false }]);
     assert.deepEqual(rig.context.events.get("git-github.eventsNoticed"),
       [{ host: "github.com", path: "octocat/hello-world", kind: "Checks", pullRequest: null, commit: null, run: null, issue: null }]);
   });
@@ -179,9 +179,51 @@ describe("GitHubEvents", () => {
     }
     await rig.part.deactivateAsync();
 
-    const [over, connected] = [{ host: "github.com", covered: [], connections: 0, isOverLimit: true }, { host: "github.com", covered: [], connections: 1, isOverLimit: false }];
+    const [over, connected] = [{ host: "github.com", covered: [], isOverLimit: true }, { host: "github.com", covered: [], isOverLimit: false }];
     assert.deepEqual(states, [over, over, connected]);
     assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [over, connected]);
+  });
+
+  it("forgets that the person can read too many repositories once they sign out of the events app", async () => {
+    const rig: EventsRig = new EventsRig();
+    rig.keepEventsToken();
+    rig.github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }));
+    await rig.part.activateAsync(rig.context.fake);
+    await Settle.allAsync();
+    await Settle.allAsync();
+    await rig.callAsync("git-github.watchEvents", repository);
+    await Settle.allAsync();
+    rig.sockets.last.handler.opened();
+    rig.sockets.last.handler.closed(4005);
+
+    await rig.callAsync("git-github.signOutEvents");
+    const state: JsonValue = await rig.callAsync("git-github.readEventsState");
+    await rig.part.deactivateAsync();
+
+    const [over, normal] = [{ host: "github.com", covered: [], isOverLimit: true }, { host: "github.com", covered: [], isOverLimit: false }];
+    assert.deepEqual([state, rig.context.events.get("git-github.eventsChanged")], [normal, [over, normal]]);
+  });
+
+  it("looks a repository it couldn't read up again as soon as the person's accounts change", async () => {
+    const rig: EventsRig = new EventsRig();
+    rig.keepEventsToken();
+    rig.github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }), FakeGitHub.json(grant));
+    await rig.part.activateAsync(rig.context.fake);
+    await Settle.allAsync();
+    await Settle.allAsync();
+    await rig.callAsync("git-github.watchEvents", repository);
+    await Settle.allAsync();
+    rig.sockets.last.handler.opened();
+    rig.sockets.last.answer({ authenticated: { server: "github.com" } });
+    await Settle.allAsync();
+    const before: readonly boolean[] = rig.timers.started.map(t => t.isStopped);
+
+    await rig.callAsync("git-github.startSignIn");
+    await Settle.allAsync();
+    const after: readonly boolean[] = rig.timers.started.map(t => t.isStopped);
+    await rig.part.deactivateAsync();
+
+    assert.deepEqual([before, after], [[false], [true, false]]);
   });
 
   it("refuses a watch whose payload isn't a repository query", async () => {

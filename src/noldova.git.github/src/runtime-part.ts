@@ -67,6 +67,7 @@ export class RuntimePart implements IRuntimePart {
       if (id === RuntimePart.firstAccount)
         changed.publish(t.toJson());
       accountsChanged.publish(accounts.list.toJson());
+      this.events?.accountsChanged();
     });
     const reads = new GitHubReads(api, accounts, avatars);
     const methods: readonly SignInMethod[] = [

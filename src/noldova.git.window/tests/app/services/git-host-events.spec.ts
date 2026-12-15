@@ -7,10 +7,11 @@
  */
 
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import type { HostEventKey, IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
+import type { IHostEvents, IHostEventsListener } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitHostEvents } from "../../../src/app/services/git-host-events.ts";
+import { QuietListener } from "../../fixtures/quiet-listener.fixture.ts";
 
 class RecordingEvents implements IHostEvents {
   public readonly calls: string[] = [];
@@ -44,14 +45,6 @@ class BrokenEvents implements IHostEvents {
 
   public unwatch(): void {
     throw new RangeError("unwatch");
-  }
-}
-
-class QuietListener implements IHostEventsListener {
-  public noticed(_key: HostEventKey): void {
-  }
-
-  public covered(_host: string, _path: string): void {
   }
 }
 

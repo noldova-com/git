@@ -6246,14 +6246,14 @@ export declare class HostEventKey {
 }
 
 /**
- * Which of a host's repositories an events service covers for a window now, and how many times it has connected since the window began watching,
- * so a window that hears the count grow knows changes may have been missed while it was away and reads again.
+ * Which of a host's repositories an events service covers for a window now, none while the
+ * service is away. A repository covered again may have changed meanwhile, so what shows it is read again.
  *
  * @example
  * ```ts
  * import { HostEventsState } from "@noldova/git.hosting.protocol";
  *
- * console.log(new HostEventsState("github.com", ["octocat/hello-world"], 1).toJson());
+ * console.log(new HostEventsState("github.com", ["octocat/hello-world"]).toJson());
  * ```
  */
 export declare class HostEventsState {
@@ -6268,11 +6268,6 @@ export declare class HostEventsState {
   public readonly covered: readonly string[];
 
   /**
-   * How many times the service has connected and authenticated, from 0.
-   */
-  public readonly connections: number;
-
-  /**
    * Whether the service refused to connect because the person can read more repositories than it takes, so the host is read at intervals instead.
    */
   public readonly isOverLimit: boolean;
@@ -6282,7 +6277,6 @@ export declare class HostEventsState {
    *
    * @param host The host, which isn't blank.
    * @param covered The covered repositories' paths, each a repository path as `HostEventKey` takes it, and each once.
-   * @param connections How many times the service has connected, a whole number from 0.
    * @param isOverLimit Whether the service refused to connect because the person can read more repositories than it takes; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `covered`.
@@ -6291,10 +6285,10 @@ export declare class HostEventsState {
    * ```ts
    * import { HostEventsState } from "@noldova/git.hosting.protocol";
    *
-   * const state = new HostEventsState("github.com", [], 0);
+   * const state = new HostEventsState("github.com", []);
    * ```
    */
-  public constructor(host: string, covered: readonly string[], connections: number, isOverLimit?: boolean, reader?: JsonReader);
+  public constructor(host: string, covered: readonly string[], isOverLimit?: boolean, reader?: JsonReader);
 
   /**
    * Reads a state from its JSON.
@@ -6308,7 +6302,7 @@ export declare class HostEventsState {
    * ```ts
    * import { HostEventsState } from "@noldova/git.hosting.protocol";
    *
-   * const state = HostEventsState.fromJson({ host: "github.com", covered: ["octocat/hello-world"], connections: 2, isOverLimit: false });
+   * const state = HostEventsState.fromJson({ host: "github.com", covered: ["octocat/hello-world"], isOverLimit: false });
    * ```
    */
   public static fromJson(value: unknown, path?: string): HostEventsState;
@@ -6322,20 +6316,20 @@ export declare class HostEventsState {
    * ```ts
    * import { HostEventsState } from "@noldova/git.hosting.protocol";
    *
-   * console.log(new HostEventsState("github.com", ["octocat/hello-world"], 1).covers("octocat/hello-world"));
+   * console.log(new HostEventsState("github.com", ["octocat/hello-world"]).covers("octocat/hello-world"));
    * ```
    */
   public covers(path: string): boolean;
 
   /**
-   * Writes the state as JSON: `host`, `covered`, `connections` and `isOverLimit`.
+   * Writes the state as JSON: `host`, `covered` and `isOverLimit`.
    *
    * @returns The JSON.
    * @example
    * ```ts
    * import { HostEventsState } from "@noldova/git.hosting.protocol";
    *
-   * console.log(new HostEventsState("github.com", [], 0).toJson());
+   * console.log(new HostEventsState("github.com", []).toJson());
    * ```
    */
   public toJson(): JsonObject;

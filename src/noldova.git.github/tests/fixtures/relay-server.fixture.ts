@@ -11,6 +11,8 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 
+import "@noldova/context.core";
+
 export class RelayServerDouble {
   private static readonly GUID: string = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -25,7 +27,7 @@ export class RelayServerDouble {
     this.server.on("upgrade", (request: IncomingMessage, socket: Duplex) => this.accept(request, socket));
     await new Promise<void>(resolve => this.server.listen(0, "127.0.0.1", resolve));
     const address: AddressInfo | string | null = this.server.address();
-    if (Object.isNull(address) || typeof address === "string")
+    if (Object.isNull(address) || Object.isString(address))
       throw new RangeError("The double has no port.");
     return `ws://127.0.0.1:${address.port}/live`;
   }
