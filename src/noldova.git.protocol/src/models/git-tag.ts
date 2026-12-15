@@ -27,7 +27,10 @@ export class GitTag {
   }
 
   public static fromJson(value: unknown, path?: string): GitTag {
-    const reader = JsonReader.fromValue(value, path);
+    return GitTag.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitTag {
     FieldCheck.refuseUnknownFields(reader, GitTag.FIELDS);
     return new GitTag(reader.readString(Resources.nameField), reader.readString(Resources.idField), reader);
   }

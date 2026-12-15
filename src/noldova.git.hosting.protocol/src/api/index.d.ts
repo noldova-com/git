@@ -101,7 +101,7 @@ export declare const SignInFailure: {
 export type SignInFailure = (typeof SignInFailure)[keyof typeof SignInFailure];
 
 /**
- * Whether an item on a host is a pull request or an issue.
+ * Whether an item on a host is a pull request, an issue, a CI run or a commit.
  *
  * @example
  * ```ts
@@ -120,6 +120,16 @@ export declare const ReferenceKind: {
    * An issue.
    */
   readonly Issue: "Issue";
+
+  /**
+   * A CI run, such as a GitHub Actions workflow run, which `HostActivityReference` names and `HostRun` holds.
+   */
+  readonly Run: "Run";
+
+  /**
+   * A commit, which `HostActivityReference` names by its hash and `HostCommit` holds.
+   */
+  readonly Commit: "Commit";
 };
 
 /**
@@ -815,6 +825,17 @@ export declare class HostingNames {
   public static readonly readReferenceMethod: string;
 
   /**
+   * The method that takes a `HostActivityReference` to a run as JSON and answers the run as `HostRun` JSON, or null when the module can't show it.
+   */
+  public static readonly readRunMethod: string;
+
+  /**
+   * The method that takes a `HostActivityReference` to a commit as JSON and answers the commit as `HostCommit` JSON, or null when the module can't
+   * show it.
+   */
+  public static readonly readCommitMethod: string;
+
+  /**
    * The method that takes a `BranchQuery` as JSON and answers the branch's pull request with its checks as `BranchPullRequest` JSON.
    */
   public static readonly readBranchPullRequestMethod: string;
@@ -869,6 +890,13 @@ export declare class HostingNames {
    * recently updated first; signed out, `HostPullRequestList.signedOut()`, having asked the host nothing.
    */
   public static readonly readPullRequestsMethod: string;
+
+  /**
+   * The method that takes a `RepositoryQuery` as JSON and answers the repository's open pull requests as `HostPullRequestHeads` JSON, each with
+   * its branches but no approvals or checks, from one read of the host's list; signed out, `HostPullRequestHeads.signedOut()`, having asked the
+   * host nothing.
+   */
+  public static readonly readPullRequestHeadsMethod: string;
 
   /**
    * The method that takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in person for a
@@ -1333,7 +1361,7 @@ export declare class HostItem {
    * Makes an item from its parts.
    *
    * @param reference The reference.
-   * @param kind The kind.
+   * @param kind The kind, `ReferenceKind.PullRequest` or `ReferenceKind.Issue`.
    * @param state The state, one of the kind's states.
    * @param title The title, which isn't blank.
    * @param url The page's https address, with no user name or password.
@@ -4187,7 +4215,9 @@ export declare class HostPullRequestHead {
   public readonly url: string;
 
   /**
-   * The branch it merges from, without refs/heads/, such as "feature/sign-in".
+   * The branch it merges from, without refs/heads/, such as "feature/sign-in". GitHub's answer names a fork's branch with the fork, as
+   * "owner/repository:branch", or "ghost:branch" once the fork is gone, which isn't a branch to fetch. Azure DevOps's answer gives a fork's branch
+   * by its plain name, so there it can equal the name of a branch of the repository itself.
    */
   public readonly headBranch: string;
 
@@ -4250,7 +4280,7 @@ export declare class HostPullRequestHead {
 }
 
 /**
- * A repository's open pull requests' heads, at most 100 with the newest first, whether it has more, and whether the host was signed in to read
+ * A repository's open pull requests' heads, at most 100 in the host's order, whether it may have more, and whether the host was signed in to read
  * them: the list stacks are found in, longer than `HostPullRequestList` since it reads nothing for each pull request.
  *
  * @example
@@ -4267,12 +4297,13 @@ export declare class HostPullRequestHeads {
   public static readonly maximumRows: number;
 
   /**
-   * The open pull requests' heads, the newest first; none while signed out.
+   * The open pull requests' heads in the host's order, the newest or the most recently updated first; none while signed out.
    */
   public readonly rows: readonly HostPullRequestHead[];
 
   /**
-   * Whether the repository has more open pull requests than the 100 rows.
+   * Whether the repository may have more open pull requests than the 100 rows. GitHub's reader looks only at the list itself, not at the
+   * link to a next page, so it's true for any 100.
    */
   public readonly hasMore: boolean;
 
@@ -6283,4 +6314,355 @@ export interface IHostEvents {
    * ```
    */
   unwatch(host: string, path: string, listener: IHostEventsListener): void;
+}
+
+/**
+ * A reference to a CI run or a commit on a host, the read a link to one asks for.
+ *
+ * @example
+ * ```ts
+ * import { HostActivityReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+ *
+ * const run = new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "48815109155");
+ * ```
+ */
+export declare class HostActivityReference {
+  /**
+   * The id of the host module that reads the reference, as its module.json declares it.
+   */
+  public readonly host: string;
+
+  /**
+   * The owner of the repository on the host: a person or an organization.
+   */
+  public readonly owner: string;
+
+  /**
+   * The repository's name on the host.
+   */
+  public readonly repository: string;
+
+  /**
+   * `ReferenceKind.Run` or `ReferenceKind.Commit`.
+   */
+  public readonly kind: ReferenceKind;
+
+  /**
+   * The run's id, digits, or the commit's hash, 7 to 40 lowercase hexadecimal digits.
+   */
+  public readonly id: string;
+
+  /**
+   * The server the repository is on, as `HostAccountEntry.place` names it, such as `github.example.com` for a GitHub Enterprise server; null for a
+   * host with one place, such as github.com. JSON holds it only when it isn't null.
+   */
+  public readonly place: string | null;
+
+  /**
+   * Makes a reference from its parts.
+   *
+   * @param host The id of the host module that reads the reference, which isn't blank.
+   * @param owner The owner of the repository on the host, checked as `HostReference`'s owner is.
+   * @param repository The repository's name on the host, checked as `HostReference`'s repository is.
+   * @param kind `ReferenceKind.Run` or `ReferenceKind.Commit`.
+   * @param id For a run, its id: a whole number above zero of at most 20 digits, as text; for a commit, its hash, whole or shortened to at least 7
+   * of its lowercase hexadecimal digits.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param place The server the repository is on, checked as `HostAccountEntry`'s place is, or null, the default, for a host with one place.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `id`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.id`.
+   * @example
+   * ```ts
+   * import { HostActivityReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * const commit = new HostActivityReference("git-github", "team", "repo", ReferenceKind.Commit, "5f8d627");
+   * ```
+   */
+  public constructor(host: string, owner: string, repository: string, kind: ReferenceKind, id: string, reader?: JsonReader, place?: string | null);
+
+  /**
+   * The reference as a person writes it: for a run, the owner, a slash, the repository, ` run ` and the id; for a commit, the owner, a slash, the
+   * repository, `@` and the hash's first 7 digits.
+   *
+   * @example
+   * ```ts
+   * import { HostActivityReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Commit, "5f8d627d1").text);
+   * ```
+   */
+  public get text(): string;
+
+  /**
+   * Reads a reference from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The reference.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type, or the kind isn't `Run` or `Commit`; it
+   * comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostActivityReference } from "@noldova/git.hosting.protocol";
+   *
+   * const reference = HostActivityReference.fromJson({ host: "git-github", owner: "team", repository: "repo", kind: "Run", id: "7" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostActivityReference;
+
+  /**
+   * Writes the reference as JSON, with its place only when it has one.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostActivityReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A CI run on a host, such as a GitHub Actions workflow run, as a link to it shows it.
+ *
+ * @example
+ * ```ts
+ * import { CheckState, HostActivityReference, HostRun, ReferenceKind } from "@noldova/git.hosting.protocol";
+ *
+ * const run = new HostRun(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), "CI", CheckState.Running,
+ *   "https://github.com/team/repo/actions/runs/7", null, "main", null, 1_700_000_000_000, null, 0, 3);
+ * ```
+ */
+export declare class HostRun {
+  /**
+   * The reference the run was read for, of the kind `ReferenceKind.Run`.
+   */
+  public readonly reference: HostActivityReference;
+
+  /**
+   * The run's workflow or pipeline name.
+   */
+  public readonly name: string;
+
+  /**
+   * The run's state: queued, running, or finished as succeeded, failed or neutral, such as cancelled or skipped.
+   */
+  public readonly state: CheckState;
+
+  /**
+   * The run's page on the host.
+   */
+  public readonly url: string;
+
+  /**
+   * The person or app that started the run, or null when the host names none.
+   */
+  public readonly author: HostPerson | null;
+
+  /**
+   * The branch the run ran on, or null when it ran on none, such as on a tag.
+   */
+  public readonly branch: string | null;
+
+  /**
+   * The full hash of the commit the run ran on, or null when the host gives none.
+   */
+  public readonly commit: string | null;
+
+  /**
+   * When the run started, in milliseconds since 1970.
+   */
+  public readonly startedAt: number;
+
+  /**
+   * When the run finished, in milliseconds since 1970, exactly when its state is a finished one, and no earlier than its start.
+   */
+  public readonly finishedAt: number | null;
+
+  /**
+   * How many of the run's jobs failed so far.
+   */
+  public readonly failed: number;
+
+  /**
+   * How many of the run's jobs passed so far.
+   */
+  public readonly passed: number;
+
+  /**
+   * Makes a run from its parts.
+   *
+   * @param reference The reference the run was read for, of the kind `ReferenceKind.Run`.
+   * @param name The run's workflow or pipeline name, which isn't blank.
+   * @param state The run's state.
+   * @param url The run's page, an https address with no user name or password.
+   * @param author The person or app that started the run, or null.
+   * @param branch The branch the run ran on, which isn't blank, or null.
+   * @param commit The full hash of the commit the run ran on, 40 or 64 lowercase hexadecimal digits, or null.
+   * @param startedAt When the run started, in milliseconds since 1970, a whole number above zero.
+   * @param finishedAt When the run finished, exactly when the state is `Succeeded`, `Failed` or `Neutral`, and no earlier than `startedAt`.
+   * @param failed How many of the run's jobs failed, a whole number, zero or more.
+   * @param passed How many of the run's jobs passed, a whole number, zero or more.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { CheckState, HostActivityReference, HostRun, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * const run = new HostRun(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), "CI", CheckState.Failed,
+   *   "https://github.com/team/repo/actions/runs/7", null, "main", null, 1_700_000_000_000, 1_700_000_060_000, 1, 2);
+   * ```
+   */
+  public constructor(reference: HostActivityReference, name: string, state: CheckState, url: string, author: HostPerson | null, branch: string | null,
+    commit: string | null, startedAt: number, finishedAt: number | null, failed: number, passed: number, reader?: JsonReader);
+
+  /**
+   * Reads a run from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The run.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRun } from "@noldova/git.hosting.protocol";
+   *
+   * const run = HostRun.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRun;
+
+  /**
+   * Writes the run as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostRun } from "@noldova/git.hosting.protocol";
+   *
+   * declare const run: HostRun;
+   * console.log(run.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A commit on a host, as a link to it shows it.
+ *
+ * @example
+ * ```ts
+ * import { HostActivityReference, HostCommit, ReferenceKind } from "@noldova/git.hosting.protocol";
+ *
+ * const commit = new HostCommit(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Commit, "5f8d627"), "5f8d627".padEnd(40, "0"),
+ *   "Use the production limit", "https://github.com/team/repo/commit/5f8d627", null, 1_700_000_000_000, 3, 2, 1);
+ * ```
+ */
+export declare class HostCommit {
+  /**
+   * The reference the commit was read for, of the kind `ReferenceKind.Commit`.
+   */
+  public readonly reference: HostActivityReference;
+
+  /**
+   * The commit's full hash.
+   */
+  public readonly commit: string;
+
+  /**
+   * The first line of the commit's message.
+   */
+  public readonly title: string;
+
+  /**
+   * The commit's page on the host.
+   */
+  public readonly url: string;
+
+  /**
+   * The commit's author: their account on the host, or only their name when the host links none.
+   */
+  public readonly author: HostPerson | null;
+
+  /**
+   * When the commit was authored, in milliseconds since 1970.
+   */
+  public readonly authoredAt: number;
+
+  /**
+   * How many lines the commit adds.
+   */
+  public readonly additions: number;
+
+  /**
+   * How many lines the commit removes.
+   */
+  public readonly deletions: number;
+
+  /**
+   * How many files the commit changes, or null when the host doesn't tell, such as when its list of them is cut off.
+   */
+  public readonly changedFiles: number | null;
+
+  /**
+   * Makes a commit from its parts.
+   *
+   * @param reference The reference the commit was read for, of the kind `ReferenceKind.Commit`.
+   * @param commit The commit's full hash, 40 or 64 lowercase hexadecimal digits.
+   * @param title The first line of the commit's message, which isn't blank.
+   * @param url The commit's page, an https address with no user name or password.
+   * @param author The commit's author, or null.
+   * @param authoredAt When the commit was authored, in milliseconds since 1970, a whole number above zero.
+   * @param additions How many lines the commit adds, a whole number, zero or more.
+   * @param deletions How many lines the commit removes, a whole number, zero or more.
+   * @param changedFiles How many files the commit changes, a whole number, zero or more, or null when the host doesn't tell.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostActivityReference, HostCommit, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * const commit = new HostCommit(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Commit, "5f8d627"), "5f8d627".padEnd(40, "0"),
+   *   "Use the production limit", "https://github.com/team/repo/commit/5f8d627", null, 1_700_000_000_000, 3, 2, 1);
+   * ```
+   */
+  public constructor(reference: HostActivityReference, commit: string, title: string, url: string, author: HostPerson | null, authoredAt: number,
+    additions: number, deletions: number, changedFiles: number | null, reader?: JsonReader);
+
+  /**
+   * Reads a commit from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The commit.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostCommit } from "@noldova/git.hosting.protocol";
+   *
+   * const commit = HostCommit.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostCommit;
+
+  /**
+   * Writes the commit as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostCommit } from "@noldova/git.hosting.protocol";
+   *
+   * declare const commit: HostCommit;
+   * console.log(commit.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
 }

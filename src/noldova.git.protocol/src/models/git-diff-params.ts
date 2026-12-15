@@ -33,7 +33,7 @@ export class GitDiffParams {
   public static fromJson(value: unknown, path?: string): GitDiffParams {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitDiffParams.FIELDS);
-    return new GitDiffParams(reader.readString(Resources.folderField), FieldCheck.readModel(reader, Resources.scopeField, DiffScope.fromJson),
+    return new GitDiffParams(reader.readString(Resources.folderField), FieldCheck.readModel(reader, Resources.scopeField, DiffScope.fromReader),
       reader.readOptionalString(Resources.pathField) ?? null, reader);
   }
 

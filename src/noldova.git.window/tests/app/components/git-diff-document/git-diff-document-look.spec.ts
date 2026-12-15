@@ -34,17 +34,18 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   const modified: string = "export function total(items: readonly number[]): number {\n  return items.reduce((sum, item) => sum + item, 0);\n}\n\nexport const none: number = total([]);\n";
 
   async function renderAsync(staged: boolean, changed: boolean = false, states: readonly [FileState, FileState] = [FileState.Unmodified, FileState.Modified],
-    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false)): Promise<HTMLElement> {
+    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false), width: string = "56rem"): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
-      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/app/total.ts", states[0], states[1])]).toJson(), "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry(texts.path, states[0], states[1])]).toJson(),
+      "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
     });
     GitFixtures.setUp(context);
     const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
-    fixture.componentRef.setInput("instance", new GitDiffTarget(GitFixtures.folder, "src/app/total.ts", staged).toInstance());
+    fixture.componentRef.setInput("instance", new GitDiffTarget(GitFixtures.folder, texts.path, staged).toInstance());
     const element: HTMLElement = fixture.nativeElement;
     element.style.display = "flex";
-    element.style.width = "56rem";
+    element.style.width = width;
     element.style.height = "20rem";
     document.body.append(element);
     fixture.autoDetectChanges();
@@ -69,27 +70,87 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     }
   });
 
-  it.each(AppearanceFixture.modes)("heads the diff with one toolbar row, the file's name and muted folder at the start, the count and buttons in order at the end, and fills the rest with the diff, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("heads the diff with one toolbar row, the file's path from the repository's top as a borderless address bar at "
+    + "the start, folders then the current file, the count and buttons in order at the end, and fills the rest with the diff, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
     const head: DOMRect = Geometry.box(element.querySelector(".head"));
-    const name: DOMRect = Geometry.box(element.querySelector(".name"));
-    const directory: DOMRect = Geometry.box(element.querySelector(".directory"));
+    const bar: DOMRect = Geometry.box(element.querySelector(".path"));
+    const field: HTMLElement | null = element.querySelector<HTMLElement>(".nol-address-bar-field");
+    const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-crumbs :is(.nol-address-bar-segment, .nol-address-bar-chevron)")];
+    const boxes: readonly DOMRect[] = crumbs.map(t => Geometry.box(t));
     const count: DOMRect = Geometry.box(element.querySelector(".count"));
     const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const panes: readonly DOMRect[] = [...element.querySelectorAll(".nol-diff-editor-pane")].map(t => Geometry.box(t));
-    const muted: boolean = getComputedStyle(element.querySelector(".directory") ?? element).color !== getComputedStyle(element.querySelector(".name") ?? element).color;
     const inOrder: boolean = buttons.every((t, i) => i === 0 ? t.left >= count.right : t.left >= (buttons[i - 1]?.right ?? 0));
-    const level: boolean = [name, directory, count, ...buttons].every(t => Math.abs((t.top + t.bottom) / 2 - (head.top + head.bottom) / 2) <= 1);
+    const crumbsInOrder: boolean = boxes.every((t, i) => i === 0 || t.left >= (boxes[i - 1]?.right ?? 0) - 0.5);
+    const level: boolean = [...boxes, count, ...buttons].every(t => Math.abs((t.top + t.bottom) / 2 - (head.top + head.bottom) / 2) <= 1);
+    const flat: boolean = Object.isNull(field) ? false : getComputedStyle(field).borderTopColor === "rgba(0, 0, 0, 0)"
+      && getComputedStyle(field).backgroundColor === "rgba(0, 0, 0, 0)";
 
-    expect([Geometry.rem(head.height), Geometry.rem(name.left - head.left), Geometry.rem(directory.left - name.right), muted, inOrder, level,
+    expect([crumbs.map(t => t.classList.contains("nol-address-bar-chevron") ? "›" : t.querySelector(".nol-address-bar-segment-label")?.textContent?.trim()),
+      crumbs.at(-1)?.getAttribute("aria-current"), crumbsInOrder, flat, element.querySelectorAll(".nol-address-bar-history").length])
+      .toEqual([["src", "›", "app", "›", "total.ts"], "location", true, true, 0]);
+    expect([Geometry.rem(head.height), Geometry.rem(bar.left - head.left), bar.right <= count.left, inOrder, level,
       Geometry.rem(head.right - (buttons[3]?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
-      .toEqual([2, 0.75, 0.5, true, true, true, true, 0, 0]);
+      .toEqual([2, 0.75, true, true, true, true, 0, 0]);
     expect([panes.length, Geometry.rem((panes[0]?.left ?? 0) - diff.left), Geometry.rem(diff.right - (panes[1]?.right ?? 0)), Geometry.rem((panes[1]?.left ?? 0) - (panes[0]?.right ?? 0)) <= 0.25])
       .toEqual([2, 0, 0, true]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("draws the path's folders muted and the file's name in the strong text color, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false);
+    const colorOf = (token: string): string => {
+      const probe: HTMLElement = document.body.appendChild(document.createElement("div"));
+      probe.style.color = `var(${token})`;
+      const color: string = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const colors: readonly string[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment")]
+      .map(t => getComputedStyle(t).color);
+    const muted: string = colorOf("--nol-text-muted");
+    const strong: string = colorOf("--nol-text-strong");
+
+    expect([colors, muted !== strong]).toEqual([[muted, muted, strong], true]);
+  });
+
+  it.each(AppearanceFixture.modes)("folds a long path's first folders into More, keeping the current file's name whole and the folders nearest it, "
+    + "in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
+    const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
+    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
+    const current: HTMLElement | undefined = labels.at(-1);
+    const more: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-more"));
+    const first: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-crumbs .nol-address-bar-segment"));
+
+    expect([current?.textContent?.trim(), (current?.scrollWidth ?? 0) <= (current?.clientWidth ?? 0), labels.length < path.split("/").length,
+      labels.map(t => t.textContent?.trim()).slice(-2), more.right <= first.left,
+      Geometry.box(element.querySelector(".path")).right <= Geometry.box(element.querySelector(".count") ?? element.querySelector(".previous")).left])
+      .toEqual(["tab.component.css", true, true, ["tab", "tab.component.css"], true, true]);
+
+    await page.screenshot({ element: element.querySelector<HTMLElement>(".head") ?? element, path: `${screenshots}/git-diff-document-long-path-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows a file's name wider than the kit's 16rem segment whole when the header has room for it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const path: string = "src/app/a-file-whose-name-runs-on-well-past-the-kits-sixteen-rem-segment-width.component.spec.ts";
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified],
+      new GitFileTexts(path, original, modified, false, false), "72rem");
+    const labels = (): readonly HTMLElement[] => [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
+    await Wait.until(() => labels().length === 3);
+    const current: HTMLElement | undefined = labels().at(-1);
+
+    expect([current?.textContent?.trim(), Geometry.rem(current?.getBoundingClientRect().width ?? 0) > 16,
+      (current?.scrollWidth ?? 0) <= (current?.clientWidth ?? 0), element.querySelectorAll(".nol-address-bar-more").length])
+      .toEqual([path.split("/").at(-1), true, true, 0]);
   });
 
   it.each(AppearanceFixture.modes)("puts each change's Stage and Revert buttons in the working tree's action strip at its gutter's start, on the change's first row, shown for the current change, with headers naming both sides, in %s mode", async mode => {

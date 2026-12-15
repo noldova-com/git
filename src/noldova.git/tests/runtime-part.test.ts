@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -16,8 +16,8 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi } from "vitest";
 
 import { JsonReader } from "@noldova/context.json";
-import { FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
-import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
+import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@noldova/desktop.protocol";
+import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
@@ -30,13 +30,17 @@ import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
 import { Resources } from "../src/resources.ts";
+import { RepositoryFolders } from "../src/models/repository-folders.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
 import { StatusReader } from "../src/services/status.reader.ts";
+import { FileCopier } from "../src/services/file-copier.ts";
+import { UnfinishedSave } from "../src/services/unfinished-save.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "./fixtures/fake-checkpoints.fixture.ts";
 import { FileEventsFixture } from "./fixtures/file-events.fixture.ts";
+import { MissingProgram } from "./fixtures/missing-program.fixture.ts";
 import { RepositoryFixture } from "./fixtures/repository.fixture.ts";
 
 interface IWriteCase {
@@ -251,6 +255,8 @@ describe("RuntimePart", () => {
       GitNames.deleteTagMethod,
       GitNames.stageLinesMethod,
       GitNames.unstageLinesMethod,
+      GitNames.stageChangeMethod,
+      GitNames.unstageChangeMethod,
       GitNames.revertMethod,
       GitNames.undoMethod,
       GitNames.cancelUndoMethod,
@@ -450,6 +456,20 @@ describe("RuntimePart", () => {
     assert.deepEqual(await callAsync(GitNames.pullHooksMethod, { folder: repository.folder }), { hooks: ["post-merge"] });
   });
 
+  it("says when a window starts watching a repository which file an earlier run's save left cut short", async () => {
+    const folders = new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
+    const target = path.join(await realpath(repository.folder), "a.txt");
+    const kept = await UnfinishedSave.keepAsync(new FileCopier(new MissingProgram(), "linux"), folders, target, Buffer.from("old\n"), Buffer.from("new\n"));
+    const folder = path.dirname(kept.file ?? assert.fail("Nothing was kept."));
+    await rename(folder, folder.replace(`-${UnfinishedSave.session}-`, "-00000000-"));
+    context.answer("postNotification", () => new NotificationHandle("n1", () => true, () => undefined));
+
+    assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
+
+    assert.deepEqual(context.callsOf("postNotification").map(([t]) => t instanceof NotificationPost ? [t.kind.toString(), t.title] : t),
+      [["git.actionWarning", "A file save was cut short"]]);
+  });
+
   it("registers git.scanRepositories, which answers that a repository is one, with its top folder, and lists the repositories in a folder's subfolders, and refuses a call without a folder", async () => {
     const parent = path.join(repository.root, "scanned");
     await mkdir(path.join(parent, "site", ".git"), { recursive: true });
@@ -604,6 +624,9 @@ describe("RuntimePart", () => {
     const unauthorized = (error: unknown): boolean =>
       error instanceof MethodFailureException && error.failure.code === DesktopCode.Unauthorized
       && error.failure.message === "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
+    const firstLine = (): Readonly<Record<string, string | number>> => ({
+      folder: repository.folder, path: "a.txt", originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1, original: "a\n", modified: "b\n"
+    });
     const writes: IWriteCase[] = [
       { name: GitNames.stageMethod, payload: basedOn => ({ folder: repository.folder, paths: ["a.txt"], basedOn }) },
       { name: GitNames.unstageMethod, payload: basedOn => ({ folder: repository.folder, paths: ["a.txt"], basedOn }) },
@@ -621,8 +644,10 @@ describe("RuntimePart", () => {
       { name: GitNames.deleteBranchMethod, payload: basedOn => ({ folder: repository.folder, name: "feature", basedOn }) },
       { name: GitNames.createTagMethod, payload: basedOn => ({ folder: repository.folder, name: "v1", id: "0".repeat(40), basedOn }) },
       { name: GitNames.deleteTagMethod, payload: basedOn => ({ folder: repository.folder, name: "v1", basedOn }) },
-      { name: GitNames.stageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], basedOn }) },
-      { name: GitNames.unstageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], basedOn }) },
+      { name: GitNames.stageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], hunks: [], basedOn }) },
+      { name: GitNames.unstageLinesMethod, payload: basedOn => ({ folder: repository.folder, path: "a.txt", lines: [0], hunks: [], basedOn }) },
+      { name: GitNames.stageChangeMethod, payload: basedOn => ({ ...firstLine(), basedOn }) },
+      { name: GitNames.unstageChangeMethod, payload: basedOn => ({ ...firstLine(), basedOn }) },
       { name: GitNames.undoMethod, payload: basedOn => ({ folder: repository.folder, id: "1", basedOn }) },
       { name: GitNames.resetMethod, payload: basedOn => ({ folder: repository.folder, id: "0".repeat(40), mode: "Soft", basedOn }) },
       { name: GitNames.undoCommitMethod, payload: basedOn => ({ folder: repository.folder, basedOn }) },
@@ -835,13 +860,33 @@ describe("RuntimePart", () => {
     });
 
     it("stages and unstages chosen lines for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {
+      const hunksAsync = async (kind: DiffScopeKind): Promise<JsonValue> =>
+        GitDiff.fromJson(await callAsync(GitNames.diffMethod, { folder: repository.folder, scope: { kind } })).files.flatMap(t => t.hunks.map(u => u.toJson()));
       await repository.writeAsync("a.txt", "changed" + String.fromCharCode(10) + "more" + String.fromCharCode(10));
 
-      await assert.rejects(writeAsync(GitNames.stageLinesMethod, { folder: repository.folder, path: "a.txt", lines: [1], basedOn: "old" }), failure(DesktopCode.Conflict, FailureCode.Stale));
-      assert.equal(await writeAsync(GitNames.stageLinesMethod, { folder: repository.folder, path: "a.txt", lines: [2], basedOn: await basedOnAsync() }), null);
+      const old = { folder: repository.folder, path: "a.txt", lines: [1], hunks: [], basedOn: "old" };
+      await assert.rejects(writeAsync(GitNames.stageLinesMethod, old), failure(DesktopCode.Conflict, FailureCode.Stale));
+      assert.equal(await writeAsync(GitNames.stageLinesMethod, {
+        folder: repository.folder, path: "a.txt", lines: [0, 2], hunks: await hunksAsync(DiffScopeKind.Worktree), basedOn: await basedOnAsync()
+      }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "MM a.txt" + String.fromCharCode(10));
-      assert.equal(await writeAsync(GitNames.unstageLinesMethod, { folder: repository.folder, path: "a.txt", lines: [1], basedOn: await basedOnAsync() }), null);
+      assert.equal(await writeAsync(GitNames.unstageLinesMethod, {
+        folder: repository.folder, path: "a.txt", lines: [0, 1], hunks: await hunksAsync(DiffScopeKind.Staged), basedOn: await basedOnAsync()
+      }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt" + String.fromCharCode(10));
+    });
+
+    it("stages and unstages one change in its place for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {
+      const change = {
+        folder: repository.folder, path: "a.txt", originalStart: 1, originalEnd: 1, modifiedStart: 1, modifiedEnd: 2, original: "a\n", modified: "a\nmore\n"
+      };
+      await repository.writeAsync("a.txt", "a\nmore\n");
+
+      await assert.rejects(writeAsync(GitNames.stageChangeMethod, { ...change, basedOn: "old" }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      assert.equal(await writeAsync(GitNames.stageChangeMethod, { ...change, basedOn: await basedOnAsync() }), null);
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "M  a.txt\n");
+      assert.equal(await writeAsync(GitNames.unstageChangeMethod, { ...change, basedOn: await basedOnAsync() }), null);
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
     });
 
     it("reads a conflict, checks for leftover markers, resolves it, continues and aborts for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {

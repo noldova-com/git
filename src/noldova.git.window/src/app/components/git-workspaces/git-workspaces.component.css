@@ -23,7 +23,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem calc(var(--nol-content-padding-inline) - 0.5rem);
 }
 
 .material-symbols-rounded {

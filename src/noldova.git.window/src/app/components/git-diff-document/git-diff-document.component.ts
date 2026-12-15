@@ -6,42 +6,51 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, ErrorHandler, inject, input, type InputSignal, type Signal, signal, untracked, viewChild,
-  type WritableSignal } from "@angular/core";
-import { CoreConditions, KeySequence, TextDocument, UndoHistory } from "@noldova/code.editor";
-import { DiffSide, DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
+import { Component, computed, DestroyRef, effect, type EffectRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, type Signal, signal,
+  untracked, viewChild, type WritableSignal } from "@angular/core";
+import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
+import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
-import { FileNotOpenedException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type DiffFile, DiffScopeKind, FailureCode, FileState, type GitDiff, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode, FileState, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
+import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent,
+  MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import { GitChangeActions } from "../../models/git-change-actions.ts";
-import { GitChangeLines } from "../../models/git-change-lines.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
+import { GitShownChange } from "../../models/git-shown-change.ts";
 import { Resources } from "../../../resources.ts";
 import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
+import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
+import { GitDiffPages } from "../../services/git-diff-pages.ts";
+import { GitDiffWhitespace } from "../../services/git-diff-whitespace.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-diff-document",
-  imports: [ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
+  imports: [AddressBarComponent, ButtonComponent, DiffEditorComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
+    TooltipDirective],
   providers: [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }],
   templateUrl: "./git-diff-document.component.html",
   styleUrl: "./git-diff-document.component.css"
 })
 export class GitDiffDocumentComponent {
+  private static readonly COMING: readonly GitViewPhase[] = [GitViewPhase.NoFolder, GitViewPhase.Loading];
+  public static readonly diffRunner: InjectionToken<IBackgroundRunner> = new InjectionToken<IBackgroundRunner>("GitDiffDocumentComponent.diffRunner");
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly injector: Injector = inject(Injector);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly colors: GitCodeColors = inject(GitCodeColors);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
+  private readonly runner: IBackgroundRunner = inject(GitDiffDocumentComponent.diffRunner, { optional: true }) ?? new SlicedRunner();
   private reads: number = 0;
   private isSaving: boolean = false;
   private isDirty: boolean = false;
@@ -49,12 +58,14 @@ export class GitDiffDocumentComponent {
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
+  private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
   protected readonly nextTip: string = Resources.formatKeyTip(Resources.nextChangeLabel, GitDiffDocumentComponent.keysOf(Resources.nextChangeKey));
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
+  protected readonly whitespace: GitDiffWhitespace = inject(GitDiffWhitespace);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
@@ -64,6 +75,9 @@ export class GitDiffDocumentComponent {
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
   private readonly status: Signal<GitStatus | null> = computed(() => this.state.folder() === this.target().folder ? this.state.status() : null);
+  // The view's folder status is still coming, so whether an empty side is missing isn't known yet.
+  private readonly statusComing: Signal<boolean> = computed(() => this.state.folder() === this.target().folder
+    && GitDiffDocumentComponent.COMING.includes(this.state.phase()));
   private readonly removedWhole: Signal<boolean> = computed(() => this.missing() || this.entryIs(this.target().staged ? t => t.index === FileState.Deleted
     : t => t.worktree === FileState.Deleted));
   private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
@@ -72,13 +86,28 @@ export class GitDiffDocumentComponent {
   private readonly missingSide: Signal<DiffSide | null> = computed(() => this.removedWhole() ? DiffSide.Modified : this.addedWhole() ? DiffSide.Original : null);
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
   protected readonly modifiedLabel: Signal<string> = computed(() => this.target().staged ? Resources.stagedSideLabel : Resources.workingTreeSideLabel);
-  protected readonly name: Signal<string> = computed(() => this.target().path.slice(this.target().path.lastIndexOf(Resources.slash) + 1));
-  protected readonly directory: Signal<string> = computed(() => this.target().path.slice(0, Math.max(0, this.target().path.lastIndexOf(Resources.slash))));
+  protected readonly borderless: AddressBarBorder = AddressBarBorder.None;
+  protected readonly filePath: Signal<string> = computed(() => `${this.target().folder}${Resources.slash}${this.target().path}`);
+  // A segment per folder from the repository's top, then the file, each with its full path.
+  protected readonly segments: Signal<readonly AddressSegment[]> = computed(() => {
+    const target: GitDiffTarget = this.target();
+    const names: readonly string[] = target.path.split(Resources.slash);
+
+    return names.map((t, i) => new AddressSegment(t, `${target.folder}${Resources.slash}${names.slice(0, i + 1).join(Resources.slash)}`,
+      i < names.length - 1 ? Resources.folderIcon : null));
+  });
+  // A folder's chevron lists the folders and files under it that the status holds, as the window can't list a folder on disk: folders first.
+  // A list opened while the status is still coming waits for it, or it would hold the open file alone; any other is there by the next frame.
+  protected readonly childrenOf = async (path: string): Promise<readonly AddressSegment[]> => {
+    if (this.statusComing())
+      await this.statusCameAsync();
+    return this.changedIn(path);
+  };
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
-    if (Object.isUndefined(editor))
+    if (Object.isUndefined(editor) || this.firstComparedView() !== this.view())
       return null;
     const current: number | null = editor.currentIndex();
 
@@ -91,6 +120,7 @@ export class GitDiffDocumentComponent {
     effect(() => {
       const target: GitDiffTarget = this.target();
       this.status();
+      this.statusComing();
       untracked(() => {
         this.resumeSave();
         void this.readAsync(target);
@@ -103,7 +133,9 @@ export class GitDiffDocumentComponent {
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
-    destroy.onDestroy(GitFolder.follow(folder, inject(WindowPartTokens.activeDocument)));
+    const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
+    destroy.onDestroy(GitFolder.follow(folder, active));
+    destroy.onDestroy(GitDiffPages.follow(this.target, active));
     destroy.onDestroy(() => this.drop());
   }
 
@@ -129,7 +161,7 @@ export class GitDiffDocumentComponent {
 
   protected act(view: GitDiffView, event: DiffActionEvent): void {
     if (event.action.id !== Resources.revertChangeAction) {
-      void this.stageAsync(this.target(), event.change);
+      void this.stageAsync(this.target(), GitShownChange.of(view.diff, event.change));
       return;
     }
     view.history.seal();
@@ -154,7 +186,7 @@ export class GitDiffDocumentComponent {
     const read: number = ++this.reads;
     try {
       const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged);
-      if (read !== this.reads || (!isReload && this.isHeld()))
+      if (read !== this.reads || (!isReload && this.isHeld()) || this.waitsForSide(texts))
         return;
       this.readFailure.set(null);
       this.binary.set(texts.binary);
@@ -169,6 +201,11 @@ export class GitDiffDocumentComponent {
     }
   }
 
+  // A first view drawn with both sides before the status says one is missing would flash two panes, so it waits for the status, which reads the texts again.
+  private waitsForSide(texts: GitFileTexts): boolean {
+    return Object.isNull(this.view()) && this.statusComing() && !texts.missing && (texts.original.length === 0 || texts.modified.length === 0);
+  }
+
   private show(target: GitDiffTarget, texts: GitFileTexts): void {
     this.loaded = texts.modified;
     this.build(target, texts.original, texts.modified, texts.missing);
@@ -177,9 +214,15 @@ export class GitDiffDocumentComponent {
   private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
     this.drop();
     this.saving = Promise.resolve(true);
-    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, undefined, this.sideMissingIn(original, modified));
+    const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, this.runner,
+      this.sideMissingIn(original, modified));
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing)));
+    const view: GitDiffView = new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing));
+    this.view.set(view);
+    void diff.settledAsync().then(() => {
+      if (this.view() === view)
+        this.firstComparedView.set(view);
+    });
   }
 
   private sideMissingIn(original: string, modified: string): DiffSide | null {
@@ -212,18 +255,11 @@ export class GitDiffDocumentComponent {
       this.saving = this.saveAsync(target, diff);
   }
 
-  private async stageAsync(target: GitDiffTarget, change: LineChange): Promise<void> {
-    try {
-      if (!await this.saveFirstAsync())
-        return;
-      const diff: GitDiff = await this.state.diffAsync(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree, target.path);
-      const file: DiffFile | undefined = diff.files.find(t => t.path === target.path);
-      const lines: readonly number[] = Object.isUndefined(file) ? [] : GitChangeLines.of(file, change);
-      if (lines.length > 0)
-        await this.state.stageLinesAsync(target.path, lines, target.staged, true);
-    } catch (error) {
-      this.errors.handleError(error);
-    }
+  // A refused change is one the file no longer holds as shown, so the document shows the file as it is now.
+  private async stageAsync(target: GitDiffTarget, change: GitShownChange): Promise<void> {
+    if (await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel)
+      && !await this.state.stageChangeAsync(target.path, change, target.staged))
+      await this.readAsync(this.target());
   }
 
   private async stageFileAsync(target: GitDiffTarget): Promise<void> {
@@ -231,8 +267,55 @@ export class GitDiffDocumentComponent {
       await this.state.unstageAsync([target.path]);
       return;
     }
-    if (await this.saveFirstAsync())
+    if (await this.saveFirstAsync(target, Resources.stageLabel))
       await this.state.stageAsync([target.path]);
+  }
+
+  protected showInFolder(path: string): void {
+    void this.showInFolderAsync(path);
+  }
+
+  // A deleted file or folder can't be shown, so its nearest folder the system shows takes its place, up to the repository's.
+  private async showInFolderAsync(path: string): Promise<void> {
+    const folder: string = this.target().folder;
+    for (let shown: string = path; ; shown = shown.slice(0, shown.lastIndexOf(Resources.slash)))
+      try {
+        await this.context.showInFolderAsync(shown);
+        return;
+      } catch (error) {
+        if (!(error instanceof FileNotShownException) || shown.length <= folder.length) {
+          this.errors.handleError(error);
+          return;
+        }
+      }
+  }
+
+  private statusCameAsync(): Promise<void> {
+    return new Promise<void>(resolve => {
+      const wait: EffectRef = effect(() => {
+        if (this.statusComing())
+          return;
+        wait.destroy();
+        resolve();
+      }, { injector: this.injector });
+    });
+  }
+
+  private changedIn(path: string): readonly AddressSegment[] {
+    const target: GitDiffTarget = this.target();
+    const prefix: string = `${path.slice(target.folder.length + Resources.slash.length)}${Resources.slash}`;
+    const children: Map<string, boolean> = new Map<string, boolean>();
+    for (const changed of [target.path, ...(this.status()?.entries ?? []).map(t => t.path)]) {
+      if (!changed.startsWith(prefix) || changed.length === prefix.length)
+        continue;
+      const rest: string = changed.slice(prefix.length);
+      const cut: number = rest.indexOf(Resources.slash);
+      const name: string = cut < 0 ? rest : rest.slice(0, cut);
+      children.set(name, children.get(name) === true || cut >= 0);
+    }
+
+    return [...children].sort(([a, isFolder], [b, otherIsFolder]) => Number(otherIsFolder) - Number(isFolder) || a.localeCompare(b))
+      .map(([name, isFolder]) => new AddressSegment(name, `${path}${Resources.slash}${name}`, isFolder ? Resources.folderIcon : null));
   }
 
   private async openFileAsync(target: GitDiffTarget): Promise<void> {
@@ -262,7 +345,9 @@ export class GitDiffDocumentComponent {
     });
   }
 
-  private async saveFirstAsync(): Promise<boolean> {
+  // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
+  // When it isn't, a notice names the repository whose write was skipped.
+  private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<boolean> {
     let isSaved: boolean = await this.saving;
     if (!Object.isNull(this.resume)) {
       await this.state.refreshAsync();
@@ -272,7 +357,13 @@ export class GitDiffDocumentComponent {
     if (isSaved)
       await this.state.refreshAsync();
 
-    return isSaved;
+    if (this.state.folder() === target.folder)
+      return isSaved;
+    if (isSaved)
+      await new GitActionNotices(this.context, Resources.gitModule)
+        .warnAsync(Resources.formatRepositoryAction(action, target.folder), Resources.repositoryLeftNote);
+
+    return false;
   }
 
   private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {

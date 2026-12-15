@@ -61,6 +61,8 @@ import { RequestExpiredException } from "../../src/exceptions/request-expired.ex
 import { RequestMovedException } from "../../src/exceptions/request-moved.exception.ts";
 import { RequestTooLargeException } from "../../src/exceptions/request-too-large.exception.ts";
 import { RequestWithdrawnException } from "../../src/exceptions/request-withdrawn.exception.ts";
+import { SaveCutShortException } from "../../src/exceptions/save-cut-short.exception.ts";
+import { SaveFailedException } from "../../src/exceptions/save-failed.exception.ts";
 import { StaleRemovalException } from "../../src/exceptions/stale-removal.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StatusPageMovedException } from "../../src/exceptions/status-page-moved.exception.ts";
@@ -128,6 +130,8 @@ describe("GitFailureException", () => {
       new WorktreeMissingException(),
       new LockedElsewhereException("/tmp/w"),
       new StaleRemovalException(),
+      new SaveFailedException(cause),
+      new SaveCutShortException("/r/.git/kept/a.txt", cause),
       new BranchKeptException("noldova/a1", output),
       new BranchUnmergedException("noldova/a1", output),
       new BaseInvalidException("v9"),

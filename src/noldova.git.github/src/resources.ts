@@ -171,6 +171,18 @@ export class Resources {
   public static readonly statusField: string = "status";
   public static readonly conclusionField: string = "conclusion";
   public static readonly nameField: string = "name";
+  public static readonly actorField: string = "actor";
+  public static readonly headBranchField: string = "head_branch";
+  public static readonly headShaField: string = "head_sha";
+  public static readonly runStartedAtField: string = "run_started_at";
+  public static readonly updatedAtField: string = "updated_at";
+  public static readonly jobsField: string = "jobs";
+  public static readonly commitField: string = "commit";
+  public static readonly messageField: string = "message";
+  public static readonly dateField: string = "date";
+  public static readonly statsField: string = "stats";
+  public static readonly filesField: string = "files";
+  public static readonly messageLineSeparator: string = "\n";
   public static readonly signedOutMessage: string = "Sign in to GitHub first.";
   public static readonly unreachableMessage: string = "GitHub couldn't be reached.";
   public static readonly unreadableAnswerMessage: string = "GitHub's answer couldn't be read.";
@@ -271,11 +283,14 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly pullsPath: string = "pulls";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
+  public static readonly openPullHeadsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=100";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
   public static readonly repositoryPages: number = 3;
   public static readonly repositorySearchPages: number = 10;
   public static readonly checkRunsPageSize: number = 100;
+  public static readonly runJobsPageSize: number = 100;
+  public static readonly commitFilesPageSize: number = 300;
   public static readonly reviewsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
   public static readonly commitPullsPageSize: number = 100;
@@ -393,12 +408,25 @@ export class Resources {
     return `${owner}${Resources.repositoryPathSeparator}${repository}`;
   }
 
+  public static formatForkBranch(repository: string, branch: string): string {
+    return `${repository}:${branch}`;
+  }
+
   public static formatHeadFilter(owner: string, branch: string): string {
     return `${owner}:${branch}`;
   }
 
   public static formatCommitPath(commit: string): string {
     return `commits/${commit}`;
+  }
+
+  public static formatRunPath(id: string): string {
+    return `actions/runs/${id}`;
+  }
+
+  public static formatRunJobsPath(id: string, page: number): string {
+    const path: string = `actions/runs/${id}/jobs?per_page=${Resources.runJobsPageSize}`;
+    return page === 1 ? path : `${path}&page=${page}`;
   }
 
   public static formatCommitCommentsPath(commit: string): string {

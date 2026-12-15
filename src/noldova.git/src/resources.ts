@@ -204,6 +204,7 @@ export class Resources {
     [GitNames.revertMethod]: "Reverting in",
     [GitNames.saveFileMethod]: "Saving a file in",
     [GitNames.skipOperationMethod]: "Skipping a step in",
+    [GitNames.stageChangeMethod]: "Staging a change in",
     [GitNames.stageLinesMethod]: "Staging lines in",
     [GitNames.stageMethod]: "Staging in",
     [GitNames.stashApplyMethod]: "Applying a stash in",
@@ -213,6 +214,7 @@ export class Resources {
     [GitNames.switchBranchMethod]: "Switching branches in",
     [GitNames.undoCommitMethod]: "Undoing the last commit in",
     [GitNames.undoMethod]: "Undoing in",
+    [GitNames.unstageChangeMethod]: "Unstaging a change in",
     [GitNames.unstageLinesMethod]: "Unstaging lines in",
     [GitNames.unstageMethod]: "Unstaging in"
   };
@@ -318,6 +320,10 @@ export class Resources {
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
+  // How long a vouch waits at the click for the events of changes made before it: about twice the slowest delivery measured on Windows and macOS, 256 ms.
+  public static readonly eventDeliveryMilliseconds: number = 500;
+  public static readonly vouchAgeMilliseconds: number = 5_000;
+  public static readonly submodulesFile: string = ".gitmodules";
   public static readonly cookieTouchMilliseconds: number = 100;
   public static readonly treeQuietMilliseconds: number = 300;
   public static readonly treeLongestWaitMilliseconds: number = 2_000;
@@ -489,18 +495,35 @@ export class Resources {
   public static readonly shortHunkPart: string = "a hunk shorter than its header says";
   public static readonly unknownLinePart: string = "a hunk line it can't read";
   public static readonly applyCachedArguments: readonly string[] = ["apply", "--cached", "--recount", "--whitespace=nowarn"];
-  public static readonly reverseOption: string = "--reverse";
   public static readonly standardInput: string = "-";
   public static readonly applyCommand: string = "apply";
   public static readonly patchStartMark: Buffer = Buffer.from("\u0000diff --git ");
   public static readonly firstHunkMark: Buffer = Buffer.from("\n@@ -");
   public static readonly oldFileMark: string = "--- ";
   public static readonly newFileMark: string = "+++ ";
-  public static readonly addedByte: number = 0x2b;
-  public static readonly removedByte: number = 0x2d;
   public static readonly linesUnsupported: string =
     "Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.";
-  public static readonly linesNotChosen: string = "None of the chosen lines is an added or removed line of that file's changes, so nothing changed. Choose the lines again.";
+  public static readonly linesNotChosen: string =
+    "Not every chosen line is an added or removed line of that file's changes, so nothing changed. Choose the lines again.";
+  public static readonly linesUnclear: string =
+    "The chosen lines have no one sure place among the lines you left out, so nothing changed. Choose the lines they replace too, or the whole hunk.";
+  public static readonly linesSame: string = "The chosen lines leave the staged text as it is, so nothing changed.";
+  public static readonly changeNotFound: string = "That change isn't in the file's changes as they are now, so nothing changed. Choose it again.";
+  public static readonly changeFiltered: string =
+    "A filter in your Git configuration changes this file's lines as Git stores them, so one change can't be staged or unstaged alone. "
+    + "Stage or unstage the whole file. Nothing changed.";
+  public static readonly wholeFileContextOption: string = "--unified=100000000";
+  // More than a block of 4,000 lines on each side: its lines aren't matched, so what only a match tells is refused.
+  public static readonly maximumAlignedCells: number = 4_001 * 4_001;
+  // The space around a line, one character to a byte; other bytes JavaScript takes as space may be part of a letter.
+  public static readonly lineEdgeSpaces: ReadonlySet<string> = new Set("\t\n\v\f\r ");
+  public static readonly contextMark: string = " ";
+  public static readonly removedMark: string = "-";
+  public static readonly addedMark: string = "+";
+  public static readonly noteMark: string = "\\";
+  public static readonly noLineEndMark: string = "\n\\ No newline at end of file\n";
+  public static readonly gitLinePattern: RegExp = /[^\n]*\n|[^\n]+$/gv;
+  public static readonly anyLineBreakPattern: RegExp = /\r\n|\r|\n/gv;
   public static readonly refusedValuesPart: string = "values the diff model refuses";
   public static readonly indexHooks: readonly string[] = [Resources.postIndexChangeHook];
   public static readonly restoreStagedArguments: readonly string[] = ["restore", "--staged"];
@@ -645,6 +668,7 @@ export class Resources {
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
+  public static readonly fullDiskCodes: readonly string[] = ["ENOSPC", "EDQUOT"];
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
@@ -935,8 +959,38 @@ export class Resources {
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
   public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
+  public static readonly copyProgram: string = "/bin/cp";
+  // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
+  public static readonly copyOptions: Readonly<Partial<Record<NodeJS.Platform, readonly string[]>>> = { darwin: ["-p", "--"], linux: ["--preserve=all", "--"] };
+  public static readonly listProgram: string = "/bin/ls";
+  // Lists files with their access control entries, and prints a line break in a name as a question mark.
+  public static readonly accessListOptions: readonly string[] = ["-ledq", "--"];
+  // Lists files on Linux, where a mark after the mode says that a file has access control entries.
+  public static readonly accessMarkOptions: readonly string[] = ["-lndq", "--"];
+  public static readonly accessEntryPattern: RegExp = /^ \d+: /mu;
+  // Where each file's part of a list starts: its entries come indented below its own line.
+  public static readonly listedFilePattern: RegExp = /^(?=\S)/mu;
+  // A file's mode with no mark after it, or with the one that says it has a security context.
+  public static readonly noAccessEntriesPattern: RegExp = /^-\S{9}\.? /u;
+  public static readonly modeProgram: string = "/bin/chmod";
+  public static readonly noAccessListOptions: readonly string[] = ["-R", "-N"];
+  public static readonly copyMilliseconds: number = 30_000;
+  public static readonly saveCopyPrefix: string = "noldova-save-copy-";
+  public static readonly saveCopyPattern: RegExp = /^noldova-save-copy-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly unfinishedSavePattern: RegExp = /^noldova-unfinished-save-([0-9a-f]{16})-([0-9a-f]{16})-(\d{1,10})-([0-9a-f]{8})-[0-9a-f]{8}$/u;
+  public static readonly contentMarkLength: number = 16;
+  public static readonly randomMarkLength: number = 8;
+  public static readonly markSeparator: string = "-";
+  public static readonly warningKind: string = "git.actionWarning";
+  public static readonly saveCutShortTitle: string = "A file save was cut short";
+  public static readonly unfinishedSavePrefix: string = "noldova-unfinished-save-";
+  public static readonly privateFolderMode: number = 0o700;
+  public static readonly privateFileMode: number = 0o600;
+  public static readonly newFileFlags: string = "wx";
+  public static readonly saveFailed: string = "The file couldn't be saved, so it keeps its old text. Check that the disk has room, then save again.";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
   public static readonly byteOrderMark: string = "\uFEFF";
+  public static readonly latin1ByteOrderMark: string = "\u00EF\u00BB\u00BF";
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
   public static readonly lineEnds: RegExp = /(?<=\n)/u;
@@ -1611,6 +1665,17 @@ export class Resources {
 
   public static formatRebaseStepLine(action: string, id: string, subject: string): string {
     return `${action} ${id} ${subject}`;
+  }
+
+  public static formatSaveFoundCutShort(file: string, kept: string): string {
+    return `The last save of ${file} didn't finish, so the file may be missing text. Its old text is in ${kept}. Take what you need from it, then delete it.`;
+  }
+
+  public static formatSaveCutShort(kept: string | null): string {
+    if (Object.isNull(kept))
+      return "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.";
+    return `The file couldn't be saved whole, and its old text couldn't be put back. The old text is in ${kept}. `
+      + "Take what you need from it, then delete it.";
   }
 
   public static formatTodoLine(command: string, argument: string): string {

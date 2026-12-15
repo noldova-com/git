@@ -36,7 +36,10 @@ export class GitWorktree {
   }
 
   public static fromJson(value: unknown, path?: string): GitWorktree {
-    const reader = JsonReader.fromValue(value, path);
+    return GitWorktree.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitWorktree {
     FieldCheck.refuseUnknownFields(reader, GitWorktree.FIELDS);
     return new GitWorktree(
       reader.readString(Resources.pathField),

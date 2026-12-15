@@ -29,7 +29,8 @@ export class GitMessageReferences {
   public static fromJson(value: unknown, path?: string): GitMessageReferences {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitMessageReferences.FIELDS);
-    return new GitMessageReferences(FieldCheck.readModels(reader, Resources.commitsField, GitMessageReference.fromJson), reader.readBoolean(Resources.truncatedField),
+    return new GitMessageReferences(FieldCheck.readModels(reader, Resources.commitsField, GitMessageReference.fromReader),
+      reader.readBoolean(Resources.truncatedField),
       reader);
   }
 

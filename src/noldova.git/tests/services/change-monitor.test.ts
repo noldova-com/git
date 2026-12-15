@@ -16,6 +16,7 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
+import { FileState, GitOperation, GitStatus, OperationKind, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 
 import { TreeWatch } from "../../src/enums/tree-watch.ts";
 import { WatchStart } from "../../src/enums/watch-start.ts";
@@ -24,8 +25,10 @@ import { HomeFolder } from "../../src/models/home-folder.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { ChangeMonitor } from "../../src/services/change-monitor.ts";
+import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
 import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
+import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -65,6 +68,8 @@ describe("ChangeMonitor", () => {
   const DEBOUNCE = 200;
   const POLL = 5_000;
   const TOUCH = 100;
+  const DELIVERY = Resources.eventDeliveryMilliseconds;
+  const DELIVERY_MARGIN = 10_000;
   let template: RepositoryFixture;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
@@ -77,6 +82,8 @@ describe("ChangeMonitor", () => {
   let waits: IHeldWait[];
   let asked: IWaitListener[];
   let heard: IHearing[];
+  let now: number;
+  let holdsDelivery: boolean;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -93,18 +100,26 @@ describe("ChangeMonitor", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     cleanUps.add(() => {
       vi.restoreAllMocks();
+      // Restoring leaves a spied module's own implementation in place, so a test's watch or write stand-in would outlive it.
+      for (const spied of [vi.mocked(watch), vi.mocked(writeFile), vi.mocked(readdir)])
+        spied.mockReset();
     });
     changes = [];
     lines = [];
     waits = [];
     asked = [];
     heard = [];
+    now = 1_000_000;
+    holdsDelivery = false;
     home = new HomeFolder(path.join(repository.root, "elsewhere"), new Set());
     const original = timers.setTimeout;
     const originalClear = timers.clearTimeout;
     vi.spyOn(timers, "setTimeout").mockImplementation((...values: Parameters<typeof timers.setTimeout>) => {
       const [handler, delay] = values;
-      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH)
+      // A slow test machine may take longer than the wait for the event of the file a vouch writes, so a wait no test holds gets a margin.
+      if (delay === DELIVERY && !holdsDelivery)
+        return original(handler, DELIVERY_MARGIN);
+      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY)
         return original(...values);
       const wait: IHeldWait = { milliseconds: delay, fire: (): void => handler(), timer: original(() => undefined, 2_147_483_647), isCleared: false, isTaken: false };
       waits.push(wait);
@@ -135,7 +150,7 @@ describe("ChangeMonitor", () => {
     monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
-    }, treeWatch, home);
+    }, treeWatch, home, { now: () => now, after: () => () => undefined });
     monitor = monitorOf(TreeWatch.None);
     cleanUps.add(() => monitor.disposeAsync());
   });
@@ -1011,6 +1026,336 @@ describe("ChangeMonitor", () => {
         `Couldn't watch ${repository.folder}, so the module checks the worktree for changes every few seconds instead: RangeError: ${repository.folder} has more than 1 folders git doesn't ignore, more than the module watches one at a time`,
         `Couldn't watch ${repository.folder}, so the module checks the worktree for changes every few seconds instead: Error: The folder failed.`
       ]);
+    });
+  });
+
+  describe("vouching for a status", () => {
+    const sleepAsync = (milliseconds: number): Promise<void> => new Promise(resolve => {
+      timers.setTimeout(resolve, milliseconds);
+    });
+    const boundedAsync = async (isDone: () => boolean, missing: string): Promise<void> => {
+      for (let tries = 0; !isDone(); tries++) {
+        assert.ok(tries < 250, missing);
+        await sleepAsync(20);
+      }
+    };
+    const quietAsync = async (): Promise<void> => {
+      for (let noticed = -1, rounds = 0; noticed !== monitor.markOf(KEY).noticed; rounds++) {
+        assert.ok(rounds < 10, "The watch kept noticing changes for 10 s.");
+        noticed = monitor.markOf(KEY).noticed;
+        await sleepAsync(1_000);
+      }
+    };
+    const shownAsync = async (treeWatch: TreeWatch = TreeWatch.Whole, worktree: string = repository.folder,
+      at: RepositoryFolders = folders()): Promise<FSWatcher> => {
+      monitor = monitorOf(treeWatch);
+      cleanUps.add(() => monitor.disposeAsync());
+      const from = vi.mocked(watch).mock.results.length;
+      monitor.watch(KEY, worktree, at);
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      await quietAsync();
+      // Linux's recursive watch watches each folder through the same function, so the tree's watcher is the one asked to recurse.
+      const watchers = watchersOf(from);
+      const recursive = vi.mocked(watch).mock.calls.slice(from)
+        .findIndex(([, options]) => Object.isObject(options) && "recursive" in options && options.recursive === true);
+      const tree = recursive >= 0 ? watchers[recursive] : watchers.at(-1);
+      assert.ok(!Object.isUndefined(tree));
+      return tree;
+    };
+    const readAsync = (): Promise<GitStatus> => new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+    // Keeps a read that took longer than the event delivery wait, as a large repository's does, unless one is given that began at another mark.
+    const rememberAsync = async (status?: GitStatus, took: number = Resources.eventDeliveryMilliseconds + 1): Promise<GitStatus> => {
+      const mark = monitor.markOf(KEY);
+      const read = status ?? await readAsync();
+      now += took;
+      monitor.remember(KEY, mark, read);
+      return read;
+    };
+    const noticedAsync = (from: number): Promise<void> => boundedAsync(() => monitor.markOf(KEY).noticed !== from, "The watch noticed no change.");
+    // Keeps the file each vouch writes at the click from the disk, so its event never comes unless a test sends it, and holds the wait for
+    // it; answers their names.
+    const withheldCookies = async (): Promise<string[]> => {
+      const { writeFile: write } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+      const names: string[] = [];
+      holdsDelivery = true;
+      vi.mocked(writeFile).mockImplementation(async (file, ...rest) => {
+        if (Object.isString(file) && path.dirname(file) === repository.gitFolder && path.basename(file).startsWith(Resources.watchCookiePrefix)) {
+          names.push(path.basename(file));
+          return;
+        }
+        await write(file, ...rest);
+      });
+      return names;
+    };
+
+    test("vouches for a slow read while nothing moved until it is 5 s old, only for its own fingerprint, never for a quick read", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const answers: (GitStatus | null)[] = [await monitor.vouchAsync(KEY, status.fingerprint), await monitor.vouchAsync(KEY, "another"),
+        await monitor.vouchAsync(OTHER, status.fingerprint)];
+      now += Resources.vouchAgeMilliseconds;
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      now += 1;
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      const quick = await rememberAsync(undefined, Resources.eventDeliveryMilliseconds);
+      answers.push(await monitor.vouchAsync(KEY, quick.fingerprint));
+
+      assert.deepEqual(answers.map(t => t === status || t === quick), [true, false, false, true, false, false]);
+    });
+
+    test("vouches for nothing when the write is cancelled while it waits at the click, and for the status while its signal stays unaborted", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const kept = new AbortController();
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint, kept.signal);
+      await withheldCookies();
+      const cancelled = new AbortController();
+      const vouching = monitor.vouchAsync(KEY, status.fingerprint, cancelled.signal);
+      await nextWaitAsync(DELIVERY);
+      cancelled.abort();
+
+      assert.deepEqual([vouched === status, await vouching], [true, null]);
+    });
+
+    test("vouches for nothing when a change's event comes before that of the file it writes at the click, though the read had long settled", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      now += 2_000;
+      const names = await withheldCookies();
+
+      const vouching = monitor.vouchAsync(KEY, status.fingerprint);
+      await nextWaitAsync(DELIVERY);
+      tree.emit("change", "change", "a.txt");
+      tree.emit("change", "rename", path.join(".git", names[0] ?? ""));
+
+      assert.deepEqual([names.length, await vouching], [1, null]);
+    });
+
+    test("vouches only once the event of the file it writes at the click comes back, and for nothing when it doesn't come in time", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const names = await withheldCookies();
+
+      const confirmed = monitor.vouchAsync(KEY, status.fingerprint);
+      await nextWaitAsync(DELIVERY);
+      tree.emit("change", "rename", path.join(".git", names[0] ?? ""));
+      const vouched = await confirmed;
+      const unconfirmed = monitor.vouchAsync(KEY, status.fingerprint);
+      (await nextWaitAsync(DELIVERY)).fire();
+
+      assert.deepEqual([names.length, vouched === status, await unconfirmed], [2, true, null]);
+    });
+
+    test("vouches past an event of the git folder's own entry, as Windows gives for a file written in it, but not past a file's in it", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      tree.emit("change", "change", ".git");
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint);
+      tree.emit("change", "change", path.join(".git", "config"));
+
+      assert.deepEqual([vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [true, null]);
+    });
+
+    test("vouches for nothing after a change to a worktree file named as the module's own files in the git folder are", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const before = monitor.markOf(KEY).noticed;
+      tree.emit("change", "change", path.join("src", `${Resources.watchCookiePrefix}notes.txt`));
+
+      assert.deepEqual([monitor.markOf(KEY).noticed - before, await monitor.vouchAsync(KEY, status.fingerprint)], [1, null]);
+    });
+
+    test("vouches for nothing in a linked worktree, whose git folder lies outside the watched tree", async () => {
+      const linked = path.join(repository.root, "linked");
+      await repository.runGitAsync(["worktree", "add", "-q", linked]);
+      await shownAsync(TreeWatch.Whole, linked, new RepositoryFolders(linked, path.join(repository.gitFolder, "worktrees", "linked"), repository.gitFolder));
+      const status = await rememberAsync();
+
+      assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
+    });
+
+    test("vouches for nothing when it can't write its file in the git folder at the click, and fails on any other error writing it", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      vi.mocked(writeFile).mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "EACCES" }));
+      const denied = await monitor.vouchAsync(KEY, status.fingerprint);
+      const broken = new Error("The disk broke.");
+      vi.mocked(writeFile).mockRejectedValueOnce(broken);
+
+      await assert.rejects(monitor.vouchAsync(KEY, status.fingerprint), (error: unknown) => error === broken);
+      assert.equal(denied, null);
+    });
+
+    test("vouches for nothing once the watch notices a change in the worktree, though a refresh is yet to read it", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint);
+      const noticed = monitor.markOf(KEY).noticed;
+
+      await repository.writeAsync("a.txt", "changed after the read\n");
+      await noticedAsync(noticed);
+
+      assert.deepEqual([vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [true, null]);
+    });
+
+    test("keeps no status a read took while the watch noticed a change, nor one taken while a write ran", async () => {
+      await shownAsync();
+      const mark = monitor.markOf(KEY);
+      await repository.writeAsync("a.txt", "changed during the read\n");
+      await noticedAsync(mark.noticed);
+      await quietAsync();
+      const during = await readAsync();
+      now += Resources.eventDeliveryMilliseconds + 1;
+      monitor.remember(KEY, mark, during);
+      monitor.notifyWriting(KEY);
+      const writing = await rememberAsync(during);
+      monitor.notifyWritten(KEY);
+
+      assert.deepEqual([await monitor.vouchAsync(KEY, during.fingerprint), await monitor.vouchAsync(KEY, writing.fingerprint)], [null, null]);
+    });
+
+    test("keeps no status a read began before its folder's watch was replaced", async () => {
+      await shownAsync();
+      const mark = monitor.markOf(KEY);
+      const before = await readAsync();
+      monitor.unwatch(KEY);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await quietAsync();
+      now += Resources.eventDeliveryMilliseconds + 1;
+
+      monitor.remember(KEY, mark, before);
+
+      assert.notEqual(await monitor.vouchAsync(KEY, before.fingerprint), before);
+    });
+
+    test("vouches for nothing after a write, after a change event without a file name, or while the folder is hidden", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const answers: (GitStatus | null)[] = [await monitor.vouchAsync(KEY, status.fingerprint)];
+      monitor.notifyWriting(KEY);
+      monitor.notifyWritten(KEY);
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      await rememberAsync(status);
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      tree.emit("change", "rename", null);
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      await fireNextAsync(DEBOUNCE);
+      await quietAsync();
+      await rememberAsync(status);
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+      monitor.setVisible(KEY, false);
+      answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
+
+      assert.deepEqual(answers.map(t => t === status), [true, false, true, false, true, false]);
+    });
+
+    test("vouches for nothing while an ignore check or a refresh it started is still running", async () => {
+      const tree = await shownAsync();
+      const checks = Promise.withResolvers<boolean>();
+      const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync").mockReturnValueOnce(checks.promise);
+      tree.emit("change", "change", "a.txt");
+      await boundedAsync(() => checking.mock.calls.length > 0, "The watch started no ignore check.");
+      const status = await rememberAsync();
+      const whileChecking = await monitor.vouchAsync(KEY, status.fingerprint);
+      checks.resolve(false);
+      await sleepAsync(0);
+      const checked = await monitor.vouchAsync(KEY, status.fingerprint);
+      const refreshes = Promise.withResolvers<void>();
+      const original = StatusReader.prototype.readUncountedAsync;
+      const reading = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockImplementationOnce(async function (this: StatusReader, ...values) {
+        await refreshes.promise;
+        return await original.apply(this, values);
+      });
+      tree.emit("change", "rename", null);
+      await fireNextAsync(DEBOUNCE);
+      await boundedAsync(() => reading.mock.calls.length > 0, "The refresh read no status.");
+      const again = await rememberAsync();
+      const whileRefreshing = await monitor.vouchAsync(KEY, again.fingerprint);
+      refreshes.resolve();
+
+      assert.deepEqual([whileChecking, checked === status, whileRefreshing], [null, true, null]);
+    });
+
+    test("vouches for nothing in a repository with submodules, even clean ones the status doesn't list", async () => {
+      await writeFile(path.join(repository.folder, ".gitmodules"), "[submodule \"lib\"]\n\tpath = lib\n\turl = ../lib\n");
+      await shownAsync();
+      const status = await rememberAsync();
+
+      assert.equal(await monitor.vouchAsync(KEY, status.fingerprint), null);
+    });
+
+    test("vouches for nothing when a status entry is a submodule, though the repository has no .gitmodules", async () => {
+      await shownAsync();
+      const read = await readAsync();
+      const library = new StatusEntry("library", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null,
+        new SubmoduleStatus(true, false, false), null, null);
+      const withSubmodule = new GitStatus(read.branch, read.head, read.upstream, [...read.entries, library], false, read.fingerprint, null, read.remote,
+        read.uncheckedLfsFiles, read.fetchedAt, read.more);
+      await rememberAsync(read);
+      const without = await monitor.vouchAsync(KEY, read.fingerprint);
+      await rememberAsync(withSubmodule);
+
+      assert.deepEqual([without === read, await monitor.vouchAsync(KEY, read.fingerprint)], [true, null]);
+    });
+
+    test("vouches for nothing with a clean gitlink in the index, an embedded repository though the repository has no .gitmodules", async () => {
+      const head = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await repository.runGitAsync(["update-index", "--add", "--cacheinfo", `160000,${head},vendor`]);
+      await repository.runGitAsync(["commit", "-q", "-m", "Record an embedded repository"]);
+      await mkdir(path.join(repository.folder, "vendor"));
+      await shownAsync();
+      const status = await rememberAsync();
+
+      assert.deepEqual([status.entries.some(t => t.path === "vendor"), await monitor.vouchAsync(KEY, status.fingerprint)], [false, null]);
+    });
+
+    test("vouches for nothing when it can't tell whether .gitmodules is there, nor when it can't list the index", async () => {
+      await shownAsync();
+      const status = await rememberAsync();
+      const exists = FilePresence.existsAsync.bind(FilePresence);
+      const checking = vi.spyOn(FilePresence, "existsAsync").mockImplementation(async (file, mode) => path.basename(file) === Resources.submodulesFile
+        ? await Promise.reject(Object.assign(new Error("Access is denied."), { code: "EACCES" }))
+        : await exists(file, mode));
+      const denied = await monitor.vouchAsync(KEY, status.fingerprint);
+      checking.mockRestore();
+      vi.spyOn(IndexGitlinks.prototype, "hasAsync").mockRejectedValueOnce(new Error("The index couldn't be listed."));
+      const unlisted = await monitor.vouchAsync(KEY, status.fingerprint);
+
+      assert.deepEqual([denied, unlisted, await monitor.vouchAsync(KEY, status.fingerprint) === status], [null, null, true]);
+    });
+
+    test("vouches for nothing once a watcher fails, nor where the tree isn't watched whole", async () => {
+      const tree = await shownAsync();
+      const status = await rememberAsync();
+      const before = await monitor.vouchAsync(KEY, status.fingerprint);
+      tree.emit("error", new Error("The watch was lost."));
+      const lost = await monitor.vouchAsync(KEY, status.fingerprint);
+      await monitor.disposeAsync();
+      await shownAsync(TreeWatch.Folders);
+      const folderWise = await rememberAsync();
+
+      assert.deepEqual([before === status, lost, await monitor.vouchAsync(KEY, folderWise.fingerprint)], [true, null, null]);
+    });
+
+    test("vouches for no status with an operation in progress or cut short", async () => {
+      await shownAsync();
+      const read = await readAsync();
+      const merge = new GitOperation(OperationKind.Merge, null, null);
+      const merging = new GitStatus(read.branch, read.head, read.upstream, read.entries, false, read.fingerprint, merge, read.remote, read.uncheckedLfsFiles,
+        read.fetchedAt, read.more);
+      const cut = new GitStatus(read.branch, read.head, read.upstream, read.entries, true, read.fingerprint, null, read.remote, read.uncheckedLfsFiles,
+        read.fetchedAt, read.more);
+      await rememberAsync(merging);
+      const whileMerging = await monitor.vouchAsync(KEY, read.fingerprint);
+      await rememberAsync(cut);
+
+      assert.deepEqual([whileMerging, await monitor.vouchAsync(KEY, read.fingerprint)], [null, null]);
     });
   });
 });

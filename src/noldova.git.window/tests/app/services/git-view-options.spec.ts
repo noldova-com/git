@@ -28,6 +28,21 @@ describe("GitViewOptions", () => {
     expect([GitViewOptions.showsBranch(), GitViewOptions.showsAiFeatures()]).toEqual([false, true]);
   });
 
+  it("offers the inline diff by default, or as the app chose, and keeps the choice it was fixed with until it's released", () => {
+    onTestFinished(() => GitViewOptions.showsInlineDiff.set(true));
+    const seen: boolean[] = [GitViewOptions.offersInlineDiff];
+
+    GitViewOptions.showsInlineDiff.set(false);
+    seen.push(GitViewOptions.offersInlineDiff);
+    const release: () => void = GitViewOptions.fix();
+    GitViewOptions.showsInlineDiff.set(true);
+    seen.push(GitViewOptions.offersInlineDiff);
+    release();
+    seen.push(GitViewOptions.offersInlineDiff);
+
+    expect(seen).toEqual([true, false, false, true]);
+  });
+
   it("takes every part by default, and only the chosen ones once an app chooses, with History and the Commit view whenever the Repository view or Workspaces is taken, and History whenever the Commit view is", () => {
     onTestFinished(() => GitViewOptions.parts.set(null));
     const all: readonly GitPart[] = [GitPart.View, GitPart.History, GitPart.Commit, GitPart.Repository, GitPart.Workspaces];

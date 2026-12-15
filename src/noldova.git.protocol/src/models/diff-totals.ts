@@ -29,7 +29,10 @@ export class DiffTotals {
   }
 
   public static fromJson(value: unknown, path?: string): DiffTotals {
-    const reader = JsonReader.fromValue(value, path);
+    return DiffTotals.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiffTotals {
     FieldCheck.refuseUnknownFields(reader, DiffTotals.FIELDS);
     return new DiffTotals(reader.readInteger(Resources.filesField), reader.readInteger(Resources.addedField), reader.readInteger(Resources.removedField), reader);
   }

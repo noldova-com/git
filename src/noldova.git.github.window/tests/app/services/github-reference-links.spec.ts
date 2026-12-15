@@ -7,22 +7,28 @@
  */
 
 import "@noldova/context.core";
-import { ReferenceKind } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitHubHome } from "../../../src/app/models/github-home.ts";
+import type { GitHubReferenceLink } from "../../../src/app/models/github-reference-link.ts";
 import { GitHubReferenceLinks } from "../../../src/app/services/github-reference-links.ts";
+
+function idOf(link: GitHubReferenceLink): string | number {
+  return link.reference instanceof HostReference ? link.reference.number : link.reference.id;
+}
 
 describe("GitHubReferenceLinks", () => {
   const read = (url: string): readonly (string | number)[] | null => {
     const link = GitHubReferenceLinks.of(url);
-    return Object.isNull(link) ? null : [link.reference.host, link.reference.owner, link.reference.repository, link.reference.number, link.kind, link.reference.text, link.key];
+    return Object.isNull(link) ? null
+      : [link.reference.host, link.reference.owner, link.reference.repository, idOf(link), link.kind, link.reference.text, link.key];
   };
   const places: ReadonlySet<string> = new Set(["ghe.example.com"]);
   const placed = (url: string): readonly (string | number | null)[] | null => {
     const link = GitHubReferenceLinks.of(url, places);
-    return Object.isNull(link) ? null : [link.reference.place, link.reference.owner, link.reference.repository, link.reference.number, link.kind, link.key];
+    return Object.isNull(link) ? null : [link.reference.place, link.reference.owner, link.reference.repository, idOf(link), link.kind, link.key];
   };
 
   it("reads an issue's and a pull request's address on a server an account is on, with that server as its place, and github.com's with none", () => {
@@ -66,14 +72,53 @@ describe("GitHubReferenceLinks", () => {
     ]);
   });
 
-  it("leaves every other address on github.com a plain link: a repository, a run, a pull request's files, a short path, and a number out of range", () => {
+  it("reads a run's and a job's address as the run, and a commit's as the commit with its hash in lowercase, on github.com or a server's place", () => {
+    const sha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+    expect([
+      read("https://github.com/octocat/hello-world/actions/runs/30433642"),
+      read("https://github.com/octocat/hello-world/actions/runs/30433642/job/85000000001/"),
+      read(`https://github.com/octocat/hello-world/commit/${sha.toUpperCase()}`),
+      read("https://github.com/octocat/hello-world/commit/6dcb09b?diff=split"),
+      placed("https://ghe.example.com/example-owner/example-repository/actions/runs/7"),
+      placed(`https://ghe.example.com/example-owner/example-repository/commit/${sha}`)
+    ]).toEqual([
+      ["git-github", "octocat", "hello-world", "30433642", ReferenceKind.Run, "octocat/hello-world run 30433642", "octocat/hello-world run 30433642"],
+      ["git-github", "octocat", "hello-world", "30433642", ReferenceKind.Run, "octocat/hello-world run 30433642", "octocat/hello-world run 30433642"],
+      ["git-github", "octocat", "hello-world", sha, ReferenceKind.Commit, "octocat/hello-world@6dcb09b", `octocat/hello-world commit ${sha}`],
+      ["git-github", "octocat", "hello-world", "6dcb09b", ReferenceKind.Commit, "octocat/hello-world@6dcb09b", "octocat/hello-world commit 6dcb09b"],
+      ["ghe.example.com", "example-owner", "example-repository", "7", ReferenceKind.Run, "ghe.example.com/example-owner/example-repository run 7"],
+      ["ghe.example.com", "example-owner", "example-repository", sha, ReferenceKind.Commit, `ghe.example.com/example-owner/example-repository commit ${sha}`]
+    ]);
+    expect(GitHubReferenceLinks.of("https://github.com/octocat/hello-world/actions/runs/7")?.reference).toBeInstanceOf(HostActivityReference);
+  });
+
+  it("leaves a run's or a commit's address that isn't one a plain link: no id, a bad id, a job without its id, another page or a short or long hash", () => {
+    expect([
+      "https://github.com/octocat/hello-world/actions",
+      "https://github.com/octocat/hello-world/actions/runs",
+      "https://github.com/octocat/hello-world/actions/runs/0",
+      "https://github.com/octocat/hello-world/actions/runs/123456789012345678901",
+      "https://github.com/octocat/hello-world/actions/runs/1/job",
+      "https://github.com/octocat/hello-world/actions/runs/1/job/x",
+      "https://github.com/octocat/hello-world/actions/runs/1/attempts/2",
+      "https://github.com/octocat/hello-world/actions/runs/1/job/2/extra",
+      "https://github.com/octocat/hello-world/actions/workflows/ci.yml",
+      "https://github.com/octocat/hello-world/commit",
+      "https://github.com/octocat/hello-world/commit/6dcb09",
+      "https://github.com/octocat/hello-world/commit/6dcb09z",
+      `https://github.com/octocat/hello-world/commit/${"a".repeat(41)}`,
+      "https://github.com/octocat/hello-world/commit/6dcb09b/files",
+      "https://github.com/octo_cat/hello-world/commit/6dcb09b"
+    ].map(read)).toEqual(new Array(15).fill(null));
+  });
+
+  it("leaves every other address on github.com a plain link: a repository, a pull request's files, a short path, and a number out of range", () => {
     expect([
       "https://github.com/",
       "https://github.com/octocat",
       "https://github.com/octocat/hello-world",
       "https://github.com/octocat/hello-world/issues",
       "https://github.com/octocat/hello-world/issues/",
-      "https://github.com/octocat/hello-world/actions/runs/1",
       "https://github.com/octocat/hello-world/pull/42/files",
       "https://github.com/octocat/hello-world/pull/42//",
       "https://github.com/octocat/hello-world/issues/0",
@@ -81,7 +126,7 @@ describe("GitHubReferenceLinks", () => {
       "https://github.com/octocat/hello-world/issues/12345678901",
       "https://github.com/octocat/hello-world/issues/1e3",
       "https://github.com//hello-world/issues/1"
-    ].map(read)).toEqual(new Array(13).fill(null));
+    ].map(read)).toEqual(new Array(12).fill(null));
   });
 
   it("leaves another scheme, host, port or user info a plain link, and an owner or repository GitHub doesn't allow", () => {
@@ -138,6 +183,25 @@ describe("GitHubReferenceLinks", () => {
         ["octocat/hello-world#1", "https://github.com/octocat/hello-world/issues/1"],
         ["#2", "https://github.com/noldova-com/teamrun/issues/2"]
       ]]);
+    });
+
+    it("finds owner/repo@sha in the text as the commit's address, beside #N in the order they come, on the chat's server", () => {
+      expect([found("Landed as octocat/hello-world@6dcb09B, after #12.", home),
+        found("Fixed by example-owner/example-repository@6dcb09b5b57875f334f61aebed695e2e4193db5e.", new GitHubHome("example-owner/x", "ghe.example.com"))])
+        .toEqual([[
+          ["octocat/hello-world@6dcb09B", "https://github.com/octocat/hello-world/commit/6dcb09B"],
+          ["#12", "https://github.com/noldova-com/teamrun/issues/12"]
+        ], [[
+          "example-owner/example-repository@6dcb09b5b57875f334f61aebed695e2e4193db5e",
+          "https://ghe.example.com/example-owner/example-repository/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e"
+        ]]]);
+    });
+
+    it("finds no owner/repo@sha glued to a word, a path or an address, none with a hash GitHub doesn't give, and none for a tag or a version", () => {
+      expect([
+        "word_octocat/x@6dcb09b", "a/b/c@6dcb09b", "kim@octocat/x@6dcb09b", "octocat/x@6dcb09", "octocat/x@6dcb09g", `octocat/x@${"a".repeat(41)}`,
+        "octocat/x@6dcb09b-1", "actions/checkout@v4", "octocat/..@6dcb09b", "-octocat/x@6dcb09b", "octocat/x@"
+      ].map(t => found(t, home))).toEqual(new Array(11).fill([]));
     });
 
     it("links #N and owner/repo#N in a GitHub Enterprise repository's text to that server's items", () => {

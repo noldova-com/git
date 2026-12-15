@@ -41,7 +41,7 @@ export class GitRebaseParams {
     return new GitRebaseParams(
       reader.readString(Resources.folderField),
       reader.readString(Resources.ontoField),
-      FieldCheck.readModels(reader, Resources.stepsField, RebaseStep.fromJson),
+      FieldCheck.readModels(reader, Resources.stepsField, RebaseStep.fromReader),
       reader.readBoolean(Resources.updateRefsField),
       reader.readString(Resources.basedOnField),
       reader);

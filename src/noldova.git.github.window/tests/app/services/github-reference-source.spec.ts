@@ -11,8 +11,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState }
-  from "@noldova/git.hosting.protocol";
+import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostCommit, HostItem, HostPerson, HostReference,
+  HostRun, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -126,6 +126,57 @@ describe("GitHubReferenceSource", () => {
     expect(context.lines.map(t => /^Reading a GitHub reference failed, so it shows as a plain link: \w+$/.test(t))).toEqual([true, true, true, true, true]);
     expect(context.lines.filter(t => t.endsWith(": string"))).toHaveLength(1);
     expect(context.lines.join(" ")).not.toMatch(/octocat|hello-world|502|isn't running|stopped/);
+  });
+
+  describe("for a CI run or a commit", () => {
+    const sha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+    const runUrl = "https://github.com/octocat/hello-world/actions/runs/30433642";
+    const commitUrl = `https://github.com/octocat/hello-world/commit/${sha}`;
+    const runReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "30433642");
+    const commitReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, sha);
+    const run = new HostRun(runReference, "CI · macOS x64", CheckState.Failed, runUrl, null, "main", sha, Date.parse("2026-11-01T09:30:00.000Z"),
+      Date.parse("2026-11-01T09:48:40.000Z"), 1, 2186);
+    const commit = new HostCommit(commitReference, sha, "Use the production sign-in limit", commitUrl, null, Date.parse("2026-11-01T09:30:00.000Z"), 3, 2, 1);
+    const asked = (method: string): readonly JsonValue[] => context.requests.filter(t => t.method === method).map(t => t.parameters);
+
+    it("shows a run and a commit as their reference with no state while GitHub reads them, then as their cards, asking by their own methods", async () => {
+      context.answerModule("git-github.readRun", () => run.toJson()).answerModule("git-github.readCommit", () => commit.toJson());
+
+      const items = [find(runUrl), find(commitUrl)];
+
+      expect(items.map(shown)).toEqual([["octocat/hello-world run 30433642", null, null], ["octocat/hello-world@6dcb09b", null, null]]);
+      await Wait.until(() => expect(items.map(shown)).toEqual([["octocat/hello-world run 30433642", "Failed", "CI · macOS x64"],
+        ["octocat/hello-world@6dcb09b", "Commit", "Use the production sign-in limit"]]));
+      expect([asked("git-github.readRun"), asked("git-github.readCommit"), reads()]).toEqual([[runReference.toJson()], [commitReference.toJson()], []]);
+    });
+
+    it("reads a run once for its own and its jobs' links, and a commit once for its link and owner/repo@sha in a reply, in any case", async () => {
+      context.answerModule("git-github.readRun", () => run.toJson()).answerModule("git-github.readCommit", () => commit.toJson());
+      const matches = source().findText(`Landed as octocat/hello-world@${sha.toUpperCase()}.`);
+
+      const first = [find(runUrl), find(commitUrl)];
+      const again = [find(`${runUrl}/job/85000000001`), find("https://github.com/Octocat/Hello-World/actions/runs/30433642/"), ...matches.map(t => find(t.url)),
+        find(`https://github.com/Octocat/Hello-World/commit/${sha.toUpperCase()}`)];
+
+      expect(again.map(t => first.includes(t))).toEqual([true, true, true, true]);
+      await Wait.until(() => expect([asked("git-github.readRun").length, asked("git-github.readCommit").length]).toEqual([1, 1]));
+    });
+
+    it("turns a run or a commit GitHub can't show into a plain link, and one whose read fails or doesn't parse into a plain link with a log line", async () => {
+      context.answerModule("git-github.readRun", t => {
+        const id = HostActivityReference.fromJson(t).id;
+        if (id === "1")
+          return null;
+        if (id === "2")
+          throw new Error("GitHub answered 502.");
+        return { name: "No more than a name" };
+      }).answerModule("git-github.readCommit", () => null);
+
+      const items = ["1", "2", "3"].map(t => find(`https://github.com/octocat/hello-world/actions/runs/${t}`)).concat(find(commitUrl));
+
+      await Wait.until(() => expect(items.map(t => t())).toEqual([null, null, null, null]));
+      expect(context.lines.map(t => /^Reading a GitHub reference failed, so it shows as a plain link: \w+$/.test(t))).toEqual([true, true]);
+    });
   });
 
   it("reads an item once for every link and message that names it, as an issue's address or a pull request's, in any case", async () => {

@@ -7,7 +7,7 @@
  */
 
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostReference } from "@noldova/git.hosting.protocol";
+import { type HostActivityReference, HostReference } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
 
@@ -30,7 +30,7 @@ export class GitHubRepository {
     return new GitHubRepository(host.toLowerCase(), trimmed.slice(0, slash), trimmed.slice(slash + 1));
   }
 
-  public static ofReference(reference: HostReference): GitHubRepository | null {
+  public static ofReference(reference: HostReference | HostActivityReference): GitHubRepository | null {
     return reference.host === GitHubNames.moduleId
       ? GitHubRepository.parse(reference.place ?? Resources.host, Resources.formatRepositoryName(reference.owner, reference.repository)) : null;
   }

@@ -111,6 +111,13 @@ describe("Resources", () => {
 
   test("format the texts of a write's refusals and requests, counting one and many", () => {
     assert.equal(Resources.formatAlreadyOnBranch("main"), "HEAD is already on main.");
+    assert.equal(Resources.formatSaveFoundCutShort("a.txt", "/r/a.txt"),
+      "The last save of a.txt didn't finish, so the file may be missing text. Its old text is in /r/a.txt. Take what you need from it, then delete it.");
+    assert.equal(Resources.formatSaveCutShort(null),
+      "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.");
+    assert.equal(Resources.formatSaveCutShort("/r/a.txt"),
+      "The file couldn't be saved whole, and its old text couldn't be put back. The old text is in /r/a.txt. "
+        + "Take what you need from it, then delete it.");
     assert.equal(Resources.formatCaptureFailed("Later", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. (Later)");
     assert.equal(Resources.formatCaptureFailed("TooLarge", null, CapturedChange.Discard), "The checkpoint before this change couldn't be taken, so nothing was changed. "
       + "The files it changes are over the checkpoint's size limit together: choose fewer files, or move the large ones out of the repository's folder first.");
@@ -213,10 +220,10 @@ describe("Resources", () => {
     assert.deepEqual(Resources.deleteBranchArguments, ["branch", "-d"]);
     assert.deepEqual([Resources.renameBranchArguments, Resources.createTagArguments, Resources.deleteTagArguments, Resources.updateRefCommand, Resources.noOldValue, Resources.formatTagRef("v1")],
       [["branch", "--move"], ["update-ref"], ["update-ref", "-d"], "update-ref", "", "refs/tags/v1"]);
-    assert.deepEqual([Resources.applyCachedArguments, Resources.reverseOption, Resources.standardInput, Resources.applyCommand, Resources.formatHunkHeader("3", 2, "4", 1)],
-      [["apply", "--cached", "--recount", "--whitespace=nowarn"], "--reverse", "-", "apply", "@@ -3,2 +4,1 @@\n"]);
-    assert.deepEqual([[...Resources.patchStartMark], [...Resources.firstHunkMark], Resources.oldFileMark, Resources.newFileMark, Resources.addedByte, Resources.removedByte],
-      [[0, ...Buffer.from("diff --git ")], [...Buffer.from("\n@@ -")], "--- ", "+++ ", 0x2b, 0x2d]);
+    assert.deepEqual([Resources.applyCachedArguments, Resources.standardInput, Resources.applyCommand, Resources.formatHunkHeader("3", 2, "4", 1)],
+      [["apply", "--cached", "--recount", "--whitespace=nowarn"], "-", "apply", "@@ -3,2 +4,1 @@\n"]);
+    assert.deepEqual([[...Resources.patchStartMark], [...Resources.firstHunkMark], Resources.oldFileMark, Resources.newFileMark],
+      [[0, ...Buffer.from("diff --git ")], [...Buffer.from("\n@@ -")], "--- ", "+++ "]);
     assert.deepEqual(Resources.readUpstreamArguments, ["for-each-ref", "--format=%(upstream)"]);
     assert.deepEqual(Resources.isAncestorArguments, ["merge-base", "--is-ancestor"]);
     assert.equal(Resources.notAncestorExitCode, 1);
@@ -428,6 +435,7 @@ describe("Resources", () => {
     assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
       [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
+    assert.deepEqual(Resources.fullDiskCodes, ["ENOSPC", "EDQUOT"]);
     assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);
     assert.equal(Resources.lineDiffEdits, 500);
     assert.deepEqual(["a\r\nb\nc".split(Resources.lineEnds), ["a\n", "a\r\n"].map(t => t.replace(Resources.loneLineFeedEnd, "!"))], [["a\r\n", "b\n", "c"], ["a!", "a\r\n"]]);

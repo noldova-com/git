@@ -28,7 +28,10 @@ export class GitRebaseStepCheck {
   }
 
   public static fromJson(value: unknown, path?: string): GitRebaseStepCheck {
-    const reader = JsonReader.fromValue(value, path);
+    return GitRebaseStepCheck.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitRebaseStepCheck {
     FieldCheck.refuseUnknownFields(reader, GitRebaseStepCheck.FIELDS);
     return new GitRebaseStepCheck(reader.readOneOf(Resources.outcomeField, Object.values(RebaseCheckOutcome)), reader.readStringArray(Resources.pathsField), reader);
   }

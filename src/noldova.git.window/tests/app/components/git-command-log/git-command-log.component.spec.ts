@@ -83,7 +83,7 @@ describe("GitCommandLogComponent", () => {
     ]);
     expect([...element.querySelectorAll(".exit")].map(t => t.className)).toEqual(["exit ok", "exit failure", "exit muted"]);
     expect([line?.title, (line?.scrollWidth ?? 0) > (line?.clientWidth ?? 0), rem(row.height), rem(row.left - list.left), rem(list.right - row.right)]).toEqual([
-      push.line, true, 1.75, 0.75, 0.75
+      push.line, true, 1.75, RightEdge.contentInset(), RightEdge.contentInset()
     ]);
   });
 
@@ -101,20 +101,20 @@ describe("GitCommandLogComponent", () => {
       .toEqual([[time, time, time], [after, after, after]]);
   });
 
-  it("ends every row's duration, whatever its length, 0.75rem inside the panel, with no gutter kept for a scrollbar the list doesn't show", async () => {
+  it("ends every row's duration, whatever its length, the content padding inside the panel, with no gutter kept for a scrollbar the list doesn't show", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": commands.toJson() });
     const { element } = mount(context);
     await until(() => element.querySelectorAll(".command").length === 3);
     const list: Element | null = element.querySelector(".commands");
-    const edge: number = RightEdge.insideOf(element, 0.75);
+    const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
 
     expect([Object.isNull(list) ? null : RightEdge.insideOf(list, 0), getComputedStyle(element).scrollbarGutter]).toEqual([RightEdge.insideOf(element, 0), "auto"]);
     expect([1, 2, 3].flatMap(t => RightEdge.missesOf(element, edge, [`.command:nth-child(${String(t)}) .duration`]))).toEqual([]);
     await page.screenshot({ element, path: "../../../../../../_build/window/screenshots/git-command-log.png" });
   });
 
-  it("draws no card, heading, help text or line between rows, the first row at its top and each row's time 0.75rem inside the panel", async () => {
+  it("draws no card, heading, help text or line between rows, the first row at its top and each row's time the content padding inside the panel", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": commands.toJson() });
     const { element } = mount(context);
@@ -127,7 +127,7 @@ describe("GitCommandLogComponent", () => {
     const top: number = rem((element.querySelector(".command")?.getBoundingClientRect().top ?? -1) - element.getBoundingClientRect().top - parseFloat(style.paddingTop));
     const lines: readonly string[] = [...element.querySelectorAll(".command")].flatMap(t => [getComputedStyle(t).borderTopWidth, getComputedStyle(t).borderBottomWidth]);
 
-    expect([element.querySelectorAll("h1, h2, header, .hint, hr").length, top, leftOf(".command .time"), new Set(lines)]).toEqual([0, 0, 0.75, new Set(["0px"])]);
+    expect([element.querySelectorAll("h1, h2, header, .hint, hr").length, top, leftOf(".command .time"), new Set(lines)]).toEqual([0, 0, RightEdge.contentInset(), new Set(["0px"])]);
   });
 
   it("keeps the newest row in sight as commands arrive, and leaves the list where it is once the person has scrolled up, before any scroll event", async () => {

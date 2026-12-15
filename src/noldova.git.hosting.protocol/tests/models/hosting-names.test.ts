@@ -38,6 +38,11 @@ describe("HostingNames", () => {
       "git-github.readAuthorAvatar", "git-github.readPersonAvatar", "git-github.readCommitPullRequest"]);
   });
 
+  it("names the run and commit reads after the host module's id", () => {
+    assert.deepEqual([HostingNames.readRunMethod, HostingNames.readCommitMethod].map(t => HostingNames.nameOf("git-github", t)),
+      ["git-github.readRun", "git-github.readCommit"]);
+  });
+
   it("names the work item read after the host module's id", () => {
     assert.equal(HostingNames.nameOf("git-azure-devops", HostingNames.readWorkItemMethod), "git-azure-devops.readWorkItem");
   });
@@ -51,6 +56,11 @@ describe("HostingNames", () => {
   it("names the pull request list read after the host module's id", () => {
     assert.deepEqual(["git-github", "git-azure-devops"].map(t => HostingNames.nameOf(t, HostingNames.readPullRequestsMethod)),
       ["git-github.readPullRequests", "git-azure-devops.readPullRequests"]);
+  });
+
+  it("names the pull request head list read after the host module's id", () => {
+    assert.deepEqual(["git-github", "git-azure-devops"].map(t => HostingNames.nameOf(t, HostingNames.readPullRequestHeadsMethod)),
+      ["git-github.readPullRequestHeads", "git-azure-devops.readPullRequestHeads"]);
   });
 
   it("names the review request read after the host module's id", () => {

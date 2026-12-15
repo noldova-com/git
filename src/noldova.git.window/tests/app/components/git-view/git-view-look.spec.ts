@@ -26,6 +26,7 @@ import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
@@ -93,7 +94,7 @@ describe("GitViewComponent in the kit's look", () => {
     const card: DOMRect = box(view.find("nol-git-branch-card"));
 
     expect([rem(spinner.left - element.left), rem(spinner.top - element.top), rem(spinner.width), rem(spinner.left - card.left), rem(spinner.top - card.top)])
-      .toEqual([0.75, 0.75, 1, 0, 0]);
+      .toEqual([RightEdge.contentInset(), 0.75, 1, 0, 0]);
   });
 
   it.each(AppearanceFixture.modes)("lays out the cards, rows and inline diff in a 25rem dock, with the commit card at its foot, in %s mode", async mode => {
@@ -114,16 +115,17 @@ describe("GitViewComponent in the kit's look", () => {
     const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .file");
     const changesBox: DOMRect = box(changes);
 
-    expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
+    expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)])
+      .toEqual([RightEdge.contentInset(), 0.75, 25 - 2 * RightEdge.contentInset()]);
     expect(cards.slice(1, -1).map((t, i) => rem(t.top - (cards[i]?.bottom ?? 0)))).toEqual(cards.slice(1, -1).map(() => 0.75));
-    expect(cards.map(t => rem(t.width))).toEqual(cards.map(() => 23.5));
+    expect(cards.map(t => rem(t.width))).toEqual(cards.map(() => 25 - 2 * RightEdge.contentInset()));
     const header: DOMRect = box(changes.querySelector("nol-section-header"));
     expect([rem(header.height), rem(header.left - box(row).left), rem(header.right - box(row).right)]).toEqual([1.75, 0, 0]);
     expect(rem(box(row).height)).toBe(1.625);
     expect([rem(box(row.querySelector("nol-file-badge")).left - changesBox.left), rem(changesBox.left - box(row).left), rem(box(row).right - changesBox.right)]).toEqual([0, 0.5, 0.5]);
-    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75),
+    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, RightEdge.contentInset()),
       ["nol-git-file-group:nth-of-type(3) .move-all", "nol-git-file-group:nth-of-type(3) .file .move", ".commit"])).toEqual([]);
-    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75), ["nol-git-file-group:nth-of-type(1) .file .state",
+    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, RightEdge.contentInset()), ["nol-git-file-group:nth-of-type(1) .file .state",
       "nol-git-file-group:nth-of-type(2) .file .state", "nol-git-file-group:nth-of-type(3) li:nth-child(2) .file .state"])).toEqual([]);
     expect(RightEdge.missesOf(changes, RightEdge.insideOf(changes.querySelector(".diff") ?? changes, 0.5), [".hunk-action"])).toEqual([]);
     expect(rem(box(row.querySelector(".move")).right - box(row.querySelector(".state")).right)).toBeGreaterThan(0);
@@ -149,7 +151,8 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("keeps a file row's counts and letter where they rest when it is focused or hovered, its actions drawn over the name's end on the row's fill, in %s mode",
+  it.each(AppearanceFixture.modes)("hides a file row's counts and letter while it is focused or hovered, its name keeping its place "
+    + "and its actions on the row's fill, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
@@ -157,21 +160,23 @@ describe("GitViewComponent in the kit's look", () => {
       await view.fixture.whenStable();
       view.element.style.width = "25rem";
       const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) .file");
-      const ends = (): number[] => [".counts", ".state"].map(t => rem(box(row.querySelector(t)).right));
-      const rest: number[] = ends();
+      const looks = (): readonly unknown[] => [rem(box(row.querySelector(".path")).left), GitFileRows.detailsShownOf(row)];
+      const start: number = rem(box(row.querySelector(".path")).left);
+      const rest: readonly unknown[] = looks();
 
+      await userEvent.keyboard("{Shift}");
       row.querySelector<HTMLElement>(".name")?.focus();
       await view.fixture.whenStable();
-      const focused: number[] = ends();
+      const focused: readonly unknown[] = looks();
       const focusedFill: string = getComputedStyle(row.querySelector(".actions") ?? row).backgroundColor;
       row.querySelector<HTMLElement>(".name")?.blur();
       await PointerFixture.hoverAsync(row);
-      const hovered: number[] = ends();
+      const hovered: readonly unknown[] = looks();
       const actions: HTMLElement = row.querySelector<HTMLElement>(".actions") ?? row;
 
-      expect([focused, hovered]).toEqual([rest, rest]);
+      expect([rest, focused, hovered]).toEqual([[start, [true, true]], [start, [false, false]], [start, [false, false]]]);
       expect([getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, focusedFill]).toEqual(["flex", resolve("var(--nol-hover)"), resolve("var(--nol-hover)")]);
-      expect(RightEdge.missesOf(row, RightEdge.insideOf(view.element, 0.75), [".move"])).toEqual([]);
+      expect(RightEdge.missesOf(row, RightEdge.insideOf(view.element, RightEdge.contentInset()), [".move"])).toEqual([]);
     });
 
   it.each(AppearanceFixture.modes)("ends the amend row with the signing note in the kit's muted label type, at the card's edge and centred on the box, in %s mode", async mode => {
@@ -292,7 +297,8 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-undoing-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("ends the Changes title row with the Undo menu's button, its glyph 0.75rem inside the panel, centred on the row a gap after the branch, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends the Changes title row with the Undo menu's button, its glyph the content padding"
+    + " inside the panel, centred on the row a gap after the branch, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     GitViewOptions.showsBranch.set(false);
     onTestFinished(() => GitViewOptions.showsBranch.set(true));
@@ -303,7 +309,7 @@ describe("GitViewComponent in the kit's look", () => {
     const title: DOMRect = box(view.find(".title"));
     const branch: DOMRect = box(view.find(".title-branch"));
     const recent: DOMRect = box(view.find(".title-undo .recent"));
-    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, 0.75), [".title-undo .recent"])).toEqual([]);
+    expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, RightEdge.contentInset()), [".title-undo .recent"])).toEqual([]);
     expect([rem(recent.left - branch.right), rem(recent.top + recent.height / 2 - title.top - title.height / 2)]).toEqual([0.5, 0]);
     expect(rem(title.height)).toBe(rem(recent.height));
 
@@ -399,7 +405,8 @@ describe("GitViewComponent in the kit's look", () => {
         const style: CSSStyleDeclaration = getComputedStyle(element ?? view.element);
         return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset];
       };
-      expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)]).toEqual([0.75, 0.75, 23.5]);
+      expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)])
+        .toEqual([RightEdge.contentInset(), 0.75, 25 - 2 * RightEdge.contentInset()]);
       expect([rem(box(changes.querySelector("nol-section-header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.75, 1.625, 1.125]);
       expect(rem(box(row.querySelector("nol-file-badge")).left - box(changes).left)).toBe(0);
       expect([getComputedStyle(view.find("nol-git-branch-card")).borderTopStyle, getComputedStyle(view.find("nol-git-file-group .diff")).borderTopStyle])
@@ -442,7 +449,7 @@ describe("GitViewComponent in the kit's look", () => {
     const icon: DOMRect = box(notice.querySelector(".banner-icon"));
     const text: DOMRect = box(notice.querySelector(".banner-text"));
     const action: DOMRect = box(notice.querySelector(".banner-action"));
-    expect([rem(noticeBox.width), rem(noticeBox.top - box(view.find("nol-git-branch-card")).bottom)]).toEqual([23.5, 0.75]);
+    expect([rem(noticeBox.width), rem(noticeBox.top - box(view.find("nol-git-branch-card")).bottom)]).toEqual([25 - 2 * RightEdge.contentInset(), 0.75]);
     expect([rem(icon.left - noticeBox.left - notice.clientLeft), rem(text.left - icon.right), rem(action.left - text.right), rem(noticeBox.right - notice.clientLeft - action.right)])
       .toEqual([0.625, 0.5, 0.5, 0.625]);
     expect(getComputedStyle(notice.querySelector(".banner-icon") ?? notice).color).toBe(resolve("var(--nol-warning)"));

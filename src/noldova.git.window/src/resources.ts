@@ -86,6 +86,9 @@ export class Resources {
   public static readonly getGitAddress: string = "https://git-scm.com/downloads";
   public static readonly focusableSelector: string = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
   public static readonly focusedSelector: string = ":focus";
+  public static readonly focusRowSelector: string = "[data-focus-row]";
+  public static readonly focusRestSelector: string = "[data-focus-rest]";
+  public static readonly fileSegmentSelector: string = ":scope > .segments > :is(.files, .run)";
   public static readonly rowButtonFocusedSelector: string = ":scope > :is(.name, .folder):focus";
   public static readonly keyboardFocusOrigin: string = "keyboard";
   public static readonly disabledAttribute: string = "disabled";
@@ -107,6 +110,7 @@ export class Resources {
   public static readonly unstageIcon: IconName = "remove";
   public static readonly discardIcon: IconName = "undo";
   public static readonly discardLabel: string = "Discard";
+  public static readonly discardChangesLabel: string = "Discard changes";
   public static readonly discardTitle: string = "Discard changes?";
   public static readonly undoLabel: string = "Undo";
   public static readonly discardedIcon: IconName = "restore_page";
@@ -489,7 +493,7 @@ export class Resources {
   }
 
   public static formatDiscard(path: string): string {
-    return `Discard changes to ${path}`;
+    return `${Resources.discardChangesLabel} to ${path}`;
   }
 
   public static formatDiscardTracked(path: string, undoable: boolean): string {
@@ -574,6 +578,7 @@ export class Resources {
   public static readonly graphBufferPixels: number = 1200;
   public static readonly fileBufferPixels: number = 1200;
   public static readonly fileRowRem: number = 1.75;
+  public static readonly fileRowStride: string = "calc(var(--nol-tree-row-height, 1.625rem) + 0.125rem)";
   public static readonly fileRunDrawnMaximum: number = 200;
   public static readonly statusReadAttempts: number = 3;
   public static readonly requestBytesMaximum: number = 16 * 1024 * 1024 - 64 * 1024;
@@ -1210,7 +1215,6 @@ export class Resources {
   public static readonly carriageReturnLineFeed: string = "\r\n";
   public static readonly lineFeed: string = "\n";
   public static readonly lineBreakPattern: RegExp = /\r\n|\r|\n/gu;
-  public static readonly trailingCarriageReturnPattern: RegExp = /\r$/u;
   public static readonly indexLabel: string = "Index";
   public static readonly workingTreeLabel: string = "Working Tree";
   public static readonly previousChangeLabel: string = "Previous change";
@@ -1226,10 +1230,14 @@ export class Resources {
   public static readonly unstageFileLabel: string = "Unstage all changes in this file";
   public static readonly discardFileLabel: string = "Discard all changes in this file…";
   public static readonly openFileLabel: string = "Open file";
+  public static readonly showWhitespaceChangesLabel: string = "Show whitespace changes";
+  public static readonly filePathLabel: string = "File path";
   public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
+  public static readonly repositoryLeftNote: string =
+    "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";
   public static readonly stageChangeLabel: string = "Stage this change";
   public static readonly unstageChangeAction: string = "unstage";
@@ -1265,7 +1273,8 @@ export class Resources {
     "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard", "git.createBranch": "Create a branch", "git.switchBranch": "Switch branch",
     "git.commit": "Commit", "git.amend": "Amend the last commit", "git.push": "Push", "git.pull": "Pull", "git.cherryPick": "Cherry-pick", "git.revert": "Revert",
     "git.createBranchAt": "Create a branch at a commit", "git.renameBranch": "Rename a branch", "git.deleteBranch": "Delete a branch", "git.createTag": "Tag",
-    "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines", "git.undo": "Undo", "git.reset": "Reset",
+    "git.deleteTag": "Delete a tag", "git.stageLines": "Stage lines", "git.unstageLines": "Unstage lines",
+    "git.stageChange": "Stage a change", "git.unstageChange": "Unstage a change", "git.undo": "Undo", "git.reset": "Reset",
     "git.undoCommit": "Undo the last commit", "git.forcePush": "Force push", "git.resolveConflict": "Resolve a conflict", "git.continueOperation": "Continue",
     "git.abortOperation": "Abort", "git.skipOperation": "Skip a commit", "git.merge": "Merge", "git.stash": "Stash",
     "git.stashApply": "Apply a stash", "git.stashPop": "Pop a stash", "git.stashDrop": "Drop a stash", "git.fetch": "Fetch", "git.rebase": "Rebase"

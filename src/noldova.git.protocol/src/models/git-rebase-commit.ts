@@ -36,7 +36,10 @@ export class GitRebaseCommit {
   }
 
   public static fromJson(value: unknown, path?: string): GitRebaseCommit {
-    const reader = JsonReader.fromValue(value, path);
+    return GitRebaseCommit.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitRebaseCommit {
     FieldCheck.refuseUnknownFields(reader, GitRebaseCommit.FIELDS);
     return new GitRebaseCommit(reader.readString(Resources.idField), reader.readString(Resources.messageField), reader.readNullableString(Resources.fixupOfField),
       reader);

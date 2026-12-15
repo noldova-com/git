@@ -27,18 +27,17 @@ export class FieldCheck {
     return Object.isNull(reader.readValue(field)) ? null : reader.readOneOf(field, members);
   }
 
-  public static readNullableModel<T>(reader: JsonReader, field: string, fromJson: (value: unknown, path: string) => T): T | null {
+  public static readNullableModel<T>(reader: JsonReader, field: string, fromReader: (reader: JsonReader) => T): T | null {
     const child: JsonReader | null = reader.readNullableObject(field);
-    return Object.isNull(child) ? null : fromJson(child.toJson(), child.path);
+    return Object.isNull(child) ? null : fromReader(child);
   }
 
-  public static readModel<T>(reader: JsonReader, field: string, fromJson: (value: unknown, path: string) => T): T {
-    const child: JsonReader = reader.readObject(field);
-    return fromJson(child.toJson(), child.path);
+  public static readModel<T>(reader: JsonReader, field: string, fromReader: (reader: JsonReader) => T): T {
+    return fromReader(reader.readObject(field));
   }
 
-  public static readModels<T>(reader: JsonReader, field: string, fromJson: (value: unknown, path: string) => T): readonly T[] {
-    return reader.readObjectArray(field).map(t => fromJson(t.toJson(), t.path));
+  public static readModels<T>(reader: JsonReader, field: string, fromReader: (reader: JsonReader) => T): readonly T[] {
+    return reader.readObjectArray(field).map(t => fromReader(t));
   }
 
   public static requireText(value: string, field: string, reader?: JsonReader): void {

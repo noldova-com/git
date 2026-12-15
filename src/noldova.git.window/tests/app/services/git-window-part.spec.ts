@@ -71,14 +71,20 @@ describe("GitWindowPart", () => {
     context.allow("registerDocument");
     context.allow("registerCommand");
 
+    onTestFinished(() => GitViewOptions.showsInlineDiff.set(true));
+
     await part.deactivateAsync();
     const answers: boolean[] = [await part.reconnectAsync()];
     await part.activateAsync(context);
+    GitViewOptions.showsInlineDiff.set(false);
+    const offers: boolean[] = [GitViewOptions.offersInlineDiff];
     answers.push(await part.reconnectAsync(), part.isActive);
     await part.deactivateAsync();
+    offers.push(GitViewOptions.offersInlineDiff);
     answers.push(await part.reconnectAsync(), part.isActive);
 
     expect(answers).toEqual([false, true, true, false, false]);
+    expect(offers).toEqual([true, false]);
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
     expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",

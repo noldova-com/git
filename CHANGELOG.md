@@ -4,6 +4,100 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.55
+
+- `git-github.readPullRequestHeads` lists a GitHub repository's open pull requests in one request: up to 100, the most recently updated first, each with its number, title, page, head branch and base branch, as `git-azure-devops.readPullRequestHeads` does for Azure DevOps. A head in a fork is named `owner/repository:branch`, so it never matches one of the repository's own branches. With 100 rows the answer has `hasMore` (#648, #647).
+- The three window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.91 instead of 0.0.87 (#640, #642, #644, #646).
+
+## 0.0.54
+
+- Staging one new line of a reworked block puts it where the file has it. It used to go after the block's old lines, even when the file has it before them. A chosen line goes before, after or in the place of the old line it came from, by the rule the diff view lines up a reworked line by, from `@noldova/diff` 0.0.4. Where lines are as alike in more than one way and the chosen line's place depends on which, or the block is too large to compare, nothing is staged and the message says why. Unstaging follows the same rule (#636, #599).
+- `@noldova/git` depends on `@noldova/diff` 0.0.4, and `@noldova/git.window` takes the code editor's packages from 0.0.12 and the kit, `@noldova/ui.components.angular`, from 0.0.87 (#636).
+
+## 0.0.53
+
+- In a narrow dock, a file several folders deep keeps its line counts and status letter whole, inside its row. They used to run past the row's end and were cut. Each row gives up only as much of its indent as its own counts need, so rows that fit keep their whole indent, and a file's open diff still starts where its row does. A conflict's text that doesn't fit ends in an ellipsis before the letter. This holds in the Git view, in a diff's files and in a pull request's files (#620, #590).
+- `@noldova/git.window` takes the code editor's packages from 0.0.11 instead of 0.0.10 (#619).
+
+## 0.0.52
+
+- Saving a file from its diff leaves the old text or the new one, whole, so a full disk or an app that ends during the save can't leave it empty or cut short. On Linux and macOS a full copy with the new text takes the file's place, with the same mode, extended attributes and access control list. Where that isn't possible, as on Windows or for a file with more than one hard link, the file is written in place: the old text is kept in the repository's git folder first and put back when the write fails. When it can't be put back, the message names the kept file, or says to copy the text from the document where none could be kept. When the repository is next opened after a save was cut short, a notification names the file and where its old text is (#601, #591).
+- A diff leaves out changes of whitespace at the start and end of lines, so a block moved a level deeper shows only the lines whose text changed. Show whitespace changes, in the diff's More actions menu, shows them too. It's off by default, every open diff in the window follows it, and the choice is kept after a restart. A file where only such whitespace changed says so in its diff (#621, #616, #624, #582).
+- In a diff, the lines of a reworked block stand beside the ones they came from, and a changed line marks whole words (#621, #616).
+- A folder's list in a diff's path, opened before the Git status had arrived, shows its loading row and then every changed file under the folder. It used to hold only the open file and stay that way (#613, #611).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.55 instead of 0.0.54, and the three modules need Noldova Desktop 0.0.55 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.55 instead of 0.0.54 and on the UI kit, `@noldova/ui.components.angular`, 0.0.86 instead of 0.0.85, and `@noldova/git.window` takes the code editor's packages from 0.0.10 instead of 0.0.9 (#610, #623, #621).
+
+## 0.0.51
+
+- Stage change and Unstage change put a change in its place in the index. Where the diff view splits one of Git's hunks into several changes, such as an edit inside lines that moved a level deeper, the change's lines landed in the wrong order. `git.stageChange` and `git.unstageChange` take the change's range of lines on each side with the texts it was counted in, and write nothing when the file no longer has those texts. `git.stageLines` and `git.unstageLines` also take the hunks the person saw, and refuse as stale when the file's changes aren't those any more (#585, #583).
+- Chosen lines staged or unstaged in the Git view go in their place among the lines of their block that stay, such as only the new line of a changed pair, or a `try {` around lines that moved a level deeper. A choice with more than one possible place is refused, and nothing is written (#593, #586).
+- The row of the file whose diff is in the active tab is marked as current in the Git view, in the tree and in the list, and to a screen reader. The mark follows the active tab. The row is scrolled into view when the diff came to the front another way than by a click in the list; closed folders and folded groups stay closed (#600, #596).
+- `GitViewOptions.showsInlineDiff`, `true` by default, lets an app turn off the button that opens a file's diff inside the Git view's list: `GitViewOptions.showsInlineDiff.set(false)`, before the window part activates (#602, #595).
+- The tooltips on a file's and a folder's row buttons name only the action: Stage, Unstage or Discard changes. The buttons' accessible names keep the path (#603, #594).
+- While a file or folder row shows its buttons, its line counts and status letter are hidden whole instead of being cut under them, and its name ends where the buttons begin. A remote branch's name ends where Switch to branch begins (#587, #584).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.54 instead of 0.0.51, and the three modules need Noldova Desktop 0.0.54 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.54 instead of 0.0.51, on the UI kit, `@noldova/ui.components.angular`, 0.0.85 instead of 0.0.83, and `@noldova/git.window` takes the code editor's packages from 0.0.9 instead of 0.0.8 (#573, #589, #576, #598).
+
+## 0.0.50
+
+- A diff tab's header shows the file's path from the repository's top, in reading order, with the UI kit's address bar: each folder muted with its icon, then the file's name in the strong text color, with chevrons between them. A long path folds its first folders into More and keeps the file's name whole, and the name isn't capped while there's room. Choosing a folder or the file shows it in the system's file manager; a deleted path shows its nearest folder that still exists. A folder's chevron lists the changed folders and files under it that the Git view's status holds (#550, #545).
+- The Git panel's rows no longer show a tooltip: a file's name, cut or not, a folder row, a diff hunk's header and a branch menu row. A cut file name's tooltip opened over the next row and took the pointer's click, so that row's file sometimes couldn't be opened. A cut name still ends in an ellipsis, and the icon buttons keep their tooltips (#577, #574).
+- The Git view reads a status, a diff or a log in less time, which shows most with tens of thousands of changes: a message is converted to JSON values once, instead of again for each nested entry, hunk and line. With 25,000 changes, reading the status takes about half the time (#581, #580).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.83 instead of 0.0.82 (#550).
+- The pointer stage scroll spec cancels its frame watcher in a `finally`; no package code changes (#569, #568).
+
+## 0.0.49
+
+- Staging or unstaging a file with the pointer no longer scrolls the Git pane. Once the pressed row left its list, the list took the focus and the browser scrolled the list's top to the pane's top, so the repository row, the branch card and the group headers left the view; the list now takes the focus without scrolling (#567, #566).
+
+## 0.0.48
+
+- Staging or unstaging from the Git view no longer reads the whole status again first when the change monitor can vouch that nothing changed since the status the click was based on: the whole tree is watched with no watcher failed, the repository has no submodule, nothing was noticed or written since that read began, and the read ended at most 5 s ago. The monitor writes a file in the git folder at the click and waits up to 500 ms for its event, so every earlier change has been seen. On Windows with 25,000 changes this saves about 1 s of a stage. A discard, every other write and a teammate's ask still read (#532, #436, #533).
+- In the Staged and Changes lists, a file or folder row that was clicked and left keeps the focus but not the hover fill, so only the row under the pointer looks hovered. A focused action, such as Hide diff, stays shown, and the row's name is cut where the action's strip begins. A row the keyboard focused keeps its fill, actions and outline (#560, #559).
+- In the repository card, a remote branch row that was clicked and left rests plain the same way, with its counts shown again; a focused Switch stays shown, and the row's name is cut where its strip begins. A selected row keeps the selection fill (#561, #559).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.82 instead of 0.0.80 (#558, #557).
+- The tests' repository fixture treats `ENOTCONN` from git's closed stdin as a closed pipe, as it does `EPIPE`; no package code changes (#563, #562).
+
+## 0.0.47
+
+- The diff document draws an added or deleted file with its one side from the first frame. Its first read waits for the Git view's status while one side is empty, instead of showing two panes for a moment and then dropping to one (#548, #544).
+- A file row in the Git panel's Staged and Changes lists no longer shows its whole path as a tooltip. It shows the file name only while an ellipsis cuts it, and the row's accessible name still carries the path (#551, #549).
+- A pull request's check rows, on GitHub and Azure DevOps, take each state's glyph from the UI kit with the state named beside it: a spinner while running, a hollow circle while queued, then passed, failed and skipped glyphs. A running check no longer reads as an idle grey dot (#552, #547).
+- Pressing a file's stage or unstage button with the pointer leaves no row chosen once that row leaves its list, while staging from the keyboard keeps the focus on the next row. Each file row's action buttons form a named group (#546, #543).
+- Every panel's right edge, and the history toolbar's, follows the UI kit's `--nol-content-padding-inline` instead of a fixed 0.75rem, so it lines up with the content edge under the dock's tabs. A commit message's lines are 1.5 high, as the kit's Markdown paragraphs are (#554, #553).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.51 instead of 0.0.47, and the three modules need Noldova Desktop 0.0.51 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.51 instead of 0.0.47, and on the UI kit, `@noldova/ui.components.angular`, 0.0.80 instead of 0.0.76 (#525, #531, #537, #535, #539, #554).
+
+## 0.0.46
+
+- The Git view's file and folder rows, in its file groups and in the diff document's file list, take their height from the UI kit's `--nol-tree-row-height`, with 1.625rem where no theme sets it, so a host that makes its trees denser gets the Git view's rows the same height. The space between rows stays 0.125rem. A long file group measures its row step again whenever that height changes, including when a group first drawn hidden is shown (#527, #526).
+- `@noldova/git` and the root take `@noldova/checkpoints.protocol` 0.0.21 instead of 0.0.20, so a host can ship checkpoints 0.0.21 with one copy of that package (#527).
+
+## 0.0.45
+
+- Links to a GitHub Actions run, one of its jobs, or a commit show as link reference chips and cards, read with the signed-in account. A run card shows the workflow, the conclusion, the duration, the branch, the short commit and when it ran; a commit card shows the short hash, the message's first line, the author, when, and the lines changed. `@noldova/git.hosting.protocol` adds `ReferenceKind.Run` and `ReferenceKind.Commit`, and `@noldova/git.github.protocol` adds the `git-github.readRun` and `git-github.readCommit` methods (#518, #485).
+- In the Git view, a write whose status read fails as stale, or gives way to a newer read, stays busy until the newest read answers, so a Commit clicked right after a stage no longer goes out on the status from before it (#507, #498).
+- The diff document shows its change count only once its first comparison has landed, instead of "0 changes" for a file that has changes (#514, #511).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.47 instead of 0.0.44, and the three modules need Noldova Desktop 0.0.47 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.47 instead of 0.0.44, and on the UI kit, `@noldova/ui.components.angular`, 0.0.76 instead of 0.0.74 (#519, #513).
+- The release runs through .github's v2.66.0 workflows (#504).
+
+## 0.0.44
+
+- 0.0.43 reached npm for only some packages, so 0.0.44 is the release that carries 0.0.43's changes to every package.
+- The release runs through .github's v2.65.0, whose pipelines tool tries a publish again when npm can't record a package's provenance, and gives the publish 50 minutes (#502, #501).
+
+## 0.0.43
+
+- In the Git view, a commit clicked right after a stage is no longer refused as moved when another status read started during the stage: the view shows the status read after the stage, so the commit goes out on the status git left (#497, #496).
+
+## 0.0.42
+
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.20 instead of 0.0.19, so an app on Checkpoints 0.0.20 keeps one copy of the protocol (#484).
+- 0.0.41 reached npm for only some packages, so 0.0.42 is the release that carries 0.0.41's changes to every package.
+
+## 0.0.41
+
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.44, and the three modules need Noldova Desktop 0.0.44 or later (#491).
+- `@noldova/git.window`, `@noldova/git.github.window` and `@noldova/git.azure-devops.window` depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.44 instead of 0.0.43, and on the UI kit, `@noldova/ui.components.angular`, 0.0.74 instead of 0.0.71 (#491).
+
 ## 0.0.40
 
 - An app can show the Git hosts' link chips in text outside any repository, such as a chat with no folder (#481, #480):

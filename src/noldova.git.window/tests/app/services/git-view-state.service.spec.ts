@@ -14,6 +14,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
+  type DiffHunk,
   ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitOperation,
   GitStatus, LineKind, OperationKind, SigningFormat, type StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
@@ -387,14 +388,16 @@ describe("GitViewStateService", () => {
     const unread: string | null = state.shownFingerprint();
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
 
+    const hunks: readonly DiffHunk[] = GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "a")).files.flatMap(t => t.hunks);
+
     await state.stageAsync(["a.ts"]);
     await state.unstageAsync(["b.ts"]);
     await state.switchBranchAsync("main");
     await state.createBranchAsync("feature");
     await state.pushAsync();
     await state.pullAsync();
-    await state.stageLinesAsync("a.ts", [1], false);
-    await state.stageLinesAsync("b.ts", [2, 3], true);
+    await state.stageLinesAsync("a.ts", [1], hunks, false);
+    await state.stageLinesAsync("b.ts", [2, 3], [], true);
     await state.discardAsync(["c.ts"]);
     await state.discardAsync(["d.ts"], "f8");
 
@@ -406,14 +409,30 @@ describe("GitViewStateService", () => {
       ["git.createBranch", { folder, name: "feature", basedOn: "f9" }],
       ["git.push", { folder, basedOn: "f9" }],
       ["git.pull", { folder, basedOn: "f9" }],
-      ["git.stageLines", { folder, path: "a.ts", lines: [1], basedOn: "f9" }],
-      ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], basedOn: "f9" }],
+      ["git.stageLines", { folder, path: "a.ts", lines: [1], hunks: hunks.map(t => t.toJson()), basedOn: "f9" }],
+      ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], hunks: [], basedOn: "f9" }],
       ["git.discard", { folder, paths: ["c.ts"], basedOn: "f9" }],
       ["git.journal", { folder }],
       ["git.discard", { folder, paths: ["d.ts"], basedOn: "f8" }],
       ["git.journal", { folder }]
     ]);
     expect(methods(context).filter(t => t === "git.status")).toHaveLength(11);
+  });
+
+  it("tells why lines weren't staged when the file has other changes than the ones shown, and reads the status again", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.stageLines": GitFixtures.failure(FailureCode.Stale, null, "The file changed.")
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    const reads = (): number => context.callsOf("requestAsync").filter(t => t[0] === "git.status").length;
+    const before: number = reads();
+
+    const isStaged: boolean = await state.stageLinesAsync("a.ts", [0], [], false);
+
+    expect([isStaged, reads() > before]).toEqual([false, true]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Stage", "The file changed.")]]);
   });
 
   it("answers Discarded for a discard that ran, Moved for one the runtime refused as Stale, and NotDiscarded for any other failure", async () => {
@@ -664,6 +683,152 @@ describe("GitViewStateService", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
     expect(context.callsOf("postNotificationAsync"))
       .toEqual([[GitFixtures.warnedNotice("Commit", "Git is still running Stage. Try again once it ends.")]]);
+  });
+
+  it("shows the status read after a stage though the change it made asks for another read meanwhile, so a Commit sends the status git left", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], { ...GitFixtures.watching, "git.stage": null, "git.commit": null });
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    const settleRefresh: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    // The runtime's change after the stage asks, in a later turn, for a read while the stage's own read runs.
+    await Promise.resolve();
+    const changed: Promise<void> = state.refreshAsync();
+    const settleChange: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    settleRefresh(staged.toJson());
+    const isStaged: boolean = await staging;
+    const afterStage: readonly unknown[] = [state.busy(), state.status()?.fingerprint];
+    const committing: Promise<boolean> = state.commitAsync("Fix the header");
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "f3" }).toJson());
+    const isCommitted: boolean = await committing;
+    settleChange(staged.toJson());
+    await changed;
+
+    expect([isStaged, afterStage, isCommitted, state.status()?.fingerprint]).toEqual([true, [false, "f2"], true, "f3"]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
+  });
+
+  it("stays busy after a stage until the read again after a stale status read answers, so a Commit sends the status git left", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], { ...GitFixtures.watching, "git.stage": null, "git.commit": null });
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    await held.answerAsync("git.status", GitFixtures.failure(FailureCode.Stale));
+    const settleRetry: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const whileRetrying: readonly unknown[] = [state.busy(), state.status()?.fingerprint];
+    settleRetry(staged.toJson());
+    const isStaged: boolean = await staging;
+    const committing: Promise<boolean> = state.commitAsync("Fix the header");
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "f3" }).toJson());
+
+    expect([whileRetrying, isStaged, await committing, state.status()?.fingerprint]).toEqual([[true, "f1"], true, true, "f3"]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
+  });
+
+  it("stays busy after a stage whose own read answers stale while a change asks for a later read, until that read answers", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], { ...GitFixtures.watching, "git.stage": null, "git.commit": null });
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    let isSettled: boolean = false;
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]).finally(() => {
+      isSettled = true;
+    });
+    const settleOwn: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    // The runtime's change after the stage asks, in a later turn, for a read while the stage's own read runs.
+    await Promise.resolve();
+    const changed: Promise<void> = state.refreshAsync();
+    const settleChange: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    settleOwn(GitFixtures.failure(FailureCode.Stale));
+    await new Promise<void>(resolve => setTimeout(resolve));
+    const whileChangeReads: readonly unknown[] = [isSettled, state.busy(), state.status()?.fingerprint];
+    settleChange(staged.toJson());
+    const isStaged: boolean = await staging;
+    await changed;
+    const committing: Promise<boolean> = state.commitAsync("Fix the header");
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "f3" }).toJson());
+
+    expect([whileChangeReads, isStaged, await committing, state.status()?.fingerprint]).toEqual([[false, true, "f1"], true, true, "f3"]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit")).toEqual([["git.commit", { folder, message: "Fix the header", basedOn: "f2" }]]);
+  });
+
+  it("keeps the rows a stage moved when a read asked before the stage answers while it runs", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status", "git.stage"], GitFixtures.watching);
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const reading: Promise<void> = state.refreshAsync();
+    const settleEarly: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    const settleStage: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    settleEarly(unstaged.toJson());
+    await reading;
+    const duringStage: number = state.staged();
+    settleStage(null);
+    await held.answerAsync("git.status", staged.toJson());
+
+    expect([duringStage, await staging, state.status()?.fingerprint]).toEqual([1, true, "f2"]);
+  });
+
+  it("drops the failure of a read asked before a stage, without waiting, and keeps the rows the stage moved", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status", "git.stage"], GitFixtures.watching);
+    const { state } = start(context);
+    const unstaged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: "f1" });
+    await held.answerAsync("git.status", unstaged.toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const reading: Promise<void> = state.refreshAsync();
+    const settleEarly: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"]);
+    const settleStage: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    settleEarly(GitFixtures.failure(FailureCode.Stale));
+    await reading;
+    const duringStage: readonly unknown[] = [state.busy(), state.staged(), state.failure()];
+    settleStage(null);
+    const staged: GitStatus = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { fingerprint: "f2" });
+    await held.answerAsync("git.status", staged.toJson());
+
+    expect([duringStage, await staging, state.status()?.fingerprint]).toEqual([[true, 1, null], true, "f2"]);
+  });
+
+  it("drops the answer to a read of the folder the view left, though the new folder's first read hasn't answered", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.status"], GitFixtures.watching);
+    const { state, chosen } = start(context);
+    await held.answerAsync("git.status", GitFixtures.status([], null, { fingerprint: "opened" }).toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const leaving: Promise<void> = state.refreshAsync();
+    const settleLeft: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    chosen.set("/work/other");
+    TestBed.tick();
+    const settleOther: (answer: JsonValue | Error) => void = await held.nextAsync("git.status");
+    settleLeft(GitFixtures.status([], null, { fingerprint: "left" }).toJson());
+    await leaving;
+    const whileOpening: readonly unknown[] = [state.phase(), state.status()];
+    settleOther(GitFixtures.status([], null, { fingerprint: "other" }).toJson());
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    expect([whileOpening, state.status()?.fingerprint]).toEqual([[GitViewPhase.Loading, null], "other"]);
   });
 
   it("says, titled by the action tried, that Git is still running the write under way, naming it, and runs nothing more until it ends", async () => {

@@ -8,7 +8,8 @@
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { JsonReader } from "@noldova/context.json";
+import { describe, it, vi } from "vitest";
 
 import { FileState } from "../../src/enums/file-state.ts";
 import { OperationKind } from "../../src/enums/operation-kind.ts";
@@ -42,6 +43,25 @@ describe("GitStatus", () => {
       fetchedAt: "2026-11-22T18:05:00+02:00"
     });
     assert.deepEqual(GitStatus.fromJson(JSON.parse(JSON.stringify(status.toJson()))), status);
+  });
+
+  it("converts its message to JSON values once, whatever its entries hold", () => {
+    const counts = { added: 1, removed: 2 };
+    const entry = { path: "a", originalPath: null, index: "Modified", worktree: "Modified", conflict: null, indexCounts: counts, worktreeCounts: counts,
+      submodule: { commitChanged: true, trackedChanges: false, untrackedChanges: false } };
+    const convert = vi.spyOn(JsonReader, "toJsonValue");
+    try {
+      const status = GitStatus.fromJson({ ...json, entries: [entry, { ...entry, path: "b" }],
+        upstream: { name: "origin/main", ahead: 0, behind: 2, gone: false, id: null },
+        operation: { kind: "Rebase", from: null, message: null }, remote: { name: "origin", host: null, path: null, transport: "Https" } });
+
+      assert.deepEqual(status.entries.map(t => [t.path, t.indexCounts?.added, t.worktreeCounts?.removed, t.submodule?.commitChanged]),
+        [["a", 1, 2, true], ["b", 1, 2, true]]);
+      assert.equal(convert.mock.calls.length, 1);
+    }
+    finally {
+      convert.mockRestore();
+    }
   });
 
   it("a detached HEAD has no branch, a repository with no commits has no head, and a status may have no operation or remote", () => {

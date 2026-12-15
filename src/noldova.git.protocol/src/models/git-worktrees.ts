@@ -24,7 +24,7 @@ export class GitWorktrees {
   public static fromJson(value: unknown, path?: string): GitWorktrees {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, GitWorktrees.FIELDS);
-    return new GitWorktrees(FieldCheck.readModels(reader, Resources.worktreesField, GitWorktree.fromJson));
+    return new GitWorktrees(FieldCheck.readModels(reader, Resources.worktreesField, GitWorktree.fromReader));
   }
 
   public toJson(): JsonObject {

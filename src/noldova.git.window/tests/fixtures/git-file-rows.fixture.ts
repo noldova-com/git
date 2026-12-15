@@ -52,6 +52,11 @@ export class GitFileRows {
     return !Object.isNull(actions) && getComputedStyle(actions).display !== "none";
   }
 
+  // Whether each of the row's counts, kind and status letter can be seen, at its whole width.
+  public static detailsShownOf(row: HTMLElement): readonly boolean[] {
+    return [...row.querySelectorAll<HTMLElement>(".counts, .kind, .state")].map(t => getComputedStyle(t).clipPath === "none" && t.scrollWidth <= t.offsetWidth);
+  }
+
   public static partOf<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T {
     const found: T | null = root.querySelector<T>(selector);
     if (Object.isNull(found))
@@ -127,6 +132,16 @@ export class GitFileRows {
     control.closest<HTMLElement>(".file")?.querySelector<HTMLElement>(".name")?.focus();
     control.focus();
     control.click();
+    await this.view.untilAsync(done);
+    await this.view.fixture.whenStable();
+  }
+
+  public async pointAsync(control: HTMLElement | null | undefined, done: () => boolean): Promise<void> {
+    if (Object.isNullOrUndefined(control))
+      throw new MissingPartException("control to press");
+    await this.view.untilAsync(() => !control.matches(":disabled"));
+    control.focus();
+    control.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     await this.view.untilAsync(done);
     await this.view.fixture.whenStable();
   }

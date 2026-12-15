@@ -12,13 +12,16 @@ import { By } from "@angular/platform-browser";
 import { TextMateTokenizer } from "@noldova/code.editor.textmate";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ConflictKind, FailureCode, FileState, GitDiff, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { GitFileGroupComponent } from "../../../../src/app/components/git-file-group/git-file-group.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
+import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { DiffRowBuilds } from "../../../fixtures/diff-row-builds.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -55,6 +58,8 @@ describe("GitFileGroupComponent", () => {
   });
 
   it("shows every group as a tree, then by folder or as a list from any group's menu, each folder's files a step in under its icon", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([
@@ -187,7 +192,8 @@ describe("GitFileGroupComponent", () => {
     expect(view.texts("nol-section-header .count")).toEqual(["4"]);
   });
 
-  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files, a row's Unstage on the next row's", async () => {
+  it("keeps the focus when the pressed control goes: N more on the first file it shows, Stage all in the group that takes the files,"
+    + " a row's Unstage on the next row's", async () => {
     const paths: readonly string[] = ["c.ts", "d.ts", "e.ts", "f.ts"];
     let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
@@ -231,64 +237,25 @@ describe("GitFileGroupComponent", () => {
     expect(view.requested("git.diff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Worktree" }, path: "docs/c.md" }]);
   });
 
-  it("chooses added and removed lines, stages a hunk's chosen lines or the whole hunk, and unstages a staged file's hunk, its action at the hunk's end", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching,
-      "git.status": GitFixtures.status(entries).toJson(),
-      "git.stageLines": null,
-      "git.unstageLines": null,
-      "git.diff": new GitDiff([
-        ...GitFixtures.diff("docs/c.md", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files,
-        ...GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Context, "a"), new FixtureLine(LineKind.Removed, "b"), new FixtureLine(LineKind.Added, "c")).files
-      ], 0, 0, false).toJson()
-    });
-    const rows: GitFileRows = new GitFileRows(view);
-    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(3) li:has(.file)");
-    const writes = [vi.spyOn(view.state, "stageLinesAsync")];
+  it.each([true, false])("has a button that opens each row's diff, but for a conflict's, only in an app that shows the inline diff, %s here, and "
+    + "keeps its rows once the app changes that", async isShown => {
+    onTestFinished(() => GitViewOptions.showsInlineDiff.set(true));
+    GitViewOptions.showsInlineDiff.set(isShown);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson() });
 
-    GitFileRows.partOf(row, ".expand").click();
-    await view.untilAsync(() => !Object.isNull(row.querySelector(".hunk-action")));
-    const whole: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row)];
-    const diff: DOMRect = GitFileRows.partOf(row, ".diff").getBoundingClientRect();
-    const hunk: DOMRect = GitFileRows.partOf(row, ".hunk").getBoundingClientRect();
-    const button: DOMRect = GitFileRows.hunkActionOf(row).getBoundingClientRect();
-    const padding: number = parseFloat(getComputedStyle(GitFileRows.hunkActionOf(row)).paddingRight);
-    const context: DOMRect = GitFileRows.partOf(row, ".diff > div:nth-child(2)").getBoundingClientRect();
-    const line: DOMRect = GitFileRows.partOf(row, "button.line").getBoundingClientRect();
-    GitFileRows.partOf(row, "button.line:last-of-type").click();
-    GitFileRows.partOf(row, "button.removed-line").click();
-    GitFileRows.partOf(row, "button.added-line").click();
+    GitViewOptions.showsInlineDiff.set(!isShown);
+    view.state.fileLayout.set(GitFileLayout.List);
     await view.fixture.whenStable();
-    const chosen: readonly unknown[] = [GitFileRows.hunkActionOf(row).textContent, GitFileRows.pressedOf(row), GitFileRows.partOf(row, ".removed-line").classList.contains("chosen")];
-    await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
-    const cleared: readonly (string | null)[] = GitFileRows.pressedOf(row);
-    await rows.writeAsync(GitFileRows.hunkActionOf(row), writes);
-    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) li:has(.file) .expand").click();
-    await view.untilAsync(() => view.all(".hunk-action").length === 2);
-    const unstage: string | null = view.find("nol-git-file-group:nth-of-type(2) .hunk-action").textContent;
-    view.find<HTMLElement>("nol-git-file-group:nth-of-type(2) button.added-line").click();
-    await view.fixture.whenStable();
-    const unstageLine: string | null = view.find("nol-git-file-group:nth-of-type(2) .hunk-action").textContent;
-    await rows.writeAsync(view.find("nol-git-file-group:nth-of-type(2) .hunk-action"), writes);
 
-    expect(whole).toEqual(["Stage hunk", ["false", "false"]]);
-    expect(chosen).toEqual(["Stage 1 line", ["true", "false"], true]);
-    expect(cleared).toEqual(["false", "false"]);
-    expect([unstage, unstageLine]).toEqual(["Unstage hunk", "Unstage 1 line"]);
-    expect([view.rem(hunk.right - button.right + padding), view.rem(line.left - context.left), view.rem(line.width - context.width), view.rem(button.top - hunk.top) >= 0,
-      view.rem(hunk.bottom - button.bottom) >= 0]).toEqual([0.5, 0, 0, true, true]);
-    expect(view.rem(hunk.left - diff.left)).toBeCloseTo(view.rem(context.left - diff.left));
-    const folder: string = GitFixtures.folder;
-    expect(view.context.callsOf("requestAsync").filter(t => t[0] === "git.stageLines" || t[0] === "git.unstageLines")).toEqual([
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1], basedOn: "f1" }],
-      ["git.stageLines", { folder, path: "docs/c.md", lines: [1, 2], basedOn: "f1" }],
-      ["git.unstageLines", { folder, path: "src/b.ts", lines: [2], basedOn: "f1" }]
-    ]);
+    const diff: readonly string[] = isShown ? [Resources.showDiffLabel] : [];
+    const changed = (path: string): readonly string[] => [...diff, `Discard changes to ${path}`, `Stage ${path}`];
+    expect(view.all(".file").map(t => [...t.querySelectorAll(".actions button")].map(u => u.getAttribute("aria-label"))))
+      .toEqual([["Stage a.ts"], [...diff, "Unstage src/b.ts"], changed("docs/c.md"), changed("d.ts"), changed("e.png")]);
   });
 
-  it("ends a hunk's header text before its action in a narrow panel, ellipsized with the whole header in the kit's tooltip only while cut, and keeps the header in view while the code scrolls", async () => {
+  it("ends a hunk's header text before its action in a narrow panel, ellipsized with no tooltip, and keeps the header in view while the code scrolls",
+    async () => {
     const header: string = "namespace Sample.Inventory.Orders.Shipping.Labels.Printing";
-    const full: string = `@@ -1,1 +1,2 @@ ${header}`;
     const group: string = "nol-git-file-group:nth-of-type(3)";
     const tolerance: number = 1 / 64;
     const view: GitViewFixture = await GitViewFixture.renderAsync({
@@ -299,7 +266,6 @@ describe("GitFileGroupComponent", () => {
     }, ".body", [TooltipFixture.atOnce]);
     onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     view.element.style.width = "16rem";
-    const name: HTMLElement = view.find(`${group} li:has(.file) .name`);
     view.find(`${group} li:has(.file) .expand`).click();
     await view.waitForAsync(`${group} .hunk-action`);
     const diff: HTMLElement = view.find(`${group} .diff`);
@@ -309,7 +275,7 @@ describe("GitFileGroupComponent", () => {
     const atStart: HunkGaps = view.hunkGapsOf(group);
     const start: number = text.getBoundingClientRect().left;
     AppearanceFixture.expectTruncates(text);
-    const cut: readonly string[] = await view.tooltipsWhileHoveringAsync([text], full);
+    const cut: readonly string[] = await view.tooltipsWhileHoveringAsync([text, view.find(`${group} li:has(.file) .expand`)], Resources.hideDiffLabel);
     const ellipsis: string = getComputedStyle(text).textOverflow;
     diff.scrollLeft = diff.scrollWidth;
     await view.untilAsync(() => diff.scrollLeft > 0);
@@ -318,12 +284,44 @@ describe("GitFileGroupComponent", () => {
     await view.tooltipsWhileHoveringAsync([diff], "");
     view.element.style.width = "60rem";
     await view.untilAsync(() => text.scrollWidth <= text.clientWidth);
-    const fitting: readonly string[] = await view.tooltipsWhileHoveringAsync([text, name], "docs/c.md");
+    const fitting: readonly string[] = await view.tooltipsWhileHoveringAsync([text, view.find(`${group} li:has(.file) .expand`)], Resources.hideDiffLabel);
 
     expect(overflows).toBe(true);
     expect([atStart, scrolled].flatMap(t => [t.gap >= 0.5 - tolerance, t.inset > 0, t.end >= 0])).toEqual([true, true, true, true, true, true]);
     expect(moved).toBeLessThan(0.125);
-    expect([cut, ellipsis, fitting]).toEqual([[full], "ellipsis", ["docs/c.md"]]);
+    expect([cut, ellipsis, fitting]).toEqual([[Resources.hideDiffLabel], "ellipsis", [Resources.hideDiffLabel]]);
+  });
+
+  it("shows no tooltip on a file row, cut or not, nor on a folder row, while the group's buttons keep theirs, and keeps the path in the row's accessible name, "
+    + "in the tree and in the list",
+    async () => {
+    const long: string = "a-file-name-far-too-long-for-a-narrow-git-panel.md";
+    const shown: readonly StatusEntry[] = [GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified),
+      GitFixtures.entry(`docs/${long}`, FileState.Unmodified, FileState.Modified)];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(shown).toJson() }, ".body",
+      [TooltipFixture.atOnce]);
+    onTestFinished(async () => (await AppearanceFixture.parkPointerAsync()).remove());
+    view.element.style.width = "16rem";
+    const spokenOf = (button: HTMLElement): string => {
+      const copy: HTMLElement = button.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("[aria-hidden='true']").forEach(t => t.remove());
+      return copy.textContent ?? "";
+    };
+    const seen: unknown[] = [];
+
+    for (const layout of [GitFileLayout.Tree, GitFileLayout.List]) {
+      view.state.fileLayout.set(layout);
+      await view.fixture.whenStable();
+      const fitting: HTMLButtonElement = view.fileName("docs/c.md");
+      const cut: HTMLButtonElement = view.fileName(long);
+      const moveAll: HTMLElement | null | undefined = fitting.closest("nol-git-file-group")?.querySelector<HTMLElement>(".move-all");
+      AppearanceFixture.expectTruncates(GitFileRows.partOf(cut, ".path"));
+      const folder: readonly HTMLElement[] = view.all(".folder-row .folder");
+      const hovered: readonly string[] = await view.tooltipsWhileHoveringAsync([fitting, cut, ...folder, ...moveAll ? [moveAll] : []], Resources.stageAllLabel);
+      seen.push([spokenOf(fitting).includes("docs/c.md"), spokenOf(cut).includes(`docs/${long}`), folder.length, hovered]);
+    }
+
+    expect(seen).toEqual([[true, true, 1, [Resources.stageAllLabel]], [true, true, 0, [Resources.stageAllLabel]]]);
   });
 
   it("colors an open diff's code as the editor does, its signs plain and its lines on their added and removed backgrounds, reading only the open diff's lines", async () => {

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { LinkReferenceMatch } from "@noldova/ui.components.angular";
 
@@ -33,10 +33,16 @@ export class GitHubReferenceLinks {
     const segments = address.pathname.split(Resources.slash).slice(1);
     if (segments.at(-1) === String.empty)
       segments.pop();
-    const [owner = String.empty, repository = String.empty, segment = String.empty, number = String.empty, ...rest] = segments;
+    const [owner = String.empty, repository = String.empty, segment = String.empty, ...rest] = segments;
+    if (!Resources.gitHubOwnerPattern.test(owner) || !Resources.gitHubRepositoryPattern.test(repository))
+      return null;
+    if (segment === Resources.gitHubCommitSegment)
+      return GitHubReferenceLinks.commitOf(owner, repository, rest, place);
+    if (segment === Resources.gitHubActionsSegment)
+      return GitHubReferenceLinks.runOf(owner, repository, rest, place);
+    const [number = String.empty, ...after] = rest;
     const kind = GitHubReferenceLinks.kinds.get(segment);
-    if (Object.isUndefined(kind) || rest.length > 0 || !Resources.gitHubOwnerPattern.test(owner)
-      || !Resources.gitHubRepositoryPattern.test(repository) || !Resources.gitHubNumberPattern.test(number))
+    if (Object.isUndefined(kind) || after.length > 0 || !Resources.gitHubNumberPattern.test(number))
       return null;
     return new GitHubReferenceLink(new HostReference(GitHubNames.moduleId, owner, repository, Number(number), undefined, place), kind);
   }
@@ -48,10 +54,13 @@ export class GitHubReferenceLinks {
 
   public static inText(text: string, home: GitHubHome | null = null): readonly LinkReferenceMatch[] {
     const host: string = home?.place ?? Resources.gitHubHost;
-    return [...text.matchAll(Resources.gitHubTextReferencePattern)].flatMap(t => {
+    const numbers: readonly LinkReferenceMatch[] = [...text.matchAll(Resources.gitHubTextReferencePattern)].flatMap(t => {
       const reference = !t[0].startsWith(Resources.gitHubTextNumberMark) ? t[0] : Object.isNull(home) ? null : `${home.path}${t[0]}`;
       return Object.isNull(reference) ? [] : [new LinkReferenceMatch(t.index, t[0].length, Resources.formatGitHubTextAddress(reference, host))];
     });
+    const commits: readonly LinkReferenceMatch[] = [...text.matchAll(Resources.gitHubTextCommitPattern)]
+      .map(t => new LinkReferenceMatch(t.index, t[0].length, Resources.formatGitHubTextCommitAddress(t[0], host)));
+    return [...numbers, ...commits].toSorted((a, b) => a.start - b.start);
   }
 
   public static homeOf(remote: GitRemote | null, places: ReadonlySet<string> = new Set()): GitHubHome | null {
@@ -59,5 +68,22 @@ export class GitHubReferenceLinks {
       return null;
     const place: string | null = GitHubAccountList.placeOf(remote);
     return Object.isNull(place) || places.has(place) ? new GitHubHome(remote.path, place) : null;
+  }
+
+  private static commitOf(owner: string, repository: string, rest: readonly string[], place: string | null): GitHubReferenceLink | null {
+    const [commit = String.empty, ...after] = rest;
+    if (after.length > 0 || !Resources.gitHubCommitPattern.test(commit))
+      return null;
+    const reference = new HostActivityReference(GitHubNames.moduleId, owner, repository, ReferenceKind.Commit, commit.toLowerCase(), undefined, place);
+    return new GitHubReferenceLink(reference, ReferenceKind.Commit);
+  }
+
+  private static runOf(owner: string, repository: string, rest: readonly string[], place: string | null): GitHubReferenceLink | null {
+    const [runs = String.empty, id = String.empty, job = null, jobId = String.empty, ...after] = rest;
+    const isJob: boolean = job === Resources.gitHubJobSegment && Resources.gitHubRunIdPattern.test(jobId);
+    if (runs !== Resources.gitHubRunsSegment || !Resources.gitHubRunIdPattern.test(id) || !(Object.isNull(job) || isJob) || after.length > 0)
+      return null;
+    const reference = new HostActivityReference(GitHubNames.moduleId, owner, repository, ReferenceKind.Run, id, undefined, place);
+    return new GitHubReferenceLink(reference, ReferenceKind.Run);
   }
 }

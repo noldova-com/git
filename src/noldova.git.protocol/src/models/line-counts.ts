@@ -26,7 +26,10 @@ export class LineCounts {
   }
 
   public static fromJson(value: unknown, path?: string): LineCounts {
-    const reader = JsonReader.fromValue(value, path);
+    return LineCounts.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): LineCounts {
     FieldCheck.refuseUnknownFields(reader, LineCounts.FIELDS);
     return new LineCounts(reader.readInteger(Resources.addedField), reader.readInteger(Resources.removedField), reader);
   }

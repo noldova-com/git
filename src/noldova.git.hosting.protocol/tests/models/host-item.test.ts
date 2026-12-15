@@ -61,6 +61,13 @@ describe("HostItem", () => {
     assert.deepEqual(issueStates.map(t => roundTrip(withState(ReferenceKind.Issue, t)).state), issueStates);
   });
 
+  it("refuses a run's or a commit's kind, which HostRun and HostCommit hold, naming the kind", () => {
+    for (const kind of [ReferenceKind.Run, ReferenceKind.Commit])
+      assert.throws(() => withState(kind, ReferenceState.Open),
+        { name: "HostingArgumentException", parameterName: "kind",
+          message: "The argument kind is invalid: expected PullRequest or Issue, the kinds of an item." }, kind);
+  });
+
   it("refuses an issue's state on a pull request and a pull request's state on an issue, naming the state", () => {
     assert.throws(() => withState(ReferenceKind.PullRequest, ReferenceState.ClosedDone), HostingArgumentException);
     assert.throws(() => withState(ReferenceKind.PullRequest, ReferenceState.ClosedDone),
@@ -142,6 +149,7 @@ describe("HostItem", () => {
     const json = pullRequest.toJson();
 
     assert.throws(() => HostItem.fromJson({ ...json, kind: "Discussion" }), { name: "JsonException", path: "$.kind" });
+    assert.throws(() => HostItem.fromJson({ ...json, kind: "Run" }), { name: "JsonException", path: "$.kind" });
     assert.throws(() => HostItem.fromJson({ ...json, state: "Locked" }), { name: "JsonException", path: "$.state" });
     assert.throws(() => HostItem.fromJson({ ...json, reference: null }), { name: "JsonException", path: "$.reference" });
     assert.throws(() => HostItem.fromJson({ ...json, author: "octocat" }), { name: "JsonException", path: "$.author" });

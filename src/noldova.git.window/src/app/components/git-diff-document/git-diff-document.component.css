@@ -29,18 +29,11 @@
   white-space: nowrap;
 }
 
-.name {
-  overflow: hidden;
-  flex: 0 1 auto;
+/* No segment is capped, so the file's name takes the room there is; the kit folds the first folders when the path doesn't fit. */
+.path {
+  --nol-address-bar-segment-width: none;
+  flex: 1 1 auto;
   min-width: 0;
-  text-overflow: ellipsis;
-}
-
-.directory {
-  overflow: hidden;
-  flex: 0 1000 auto;
-  min-width: 0;
-  text-overflow: ellipsis;
 }
 
 .actions {

@@ -91,8 +91,13 @@ class RepositoryLook {
 describe("GitRepositoryComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
 
-  afterEach(() => {
-    AppearanceFixture.reset();
+  afterEach(async () => {
+    try {
+      (await AppearanceFixture.parkPointerAsync()).remove();
+    }
+    finally {
+      AppearanceFixture.reset();
+    }
   });
 
   it.each(AppearanceFixture.modes)("puts the kit's spinner where the first branch's icon goes while the branches are read, centred in a branch row, in %s mode", async mode => {
@@ -128,7 +133,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
       RepositoryLook.rem(spinner.top + spinner.height / 2 - reading.top - reading.height / 2)]).toEqual([0, 0, 0, 0, 0]);
   });
 
-  it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch all's at the same edge, 0.75rem inside the panel, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch"
+    + " all's at the same edge, the content padding inside the panel, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const glyph = (selector: string): DOMRect => RepositoryLook.box(element.querySelector(`${selector} .nol-icon-button-glyph`));
@@ -140,7 +146,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect([RepositoryLook.rem(glyph(".new-branch").width), RepositoryLook.rem(glyph(".fetch-all").width)]).toEqual([icon, icon]);
     expect([RepositoryLook.rem(glyph(".new-branch").right - host.right), RepositoryLook.rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
-    expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
+    const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
+    expect(RightEdge.missesOf(element, edge, [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
   });
 
   it.each(AppearanceFixture.modes)("draws Fetch all and New branch as the kit's icon buttons, ending at one edge, New branch shown at rest, in %s mode",
@@ -241,7 +248,9 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect(RepositoryLook.rem((RepositoryLook.box(remote).top - RepositoryLook.box(remoteRow).top) - (RepositoryLook.box(local).top - RepositoryLook.box(localRow).top))).toBe(0);
   });
 
-  it.each(AppearanceFixture.modes)("draws a remote branch's Switch to branch at its row's end on the row's fill in place of its counts when it is hovered or focused, its glyph where the counts end and the counts keeping their place, in %s mode",
+  it.each(AppearanceFixture.modes)("draws a remote branch's Switch to branch at its row's end on the row's fill in place of its "
+    + "counts when it is hovered or focused, its glyph where the counts end and its name keeping its place, "
+    + "and keeps the counts in its accessible name, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const element: HTMLElement = await RepositoryLook.renderAsync({
@@ -255,18 +264,23 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const wrap: HTMLElement = element.querySelector<HTMLElement>(".remote") ?? element;
       const row: HTMLElement = wrap.querySelector<HTMLElement>(".row") ?? wrap;
       const actions: HTMLElement = wrap.querySelector<HTMLElement>(".actions") ?? wrap;
-      const ends = (): number[] => [".count.ahead", ".count.behind"].map(t => RepositoryLook.rem(RepositoryLook.box(row.querySelector(t)).right));
+      const start = (): number => RepositoryLook.rem(RepositoryLook.box(row.querySelector(".grow")).left);
       const shown = (): readonly string[] => [getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, getComputedStyle(row).backgroundColor,
-        getComputedStyle(row.querySelector(".count") ?? row).visibility];
-      const rest: number[] = ends();
-      const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).visibility];
+        getComputedStyle(row.querySelector(".count") ?? row).clipPath];
+      const isNamed = (): boolean => page.getByRole("button", { name: /next.*2.*1/u }).elements().includes(row);
+      const rest: number = start();
+      const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).clipPath];
+      const named: boolean[] = [isNamed()];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
 
+      await userEvent.keyboard("{Shift}");
       row.focus();
-      const focused: readonly unknown[] = [ends(), ...shown()];
+      const focused: readonly unknown[] = [start(), ...shown()];
+      named.push(isNamed());
       row.blur();
       await PointerFixture.hoverAsync(row);
-      const hovered: readonly unknown[] = [ends(), ...shown()];
+      const hovered: readonly unknown[] = [start(), ...shown()];
+      named.push(isNamed());
       const missed: readonly string[] = RightEdge.missesOf(wrap, end, [".switch"]);
       await page.screenshot({ element, path: `${screenshots}/git-repository-remote-switch-${mode}.png` });
       await userEvent.unhover(row);
@@ -274,15 +288,64 @@ describe("GitRepositoryComponent in the kit's look", () => {
       await RepositoryLook.untilAsync(() => row.classList.contains("sel"));
       const selected: readonly string[] = shown();
 
-      expect(atRest).toEqual(["none", "visible"]);
+      expect(atRest).toEqual(["none", "none"]);
+      expect(named).toEqual([true, true, true]);
       expect([focused[0], hovered[0], focused[1], hovered[1]]).toEqual([rest, rest, "flex", "flex"]);
       expect([focused[2], hovered[2]]).toEqual([focused[3], hovered[3]]);
       expect(focused[2]).not.toBe("rgba(0, 0, 0, 0)");
-      expect([focused[4], hovered[4]]).toEqual(["hidden", "hidden"]);
+      expect([focused[4], hovered[4]]).toEqual(["inset(50%)", "inset(50%)"]);
       expect(selected[1]).toBe(selected[2]);
       expect(selected[1]).not.toBe(hovered[2]);
       expect(missed).toEqual([]);
     });
+
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "with"], [t, "without"]]))("fills only the remote row under the pointer, not a remote clicked before it "
+    + "whose row or Switch still holds focus, so one row looks hovered at a time, and cuts a long name where a focused Switch begins, in %s mode, %s counts",
+  async (mode, counted) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const long: string = "origin/a-remote-branch-whose-name-runs-on-past-where-switch-begins";
+    const element: HTMLElement = await RepositoryLook.renderAsync({
+      "git.branches": GitFixtures.branches("main", ["feature", "main"], ["origin/main", long]).toJson(),
+      "git.remoteTracks": { tracks: counted === "with" ? [{ branch: long, ahead: 2, behind: 0 }] : [] }
+    });
+    element.style.width = "18rem";
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+    element.querySelector<HTMLElement>("[title='origin/']")?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(`[title='${long}']`)) && (counted === "without"
+      || !Object.isNull(element.querySelector(`[title='${long}'] .count`))));
+    const clicked: HTMLElement = element.querySelector<HTMLElement>(`[title='${long}']`) ?? element;
+    const hovered: HTMLElement = element.querySelector<HTMLElement>("[title='origin/main']") ?? element;
+    const local: HTMLElement = element.querySelector<HTMLElement>("button[title=feature]") ?? element;
+    const actions: HTMLElement = clicked.parentElement?.querySelector<HTMLElement>(".actions") ?? element;
+    const under: readonly HTMLElement[] = [...clicked.querySelectorAll<HTMLElement>(".grow, .count")];
+    const name: HTMLElement = clicked.querySelector<HTMLElement>(".grow") ?? element;
+    const places = (): readonly number[] => under.flatMap(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
+    const rest: string = getComputedStyle(clicked).backgroundColor;
+    const resting: readonly number[] = places();
+    await userEvent.click(clicked);
+    local.click();
+    await RepositoryLook.untilAsync(() => local.classList.contains("sel") && !clicked.classList.contains("sel"));
+    await PointerFixture.hoverAsync(hovered);
+    const looks = (): readonly unknown[] => [getComputedStyle(clicked).backgroundColor, getComputedStyle(actions).display,
+      getComputedStyle(actions).backgroundColor, under.map(t => getComputedStyle(t).clipPath)];
+    const rowFocused: readonly unknown[] = [document.activeElement === clicked, ...looks(), places()];
+    const hoveredLook: readonly unknown[] = [getComputedStyle(hovered).backgroundColor === rest,
+      getComputedStyle(hovered.parentElement?.querySelector(".actions") ?? hovered).display];
+    await PointerFixture.hoverAsync(clicked);
+    actions.querySelector<HTMLElement>(".switch")?.focus();
+    await PointerFixture.hoverAsync(hovered);
+    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
+    const strip: DOMRect = actions.getBoundingClientRect();
+    const cut: DOMRect = name.getBoundingClientRect();
+    const clips = (counts: string): readonly string[] => counted === "with" ? ["none", counts] : ["none"];
+
+    expect(rowFocused).toEqual([true, rest, "none", rest, clips("none"), resting]);
+    expect(hoveredLook).toEqual([false, "flex"]);
+    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)")]);
+    expect(cut.left).toBe(resting[0]);
+    expect(Math.abs(cut.right - strip.left)).toBeLessThan(1);
+  });
 
   it.each(AppearanceFixture.modes)("marks History across the panel's row, in the kit's selected fill, once a click on it selects the newest commit, in %s mode", async mode => {
     onTestFinished(() => {

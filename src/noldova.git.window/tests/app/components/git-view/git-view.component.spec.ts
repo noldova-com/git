@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  GitPathsParams, GitUndoParams, UndoMode
+  GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -32,6 +32,7 @@ import { GitViewCommands } from "../../../../src/app/services/git-view-commands.
 import { GitActionNotices } from "../../../../src/app/services/git-action-notices.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
 import { Resources } from "../../../../src/resources.ts";
+import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
@@ -490,6 +491,104 @@ describe("GitViewComponent", () => {
       ["git.diffDocument", new GitDiffTarget(GitFixtures.folder, "src/a.ts", false).toInstance(), "a.ts (Working Tree)", { preview: true }]
     ]);
     expect([view.all(".diff").length, view.all(".file .name[aria-expanded]").length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["stages", "Changes", "Staged", "collapsed"],
+    ["stages", "Changes", "Staged", "expanded"],
+    ["unstages", "Staged", "Changes", "collapsed"],
+    ["unstages", "Staged", "Changes", "expanded"]
+  ])("%s the file whose diff is open from %s into a %s group %s by a pointer, leaving no row chosen in the list it left"
+    + " and the diff as it was", async (_, from, to, fold) => {
+    const paths: readonly string[] = ["a.ts", "b.ts", "c.ts"];
+    const entryOf = (group: string, path: string): StatusEntry => group === "Staged" ? GitFileRows.staged(path) : GitFileRows.changed(path);
+    let entries: readonly StatusEntry[] = [...paths.map(t => entryOf(from, t)), entryOf(to, "z.ts")];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.unstage": null,
+      "git.status": () => GitFixtures.status(entries).toJson() });
+    view.context.allow("openDocument");
+    const rows: GitFileRows = new GitFileRows(view);
+    const groupOf = (title: string): HTMLElement | undefined =>
+      view.all("nol-git-file-group").find(t => t.querySelector(".nol-section-header-label")?.textContent === title);
+    const pathsIn = (title: string): readonly string[] => [...groupOf(title)?.querySelectorAll(".file .path") ?? []].map(t => t.textContent ?? "");
+    if (fold === "collapsed") {
+      groupOf(to)?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
+      await view.untilAsync(() => pathsIn(to).length === 0);
+    }
+    const name: HTMLButtonElement | null | undefined = rows.rowOf("a.ts")?.querySelector<HTMLButtonElement>(".name");
+    name?.focus();
+    name?.click();
+    const opened: readonly unknown[] = [...view.context.callsOf("openDocument")];
+
+    entries = [...paths.slice(1).map(t => entryOf(from, t)), entryOf(to, "a.ts"), entryOf(to, "z.ts")];
+    await rows.pointAsync(rows.rowOf("a.ts")?.querySelector(".move"), () => !pathsIn(from).includes("a.ts"));
+    const left: HTMLElement | undefined = groupOf(from);
+
+    expect([pathsIn(from), pathsIn(to).length, opened.length]).toEqual([["b.ts", "c.ts"], fold === "collapsed" ? 0 : 2, 1]);
+    expect([left?.querySelector(".segments")?.getAttribute("role"), left?.querySelector(".segments")?.getAttribute("aria-label")]).toEqual(["group", from]);
+    expect([document.activeElement === left?.querySelector(".segments"), view.all(":is(.file, .folder-row):focus-within").length,
+      [...left?.querySelectorAll<HTMLElement>(".file") ?? []].map(t => [GitFileRows.actionsShownOf(t), t.matches(":focus-within, .open")])])
+      .toEqual([true, 0, [[false, false], [false, false]]]);
+    expect(view.context.callsOf("openDocument")).toEqual(opened);
+  });
+
+  it("keeps a pane scrolled near its top where it is on every frame while a pointer stages a file, the rows above the pressed one staying in place",
+    async () => {
+    const paths: readonly string[] = Array.from({ length: 40 }, (_, i) => `f${String(i).padStart(2, "0")}.ts`);
+    let entries: readonly StatusEntry[] = [GitFileRows.staged("s.ts"), ...paths.map(t => GitFileRows.changed(t))];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null,
+      "git.status": () => GitFixtures.status(entries).toJson() });
+    const rows: GitFileRows = new GitFileRows(view);
+    const pane: HTMLElement = view.element;
+    pane.style.height = "24rem";
+    const groupOf = (title: string): HTMLElement | undefined =>
+      view.all("nol-git-file-group").find(t => t.querySelector(".nol-section-header-label")?.textContent === title);
+    groupOf("Staged")?.querySelector<HTMLElement>(".nol-section-header-toggle")?.click();
+    await Wait.until(() => !Object.isNullOrUndefined(groupOf("Changes")?.querySelector(".more")));
+    groupOf("Changes")?.querySelector<HTMLElement>(".more")?.click();
+    await Wait.until(() => Object.isUndefined(rows.rowOf("s.ts")) && !Object.isUndefined(rows.rowOf("f39.ts")));
+    pane.scrollTop = 24;
+    const header: HTMLElement | null | undefined = groupOf("Changes")?.querySelector<HTMLElement>("nol-section-header");
+    const above: HTMLElement | undefined = rows.rowOf("f03.ts");
+    const placeOf = (): string => [pane.scrollTop, header?.getBoundingClientRect().top, above?.getBoundingClientRect().top].join();
+    const before: string = placeOf();
+    const frames: string[] = [];
+    const watch = (): void => {
+      frames.push(placeOf());
+      frame = requestAnimationFrame(watch);
+    };
+    let frame: number = requestAnimationFrame(watch);
+    try {
+      entries = [GitFileRows.staged("s.ts"), GitFileRows.staged("f04.ts"), ...paths.filter(t => t !== "f04.ts").map(t => GitFileRows.changed(t))];
+      rows.rowOf("f04.ts")?.querySelector<HTMLElement>(".name")?.focus();
+      await rows.pointAsync(rows.rowOf("f04.ts")?.querySelector(".move"), () => Object.isUndefined(rows.rowOf("f04.ts")));
+      await Wait.until(() => frames.length >= 10);
+      const settled: number = frames.length;
+      await Wait.until(() => frames.length >= settled + 5);
+    } finally {
+      cancelAnimationFrame(frame);
+    }
+
+    expect([pane.scrollTop > 0, frames.filter(t => t !== before), document.activeElement === groupOf("Changes")?.querySelector(".segments")])
+      .toEqual([true, [], true]);
+  });
+
+  it("stages file after file from the keyboard, Enter on a row's Stage moving the focus to the next row's Stage", async () => {
+    const paths: readonly string[] = ["a.ts", "b.ts", "c.ts"];
+    let entries: readonly StatusEntry[] = paths.map(t => GitFileRows.changed(t));
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null,
+      "git.status": () => GitFixtures.status(entries).toJson() });
+    const rows: GitFileRows = new GitFileRows(view);
+    const groupOf = (path: string): string | null | undefined =>
+      rows.rowOf(path)?.closest("nol-git-file-group")?.querySelector(".nol-section-header-label")?.textContent;
+    const move: HTMLElement | null | undefined = rows.rowOf("a.ts")?.querySelector<HTMLElement>(".move");
+    await view.untilAsync(() => !(move?.matches(":disabled") ?? true));
+    rows.rowOf("a.ts")?.querySelector<HTMLElement>(".name")?.focus();
+    move?.focus();
+    entries = [GitFileRows.staged("a.ts"), ...paths.slice(1).map(t => GitFileRows.changed(t))];
+    await userEvent.keyboard("{Enter}");
+    await view.untilAsync(() => document.activeElement === rows.rowOf("b.ts")?.querySelector(".move"));
+
+    expect([groupOf("a.ts"), groupOf("b.ts"), document.activeElement === rows.rowOf("b.ts")?.querySelector(".move")]).toEqual(["Staged", "Changes", true]);
   });
 
   it("opens the conflict screen at the first conflicted file from the banner's Resolve conflicts, before Abort, and drops it once every conflict is resolved", async () => {

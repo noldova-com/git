@@ -954,6 +954,20 @@ export declare class GitViewOptions {
    */
   public static readonly showsAiFeatures: WritableSignal<boolean>;
   /**
+   * Whether a file's row has the button that opens its diff inline, under the row, `true` by default. An app where choosing a file, which opens the
+   * diff in its own tab, is enough turns it off; nothing then opens a diff in the list. An app sets it before the window part activates: the choice
+   * is fixed while the part is active, and a later change reaches no view.
+   * @example
+   * ```ts
+   * import { GitViewOptions } from "@noldova/git.window";
+   *
+   * export function hideInlineDiff(): void {
+   *   GitViewOptions.showsInlineDiff.set(false);
+   * }
+   * ```
+   */
+  public static readonly showsInlineDiff: WritableSignal<boolean>;
+  /**
    * The parts the module registers, `null` by default for every part. An app sets it before the window part activates; a part left out never
    * registers its views, documents or commands, so it reaches no layout, Reset layout, menu, Search or shortcut, and no part taken opens it. The
    * Conflicts document with its Conflict view, the command log, the accounts settings page and the status bar stay with every choice; the status
@@ -1163,8 +1177,10 @@ export declare class GitCounts {
 /**
  * Keeps the focus on a control when the control that held it as the person pressed goes away, as a staged file's row or a dismissed banner does,
  * rather than letting it fall to the page: it moves to the control now at the pressed one's place in the nearest container that survives, such as the
- * next row's same button or the new state's first button; while none is there, as when a spinner stands in for the next state, it waits for one, until
- * the focus goes elsewhere or the person presses again. Host modules' window parts use it in their own settings and rows.
+ * new state's first button; while none is there, as when a spinner stands in for the next state, it waits for one, until the focus goes elsewhere or the
+ * person presses again. When a pointer pressed a control in a row marked `data-focus-row` and that row goes while a list around it marked
+ * `data-focus-rest` stays, it focuses that list, which should have `tabindex="-1"` and a name, so no other row looks chosen; a key press moves on to the
+ * control at the pressed one's place, such as the next row's same button. Host modules' window parts use it in their own settings and rows.
  */
 export declare class FocusKeeper {
   /**

@@ -22,12 +22,12 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-section-header>
 @if (isOpen()) {
-  <div class="segments" [id]="rowsId">
+  <div class="segments" role="group" [attr.aria-label]="resources.groupTitles[group().kind]" [id]="rowsId" tabindex="-1" data-focus-rest>
     @for (segment of segments(); track segment.key) {
       @if (!segment.isVirtual) {
         <ul class="files">
           @for (item of segment.items; track item.key) {
-            <li>
+            <li data-focus-row>
               <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
               @if (openRowOf(item); as row) {
                 <div class="diff" [class.wrapped]="wrapped().has(row.key)">
@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
                       @let hunkLines = linesOf(row, line);
                       @let hunkLabel = hunkLabelOf(row, line);
                       <div class="line meta-line hunk">
-                        <span class="hunk-text" data-truncates [nolTooltip]="line.text" [nolTooltipTruncated]="true">{{ line.text }}</span>
+                        <span class="hunk-text" data-truncates>{{ line.text }}</span>
                         <button type="button" class="hunk-action" [disabled]="state.busy()" (click)="stageLines(row, hunkLines)">{{ hunkLabel }}</button>
                       </div>
                     } @else {
@@ -55,9 +55,9 @@ LICENSE file in the root directory of this source tree.
           }
         </ul>
       } @else {
-        <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
+        <cdk-virtual-scroll-viewport class="run" [itemSize]="rowPixels()" [minBufferPx]="resources.fileBufferPixels" [maxBufferPx]="resources.fileBufferPixels * 2">
           <ul class="files">
-            <li *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
+            <li data-focus-row *cdkVirtualFor="let item of segment.items; trackBy: trackItem">
               <ng-container [ngTemplateOutlet]="itemOf" [ngTemplateOutletContext]="{ $implicit: item }" />
             </li>
           </ul>
@@ -78,13 +78,16 @@ LICENSE file in the root directory of this source tree.
   @if (item.row; as row) {
     @let isOpen = open().has(row.key);
     @let moveLabel = row.group === kinds.Staged ? resources.formatUnstage(row.path) : resources.formatStage(row.path);
-    <div class="file" nolGitKeyboardRow [class.open]="isOpen">
+    @let isCurrent = row.key === current();
+    <div class="file" nolGitKeyboardRow [class.open]="isOpen" [class.current]="isCurrent">
       @if (row.group === kinds.Conflicts) {
-        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openConflict.emit(row.path)">
+        <button type="button" class="name" [attr.aria-current]="isCurrent ? 'true' : null"
+          [style.--git-inset.rem]="insetOf(item.depth)" [style.--git-detail-characters]="detailCharactersOf(row)" (click)="openConflict.emit(row.path)">
           <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
         </button>
       } @else {
-        <button type="button" class="name" [nolTooltip]="row.path" [style.padding-inline-start.rem]="insetOf(item.depth)" (click)="openDiff.emit(row)">
+        <button type="button" class="name" [attr.aria-current]="isCurrent ? 'true' : null"
+          [style.--git-inset.rem]="insetOf(item.depth)" [style.--git-detail-characters]="detailCharactersOf(row)" (click)="openDiff.emit(row)">
           <ng-container [ngTemplateOutlet]="nameOf" [ngTemplateOutletContext]="{ $implicit: row, name: item.name }" />
         </button>
       }
@@ -94,24 +97,24 @@ LICENSE file in the root directory of this source tree.
           <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrapped().has(row.key)" [label]="wrapLabel" [nolTooltip]="wrapLabel"
             (click)="toggleWrap(row)"></button>
         }
-        @if (row.group !== kinds.Conflicts) {
+        @if (offersInlineDiff && row.group !== kinds.Conflicts) {
           @let diffLabel = isOpen ? resources.hideDiffLabel : resources.showDiffLabel;
           <button nol-icon-button type="button" class="expand" [icon]="isOpen ? resources.collapseIcon : resources.expandIcon" [label]="diffLabel" [nolTooltip]="diffLabel"
             [attr.aria-expanded]="isOpen" (click)="toggle(row)"></button>
         }
         @if (row.group === kinds.Changes) {
           @let discardLabel = resources.formatDiscard(row.path);
-          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel" [nolTooltip]="discardLabel"
-            [disabled]="state.busy()" (click)="discardAsync(row)"></button>
+          <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="discardLabel"
+            [nolTooltip]="resources.discardChangesLabel" [disabled]="state.busy()" (click)="discardAsync(row)"></button>
         }
         <button nol-icon-button type="button" class="move" [icon]="row.group === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="moveLabel"
-          [nolTooltip]="moveLabel" [disabled]="state.busy()" (click)="move(row)"></button>
+          [nolTooltip]="row.group === kinds.Staged ? resources.unstageLabel : resources.stageLabel" [disabled]="state.busy()" (click)="move(row)"></button>
       </span>
     </div>
   } @else {
     @let isClosed = closed().has(item.folder);
     <div class="folder-row" nolGitKeyboardRow>
-      <button type="button" class="folder" [nolTooltip]="item.folder" [attr.aria-expanded]="!isClosed" [style.padding-inline-start.rem]="insetOf(item.depth)"
+      <button type="button" class="folder" [attr.aria-expanded]="!isClosed" [style.--git-inset.rem]="insetOf(item.depth)"
         (click)="toggleFolder(item.folder)">
         <span class="material-symbols-rounded" aria-hidden="true">{{ isClosed ? resources.sectionClosedIcon : resources.sectionOpenIcon }}</span>
         <span class="material-symbols-rounded" aria-hidden="true">{{ resources.folderIcon }}</span>
@@ -122,11 +125,12 @@ LICENSE file in the root directory of this source tree.
         <span class="actions">
           @if (group().kind === kinds.Changes) {
             @let folderDiscardLabel = resources.formatDiscard(item.folder);
-            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel" [nolTooltip]="folderDiscardLabel"
-              [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
+            <button nol-icon-button type="button" class="discard" [icon]="resources.discardIcon" [label]="folderDiscardLabel"
+              [nolTooltip]="resources.discardChangesLabel" [disabled]="state.busy()" (click)="discardFolderAsync(item.folder)"></button>
           }
           <button nol-icon-button type="button" class="move" [icon]="group().kind === kinds.Staged ? resources.unstageIcon : resources.stageIcon" [label]="folderMoveLabel"
-            [nolTooltip]="folderMoveLabel" [disabled]="state.busy()" (click)="moveFolder(item.folder)"></button>
+            [nolTooltip]="group().kind === kinds.Staged ? resources.unstageLabel : resources.stageLabel" [disabled]="state.busy()"
+            (click)="moveFolder(item.folder)"></button>
         </span>
       }
     </div>
@@ -135,7 +139,8 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #nameOf let-row let-name="name">
   <nol-file-badge [fileName]="row.fileName" />
-  <span class="path">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
+  <span class="path" data-truncates aria-hidden="true">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
+  <span class="visually-hidden">{{ row.path }}</span>
   @if (row.kind; as kind) {
     <span class="kind">{{ kind }}</span>
   } @else if (row.counts; as counts) {

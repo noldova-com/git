@@ -42,7 +42,10 @@ export class StatusUpstream {
   }
 
   public static fromJson(value: unknown, path?: string): StatusUpstream {
-    const reader = JsonReader.fromValue(value, path);
+    return StatusUpstream.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): StatusUpstream {
     FieldCheck.refuseUnknownFields(reader, StatusUpstream.FIELDS);
     return new StatusUpstream(
       reader.readString(Resources.nameField),

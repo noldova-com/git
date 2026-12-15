@@ -7,13 +7,15 @@
  */
 
 import "@noldova/context.core";
-import type { HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, type HostReference, type ReferenceKind } from "@noldova/git.hosting.protocol";
+
+import { Resources } from "../../resources.ts";
 
 export class GitHubReferenceLink {
-  public readonly reference: HostReference;
+  public readonly reference: HostReference | HostActivityReference;
   public readonly kind: ReferenceKind;
 
-  public constructor(reference: HostReference, kind: ReferenceKind) {
+  public constructor(reference: HostReference | HostActivityReference, kind: ReferenceKind) {
     this.reference = reference;
     this.kind = kind;
   }
@@ -22,7 +24,9 @@ export class GitHubReferenceLink {
     return GitHubReferenceLink.keyOf(this.reference).toLowerCase();
   }
 
-  public static keyOf(reference: HostReference): string {
-    return Object.isNull(reference.place) ? reference.text : `${reference.place}/${reference.text}`;
+  public static keyOf(reference: HostReference | HostActivityReference): string {
+    const text: string = reference instanceof HostActivityReference
+      ? Resources.formatActivityKey(reference.kind, reference.owner, reference.repository, reference.id) : reference.text;
+    return Object.isNull(reference.place) ? text : `${reference.place}/${text}`;
   }
 }

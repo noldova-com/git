@@ -6,12 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+
 export class RightEdge {
   private static readonly tolerance: number = 0.5;
 
   public static insideOf(element: Element, inset: number): number {
     const bounds: DOMRect = element.getBoundingClientRect();
     return bounds.left + element.clientLeft + element.clientWidth - inset * RightEdge.remPixels();
+  }
+
+  public static contentInset(): number {
+    return AppearanceFixture.measureLook("content-padding-inline") / RightEdge.remPixels();
   }
 
   public static contentOf(element: Element): number {

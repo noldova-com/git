@@ -11,8 +11,9 @@ import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  type ConflictResolution, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks,
-  type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus, type RebaseStep, UndoMode
+  type ConflictResolution, type DiffHunk, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning,
+  type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus,
+  type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -25,6 +26,7 @@ import { StatusMissingException } from "../exceptions/status-missing.exception.t
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
 import { GitRunningUndo } from "../models/git-running-undo.ts";
+import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { Resources } from "../../resources.ts";
@@ -56,6 +58,11 @@ export class GitViewStateService {
   public static readonly countsLines: InjectionToken<boolean> = new InjectionToken<boolean>("GitViewStateService.countsLines");
   private readonly countsLines: boolean = inject(GitViewStateService.countsLines, { optional: true }) ?? true;
   private reads: number = 0;
+  // The read whose status the view shows, or the folder opened or the stage or unstage that moved its rows since: an earlier read's answer is older.
+  private shownRead: number = 0;
+  // The newest status read started and its promise: a write whose own read gives way to it stays busy until it answers.
+  private newestRead: number = 0;
+  private newestReading: Promise<void> = Promise.resolve();
   private isCounting: boolean = false;
   // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
   private isMoving: boolean = false;
@@ -168,36 +175,12 @@ export class GitViewStateService {
     await this.notices.warnAsync(action, Resources.formatWriteRunning(this.running));
   }
 
-  public async refreshAsync(): Promise<void> {
-    const folder: string | null = this.folder();
+  public refreshAsync(): Promise<void> {
     const read: number = ++this.reads;
-    if (Object.isNull(folder)) {
-      this.showNoFolder();
-      return;
-    }
-    this.readFolder.set(folder);
-    try {
-      const status: GitStatus = await this.client.statusAsync(folder);
-      if (read !== this.reads)
-        return;
-      if (this.phase() !== GitViewPhase.Ready)
-        this.failure.set(null);
-      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
-      void this.loadSigningAsync();
-      if (this.countsLines)
-        void this.countAsync(folder, read);
-    }
-    catch (error) {
-      if (!GitRuntimeClient.isFailure(error))
-        throw error;
-      if (read !== this.reads)
-        return;
-      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again.
-      if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
-        void this.refreshAsync();
-      else
-        this.showFailure(error);
-    }
+    const reading: Promise<void> = this.readStatusAsync(read);
+    this.newestRead = read;
+    this.newestReading = reading;
+    return reading;
   }
 
   public async loadBranchesAsync(): Promise<void> {
@@ -428,8 +411,17 @@ export class GitViewStateService {
     return !Object.isNull(folder) && (await this.readJournalAsync(folder))?.checkpoints === true;
   }
 
-  public stageLinesAsync(path: string, lines: readonly number[], staged: boolean, showsStale: boolean = false): Promise<boolean> {
-    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel, (folder, basedOn) => staged ? this.client.unstageLinesAsync(folder, path, lines, basedOn) : this.client.stageLinesAsync(folder, path, lines, basedOn), showsStale);
+  public stageLinesAsync(path: string, lines: readonly number[], hunks: readonly DiffHunk[], staged: boolean): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
+      (folder, basedOn) => staged
+        ? this.client.unstageLinesAsync(folder, path, lines, hunks, basedOn) : this.client.stageLinesAsync(folder, path, lines, hunks, basedOn),
+      true);
+  }
+
+  public stageChangeAsync(path: string, change: GitShownChange, staged: boolean): Promise<boolean> {
+    return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
+      (folder, basedOn) => staged ? this.client.unstageChangeAsync(folder, path, change, basedOn) : this.client.stageChangeAsync(folder, path, change, basedOn),
+      true);
   }
 
   public async switchBranchAsync(name: string): Promise<void> {
@@ -600,6 +592,7 @@ export class GitViewStateService {
 
   private async openAsync(folder: string | null): Promise<void> {
     this.opened++;
+    this.shownRead = ++this.reads;
     this.branchLoads++;
     this.branches.set(null);
     this.pullHooks.set(null);
@@ -656,6 +649,43 @@ export class GitViewStateService {
     }
   }
 
+  private async readStatusAsync(read: number): Promise<void> {
+    const folder: string | null = this.folder();
+    if (Object.isNull(folder)) {
+      this.showNoFolder();
+      return;
+    }
+    this.readFolder.set(folder);
+    try {
+      const status: GitStatus = await this.client.statusAsync(folder);
+      // A later read still under way doesn't drop this answer: a write's refresh shows the status git left before the view takes the next write.
+      if (read < this.shownRead)
+        return;
+      this.shownRead = read;
+      if (this.phase() !== GitViewPhase.Ready)
+        this.failure.set(null);
+      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
+      void this.loadSigningAsync();
+      if (this.countsLines)
+        void this.countAsync(folder, read);
+    }
+    catch (error) {
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+      // A later read takes over from a failed one, so a write whose read failed stays busy until the newest read answers.
+      if (read !== this.reads) {
+        if (this.newestRead > read)
+          await this.newestReading;
+        return;
+      }
+      // Pages that kept moving, as while an agent edits files, leave the lists shown and read again; a write stays busy until that read answers.
+      if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
+        await this.refreshAsync();
+      else
+        this.showFailure(error);
+    }
+  }
+
   // Shows the status the stage or unstage will leave at once, dropping any read under way, and writes behind it: a failed write shows the lists it moved
   // back before its failure, and the refresh after the write shows what git did.
   private async moveAsync(action: string, move: (status: GitStatus) => GitStatus, write: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
@@ -663,7 +693,7 @@ export class GitViewStateService {
     if (Object.isNull(shown) || this.busy())
       return await this.writeAsync(action, write);
     const moved: GitStatus = move(shown);
-    this.reads++;
+    this.shownRead = ++this.reads;
     this.status.set(moved);
     this.isMoving = true;
     const isWritten: boolean = await this.writeAsync(action, async (folder, basedOn) => {

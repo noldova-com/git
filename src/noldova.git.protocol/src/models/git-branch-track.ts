@@ -28,7 +28,10 @@ export class GitBranchTrack {
   }
 
   public static fromJson(value: unknown, path?: string): GitBranchTrack {
-    const reader = JsonReader.fromValue(value, path);
+    return GitBranchTrack.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): GitBranchTrack {
     FieldCheck.refuseUnknownFields(reader, GitBranchTrack.FIELDS);
     return new GitBranchTrack(reader.readString(Resources.branchField), reader.readInteger(Resources.aheadField), reader.readInteger(Resources.behindField), reader);
   }

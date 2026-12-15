@@ -27,6 +27,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
   public readonly undo: UndoMode = UndoMode.Index;
+  public readonly isVouchable: boolean = true;
   public hasWritten: boolean = false;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.stageArguments);

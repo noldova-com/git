@@ -273,12 +273,13 @@ export class Resources {
     [CheckState.Succeeded]: "Passed",
     [CheckState.Neutral]: "Neutral"
   };
+  // The kit's own glyphs, as the GitHub row shows; a running check shows the kit's spinner in its place.
   public static readonly checkIcons: Readonly<Record<CheckState, IconName>> = {
     [CheckState.Failed]: "cancel",
     [CheckState.Running]: "progress_activity",
-    [CheckState.Queued]: "schedule",
+    [CheckState.Queued]: "radio_button_unchecked",
     [CheckState.Succeeded]: "check_circle",
-    [CheckState.Neutral]: "do_not_disturb_on"
+    [CheckState.Neutral]: "block"
   };
   public static readonly failureTitles: Readonly<Record<SignInFailure, string>> = {
     [SignInFailure.Expired]: "The sign-in expired.",

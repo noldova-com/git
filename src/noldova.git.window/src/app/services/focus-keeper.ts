@@ -19,17 +19,26 @@ export class FocusKeeper {
       watching?.disconnect();
       watching = null;
     };
-    const pressed = (): void => {
+    const pressed = (event: MouseEvent): void => {
       stop();
       const control: HTMLElement | null = root.querySelector<HTMLElement>(Resources.focusedSelector);
       if (Object.isNull(control))
         return;
       const places: readonly FocusPlace[] = FocusKeeper.placesOf(root, control);
+      const row: Element | null = control.closest(Resources.focusRowSelector);
+      // A key on a button clicks it with no count of presses, so only a pointer press rests on the list; a keyboard press keeps its place.
+      const rest: HTMLElement | null = event.detail > 0 ? row?.closest<HTMLElement>(Resources.focusRestSelector) ?? null : null;
       const observer: MutationObserver = new MutationObserver(() => {
         if (control.isConnected)
           return;
         if (document.activeElement !== document.body) {
           stop();
+          return;
+        }
+        // A list leaves no row chosen when the pressed one's row goes, as the row after it is a file the person never picked.
+        if (!Object.isNull(row) && !row.isConnected && !Object.isNull(rest) && rest.isConnected && root.contains(rest)) {
+          stop();
+          rest.focus({ preventScroll: true });
           return;
         }
         const survivor: FocusSurvivor | null = FocusKeeper.survivorOf(places);

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 import { LineMatches } from "./line-matches.ts";
 
@@ -30,6 +32,11 @@ export class FileText {
 
   public static withLineFeeds(text: string): string {
     return text.replaceAll(Resources.carriageReturnLineFeed, Resources.lineFeed);
+  }
+
+  // Whether the text is the one a person was shown: the diff document leaves out the byte order mark and keeps its view when only CRLF and LF differ.
+  public static isShownAs(text: string | null, shown: string): text is string {
+    return !Object.isNull(text) && FileText.withLineFeeds(FileText.withoutBom(text)) === FileText.withLineFeeds(shown);
   }
 
   public static withEndingsOf(text: string, current: string): string {

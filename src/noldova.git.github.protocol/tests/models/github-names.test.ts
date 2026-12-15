@@ -27,12 +27,13 @@ describe("GitHubNames", () => {
     assert.deepEqual(contributes.readStringArray("methods"),
       [GitHubNames.readSignInMethod, GitHubNames.startSignInMethod, GitHubNames.cancelSignInMethod, GitHubNames.signOutMethod,
         GitHubNames.readReferenceMethod, GitHubNames.readBranchPullRequestMethod, GitHubNames.createPullRequestMethod,
-        GitHubNames.readAuthorAvatarMethod, GitHubNames.readPullRequestsMethod, GitHubNames.readReviewRequestsMethod, GitHubNames.readCommitCommentsMethod,
+        GitHubNames.readAuthorAvatarMethod, GitHubNames.readPullRequestsMethod, GitHubNames.readPullRequestHeadsMethod, GitHubNames.readReviewRequestsMethod,
+        GitHubNames.readCommitCommentsMethod,
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
-        GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.watchEventsMethod,
-        GitHubNames.unwatchEventsMethod, GitHubNames.readEventsSignInMethod, GitHubNames.startEventsSignInMethod, GitHubNames.cancelEventsSignInMethod,
-        GitHubNames.signOutEventsMethod]);
+        GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.readRunMethod,
+        GitHubNames.readCommitMethod, GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod, GitHubNames.readEventsSignInMethod,
+        GitHubNames.startEventsSignInMethod, GitHubNames.cancelEventsSignInMethod, GitHubNames.signOutEventsMethod]);
     assert.deepEqual([GitHubNames.readAccountsMethod, GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod,
       GitHubNames.useFolderMethod, GitHubNames.signInWithTokenMethod], ["git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount",
       "git-github.pickAccount", "git-github.useFolder", "git-github.signInWithToken"]);
@@ -41,6 +42,8 @@ describe("GitHubNames", () => {
       ["git-github.readPullRequests", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readRepositories", "git-github.searchRepositories"]);
     assert.deepEqual([GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod],
       ["git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest"]);
+    assert.equal(GitHubNames.readPullRequestHeadsMethod, "git-github.readPullRequestHeads");
+    assert.deepEqual([GitHubNames.readRunMethod, GitHubNames.readCommitMethod], ["git-github.readRun", "git-github.readCommit"]);
     assert.deepEqual(contributes.readStringArray("events"), [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.eventsNoticedEvent,
       GitHubNames.eventsChangedEvent, GitHubNames.eventsSignInChangedEvent]);
     assert.deepEqual([GitHubNames.eventsClientId, GitHubNames.eventsRelayAddress], ["", ""]);

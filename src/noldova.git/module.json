@@ -1,12 +1,12 @@
 {
   "id": "git",
-  "version": "0.0.40",
+  "version": "0.0.55",
   "displayName": "Git",
   "description": "Shows a folder's Git state, stages, commits, switches branches, pushes, pulls, cherry-picks and reverts, and lets AI agents stage, commit, branch, push and pull through permission requests.",
   "parts": ["runtime", "window"],
   "dependencies": {},
   "optionalDependencies": { "checkpoints": ">=0.0.12 <0.1.0", "terminal": ">=0.0.16 <0.1.0" },
-  "noldovaDesktop": ">=0.0.43 <0.1.0",
+  "noldovaDesktop": ">=0.0.55 <0.1.0",
   "contributes": {
     "methods": [
       "git.status",
@@ -47,6 +47,8 @@
       "git.deleteTag",
       "git.stageLines",
       "git.unstageLines",
+      "git.stageChange",
+      "git.unstageChange",
       "git.amend",
       "git.journal",
       "git.commandLog",

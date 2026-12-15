@@ -81,7 +81,10 @@ export class StatusEntry {
   }
 
   public static fromJson(value: unknown, path?: string): StatusEntry {
-    const reader = JsonReader.fromValue(value, path);
+    return StatusEntry.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): StatusEntry {
     FieldCheck.refuseUnknownFields(reader, StatusEntry.FIELDS);
     const states = Object.values(FileState);
     return new StatusEntry(
@@ -92,9 +95,9 @@ export class StatusEntry {
       reader.readOneOf(Resources.indexField, states),
       reader.readOneOf(Resources.worktreeField, states),
       FieldCheck.readNullableMember(reader, Resources.conflictField, Object.values(ConflictKind)),
-      FieldCheck.readNullableModel(reader, Resources.submoduleField, SubmoduleStatus.fromJson),
-      FieldCheck.readNullableModel(reader, Resources.indexCountsField, LineCounts.fromJson),
-      FieldCheck.readNullableModel(reader, Resources.worktreeCountsField, LineCounts.fromJson),
+      FieldCheck.readNullableModel(reader, Resources.submoduleField, SubmoduleStatus.fromReader),
+      FieldCheck.readNullableModel(reader, Resources.indexCountsField, LineCounts.fromReader),
+      FieldCheck.readNullableModel(reader, Resources.worktreeCountsField, LineCounts.fromReader),
       reader);
   }
 

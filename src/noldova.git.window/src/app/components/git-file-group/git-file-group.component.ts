@@ -8,10 +8,10 @@
 
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal,
-  untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, linkedSignal,
+  output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import type { DiffFile, GitDiff } from "@noldova/git.protocol";
+import type { DiffFile, DiffHunk, GitDiff, LineCounts } from "@noldova/git.protocol";
 import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
   SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -33,6 +33,7 @@ import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 // What the discard dialog names: the path, or every change with how many of its files are new.
@@ -54,6 +55,7 @@ interface IDiscardAsk {
 export class GitFileGroupComponent {
   private static readonly NONE: ReadonlySet<number> = new Set<number>();
   private static groupIds: number = 0;
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly requests: Map<string, number> = new Map();
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -63,6 +65,7 @@ export class GitFileGroupComponent {
   protected readonly kinds: typeof GitFileGroupKind = GitFileGroupKind;
   protected readonly lineKinds: typeof GitDiffRowKind = GitDiffRowKind;
   protected readonly tones: typeof GitFileTone = GitFileTone;
+  protected readonly offersInlineDiff: boolean = GitViewOptions.offersInlineDiff;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   // The id of the rows' element, which the header's fold button names as the region it controls.
@@ -71,18 +74,26 @@ export class GitFileGroupComponent {
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly wrapped: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly diffs: WritableSignal<ReadonlyMap<string, readonly GitDiffRow[]>> = signal(new Map<string, readonly GitDiffRow[]>());
+  protected readonly hunks: WritableSignal<ReadonlyMap<string, readonly DiffHunk[]>> = signal(new Map<string, readonly DiffHunk[]>());
   protected readonly chosen: WritableSignal<ReadonlyMap<string, ReadonlySet<number>>> = signal(new Map<string, ReadonlySet<number>>());
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
+  // The current row a long list would hide. It stays listed once another row is current, so the rows don't move under the pointer of a person who clicks one.
+  private readonly keptRow: Signal<string | null> = linkedSignal<string | null, string | null>({
+    source: () => this.group().rows.slice(Resources.shownFilesMaximum - 1).find(t => t.key === this.current())?.key ?? null,
+    computation: (hidden, previous) => hidden ?? previous?.value ?? null
+  });
   protected readonly shownRows: Signal<readonly GitFileRow[]> = computed(() => {
     const rows: readonly GitFileRow[] = this.group().rows;
+    const kept: string | null = this.keptRow();
 
-    return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows : rows.slice(0, Resources.shownFilesMaximum - 1);
+    return this.showsAll() || rows.length <= Resources.shownFilesMaximum ? rows
+      : rows.filter((t, i) => i < Resources.shownFilesMaximum - 1 || t.key === kept);
   });
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly items: Signal<readonly GitFileItem[]> = computed(() => GitFileTree.itemsOf(this.shownRows(), this.state.fileLayout(), this.closed()));
   protected readonly trackItem = (_index: number, item: GitFileItem): string => item.key;
   protected readonly segments: Signal<readonly GitFileSegment[]> = computed(() => GitFileSegment.of(this.items(), this.open(), Resources.fileRunDrawnMaximum));
-  protected readonly rowPixels: number = Resources.fileRowRem * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  protected readonly rowPixels: WritableSignal<number> = signal(Resources.fileRowRem * parseFloat(getComputedStyle(document.documentElement).fontSize));
   protected readonly discardable: Signal<readonly GitFileRow[]> = computed(() => this.group().rows.filter(t => !t.isSubmodule));
   protected readonly hiddenCount: Signal<number> = computed(() => this.group().rows.length - this.shownRows().length);
   protected readonly codes: Signal<ReadonlyMap<string, readonly (readonly GitCodeSpan[])[]>> = computed(() => {
@@ -99,11 +110,22 @@ export class GitFileGroupComponent {
   });
 
   public readonly group: InputSignal<GitFileGroup> = input.required<GitFileGroup>();
+  // The key of the row whose diff is in the active tab, in whichever group it is.
+  public readonly current: InputSignal<string | null> = input<string | null>(null);
   public readonly openConflict: OutputEmitterRef<string> = output<string>();
   public readonly openDiff: OutputEmitterRef<GitFileRow> = output<GitFileRow>();
 
   public constructor() {
-    inject(DestroyRef).onDestroy(FocusKeeper.keep(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement));
+    const host: HTMLElement = this.host;
+    const destroyed: DestroyRef = inject(DestroyRef);
+    destroyed.onDestroy(FocusKeeper.keep(host));
+    afterNextRender(() => {
+      const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
+      host.append(probe);
+      const sizes: ResizeObserver = new ResizeObserver(() => this.measure(probe));
+      sizes.observe(probe);
+      destroyed.onDestroy(() => sizes.disconnect());
+    });
     effect(() => {
       this.state.status();
       const rows: readonly GitFileRow[] = this.group().rows;
@@ -115,6 +137,27 @@ export class GitFileGroupComponent {
     });
   }
 
+  // Scrolls the current row into view, as little as that takes. A row in a closed folder or a folded group stays hidden.
+  public reveal(): void {
+    const segments: readonly GitFileSegment[] = this.segments();
+    const at: number = segments.findIndex(t => t.items.some(u => u.key === this.current()));
+    const segment: GitFileSegment | undefined = segments[at];
+    const drawn: Element | undefined = this.host.querySelectorAll(Resources.fileSegmentSelector)[at];
+    if (Object.isUndefined(segment) || Object.isUndefined(drawn))
+      return;
+    const index: number = segment.items.findIndex(t => t.key === this.current());
+    if (!segment.isVirtual) {
+      [...drawn.children].slice(index, index + 1).forEach(t => t.scrollIntoView({ block: "nearest" }));
+      return;
+    }
+    // A long run draws only the rows near the screen, so a probe stands where the row will be.
+    const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
+    probe.style.insetBlockStart = `${index * this.rowPixels()}px`;
+    drawn.append(probe);
+    probe.scrollIntoView({ block: "nearest" });
+    probe.remove();
+  }
+
   protected toggle(row: GitFileRow): void {
     this.open.update(t => GitFileGroupComponent.toggled(t, row.key));
     if (this.open().has(row.key))
@@ -123,6 +166,12 @@ export class GitFileGroupComponent {
 
   protected openRowOf(item: GitFileItem): GitFileRow | null {
     return !Object.isNull(item.row) && this.open().has(item.row.key) ? item.row : null;
+  }
+
+  // How many characters a row shows between its name and its letter, without the counts' signs.
+  protected detailCharactersOf(row: GitFileRow): number {
+    const counts: LineCounts | null = row.counts;
+    return Object.isNull(counts) ? row.kind?.length ?? 0 : `${counts.added}${row.tone === GitFileTone.Untracked ? "" : counts.removed}`.length;
   }
 
   protected insetOf(depth: number): number | null {
@@ -170,7 +219,8 @@ export class GitFileGroupComponent {
   }
 
   protected stageLines(row: GitFileRow, lines: readonly number[]): void {
-    void this.state.stageLinesAsync(row.path, lines, row.group === GitFileGroupKind.Staged);
+    const hunks: readonly DiffHunk[] = [...this.hunks()].filter(([key]) => key === row.key).flatMap(([, shown]) => shown);
+    void this.state.stageLinesAsync(row.path, lines, hunks, row.group === GitFileGroupKind.Staged);
   }
 
   protected setOpen(isOpen: boolean): void {
@@ -262,10 +312,12 @@ export class GitFileGroupComponent {
     const request: number = (this.requests.get(row.key) ?? 0) + 1;
     this.requests.set(row.key, request);
     let rows: readonly GitDiffRow[];
+    let hunks: readonly DiffHunk[] = [];
     try {
       const diff: GitDiff = await this.state.diffAsync(row.scope, row.path);
       const file: DiffFile | undefined = diff.files.find(t => t.path === row.path);
       rows = GitDiffRow.rowsOf(file ?? null);
+      hunks = file?.hunks ?? [];
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -275,7 +327,26 @@ export class GitFileGroupComponent {
     if (this.requests.get(row.key) !== request)
       return;
     this.diffs.update(t => new Map([...t, [row.key, rows]]));
+    this.hunks.update(t => new Map([...t, [row.key, hunks]]));
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
+  }
+
+  private measure(probe: HTMLElement): void {
+    const pixels: number = probe.getBoundingClientRect().height;
+    if (pixels > 0)
+      this.rowPixels.set(pixels);
+  }
+
+  private static probeOf(length: string): HTMLElement {
+    const probe: HTMLElement = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.position = "absolute";
+    probe.style.inlineSize = "0";
+    probe.style.blockSize = length;
+    probe.style.visibility = "hidden";
+    probe.style.pointerEvents = "none";
+
+    return probe;
   }
 
   private static toggled<T>(current: ReadonlySet<T>, key: T): ReadonlySet<T> {

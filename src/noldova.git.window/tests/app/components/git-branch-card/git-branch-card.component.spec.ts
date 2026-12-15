@@ -16,6 +16,7 @@ import { cdp } from "vitest/browser";
 
 import { GitPart } from "../../../../src/app/enums/git-part.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { BranchCardLayoutCase } from "../../../fixtures/branch-card-layout-case.fixture.ts";
 import { GitBranchCardFixture } from "../../../fixtures/git-branch-card.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -267,7 +268,7 @@ describe("GitBranchCardComponent", () => {
     expect(view.all(".menu [role=option]")).toHaveLength(5);
   });
 
-  it("cuts a long branch name, and a long branch in the menu, with an ellipsis, and shows each whole in a tooltip", async () => {
+  it("cuts a long branch name, and a long branch in the menu, with an ellipsis, showing the card's whole in a tooltip and none on the menu's row", async () => {
     const long: string = "sample/1234-a-branch-whose-name-is-far-too-long-for-the-card-to-show-whole";
     const remote: string = `origin/${long}-on-the-remote`;
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
@@ -289,9 +290,10 @@ describe("GitBranchCardComponent", () => {
     await view.fixture.whenStable();
     const title: HTMLElement = view.all(".menu .item .title").find(t => t.textContent === remote) ?? view.find(".menu");
     AppearanceFixture.expectTruncates(title);
-    const shownTitle: string = await GitBranchCardFixture.tooltipAsync(view, title, remote);
+    const shownTitle: readonly string[] = await view.tooltipsWhileHoveringAsync([title, view.find(".history")], Resources.openHistoryTitle);
 
-    expect([shownName, shownTitle, view.find(".name").getAttribute("aria-label")?.includes(long)]).toEqual([long, remote, true]);
+    expect([shownName, shownTitle, view.find(".name").getAttribute("aria-label")?.includes(long)])
+      .toEqual([long, [Resources.openHistoryTitle], true]);
   });
 
   it.each([

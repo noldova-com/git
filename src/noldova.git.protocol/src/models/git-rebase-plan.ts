@@ -53,7 +53,7 @@ export class GitRebasePlan {
       reader.readString(Resources.ontoField),
       reader.readString(Resources.baseField),
       reader.readInteger(Resources.ontoAheadField),
-      FieldCheck.readModels(reader, Resources.commitsField, GitRebaseCommit.fromJson),
+      FieldCheck.readModels(reader, Resources.commitsField, GitRebaseCommit.fromReader),
       reader.readStringArray(Resources.stackedField),
       reader.readBoolean(Resources.pushedField),
       reader);
