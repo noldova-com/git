@@ -899,6 +899,13 @@ export declare class HostingNames {
   public static readonly readPullRequestHeadsMethod: string;
 
   /**
+   * The method that takes a pull request's `HostReference` as JSON and answers the ids of the commits it holds as `HostPullRequestCommitIds` JSON,
+   * from one page of the host's list; signed out, for a pull request the host doesn't show and for one that may hold more than the page,
+   * `HostPullRequestCommitIds.unknown()`. GitHub's module has it, and Azure DevOps's doesn't.
+   */
+  public static readonly readPullRequestCommitIdsMethod: string;
+
+  /**
    * The method that takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in person for a
    * review as `HostReviewRequestList` JSON, the newest first; signed out, `HostReviewRequestList.signedOut()`, having asked the host nothing.
    */
@@ -4135,8 +4142,8 @@ export declare class HostPullRequestList {
 }
 
 /**
- * An open pull request's reference, title, page and branches, without its approvals or checks: what a host reads in one list request to find
- * stacks, where one pull request's base is another's head.
+ * An open pull request's reference, title, page, branches and head commit, without its approvals or checks: what a host reads in one list request
+ * to find stacks, where one pull request's base is another's head, and the pull requests of pushed branches.
  *
  * @example
  * ```ts
@@ -4174,6 +4181,12 @@ export declare class HostPullRequestHead {
   public readonly baseBranch: string | null;
 
   /**
+   * The last commit of the branch it merges from, as the host listed it: its full hash, or null when it isn't known: Azure DevOps
+   * names the commit of its last test merge, so it's known only once that merge succeeded, and a Git module older than 0.0.56 doesn't name it.
+   */
+  public readonly headCommit: string | null;
+
+  /**
    * Makes a head from its parts.
    *
    * @param reference The pull request's reference.
@@ -4182,6 +4195,7 @@ export declare class HostPullRequestHead {
    * @param headBranch The branch it merges from, not blank.
    * @param baseBranch The branch it merges into, not blank, or null when the host didn't say.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param headCommit The last commit of the branch it merges from, a full hash, or null, the default, when it isn't known.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `headBranch`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.headBranch`.
    * @example
@@ -4189,15 +4203,16 @@ export declare class HostPullRequestHead {
    * import { HostPullRequestHead, HostReference } from "@noldova/git.hosting.protocol";
    *
    * const head = new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", "site", 214), "Add the sign-in page",
-   *   "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", "feature/sign-in", "main");
+   *   "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", "feature/sign-in", "main", undefined, "9fceb02d0ae598e95dc970b74767f19372d61af8");
    * ```
    */
-  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader);
+  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader,
+    headCommit?: string | null);
 
   /**
    * Reads a head from its JSON.
    *
-   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param value The JSON, with exactly the fields `toJson` writes; `headCommit` may be missing.
    * @param path The JSON's path, `$` by default.
    * @returns The head.
    * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
@@ -4207,13 +4222,14 @@ export declare class HostPullRequestHead {
    * import { HostPullRequestHead } from "@noldova/git.hosting.protocol";
    *
    * const head = HostPullRequestHead.fromJson({ reference: { host: "git-azure-devops", owner: "fabrikam", repository: "site", number: 214 },
-   *   title: "Add the sign-in page", url: "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", headBranch: "feature/sign-in", baseBranch: "main" });
+   *   title: "Add the sign-in page", url: "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", headBranch: "feature/sign-in", baseBranch: "main",
+   *   headCommit: "9fceb02d0ae598e95dc970b74767f19372d61af8" });
    * ```
    */
   public static fromJson(value: unknown, path?: string): HostPullRequestHead;
 
   /**
-   * Writes the head as JSON: `reference`, `title`, `url`, `headBranch` and `baseBranch`.
+   * Writes the head as JSON: `reference`, `title`, `url`, `headBranch`, `baseBranch`, and `headCommit` when it's known.
    *
    * @returns The JSON.
    * @example
@@ -4228,7 +4244,7 @@ export declare class HostPullRequestHead {
 
 /**
  * A repository's open pull requests' heads, at most 100 in the host's order, whether it may have more, and whether the host was signed in to read
- * them: the list stacks are found in, longer than `HostPullRequestList` since it reads nothing for each pull request.
+ * them: the list stacks and pushed branches' pull requests are found in, longer than `HostPullRequestList` since it reads nothing for each pull request.
  *
  * @example
  * ```ts
@@ -4397,6 +4413,94 @@ export declare class HostPullRequestCommit {
    * import type { HostPullRequestCommit } from "@noldova/git.hosting.protocol";
    *
    * const jsonOf = (commit: HostPullRequestCommit): string => JSON.stringify(commit.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The ids of the commits a pull request holds, at most 100, or that they aren't known: what an app needs to tell whether a pull request holds a
+ * commit it knows. A list that may be cut is never given as a part, so a commit missing from known ids isn't in the pull request.
+ *
+ * @example
+ * ```ts
+ * import type { HostPullRequestCommitIds } from "@noldova/git.hosting.protocol";
+ *
+ * const holds = (commits: HostPullRequestCommitIds, id: string): boolean => commits.isKnown && commits.ids.includes(id);
+ * ```
+ */
+export declare class HostPullRequestCommitIds {
+  /**
+   * The most ids a list holds: 100.
+   */
+  public static readonly maximumCount: number;
+
+  /**
+   * The commits' full hashes, in the host's order; none while they aren't known.
+   */
+  public readonly ids: readonly string[];
+
+  /**
+   * Whether the ids are all the commits the pull request holds; false when the host was signed out, didn't show the pull request or may have more.
+   */
+  public readonly isKnown: boolean;
+
+  /**
+   * Makes a list of ids from its parts.
+   *
+   * @param ids The commits' full hashes, at most 100, and none while they aren't known.
+   * @param isKnown Whether they are all the commits the pull request holds; true by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostPullRequestCommitIds } from "@noldova/git.hosting.protocol";
+   *
+   * const commits = new HostPullRequestCommitIds(["9fceb02d0ae598e95dc970b74767f19372d61af8"]);
+   * ```
+   */
+  public constructor(ids: readonly string[], isKnown?: boolean, reader?: JsonReader);
+
+  /**
+   * The answer when the commits aren't known: no ids, and not known.
+   *
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import { HostPullRequestCommitIds } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostPullRequestCommitIds.unknown().toJson();
+   * ```
+   */
+  public static unknown(): HostPullRequestCommitIds;
+
+  /**
+   * Reads it from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The value.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostPullRequestCommitIds } from "@noldova/git.hosting.protocol";
+   *
+   * const unknown = HostPullRequestCommitIds.fromJson({ ids: [], isKnown: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostPullRequestCommitIds;
+
+  /**
+   * Writes it as JSON: `ids` and `isKnown`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostPullRequestCommitIds } from "@noldova/git.hosting.protocol";
+   *
+   * const jsonOf = (commits: HostPullRequestCommitIds): string => JSON.stringify(commits.toJson());
    * ```
    */
   public toJson(): JsonObject;

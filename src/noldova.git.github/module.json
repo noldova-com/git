@@ -10,7 +10,7 @@
     "notifications": ["git-github.actionFailed", "git-github.actionWarning", "git-github.actionDone"],
     "methods": ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut", "git-github.readReference",
       "git-github.readBranchPullRequest", "git-github.createPullRequest",
-      "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readReviewRequests",
+      "git-github.readAuthorAvatar", "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds", "git-github.readReviewRequests",
       "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken", "git-github.readRepositories",

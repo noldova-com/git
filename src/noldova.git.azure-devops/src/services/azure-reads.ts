@@ -382,7 +382,8 @@ export class AzureReads {
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
         return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
-          AzureReads.branchOf(pull.readString(Resources.targetRefNameField)));
+          AzureReads.branchOf(pull.readString(Resources.targetRefNameField)), undefined,
+          AzureReads.settledHeadOf(pull));
       })), read.length > HostPullRequestHeads.maximumRows);
     });
     return this.signIn.holds(token) ? heads : HostPullRequestHeads.signedOut();
@@ -1047,6 +1048,11 @@ export class AzureReads {
 
   private static decisionOf(votes: readonly number[]): ReviewDecision {
     return votes.some(t => t < 0) ? ReviewDecision.ChangesRequested : votes.some(t => t > 0) ? ReviewDecision.Approved : ReviewDecision.Waiting;
+  }
+
+  private static settledHeadOf(pull: JsonReader): string | null {
+    return pull.hasField(Resources.mergeStatusField) && pull.readString(Resources.mergeStatusField) === Resources.mergeSucceededStatus
+      ? pull.readObject(Resources.lastMergeSourceCommitField).readString(Resources.commitIdField) : null;
   }
 
   private static branchOf(ref: string): string {
