@@ -87,6 +87,9 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(GitHubNames.readPullRequestsMethod, {
       handleAsync: async request => (await reads.readPullRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
     });
+    context.registerMethod(GitHubNames.readPullRequestHeadsMethod, {
+      handleAsync: async request => (await reads.readPullRequestHeadsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
+    });
     context.registerMethod(GitHubNames.readRepositoriesMethod, {
       handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, RepositoryListQuery.fromJson), request.signal)).toJson()
     });

@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestList, HostPullRequestRow, HostReference,
+import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
   HostReviewRequest, HostReviewRequestList, PullRequestDraft, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -599,6 +599,64 @@ describe("GitHubReads", () => {
     const query = new RepositoryQuery("github.com", "octocat/hello-world");
 
     const failures = [await rig.reads.readPullRequestsAsync(query, signal).then(() => null, codeOf), await rig.reads.readPullRequestsAsync(query, signal).then(() => null, codeOf)];
+
+    assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
+  });
+
+  it("reads the open pull requests' branches from the list read alone, naming a fork's branch with its repository, or as a ghost's once the fork is gone", async () => {
+    const rig = new Rig();
+    const base = { ref: "main", repo: { full_name: "octocat/hello-world" } };
+    const numbered = (number: number, repo: Readonly<Record<string, string>> | null): Readonly<Record<string, unknown>> =>
+      ({ ...pull, number, title: `Change ${number}`, head: { ref: "fix-bug", sha: head, repo }, base });
+    const rowOf = (number: number, branch: string): HostPullRequestHead =>
+      new HostPullRequestHead(new HostReference("git-github", "octocat", "hello-world", number), `Change ${number}`, pull.html_url, branch, "main");
+    rig.github.answer(FakeGitHub.json([numbered(2, { full_name: "octocat/hello-world" }), numbered(3, { full_name: "hubot/hello-world" }), numbered(4, null)]));
+
+    const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world.git"), signal);
+
+    assert.deepEqual(heads, new HostPullRequestHeads([rowOf(2, "fix-bug"), rowOf(3, "hubot/hello-world:fix-bug"), rowOf(4, "ghost:fix-bug")], false));
+    assert.deepEqual(rig.github.urls(), ["https://api.github.com/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"]);
+  });
+
+  it("tells there may be more branches after 100 pull requests but not after 99, and reads none for a repository GitHub doesn't show", async () => {
+    const own = { full_name: "octocat/hello-world" };
+    const query = new RepositoryQuery("github.com", "octocat/hello-world");
+    const lists: HostPullRequestHeads[] = [];
+    for (const answer of [...[100, 99].map(count => FakeGitHub.json(Array.from({ length: count }, (_t, index) => ({ ...pull, number: index + 1,
+      head: { ...pull.head, repo: own }, base: { ...pull.base, repo: own } })))), FakeGitHub.json({}, 404)]) {
+      const rig = new Rig();
+      rig.github.answer(answer);
+      lists.push(await rig.reads.readPullRequestHeadsAsync(query, signal));
+    }
+
+    assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore, t.isSignedIn]), [[100, true, true], [99, false, true], [0, false, true]]);
+  });
+
+  it("answers signed out or none for the branches as for the list, and signed out once the account changed", async () => {
+    const signedOut = new Rig(null);
+    const rig = new Rig();
+    const switched = new Rig();
+    const release = switched.github.hold();
+
+    const reading = switched.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal);
+    switched.signIn.answer("token", "gho_other");
+    release(FakeGitHub.json([]));
+    const lists = [await signedOut.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal),
+      await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("gitlab.com", "octocat/hello-world"), signal),
+      await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat"), signal), await reading];
+
+    assert.deepEqual(lists, [HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false), new HostPullRequestHeads([], false),
+      HostPullRequestHeads.signedOut()]);
+    assert.deepEqual([signedOut.github.requests.length, rig.github.requests.length, switched.github.requests.length], [0, 0, 1]);
+  });
+
+  it("tells the sign-in when GitHub refuses its token for the branches, and fails a pull request it can't read as Unavailable", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), FakeGitHub.json([{ ...pull, head: { ref: "fix-bug", sha: head } }]));
+    const query = new RepositoryQuery("github.com", "octocat/hello-world");
+
+    const failures = [await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf),
+      await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf)];
 
     assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
   });

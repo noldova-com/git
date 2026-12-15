@@ -223,6 +223,14 @@ The Clone dialog lists the repositories of one account the person picks, and sea
 | `git-azure-devops.readRepositories` | One read of the account's organization's `_apis/git/repositories` with that account's token; nothing is kept. Only each repository's project and name, web address, whether its project is public and whether it is a fork reach the window. |
 | `git-azure-devops.searchRepositories` | The same read as `readRepositories`; the text never leaves the module, and only the matching rows reach the window. |
 
+## What reaches GitHub for pushed branches
+
+An app that knows which branches were pushed finds their open pull requests with one read for each repository; the read only reads and doesn't ask the person.
+
+| Read | What it sends and keeps |
+|---|---|
+| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page and branch names reach the window, with the name of the fork a branch is in. The module's cache keeps the answer for a short while, like its other reads, unless it's over 256 KiB. |
+
 ## What reaches Azure DevOps for stacks
 
 The workspace page reads, once for each Azure DevOps remote it shows, the heads and bases of the repository's open pull requests to find stacks; the read only reads and doesn't ask the person.

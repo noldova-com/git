@@ -892,6 +892,13 @@ export declare class HostingNames {
   public static readonly readPullRequestsMethod: string;
 
   /**
+   * The method that takes a `RepositoryQuery` as JSON and answers the repository's open pull requests as `HostPullRequestHeads` JSON, each with
+   * its branches but no approvals or checks, from one read of the host's list; signed out, `HostPullRequestHeads.signedOut()`, having asked the
+   * host nothing.
+   */
+  public static readonly readPullRequestHeadsMethod: string;
+
+  /**
    * The method that takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in person for a
    * review as `HostReviewRequestList` JSON, the newest first; signed out, `HostReviewRequestList.signedOut()`, having asked the host nothing.
    */
@@ -4218,7 +4225,7 @@ export declare class HostPullRequestHead {
 }
 
 /**
- * A repository's open pull requests' heads, at most 100 with the newest first, whether it has more, and whether the host was signed in to read
+ * A repository's open pull requests' heads, at most 100 in the host's order, whether it may have more, and whether the host was signed in to read
  * them: the list stacks are found in, longer than `HostPullRequestList` since it reads nothing for each pull request.
  *
  * @example
@@ -4235,12 +4242,12 @@ export declare class HostPullRequestHeads {
   public static readonly maximumRows: number;
 
   /**
-   * The open pull requests' heads, the newest first; none while signed out.
+   * The open pull requests' heads in the host's order, the newest or the most recently updated first; none while signed out.
    */
   public readonly rows: readonly HostPullRequestHead[];
 
   /**
-   * Whether the repository has more open pull requests than the 100 rows.
+   * Whether the repository may have more open pull requests than the 100 rows: GitHub's list doesn't say, so it's true for any 100.
    */
   public readonly hasMore: boolean;
 

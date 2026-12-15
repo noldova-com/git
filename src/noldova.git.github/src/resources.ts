@@ -261,6 +261,7 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly pullsPath: string = "pulls";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
+  public static readonly openPullHeadsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=100";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
   public static readonly repositoryPages: number = 3;
@@ -383,6 +384,10 @@ export class Resources {
 
   public static formatRepositoryName(owner: string, repository: string): string {
     return `${owner}${Resources.repositoryPathSeparator}${repository}`;
+  }
+
+  public static formatForkBranch(repository: string, branch: string): string {
+    return `${repository}:${branch}`;
   }
 
   public static formatHeadFilter(owner: string, branch: string): string {

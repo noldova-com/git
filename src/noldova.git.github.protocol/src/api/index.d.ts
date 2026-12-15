@@ -97,6 +97,14 @@ export declare class GitHubNames {
   public static readonly readPullRequestsMethod: string;
 
   /**
+   * `git-github.readPullRequestHeads`: takes a `RepositoryQuery` as JSON like `readPullRequests` and answers the repository's open pull requests as
+   * `HostPullRequestHeads` JSON, the most recently updated first, at most 100 and whether there may be more, each with its title, page, and head and
+   * base branch but no approvals or checks, from one request. A head in a fork is named `owner/repository:branch`, and `ghost:branch` when the fork
+   * is gone, so it never matches a branch of the repository itself; signed out, the signed-out list, and for a repository not on `github.com`, none.
+   */
+  public static readonly readPullRequestHeadsMethod: string;
+
+  /**
    * `git-github.readReviewRequests`: takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in
    * person for a review, their own or one of their teams', as `HostReviewRequestList` JSON, the newest first. It reads one search of the account's
    * review requests at most once a minute and shares it out by repository, so `hasMore` says the account's search was cut; signed out, the signed-out
