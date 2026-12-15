@@ -43,6 +43,7 @@ describe("The hosting protocol package's API", () => {
       "HostPolicy",
       "HostPullRequest",
       "HostPullRequestCommit",
+      "HostPullRequestCommitIds",
       "HostPullRequestCommits",
       "HostPullRequestConflicts",
       "HostPullRequestFile",

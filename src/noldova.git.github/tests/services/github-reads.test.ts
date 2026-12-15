@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
+import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
   HostReviewRequest, HostReviewRequestList, PullRequestDraft, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -609,7 +609,8 @@ describe("GitHubReads", () => {
     const numbered = (number: number, repo: Readonly<Record<string, string>> | null): Readonly<Record<string, unknown>> =>
       ({ ...pull, number, title: `Change ${number}`, head: { ref: "fix-bug", sha: head, repo }, base });
     const rowOf = (number: number, branch: string): HostPullRequestHead =>
-      new HostPullRequestHead(new HostReference("git-github", "octocat", "hello-world", number), `Change ${number}`, pull.html_url, branch, "main");
+      new HostPullRequestHead(new HostReference("git-github", "octocat", "hello-world", number), `Change ${number}`, pull.html_url, branch, "main",
+        undefined, head);
     rig.github.answer(FakeGitHub.json([numbered(2, { full_name: "octocat/hello-world" }), numbered(3, { full_name: "hubot/hello-world" }), numbered(4, null)]));
 
     const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world.git"), signal);
@@ -660,7 +661,7 @@ describe("GitHubReads", () => {
     const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("ghe.example.com", "octocat/hello-world"), signal);
 
     const reference = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
-    assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main")], false));
+    assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main", undefined, head)], false));
     assert.deepEqual([rig.github.urls(), rig.github.requests.map(t => t.header("Authorization"))],
       [["https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"], ["Bearer ghe_mona"]]);
   });
@@ -672,6 +673,66 @@ describe("GitHubReads", () => {
 
     const failures = [await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf),
       await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf)];
+
+    assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
+  });
+
+  it("reads the ids of a pull request's commits from one page, and tells they aren't known when the page is full or GitHub doesn't show it", async () => {
+    const reference = new HostReference("git-github", "octocat", "hello-world", 2);
+    const ids = Array.from({ length: 100 }, (_t, index) => index.toString(16).padStart(40, "0"));
+    const read: HostPullRequestCommitIds[] = [];
+    const urls: string[] = [];
+    const pages = [2, 99, 100].map(count => FakeGitHub.json(ids.slice(0, count).map(sha => ({ sha, commit: { message: "Fix" } }))));
+    for (const answer of [...pages, FakeGitHub.json({}, 404)]) {
+      const rig = new Rig();
+      rig.github.answer(answer);
+      read.push(await rig.reads.readPullRequestCommitIdsAsync(reference, signal));
+      urls.push(...rig.github.urls());
+    }
+
+    assert.deepEqual(read, [new HostPullRequestCommitIds(ids.slice(0, 2)), new HostPullRequestCommitIds(ids.slice(0, 99)), HostPullRequestCommitIds.unknown(),
+      HostPullRequestCommitIds.unknown()]);
+    assert.deepEqual(urls, Array.from({ length: 4 }, () => "https://api.github.com/repos/octocat/hello-world/pulls/2/commits?per_page=100"));
+  });
+
+  it("tells a pull request's commits aren't known without an account, for another host and once the account changed", async () => {
+    const reference = new HostReference("git-github", "octocat", "hello-world", 2);
+    const signedOut = new Rig(null);
+    const rig = new Rig();
+    const switched = new Rig();
+    const release = switched.github.hold();
+
+    const reading = switched.reads.readPullRequestCommitIdsAsync(reference, signal);
+    await switched.github.askedAsync(1);
+    switched.signIn.answer("token", "gho_other");
+    release(FakeGitHub.json([{ sha: head }]));
+    const answers = [await signedOut.reads.readPullRequestCommitIdsAsync(reference, signal),
+      await rig.reads.readPullRequestCommitIdsAsync(new HostReference("git-azure-devops", "octocat", "hello-world", 2), signal), await reading];
+
+    assert.deepEqual(answers, Array.from({ length: 3 }, () => HostPullRequestCommitIds.unknown()));
+    assert.deepEqual([signedOut.github.requests.length, rig.github.requests.length, switched.github.requests.length], [0, 0, 1]);
+  });
+
+  it("reads a pull request's commits on a GitHub Enterprise server with that server's account", async () => {
+    const rig = new Rig();
+    rig.signIn.servers.set("ghe.example.com", [new SignedInAccount(4, "mona", "ghe_mona")]);
+    rig.github.answer(FakeGitHub.json([{ sha: head }]));
+
+    const reference = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
+    const commits = await rig.reads.readPullRequestCommitIdsAsync(reference, signal);
+
+    assert.deepEqual(commits, new HostPullRequestCommitIds([head]));
+    assert.deepEqual([rig.github.urls(), rig.github.requests.map(t => t.header("Authorization"))],
+      [["https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls/2/commits?per_page=100"], ["Bearer ghe_mona"]]);
+  });
+
+  it("tells the sign-in when GitHub refuses its token for a pull request's commits, and fails an id it can't read as Unavailable", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), FakeGitHub.json([{ sha: "6dcb09b" }]));
+    const reference = new HostReference("git-github", "octocat", "hello-world", 2);
+
+    const failures = [await rig.reads.readPullRequestCommitIdsAsync(reference, signal).then(() => null, codeOf),
+      await rig.reads.readPullRequestCommitIdsAsync(reference, signal).then(() => null, codeOf)];
 
     assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
   });

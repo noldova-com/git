@@ -12,7 +12,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBuild, HostChanges, HostCheck,
   HostComment, HostCommit, HostCommitComments, HostItem,
-  HostPerson, HostPullRequest, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
+  HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
   HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
   type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
@@ -263,6 +263,21 @@ export class GitHubReads {
     return this.tokens.holds(token) ? threads : none;
   }
 
+  public async readPullRequestCommitIdsAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequestCommitIds> {
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (Object.isNull(repository) || Object.isNull(token))
+      return HostPullRequestCommitIds.unknown();
+    const commits: HostPullRequestCommitIds = await this.askAsync(token, async () => {
+      const path: string = repository.pathOf(Resources.formatPullCommitsPath(reference.number, HostPullRequestCommitIds.maximumCount));
+      const page: JsonReader | null = await this.api.getAsync(repository.host, path, token, signal);
+      if (Object.isNull(page))
+        return HostPullRequestCommitIds.unknown();
+      return GitHubApi.read(() => GitHubReads.commitIdsOf(page.readObjectArray(Resources.itemsField)));
+    });
+    return this.tokens.holds(token) ? commits : HostPullRequestCommitIds.unknown();
+  }
+
   public async createPullRequestAsync(draft: PullRequestDraft, signal: AbortSignal, chosen: string | null = null): Promise<HostItem> {
     const token: string | null = chosen ?? await this.tokens.tokenForAsync(draft.host, draft.path, signal);
     if (Object.isNull(token) || !this.tokens.holds(token))
@@ -465,10 +480,17 @@ export class GitHubReads {
     return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
   }
 
+  private static commitIdsOf(commits: readonly JsonReader[]): HostPullRequestCommitIds {
+    return commits.length < HostPullRequestCommitIds.maximumCount ? new HostPullRequestCommitIds(commits.map(t => t.readString(Resources.shaField)))
+      : HostPullRequestCommitIds.unknown();
+  }
+
   private static headOf(repository: GitHubRepository, pull: JsonReader): HostPullRequestHead {
+    const head: JsonReader = pull.readObject(Resources.headField);
     const base: JsonReader = pull.readObject(Resources.baseField);
     return new HostPullRequestHead(repository.referenceOf(pull.readInteger(Resources.numberField)), pull.readString(Resources.titleField),
-      pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(pull.readObject(Resources.headField), base), base.readString(Resources.refField));
+      pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(head, base), base.readString(Resources.refField), undefined,
+      head.readString(Resources.shaField));
   }
 
   private static headBranchOf(head: JsonReader, base: JsonReader): string {
