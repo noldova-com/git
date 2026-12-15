@@ -91,8 +91,8 @@ export declare class GitHubNames {
 
   /**
    * `git-github.readPullRequests`: takes a `RepositoryQuery` as JSON and answers the repository's open pull requests as `HostPullRequestList` JSON,
-   * the most recently updated first, each with its approving reviewers, the check runs on its head commit and its head branch; signed out, the signed-out list,
-   * and for a repository not on `github.com`, none.
+   * the most recently updated first, each with its approving reviewers, the check runs on its head commit and its head branch; without an account
+   * on the repository's host, `github.com` or a GitHub Enterprise server, the signed-out list, and for a path that isn't GitHub's, none.
    */
   public static readonly readPullRequestsMethod: string;
 
@@ -100,7 +100,9 @@ export declare class GitHubNames {
    * `git-github.readPullRequestHeads`: takes a `RepositoryQuery` as JSON like `readPullRequests` and answers the repository's open pull requests as
    * `HostPullRequestHeads` JSON, the most recently updated first, at most 100 and whether there may be more, each with its title, page, and head and
    * base branch but no approvals or checks, from one request. A head in a fork is named `owner/repository:branch`, and `ghost:branch` when the fork
-   * is gone, so it never matches a branch of the repository itself; signed out, the signed-out list, and for a repository not on `github.com`, none.
+   * is gone, so it never matches a branch of the repository itself. It reads with an account on the repository's host, `github.com` or a GitHub
+   * Enterprise server, which each row's reference then names as its place; without an account there it answers the signed-out list, and for a path
+   * that isn't GitHub's, or a repository the host doesn't show, none.
    */
   public static readonly readPullRequestHeadsMethod: string;
 

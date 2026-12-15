@@ -576,7 +576,7 @@ describe("GitHubReads", () => {
     assert.deepEqual([many.github.requests.length, missing.github.requests.length], [41, 1]);
   });
 
-  it("answers signed out without asking GitHub when signed out or once the account changed, and none for another host or a path outside GitHub's names", async () => {
+  it("answers signed out without asking GitHub when signed out, for a host without an account or once the account changed, and none for a path outside GitHub's names", async () => {
     const signedOut = new Rig(null);
     const rig = new Rig();
     const switched = new Rig();
@@ -589,7 +589,7 @@ describe("GitHubReads", () => {
       await rig.reads.readPullRequestsAsync(new RepositoryQuery("gitlab.com", "octocat/hello-world"), signal),
       await rig.reads.readPullRequestsAsync(new RepositoryQuery("github.com", "octocat"), signal), await reading];
 
-    assert.deepEqual(lists, [HostPullRequestList.signedOut(), new HostPullRequestList([], false), new HostPullRequestList([], false), HostPullRequestList.signedOut()]);
+    assert.deepEqual(lists, [HostPullRequestList.signedOut(), HostPullRequestList.signedOut(), new HostPullRequestList([], false), HostPullRequestList.signedOut()]);
     assert.deepEqual([signedOut.github.requests.length, rig.github.requests.length, switched.github.requests.length], [0, 0, 1]);
   });
 
@@ -632,7 +632,7 @@ describe("GitHubReads", () => {
     assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore, t.isSignedIn]), [[100, true, true], [99, false, true], [0, false, true]]);
   });
 
-  it("answers signed out or none for the branches as for the list, and signed out once the account changed", async () => {
+  it("answers signed out for the branches of a host without an account and once the account changed, and none for a path outside GitHub's names", async () => {
     const signedOut = new Rig(null);
     const rig = new Rig();
     const switched = new Rig();
@@ -645,9 +645,24 @@ describe("GitHubReads", () => {
       await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("gitlab.com", "octocat/hello-world"), signal),
       await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat"), signal), await reading];
 
-    assert.deepEqual(lists, [HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false), new HostPullRequestHeads([], false),
+    assert.deepEqual(lists, [HostPullRequestHeads.signedOut(), HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false),
       HostPullRequestHeads.signedOut()]);
     assert.deepEqual([signedOut.github.requests.length, rig.github.requests.length, switched.github.requests.length], [0, 0, 1]);
+  });
+
+  it("reads the branches of a repository on a GitHub Enterprise server with that server's account, naming the server as each one's place", async () => {
+    const rig = new Rig();
+    rig.signIn.servers.set("ghe.example.com", [new SignedInAccount(4, "mona", "ghe_mona")]);
+    const own = { full_name: "octocat/hello-world" };
+    const page = "https://ghe.example.com/octocat/hello-world/pull/2";
+    rig.github.answer(FakeGitHub.json([{ ...pull, html_url: page, head: { ...pull.head, repo: own }, base: { ...pull.base, repo: own } }]));
+
+    const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("ghe.example.com", "octocat/hello-world"), signal);
+
+    const reference = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
+    assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main")], false));
+    assert.deepEqual([rig.github.urls(), rig.github.requests.map(t => t.header("Authorization"))],
+      [["https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"], ["Bearer ghe_mona"]]);
   });
 
   it("tells the sign-in when GitHub refuses its token for the branches, and fails a pull request it can't read as Unavailable", async () => {
@@ -1091,7 +1106,7 @@ describe("GitHubReads", () => {
       { title: "Fix the bug", body: "Fixes #1.", head: "fix-bug", base: "main", draft: true }]);
   });
 
-  it("refuses to open a pull request when signed out or off github.com, and tells the sign-in when GitHub refuses its token", async () => {
+  it("refuses to open a pull request when signed out, on a host without an account or for a path outside GitHub's names, and tells the sign-in when GitHub refuses its token", async () => {
     const draft = (host: string, path: string): PullRequestDraft => new PullRequestDraft(host, path, "fix-bug", "main", "Fix the bug", "", false);
     const signedOut = new Rig(null);
     const rig = new Rig();
@@ -1103,6 +1118,6 @@ describe("GitHubReads", () => {
       await rig.reads.createPullRequestAsync(draft("github.com", "octocat/hello-world"), signal).then(() => null, codeOf)];
 
     assert.deepEqual([failures, rig.signIn.refused, signedOut.github.requests.length, rig.github.requests.length],
-      [[FailureCode.Unauthorized, FailureCode.InvalidParams, FailureCode.InvalidParams, FailureCode.Unauthorized], ["gho_token"], 0, 1]);
+      [[FailureCode.Unauthorized, FailureCode.Unauthorized, FailureCode.InvalidParams, FailureCode.Unauthorized], ["gho_token"], 0, 1]);
   });
 });

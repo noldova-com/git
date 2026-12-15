@@ -228,7 +228,8 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   public tokenForAsync(host: string, path: string, _signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
     this.asked.push(`${host} ${path}`);
     this.users.push(Object.isNull(user) ? "none" : String(user.name));
-    return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? this.token);
+    const token: string | null = host.toLowerCase() === "github.com" ? this.token : this.signedInOn(host)[0]?.token ?? null;
+    return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? token);
   }
 
   public holds(token: string): boolean {

@@ -229,7 +229,7 @@ An app that knows which branches were pushed finds their open pull requests with
 
 | Read | What it sends and keeps |
 |---|---|
-| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page and branch names reach the window, with the name of the fork a branch is in. The module's cache keeps the answer for a short while, like its other reads, unless it's over 256 KiB. |
+| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page and branch names reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
 
 ## What reaches Azure DevOps for stacks
 

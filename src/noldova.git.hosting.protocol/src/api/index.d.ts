@@ -4162,7 +4162,9 @@ export declare class HostPullRequestHead {
   public readonly url: string;
 
   /**
-   * The branch it merges from, without refs/heads/, such as "feature/sign-in".
+   * The branch it merges from, without refs/heads/, such as "feature/sign-in". GitHub's answer names a fork's branch with the fork, as
+   * "owner/repository:branch", or "ghost:branch" once the fork is gone, which isn't a branch to fetch. Azure DevOps's answer gives a fork's branch
+   * by its plain name, so there it can equal the name of a branch of the repository itself.
    */
   public readonly headBranch: string;
 
@@ -4247,7 +4249,8 @@ export declare class HostPullRequestHeads {
   public readonly rows: readonly HostPullRequestHead[];
 
   /**
-   * Whether the repository may have more open pull requests than the 100 rows: GitHub's list doesn't say, so it's true for any 100.
+   * Whether the repository may have more open pull requests than the 100 rows. GitHub's reader looks only at the list itself, not at the
+   * link to a next page, so it's true for any 100.
    */
   public readonly hasMore: boolean;
 
