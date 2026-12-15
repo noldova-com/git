@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.56
+
+- `HostPullRequestHead` has `headCommit`, the last commit of the branch a pull request merges from, for GitHub and for Azure DevOps, with no request more than before. It's `null` when it isn't known: Azure DevOps gives it only when its last test merge succeeded. A 0.0.55 reader refuses an answer with the new field, so an app that reads this list moves the protocol packages to 0.0.56 together with the modules (#655, #654).
+- `git-github.readPullRequestCommitIds` answers which commits a GitHub pull request holds, by their full hashes, from one request. With 100 commits or more, signed out, or for a pull request GitHub doesn't show, it answers "not known" with no ids, never a part of them (#655, #654).
+- The three window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.92 instead of 0.0.91 (#652).
+
 ## 0.0.55
 
 - `git-github.readPullRequestHeads` lists a GitHub repository's open pull requests in one request: up to 100, the most recently updated first, each with its number, title, page, head branch and base branch, as `git-azure-devops.readPullRequestHeads` does for Azure DevOps. A head in a fork is named `owner/repository:branch`, so it never matches one of the repository's own branches. With 100 rows the answer has `hasMore` (#648, #647).
