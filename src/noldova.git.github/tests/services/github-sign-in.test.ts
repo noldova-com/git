@@ -850,6 +850,17 @@ describe("GitHubSignIn", () => {
     assert.deepEqual([rig.signIn.current, await rig.signIn.freshTokenAsync(), rig.kept()], [HostSignIn.signedOut(SignInFailure.Revoked), null, undefined]);
   });
 
+  it("signs out as Revoked, without asking for the account, when a token that ended while the app was closed can't be renewed any more", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START - 1)));
+    rig.github.answer(FakeGitHub.json({ error: "bad_refresh_token" }));
+
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.current, rig.github.requests.length, rig.kept()], [HostSignIn.signedOut(SignInFailure.Revoked), 1, undefined]);
+  });
+
   it("keeps the sign-in when GitHub can't be reached for a renewal, and renews at the next need", async () => {
     const rig = new Rig();
     rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 600_000)));
