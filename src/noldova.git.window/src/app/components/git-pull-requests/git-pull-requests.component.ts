@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
+import { Component, computed, effect, ErrorHandler, inject, input, type InputSignal, type OnInit, output, type OutputEmitterRef, signal, type Signal, untracked,
+  type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitRemote } from "@noldova/git.protocol";
@@ -15,8 +16,10 @@ import { ContextMenuTriggerDirective, MenuComponent, MenuItemComponent, MenuSepa
 
 import { GitPullRequestsState } from "../../enums/git-pull-requests-state.ts";
 import type { IGitPullRequests } from "../../interfaces/i-git-pull-requests.ts";
+import { GitFollowedList } from "../../models/git-followed-list.ts";
 import type { GitPullRequestList } from "../../models/git-pull-request-list.ts";
 import type { GitPullRequestRow } from "../../models/git-pull-request-row.ts";
+import { GitFollowedLists } from "../../services/git-followed-lists.ts";
 import { GitPullRequests } from "../../services/git-pull-requests.ts";
 import { Resources } from "../../../resources.ts";
 
@@ -27,7 +30,7 @@ import { Resources } from "../../../resources.ts";
   styleUrl: "./git-pull-requests.component.css",
   host: { "(window:focus)": "refresh()" }
 })
-export class GitPullRequestsComponent {
+export class GitPullRequestsComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
@@ -49,6 +52,10 @@ export class GitPullRequestsComponent {
   protected readonly list: Signal<GitPullRequestList | null> = computed(() =>
     this.attempt(() => this.host()?.listFor(this.folder(), this.shown())() ?? null, null));
   protected readonly rows: Signal<readonly GitPullRequestRow[]> = computed(() => (this.list()?.rows ?? []).slice(0, Resources.shownPullRequests));
+  private readonly followedLists: GitFollowedLists = new GitFollowedLists(() => {
+    const host: IGitPullRequests | null = this.host();
+    return Object.isNull(host) ? [] : [new GitFollowedList(host, this.folder(), this.shown(), false)];
+  });
 
   public constructor() {
     effect(() => {
@@ -57,6 +64,10 @@ export class GitPullRequestsComponent {
       this.shown();
       untracked(() => this.refresh());
     });
+  }
+
+  public ngOnInit(): void {
+    this.followedLists.start();
   }
 
   protected limitedText(hostName: string, until: number): string {

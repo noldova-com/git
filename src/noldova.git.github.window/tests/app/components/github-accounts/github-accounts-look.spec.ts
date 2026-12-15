@@ -43,6 +43,7 @@ async function openAsync(mode: ThemeMode): Promise<ComponentFixture<DialogBodyCo
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
   const requests = new RequestAnswers(context);
+  requests.always(GitHubNames.readEventsSignInMethod, null);
   requests.answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, kim), new HostAccountEntry(2, lee)]).toJson());
   requests.answer(GitHubNames.readSignInMethod, kim.toJson(), lee.toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });

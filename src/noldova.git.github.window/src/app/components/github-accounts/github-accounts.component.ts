@@ -17,13 +17,14 @@ import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 import { Resources } from "../../../resources.ts";
 import { AccountEvents } from "../../services/account-events.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
+import { GitHubLiveUpdatesComponent } from "../github-live-updates/github-live-updates.component.ts";
 import { GitHubSignInComponent } from "../github-sign-in/github-sign-in.component.ts";
 
 @Component({
   selector: "nol-git-github-accounts",
   templateUrl: "./github-accounts.component.html",
   styleUrl: "../github-sign-in/github-sign-in.component.css",
-  imports: [ButtonComponent, GitHubSignInComponent]
+  imports: [ButtonComponent, GitHubLiveUpdatesComponent, GitHubSignInComponent]
 })
 export class GitHubAccountsComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);

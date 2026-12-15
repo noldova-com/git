@@ -11,9 +11,10 @@ import { computed, type Signal, type WritableSignal, signal } from "@angular/cor
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, type HostAccountList, HostActivityReference, HostCommit, HostItem, type HostReference, HostRun, HostSignIn, ReferenceKind,
+import { CheckState, type HostAccountList, HostActivityReference, HostCommit, type HostEventKey, HostEventKind, HostItem, HostReference, HostRun, HostSignIn, ReferenceKind,
   ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
+import { GitNoticedRead, GitReadPace } from "@noldova/git.window";
 import type { ILinkReferenceSource, LinkReference, LinkReferenceMatch } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
@@ -33,6 +34,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
 
   private readonly context: IWindowPartContext;
   private readonly reads: Map<string, GitHubReferenceRead> = new Map();
+  private readonly notices: Map<string, GitNoticedRead> = new Map();
   private readonly waiting: GitHubReferenceRead[] = [];
   private readonly homes: Map<string, IGitHubHome> = new Map();
   private readonly homeReaders: Map<string, GitHubHomeReferences> = new Map();
@@ -87,12 +89,14 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     if (!Object.isUndefined(known)) {
       this.reads.delete(link.key);
       this.reads.set(link.key, known);
+      this.followNotices(link.key, known, true);
       return known.item;
     }
     const isSignedIn: boolean = this.isSignedIn(link.reference.place);
     const read = new GitHubReferenceRead(link.reference, GitHubReferenceLooks.pendingOf(link, look), isSignedIn);
     this.reads.set(link.key, read);
     this.forgetOldest();
+    this.followNotices(link.key, read, false);
     if (isSignedIn)
       this.queue(read);
     return read.item;
@@ -229,13 +233,59 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     for (const unfollow of this.stopListening)
       unfollow();
     this.follow(SignInState.SignedOut);
+    for (const noticed of this.notices.values())
+      noticed.stop();
+    this.notices.clear();
     this.reads.clear();
   }
 
   private forgetOldest(): void {
     const oldest = this.reads.size > Resources.gitHubReferenceMemoryLimit ? this.reads.keys().next() : null;
-    if (!Object.isNull(oldest) && oldest.done !== true)
-      this.reads.delete(oldest.value);
+    if (Object.isNull(oldest) || oldest.done === true)
+      return;
+    this.reads.delete(oldest.value);
+    this.notices.get(oldest.value)?.stop();
+    this.notices.delete(oldest.value);
+  }
+
+  private followNotices(key: string, read: GitHubReferenceRead, isKnown: boolean): void {
+    const { reference } = read;
+    const followed: GitNoticedRead | undefined = this.notices.get(key);
+    if (!Object.isUndefined(followed)) {
+      this.notices.delete(key);
+      this.notices.set(key, followed);
+      return;
+    }
+    if (!Object.isNull(reference.place) || reference instanceof HostActivityReference && reference.kind === ReferenceKind.Commit)
+      return;
+    const noticed = new GitNoticedRead(Resources.eventsHost, Resources.formatRepositoryPath(reference.owner, reference.repository), GitReadPace.item,
+      t => GitHubReferenceSource.names(t, reference), isNamed => this.readNoticedAsync(read, isNamed));
+    this.notices.set(key, noticed);
+    noticed.start();
+    if (isKnown && noticed.isCovered)
+      noticed.covered(Resources.eventsHost, Resources.formatRepositoryPath(reference.owner, reference.repository));
+    this.leaveOldest();
+  }
+
+  private leaveOldest(): void {
+    const oldest = this.notices.size > Resources.gitHubReferenceFollowLimit ? this.notices.entries().next() : null;
+    if (Object.isNull(oldest) || oldest.done === true)
+      return;
+    const [key, noticed] = oldest.value;
+    noticed.stop();
+    this.notices.delete(key);
+  }
+
+  private async readNoticedAsync(read: GitHubReferenceRead, isNamed: boolean): Promise<void> {
+    if (this.isSignedIn(null) && (isNamed || read.canChange) && !this.waiting.includes(read))
+      this.queue(read);
+  }
+
+  private static names(key: HostEventKey, reference: HostReference | HostActivityReference): boolean {
+    if (reference instanceof HostActivityReference)
+      return key.kind === HostEventKind.Run && key.run === reference.id;
+    return key.kind === HostEventKind.Issue ? key.issue === reference.number
+      : (key.kind === HostEventKind.PullRequest || key.kind === HostEventKind.Reviews) && key.pullRequest === reference.number;
   }
 
   private queue(read: GitHubReferenceRead): void {
@@ -250,10 +300,13 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     this.running++;
     try {
       const { reference } = read;
-      read.show(attempt, reference instanceof HostActivityReference ? await this.readActivityAsync(reference) : await this.readItemAsync(reference));
+      if (reference instanceof HostActivityReference)
+        await this.readActivityAsync(read, attempt, reference);
+      else
+        await this.readItemAsync(read, attempt, reference);
     }
     catch (error) {
-      if (read.show(attempt, null))
+      if (read.fail(attempt))
         this.context.log(Resources.formatGitHubReferenceReadFailed(error instanceof Error ? error.name : typeof error));
     }
     finally {
@@ -262,23 +315,22 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     }
   }
 
-  private async readItemAsync(reference: HostReference): Promise<LinkReference | null> {
+  private async readItemAsync(read: GitHubReferenceRead, attempt: number, reference: HostReference): Promise<void> {
     const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, reference.toJson());
     const item = Object.isNull(answer) ? null : HostItem.fromJson(answer);
     const look = Object.isNull(item) ? null : GitHubLooks.of(item.kind, item.state);
-    return Object.isNull(item) || Object.isNull(look) ? null : GitHubReferenceLooks.of(item, look);
+    read.show(attempt, Object.isNull(item) || Object.isNull(look) ? null : GitHubReferenceLooks.of(item, look), item?.state !== ReferenceState.Merged);
   }
 
-  private async readActivityAsync(reference: HostActivityReference): Promise<LinkReference | null> {
+  private async readActivityAsync(read: GitHubReferenceRead, attempt: number, reference: HostActivityReference): Promise<void> {
     if (reference.kind === ReferenceKind.Commit) {
       const answer = await this.context.requestAsync(GitHubNames.readCommitMethod, reference.toJson());
-      return Object.isNull(answer) ? null : GitHubReferenceLooks.ofCommit(HostCommit.fromJson(answer), GitHubLooks.commit);
+      read.show(attempt, Object.isNull(answer) ? null : GitHubReferenceLooks.ofCommit(HostCommit.fromJson(answer), GitHubLooks.commit), false);
+      return;
     }
     const answer = await this.context.requestAsync(GitHubNames.readRunMethod, reference.toJson());
-    if (Object.isNull(answer))
-      return null;
-    const run = HostRun.fromJson(answer);
-    return GitHubReferenceLooks.ofRun(run, GitHubLooks.ofRun(run.state));
+    const run = Object.isNull(answer) ? null : HostRun.fromJson(answer);
+    read.show(attempt, Object.isNull(run) ? null : GitHubReferenceLooks.ofRun(run, GitHubLooks.ofRun(run.state)));
   }
 
   private next(): void {

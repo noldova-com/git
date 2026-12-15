@@ -313,6 +313,10 @@ export class Resources {
     return `The repository panel passed over a host's pull requests, since its claim failed: ${reason}`;
   }
 
+  public static formatHostEventsFailed(reason: string): string {
+    return `Git passed over a host module's events, since a call to them failed: ${reason}`;
+  }
+
   public static formatAgentWorktrees(count: number): string {
     return count === 1 ? "1 worktree" : `${count} worktrees`;
   }
@@ -1543,6 +1547,12 @@ export class Resources {
   public static readonly cloneSearchDelayMilliseconds: number = 400;
   public static readonly checkPollInterval: number = 20_000;
   public static readonly backgroundCheckPollInterval: number = 60_000;
+  public static readonly coveredCheckPollInterval: number = 300_000;
+  public static readonly noticeJoinDelay: number = 250;
+  public static readonly noticedItemReads: number = 5;
+  public static readonly noticedItemReadsInterval: number = 30_000;
+  public static readonly noticedListReads: number = 3;
+  public static readonly noticedListReadsInterval: number = 60_000;
   public static readonly refreshRepositoriesLabel: string = "Refresh the list";
   public static readonly refreshIcon: IconName = "refresh";
   public static readonly forkLabel: string = "Fork";

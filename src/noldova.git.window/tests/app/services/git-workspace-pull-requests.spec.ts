@@ -15,6 +15,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { GitPullRequestState } from "../../../src/app/enums/git-pull-request-state.ts";
 import type { IGitPullRequests } from "../../../src/app/interfaces/i-git-pull-requests.ts";
 import { GitBranchPullRequest } from "../../../src/app/models/git-branch-pull-request.ts";
+import { GitFollowedList } from "../../../src/app/models/git-followed-list.ts";
 import { GitPullRequestList } from "../../../src/app/models/git-pull-request-list.ts";
 import { GitPullRequestRow } from "../../../src/app/models/git-pull-request-row.ts";
 import { GitRepositorySummary } from "../../../src/app/models/git-repository-summary.ts";
@@ -290,6 +291,16 @@ describe("GitWorkspacePullRequests", () => {
 
     expect([pullRequests.open(folder, summaryOf(remoteOf()), row), pullRequests.open(folder, summaryOf(null), row), pullRequests.open(folder, null, row), opened])
       .toEqual([true, false, false, ["/work/site #214"]]);
+  });
+
+  it("names the lists to follow: each claimed repository's pull requests and review requests, and none for a folder without a remote on a host", () => {
+    const { pullRequests } = setUp();
+    const rowOf = (shown: string, summary: GitRepositorySummary | null): GitWorkspaceRow => new GitWorkspaceRow(shown, signal(summary), signal(undefined), signal(false));
+
+    const lists = pullRequests.followedOf([rowOf("/work/site", summaryOf(remoteOf())), rowOf("/work/unread", null), rowOf("/work/notes", summaryOf(null)),
+      rowOf("/work/lab", summaryOf(new GitRemote("origin", "gitlab.com", "example-owner/lab", RemoteTransport.Https)))]);
+
+    expect(lists).toEqual([new GitFollowedList(hostOf(), "/work/site", remoteOf(), false), new GitFollowedList(hostOf(), "/work/site", remoteOf(), true)]);
   });
 
   it("leaves a pull request to the browser when its host has no page of its own", () => {

@@ -30,6 +30,18 @@ export declare class GitHubNames {
   public static readonly clientId: string;
 
   /**
+   * The public client id of Noldova's events app on GitHub, a GitHub App whose read-only user token proves to the events relay which repositories
+   * the person can read; empty until the app exists, which turns live updates off and hides their row.
+   */
+  public static readonly eventsClientId: string;
+
+  /**
+   * The events relay's WebSocket address, such as `wss://events.example.com/live`; empty until the relay runs, which turns live updates off and hides
+   * their row.
+   */
+  public static readonly eventsRelayAddress: string;
+
+  /**
    * The method that answers the sign-in as `HostSignIn` JSON from `@noldova/git.hosting.protocol`.
    *
    * @example
@@ -260,6 +272,105 @@ export declare class GitHubNames {
    * ```
    */
   public static readonly accountsChangedEvent: string;
+
+  /**
+   * `git-github.watchEvents`: takes a github.com repository as `RepositoryQuery` JSON and tells the calling window about its changes through
+   * `git-github.eventsNoticed` until the window unwatches it or closes; it answers null, and does nothing while the events relay is off.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitHubNames } from "@noldova/git.github.protocol";
+   * import { RepositoryQuery } from "@noldova/git.hosting.protocol";
+   *
+   * export async function watchAsync(context: IWindowPartContext): Promise<void> {
+   *   await context.requestAsync(GitHubNames.watchEventsMethod, new RepositoryQuery("github.com", "octocat/hello-world").toJson());
+   * }
+   * ```
+   */
+  public static readonly watchEventsMethod: string;
+
+  /**
+   * `git-github.unwatchEvents`: takes a github.com repository as `RepositoryQuery` JSON and stops telling the calling window about its changes;
+   * it answers null.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitHubNames } from "@noldova/git.github.protocol";
+   * import { RepositoryQuery } from "@noldova/git.hosting.protocol";
+   *
+   * export async function unwatchAsync(context: IWindowPartContext): Promise<void> {
+   *   await context.requestAsync(GitHubNames.unwatchEventsMethod, new RepositoryQuery("github.com", "octocat/hello-world").toJson());
+   * }
+   * ```
+   */
+  public static readonly unwatchEventsMethod: string;
+
+  /**
+   * `git-github.eventsNoticed`: carries a `HostEventKey` as JSON each time the events relay tells of a change on a watched repository.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitHubNames } from "@noldova/git.github.protocol";
+   *
+   * export function followNotices(context: IWindowPartContext): () => void {
+   *   return context.onEvent(GitHubNames.eventsNoticedEvent, t => console.log(t));
+   * }
+   * ```
+   */
+  public static readonly eventsNoticedEvent: string;
+
+  /**
+   * `git-github.eventsChanged`: carries a `HostEventsState` as JSON each time the repositories the events relay covers change, it connects, or it
+   * refuses to because the person can read more repositories than it takes.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitHubNames } from "@noldova/git.github.protocol";
+   *
+   * export function followCoverage(context: IWindowPartContext): () => void {
+   *   return context.onEvent(GitHubNames.eventsChangedEvent, t => console.log(t));
+   * }
+   * ```
+   */
+  public static readonly eventsChangedEvent: string;
+
+  /**
+   * `git-github.readEventsSignIn`: answers the events app's sign-in as `HostSignIn` JSON, kept apart from the accounts' sign-ins, or null while
+   * live updates are off because the events app or the relay isn't set.
+   */
+  public static readonly readEventsSignInMethod: string;
+
+  /**
+   * `git-github.readEventsState`: answers the events relay's state as `HostEventsState` JSON, or null while live updates are off because the events
+   * app or the relay isn't set.
+   */
+  public static readonly readEventsStateMethod: string;
+
+  /**
+   * `git-github.startEventsSignIn`: starts the device sign-in to the events app and answers the waiting `HostSignIn`; it fails as unavailable while
+   * live updates are off.
+   */
+  public static readonly startEventsSignInMethod: string;
+
+  /**
+   * `git-github.cancelEventsSignIn`: cancels a waiting events sign-in and answers the `HostSignIn`; it fails as unavailable while live updates are off.
+   */
+  public static readonly cancelEventsSignInMethod: string;
+
+  /**
+   * `git-github.signOutEvents`: forgets the events app's token, which closes the relay connection, and answers the signed-out `HostSignIn`; it fails
+   * as unavailable while live updates are off.
+   */
+  public static readonly signOutEventsMethod: string;
+
+  /**
+   * `git-github.eventsSignInChanged`: carries each new state of the events sign-in as `HostSignIn` JSON.
+   */
+  public static readonly eventsSignInChangedEvent: string;
 
   /**
    * `git_github_read`: the agent tool that reads an issue or pull request on github.com by `owner`, `repository` and `number`, and answers

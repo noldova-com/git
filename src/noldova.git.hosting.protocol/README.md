@@ -4,6 +4,7 @@ What every host module of Git shares: a reference to an issue or pull request on
 
 `SignInFailure.AlreadyKept`, added with several accounts per host, says an added account signed in as an account the module already keeps; JSON from earlier versions reads the same, and a consumer's `Record` over `SignInFailure`, such as a window's failure titles, must cover it.
 `HostAccountEntry.place`, added with it, names where an account signs in, for any host with more than one place, such as `dev.azure.com/fabrikam` for an Azure DevOps organization or `github.example.com` for a GitHub Enterprise server; it is written only when it isn't null, so JSON from earlier versions reads the same, and a module whose host has one place leaves it null.
+`IHostEvents`, `IHostEventsListener`, `HostEventKey` and `HostEventKind` let a part that shows pull requests or checks hear about a change on a host's repository from an events service and read again at once; a repository the service doesn't cover is still read on its poll.
 
 `ReferenceKind.Run` and `ReferenceKind.Commit`, added with CI run and commit links, are the kinds of a `HostActivityReference`, which `HostRun` and `HostCommit` read; a `HostItem` still takes only a pull request or an issue, so JSON from earlier versions reads the same, and a consumer's `Record` over `ReferenceKind` must cover the two.
 

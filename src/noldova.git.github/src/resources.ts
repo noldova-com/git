@@ -16,7 +16,13 @@ export class Resources {
   public static readonly tokenNotFromWindowMessage: string = "Only a window can sign in with a token.";
   public static readonly scope: string = "repo";
   public static readonly grantType: string = "urn:ietf:params:oauth:grant-type:device_code";
+  public static readonly renewalGrantType: string = "refresh_token";
+  public static readonly renewalRefusedError: string = "bad_refresh_token";
+  public static readonly renewalMargin: number = 300_000;
+  public static readonly renewalPath: string = "$.renewal";
   public static readonly signInSecret: string = "git-github.signIn";
+  public static readonly eventsSignInSecret: string = "git-github.eventsSignIn";
+  public static readonly eventsOffMessage: string = "Live updates from GitHub aren't available in this version.";
   public static readonly accountsSecret: string = "git-github.accounts";
   public static readonly picksCap: number = 200;
   public static readonly usersCap: number = 200;
@@ -77,6 +83,37 @@ export class Resources {
   public static readonly scopesField: string = "scopes";
   public static readonly apiUrl: string = "https://api.github.com";
   public static readonly host: string = "github.com";
+  public static readonly relayVersion: number = 1;
+  public static readonly relayCloseNormal: number = 1000;
+  public static readonly relayCloseRefused: number = 4001;
+  public static readonly relayCloseAgain: number = 4003;
+  public static readonly relayCloseTooMany: number = 4005;
+  public static readonly relayAgainWait: number = 10_000;
+  public static readonly relayShortestWait: number = 1_000;
+  public static readonly relayFirstSpread: number = 10_000;
+  public static readonly relayLongestSpread: number = 300_000;
+  public static readonly relayLookupLimit: number = 5;
+  public static readonly relayAuthenticateField: string = "authenticate";
+  public static readonly relayAuthenticatedField: string = "authenticated";
+  public static readonly relaySubscribeField: string = "subscribe";
+  public static readonly relaySubscribedField: string = "subscribed";
+  public static readonly relayUnsubscribeField: string = "unsubscribe";
+  public static readonly relayVersionField: string = "v";
+  public static readonly relayServerField: string = "server";
+  public static readonly relayTokenField: string = "token";
+  public static readonly relayRepositoriesField: string = "repositories";
+  public static readonly relayRefusedField: string = "refused";
+  public static readonly relayRepositoryField: string = "repository";
+  public static readonly relayKindField: string = "kind";
+  public static readonly relayPullRequestField: string = "pullRequest";
+  public static readonly relayCommitField: string = "commit";
+  public static readonly relayRunField: string = "run";
+  public static readonly relayIssueField: string = "issue";
+  public static readonly relayPullRequestKind: string = "pullRequest";
+  public static readonly relayChecksKind: string = "checks";
+  public static readonly relayReviewsKind: string = "reviews";
+  public static readonly relayRunKind: string = "run";
+  public static readonly relayIssueKind: string = "issue";
   public static readonly gitSuffix: string = ".git";
   public static readonly originRemote: string = "origin";
   public static readonly freshFor: number = 60_000;
@@ -250,6 +287,9 @@ export class Resources {
   public static readonly verificationUriField: string = "verification_uri";
   public static readonly errorField: string = "error";
   public static readonly accessTokenField: string = "access_token";
+  public static readonly refreshTokenField: string = "refresh_token";
+  public static readonly renewalField: string = "renewal";
+  public static readonly expiresAtField: string = "expiresAt";
   public static readonly bodyField: string = "body";
   public static readonly mediaTypeParameterSeparator: string = ";";
   public static readonly base64Encoding: BufferEncoding = "base64";
@@ -348,6 +388,10 @@ export class Resources {
 
   public static formatSignInBroken(error: string): string {
     return `The GitHub sign-in stopped on an unexpected failure: ${error}`;
+  }
+
+  public static formatRenewalNotKept(reason: string): string {
+    return `The renewed GitHub sign-in couldn't be kept, so it ends with this run of the app: ${reason}`;
   }
 
   public static formatSignInNotChecked(reason: string): string {
@@ -510,5 +554,25 @@ export class Resources {
 
   public static formatServerUnreachable(host: string): string {
     return `${host} couldn't be reached. Check the server's name and the network, then connect again.`;
+  }
+
+  public static formatRelayClosed(code: number): string {
+    return `The GitHub events relay closed the connection with code ${code}; GitHub is read on its poll until the relay is reached again.`;
+  }
+
+  public static formatRelayMessageUnread(reason: string): string {
+    return `A message from the GitHub events relay was passed over, since it couldn't be read: ${reason}`;
+  }
+
+  public static formatRelayRepositoryUnread(path: string, reason: string): string {
+    return `The GitHub events relay doesn't follow ${path}, since the repository couldn't be read: ${reason}`;
+  }
+
+  public static formatRelayTokenUnread(reason: string): string {
+    return `The GitHub events relay isn't reached, since the events sign-in couldn't be read: ${reason}`;
+  }
+
+  public static formatClientKey(connection: number, window: number | null): string {
+    return `${connection}/${String(window)}`;
   }
 }

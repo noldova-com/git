@@ -21,6 +21,8 @@ import { SignInRequestRefusedException } from "../../src/exceptions/sign-in-requ
 import { SignInUnreachableException } from "../../src/exceptions/sign-in-unreachable.exception.ts";
 import { AccountRead } from "../../src/models/account-read.ts";
 import type { DevicePoll } from "../../src/models/device-poll.ts";
+import { TokenGrant } from "../../src/models/token-grant.ts";
+import { TokenRenewal } from "../../src/models/token-renewal.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
 import { GitHubDeviceFlow } from "../../src/services/github-device-flow.ts";
 import { FakeGitHub } from "../fixtures/fake-github.fixture.ts";
@@ -46,6 +48,44 @@ function causeOf(error: unknown): unknown {
 describe("GitHubDeviceFlow", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("asks for a code and polls under another app's client id without a scope, as the events app's sign-in does", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json(grant), FakeGitHub.json({ access_token: "ghu_events" }));
+    const flow = new GitHubDeviceFlow(github.fetch, unread(), "Iv23liEventsApp", null);
+
+    await flow.requestCodeAsync(1_000, new AbortController().signal);
+    const poll = await flow.pollAsync(grant.device_code, new AbortController().signal);
+
+    assert.deepEqual([github.requests[0]?.body, github.requests[1]?.body, poll.grant], [{ client_id: "Iv23liEventsApp" },
+      { client_id: "Iv23liEventsApp", device_code: grant.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, new TokenGrant("ghu_events", null)]);
+  });
+
+  it("reads what renews a token that expires, and renews it with the app's client id and no secret", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ access_token: "ghu_first", expires_in: 28_800, refresh_token: "ghr_first", refresh_token_expires_in: 15_897_600 }),
+      FakeGitHub.json({ access_token: "ghu_second", expires_in: 28_800, refresh_token: "ghr_second", refresh_token_expires_in: 15_897_600 }));
+    const flow = new GitHubDeviceFlow(github.fetch, unread(), "Iv23liEventsApp", null);
+
+    const first = await flow.pollAsync(grant.device_code, new AbortController().signal);
+    const second = await flow.renewAsync(new TokenRenewal("ghr_first", 1), new AbortController().signal);
+
+    assert.deepEqual([first.grant, second], [new TokenGrant("ghu_first", new TokenRenewal("ghr_first", 28_801_000)),
+      new TokenGrant("ghu_second", new TokenRenewal("ghr_second", 28_801_000))]);
+    assert.deepEqual([github.urls()[1], github.requests[1]?.body], ["https://github.com/login/oauth/access_token",
+      { client_id: "Iv23liEventsApp", grant_type: "refresh_token", refresh_token: "ghr_first" }]);
+  });
+
+  it("answers null for a renewal GitHub no longer accepts, and fails for another error it names", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ error: "bad_refresh_token" }), FakeGitHub.json({ error: "incorrect_client_credentials" }));
+    const flow = new GitHubDeviceFlow(github.fetch, unread(), "Iv23liEventsApp", null);
+    const renewal = new TokenRenewal("ghr_first", 1);
+
+    assert.equal(await flow.renewAsync(renewal, new AbortController().signal), null);
+    await assert.rejects(flow.renewAsync(renewal, new AbortController().signal), SignInErrorException);
   });
 
   it("asks GitHub for a code under Noldova's app, for the repo scope, and reads its expiry and interval in milliseconds", async () => {
@@ -235,7 +275,7 @@ describe("GitHubDeviceFlow", () => {
 
     assert.deepEqual(github.requests[0]?.body, { client_id: "Ov23liRKBcNQMxG9PGar", device_code: grant.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
     assert.deepEqual(github.urls()[0], "https://github.com/login/oauth/access_token");
-    assert.deepEqual(polls.map(t => [t.token, t.slowDown, t.interval]), [[null, false, null], [null, true, 10_000], [null, true, null], ["gho_token", false, null]]);
+    assert.deepEqual(polls.map(t => [t.grant?.token ?? null, t.slowDown, t.interval]), [[null, false, null], [null, true, 10_000], [null, true, null], ["gho_token", false, null]]);
   });
 
   it("ends a poll that GitHub answers with an expired code, a denial or an error it doesn't name", async () => {

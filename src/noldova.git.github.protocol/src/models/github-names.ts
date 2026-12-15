@@ -13,6 +13,8 @@ import { Resources } from "../resources.ts";
 export class GitHubNames {
   public static readonly moduleId: string = "git-github";
   public static readonly clientId: string = "Ov23liRKBcNQMxG9PGar";
+  public static readonly eventsClientId: string = "";
+  public static readonly eventsRelayAddress: string = "";
   public static readonly readSignInMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readSignInMethod);
   public static readonly startSignInMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.startSignInMethod);
   public static readonly cancelSignInMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.cancelSignInMethod);
@@ -42,6 +44,16 @@ export class GitHubNames {
   public static readonly accessService: string = HostingNames.nameOf(GitHubNames.moduleId, Resources.accessMember);
   public static readonly signInChangedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.signInChangedEvent);
   public static readonly accountsChangedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.accountsChangedEvent);
+  public static readonly watchEventsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.watchEventsMethod);
+  public static readonly unwatchEventsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.unwatchEventsMethod);
+  public static readonly eventsNoticedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.eventsNoticedEvent);
+  public static readonly eventsChangedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.eventsChangedEvent);
+  public static readonly readEventsSignInMethod: string = "git-github.readEventsSignIn";
+  public static readonly readEventsStateMethod: string = "git-github.readEventsState";
+  public static readonly startEventsSignInMethod: string = "git-github.startEventsSignIn";
+  public static readonly cancelEventsSignInMethod: string = "git-github.cancelEventsSignIn";
+  public static readonly signOutEventsMethod: string = "git-github.signOutEvents";
+  public static readonly eventsSignInChangedEvent: string = "git-github.eventsSignInChanged";
   public static readonly readTool: string = "git_github_read";
   public static readonly prChecksTool: string = "git_github_pr_checks";
   public static readonly prCreateTool: string = "git_github_pr_create";

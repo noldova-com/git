@@ -12,7 +12,8 @@ import { ContentPadding, type IWindowPart, type IWindowPartContext, WindowExcept
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostAccountList, type HostSignIn } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { GitAvatars, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests } from "@noldova/git.window";
+import { GitAvatars, GitHostAccounts, GitHostCard, GitHostCardState, GitHostEvents, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests }
+  from "@noldova/git.window";
 
 import { GitHubHostRowComponent } from "../components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountsComponent } from "../components/github-accounts/github-accounts.component.ts";
@@ -23,6 +24,7 @@ import { AccountEvents } from "./account-events.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubAuthorAvatars } from "./github-author-avatars.ts";
 import { GitHubFolders } from "./github-folders.ts";
+import { GitHubHostEvents } from "./github-host-events.ts";
 import { GitHubPullRequests } from "./github-pull-requests.ts";
 import { GitHubReferenceSource } from "./github-reference-source.ts";
 
@@ -49,10 +51,14 @@ export class GitHubWindowPart implements IWindowPart {
     const withdrawRows = GitHostRows.provide(context, { claims: (remote: GitRemote) => GitHubAccountList.claims(accounts(), remote), component: GitHubHostRowComponent });
     const pullRequests = new GitHubPullRequests(context);
     const withdrawPullRequests = GitPullRequests.provide(context, pullRequests);
+    const events = new GitHubHostEvents(context);
+    const withdrawEvents = GitHostEvents.provide(context, events);
     this.withdraw = () => {
       withdrawRows();
       withdrawPullRequests();
       pullRequests.stop();
+      withdrawEvents();
+      events.stop();
     };
     let references: GitHubReferenceSource | null = null;
     const withdrawLinks = GitLinkReferences.provide({

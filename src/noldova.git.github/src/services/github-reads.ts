@@ -11,7 +11,7 @@ import type { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBuild, HostChanges, HostCheck,
-  HostComment, HostCommit, HostCommitComments, HostItem,
+  type HostEventKey, HostEventKind, HostComment, HostCommit, HostCommitComments, HostItem,
   HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
   HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
@@ -40,6 +40,17 @@ export class GitHubReads {
     this.api = api;
     this.tokens = tokens;
     this.avatars = avatars;
+  }
+
+  public noticed(key: HostEventKey): void {
+    this.expire(key.host, key.path, GitHubReads.changedPathOf(key));
+    if (key.kind === HostEventKind.PullRequest || key.kind === HostEventKind.Reviews)
+      this.expireReviewSearches(key.host);
+  }
+
+  public covered(host: string, path: string): void {
+    this.expire(host, path, "");
+    this.expireReviewSearches(host);
   }
 
   public readReferenceAsync(reference: HostReference, signal: AbortSignal): Promise<HostItem | null> {
@@ -313,6 +324,23 @@ export class GitHubReads {
       return Object.isNull(pull) ? null : GitHubApi.read(() => GitHubReads.pullRequestOf(reference, pull, avatar));
     });
     return this.tokens.holds(token) ? item : null;
+  }
+
+  private expire(host: string, path: string, rest: string): void {
+    const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
+    if (!Object.isNull(repository))
+      this.api.expire(repository.host, repository.pathOf(rest));
+  }
+
+  private expireReviewSearches(host: string): void {
+    this.api.expire(host, Resources.reviewRequestsPath);
+    this.reviewSearches.clear();
+  }
+
+  private static changedPathOf(key: HostEventKey): string {
+    if (key.kind === HostEventKind.Checks && !Object.isNull(key.commit))
+      return Resources.formatCommitPath(key.commit);
+    return key.kind === HostEventKind.Run && !Object.isNull(key.run) ? Resources.formatRunPath(key.run) : "";
   }
 
   private async readPullAnswerAsync(repository: GitHubRepository, number: number, headCommit: string | null, token: string,

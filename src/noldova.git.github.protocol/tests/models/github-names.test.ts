@@ -33,7 +33,8 @@ describe("GitHubNames", () => {
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
         GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.readRunMethod,
-        GitHubNames.readCommitMethod]);
+        GitHubNames.readCommitMethod, GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod, GitHubNames.readEventsSignInMethod, GitHubNames.readEventsStateMethod,
+        GitHubNames.startEventsSignInMethod, GitHubNames.cancelEventsSignInMethod, GitHubNames.signOutEventsMethod]);
     assert.deepEqual([GitHubNames.readAccountsMethod, GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod,
       GitHubNames.useFolderMethod, GitHubNames.signInWithTokenMethod], ["git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount",
       "git-github.pickAccount", "git-github.useFolder", "git-github.signInWithToken"]);
@@ -45,8 +46,12 @@ describe("GitHubNames", () => {
     assert.equal(GitHubNames.readPullRequestHeadsMethod, "git-github.readPullRequestHeads");
     assert.equal(GitHubNames.readPullRequestCommitIdsMethod, "git-github.readPullRequestCommitIds");
     assert.deepEqual([GitHubNames.readRunMethod, GitHubNames.readCommitMethod], ["git-github.readRun", "git-github.readCommit"]);
-    assert.deepEqual(contributes.readStringArray("events"), [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent]);
+    assert.deepEqual(contributes.readStringArray("events"), [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.eventsNoticedEvent,
+      GitHubNames.eventsChangedEvent, GitHubNames.eventsSignInChangedEvent]);
+    assert.deepEqual([GitHubNames.eventsClientId, GitHubNames.eventsRelayAddress], ["", ""]);
     assert.equal(GitHubNames.accountsChangedEvent, "git-github.accountsChanged");
+    assert.deepEqual([GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod, GitHubNames.eventsNoticedEvent, GitHubNames.eventsChangedEvent],
+      ["git-github.watchEvents", "git-github.unwatchEvents", "git-github.eventsNoticed", "git-github.eventsChanged"]);
     assert.deepEqual(contributes.readStringArray("tools"), [GitHubNames.readTool, GitHubNames.prChecksTool, GitHubNames.prCreateTool]);
     assert.equal(GitHubNames.accessService, "git-github.access");
     assert.equal(GitHubNames.manageAccessUrl, `https://github.com/settings/connections/applications/${GitHubNames.clientId}`);

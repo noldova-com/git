@@ -38,7 +38,7 @@ export class RuntimeContext {
       return service;
     });
     this.fake.beStrict();
-    this.fake.allow("publishService");
+    this.fake.allow("publishService", "onClientClosed");
     this.fake.log.allow("write");
     this.fake.appWindows.allow("onChanged");
   }

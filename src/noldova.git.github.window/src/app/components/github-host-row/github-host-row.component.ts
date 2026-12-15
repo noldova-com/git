@@ -109,7 +109,8 @@ export class GitHubHostRowComponent implements OnInit {
         const folder: string = this.folder();
         const remote: GitRemote = this.remote();
         const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
-        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer());
+        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer(),
+          new RepositoryQuery(query.host, query.path), query.headCommit);
       });
     });
     effect(onCleanup => {

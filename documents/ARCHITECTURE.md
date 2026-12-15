@@ -513,6 +513,24 @@ Open is the ok status color, draft and not planned the muted text color, merged 
 The look is fixed in the module: no markup or color comes from GitHub's answers or the runtime part, and the icons are `data:` addresses an app draws as masks in the state's color, never markup it inserts.
 The Octicons and their license are listed in the window part's `THIRD-PARTY-NOTICES.md`, with the check states' `check-circle-fill`, `x-circle-fill`, `dot-fill` and `clock`, which the host row draws the same way.
 
+### Live updates from GitHub
+
+A part that shows a repository's pull requests or checks can hear about their changes at once, rather than on its next poll, through `IHostEvents` from the hosting protocol.
+The window takes one joined `IHostEvents`, `GitHostEvents.shared` in `@noldova/git.window`, to which each host module's window part gives its own with `GitHostEvents.provide`; a watch made before a module's part starts reaches it once it does.
+A key, `HostEventKey`, only says what to read again: a pull request or its reviews by its number, a commit's checks, a CI run by its id or an issue by its number; the part reads the details itself with the person's sign-in, as it does on a poll.
+
+The GitHub module's runtime part keeps one WebSocket to Noldova's events relay while any window watches a github.com repository, through `git-github.watchEvents` and `git-github.unwatchEvents`, counted per window and dropped when a window closes.
+It authenticates with the read-only user token of Noldova's events app, a GitHub App apart from the sign-in's OAuth app, which the person turns on under Live updates in Settings, GitHub, with the same device sign-in and its own secret, `git-github.eventsSignIn`; the accounts' tokens, which can write, never leave the main process.
+GitHub's token for that app lasts 8 hours, so the module renews it before it connects when less than 5 minutes are left, or when GitHub refuses it, and keeps the new one; a renewal GitHub refuses signs the events sign-in out.
+It subscribes each watched repository by its GitHub id, which it reads with the person's sign-in, and publishes each notice as `git-github.eventsNoticed` and, each time the covered repositories change, a `HostEventsState` as `git-github.eventsChanged`, which a window also reads when it opens.
+An id it can't read, as while GitHub doesn't answer or no account can see the repository, it reads again when an account changes, at each connection and up to five times in between, after growing waits; each repository has its own five tries, and those that wait at the same time share one timer.
+A dropped connection clears the coverage, and each repository the relay covers again tells its listeners to read once, since changes may have been missed.
+The app follows only what it shows: a list of pull requests or review requests while a view shows it, through `IGitPullRequests.follow` and `followReviews`, a branch's row and checks while their row exists, and the 100 issue, pull request and run links named last; a list that shows again, or a link named again, that went unfollowed meanwhile is read once, except a merged pull request, which no longer changes.
+The relay ends each connection after an hour, so it reads anew what the person can see; the module connects again after a random wait of up to 10 seconds.
+When the relay says that the person can read more repositories than it takes, the state's `isOverLimit` says so, the Live updates row shows it, and GitHub is read at intervals; the module tries the relay again as after a drop.
+A dropped connection is tried again after 1 second and a random part of 10 seconds, which doubles with each try up to 5 minutes, so that a relay or GitHub that was away doesn't get every app back at once.
+While the events app's client id or the relay's address in `GitHubNames` is empty, as until they exist, the methods follow nothing, the events sign-in answers null and the Live updates row doesn't show.
+
 ## Signing in to and reading Azure DevOps
 
 The Azure DevOps module keeps one or more accounts, each signed in to one organization from its account's dialog on Settings → Accounts and hosts: first with a personal access token the person makes in Azure DevOps and pastes, and below that, as a second option, with Microsoft, noting that the organization's admin may need to approve the app; the two swap once the app's publisher is verified.

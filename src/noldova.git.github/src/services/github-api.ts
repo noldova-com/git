@@ -23,6 +23,7 @@ export class GitHubApi {
   private readonly fetcher: Fetcher;
   private readonly answers: Map<string, Map<string, CachedAnswer>> = new Map();
   private readonly limits: Map<string, RateLimitWindow> = new Map();
+  private readonly expired: Map<string, number> = new Map();
 
   public constructor(fetcher: Fetcher) {
     this.fetcher = fetcher;
@@ -38,7 +39,7 @@ export class GitHubApi {
     const cached: CachedAnswer | undefined = answers.get(url);
     const now: number = Date.now();
     const isNearLimit: boolean = this.limits.get(token)?.isNearAt(now, Resources.nearLimitFloor) ?? false;
-    if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor))
+    if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && !this.isExpired(url, cached)))
       return this.reuse(url, cached, cached.readAt, token);
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;
@@ -75,6 +76,15 @@ export class GitHubApi {
     return GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
   }
 
+  public expire(host: string, path: string): void {
+    const now: number = Date.now();
+    for (const [address, expiredAt] of this.expired) {
+      if (now - expiredAt >= Resources.freshFor)
+        this.expired.delete(address);
+    }
+    this.expired.set((Resources.formatApiUrl(host) + path).toLowerCase(), now);
+  }
+
   public keepOnly(isHeld: (token: string) => boolean): void {
     for (const token of [...this.answers.keys()]) {
       if (!isHeld(token))
@@ -107,6 +117,11 @@ export class GitHubApi {
         throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
       throw error;
     }
+  }
+
+  private isExpired(url: string, cached: CachedAnswer): boolean {
+    const address: string = url.toLowerCase();
+    return [...this.expired].some(([start, expiredAt]) => cached.readAt <= expiredAt && address.startsWith(start));
   }
 
   private noteLimit(token: string, response: Response): void {

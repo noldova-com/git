@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { GitHubNames } from "@noldova/git.github.protocol";
 
 import { AnswerWaiter } from "./answer-waiter.fixture.ts";
 
@@ -35,6 +36,12 @@ export class RequestAnswers {
       }
       return reply;
     });
+  }
+
+  public static withEventsOff(context: FakeWindowPartContext): RequestAnswers {
+    const answers: RequestAnswers = new RequestAnswers(context);
+    answers.always(GitHubNames.readEventsStateMethod, null);
+    return answers;
   }
 
   public get methods(): readonly unknown[] {

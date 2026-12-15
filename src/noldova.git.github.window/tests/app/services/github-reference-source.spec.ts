@@ -11,9 +11,10 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostCommit, HostItem, HostPerson, HostReference,
+import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostChanges, HostCommit, HostEventKey, HostEventKind, HostItem, HostPerson, HostReference,
   HostRun, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
+import { GitHostEvents } from "@noldova/git.window";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -21,6 +22,7 @@ import { GitHubHome } from "../../../src/app/models/github-home.ts";
 import { GitHubReferenceRead } from "../../../src/app/models/github-reference-read.ts";
 import { GitHubReferenceSource } from "../../../src/app/services/github-reference-source.ts";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture.ts";
+import { NoticeSource } from "../../fixtures/notice-source.fixture.ts";
 import { PartReadError } from "../../fixtures/part-read-error.fixture.ts";
 import { ReferenceContext } from "../../fixtures/reference-context.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
@@ -37,6 +39,9 @@ describe("GitHubReferenceSource", () => {
   const itemOf = (number: number, title: string = "Fix the greeting"): JsonValue =>
     new HostItem(new HostReference("git-github", "octocat", "hello-world", number), ReferenceKind.Issue, ReferenceState.Open, title, urlOf(number),
       new HostPerson("monalisa", null, null), Date.parse("2026-11-01T09:30:00.000Z"), null, 2, null).toJson();
+  const mergedOf = (number: number): JsonValue =>
+    new HostItem(new HostReference("git-github", "octocat", "hello-world", number), ReferenceKind.PullRequest, ReferenceState.Merged, "Fix the greeting", urlOf(number, "pull"), null,
+      Date.parse("2026-11-01T09:30:00.000Z"), Date.parse("2026-11-02T09:30:00.000Z"), 2, HostChanges.uncounted("fix", "main", "6dcb09b5b57875f334f61aebed695e2e4193db5e")).toJson();
   const numberOf = (parameters: JsonValue): number => HostReference.fromJson(parameters).number;
   const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
   const signedOut = HostSignIn.signedOut().toJson();
@@ -408,7 +413,11 @@ describe("GitHubReferenceSource", () => {
 
   it("turns every chip into a plain link when the person signs out, and drops the reads under way, answered or failed, without a log", async () => {
     const shows = vi.spyOn(GitHubReferenceRead.prototype, "show");
-    onTestFinished(() => shows.mockRestore());
+    const fails = vi.spyOn(GitHubReferenceRead.prototype, "fail");
+    onTestFinished(() => {
+      shows.mockRestore();
+      fails.mockRestore();
+    });
     const items = [1, 2, 3, 4].map(t => find(urlOf(t)));
     const waitingRead = find(urlOf(5));
     await Wait.until(() => expect(reads()).toEqual([1, 2, 3, 4]));
@@ -419,7 +428,7 @@ describe("GitHubReferenceSource", () => {
     const later = [6, 7].map(t => find(urlOf(t)));
     held.get(1)?.resolve(itemOf(1));
     held.get(2)?.reject(new Error("GitHub answered 401."));
-    await Wait.until(() => expect(shows).toHaveBeenCalledTimes(2));
+    await Wait.until(() => expect([shows.mock.calls.length, fails.mock.calls.length]).toEqual([1, 1]));
     expect([[...items, ...later].map(t => t()), reads(), context.lines]).toEqual([[null, null, null, null, null, null], [1, 2, 3, 4], []]);
 
     context.emitModule(signInEvent, signedIn);
@@ -503,6 +512,8 @@ describe("GitHubReferenceSource", () => {
 
   it("remembers the 500 items named last, so an item named again stays, and the one named longest ago is read again", async () => {
     context.answerModule(readMethod, () => null);
+    const notices = new NoticeSource();
+    onTestFinished(GitHostEvents.provide(new ReferenceContext(), notices));
     const first = find(urlOf(1));
     for (let number = 2; number <= 500; number++)
       find(urlOf(number));
@@ -516,6 +527,40 @@ describe("GitHubReferenceSource", () => {
 
     await Wait.until(() => expect(reads()).toHaveLength(502));
     expect([kept === first, keptAgain === first, reads().at(-1)]).toEqual([true, true, 2]);
+    expect(notices.watched).toHaveLength(100);
+  });
+
+  it("follows the 100 items named last, and reads one named again after it was left, once, if it can still change", async () => {
+    context.answerModule(readMethod, t => numberOf(t) === 2 ? mergedOf(2) : itemOf(numberOf(t)));
+    const notices = new NoticeSource();
+    onTestFinished(GitHostEvents.provide(new ReferenceContext(), notices));
+    notices.isCovering = true;
+    for (let number = 1; number <= 102; number++)
+      find(urlOf(number));
+    await Wait.until(() => expect(reads()).toHaveLength(102));
+    const noticeOf = (number: number): HostEventKey => new HostEventKey("github.com", "octocat/hello-world", HostEventKind.Issue, null, null, null, number);
+
+    notices.notice(noticeOf(1));
+    notices.notice(noticeOf(102));
+    await Wait.until(() => expect(reads().slice(102)).toEqual([102]));
+    for (const number of [2, 1, 1, 102])
+      find(urlOf(number));
+    await Wait.until(() => expect(reads().slice(103)).toEqual([1]));
+
+    expect(notices.watched).toHaveLength(100);
+  });
+
+  it("leaves an item it forgets, also one among commits, which nothing follows", async () => {
+    context.answerModule(readMethod, () => null).answerModule("git-github.readCommit", () => null);
+    const notices = new NoticeSource();
+    onTestFinished(GitHostEvents.provide(new ReferenceContext(), notices));
+    find(urlOf(1));
+    const before: number = notices.watched.length;
+    for (let number = 0; number < 500; number++)
+      find(`https://github.com/octocat/hello-world/commit/${number.toString(16).padStart(40, "0")}`);
+
+    expect([before, notices.watched.length]).toEqual([1, 0]);
+    await Wait.until(() => expect(context.methods.filter(t => t === "git-github.readCommit")).toHaveLength(500));
   });
 
   it("stops following GitHub and turns its chips plain when released, and has no source for a context it doesn't know", async () => {
@@ -527,5 +572,84 @@ describe("GitHubReferenceSource", () => {
 
     expect([item(), context.heardEvents, context.dependencyListeners, GitHubReferenceSource.of(context)]).toEqual([null, [], 0, null]);
     expect(GitHubReferenceSource.of(new ReferenceContext())).toBeNull();
+  });
+
+  describe("when host events tell of a change", () => {
+    const path: string = "octocat/hello-world";
+    const runMethod: string = "git-github.readRun";
+    const commitMethod: string = "git-github.readCommit";
+    const closedOf = (number: number): JsonValue => new HostItem(new HostReference("git-github", "octocat", "hello-world", number), ReferenceKind.Issue,
+      ReferenceState.ClosedDone, "Fix the greeting", urlOf(number), null, Date.parse("2026-11-01T09:30:00.000Z"), Date.parse("2026-11-02T09:30:00.000Z"), 2, null).toJson();
+    const noticeOf = (kind: HostEventKind, pullRequest: number | null, run: string | null, issue: number | null): HostEventKey =>
+      new HostEventKey("github.com", path, kind, pullRequest, null, run, issue);
+    let notices: NoticeSource;
+    let withdraw: () => void;
+
+    beforeEach(() => {
+      notices = new NoticeSource();
+      withdraw = GitHostEvents.provide(new ReferenceContext(), notices);
+    });
+
+    afterEach(() => {
+      withdraw();
+    });
+
+    it("reads the pull request, issue or run a notice names again, and no other, keeping what a chip shows while it reads and when that read fails", async () => {
+      context.answerModule(readMethod, t => itemOf(numberOf(t), `Read ${reads().filter(n => n === numberOf(t)).length}`)).answerModule(runMethod, () => null);
+      const items = [1, 2, 3].map(t => find(urlOf(t)));
+      find(`https://github.com/${path}/actions/runs/77`);
+      await Wait.until(() => expect([...items.map(t => shown(t)?.[2]), context.methods.filter(t => t === runMethod).length]).toEqual(["Read 1", "Read 1", "Read 1", 1]));
+
+      for (const notice of [noticeOf(HostEventKind.PullRequest, 1, null, null), noticeOf(HostEventKind.Issue, null, null, 2), noticeOf(HostEventKind.Run, null, "77", null),
+        noticeOf(HostEventKind.Run, null, "78", null), noticeOf(HostEventKind.Checks, null, null, null)])
+        notices.notice(notice);
+      await Wait.until(() => expect([...items.map(t => shown(t)?.[2]), context.methods.filter(t => t === runMethod).length]).toEqual(["Read 2", "Read 2", "Read 1", 2]));
+      context.answerModule(readMethod, () => Promise.reject(new Error("GitHub answered 502.")));
+      notices.notice(noticeOf(HostEventKind.Reviews, 1, null, null));
+      await Wait.until(() => expect(context.lines).toHaveLength(1));
+
+      expect(items.map(t => shown(t)?.[2])).toEqual(["Read 2", "Read 2", "Read 1"]);
+    });
+
+    it("reads all but merged items each time the coverage begins, since a closed one can open again, a merged one when a notice names it, and follows no commit or server", async () => {
+      context.answerModule(readMethod, t => [mergedOf(1), closedOf(2)][numberOf(t) - 1] ?? itemOf(numberOf(t))).answerModule(commitMethod, () => null);
+      const items = [1, 2, 3].map(t => find(urlOf(t)));
+      find(`https://github.com/${path}/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e`);
+      find("https://ghe.example.com/octocat/hello-world/issues/9");
+      await Wait.until(() => expect(items.map(t => shown(t)?.[1])).toEqual(["Merged", "Closed", "Open"]));
+
+      const watched = notices.watched;
+      context.answerModule(readMethod, t => numberOf(t) === 1 ? mergedOf(1) : itemOf(numberOf(t)));
+      notices.cover(path);
+      await Wait.until(() => expect(items.map(t => shown(t)?.[1])).toEqual(["Merged", "Open", "Open"]));
+      await Wait.until(() => expect(reads()).toEqual([1, 2, 3, 2, 3]));
+      notices.notice(noticeOf(HostEventKind.PullRequest, 1, null, null));
+      await Wait.until(() => expect(reads()).toEqual([1, 2, 3, 2, 3, 1]));
+
+      expect(watched).toEqual([path, path, path]);
+    });
+
+    it("reads nothing again while signed out, puts an item that already waits for its turn in line once, and follows nothing once released", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      for (let number = 1; number <= 5; number++)
+        find(urlOf(number));
+      await vi.advanceTimersByTimeAsync(0);
+
+      notices.notice(noticeOf(HostEventKind.Issue, null, null, 5));
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let number = 1; number <= 4; number++)
+        held.get(number)?.resolve(itemOf(number));
+      await vi.advanceTimersByTimeAsync(0);
+      const whileWaiting: readonly number[] = reads();
+      context.emitModule(signInEvent, signedOut);
+      notices.notice(noticeOf(HostEventKind.Issue, null, null, 1));
+      await vi.advanceTimersByTimeAsync(1_000);
+      GitHubReferenceSource.release(context);
+
+      expect([whileWaiting, reads(), notices.watched]).toEqual([[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], []]);
+    });
   });
 });

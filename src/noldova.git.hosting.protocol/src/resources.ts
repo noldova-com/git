@@ -22,6 +22,7 @@ export class Resources {
   public static readonly issueStateExpected: string = "Open, ClosedDone or ClosedNotPlanned, the states of an issue";
   public static readonly changesExpected: string = "changes exactly for a pull request";
   public static readonly pullRequestExpected: string = "a pull request";
+  public static readonly issueExpected: string = "an issue";
   public static readonly checksExpected: string = "no checks, since there is no pull request";
   public static readonly approvalsExpected: string = "no approvals, since there is no pull request";
   public static readonly reviewDecisionExpected: string = "a review decision exactly for a pull request";
@@ -44,6 +45,7 @@ export class Resources {
   public static readonly accountExpected: string = "an account exactly while signed in";
   public static readonly failureExpected: string = "null, since only a sign-out has a failure";
   public static readonly eachOnceExpected: string = "each capability at most once";
+  public static readonly eachPathOnceExpected: string = "each path at most once";
   public static readonly voteExpected: string = "a number from -1 to 1";
   public static readonly finishedAtExpected: string = "a finish time exactly when the build has finished, no earlier than its start";
   public static readonly colorExpected: string = "a color of six hexadecimal digits";
@@ -86,6 +88,8 @@ export class Resources {
   public static readonly pullRequestConflictsMoreExpected: string = "more only after 100 conflicts";
   public static readonly filesField: string = "files";
   public static readonly pathsField: string = "paths";
+  public static readonly coveredField: string = "covered";
+  public static readonly isOverLimitField: string = "isOverLimit";
   public static readonly previousPathField: string = "previousPath";
   public static readonly maximumCommitComments: number = 100;
   public static readonly commitCommentsExpected: string = "at most 100 comments";
@@ -145,6 +149,8 @@ export class Resources {
   public static readonly emailField: string = "email";
   public static readonly commitField: string = "commit";
   public static readonly pullRequestField: string = "pullRequest";
+  public static readonly runField: string = "run";
+  public static readonly issueField: string = "issue";
   public static readonly checksField: string = "checks";
   public static readonly reviewDecisionField: string = "reviewDecision";
   public static readonly bodyField: string = "body";

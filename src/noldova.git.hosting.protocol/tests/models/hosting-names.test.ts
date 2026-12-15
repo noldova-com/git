@@ -88,6 +88,12 @@ describe("HostingNames", () => {
     assert.equal(HostingNames.nameOf("git-azure-devops", HostingNames.readPullRequestThreadsMethod), "git-azure-devops.readPullRequestThreads");
   });
 
+  it("names the host events' watch, unwatch, notice and change after the host module's id", () => {
+    assert.deepEqual([HostingNames.watchEventsMethod, HostingNames.unwatchEventsMethod, HostingNames.eventsNoticedEvent, HostingNames.eventsChangedEvent]
+      .map(t => HostingNames.nameOf("git-github", t)),
+    ["git-github.watchEvents", "git-github.unwatchEvents", "git-github.eventsNoticed", "git-github.eventsChanged"]);
+  });
+
   it("names the failure detail that holds when a host's rate limit resets", () => {
     assert.equal(HostingNames.rateLimitedUntilDetail, "rateLimitedUntil");
   });

@@ -116,7 +116,8 @@ export class GitFixtures {
     const folder: WritableSignal<string | null> = signal(GitFixtures.folder);
     const unregister: () => void = Object.isUndefined(inFront) ? GitFolder.provide(context, folder) : GitFolder.provide(context, folder, inFront);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.activeDocument, useValue: signal(true) }, ...providers]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.activeDocument, useValue: signal(true) },
+        { provide: WindowPartTokens.shown, useValue: signal(true) }, ...providers]
     });
     GitFixtures.answerOpenDocuments(context);
     context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));

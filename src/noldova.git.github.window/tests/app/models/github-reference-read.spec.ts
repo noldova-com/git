@@ -57,4 +57,33 @@ describe("GitHubReferenceRead", () => {
 
     expect([stopped, late, item.item()]).toEqual([null, false, null]);
   });
+
+  it("keeps an answer it shows when a later read fails, shows none when there was no answer yet or it stopped since, and drops an older read's failure", () => {
+    const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
+
+    const failed: readonly unknown[] = [item.fail(item.start()), item.item()];
+    item.show(item.start(), read);
+    const older: number = item.start();
+    const newer: number = item.start();
+    const kept: readonly unknown[] = [item.fail(older), item.fail(newer), item.item()];
+    item.stop();
+    const stopped: readonly unknown[] = [item.fail(item.start()), item.item()];
+
+    expect([failed, kept, stopped]).toEqual([[true, null], [false, true, read], [true, null]]);
+  });
+
+  it("counts as able to change until an answer says otherwise, and again once it stops", () => {
+    const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
+    const canChange: boolean[] = [item.canChange];
+
+    item.show(item.start(), read, false);
+    canChange.push(item.canChange);
+    item.show(item.start(), read);
+    canChange.push(item.canChange);
+    item.show(item.start(), read, false);
+    item.stop();
+    canChange.push(item.canChange);
+
+    expect(canChange).toEqual([true, false, true, true]);
+  });
 });

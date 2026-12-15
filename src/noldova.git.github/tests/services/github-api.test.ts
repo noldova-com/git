@@ -450,4 +450,31 @@ describe("GitHubApi", () => {
       [FailureCode.Unavailable, moved]], ["https://api.github.com/repos/octocat/hello-world/pulls", "https://api.github.com/repos/octocat/hello-world/pulls"],
       ["manual", "manual"]]);
   });
+
+  it("asks again, with the tag, for answers under an address that expired, whatever its case, also when their read began before, and keeps the others", async () => {
+    const github = new FakeGitHub();
+    const api = new GitHubApi(github.fetch);
+    const readAsync = (path: string): Promise<unknown> => api.getAsync("github.com", path, "gho_token", signal);
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), ApiOutcome.tagged(issue, "\"b\""));
+    await readAsync("/repos/octocat/hello-world/issues/1");
+    await readAsync("/repos/octocat/spoon-knife/issues/1");
+    const release = github.hold();
+    const reading = readAsync("/repos/octocat/hello-world/issues/2");
+    await github.askedAsync(3);
+
+    vi.advanceTimersByTime(1_000);
+    api.expire("github.com", "/repos/Octocat/Hello-World/");
+    release(ApiOutcome.tagged(issue, "\"c\""));
+    await reading;
+    vi.advanceTimersByTime(1_000);
+    github.answer(new Response(null, { status: 304 }), new Response(null, { status: 304 }));
+    for (const path of ["/repos/octocat/hello-world/issues/1", "/repos/octocat/hello-world/issues/1", "/repos/octocat/hello-world/issues/2", "/repos/octocat/spoon-knife/issues/1"])
+      await readAsync(path);
+    vi.advanceTimersByTime(58_000);
+    api.expire("github.com", "/repos/octocat/other/");
+    vi.advanceTimersByTime(1_000);
+    api.expire("github.com", "/repos/octocat/other/");
+
+    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, null, null, "\"a\"", "\"c\""]);
+  });
 });

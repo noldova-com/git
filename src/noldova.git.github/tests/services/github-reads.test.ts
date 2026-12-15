@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
+import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostEventKey, HostEventKind, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
   HostReviewRequest, HostReviewRequestList, PullRequestDraft, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -352,6 +352,34 @@ describe("GitHubReads", () => {
 
     assert.deepEqual([first.checks, kept.checks, fresh.checks].map(t => t.map(check => check.state)), [[CheckState.Running], [CheckState.Running], [CheckState.Succeeded]]);
     assert.deepEqual(rig.github.requests.map(t => t.header("If-None-Match")), [null, null, null, null, "\"l\"", "\"p\"", "\"c\"", "\"r\""]);
+  });
+
+  it("asks GitHub again within the minute for only what a notice names: a commit's checks, or the whole repository for a pull request or a new coverage", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const rig = new Rig();
+    const passed = { total_count: 0, check_runs: [] };
+    rig.github.answer(FakeGitHub.json([pull]), FakeGitHub.json(pull), FakeGitHub.json(passed), FakeGitHub.json([]));
+    const query = new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null);
+    const countAsync = async (tell: () => void, ...answers: readonly Response[]): Promise<number> => {
+      const before: number = rig.github.requests.length;
+      tell();
+      vi.advanceTimersByTime(1);
+      rig.github.answer(...answers);
+      await rig.reads.readBranchPullRequestAsync(query, signal);
+      return rig.github.requests.length - before;
+    };
+    const noticeOf = (kind: HostEventKind, commit: string | null, run: string | null = null): HostEventKey =>
+      new HostEventKey("github.com", "octocat/hello-world", kind, kind === HostEventKind.PullRequest ? 2 : null, commit, run);
+    await rig.reads.readBranchPullRequestAsync(query, signal);
+    const all = (): readonly Response[] => [FakeGitHub.json([pull]), FakeGitHub.json(pull), FakeGitHub.json(passed), FakeGitHub.json([])];
+
+    const counts: number[] = [await countAsync(() => rig.reads.noticed(noticeOf(HostEventKind.Checks, head)), FakeGitHub.json(passed)),
+      await countAsync(() => rig.reads.noticed(noticeOf(HostEventKind.Run, head, "9"))),
+      await countAsync(() => rig.reads.noticed(new HostEventKey("github.com", "octocat", HostEventKind.Checks, null, null)))];
+    counts.push(await countAsync(() => rig.reads.noticed(noticeOf(HostEventKind.PullRequest, null)), ...all()));
+    counts.push(await countAsync(() => rig.reads.covered("github.com", "octocat/hello-world"), ...all()));
+
+    assert.deepEqual(counts, [1, 0, 0, 4, 4]);
   });
 
   it("reads every page of the head's check runs that GitHub counts, and stops at a page that comes back empty", async () => {
@@ -797,6 +825,24 @@ describe("GitHubReads", () => {
     const list = await reads.readReviewRequestsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal);
 
     assert.deepEqual([list.rows.length, list.rows[0]?.reference.number, list.rows.at(-1)?.reference.number, list.hasMore], [half, 2 * half, half + 1, true]);
+  });
+
+  it("searches for review requests again within the minute once a notice tells of a pull request or its reviews, or the coverage begins, but not of checks", async () => {
+    const github = new FakeGitHub();
+    const reads = new GitHubReads(new GitHubApi(github.fetch), new FakeToken("gho_octocat"), new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const query = new RepositoryQuery("github.com", "octocat/hello-world");
+    github.answer(...Array.from({ length: 4 }, () => reviewSearch([])));
+    const counts: number[] = [];
+
+    for (const tell of [(): void => undefined, (): void => reads.noticed(new HostEventKey("github.com", query.path, HostEventKind.Checks, null, null)),
+      (): void => reads.noticed(new HostEventKey("github.com", query.path, HostEventKind.PullRequest, 2, null)),
+      (): void => reads.noticed(new HostEventKey("github.com", query.path, HostEventKind.Reviews, 2, null)), (): void => reads.covered("github.com", query.path)]) {
+      tell();
+      await reads.readReviewRequestsAsync(query, signal);
+      counts.push(github.requests.length);
+    }
+
+    assert.deepEqual(counts, [1, 1, 2, 3, 4]);
   });
 
   it("merges the searches that answered, saying there may be more, when another account's search fails, and fails only when every search fails", async () => {

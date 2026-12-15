@@ -13,6 +13,7 @@ import { HostAccount } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { KeptSignIn } from "../../src/models/kept-sign-in.ts";
+import { TokenRenewal } from "../../src/models/token-renewal.ts";
 
 describe("KeptSignIn", () => {
   it("writes the token with the account, and reads it back", () => {
@@ -22,6 +23,17 @@ describe("KeptSignIn", () => {
 
     assert.deepEqual(json, { token: "gho_token", account: { login: "octocat", name: "The Octocat", avatar: null, scopes: ["repo"] } });
     assert.deepEqual(KeptSignIn.fromJson(json), kept);
+  });
+
+  it("keeps what renews a token that expires, and refuses one it can't read, naming the field", () => {
+    const kept = new KeptSignIn("ghu_token", new HostAccount("octocat", null, null, []), new TokenRenewal("ghr_token", 1_800_000_000_000));
+
+    const json = kept.toJson();
+
+    assert.deepEqual(json, { token: "ghu_token", account: { login: "octocat", name: null, avatar: null, scopes: [] },
+      renewal: { token: "ghr_token", expiresAt: 1_800_000_000_000 } });
+    assert.deepEqual(KeptSignIn.fromJson(json), kept);
+    assert.throws(() => KeptSignIn.fromJson({ ...json, renewal: { token: " ", expiresAt: 1 } }), { name: "JsonException", path: "$.renewal.token" });
   });
 
   it("reads an account kept with its avatar's address, as 0.0.5 kept it, and keeps no avatar", () => {

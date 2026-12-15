@@ -10,6 +10,14 @@ import { CheckState, type HostAccount, ReferenceKind, type ReferenceState, SignI
 import type { IconName } from "@noldova/ui.components.angular";
 
 export class Resources {
+  public static readonly eventsHost: string = "github.com";
+  public static readonly liveUpdatesTitle: string = "Live updates";
+  public static readonly liveUpdatesOffNote: string = "Pull requests and checks refresh as soon as GitHub reports a change, rather than every few minutes. Turning this on signs you in to Noldova's events app on GitHub. Where it's installed, the app can read issues, pull requests, Actions, checks and commit statuses, but not code, and it can't change anything. Noldova's relay uses your sign-in only to see which repositories you can read, and passes on what changed, by number and commit.";
+  public static readonly turnOnLiveUpdates: string = "Turn on";
+  public static readonly turnOffLiveUpdates: string = "Turn off";
+  public static readonly liveUpdatesOnIcon: IconName = "bolt";
+  public static readonly liveUpdatesOffIcon: IconName = "pause";
+  public static readonly liveUpdatesUnanswered: string = "Live updates didn't answer.";
   public static readonly accountsPage: string = "git.accounts";
   public static readonly pullRequestsUnanswered: string = "GitHub didn't answer. Try again to read this repository's pull requests.";
   public static readonly commitPullRequestUnanswered: string = "GitHub didn't answer. Its pull request reads again when the commit opens again.";
@@ -135,6 +143,7 @@ export class Resources {
   public static readonly gitHubTextNumberMark: string = "#";
   public static readonly gitHubReferenceReadLimit: number = 4;
   public static readonly gitHubReferenceMemoryLimit: number = 500;
+  public static readonly gitHubReferenceFollowLimit: number = 100;
   public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly slash: string = "/";
   public static readonly hostRowSignedOut: string = "Sign in to GitHub to see this branch's pull request and its checks.";
@@ -193,6 +202,14 @@ export class Resources {
     return `${home} ${email}`;
   }
 
+  public static formatLiveUpdatesOn(login: string): string {
+    return `On as ${login}. Repositories where Noldova's events app is installed refresh as soon as GitHub reports a change.`;
+  }
+
+  public static formatLiveUpdatesOverLimit(login: string): string {
+    return `On as ${login}, but GitHub is read every few minutes instead: ${login} can read more repositories through Noldova's events app than live updates can take.`;
+  }
+
   public static formatRequestFailed(method: string, reason: string): string {
     return `The GitHub module's ${method} request failed: ${reason}`;
   }
@@ -207,6 +224,10 @@ export class Resources {
 
   public static formatPullRequestLabel(number: number): string {
     return `#${number}`;
+  }
+
+  public static formatRepositoryPath(owner: string, repository: string): string {
+    return `${owner}/${repository}`;
   }
 
   public static formatRemoteKey(host: string, path: string): string {

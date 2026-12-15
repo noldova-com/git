@@ -61,7 +61,7 @@ describe("GitHubWindowPart", () => {
   it("reconnects only while it is active", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     const answers: boolean[] = [await part.reconnectAsync()];
     await part.activateAsync(context);
@@ -75,7 +75,7 @@ describe("GitHubWindowPart", () => {
   it("forgets which folders are in use when it reconnects or stops, since the main process that held their user names may be new", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests = new RequestAnswers(context);
+    const requests = RequestAnswers.withEventsOff(context);
     const gitHub: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
     requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()), listOf(HostSignIn.signedOut()));
     requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
@@ -101,7 +101,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const gitHub: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     const before = GitPullRequests.of(gitHub);
     await part.activateAsync(context);
@@ -118,7 +118,7 @@ describe("GitHubWindowPart", () => {
     const other: GitRemote = new GitRemote("origin", "gitlab.com", "example-owner/example-repository", RemoteTransport.Ssh);
 
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
     const before = GitHostRows.rowFor(gitHub);
     await part.activateAsync(context);
     const active = [GitHostRows.rowFor(gitHub)?.row.component, GitHostRows.rowFor(other)];
@@ -135,7 +135,7 @@ describe("GitHubWindowPart", () => {
     const enterprise: GitRemote = new GitRemote("origin", "GHE.example.com", "example-owner/example-repository", RemoteTransport.Https);
     const other: GitRemote = new GitRemote("origin", "github.example.org", "example-owner/example-repository", RemoteTransport.Https);
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()),
       new HostAccountEntry(2, signedIn, "ghe.example.com"), new HostAccountEntry(3, HostSignIn.signedOut(), "github.example.org")]).toJson());
 
     await part.activateAsync(context);
@@ -156,7 +156,7 @@ describe("GitHubWindowPart", () => {
   it("gives the Git view its GitHub link source while it is active, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     const before = GitLinkReferences.of("/repository");
     await part.activateAsync(context);
@@ -172,7 +172,7 @@ describe("GitHubWindowPart", () => {
   it("gives the Git view a GitHub link source for text outside any repository, which knows a link that names its repository and no bare number", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
     await part.activateAsync(context);
     onTestFinished(() => part.deactivateAsync());
 
@@ -185,7 +185,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const link: string = "https://ghe.example.com/example-owner/example-repository/issues/5";
-    const answers = new RequestAnswers(context);
+    const answers = RequestAnswers.withEventsOff(context);
     const release = answers.hold(GitHubNames.readAccountsMethod);
     answers.hold(GitHubNames.readReferenceMethod);
 
@@ -208,7 +208,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const picture = "data:image/png;base64,iVBORw0KGgo=";
-    const answers = new RequestAnswers(context);
+    const answers = RequestAnswers.withEventsOff(context);
     answers.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
     answers.answer("git.status", new GitStatus("main", null, null, [], false, "f1", null,
       new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https)).toJson());
@@ -227,7 +227,7 @@ describe("GitHubWindowPart", () => {
   it("gives Accounts and hosts its GitHub account while it is active, with the sign-in as its dialog and only the features it has, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     const before: IProvidedGitHostAccount | null = accountOf();
     await part.activateAsync(context);
@@ -245,7 +245,7 @@ describe("GitHubWindowPart", () => {
   it("shows the first account's signed-out card on activation, then the cards of the accounts it reads", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests: RequestAnswers = new RequestAnswers(context);
+    const requests: RequestAnswers = RequestAnswers.withEventsOff(context);
     const release = requests.hold(GitHubNames.readAccountsMethod);
 
     await part.activateAsync(context);
@@ -254,14 +254,14 @@ describe("GitHubWindowPart", () => {
     await Wait.until(() => expect(cardsOf()).toEqual(signedInCards));
     await part.deactivateAsync();
 
-    expect(context.callsOf("requestAsync")).toEqual([[GitHubNames.readAccountsMethod, null]]);
+    expect(context.callsOf("requestAsync")).toEqual([[GitHubNames.readEventsStateMethod, null], [GitHubNames.readAccountsMethod, null]]);
     expect(first).toEqual(signedOutCards);
   });
 
   it("follows the accounts' changes with their cards until it deactivates", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests: RequestAnswers = new RequestAnswers(context);
+    const requests: RequestAnswers = RequestAnswers.withEventsOff(context);
     requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     await part.activateAsync(context);
@@ -275,7 +275,8 @@ describe("GitHubWindowPart", () => {
     context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(HostSignIn.signedOut()));
 
     expect([context.callsOf("onEvent").map(t => t[0]), context.activeCallsOf("onEvent")]).toEqual([
-      [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.accountsChangedEvent], []]);
+      [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.eventsNoticedEvent, GitHubNames.eventsChangedEvent,
+        GitHubNames.accountsChangedEvent], []]);
     expect([whileWaiting, afterSignIn, account?.account.cards()]).toEqual([waitingCards, signedInCards, signedInCards]);
   });
 
@@ -284,7 +285,7 @@ describe("GitHubWindowPart", () => {
     const gitHub: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
     const url: string = "https://github.com/example-owner/example-repository/pull/12";
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests: RequestAnswers = new RequestAnswers(context);
+    const requests: RequestAnswers = RequestAnswers.withEventsOff(context);
     requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
     requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
     requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson(), new HostPullRequestList([new HostPullRequestRow(
@@ -320,7 +321,7 @@ describe("GitHubWindowPart", () => {
     const url: string = "https://github.com/example-owner/example-repository/pull/12";
     const commit: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests: RequestAnswers = new RequestAnswers(context);
+    const requests: RequestAnswers = RequestAnswers.withEventsOff(context);
     requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
     requests.answer(GitHubNames.readAccountsMethod, listOf(signedIn));
     requests.answer(GitHubNames.readCommitPullRequestMethod, new BranchPullRequest(new HostItem(new HostReference("git-github", "example-owner",
@@ -345,7 +346,7 @@ describe("GitHubWindowPart", () => {
   it("drops the accounts it read once a change arrived while the read was on its way, so the newer card stays", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const requests: RequestAnswers = new RequestAnswers(context);
+    const requests: RequestAnswers = RequestAnswers.withEventsOff(context);
     const release = requests.hold(GitHubNames.readAccountsMethod);
 
     await part.activateAsync(context);
@@ -355,14 +356,14 @@ describe("GitHubWindowPart", () => {
     const cards: readonly GitHostCard[] | null = cardsOf();
     await part.deactivateAsync();
 
-    expect(requests.answered).toHaveLength(1);
+    expect(requests.methods.filter(t => t === GitHubNames.readAccountsMethod)).toHaveLength(1);
     expect(cards).toEqual(signedInCards);
   });
 
   it("says the accounts couldn't be read on the first account's card, and logs why, when the read fails", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).fail(GitHubNames.readAccountsMethod, new WindowFailure("The host is gone."));
+    RequestAnswers.withEventsOff(context).fail(GitHubNames.readAccountsMethod, new WindowFailure("The host is gone."));
 
     await part.activateAsync(context);
     await Wait.until(() => expect(cardsOf()).toEqual(unreadCards));
@@ -375,7 +376,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const unexpected = new TypeError("Unexpected.");
-    new RequestAnswers(context).fail(GitHubNames.readAccountsMethod, unexpected);
+    RequestAnswers.withEventsOff(context).fail(GitHubNames.readAccountsMethod, unexpected);
     const rejected = UnhandledRejections.nextAsync();
 
     await part.activateAsync(context);
@@ -390,7 +391,7 @@ describe("GitHubWindowPart", () => {
   it("keeps the card of a change that arrived while a failing read was on its way", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const reject = new RequestAnswers(context).holdFailure(GitHubNames.readAccountsMethod);
+    const reject = RequestAnswers.withEventsOff(context).holdFailure(GitHubNames.readAccountsMethod);
 
     await part.activateAsync(context);
     context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(signedIn));
@@ -405,10 +406,10 @@ describe("GitHubWindowPart", () => {
   it("shows no card from a read that answers after it deactivated, even once it is active again", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const first: FakeWindowPartContext = new FakeWindowPartContext();
-    const firstRequests: RequestAnswers = new RequestAnswers(first);
+    const firstRequests: RequestAnswers = RequestAnswers.withEventsOff(first);
     const release = firstRequests.hold(GitHubNames.readAccountsMethod);
     const second: FakeWindowPartContext = new FakeWindowPartContext();
-    const reread = new RequestAnswers(second).hold(GitHubNames.readAccountsMethod);
+    const reread = RequestAnswers.withEventsOff(second).hold(GitHubNames.readAccountsMethod);
 
     await part.activateAsync(first);
     await part.deactivateAsync();
@@ -427,9 +428,9 @@ describe("GitHubWindowPart", () => {
   it("shows no unread card from a read that fails after it deactivated, once it is active again", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const first: FakeWindowPartContext = new FakeWindowPartContext();
-    const reject = new RequestAnswers(first).holdFailure(GitHubNames.readAccountsMethod);
+    const reject = RequestAnswers.withEventsOff(first).holdFailure(GitHubNames.readAccountsMethod);
     const second: FakeWindowPartContext = new FakeWindowPartContext();
-    const reread = new RequestAnswers(second).hold(GitHubNames.readAccountsMethod);
+    const reread = RequestAnswers.withEventsOff(second).hold(GitHubNames.readAccountsMethod);
 
     await part.activateAsync(first);
     await part.deactivateAsync();
@@ -447,7 +448,7 @@ describe("GitHubWindowPart", () => {
   it("shows a card for each account, in the list's order, each naming its account for the dialog, titled by the account's name or else its login", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(signedIn, waiting, HostSignIn.signedIn(new HostAccount("example-bot", "Example Bot", null, []))));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(signedIn, waiting, HostSignIn.signedIn(new HostAccount("example-bot", "Example Bot", null, []))));
 
     await part.activateAsync(context);
     await Wait.until(() => expect(cardsOf()).toHaveLength(3));
@@ -464,7 +465,7 @@ describe("GitHubWindowPart", () => {
   it("gives Accounts and hosts one GitHub Enterprise host while it is active, with the token connect as its dialog and its features, and withdraws it once", async () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     await part.activateAsync(context);
     const provided: IProvidedGitHostAccount | null = enterpriseOf();
@@ -480,7 +481,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const mona: HostAccount = new HostAccount("monalisa", "Mona", null, ["repo"]);
-    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, signedIn),
+    RequestAnswers.withEventsOff(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, signedIn),
       new HostAccountEntry(2, HostSignIn.signedIn(mona), "ghe.example.com"),
       new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "ghe.example.com"),
       new HostAccountEntry(4, HostSignIn.signedOut(), "github.example.org")]).toJson());

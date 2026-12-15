@@ -9,7 +9,7 @@
 import type { InjectionToken, Injector, InputSignal, OutputEmitterRef, Signal, Type, WritableSignal, ɵɵComponentDeclaration, ɵɵFactoryDeclaration } from "@angular/core";
 import { Exception, type ExceptionOptions } from "@noldova/context.exceptions";
 import type { IWindowPart, IWindowPartContext, WindowException } from "@noldova/desktop.window";
-import type { BranchPullRequest, HostAccount, HostChanges, HostPullRequestFiles, HostReference } from "@noldova/git.hosting.protocol";
+import type { BranchPullRequest, HostAccount, HostChanges, HostEventKey, HostPullRequestFiles, HostReference, IHostEvents, IHostEventsListener, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import type { DiffScope, GitRemote } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkOpenEvent } from "@noldova/ui.components.angular";
 
@@ -323,6 +323,17 @@ export interface IGitPullRequests {
   refresh(folder: string, remote: GitRemote): void;
 
   /**
+   * Keeps the list up to date while a view shows it, for a host that hears of changes as they happen: the panel and the workspace page ask when
+   * they show a list and call the answer once when they hide it or close. Several views may show one list at a time, so the host follows it until
+   * the last of them leaves, and reads it once when a view follows it again after changes it didn't hear of. Left out, the list changes only when
+   * it is read again.
+   * @param folder The repository's folder.
+   * @param remote The current branch's remote.
+   * @returns The function that says the view no longer shows the list.
+   */
+  follow?(folder: string, remote: GitRemote): () => void;
+
+  /**
    * A branch's newest pull request in any state, with its checks, or its head commit's checks when it has none; the workspace page reads it
    * inside a computed signal, so the host answers the same signal for a folder, remote, branch and head commit each time and updates it, a newer
    * read overtaking an older one. Left out, the workspace page finds the branch's pull request among {@link listFor}'s open ones.
@@ -392,6 +403,13 @@ export interface IGitPullRequests {
    * @param remote A listed repository's remote on this host.
    */
   refreshReviews?(remote: GitRemote): void;
+
+  /**
+   * Keeps the review requests up to date while the workspace page shows them, as {@link follow} does for the list.
+   * @param remote A listed repository's remote on this host.
+   * @returns The function that says the page no longer shows them.
+   */
+  followReviews?(remote: GitRemote): () => void;
 
   /**
    * The host's page that opens a new pull request, which the history's branch drop opens in the browser. Left out, or answering null, the drop holds
@@ -1205,7 +1223,9 @@ export declare class FocusKeeper {
 
 /**
  * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
- * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the host element is out of the page waits
+ * the focus, and on the window's focus once 20 seconds have passed since the last read. With a repository to follow, it also reads within about a second of
+ * a notice that the pull request, its reviews or its checks changed, at most five times in 30 seconds, and while host events cover the repository it waits
+ * five minutes rather than 20 or 60 seconds. A read that comes due while the host element is out of the page waits
  * another interval, and one that comes due while the part is hidden waits until it is shown. A failed read, while a shown check still runs, waits the
  * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. Host modules' rows
  * use it for the pull request they show.
@@ -1222,6 +1242,8 @@ export declare class CheckPoll {
    * shown again, never before a failure's `rateLimitedUntil`.
    * @param read Reads the pull request, fresh when `isFresh` is true, and returns its failure, or null.
    * @param shown Returns the pull request the row shows.
+   * @param place The repository whose notices it follows, or null to read on the interval alone.
+   * @param commit The commit whose checks the row shows, or null for the pull request's head.
    * @example
    * ```ts
    * import { Component, signal } from "@angular/core";
@@ -1242,7 +1264,8 @@ export declare class CheckPoll {
    * }
    * ```
    */
-  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null, place?: RepositoryQuery | null,
+    commit?: string | null): void;
 
   /**
    * Forgets the read and its timer, as when the row's branch changes.
@@ -1349,6 +1372,171 @@ export declare class GitRepositoryLinks {
    * @returns The rows, in the order the hosts were added.
    */
   public static of(remote: GitRemote): readonly GitRepositoryLink[];
+}
+
+/**
+ * The host events that host modules give the app, joined into one `IHostEvents`: a part that shows a repository's pull requests or checks
+ * watches it here and hears about its changes from whichever host module serves it, and reads again at once rather than on its next poll.
+ *
+ * @example
+ * ```ts
+ * import type { HostEventKey, IHostEventsListener } from "@noldova/git.hosting.protocol";
+ * import { GitHostEvents } from "@noldova/git.window";
+ *
+ * export class PullRequestFreshness implements IHostEventsListener {
+ *   public start(): void {
+ *     GitHostEvents.shared.watch("github.com", "octocat/hello-world", this);
+ *   }
+ *
+ *   public noticed(key: HostEventKey): void {
+ *     console.log(key.kind, key.pullRequest);
+ *   }
+ *
+ *   public covered(host: string, path: string): void {
+ *     console.log(host, path);
+ *   }
+ * }
+ * ```
+ */
+export declare class GitHostEvents implements IHostEvents {
+  /**
+   * The one joined `IHostEvents` of the window.
+   */
+  public static readonly shared: GitHostEvents;
+
+  private constructor();
+
+  /**
+   * Adds a host module's events: each watch already made, and each made later, is passed to them until they're removed.
+   * @param context The providing window part's context, to which a call that throws is logged.
+   * @param events The host module's events, which pass over hosts they don't serve.
+   * @returns A function that removes them, unwatching in them each watch still made; a second call does nothing.
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import type { IHostEvents } from "@noldova/git.hosting.protocol";
+   * import { GitHostEvents } from "@noldova/git.window";
+   *
+   * export function giveEvents(context: IWindowPartContext, events: IHostEvents): () => void {
+   *   return GitHostEvents.provide(context, events);
+   * }
+   * ```
+   */
+  public static provide(context: IWindowPartContext, events: IHostEvents): () => void;
+
+  /**
+   * Answers whether any host module's events cover a repository now; a module whose answer throws is logged to its part and counts as not covering it.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @returns Whether changes on the repository reach the app.
+   */
+  public covers(host: string, path: string): boolean;
+
+  /**
+   * Starts telling a listener about changes on a repository, passing the watch to every host module's events; the same watch twice is kept once.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   */
+  public watch(host: string, path: string, listener: IHostEventsListener): void;
+
+  /**
+   * Stops telling a listener about changes on a repository in every host module's events; a watch that wasn't made is left as it is.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param listener The listener.
+   */
+  public unwatch(host: string, path: string, listener: IHostEventsListener): void;
+}
+
+/**
+ * How often a `GitNoticedRead` may read: a number of reads within a time, after which the next one waits.
+ */
+export declare class GitReadPace {
+  /**
+   * For one thing shown, such as a row's pull request: five reads within 30 seconds.
+   */
+  public static readonly item: GitReadPace;
+
+  /**
+   * For a list, whose read asks the host more: three reads within a minute.
+   */
+  public static readonly list: GitReadPace;
+
+  /**
+   * How many reads may start within the time.
+   */
+  public readonly reads: number;
+
+  /**
+   * The time, in milliseconds.
+   */
+  public readonly milliseconds: number;
+
+  /**
+   * Holds a pace.
+   * @param reads How many reads may start within the time.
+   * @param milliseconds The time, in milliseconds.
+   */
+  public constructor(reads: number, milliseconds: number);
+}
+
+/**
+ * Reads something again when host events say it changed. Notices that come close together are joined into one read, only one read runs at a time with one
+ * more after it when a notice came meanwhile, and reads keep to the pace. It also reads once host events begin to cover the repository, at first and after
+ * each break, since changes before that may have been missed.
+ *
+ * @example
+ * ```ts
+ * import { HostEventKind } from "@noldova/git.hosting.protocol";
+ * import { GitNoticedRead, GitReadPace } from "@noldova/git.window";
+ *
+ * export function followIssues(readAsync: () => Promise<void>): () => void {
+ *   const noticed = new GitNoticedRead("github.com", "octocat/hello-world", GitReadPace.list, key => key.kind === HostEventKind.Issue, readAsync);
+ *   noticed.start();
+ *   return () => noticed.stop();
+ * }
+ * ```
+ */
+export declare class GitNoticedRead implements IHostEventsListener {
+  /**
+   * Holds what to read, for `start` to follow.
+   * @param host The host, such as `github.com`.
+   * @param path The repository's path on the host, such as `octocat/hello-world`.
+   * @param pace How often it may read.
+   * @param concerns Whether a notice is about what it reads.
+   * @param readAsync Reads it, with `isNamed` true when a notice asked for it and false when only the coverage began; it handles its own failures.
+   */
+  public constructor(host: string, path: string, pace: GitReadPace, concerns: (key: HostEventKey) => boolean,
+    readAsync: (isNamed: boolean) => Promise<void>);
+
+  /**
+   * Whether host events cover the repository now.
+   */
+  public get isCovered(): boolean;
+
+  /**
+   * Starts following the repository's notices.
+   */
+  public start(): void;
+
+  /**
+   * Stops following them and drops a read that still waits.
+   */
+  public stop(): void;
+
+  /**
+   * Hears a notice, and reads again when it concerns what it reads.
+   * @param key What changed.
+   */
+  public noticed(key: HostEventKey): void;
+
+  /**
+   * Hears that host events cover the repository from now on, and reads again.
+   * @param host The host.
+   * @param path The repository's path on the host.
+   */
+  public covered(host: string, path: string): void;
 }
 
 /**
