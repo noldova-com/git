@@ -72,6 +72,8 @@ export class Resources {
   public static readonly maximumPullRequestCommits: number = 250;
   public static readonly pullRequestCommitsExpected: string = "at most 250 commits";
   public static readonly pullRequestCommitsMoreExpected: string = "more only after 250 commits";
+  public static readonly maximumPullRequestCommitIds: number = 100;
+  public static readonly pullRequestCommitIdsExpected: string = "at most 100 commits, and none while they aren't known";
   public static readonly maximumPullRequestUpdates: number = 100;
   public static readonly pullRequestUpdatesExpected: string = "at most 100 updates";
   public static readonly pullRequestUpdatesMoreExpected: string = "more only after 100 updates";
@@ -186,6 +188,7 @@ export class Resources {
   public static readonly changedAtField: string = "changedAt";
   public static readonly scopeField: string = "scope";
   public static readonly idsField: string = "ids";
+  public static readonly isKnownField: string = "isKnown";
   public static readonly pointsField: string = "points";
   public static readonly remainingField: string = "remaining";
   public static readonly completedField: string = "completed";

@@ -382,7 +382,8 @@ export class AzureReads {
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
         return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
-          AzureReads.branchOf(pull.readString(Resources.targetRefNameField)));
+          AzureReads.branchOf(pull.readString(Resources.targetRefNameField)),
+          pull.readObject(Resources.lastMergeSourceCommitField).readString(Resources.commitIdField));
       })), read.length > HostPullRequestHeads.maximumRows);
     });
     return this.signIn.holds(token) ? heads : HostPullRequestHeads.signedOut();

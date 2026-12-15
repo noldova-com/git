@@ -1213,9 +1213,9 @@ describe("AzureReads", () => {
     const lists = [await reads.readPullRequestHeadsAsync(query, signal), await reads.readPullRequestHeadsAsync(query, signal),
       await reads.readPullRequestHeadsAsync(query, signal)];
 
-    assert.deepEqual(lists[0], new HostPullRequestHeads([new HostPullRequestHead(reference, "Add the sign-in page", page, "feature/sign-in", "main"),
+    assert.deepEqual(lists[0], new HostPullRequestHeads([new HostPullRequestHead(reference, "Add the sign-in page", page, "feature/sign-in", "main", commit),
       new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", repositoryId, 13), "Try the new layout",
-        "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/13", "layout/grid", "feature/sign-in")], false));
+        "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/13", "layout/grid", "feature/sign-in", commit)], false));
     assert.deepEqual([lists[1]?.rows.length, lists[1]?.hasMore, lists[1]?.rows.at(-1)?.reference.number, lists[2]?.rows.length, lists[2]?.hasMore, azure.urls()],
       [100, true, 100, 100, false, Array.from({ length: 3 }, () =>
         "https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=101&api-version=7.1")]);

@@ -14,7 +14,7 @@ import { HostingFieldException, HostPullRequestHead, HostPullRequestHeads, HostR
 
 function rowsOf(count: number): HostPullRequestHead[] {
   return Array.from({ length: count }, (_t, i) => new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", "site", i + 1), `Change ${i + 1}`,
-    `https://dev.azure.com/fabrikam/web/_git/site/pullrequest/${i + 1}`, `change-${i + 1}`, "main"));
+    `https://dev.azure.com/fabrikam/web/_git/site/pullrequest/${i + 1}`, `change-${i + 1}`, "main", "9fceb02d0ae598e95dc970b74767f19372d61af8"));
 }
 
 describe("HostPullRequestHeads", () => {
