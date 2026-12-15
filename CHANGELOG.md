@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.55
+
+- `git-github.readPullRequestHeads` lists a GitHub repository's open pull requests in one request: up to 100, the most recently updated first, each with its number, title, page, head branch and base branch, as `git-azure-devops.readPullRequestHeads` does for Azure DevOps. A head in a fork is named `owner/repository:branch`, so it never matches one of the repository's own branches. With 100 rows the answer has `hasMore` (#648, #647).
+- The three window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.91 instead of 0.0.87 (#640, #642, #644, #646).
+
 ## 0.0.54
 
 - Staging one new line of a reworked block puts it where the file has it. It used to go after the block's old lines, even when the file has it before them. A chosen line goes before, after or in the place of the old line it came from, by the rule the diff view lines up a reworked line by, from `@noldova/diff` 0.0.4. Where lines are as alike in more than one way and the chosen line's place depends on which, or the block is too large to compare, nothing is staged and the message says why. Unstaging follows the same rule (#636, #599).
