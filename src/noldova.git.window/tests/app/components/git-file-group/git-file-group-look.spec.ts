@@ -242,6 +242,33 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(cutAt("var(--nol-dock-min-size)")[0]).toEqual([]);
   });
 
+  it.each(AppearanceFixture.modes.flatMap(t => [{ mode: t, count: 1 }, { mode: t, count: 120 }]))("keeps every button of the Staged and Changes headers inside"
+    + " the view and within reach at the narrowest dock, with $count changed files, in $mode mode", async ({ mode, count }) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const paths: readonly string[] = Array.from({ length: count }, (_, index) => `file-${index}.ts`);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status(paths.map(t => GitFixtures.entry(t, FileState.Modified, FileState.Modified))).toJson()
+    });
+    view.element.style.width = "var(--nol-dock-min-size)";
+    await view.leavePointerAsync();
+
+    const edges: DOMRect = view.element.getBoundingClientRect();
+    const headers: readonly unknown[] = view.all("nol-git-file-group nol-section-header").map(header => {
+      header.scrollIntoView({ block: "center" });
+      const room: DOMRect = header.getBoundingClientRect();
+      const buttons: readonly HTMLElement[] = [...header.querySelectorAll<HTMLElement>("button[nol-icon-button]")];
+      const lost: readonly HTMLElement[] = buttons.filter(t => {
+        const box: DOMRect = t.getBoundingClientRect();
+        return box.width === 0 || box.left < room.left || box.right > Math.min(room.right, edges.right)
+          || !t.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      });
+      return [buttons.length, lost.map(t => t.className)];
+    });
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-narrow-headers-${count}-${mode}.png` });
+
+    expect(headers).toEqual([[2, []], [3, []]]);
+  });
+
   it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
