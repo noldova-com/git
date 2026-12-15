@@ -17,6 +17,7 @@ import type { IRelaySockets } from "../interfaces/i-relay-sockets.ts";
 import type { IRelayTimers } from "../interfaces/i-relay-timers.ts";
 import type { IRepositoryIds } from "../interfaces/i-repository-ids.ts";
 import { RelayLink } from "../models/relay-link.ts";
+import { RelayWatch } from "../models/relay-watch.ts";
 import { Resources } from "../resources.ts";
 
 export class GitHubEventsRelay implements IRelayLinkOwner {
@@ -35,11 +36,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private readonly timers: IRelayTimers;
   private readonly listener: IRelayListener;
   private readonly log: (message: string) => void;
-  private readonly watches: Map<string, number> = new Map<string, number>();
-  private readonly idOf: Map<string, string> = new Map<string, string>();
-  private readonly asking: Set<string> = new Set<string>();
+  private readonly watches: Map<string, RelayWatch> = new Map<string, RelayWatch>();
   private readonly covered: Set<string> = new Set<string>();
-  private resolving: AbortController = new AbortController();
   private connecting: AbortController = new AbortController();
   private link: RelayLink | null = null;
   private isConnecting: boolean = false;
@@ -48,8 +46,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private isAuthenticated: boolean = false;
   private attempts: number = 0;
   private stopTimer: (() => void) | null = null;
-  private readonly lookups: Map<string, number> = new Map<string, number>();
-  private readonly due: Set<string> = new Set<string>();
+  private readonly due: Set<RelayWatch> = new Set<RelayWatch>();
   private stopLookup: (() => void) | null = null;
 
   public constructor(address: string, sockets: IRelaySockets, token: IEventsToken, ids: IRepositoryIds, timers: IRelayTimers, listener: IRelayListener,
@@ -68,32 +65,30 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   public watch(path: string): void {
-    const count: number = this.watches.get(path) ?? 0;
-    this.watches.set(path, count + 1);
-    if (count > 0)
+    const known: RelayWatch | undefined = this.watches.get(path);
+    if (!Object.isUndefined(known)) {
+      known.count++;
       return;
-    void this.resolveAsync(path, this.resolving.signal);
+    }
+    const watch: RelayWatch = new RelayWatch(path);
+    this.watches.set(path, watch);
+    void this.resolveAsync(watch);
     if (Object.isNull(this.link) && Object.isNull(this.stopTimer) && !this.isConnecting)
       void this.connectAsync(this.connecting.signal);
   }
 
   public unwatch(path: string): void {
-    const count: number | undefined = this.watches.get(path);
-    if (Object.isUndefined(count))
+    const watch: RelayWatch | undefined = this.watches.get(path);
+    if (Object.isUndefined(watch))
       return;
-    if (count > 1) {
-      this.watches.set(path, count - 1);
+    watch.count--;
+    if (watch.count > 0)
       return;
-    }
+    watch.end();
     this.watches.delete(path);
-    this.lookups.delete(path);
-    this.due.delete(path);
-    const id: string | undefined = this.idOf.get(path);
-    if (!Object.isUndefined(id)) {
-      this.idOf.delete(path);
-      if (this.isAuthenticated && this.pathsOf(id).length === 0)
-        this.send({ [Resources.relayUnsubscribeField]: { [Resources.relayServerField]: Resources.host, [Resources.relayRepositoriesField]: [id] } });
-    }
+    this.due.delete(watch);
+    if (this.isAuthenticated && !Object.isNull(watch.id) && this.pathsOf(watch.id).length === 0)
+      this.send({ [Resources.relayUnsubscribeField]: { [Resources.relayServerField]: Resources.host, [Resources.relayRepositoriesField]: [watch.id] } });
     if (this.covered.delete(path))
       this.listener.coverageChanged([...this.covered]);
     if (this.watches.size === 0)
@@ -101,11 +96,9 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   public stop(): void {
-    this.resolving.abort();
-    this.resolving = new AbortController();
+    for (const watch of this.watches.values())
+      watch.end();
     this.disconnect();
-    this.idOf.clear();
-    this.asking.clear();
     this.watches.clear();
   }
 
@@ -118,7 +111,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
 
   public lookAgain(): void {
     this.endLookups();
-    this.resolveMissing(this.watches.keys());
+    this.resolveMissing(this.watches.values());
   }
 
   public opened(link: RelayLink): void {
@@ -237,40 +230,42 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   private pathsOf(id: string): readonly string[] {
-    return [...this.idOf].filter(t => t[1] === id).map(t => t[0]);
+    return [...this.watches.values()].filter(t => t.id === id).map(t => t.path);
   }
 
-  private resolveMissing(paths: Iterable<string>): void {
-    for (const path of paths)
-      if (!this.idOf.has(path) && !this.asking.has(path))
-        void this.resolveAsync(path, this.resolving.signal);
+  private resolveMissing(watches: Iterable<RelayWatch>): void {
+    for (const watch of watches)
+      if (Object.isNull(watch.id) && !watch.isAsking)
+        void this.resolveAsync(watch);
   }
 
   private endLookups(): void {
     this.stopLookup?.();
     this.stopLookup = null;
-    this.lookups.clear();
     this.due.clear();
+    for (const watch of this.watches.values())
+      watch.tries = 0;
   }
 
-  private planLookup(path: string): void {
-    const tries: number = this.lookups.get(path) ?? 0;
-    if (!this.isAuthenticated || tries >= Resources.relayLookupLimit)
+  private planLookup(watch: RelayWatch): void {
+    if (!this.isAuthenticated || watch.tries >= Resources.relayLookupLimit)
       return;
-    this.lookups.set(path, tries + 1);
-    this.due.add(path);
+    const delay: number = this.delayAfter(watch.tries);
+    watch.tries++;
+    this.due.add(watch);
     if (!Object.isNull(this.stopLookup))
       return;
-    this.stopLookup = this.timers.start(this.delayAfter(tries), () => {
+    this.stopLookup = this.timers.start(delay, () => {
       this.stopLookup = null;
-      const due: readonly string[] = [...this.due];
+      const due: readonly RelayWatch[] = [...this.due];
       this.due.clear();
       this.resolveMissing(due);
     });
   }
 
-  private async resolveAsync(path: string, signal: AbortSignal): Promise<void> {
-    this.asking.add(path);
+  private async resolveAsync(watch: RelayWatch): Promise<void> {
+    const { path, signal } = watch;
+    watch.isAsking = true;
     let id: string | null = null;
     try {
       id = await this.ids.idOfAsync(path, signal);
@@ -281,15 +276,13 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     }
     if (signal.aborted)
       return;
-    this.asking.delete(path);
-    if (!this.watches.has(path))
-      return;
+    watch.isAsking = false;
     if (Object.isNull(id)) {
-      this.planLookup(path);
+      this.planLookup(watch);
       return;
     }
     const isCovered: boolean = this.pathsOf(id).some(t => this.covered.has(t));
-    this.idOf.set(path, id);
+    watch.id = id;
     if (isCovered)
       this.cover([id]);
     else if (this.isAuthenticated)
@@ -299,11 +292,11 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private authenticated(): void {
     this.isAuthenticated = true;
     this.attempts = 0;
-    const ids: string[] = [...new Set<string>(this.idOf.values())];
+    const ids: string[] = [...new Set<string>([...this.watches.values()].flatMap(t => Object.isNull(t.id) ? [] : [t.id]))];
     if (ids.length > 0)
       this.subscribe(ids);
     this.listener.connected();
-    this.resolveMissing(this.watches.keys());
+    this.resolveMissing(this.watches.values());
   }
 
   private subscribe(ids: readonly string[]): void {
@@ -311,7 +304,15 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   private subscribed(reader: JsonReader): void {
-    this.cover(reader.readStringArray(Resources.relayRepositoriesField));
+    const accepted: readonly string[] = reader.readStringArray(Resources.relayRepositoriesField);
+    this.refuse(reader.readStringArray(Resources.relayRefusedField));
+    this.cover(accepted);
+  }
+
+  private refuse(ids: readonly string[]): void {
+    const removed: readonly string[] = ids.flatMap(t => this.pathsOf(t)).filter(t => this.covered.delete(t));
+    if (removed.length > 0)
+      this.listener.coverageChanged([...this.covered]);
   }
 
   private cover(ids: readonly string[]): void {

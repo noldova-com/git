@@ -102,6 +102,7 @@ export class Resources {
   public static readonly relayServerField: string = "server";
   public static readonly relayTokenField: string = "token";
   public static readonly relayRepositoriesField: string = "repositories";
+  public static readonly relayRefusedField: string = "refused";
   public static readonly relayRepositoryField: string = "repository";
   public static readonly relayKindField: string = "kind";
   public static readonly relayPullRequestField: string = "pullRequest";

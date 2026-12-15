@@ -365,6 +365,49 @@ describe("GitHubEventsRelay", () => {
     assert.deepEqual([delays, test.timers.started.slice(3).map(t => t.delay)], [[6_000, 11_000, 21_000], [11_000]]);
   });
 
+  it("cancels a lookup whose watch ended, so its late answer takes no try from the same path watched again", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+    const stale: Pending<string | null> = new Pending<string | null>();
+    const current: Pending<string | null> = new Pending<string | null>();
+    test.ids.ids.set("octocat/later", stale);
+    test.relay.watch("octocat/later");
+    test.relay.unwatch("octocat/later");
+    test.ids.ids.set("octocat/later", current);
+    test.relay.watch("octocat/later");
+    const aborted: readonly boolean[] = test.ids.signals.slice(-2).map(t => t.aborted);
+    test.ids.ids.set("octocat/later", null);
+    stale.reject(new RangeError("stale"));
+    current.resolve(null);
+    await Settle.allAsync();
+    const asked: number = test.ids.asked.length;
+    for (let index = 0; index < 4; index++) {
+      test.timers.fire();
+      await Settle.allAsync();
+    }
+    test.ids.ids.set("octocat/later", "42");
+    test.timers.fire();
+    await Settle.allAsync();
+
+    assert.deepEqual([aborted, test.logged], [[true, false], []]);
+    assert.deepEqual([test.ids.asked.length - asked, test.timers.started.map(t => t.delay)], [5, [6_000, 11_000, 21_000, 41_000, 81_000]]);
+    assert.deepEqual(test.sockets.last.sent.at(-1), { subscribe: { server: "github.com", repositories: ["42"] } });
+  });
+
+  it("uncovers a repository the relay refuses after a late answer for its ended watch had covered it", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world", "octocat/spoon-knife");
+    test.relay.unwatch("octocat/hello-world");
+    test.relay.watch("octocat/hello-world");
+    await Settle.allAsync();
+
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269", "1300192"], refused: [] } });
+    const late: readonly boolean[] = [test.relay.covers("octocat/hello-world"), test.relay.covers("octocat/spoon-knife")];
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: [], refused: ["1296269"] } });
+
+    assert.deepEqual([late, test.relay.covers("octocat/hello-world"), test.relay.covers("octocat/spoon-knife")], [[true, true], false, true]);
+  });
+
   it("follows two paths of one repository by its one id, whichever is read first, and unsubscribes it only after the last of them goes", async () => {
     const test: RelayCase = new RelayCase();
     const late: Pending<string | null> = new Pending<string | null>();
