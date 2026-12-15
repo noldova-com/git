@@ -225,11 +225,12 @@ The Clone dialog lists the repositories of one account the person picks, and sea
 
 ## What reaches GitHub for pushed branches
 
-An app that knows which branches were pushed finds their open pull requests with one read for each repository; the read only reads and doesn't ask the person.
+An app that knows which branches were pushed finds their open pull requests with one read for each repository, and reads a pull request's commits when its head commit isn't one the app knows; the reads only read and don't ask the person.
 
 | Read | What it sends and keeps |
 |---|---|
-| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page and branch names reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
+| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page, branch names and head commit reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
+| `git-github.readPullRequestCommitIds` | Only for a repository on a host the module is signed in to: one request for the first 100 commits of the pull request the app names, with the token of the account chosen for that repository. Only the commits' hashes reach the window, and none when the page is full. The module's cache keeps GitHub's whole answer, with the commits' messages and authors, as for `readPullRequestHeads`. |
 
 ## What reaches Azure DevOps for stacks
 

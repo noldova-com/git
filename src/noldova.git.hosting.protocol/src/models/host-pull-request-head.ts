@@ -15,26 +15,31 @@ import { HostReference } from "./host-reference.ts";
 
 export class HostPullRequestHead {
   private static readonly FIELDS: readonly string[] = [Resources.referenceField, Resources.titleField, Resources.urlField, Resources.headBranchField,
-    Resources.baseBranchField];
+    Resources.baseBranchField, Resources.headCommitField];
 
   public readonly reference: HostReference;
   public readonly title: string;
   public readonly url: string;
   public readonly headBranch: string;
   public readonly baseBranch: string | null;
+  public readonly headCommit: string | null;
 
-  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader) {
+  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader,
+    headCommit: string | null = null) {
     FieldCheck.requireText(title, Resources.titleField, reader);
     FieldCheck.requireHttps(url, Resources.urlField, reader);
     FieldCheck.requireText(headBranch, Resources.headBranchField, reader);
     if (!Object.isNull(baseBranch))
       FieldCheck.requireText(baseBranch, Resources.baseBranchField, reader);
+    if (!Object.isNull(headCommit))
+      FieldCheck.requireCommit(headCommit, Resources.headCommitField, reader);
 
     this.reference = reference;
     this.title = title;
     this.url = url;
     this.headBranch = headBranch;
     this.baseBranch = baseBranch;
+    this.headCommit = headCommit;
   }
 
   public static fromJson(value: unknown, path?: string): HostPullRequestHead {
@@ -47,7 +52,8 @@ export class HostPullRequestHead {
       reader.readString(Resources.urlField),
       reader.readString(Resources.headBranchField),
       reader.readNullableString(Resources.baseBranchField),
-      reader);
+      reader,
+      reader.hasField(Resources.headCommitField) ? reader.readString(Resources.headCommitField) : null);
   }
 
   public toJson(): JsonObject {
@@ -56,7 +62,8 @@ export class HostPullRequestHead {
       [Resources.titleField]: this.title,
       [Resources.urlField]: this.url,
       [Resources.headBranchField]: this.headBranch,
-      [Resources.baseBranchField]: this.baseBranch
+      [Resources.baseBranchField]: this.baseBranch,
+      ...Object.isNull(this.headCommit) ? {} : { [Resources.headCommitField]: this.headCommit }
     };
   }
 }

@@ -481,6 +481,10 @@ export class Resources {
     return `issues/${number}`;
   }
 
+  public static formatPullCommitsPath(number: number, count: number): string {
+    return `${Resources.formatPullPath(number)}/commits?per_page=${count}`;
+  }
+
   public static formatPullPath(number: number): string {
     return `${Resources.pullsPath}/${number}`;
   }

@@ -55,6 +55,7 @@ export { HostPerson } from "../models/host-person.ts";
 export { HostPolicy } from "../models/host-policy.ts";
 export { HostPullRequest } from "../models/host-pull-request.ts";
 export { HostPullRequestCommit } from "../models/host-pull-request-commit.ts";
+export { HostPullRequestCommitIds } from "../models/host-pull-request-commit-ids.ts";
 export { HostPullRequestCommits } from "../models/host-pull-request-commits.ts";
 export { HostPullRequestConflicts } from "../models/host-pull-request-conflicts.ts";
 export { HostPullRequestFile } from "../models/host-pull-request-file.ts";

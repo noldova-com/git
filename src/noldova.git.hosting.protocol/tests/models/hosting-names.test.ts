@@ -63,6 +63,10 @@ describe("HostingNames", () => {
       ["git-github.readPullRequestHeads", "git-azure-devops.readPullRequestHeads"]);
   });
 
+  it("names the read of a pull request's commit ids after the host module's id", () => {
+    assert.equal(HostingNames.nameOf("git-github", HostingNames.readPullRequestCommitIdsMethod), "git-github.readPullRequestCommitIds");
+  });
+
   it("names the review request read after the host module's id", () => {
     assert.deepEqual(["git-github", "git-azure-devops"].map(t => HostingNames.nameOf(t, HostingNames.readReviewRequestsMethod)),
       ["git-github.readReviewRequests", "git-azure-devops.readReviewRequests"]);
