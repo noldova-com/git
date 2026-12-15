@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.54
+
+- Staging one new line of a reworked block puts it where the file has it. It used to go after the block's old lines, even when the file has it before them. A chosen line goes before, after or in the place of the old line it came from, by the rule the diff view lines up a reworked line by, from `@noldova/diff` 0.0.4. Where lines are as alike in more than one way and the chosen line's place depends on which, or the block is too large to compare, nothing is staged and the message says why. Unstaging follows the same rule (#636, #599).
+- `@noldova/git` depends on `@noldova/diff` 0.0.4, and `@noldova/git.window` takes the code editor's packages from 0.0.12 and the kit, `@noldova/ui.components.angular`, from 0.0.87 (#636).
+
 ## 0.0.53
 
 - In a narrow dock, a file several folders deep keeps its line counts and status letter whole, inside its row. They used to run past the row's end and were cut. Each row gives up only as much of its indent as its own counts need, so rows that fit keep their whole indent, and a file's open diff still starts where its row does. A conflict's text that doesn't fit ends in an ellipsis before the letter. This holds in the Git view, in a diff's files and in a pull request's files (#620, #590).
