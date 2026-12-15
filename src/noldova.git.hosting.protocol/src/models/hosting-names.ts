@@ -34,6 +34,7 @@ export class HostingNames {
   public static readonly readWorkItemsMethod: string = "readWorkItems";
   public static readonly updateWorkItemMethod: string = "updateWorkItem";
   public static readonly readPullRequestsMethod: string = "readPullRequests";
+  public static readonly readPullRequestHeadsMethod: string = "readPullRequestHeads";
   public static readonly readReviewRequestsMethod: string = "readReviewRequests";
   public static readonly readRepositoriesMethod: string = "readRepositories";
   public static readonly searchRepositoriesMethod: string = "searchRepositories";

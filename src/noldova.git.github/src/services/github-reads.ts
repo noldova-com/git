@@ -12,7 +12,8 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBuild, HostChanges, HostCheck,
   HostComment, HostCommit, HostCommitComments, HostItem,
-  HostPerson, HostPullRequest, HostPullRequestList, HostPullRequestRow, HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
+  HostPerson, HostPullRequest, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
+  HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
   type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
@@ -130,6 +131,24 @@ export class GitHubReads {
       return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);
     });
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
+  }
+
+  public async readPullRequestHeadsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
+    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (Object.isNull(token))
+      return HostPullRequestHeads.signedOut();
+    if (!this.tokens.serves(query.host) || Object.isNull(repository))
+      return new HostPullRequestHeads([], false);
+    const heads: HostPullRequestHeads = await this.askAsync(token, async () => {
+      const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.openPullHeadsPath), token, signal);
+      if (Object.isNull(pulls))
+        return new HostPullRequestHeads([], false);
+      const rows: readonly HostPullRequestHead[] = GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField)
+        .map(t => GitHubReads.headOf(repository, t)));
+      return new HostPullRequestHeads(rows, rows.length === HostPullRequestHeads.maximumRows);
+    });
+    return this.tokens.holds(token) ? heads : HostPullRequestHeads.signedOut();
   }
 
   public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {
@@ -444,6 +463,21 @@ export class GitHubReads {
       return new HostRepositoryList(rows, true);
     });
     return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
+  }
+
+  private static headOf(repository: GitHubRepository, pull: JsonReader): HostPullRequestHead {
+    const base: JsonReader = pull.readObject(Resources.baseField);
+    return new HostPullRequestHead(repository.referenceOf(pull.readInteger(Resources.numberField)), pull.readString(Resources.titleField),
+      pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(pull.readObject(Resources.headField), base), base.readString(Resources.refField));
+  }
+
+  private static headBranchOf(head: JsonReader, base: JsonReader): string {
+    const branch: string = head.readString(Resources.refField);
+    const source: JsonReader | null = head.readNullableObject(Resources.repoField);
+    if (Object.isNull(source))
+      return Resources.formatForkBranch(Resources.ghostLogin, branch);
+    const name: string = source.readString(Resources.fullNameField);
+    return name === base.readObject(Resources.repoField).readString(Resources.fullNameField) ? branch : Resources.formatForkBranch(name, branch);
   }
 
   private static repositoryOf(item: JsonReader): HostRepository {

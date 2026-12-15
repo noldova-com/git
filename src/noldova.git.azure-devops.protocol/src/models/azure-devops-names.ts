@@ -25,7 +25,7 @@ export class AzureDevOpsNames {
   public static readonly readAuthorAvatarMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readAuthorAvatarMethod);
   public static readonly readPersonAvatarMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readPersonAvatarMethod);
   public static readonly readPullRequestsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readPullRequestsMethod);
-  public static readonly readPullRequestHeadsMethod: string = "git-azure-devops.readPullRequestHeads";
+  public static readonly readPullRequestHeadsMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readPullRequestHeadsMethod);
   public static readonly readPullRequestCommitsMethod: string = "git-azure-devops.readPullRequestCommits";
   public static readonly readPullRequestUpdatesMethod: string = "git-azure-devops.readPullRequestUpdates";
   public static readonly readPullRequestChangesMethod: string = "git-azure-devops.readPullRequestChanges";
