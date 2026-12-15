@@ -522,8 +522,9 @@ The GitHub module's runtime part keeps one WebSocket to Noldova's events relay w
 It authenticates with the read-only user token of Noldova's events app, a GitHub App apart from the sign-in's OAuth app, which the person turns on under Live updates in Settings, GitHub, with the same device sign-in and its own secret, `git-github.eventsSignIn`; the accounts' tokens, which can write, never leave the main process.
 GitHub's token for that app lasts 8 hours, so the module renews it before it connects when less than 5 minutes are left, or when GitHub refuses it, and keeps the new one; a renewal GitHub refuses signs the events sign-in out.
 It subscribes each watched repository by its GitHub id, which it reads with the person's sign-in, and publishes each notice as `git-github.eventsNoticed` and, each time the covered repositories change or it connects, a `HostEventsState` as `git-github.eventsChanged`; a window that sees the connection count grow tells its listeners to read everything again, since changes may have been missed.
-The relay ends each connection after an hour, so it reads anew what the person can see; the module connects again as after a drop.
-A dropped connection is tried again after 1 second, doubling up to 5 minutes, each wait between half and all of that at random.
+The relay ends each connection after an hour, so it reads anew what the person can see; the module connects again after a random wait of up to 10 seconds.
+When the relay says that the person can read more repositories than it takes, the state's `isOverLimit` says so, the Live updates row shows it, and GitHub is read at intervals; the module tries the relay again as after a drop.
+A dropped connection is tried again after 1 second and a random part of 10 seconds, which doubles with each try up to 5 minutes, so that a relay or GitHub that was away doesn't get every app back at once.
 While the events app's client id or the relay's address in `GitHubNames` is empty, as until they exist, the methods follow nothing, the events sign-in answers null and the Live updates row doesn't show.
 
 ## Signing in to and reading Azure DevOps

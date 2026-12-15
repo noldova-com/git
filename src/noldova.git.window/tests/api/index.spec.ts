@@ -42,6 +42,8 @@ import { GitAgents } from "../../src/app/services/git-agents.ts";
 import { GitCommitPrefixes } from "../../src/app/services/git-commit-prefixes.ts";
 import { GitCounts } from "../../src/app/services/git-counts.ts";
 import { GitHostEvents } from "../../src/app/services/git-host-events.ts";
+import { GitNoticedRead } from "../../src/app/services/git-noticed-read.ts";
+import { GitReadPace } from "../../src/app/models/git-read-pace.ts";
 import { GitLinkReferences } from "../../src/app/services/git-link-references.ts";
 import { GitPullRequests } from "../../src/app/services/git-pull-requests.ts";
 import { GitRepositoryLink } from "../../src/app/models/git-repository-link.ts";
@@ -59,11 +61,11 @@ describe("api", () => {
     expect(api.windowPart.moduleId).toBe("git");
   });
 
-  it("exports the folder provider, the host rows and accounts, the agent runs, the commit prefixes, the counts' words, the focus keeper, the check poll, the pull request lists, branch pull requests and commit comments, the repository panel's host rows, the host events, the workspaces, the repositories opened lately, the history selection, the detail view, the Dashboard for a host's placeholder, the diff's files view, the pull request page's Commits, Files and Conflicts tabs and the file line its Files tab reveals, its comment threads and the thread line they go to, the parts an app may take, the provider's exception and the exceptions' base, and nothing else", () => {
+  it("exports the folder provider, the host rows and accounts, the agent runs, the commit prefixes, the counts' words, the focus keeper, the check poll, the pull request lists, branch pull requests and commit comments, the repository panel's host rows, the host events and the reads they cause, the workspaces, the repositories opened lately, the history selection, the detail view, the Dashboard for a host's placeholder, the diff's files view, the pull request page's Commits, Files and Conflicts tabs and the file line its Files tab reveals, its comment threads and the thread line they go to, the parts an app may take, the provider's exception and the exceptions' base, and nothing else", () => {
     expect(Object.fromEntries(Object.entries(api))).toEqual({
       CheckPoll, FocusKeeper, GitActionNotices, GitAgentRow, GitAgentState, GitAgents, GitAvatars, GitBranchPullRequest, GitCommitComments, GitCommitPrefixes, GitCounts, GitDashboardComponent, GitDetailView, GitDiffFilesComponent, GitFileLine, GitFolder, GitFolderProvidedException, GitHistorySelection, GitHostAccounts, GitHostCard,
-      GitHostCardState, GitHostEvents, GitHostFeature, GitHostRows, GitLinkReferences, GitPart, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent,
-      GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequests, GitPullRequestsState, GitRecentRepositories,
+      GitHostCardState, GitHostEvents, GitHostFeature, GitHostRows, GitLinkReferences, GitNoticedRead, GitPart, GitPullRequestCommitsComponent, GitPullRequestConflictsComponent, GitPullRequestFilesComponent,
+      GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequests, GitPullRequestsState, GitReadPace, GitRecentRepositories,
       GitPullRequestThreadsComponent, GitRepositoryLink, GitRepositoryLinks, GitViewOptions, GitWindowException, GitWorkspaces, ThreadLine, windowPart
     });
     expect(new api.GitFolderProvidedException()).toBeInstanceOf(api.GitWindowException);

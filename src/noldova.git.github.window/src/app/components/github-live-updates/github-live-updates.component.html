@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
       @if (current.deviceCode; as code) {
         <p class="nol-git-github-setting-note">{{ resources.formatCodeNote(code.verificationUri, code.userCode, copiedCode() === code.userCode) }}</p>
       } @else if (current.account; as account) {
-        <p class="nol-git-github-setting-note">{{ resources.formatLiveUpdatesOn(account.login) }}</p>
+        <p class="nol-git-github-setting-note">{{ isOverLimit() ? resources.formatLiveUpdatesOverLimit(account.login) : resources.formatLiveUpdatesOn(account.login) }}</p>
       } @else if (failureOf(current); as failure) {
         <div class="nol-git-github-banner" role="alert">
           <span class="material-symbols-rounded nol-git-github-banner-icon" aria-hidden="true">{{ resources.failureIcon }}</span>

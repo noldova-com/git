@@ -88,6 +88,7 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly coveredField: string = "covered";
   public static readonly connectionsField: string = "connections";
+  public static readonly isOverLimitField: string = "isOverLimit";
   public static readonly previousPathField: string = "previousPath";
   public static readonly maximumCommitComments: number = 100;
   public static readonly commitCommentsExpected: string = "at most 100 comments";

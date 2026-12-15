@@ -149,6 +149,10 @@ export class HeardRelay implements IRelayListener {
     this.heard.push("connected");
   }
 
+  public limitReached(): void {
+    this.heard.push("limit");
+  }
+
   public coverageChanged(covered: readonly string[]): void {
     this.heard.push(`covered ${covered.join(" ")}`);
   }

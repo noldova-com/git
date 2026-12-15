@@ -51,7 +51,7 @@ class QuietListener implements IHostEventsListener {
   public noticed(_key: HostEventKey): void {
   }
 
-  public reconnected(_host: string): void {
+  public covered(_host: string, _path: string): void {
   }
 }
 

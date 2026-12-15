@@ -205,6 +205,10 @@ export class Resources {
     return `On as ${login}. Repositories where Noldova's events app is installed refresh as soon as GitHub reports a change.`;
   }
 
+  public static formatLiveUpdatesOverLimit(login: string): string {
+    return `On as ${login}, but GitHub is read every few minutes instead: ${login} can read more repositories through Noldova's events app than live updates can take.`;
+  }
+
   public static formatRequestFailed(method: string, reason: string): string {
     return `The GitHub module's ${method} request failed: ${reason}`;
   }
@@ -219,6 +223,10 @@ export class Resources {
 
   public static formatPullRequestLabel(number: number): string {
     return `#${number}`;
+  }
+
+  public static formatRepositoryPath(owner: string, repository: string): string {
+    return `${owner}/${repository}`;
   }
 
   public static formatRemoteKey(host: string, path: string): string {

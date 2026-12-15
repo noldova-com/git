@@ -32,7 +32,7 @@ describe("GitHubNames", () => {
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
         GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.readRunMethod,
-        GitHubNames.readCommitMethod, GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod, GitHubNames.readEventsSignInMethod,
+        GitHubNames.readCommitMethod, GitHubNames.watchEventsMethod, GitHubNames.unwatchEventsMethod, GitHubNames.readEventsSignInMethod, GitHubNames.readEventsStateMethod,
         GitHubNames.startEventsSignInMethod, GitHubNames.cancelEventsSignInMethod, GitHubNames.signOutEventsMethod]);
     assert.deepEqual([GitHubNames.readAccountsMethod, GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod,
       GitHubNames.useFolderMethod, GitHubNames.signInWithTokenMethod], ["git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount",

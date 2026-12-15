@@ -15,6 +15,8 @@ import type { LinkReference } from "@noldova/ui.components.angular";
 export class GitHubReferenceRead {
   private readonly shown: WritableSignal<LinkReference | null>;
   private attempt: number = 0;
+  private isAnswered: boolean = false;
+  private isOpenAnswer: boolean = true;
 
   public readonly reference: HostReference | HostActivityReference;
   public readonly pending: LinkReference;
@@ -29,6 +31,10 @@ export class GitHubReferenceRead {
     return this.shown.asReadonly();
   }
 
+  public get isOpen(): boolean {
+    return this.isOpenAnswer;
+  }
+
   public start(): number {
     if (Object.isNull(this.shown()))
       this.shown.set(this.pending);
@@ -37,13 +43,25 @@ export class GitHubReferenceRead {
 
   public stop(): void {
     this.attempt++;
+    this.isAnswered = false;
+    this.isOpenAnswer = true;
     this.shown.set(null);
   }
 
-  public show(attempt: number, item: LinkReference | null): boolean {
+  public show(attempt: number, item: LinkReference | null, isOpen: boolean = true): boolean {
     if (attempt !== this.attempt)
       return false;
+    this.isAnswered = true;
+    this.isOpenAnswer = isOpen;
     this.shown.set(item);
+    return true;
+  }
+
+  public fail(attempt: number): boolean {
+    if (attempt !== this.attempt)
+      return false;
+    if (!this.isAnswered)
+      this.shown.set(null);
     return true;
   }
 }

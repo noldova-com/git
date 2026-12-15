@@ -153,7 +153,12 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     this.log(Resources.formatRelayClosed(code));
     if (code === Resources.relayCloseRefused && !Object.isNull(this.sentToken))
       this.token.recheck(this.sentToken);
-    this.retry(this.connecting.signal);
+    if (code === Resources.relayCloseTooMany)
+      this.listener.limitReached();
+    if (code === Resources.relayCloseAgain)
+      this.wait(Resources.relayAgainWait * this.timers.random(), this.connecting.signal);
+    else
+      this.retry(this.connecting.signal);
   }
 
   private disconnect(): void {
@@ -202,8 +207,12 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   }
 
   private retry(signal: AbortSignal): void {
-    const delay: number = Math.min(Resources.relayLongestWait, Resources.relayFirstWait * 2 ** this.attempts) * (0.5 + this.timers.random() / 2);
+    const spread: number = Math.min(Resources.relayLongestSpread, Resources.relayFirstSpread * 2 ** this.attempts);
     this.attempts++;
+    this.wait(Resources.relayShortestWait + spread * this.timers.random(), signal);
+  }
+
+  private wait(delay: number, signal: AbortSignal): void {
     this.stopTimer = this.timers.start(delay, () => {
       this.stopTimer = null;
       void this.connectAsync(signal);

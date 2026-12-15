@@ -8,10 +8,11 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { DeviceCode, HostAccount, HostSignIn, SignInFailure } from "@noldova/git.hosting.protocol";
+import { DeviceCode, HostAccount, HostEventsState, HostSignIn, SignInFailure } from "@noldova/git.hosting.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it } from "vitest";
@@ -44,8 +45,9 @@ class Page {
     return writer instanceof ClipboardWriterFixture ? writer.texts : [];
   }
 
-  public async openAsync(first: HostSignIn | null): Promise<this> {
+  public async openAsync(first: HostSignIn | null, state: JsonObject | null = new HostEventsState("github.com", [], 0).toJson()): Promise<this> {
     this.requests.answer(GitHubNames.readEventsSignInMethod, Object.isNull(first) ? null : first.toJson());
+    this.requests.always(GitHubNames.readEventsStateMethod, state);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
     this.fixture = TestBed.createComponent(GitHubLiveUpdatesComponent);
     await this.settleAsync();
@@ -101,8 +103,47 @@ describe("GitHubLiveUpdatesComponent", () => {
       "Turn off"]);
     expect([page.clipboard, page.context.callsOf("openLinkAsync")])
       .toEqual([["WDJB-MJHT"], [["https://github.com/login/device", { place: LinkPlace.System }]]]);
-    expect(page.requests.methods).toEqual([GitHubNames.readEventsSignInMethod, GitHubNames.startEventsSignInMethod, GitHubNames.signOutEventsMethod]);
+    expect(page.requests.methods).toEqual([GitHubNames.readEventsSignInMethod, GitHubNames.readEventsStateMethod, GitHubNames.startEventsSignInMethod, GitHubNames.signOutEventsMethod]);
     expect(page.texts("button .nol-button-label")).toEqual(["Turn on"]);
+  });
+
+  it("says that live updates can't take all of the person's repositories, from its first read and from each change", async () => {
+    const [over, connected] = [new HostEventsState("github.com", [], 0, true).toJson(), new HostEventsState("github.com", [], 1).toJson()];
+    const page = await new Page().openAsync(signedIn, over);
+    const notes = [page.texts("p")];
+    for (const state of [connected, over, { host: "github.com" }]) {
+      page.context.raiseEvent(GitHubNames.eventsChangedEvent, state);
+      await page.settleAsync();
+      notes.push(page.texts("p"));
+    }
+
+    const on = "On as octocat. Repositories where Noldova's events app is installed refresh as soon as GitHub reports a change.";
+    const limited = "On as octocat, but GitHub is read every few minutes instead: octocat can read more repositories through Noldova's events app than live updates can take.";
+    expect(notes).toEqual([[limited], [on], [limited], [limited]]);
+    expect(page.logs.map(t => String(t).split(":")[0])).toEqual([`The GitHub module's ${GitHubNames.eventsChangedEvent} event couldn't be read`]);
+  });
+
+  it("keeps a change it heard before its first read was answered, and shows the row when that read fails or answers nothing", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readEventsSignInMethod, signedIn.toJson());
+    const answer = page.requests.hold(GitHubNames.readEventsStateMethod);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: page.context }] });
+    page.fixture = TestBed.createComponent(GitHubLiveUpdatesComponent);
+    page.fixture.detectChanges();
+    await Promise.resolve();
+    page.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", [], 0, true).toJson());
+    answer(new HostEventsState("github.com", [], 0).toJson());
+    await page.settleAsync();
+    expect(page.texts("p")[0]).toContain("but GitHub is read every few minutes instead");
+
+    TestBed.resetTestingModule();
+    const failed = new Page();
+    failed.requests.fail(GitHubNames.readEventsStateMethod, new WindowFailure("Not connected."));
+    await failed.openAsync(signedIn);
+    expect([failed.texts("p")[0]?.startsWith("On as octocat."), failed.logs.length]).toEqual([true, 1]);
+
+    TestBed.resetTestingModule();
+    expect((await new Page().openAsync(signedIn, null)).texts("p")[0]?.startsWith("On as octocat.")).toBe(true);
   });
 
   it("cancels a waiting sign-in, and shows why the last one ended", async () => {

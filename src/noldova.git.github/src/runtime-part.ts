@@ -161,7 +161,7 @@ export class RuntimePart implements IRuntimePart {
     context.publishService(GitHubNames.accessService, new GitHubAccess(accounts,
       new GitHubFolderUsers(() => context.getService(GitNames.repositoriesService, GitRepositories))));
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
-    const events = new GitHubEvents(context, this.options, new GitHubDeviceFlow(fetcher, avatars, this.options.clientId, null),
+    const events = new GitHubEvents(context, this.options, new GitHubDeviceFlow(fetcher, avatars, this.options.clientId, null), reads,
       new GitHubRepositoryIds(api, accounts), this.sockets, this.timers);
     this.context = context;
     this.accounts = accounts;

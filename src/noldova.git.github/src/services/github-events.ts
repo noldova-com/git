@@ -21,6 +21,7 @@ import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
 import type { GitHubDeviceFlow } from "./github-device-flow.ts";
 import { GitHubEventsRelay } from "./github-events-relay.ts";
+import type { GitHubReads } from "./github-reads.ts";
 import { GitHubSignIn } from "./github-sign-in.ts";
 import { RelayPublisher } from "./relay-publisher.ts";
 import { RelayWatches } from "./relay-watches.ts";
@@ -30,19 +31,22 @@ export class GitHubEvents {
   private readonly options: EventsOptions;
   private readonly signInChanged: EventChannel;
   private readonly signIn: GitHubSignIn;
+  private readonly publisher: RelayPublisher;
   private readonly relay: GitHubEventsRelay;
   private readonly watches: RelayWatches = new RelayWatches();
   private isSignedIn: boolean = false;
 
-  public constructor(context: IRuntimePartContext, options: EventsOptions, flow: GitHubDeviceFlow, ids: IRepositoryIds, sockets: IRelaySockets,
-    timers: IRelayTimers) {
+  public constructor(context: IRuntimePartContext, options: EventsOptions, flow: GitHubDeviceFlow, reads: GitHubReads, ids: IRepositoryIds,
+    sockets: IRelaySockets, timers: IRelayTimers) {
     this.options = options;
     this.signInChanged = context.declareEvent(GitHubNames.eventsSignInChangedEvent);
-    const publisher = new RelayPublisher(context.declareEvent(GitHubNames.eventsNoticedEvent), context.declareEvent(GitHubNames.eventsChangedEvent));
+    this.publisher = new RelayPublisher(context.declareEvent(GitHubNames.eventsNoticedEvent), context.declareEvent(GitHubNames.eventsChangedEvent),
+      reads);
     this.signIn = new GitHubSignIn(flow, context.secrets, context.appWindows, context.log, t => this.changed(t), Resources.eventsSignInSecret);
-    this.relay = new GitHubEventsRelay(options.relayAddress, sockets, new SignInEventsToken(this.signIn), ids, timers, publisher,
+    this.relay = new GitHubEventsRelay(options.relayAddress, sockets, new SignInEventsToken(this.signIn), ids, timers, this.publisher,
       t => context.log.write(t));
     context.registerMethod(GitHubNames.readEventsSignInMethod, { handleAsync: () => Promise.resolve(this.options.isOn ? this.signIn.current.toJson() : null) });
+    context.registerMethod(GitHubNames.readEventsStateMethod, { handleAsync: () => Promise.resolve(this.options.isOn ? this.publisher.state.toJson() : null) });
     context.registerMethod(GitHubNames.startEventsSignInMethod, { handleAsync: async () => (await this.onSignIn().startAsync()).toJson() });
     context.registerMethod(GitHubNames.cancelEventsSignInMethod, { handleAsync: () => Promise.resolve(this.onSignIn().cancel().toJson()) });
     context.registerMethod(GitHubNames.signOutEventsMethod, { handleAsync: async () => (await this.onSignIn().signOutAsync()).toJson() });

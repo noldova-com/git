@@ -124,7 +124,7 @@ describe("RuntimePart", () => {
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
-      "git-github.useFolder", "git-github.signInWithToken", "git-github.readEventsSignIn", "git-github.startEventsSignIn", "git-github.cancelEventsSignIn",
+      "git-github.useFolder", "git-github.signInWithToken", "git-github.readEventsSignIn", "git-github.readEventsState", "git-github.startEventsSignIn", "git-github.cancelEventsSignIn",
       "git-github.signOutEvents", "git-github.watchEvents", "git-github.unwatchEvents"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson()]);
     assert.deepEqual([context.events.get("git-github.signInChanged"), github.urls()], [[waiting, HostSignIn.signedOut().toJson()], ["https://github.com/login/device/code"]]);

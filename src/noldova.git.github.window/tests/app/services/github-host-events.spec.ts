@@ -31,8 +31,8 @@ class HeardEvents implements IHostEventsListener {
     this.heard.push(`${this.name} ${key.path} ${key.kind} ${String(key.pullRequest)}`);
   }
 
-  public reconnected(host: string): void {
-    this.heard.push(`${this.name} reconnected ${host}`);
+  public covered(host: string, path: string): void {
+    this.heard.push(`${this.name} covered ${host}/${path}`);
   }
 }
 
@@ -94,7 +94,7 @@ describe("GitHubHostEvents", () => {
       "third octocat/spoon-knife Checks null"]);
   });
 
-  it("covers what the last state covers, and tells every listener once of a reconnect but not of the first connection", () => {
+  it("covers what the last state covers, and tells a repository's listeners each time its coverage begins", () => {
     const test: EventsCase = new EventsCase();
     const shared: HeardEvents = test.listener("shared");
     test.events.watch("github.com", "octocat/hello-world", shared);
@@ -108,9 +108,11 @@ describe("GitHubHostEvents", () => {
     test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", [], 1).toJson());
     test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.example.com", ["octocat/hello-world"], 5).toJson());
     test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world"], 2).toJson());
+    test.context.raiseEvent(GitHubNames.eventsChangedEvent, new HostEventsState("github.com", ["octocat/hello-world", "octocat/spoon-knife", "octocat/other"], 2).toJson());
     covered.push(test.events.covers("github.com", "octocat/hello-world"));
 
-    expect([covered, test.heard]).toEqual([[false, true, false, false, true], ["shared reconnected github.com", "other reconnected github.com"]]);
+    expect([covered, test.heard]).toEqual([[false, true, false, false, true], ["shared covered github.com/octocat/hello-world", "shared covered github.com/octocat/hello-world",
+      "shared covered github.com/octocat/spoon-knife", "other covered github.com/octocat/spoon-knife"]]);
   });
 
   it("logs an event it can't read and a watch the main process fails, and lets other errors through", async () => {
@@ -119,7 +121,7 @@ describe("GitHubHostEvents", () => {
     failing.requests.fail(GitHubNames.watchEventsMethod, new WindowFailure("The runtime stopped."));
     const thrower: IHostEventsListener = { noticed: () => {
       throw new RangeError("listener");
-    }, reconnected: () => undefined };
+    }, covered: () => undefined };
     test.events.watch("github.com", "octocat/hello-world", thrower);
 
     test.context.raiseEvent(GitHubNames.eventsNoticedEvent, { host: "github.com" });

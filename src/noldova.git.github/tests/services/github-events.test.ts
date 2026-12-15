@@ -65,13 +65,13 @@ describe("GitHubEvents", () => {
 
     for (const rig of rigs) {
       await rig.part.activateAsync(rig.context.fake);
-      answers.push(await rig.callAsync("git-github.readEventsSignIn"), await rig.callAsync("git-github.watchEvents", repository));
+      answers.push(await rig.callAsync("git-github.readEventsSignIn"), await rig.callAsync("git-github.readEventsState"), await rig.callAsync("git-github.watchEvents", repository));
       for (const name of ["git-github.startEventsSignIn", "git-github.cancelEventsSignIn", "git-github.signOutEvents"])
         answers.push(await rig.callAsync(name).then(() => null, (error: unknown) => error instanceof MethodFailureException ? error.failure.code : error));
       await rig.part.deactivateAsync();
     }
 
-    assert.deepEqual(answers, Array.from({ length: 3 }, () => [null, null, FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unavailable]).flat());
+    assert.deepEqual(answers, Array.from({ length: 3 }, () => [null, null, null, FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unavailable]).flat());
     assert.deepEqual(rigs.map(t => t.sockets.opened.length), [0, 0, 0]);
   });
 
@@ -120,8 +120,8 @@ describe("GitHubEvents", () => {
     assert.deepEqual([rig.sockets.opened.length, socket.address, stillOpen, socket.isClosed], [1, "wss://events.example.com/live", true, true]);
     assert.deepEqual(socket.sent, [{ authenticate: { v: 1, server: "github.com", token: "ghu_events" } },
       { subscribe: { server: "github.com", repositories: ["1296269"] } }, { unsubscribe: { server: "github.com", repositories: ["1296269"] } }]);
-    assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [{ host: "github.com", covered: [], connections: 1 },
-      { host: "github.com", covered: ["octocat/hello-world"], connections: 1 }, { host: "github.com", covered: [], connections: 1 }]);
+    assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [{ host: "github.com", covered: [], connections: 1, isOverLimit: false },
+      { host: "github.com", covered: ["octocat/hello-world"], connections: 1, isOverLimit: false }, { host: "github.com", covered: [], connections: 1, isOverLimit: false }]);
     assert.deepEqual(rig.context.events.get("git-github.eventsNoticed"),
       [{ host: "github.com", path: "octocat/hello-world", kind: "Checks", pullRequest: null, commit: null, run: null, issue: null }]);
   });
@@ -152,6 +152,36 @@ describe("GitHubEvents", () => {
 
     assert.deepEqual(states, ["SignedIn", "SignedOut"]);
     assert.deepEqual(rig.github.urls(), ["https://api.github.com/user", "https://api.github.com/user", "https://api.github.com/user"]);
+  });
+
+  it("says that the person can read more repositories than the relay takes, once, until it connects", async () => {
+    const rig: EventsRig = new EventsRig();
+    rig.keepEventsToken();
+    const user = { login: "octocat", name: null, avatar_url: null };
+    rig.github.answer(FakeGitHub.json(user), FakeGitHub.json(user));
+    await rig.part.activateAsync(rig.context.fake);
+    await Settle.allAsync();
+    await Settle.allAsync();
+    await rig.callAsync("git-github.watchEvents", repository);
+    const states: JsonValue[] = [];
+
+    for (const end of [4005, 4005, null]) {
+      await Settle.allAsync();
+      await Settle.allAsync();
+      rig.sockets.last.handler.opened();
+      if (Object.isNull(end))
+        rig.sockets.last.answer({ authenticated: { server: "github.com" } });
+      else {
+        rig.sockets.last.handler.closed(end);
+        rig.timers.fire();
+      }
+      states.push(await rig.callAsync("git-github.readEventsState"));
+    }
+    await rig.part.deactivateAsync();
+
+    const [over, connected] = [{ host: "github.com", covered: [], connections: 0, isOverLimit: true }, { host: "github.com", covered: [], connections: 1, isOverLimit: false }];
+    assert.deepEqual(states, [over, over, connected]);
+    assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [over, connected]);
   });
 
   it("refuses a watch whose payload isn't a repository query", async () => {

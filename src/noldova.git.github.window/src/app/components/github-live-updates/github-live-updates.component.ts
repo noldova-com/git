@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, LinkPlace, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { type DeviceCode, HostingProtocolException, HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
+import { type DeviceCode, HostEventsState, HostingProtocolException, HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { SignInNotice } from "../../models/sign-in-notice.ts";
@@ -30,10 +30,12 @@ export class GitHubLiveUpdatesComponent implements OnInit {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private events: number = 0;
+  private isStateHeard: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly signIn: WritableSignal<HostSignIn | null> = signal<HostSignIn | null>(null);
+  protected readonly isOverLimit: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly copiedCode: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
@@ -50,7 +52,8 @@ export class GitHubLiveUpdatesComponent implements OnInit {
 
   public ngOnInit(): void {
     this.destroyRef.onDestroy(this.context.onEvent(GitHubNames.eventsSignInChangedEvent, payload => this.changed(payload)));
-    void this.askAsync(GitHubNames.readEventsSignInMethod);
+    this.destroyRef.onDestroy(this.context.onEvent(GitHubNames.eventsChangedEvent, payload => this.stateChanged(payload)));
+    void this.openAsync();
   }
 
   protected failureOf(signIn: HostSignIn): SignInNotice | null {
@@ -105,6 +108,42 @@ export class GitHubLiveUpdatesComponent implements OnInit {
     }
     finally {
       done();
+    }
+  }
+
+  private async openAsync(): Promise<void> {
+    const done = this.tasks.add();
+    try {
+      if (!Object.isNull(await this.askAsync(GitHubNames.readEventsSignInMethod)))
+        await this.readStateAsync();
+    }
+    finally {
+      done();
+    }
+  }
+
+  private async readStateAsync(): Promise<void> {
+    try {
+      const answer: unknown = await this.context.requestAsync(GitHubNames.readEventsStateMethod, null);
+      if (!this.isStateHeard && !Object.isNull(answer))
+        this.isOverLimit.set(HostEventsState.fromJson(answer).isOverLimit);
+    }
+    catch (error) {
+      if (!(error instanceof WindowException))
+        throw error;
+      this.context.log(Resources.formatRequestFailed(GitHubNames.readEventsStateMethod, String(error)));
+    }
+  }
+
+  private stateChanged(payload: unknown): void {
+    try {
+      this.isOverLimit.set(HostEventsState.fromJson(payload).isOverLimit);
+      this.isStateHeard = true;
+    }
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
+        throw error;
+      this.context.log(Resources.formatEventUnread(GitHubNames.eventsChangedEvent, String(error)));
     }
   }
 

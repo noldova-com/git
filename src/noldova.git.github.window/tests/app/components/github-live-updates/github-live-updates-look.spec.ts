@@ -44,6 +44,7 @@ async function openAsync(mode: ThemeMode, events: HostSignIn | null): Promise<Co
   requests.answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, kim)]).toJson());
   requests.answer(GitHubNames.readSignInMethod, kim.toJson());
   requests.always(GitHubNames.readEventsSignInMethod, Object.isNull(events) ? null : events.toJson());
+  requests.always(GitHubNames.readEventsStateMethod, null);
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
   const fixture = TestBed.createComponent(DialogBodyComponent);
   await fixture.whenStable();

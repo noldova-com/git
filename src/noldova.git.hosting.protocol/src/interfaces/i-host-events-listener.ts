@@ -10,5 +10,5 @@ import type { HostEventKey } from "../models/host-event-key.ts";
 
 export interface IHostEventsListener {
   noticed(key: HostEventKey): void;
-  reconnected(host: string): void;
+  covered(host: string, path: string): void;
 }

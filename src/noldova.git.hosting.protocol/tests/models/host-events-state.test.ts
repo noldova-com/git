@@ -20,7 +20,8 @@ describe("HostEventsState", () => {
     const copied: HostEventsState = new HostEventsState("github.com", covered, 0);
     covered.push("octocat/later");
 
-    assert.deepEqual(state.toJson(), { host: "github.com", covered: ["octocat/hello-world", "octocat/spoon-knife"], connections: 2 });
+    assert.deepEqual(state.toJson(), { host: "github.com", covered: ["octocat/hello-world", "octocat/spoon-knife"], connections: 2, isOverLimit: false });
+    assert.equal(HostEventsState.fromJson(new HostEventsState("github.com", [], 0, true).toJson()).isOverLimit, true);
     assert.deepEqual(HostEventsState.fromJson(JSON.parse(JSON.stringify(state.toJson()))), state);
     assert.deepEqual([state.covers("octocat/spoon-knife"), state.covers("octocat/other"), copied.covered], [true, false, ["octocat/hello-world"]]);
   });
@@ -42,5 +43,6 @@ describe("HostEventsState", () => {
     assert.throws(() => HostEventsState.fromJson({ ...json, server: "github.com" }), { name: "HostingFieldException", field: "$.server" });
     assert.throws(() => HostEventsState.fromJson({ ...json, connections: -1 }, "$.state"), { name: "HostingFieldException", field: "$.state.connections" });
     assert.throws(() => HostEventsState.fromJson({ ...json, covered: [1] }), { name: "JsonException" });
+    assert.throws(() => HostEventsState.fromJson({ ...json, isOverLimit: "yes" }), { name: "JsonException" });
   });
 });

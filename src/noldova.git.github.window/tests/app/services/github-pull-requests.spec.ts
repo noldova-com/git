@@ -13,14 +13,15 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostCommitComments,
-  HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
+  HostEventKey, HostEventKind, HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
   RepositoryAccount, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
-import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
-import { describe, expect, it } from "vitest";
+import { GitBranchPullRequest, GitCommitComments, GitHostEvents, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubAccountList } from "../../../src/app/services/github-account-list.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
+import { NoticeSource } from "../../fixtures/notice-source.fixture.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
@@ -64,12 +65,15 @@ function untilAsync(answer: Signal<GitBranchPullRequest | null>, state: GitPullR
 }
 
 class Host {
+  private static made: readonly Host[] = [];
+
   public readonly context: FakeWindowPartContext = new FakeWindowPartContext();
   public readonly requests: RequestAnswers = new RequestAnswers(this.context);
   public readonly pullRequests: GitHubPullRequests = new GitHubPullRequests(this.context);
 
   public constructor() {
     this.requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
+    Host.made = [...Host.made, this];
   }
 
   public get reads(): readonly unknown[] {
@@ -87,6 +91,12 @@ class Host {
     return list;
   }
 
+  public static stopAll(): void {
+    for (const host of Host.made)
+      host.pullRequests.stop();
+    Host.made = [];
+  }
+
   public static untilAsync(list: Signal<GitPullRequestList | null>, state: GitPullRequestsState): Promise<void> {
     return Wait.until(() => {
       if (list()?.state !== state)
@@ -96,6 +106,10 @@ class Host {
 }
 
 describe("GitHubPullRequests", () => {
+  afterEach(() => {
+    Host.stopAll();
+  });
+
   it("claims github.com remotes only, names the host and the accounts page, leaves opening a row to the browser, and has no list before it reads", () => {
     const host = new Host();
     const claimed = ["github.com", "gitlab.com", "dev.azure.com", null]
@@ -607,5 +621,104 @@ describe("GitHubPullRequests", () => {
 
     expect(await rejected).toBe(unexpected);
     expect(host.context.callsOf("log")).toEqual([]);
+  });
+
+  describe("when host events tell of a change", () => {
+    const changed: HostPullRequestRow = new HostPullRequestRow(row.reference, "Export notes as Markdown", URL, false, 2, 3, 0, 0, "export-notes", "main");
+    let source: NoticeSource;
+    let withdraw: () => void;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      source = new NoticeSource();
+      withdraw = GitHostEvents.provide(new FakeWindowPartContext(), source);
+    });
+
+    afterEach(() => {
+      withdraw();
+      vi.useRealTimers();
+    });
+
+    function notice(kind: HostEventKind): void {
+      source.notice(new HostEventKey("github.com", "octocat/site", kind, kind === HostEventKind.Issue || kind === HostEventKind.Checks ? null : 752, null, null,
+        kind === HostEventKind.Issue ? 3 : null));
+    }
+
+    it("reads the list again without showing it as reading, for a pull request, its reviews or checks but not an issue, and keeps the rows when that read fails", async () => {
+      const host = new Host();
+      host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
+      const release = host.requests.hold(GitHubNames.readPullRequestsMethod);
+      host.requests.fail(GitHubNames.readPullRequestsMethod, new WindowFailure("GitHub didn't answer."));
+      const list = host.pullRequests.listFor(FOLDER, remote);
+      host.pullRequests.refresh(FOLDER, remote);
+      await vi.advanceTimersByTimeAsync(0);
+
+      notice(HostEventKind.Issue);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const afterIssue: number = host.reads.length;
+      notice(HostEventKind.Checks);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const during = list();
+      release(new HostPullRequestList([changed], false).toJson());
+      await vi.advanceTimersByTimeAsync(0);
+      const read = list();
+      notice(HostEventKind.Reviews);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect([afterIssue, host.reads.length]).toEqual([1, 3]);
+      expect(during).toEqual(GitPullRequestList.ready([shown]));
+      expect(read?.rows.map(t => [t.title, t.approvals])).toEqual([["Export notes as Markdown", 2]]);
+      expect(list()).toBe(read);
+    });
+
+    it("reads the review requests again for a pull request but not its checks, keeps them when that read fails, and shows a failure when nothing was ready", async () => {
+      const host = new Host();
+      host.requests.answer(GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([], false).toJson(), new HostReviewRequestList([request], false).toJson());
+      host.requests.fail(GitHubNames.readReviewRequestsMethod, new WindowFailure("GitHub didn't answer."));
+      const reviews = host.pullRequests.reviewsFor(remote);
+      host.pullRequests.refreshReviews(remote);
+      await vi.advanceTimersByTimeAsync(0);
+
+      notice(HostEventKind.Checks);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const afterChecks: number = host.reads.length;
+      notice(HostEventKind.PullRequest);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const read = reviews();
+      notice(HostEventKind.PullRequest);
+      await vi.advanceTimersByTimeAsync(1_000);
+      host.pullRequests.stop();
+      const failing = new Host();
+      for (let count: number = 0; count < 2; count++) {
+        failing.requests.fail(GitHubNames.readPullRequestsMethod, new WindowFailure("GitHub didn't answer."));
+        failing.requests.fail(GitHubNames.readReviewRequestsMethod, new WindowFailure("GitHub didn't answer."));
+      }
+      failing.pullRequests.refresh(FOLDER, remote);
+      failing.pullRequests.refreshReviews(remote);
+      await vi.advanceTimersByTimeAsync(0);
+      notice(HostEventKind.PullRequest);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect([afterChecks, host.reads.length, failing.reads.length]).toEqual([1, 3, 4]);
+      expect(read).toEqual(GitPullRequestList.ready([asked]));
+      expect([failing.pullRequests.listFor(FOLDER, remote)()?.state, failing.pullRequests.reviewsFor(remote)()?.state])
+        .toEqual([GitPullRequestsState.Failed, GitPullRequestsState.Failed]);
+    });
+
+    it("follows a repository once for its list and once for its review requests however often they're refreshed, and neither once it stops", async () => {
+      const host = new Host();
+      host.requests.always(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
+      host.requests.always(GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([], false).toJson());
+      for (let count: number = 0; count < 2; count++) {
+        host.pullRequests.refresh(FOLDER, remote);
+        host.pullRequests.refreshReviews(remote);
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      const watched: readonly string[] = source.watched;
+
+      host.pullRequests.stop();
+
+      expect([watched, source.watched]).toEqual([["octocat/site", "octocat/site"], []]);
+    });
   });
 });

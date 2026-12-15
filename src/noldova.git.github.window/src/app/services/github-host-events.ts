@@ -71,12 +71,11 @@ export class GitHubHostEvents implements IHostEvents {
   private changed(state: HostEventsState): void {
     if (state.host !== Resources.eventsHost)
       return;
-    const isReconnect: boolean = this.state.connections > 0 && state.connections > this.state.connections;
+    const covered: readonly string[] = state.covered.filter(t => !this.state.covers(t));
     this.state = state;
-    if (!isReconnect)
-      return;
-    for (const listener of new Set<IHostEventsListener>([...this.listeners.values()].flatMap(t => [...t])))
-      listener.reconnected(state.host);
+    for (const path of covered)
+      for (const listener of [...this.listeners.get(path) ?? []])
+        listener.covered(state.host, path);
   }
 
   private read(event: string, handle: () => void): void {

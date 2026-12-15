@@ -48,6 +48,7 @@ export class GitHubNames {
   public static readonly eventsNoticedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.eventsNoticedEvent);
   public static readonly eventsChangedEvent: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.eventsChangedEvent);
   public static readonly readEventsSignInMethod: string = "git-github.readEventsSignIn";
+  public static readonly readEventsStateMethod: string = "git-github.readEventsState";
   public static readonly startEventsSignInMethod: string = "git-github.startEventsSignIn";
   public static readonly cancelEventsSignInMethod: string = "git-github.cancelEventsSignIn";
   public static readonly signOutEventsMethod: string = "git-github.signOutEvents";

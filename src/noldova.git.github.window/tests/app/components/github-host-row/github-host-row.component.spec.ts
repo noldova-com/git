@@ -14,14 +14,16 @@ import { LinkPlace, NotificationHandle, RuntimeRequestException, WindowPartToken
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck,
-  HostItem, HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
+  HostEventKey, HostEventKind, HostItem, HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
+import { GitHostEvents } from "@noldova/git.window";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
+import { NoticeSource } from "../../../fixtures/notice-source.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -419,6 +421,22 @@ describe("GitHubHostRowComponent", () => {
       expect([early, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([2, 4]);
       expect(page.requests.payloads.slice(-3)).toEqual([fresh.toJson(), fresh.toJson(), fresh.toJson()]);
       expect(page.texts(".check")).toEqual(["check_circle Linux x64 Passed"]);
+    });
+
+    it("reads the pull request again, fresh, a moment after a notice that the shown commit's checks changed", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const source: NoticeSource = new NoticeSource();
+      onTestFinished(GitHostEvents.provide(new FakeWindowPartContext(), source));
+      const page = new Page();
+      page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson(), finished.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+      source.notice(new HostEventKey("github.com", "example-owner/example-repository", HostEventKind.Checks, null, HEAD));
+      await vi.advanceTimersByTimeAsync(250);
+      await page.untilAsync(() => page.texts(".check").length === 1);
+
+      expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
     });
 
     it("waits as long as GitHub's rate limit asks before it reads again, on the window's focus too, keeping the checks it shows", async () => {

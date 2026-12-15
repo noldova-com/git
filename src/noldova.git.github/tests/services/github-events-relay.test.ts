@@ -163,7 +163,7 @@ describe("GitHubEventsRelay", () => {
     test.sockets.last.answer({ authenticated: { server: "github.com" } });
     test.sockets.last.handler.closed(1006);
 
-    assert.deepEqual(test.timers.started.map(t => t.delay), [750, 1_500, 3_000, 6_000, 12_000, 24_000, 48_000, 96_000, 192_000, 225_000, 300_000, 1_000]);
+    assert.deepEqual(test.timers.started.map(t => t.delay), [6_000, 11_000, 21_000, 41_000, 81_000, 151_000, 151_000, 151_000, 151_000, 151_000, 301_000, 11_000]);
     assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered ", "connected"]);
     assert.equal(test.logged[0], "The GitHub events relay closed the connection with code 1006; GitHub is read on its poll until the relay is reached again.");
     assert.deepEqual(test.sockets.last.sent, [
@@ -190,6 +190,40 @@ describe("GitHubEventsRelay", () => {
     assert.deepEqual([before, test.token.rechecked, test.timers.started.length], [0, ["events-token"], 3]);
   });
 
+  it("waits a random time of up to 10 seconds when the relay asks it to connect again, without growing its other waits", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+
+    for (const chance of [0, 0.5, 1]) {
+      test.timers.chance = chance;
+      test.sockets.last.handler.closed(4003);
+      test.timers.fire();
+      await Settle.allAsync();
+      test.sockets.last.handler.opened();
+    }
+    test.sockets.last.handler.closed(4004);
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.closed(4004);
+
+    assert.deepEqual(test.timers.started.map(t => t.delay), [0, 5_000, 10_000, 11_000, 21_000]);
+  });
+
+  it("tells that the person can read too many repositories when the relay says so, and tries again with growing waits", async () => {
+    const test: RelayCase = new RelayCase();
+    await test.connectAsync("octocat/hello-world");
+    test.sockets.last.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
+
+    for (let index = 0; index < 2; index++) {
+      test.sockets.last.handler.closed(4005);
+      test.timers.fire();
+      await Settle.allAsync();
+    }
+
+    assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered ", "limit", "limit"]);
+    assert.deepEqual([test.timers.started.map(t => t.delay), test.token.rechecked], [[6_000, 11_000], []]);
+  });
+
   it("stays off without an events sign-in, and retries after the sign-in can't be read", async () => {
     const test: RelayCase = new RelayCase();
     test.token.answers = [null];
@@ -204,7 +238,7 @@ describe("GitHubEventsRelay", () => {
     test.timers.fire();
     await Settle.allAsync();
 
-    assert.deepEqual([unsigned, test.sockets.opened.length, test.timers.started.map(t => t.delay)], [0, 1, [750]]);
+    assert.deepEqual([unsigned, test.sockets.opened.length, test.timers.started.map(t => t.delay)], [0, 1, [6_000]]);
     assert.deepEqual(test.logged, ["The GitHub events relay isn't reached, since the events sign-in couldn't be read: RangeError: secrets"]);
   });
 
@@ -264,6 +298,19 @@ describe("GitHubEventsRelay", () => {
     assert.deepEqual([first.isClosed, first.sent.length, test.sockets.opened.length, test.timers.started.length], [true, 2, 1, 0]);
     assert.deepEqual(test.listener.heard, ["connected", "covered octocat/hello-world", "covered "]);
     assert.deepEqual(test.logged, []);
+  });
+
+  it("opens no connection when the last watch ends while the sign-in is read", async () => {
+    const test: RelayCase = new RelayCase();
+    const token: Pending<string | null> = new Pending<string | null>();
+    test.token.answers = [token];
+
+    test.relay.watch("octocat/hello-world");
+    test.relay.unwatch("octocat/hello-world");
+    token.resolve("events-token");
+    await Settle.allAsync();
+
+    assert.deepEqual([test.token.reads, test.sockets.opened.length, test.timers.started.length], [1, 0, 0]);
   });
 
   it("connects again with a new sign-in on restart, ignoring the old connection, and tells the connection once authenticated", async () => {

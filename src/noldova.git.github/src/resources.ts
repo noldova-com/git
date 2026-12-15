@@ -86,8 +86,12 @@ export class Resources {
   public static readonly relayVersion: number = 1;
   public static readonly relayCloseNormal: number = 1000;
   public static readonly relayCloseRefused: number = 4001;
-  public static readonly relayFirstWait: number = 1_000;
-  public static readonly relayLongestWait: number = 300_000;
+  public static readonly relayCloseAgain: number = 4003;
+  public static readonly relayCloseTooMany: number = 4005;
+  public static readonly relayAgainWait: number = 10_000;
+  public static readonly relayShortestWait: number = 1_000;
+  public static readonly relayFirstSpread: number = 10_000;
+  public static readonly relayLongestSpread: number = 300_000;
   public static readonly relayAuthenticateField: string = "authenticate";
   public static readonly relayAuthenticatedField: string = "authenticated";
   public static readonly relaySubscribeField: string = "subscribe";

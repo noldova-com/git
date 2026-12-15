@@ -316,7 +316,8 @@ export declare class GitHubNames {
   public static readonly eventsNoticedEvent: string;
 
   /**
-   * `git-github.eventsChanged`: carries a `HostEventsState` as JSON each time the repositories the events relay covers change or it connects.
+   * `git-github.eventsChanged`: carries a `HostEventsState` as JSON each time the repositories the events relay covers change, it connects, or it
+   * refuses to because the person can read more repositories than it takes.
    *
    * @example
    * ```ts
@@ -335,6 +336,12 @@ export declare class GitHubNames {
    * live updates are off because the events app or the relay isn't set.
    */
   public static readonly readEventsSignInMethod: string;
+
+  /**
+   * `git-github.readEventsState`: answers the events relay's state as `HostEventsState` JSON, or null while live updates are off because the events
+   * app or the relay isn't set.
+   */
+  public static readonly readEventsStateMethod: string;
 
   /**
    * `git-github.startEventsSignIn`: starts the device sign-in to the events app and answers the waiting `HostSignIn`; it fails as unavailable while
