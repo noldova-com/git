@@ -8,9 +8,11 @@
 
 import { TestBed } from "@angular/core/testing";
 import { DiffEditorRegistries, DiffEditorSettings } from "@noldova/code.editor.diff.angular";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { GitDiffWhitespace } from "../../../src/app/services/git-diff-whitespace.ts";
+import { OtherWindow } from "../../fixtures/other-window.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
 
 describe("GitDiffWhitespace", () => {
   const key: string = "git.diffShowsWhitespace";
@@ -37,6 +39,28 @@ describe("GitDiffWhitespace", () => {
     TestBed.resetTestingModule();
 
     expect([restarted, shown()]).toEqual([[true, true], [false, false]]);
+  });
+
+  it("follows the choice made in another window, until this one closes", async () => {
+    const other: OtherWindow = new OtherWindow();
+    onTestFinished(() => other.close());
+    const first: readonly boolean[] = shown();
+    const whitespace: GitDiffWhitespace = TestBed.inject(GitDiffWhitespace);
+
+    other.keep(key, "[true]");
+    await Wait.until(() => shown().every(t => t));
+    other.keep(key, "[false]");
+    await Wait.until(() => !shown().some(t => t));
+    other.keep(key, "[true]");
+    await Wait.until(() => shown().every(t => t));
+    whitespace.toggle();
+    const toggled: readonly boolean[] = shown();
+    TestBed.resetTestingModule();
+    const next: GitDiffWhitespace = TestBed.inject(GitDiffWhitespace);
+    other.keep(key, "[true]");
+    await Wait.until(() => next.isShown());
+
+    expect([first, toggled, whitespace.isShown()]).toEqual([[false, false], [false, false], false]);
   });
 
   it("leaves them out when what is kept isn't a choice", () => {

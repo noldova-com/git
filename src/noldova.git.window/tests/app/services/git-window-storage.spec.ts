@@ -9,6 +9,8 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitWindowStorage } from "../../../src/app/services/git-window-storage.ts";
+import { OtherWindow } from "../../fixtures/other-window.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
 
 describe("GitWindowStorage", () => {
   const key: string = "git.storageSpec";
@@ -57,5 +59,30 @@ describe("GitWindowStorage", () => {
     GitWindowStorage.write(key, ["/a"]);
 
     expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("tells what another window changes under the key, also when it clears all, until it ends", async () => {
+    fresh();
+    const other: OtherWindow = new OtherWindow();
+    onTestFinished(() => other.close());
+    const seen: (readonly unknown[])[] = [];
+    const later: string[] = [];
+    const end: () => void = GitWindowStorage.follow(key, () => seen.push(GitWindowStorage.readArray(key)));
+    onTestFinished(GitWindowStorage.follow(`${key}.later`, () => later.push("told")));
+
+    GitWindowStorage.write(key, ["own"]);
+    other.keep(`${key}.other`, "[1]");
+    other.keep(key, "[2]");
+    await Wait.until(() => seen.length > 0);
+    other.clear();
+    await Wait.until(() => seen.length > 1 && later.length > 0);
+    const cleared: number = later.length;
+    end();
+    other.keep(key, "[3]");
+    other.keep(`${key}.later`, "[4]");
+    await Wait.until(() => later.length > cleared);
+
+    expect([seen, cleared]).toEqual([[[2], []], 1]);
+    other.clear();
   });
 });
