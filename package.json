@@ -16,7 +16,8 @@
     "test:timing": "node scripts/timing/test-timing.ts"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.21"
+    "@noldova/checkpoints.protocol": "0.0.21",
+    "@noldova/diff": "0.0.4"
   },
   "devDependencies": {
     "@angular/build": "22.2.5",
@@ -28,12 +29,12 @@
     "@angular/core": "22.3.3",
     "@angular/forms": "22.3.3",
     "@angular/platform-browser": "22.3.3",
-    "@noldova/code.editor": "0.0.11",
-    "@noldova/code.editor.angular": "0.0.11",
-    "@noldova/code.editor.diff": "0.0.11",
-    "@noldova/code.editor.diff.angular": "0.0.11",
-    "@noldova/code.editor.merge.angular": "0.0.11",
-    "@noldova/code.editor.textmate": "0.0.11",
+    "@noldova/code.editor": "0.0.12",
+    "@noldova/code.editor.angular": "0.0.12",
+    "@noldova/code.editor.diff": "0.0.12",
+    "@noldova/code.editor.diff.angular": "0.0.12",
+    "@noldova/code.editor.merge.angular": "0.0.12",
+    "@noldova/code.editor.textmate": "0.0.12",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
     "@noldova/context.exceptions": "0.0.20",
@@ -43,7 +44,7 @@
     "@noldova/desktop.protocol": "0.0.55",
     "@noldova/desktop.runtime": "0.0.55",
     "@noldova/desktop.window": "0.0.55",
-    "@noldova/ui.components.angular": "0.0.86",
+    "@noldova/ui.components.angular": "0.0.87",
     "@types/node": "26.6.6",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",

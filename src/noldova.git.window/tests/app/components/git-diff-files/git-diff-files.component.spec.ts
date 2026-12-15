@@ -69,7 +69,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     fixture.componentRef.setInput("scope", new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40)));
     fixture.autoDetectChanges();
     const element: HTMLElement = fixture.nativeElement;
-    await vi.waitUntil(() => element.querySelectorAll(".file-row").length === 2);
+    await Wait.until(() => element.querySelectorAll(".file-row").length === 2);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const heights = (): readonly number[] => [...element.querySelectorAll(".file-row")].map(t => t.getBoundingClientRect().height / rem);
     const kit: readonly number[] = heights();
