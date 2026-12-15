@@ -4181,9 +4181,10 @@ export declare class HostPullRequestHead {
   public readonly baseBranch: string | null;
 
   /**
-   * The last commit of the branch it merges from, as the host listed it: its full hash.
+   * The last commit of the branch it merges from, as the host listed it: its full hash, or null when it isn't known: Azure DevOps
+   * names the commit of its last test merge, so it's known only once that merge succeeded, and a Git module older than 0.0.56 doesn't name it.
    */
-  public readonly headCommit: string;
+  public readonly headCommit: string | null;
 
   /**
    * Makes a head from its parts.
@@ -4193,8 +4194,8 @@ export declare class HostPullRequestHead {
    * @param url Its page, an https address with no user name or password.
    * @param headBranch The branch it merges from, not blank.
    * @param baseBranch The branch it merges into, not blank, or null when the host didn't say.
-   * @param headCommit The last commit of the branch it merges from, a full hash.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param headCommit The last commit of the branch it merges from, a full hash, or null, the default, when it isn't known.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `headBranch`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.headBranch`.
    * @example
@@ -4202,16 +4203,16 @@ export declare class HostPullRequestHead {
    * import { HostPullRequestHead, HostReference } from "@noldova/git.hosting.protocol";
    *
    * const head = new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", "site", 214), "Add the sign-in page",
-   *   "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", "feature/sign-in", "main", "9fceb02d0ae598e95dc970b74767f19372d61af8");
+   *   "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/214", "feature/sign-in", "main", undefined, "9fceb02d0ae598e95dc970b74767f19372d61af8");
    * ```
    */
-  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, headCommit: string,
-    reader?: JsonReader);
+  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader,
+    headCommit?: string | null);
 
   /**
    * Reads a head from its JSON.
    *
-   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param value The JSON, with exactly the fields `toJson` writes; `headCommit` may be missing.
    * @param path The JSON's path, `$` by default.
    * @returns The head.
    * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
@@ -4228,7 +4229,7 @@ export declare class HostPullRequestHead {
   public static fromJson(value: unknown, path?: string): HostPullRequestHead;
 
   /**
-   * Writes the head as JSON: `reference`, `title`, `url`, `headBranch`, `baseBranch` and `headCommit`.
+   * Writes the head as JSON: `reference`, `title`, `url`, `headBranch`, `baseBranch`, and `headCommit` when it's known.
    *
    * @returns The JSON.
    * @example

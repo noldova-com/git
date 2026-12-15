@@ -609,7 +609,8 @@ describe("GitHubReads", () => {
     const numbered = (number: number, repo: Readonly<Record<string, string>> | null): Readonly<Record<string, unknown>> =>
       ({ ...pull, number, title: `Change ${number}`, head: { ref: "fix-bug", sha: head, repo }, base });
     const rowOf = (number: number, branch: string): HostPullRequestHead =>
-      new HostPullRequestHead(new HostReference("git-github", "octocat", "hello-world", number), `Change ${number}`, pull.html_url, branch, "main", head);
+      new HostPullRequestHead(new HostReference("git-github", "octocat", "hello-world", number), `Change ${number}`, pull.html_url, branch, "main",
+        undefined, head);
     rig.github.answer(FakeGitHub.json([numbered(2, { full_name: "octocat/hello-world" }), numbered(3, { full_name: "hubot/hello-world" }), numbered(4, null)]));
 
     const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world.git"), signal);
@@ -660,7 +661,7 @@ describe("GitHubReads", () => {
     const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("ghe.example.com", "octocat/hello-world"), signal);
 
     const reference = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
-    assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main", head)], false));
+    assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main", undefined, head)], false));
     assert.deepEqual([rig.github.urls(), rig.github.requests.map(t => t.header("Authorization"))],
       [["https://ghe.example.com/api/v3/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"], ["Bearer ghe_mona"]]);
   });

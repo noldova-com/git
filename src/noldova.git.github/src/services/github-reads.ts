@@ -489,7 +489,8 @@ export class GitHubReads {
     const head: JsonReader = pull.readObject(Resources.headField);
     const base: JsonReader = pull.readObject(Resources.baseField);
     return new HostPullRequestHead(repository.referenceOf(pull.readInteger(Resources.numberField)), pull.readString(Resources.titleField),
-      pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(head, base), base.readString(Resources.refField), head.readString(Resources.shaField));
+      pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(head, base), base.readString(Resources.refField), undefined,
+      head.readString(Resources.shaField));
   }
 
   private static headBranchOf(head: JsonReader, base: JsonReader): string {

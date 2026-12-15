@@ -583,7 +583,7 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     const urlOf = (number: number): string => `https://dev.azure.com/fabrikam/web/_git/site/pullrequest/${number}`;
     host.requests.answer(AzureDevOpsNames.readPullRequestHeadsMethod, new HostPullRequestHeads(Array.from({ length: 100 }, (_t, i) => new HostPullRequestHead(
       new HostReference("git-azure-devops", "fabrikam", REPOSITORY, i + 1), `Change ${i + 1}`, urlOf(i + 1), `change-${i + 1}`, i === 0 ? null : `change-${i}`,
-      "9fceb02d0ae598e95dc970b74767f19372d61af8")),
+      undefined, "9fceb02d0ae598e95dc970b74767f19372d61af8")),
     true).toJson());
     host.requests.answer(AzureDevOpsNames.readPullRequestHeadsMethod, HostPullRequestHeads.signedOut().toJson());
     const stacks = host.pullRequests.stackListFor(FOLDER, remote);

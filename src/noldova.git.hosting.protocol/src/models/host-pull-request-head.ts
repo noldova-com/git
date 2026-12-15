@@ -22,16 +22,17 @@ export class HostPullRequestHead {
   public readonly url: string;
   public readonly headBranch: string;
   public readonly baseBranch: string | null;
-  public readonly headCommit: string;
+  public readonly headCommit: string | null;
 
-  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, headCommit: string,
-    reader?: JsonReader) {
+  public constructor(reference: HostReference, title: string, url: string, headBranch: string, baseBranch: string | null, reader?: JsonReader,
+    headCommit: string | null = null) {
     FieldCheck.requireText(title, Resources.titleField, reader);
     FieldCheck.requireHttps(url, Resources.urlField, reader);
     FieldCheck.requireText(headBranch, Resources.headBranchField, reader);
     if (!Object.isNull(baseBranch))
       FieldCheck.requireText(baseBranch, Resources.baseBranchField, reader);
-    FieldCheck.requireCommit(headCommit, Resources.headCommitField, reader);
+    if (!Object.isNull(headCommit))
+      FieldCheck.requireCommit(headCommit, Resources.headCommitField, reader);
 
     this.reference = reference;
     this.title = title;
@@ -51,8 +52,8 @@ export class HostPullRequestHead {
       reader.readString(Resources.urlField),
       reader.readString(Resources.headBranchField),
       reader.readNullableString(Resources.baseBranchField),
-      reader.readString(Resources.headCommitField),
-      reader);
+      reader,
+      reader.hasField(Resources.headCommitField) ? reader.readString(Resources.headCommitField) : null);
   }
 
   public toJson(): JsonObject {
@@ -62,7 +63,7 @@ export class HostPullRequestHead {
       [Resources.urlField]: this.url,
       [Resources.headBranchField]: this.headBranch,
       [Resources.baseBranchField]: this.baseBranch,
-      [Resources.headCommitField]: this.headCommit
+      ...Object.isNull(this.headCommit) ? {} : { [Resources.headCommitField]: this.headCommit }
     };
   }
 }

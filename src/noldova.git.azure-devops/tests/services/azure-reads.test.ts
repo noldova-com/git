@@ -1202,20 +1202,26 @@ describe("AzureReads", () => {
       "https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=21&api-version=7.1", policiesUrl, buildsUrl]);
   });
 
-  it("reads the active pull requests' heads and bases from the list read alone, without votes or checks, at most 100 and telling there are more", async () => {
+  it("reads the active pull requests' heads and bases from the list read alone, with the head commit only after a test merge that succeeded, at most 100", async () => {
     const azure = new FakeAzure();
     const draft = Payloads.pull({ pullRequestId: 13, isDraft: true, title: "Try the new layout", sourceRefName: "refs/heads/layout/grid", targetRefName: "refs/heads/feature/sign-in" });
     const pullsOf = (count: number): Response => FakeAzure.json({ value: Array.from({ length: count }, (_t, index) => Payloads.pull({ pullRequestId: index + 1 })) });
-    azure.answer(FakeAzure.json({ value: [Payloads.pull(), draft] }), pullsOf(101), pullsOf(100));
+    const merged = { mergeStatus: "succeeded" };
+    const waiting = Payloads.pull({ pullRequestId: 14, mergeStatus: "queued" });
+    const unsaid = Payloads.pull({ pullRequestId: 15 });
+    azure.answer(FakeAzure.json({ value: [Payloads.pull(merged), { ...draft, ...merged }, waiting, unsaid] }), pullsOf(101), pullsOf(100));
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
     const query = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
 
     const lists = [await reads.readPullRequestHeadsAsync(query, signal), await reads.readPullRequestHeadsAsync(query, signal),
       await reads.readPullRequestHeadsAsync(query, signal)];
 
-    assert.deepEqual(lists[0], new HostPullRequestHeads([new HostPullRequestHead(reference, "Add the sign-in page", page, "feature/sign-in", "main", commit),
+    assert.deepEqual(lists[0], new HostPullRequestHeads([new HostPullRequestHead(reference, "Add the sign-in page", page, "feature/sign-in", "main",
+      undefined, commit),
       new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", repositoryId, 13), "Try the new layout",
-        "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/13", "layout/grid", "feature/sign-in", commit)], false));
+        "https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/13", "layout/grid", "feature/sign-in", undefined, commit),
+      ...[14, 15].map(t => new HostPullRequestHead(new HostReference("git-azure-devops", "fabrikam", repositoryId, t), "Add the sign-in page",
+        `https://dev.azure.com/fabrikam/Web%20Site/_git/site/pullrequest/${t}`, "feature/sign-in", "main"))], false));
     assert.deepEqual([lists[1]?.rows.length, lists[1]?.hasMore, lists[1]?.rows.at(-1)?.reference.number, lists[2]?.rows.length, lists[2]?.hasMore, azure.urls()],
       [100, true, 100, 100, false, Array.from({ length: 3 }, () =>
         "https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=101&api-version=7.1")]);
