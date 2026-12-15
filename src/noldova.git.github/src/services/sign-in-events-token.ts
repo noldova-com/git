@@ -17,6 +17,10 @@ export class SignInEventsToken implements IEventsToken {
   }
 
   public readAsync(_signal: AbortSignal): Promise<string | null> {
-    return Promise.resolve(this.signIn.token);
+    return this.signIn.freshTokenAsync();
+  }
+
+  public recheck(token: string): void {
+    this.signIn.recheck(token);
   }
 }

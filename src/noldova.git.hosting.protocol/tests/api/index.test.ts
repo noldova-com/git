@@ -114,6 +114,6 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.ThreadStatus, { Active: "Active", Pending: "Pending", Resolved: "Resolved", WontFix: "WontFix", ByDesign: "ByDesign", Closed: "Closed",
       None: "None" });
     assert.deepEqual(api.WorkItemScope, { Mine: "Mine", Ids: "Ids" });
-    assert.deepEqual(api.HostEventKind, { PullRequest: "PullRequest", Checks: "Checks", Push: "Push" });
+    assert.deepEqual(api.HostEventKind, { PullRequest: "PullRequest", Reviews: "Reviews", Checks: "Checks", Run: "Run", Issue: "Issue" });
   });
 });

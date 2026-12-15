@@ -53,7 +53,7 @@ class EventsCase {
   }
 
   public notice(path: string, kind: HostEventKind, pullRequest: number | null, host: string = "github.com"): void {
-    this.context.raiseEvent(GitHubNames.eventsNoticedEvent, { host, path, kind, pullRequest, commit });
+    this.context.raiseEvent(GitHubNames.eventsNoticedEvent, { host, path, kind, pullRequest, commit, run: null, issue: null });
   }
 }
 
@@ -85,10 +85,10 @@ describe("GitHubHostEvents", () => {
 
     test.notice("octocat/hello-world", HostEventKind.PullRequest, 1347);
     test.notice("octocat/spoon-knife", HostEventKind.Checks, null);
-    test.notice("octocat/other", HostEventKind.Push, null);
-    test.notice("octocat/hello-world", HostEventKind.Push, null, "github.example.com");
+    test.notice("octocat/other", HostEventKind.Checks, null);
+    test.notice("octocat/hello-world", HostEventKind.Checks, null, "github.example.com");
     test.events.stop();
-    test.notice("octocat/hello-world", HostEventKind.Push, null);
+    test.notice("octocat/hello-world", HostEventKind.Checks, null);
 
     expect(test.heard).toEqual(["first octocat/hello-world PullRequest 1347", "second octocat/hello-world PullRequest 1347",
       "third octocat/spoon-knife Checks null"]);
@@ -128,7 +128,7 @@ describe("GitHubHostEvents", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(() => test.notice("octocat/hello-world", HostEventKind.Push, null)).toThrow("listener");
+    expect(() => test.notice("octocat/hello-world", HostEventKind.Checks, null)).toThrow("listener");
     expect(test.context.callsOf("log").map(t => String(t[0]).split(":")[0])).toEqual([
       `The GitHub module's ${GitHubNames.eventsNoticedEvent} event couldn't be read`,
       `The GitHub module's ${GitHubNames.eventsChangedEvent} event couldn't be read`]);

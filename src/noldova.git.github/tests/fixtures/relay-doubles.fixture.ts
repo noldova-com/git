@@ -72,6 +72,7 @@ export class DoubleSockets implements IRelaySockets {
 
 export class DoubleToken implements IEventsToken {
   public answers: (string | null | Error | Pending<string | null>)[] = [];
+  public readonly rechecked: string[] = [];
   public reads: number = 0;
 
   public async readAsync(_signal: AbortSignal): Promise<string | null> {
@@ -82,6 +83,10 @@ export class DoubleToken implements IEventsToken {
     if (answer instanceof Error)
       throw answer;
     return answer instanceof Pending ? answer.promise : answer;
+  }
+
+  public recheck(token: string): void {
+    this.rechecked.push(token);
   }
 }
 

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { ClientClosure, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { DeviceCode, HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
@@ -31,11 +31,12 @@ class EventsRig {
   public readonly github: FakeGitHub = new FakeGitHub();
   public readonly context: RuntimeContext = new RuntimeContext();
   public readonly sockets: DoubleSockets = new DoubleSockets();
+  public readonly timers: DoubleTimers = new DoubleTimers();
   public readonly part: RuntimePart;
 
   public constructor(options: EventsOptions = on) {
     vi.stubGlobal("fetch", this.github.fetch);
-    this.part = new RuntimePart(options, this.sockets, new DoubleTimers());
+    this.part = new RuntimePart(options, this.sockets, this.timers);
   }
 
   public async callAsync(name: string, payload: JsonValue = null, connection: number = 1, window: number | null = 3): Promise<JsonValue> {
@@ -109,7 +110,7 @@ describe("GitHubEvents", () => {
     socket.handler.opened();
     socket.answer({ authenticated: { server: "github.com" } });
     socket.answer({ subscribed: { server: "github.com", repositories: ["1296269"], refused: [] } });
-    socket.answer({ v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit: null });
+    socket.answer({ v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit: null, run: null, issue: null });
     await rig.callAsync("git-github.unwatchEvents", repository);
     await rig.callAsync("git-github.unwatchEvents", repository);
     const stillOpen: boolean = !socket.isClosed;
@@ -122,7 +123,35 @@ describe("GitHubEvents", () => {
     assert.deepEqual(rig.context.events.get("git-github.eventsChanged"), [{ host: "github.com", covered: [], connections: 1 },
       { host: "github.com", covered: ["octocat/hello-world"], connections: 1 }, { host: "github.com", covered: [], connections: 1 }]);
     assert.deepEqual(rig.context.events.get("git-github.eventsNoticed"),
-      [{ host: "github.com", path: "octocat/hello-world", kind: "Checks", pullRequest: null, commit: null }]);
+      [{ host: "github.com", path: "octocat/hello-world", kind: "Checks", pullRequest: null, commit: null, run: null, issue: null }]);
+  });
+
+  it("stays signed in when the relay refuses the events token but GitHub still accepts it, and signs out when GitHub refuses it too", async () => {
+    const rig: EventsRig = new EventsRig();
+    rig.keepEventsToken();
+    const user = { login: "octocat", name: null, avatar_url: null };
+    rig.github.answer(FakeGitHub.json(user), FakeGitHub.json(user), FakeGitHub.json({ message: "Bad credentials" }, 401));
+    await rig.part.activateAsync(rig.context.fake);
+    await Settle.allAsync();
+    await Settle.allAsync();
+    await rig.callAsync("git-github.watchEvents", repository);
+    const states: unknown[] = [];
+
+    for (let index = 0; index < 2; index++) {
+      await Settle.allAsync();
+      await Settle.allAsync();
+      rig.sockets.last.handler.opened();
+      rig.sockets.last.handler.closed(4001);
+      await Settle.allAsync();
+      await Settle.allAsync();
+      states.push(JsonReader.fromValue(await rig.callAsync("git-github.readEventsSignIn")).readString("state"));
+      if (index === 0)
+        rig.timers.fire();
+    }
+    await rig.part.deactivateAsync();
+
+    assert.deepEqual(states, ["SignedIn", "SignedOut"]);
+    assert.deepEqual(rig.github.urls(), ["https://api.github.com/user", "https://api.github.com/user", "https://api.github.com/user"]);
   });
 
   it("refuses a watch whose payload isn't a repository query", async () => {
@@ -136,5 +165,18 @@ describe("GitHubEvents", () => {
     await rig.part.deactivateAsync();
 
     assert.deepEqual(failures, [FailureCode.InvalidParams, FailureCode.InvalidParams, FailureCode.InvalidParams]);
+  });
+
+  it("passes on a failure that isn't the payload's shape", async () => {
+    const rig: EventsRig = new EventsRig();
+    await rig.part.activateAsync(rig.context.fake);
+    const payload = { get host(): string {
+      throw new RangeError("Unexpected.");
+    }, path: "octocat/hello-world" };
+
+    const failure: unknown = await rig.callAsync("git-github.watchEvents", payload).then(() => null, (error: unknown) => error);
+    await rig.part.deactivateAsync();
+
+    assert.equal(String(failure), "RangeError: Unexpected.");
   });
 });

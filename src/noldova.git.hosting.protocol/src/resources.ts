@@ -22,6 +22,7 @@ export class Resources {
   public static readonly issueStateExpected: string = "Open, ClosedDone or ClosedNotPlanned, the states of an issue";
   public static readonly changesExpected: string = "changes exactly for a pull request";
   public static readonly pullRequestExpected: string = "a pull request";
+  public static readonly issueExpected: string = "an issue";
   public static readonly checksExpected: string = "no checks, since there is no pull request";
   public static readonly approvalsExpected: string = "no approvals, since there is no pull request";
   public static readonly reviewDecisionExpected: string = "a review decision exactly for a pull request";
@@ -146,6 +147,8 @@ export class Resources {
   public static readonly emailField: string = "email";
   public static readonly commitField: string = "commit";
   public static readonly pullRequestField: string = "pullRequest";
+  public static readonly runField: string = "run";
+  public static readonly issueField: string = "issue";
   public static readonly checksField: string = "checks";
   public static readonly reviewDecisionField: string = "reviewDecision";
   public static readonly bodyField: string = "body";

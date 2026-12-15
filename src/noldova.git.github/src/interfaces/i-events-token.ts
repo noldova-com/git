@@ -8,4 +8,5 @@
 
 export interface IEventsToken {
   readAsync(signal: AbortSignal): Promise<string | null>;
+  recheck(token: string): void;
 }

@@ -63,21 +63,25 @@ describe("GitHubEventsRelay", () => {
     await test.connectAsync("octocat/hello-world");
 
     for (const notice of [
-      { v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: 1347, commit },
-      { v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit },
-      { v: 1, server: "github.com", repository: "1296269", kind: "push", pullRequest: null, commit: null },
-      { v: 1, server: "github.com", repository: "1300192", kind: "push", pullRequest: null, commit },
-      { v: 1, server: "github.example.com", repository: "1296269", kind: "push", pullRequest: null, commit },
-      { v: 1, server: "github.com", repository: "1296269", kind: "release", pullRequest: null, commit },
+      { v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: 1347, commit, run: null, issue: null },
+      { v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit, run: null, issue: null },
+      { v: 1, server: "github.com", repository: "1296269", kind: "reviews", pullRequest: 1347, commit, run: null, issue: null },
+      { v: 1, server: "github.com", repository: "1296269", kind: "run", pullRequest: null, commit, run: "30433642", issue: null },
+      { v: 1, server: "github.com", repository: "1296269", kind: "issue", pullRequest: null, commit: null, run: null, issue: 9 },
+      { v: 1, server: "github.com", repository: "1300192", kind: "checks", pullRequest: null, commit, run: null, issue: null },
+      { v: 1, server: "github.example.com", repository: "1296269", kind: "checks", pullRequest: null, commit, run: null, issue: null },
+      { v: 1, server: "github.com", repository: "1296269", kind: "release", pullRequest: null, commit, run: null, issue: null },
       { unsubscribed: { server: "github.com", repositories: [] } }
     ])
       test.sockets.last.answer(notice);
 
     assert.deepEqual(test.listener.heard, [
       "connected",
-      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"PullRequest","pullRequest":1347,"commit":"${commit}"}`,
-      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Checks","pullRequest":null,"commit":"${commit}"}`,
-      'noticed {"host":"github.com","path":"octocat/hello-world","kind":"Push","pullRequest":null,"commit":null}'
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"PullRequest","pullRequest":1347,"commit":"${commit}","run":null,"issue":null}`,
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Checks","pullRequest":null,"commit":"${commit}","run":null,"issue":null}`,
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Reviews","pullRequest":1347,"commit":"${commit}","run":null,"issue":null}`,
+      `noticed {"host":"github.com","path":"octocat/hello-world","kind":"Run","pullRequest":null,"commit":"${commit}","run":"30433642","issue":null}`,
+      'noticed {"host":"github.com","path":"octocat/hello-world","kind":"Issue","pullRequest":null,"commit":null,"run":null,"issue":9}'
     ]);
     assert.deepEqual(test.logged, []);
   });
@@ -87,13 +91,13 @@ describe("GitHubEventsRelay", () => {
     await test.connectAsync("octocat/hello-world");
 
     test.sockets.last.handler.message("{");
-    test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: null, commit });
+    test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "pullRequest", pullRequest: null, commit, run: null, issue: null });
     test.sockets.last.answer({ subscribed: { server: "github.com", repositories: [1296269] } });
     test.listener.noticed = () => {
       throw new RangeError("listener");
     };
 
-    assert.throws(() => test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "push", pullRequest: null, commit }),
+    assert.throws(() => test.sockets.last.answer({ v: 1, server: "github.com", repository: "1296269", kind: "checks", pullRequest: null, commit, run: null, issue: null }),
       { name: "RangeError", message: "listener" });
     assert.equal(test.logged.length, 3);
     const prefix: string = "A message from the GitHub events relay was passed over, since it couldn't be read: ";
@@ -166,6 +170,24 @@ describe("GitHubEventsRelay", () => {
       { authenticate: { v: 1, server: "github.com", token: "events-token" } },
       { subscribe: { server: "github.com", repositories: ["1296269"] } }
     ]);
+  });
+
+  it("has the token checked when the relay says GitHub refused it, and not for another close or before it sent one", async () => {
+    const test: RelayCase = new RelayCase();
+    test.relay.watch("octocat/hello-world");
+    await Settle.allAsync();
+    test.sockets.last.handler.closed(4001);
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.opened();
+    test.sockets.last.handler.closed(4003);
+    const before: number = test.token.rechecked.length;
+    test.timers.fire();
+    await Settle.allAsync();
+    test.sockets.last.handler.opened();
+    test.sockets.last.handler.closed(4001);
+
+    assert.deepEqual([before, test.token.rechecked, test.timers.started.length], [0, ["events-token"], 3]);
   });
 
   it("stays off without an events sign-in, and retries after the sign-in can't be read", async () => {

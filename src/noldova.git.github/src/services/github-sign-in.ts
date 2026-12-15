@@ -23,6 +23,8 @@ import { SignInUnreachableException } from "../exceptions/sign-in-unreachable.ex
 import type { AccountRead } from "../models/account-read.ts";
 import type { DeviceGrant } from "../models/device-grant.ts";
 import { KeptSignIn } from "../models/kept-sign-in.ts";
+import type { TokenGrant } from "../models/token-grant.ts";
+import type { TokenRenewal } from "../models/token-renewal.ts";
 import { Resources } from "../resources.ts";
 import type { GitHubDeviceFlow } from "./github-device-flow.ts";
 
@@ -39,7 +41,8 @@ export class GitHubSignIn {
   private unfollowWindows: (() => void) | null = null;
   private generation: number = 0;
   private saves: number = 0;
-  private heldToken: string | null = null;
+  private held: KeptSignIn | null = null;
+  private renewing: Promise<void> | null = null;
   private unreadable: boolean = false;
 
   public readonly host: string;
@@ -60,7 +63,7 @@ export class GitHubSignIn {
   }
 
   public get token(): string | null {
-    return this.heldToken;
+    return this.held?.token ?? null;
   }
 
   public get keptUnreadable(): boolean {
@@ -103,9 +106,9 @@ export class GitHubSignIn {
     }
     if (this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted)
       return;
-    this.heldToken = restored.token;
+    this.held = restored;
     this.set(HostSignIn.signedIn(restored.account));
-    this.background(this.checkAsync(restored.token, this.generation));
+    this.background(this.checkAsync(this.generation));
   }
 
   public async startAsync(): Promise<HostSignIn> {
@@ -158,14 +161,26 @@ export class GitHubSignIn {
   }
 
   public async refusedAsync(token: string): Promise<void> {
-    if (this.heldToken === token)
+    if (this.token === token)
       await this.forgetAsync(SignInFailure.Revoked);
+  }
+
+  public async freshTokenAsync(): Promise<string | null> {
+    const held: KeptSignIn | null = this.held;
+    if (!Object.isNull(held) && !Object.isNull(held.renewal) && held.renewal.isDue(Date.now()))
+      await this.renewOnceAsync(held, held.renewal);
+    return this.token;
+  }
+
+  public recheck(token: string): void {
+    if (this.token === token)
+      this.background(this.checkAsync(this.generation));
   }
 
   public dispose(): void {
     this.stopped.abort();
     this.waiting = null;
-    this.heldToken = null;
+    this.held = null;
     this.unfollowWindows?.();
     this.unfollowWindows = null;
   }
@@ -186,8 +201,8 @@ export class GitHubSignIn {
         if (expiry.signal.aborted)
           throw new SignInExpiredException();
         const poll = await this.flow.pollAsync(grant.deviceCode, signal);
-        if (!Object.isNull(poll.token)) {
-          await this.keepAsync(poll.token, signal);
+        if (!Object.isNull(poll.grant)) {
+          await this.keepAsync(poll.grant, signal);
           return;
         }
         if (poll.slowDown)
@@ -202,18 +217,19 @@ export class GitHubSignIn {
     }
   }
 
-  private async keepAsync(token: string, signal: AbortSignal): Promise<void> {
-    const read = await this.flow.readAccountAsync(token, signal);
+  private async keepAsync(grant: TokenGrant, signal: AbortSignal): Promise<void> {
+    const read = await this.flow.readAccountAsync(grant.token, signal);
     if (Object.isNull(read))
       throw new SignInTokenRefusedException();
-    await this.keepReadAsync(token, read, signal);
+    await this.keepReadAsync(grant.token, read, signal, grant.renewal);
   }
 
-  private async keepReadAsync(token: string, read: AccountRead, signal: AbortSignal): Promise<void> {
+  private async keepReadAsync(token: string, read: AccountRead, signal: AbortSignal, renewal: TokenRenewal | null = null): Promise<void> {
     const { account } = read;
+    const kept: KeptSignIn = new KeptSignIn(token, account, renewal);
     const save: number = ++this.saves;
     try {
-      await this.secrets.saveAsync(this.secret, JSON.stringify(new KeptSignIn(token, account).toJson()));
+      await this.secrets.saveAsync(this.secret, JSON.stringify(kept.toJson()));
     }
     catch (error) {
       if (!(error instanceof MethodFailureException))
@@ -228,16 +244,16 @@ export class GitHubSignIn {
     this.waiting = null;
     this.generation++;
     this.unreadable = false;
-    this.heldToken = token;
+    this.held = kept;
     this.log.write(Resources.formatSignedIn(account.login));
     this.set(HostSignIn.signedIn(account));
     this.background(this.showAvatarAsync(read, this.generation));
   }
 
-  private async checkAsync(token: string, generation: number): Promise<void> {
+  private async checkAsync(generation: number): Promise<void> {
     let read: AccountRead | null;
     try {
-      read = await this.flow.readAccountAsync(token, this.stopped.signal, this.host);
+      read = await this.readHeldAsync();
     }
     catch (error) {
       if (this.stopped.signal.aborted)
@@ -257,6 +273,52 @@ export class GitHubSignIn {
     await this.showAvatarAsync(read, generation);
   }
 
+  private async readHeldAsync(): Promise<AccountRead | null> {
+    const token: string | null = await this.freshTokenAsync();
+    const read: AccountRead | null = Object.isNull(token) ? null : await this.flow.readAccountAsync(token, this.stopped.signal, this.host);
+    const held: KeptSignIn | null = this.held;
+    if (!Object.isNull(read) || Object.isNull(held))
+      return read;
+    if (held.token === token && !Object.isNull(held.renewal))
+      await this.renewOnceAsync(held, held.renewal);
+    const renewed: string | null = this.token;
+    return Object.isNull(renewed) || renewed === token ? null : this.flow.readAccountAsync(renewed, this.stopped.signal, this.host);
+  }
+
+  private async renewOnceAsync(held: KeptSignIn, renewal: TokenRenewal): Promise<void> {
+    const renewing: Promise<void> = this.renewing ??= this.renewAsync(held, renewal, this.generation);
+    try {
+      await renewing;
+    }
+    finally {
+      if (this.renewing === renewing)
+        this.renewing = null;
+    }
+  }
+
+  private async renewAsync(held: KeptSignIn, renewal: TokenRenewal, generation: number): Promise<void> {
+    const grant: TokenGrant | null = await this.flow.renewAsync(renewal, this.stopped.signal);
+    if (this.generation !== generation)
+      return;
+    if (Object.isNull(grant)) {
+      await this.forgetAsync(SignInFailure.Revoked);
+      return;
+    }
+    const renewed: KeptSignIn = new KeptSignIn(grant.token, held.account, grant.renewal);
+    const save: number = ++this.saves;
+    this.held = renewed;
+    try {
+      await this.secrets.saveAsync(this.secret, JSON.stringify(renewed.toJson()));
+    }
+    catch (error) {
+      if (!(error instanceof MethodFailureException))
+        throw error;
+      this.log.write(Resources.formatRenewalNotKept(error.failure.message));
+    }
+    if (this.generation !== generation && save === this.saves)
+      await this.removeKeptAsync();
+  }
+
   private async showAvatarAsync(read: AccountRead, generation: number): Promise<void> {
     let account: HostAccount;
     try {
@@ -273,7 +335,7 @@ export class GitHubSignIn {
 
   private async forgetAsync(failure: SignInFailure | null): Promise<void> {
     this.generation++;
-    this.heldToken = null;
+    this.held = null;
     let isRemoved: boolean = false;
     try {
       isRemoved = await this.removeKeptAsync();

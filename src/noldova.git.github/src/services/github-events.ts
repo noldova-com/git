@@ -11,7 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePartContext, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { type HostSignIn, HostingProtocolException, RepositoryQuery } from "@noldova/git.hosting.protocol";
+import { type HostSignIn, HostingProtocolException, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
 
 import type { IRelaySockets } from "../interfaces/i-relay-sockets.ts";
 import type { IRelayTimers } from "../interfaces/i-relay-timers.ts";
@@ -32,7 +32,7 @@ export class GitHubEvents {
   private readonly signIn: GitHubSignIn;
   private readonly relay: GitHubEventsRelay;
   private readonly watches: RelayWatches = new RelayWatches();
-  private token: string | null = null;
+  private isSignedIn: boolean = false;
 
   public constructor(context: IRuntimePartContext, options: EventsOptions, flow: GitHubDeviceFlow, ids: IRepositoryIds, sockets: IRelaySockets,
     timers: IRelayTimers) {
@@ -66,9 +66,10 @@ export class GitHubEvents {
 
   private changed(signIn: HostSignIn): void {
     this.signInChanged.publish(signIn.toJson());
-    if (this.signIn.token === this.token)
+    const isSignedIn: boolean = signIn.state === SignInState.SignedIn;
+    if (isSignedIn === this.isSignedIn)
       return;
-    this.token = this.signIn.token;
+    this.isSignedIn = isSignedIn;
     this.relay.restart();
   }
 

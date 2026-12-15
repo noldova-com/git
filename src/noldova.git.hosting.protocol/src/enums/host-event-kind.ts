@@ -8,8 +8,10 @@
 
 export const HostEventKind = {
   PullRequest: "PullRequest",
+  Reviews: "Reviews",
   Checks: "Checks",
-  Push: "Push"
+  Run: "Run",
+  Issue: "Issue"
 } as const;
 
 export type HostEventKind = (typeof HostEventKind)[keyof typeof HostEventKind];

@@ -2677,14 +2677,24 @@ export declare const HostEventKind: {
   readonly PullRequest: "PullRequest";
 
   /**
-   * A commit's checks changed: a check, a check suite, a workflow run or a commit status started, moved or finished.
+   * A pull request's reviews changed: one was submitted, edited or dismissed.
+   */
+  readonly Reviews: "Reviews";
+
+  /**
+   * A commit's checks changed: a check, a check suite or a commit status started, moved or finished.
    */
   readonly Checks: "Checks";
 
   /**
-   * A branch was given new commits.
+   * A CI run changed: it was requested, started or finished.
    */
-  readonly Push: "Push";
+  readonly Run: "Run";
+
+  /**
+   * An issue changed: opened, edited, closed or reopened.
+   */
+  readonly Issue: "Issue";
 };
 
 /**
@@ -6026,8 +6036,8 @@ export declare class RepositoryAccount {
 }
 
 /**
- * A change on a host that an events service told the app about: the host, the repository's path on it, what changed, and the pull request and
- * the commit it concerns when the host named them. It only says what to read again; the host's own answer still says what is there now.
+ * A change on a host that an events service told the app about: the host, the repository's path on it, what changed, and the pull request, the
+ * commit, the CI run or the issue it concerns when the host named them. It only says what to read again; the host's own answer still says what is there now.
  *
  * @example
  * ```ts
@@ -6054,15 +6064,26 @@ export declare class HostEventKey {
   public readonly kind: HostEventKind;
 
   /**
-   * The pull request's number, always there for `PullRequest`, and for `Checks` when the host named the pull request the checks ran for; null otherwise.
+   * The pull request's number, always there for `PullRequest` and `Reviews`, and for `Checks` and `Run` when the host named the one pull request they
+   * ran for; null otherwise, so a part that shows a pull request's checks compares `commit` with its head.
    */
   public readonly pullRequest: number | null;
 
   /**
-   * The commit the change concerns as a full hash, such as a pull request's head, the commit whose checks changed or a branch's new head, or null when
-   * the host named none.
+   * The commit the change concerns as a full hash, such as a pull request's head or the commit whose checks or run changed, or null when the host
+   * named none.
    */
   public readonly commit: string | null;
+
+  /**
+   * The CI run's id, digits, always there for `Run`; null otherwise.
+   */
+  public readonly run: string | null;
+
+  /**
+   * The issue's number, always there for `Issue`; null otherwise.
+   */
+  public readonly issue: number | null;
 
   /**
    * Makes a key from its parts.
@@ -6070,8 +6091,10 @@ export declare class HostEventKey {
    * @param host The host, which isn't blank.
    * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
    * @param kind What changed, one of `HostEventKind`'s values.
-   * @param pullRequest The pull request's number, a whole number from 1, or null; never null for `PullRequest`.
+   * @param pullRequest The pull request's number, a whole number from 1, or null; never null for `PullRequest` and `Reviews`.
    * @param commit The commit, a full hash of 40 or 64 lowercase hexadecimal digits, or null.
+   * @param run The CI run's id, a whole number above zero of at most 20 digits, or null, which it is by default; never null for `Run`.
+   * @param issue The issue's number, a whole number from 1, or null, which it is by default; never null for `Issue`.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `pullRequest`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.pullRequest`.
@@ -6082,7 +6105,8 @@ export declare class HostEventKey {
    * const key = new HostEventKey("github.com", "octocat/hello-world", HostEventKind.Checks, null, "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d");
    * ```
    */
-  public constructor(host: string, path: string, kind: HostEventKind, pullRequest: number | null, commit: string | null, reader?: JsonReader);
+  public constructor(host: string, path: string, kind: HostEventKind, pullRequest: number | null, commit: string | null, run?: string | null,
+    issue?: number | null, reader?: JsonReader);
 
   /**
    * Reads a key from its JSON.
@@ -6097,13 +6121,14 @@ export declare class HostEventKey {
    * ```ts
    * import { HostEventKey } from "@noldova/git.hosting.protocol";
    *
-   * const key = HostEventKey.fromJson({ host: "github.com", path: "octocat/hello-world", kind: "PullRequest", pullRequest: 1347, commit: null });
+   * const key = HostEventKey.fromJson({ host: "github.com", path: "octocat/hello-world", kind: "PullRequest", pullRequest: 1347, commit: null,
+   *   run: null, issue: null });
    * ```
    */
   public static fromJson(value: unknown, path?: string): HostEventKey;
 
   /**
-   * Writes the key as JSON: `host`, `path`, `kind`, and `pullRequest` and `commit`, each null when there is none.
+   * Writes the key as JSON: `host`, `path`, `kind`, and `pullRequest`, `commit`, `run` and `issue`, each null when there is none.
    *
    * @returns The JSON.
    * @example

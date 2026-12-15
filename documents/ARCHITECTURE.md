@@ -516,11 +516,13 @@ The Octicons and their license are listed in the window part's `THIRD-PARTY-NOTI
 
 A part that shows a repository's pull requests or checks can hear about their changes at once, rather than on its next poll, through `IHostEvents` from the hosting protocol.
 The window takes one joined `IHostEvents`, `GitHostEvents.shared` in `@noldova/git.window`, to which each host module's window part gives its own with `GitHostEvents.provide`; a watch made before a module's part starts reaches it once it does.
-A key, `HostEventKey`, only says what to read again: a pull request by its number, a commit's checks or a branch's new head; the part reads the details itself with the person's sign-in, as it does on a poll.
+A key, `HostEventKey`, only says what to read again: a pull request or its reviews by its number, a commit's checks, a CI run by its id or an issue by its number; the part reads the details itself with the person's sign-in, as it does on a poll.
 
 The GitHub module's runtime part keeps one WebSocket to Noldova's events relay while any window watches a github.com repository, through `git-github.watchEvents` and `git-github.unwatchEvents`, counted per window and dropped when a window closes.
 It authenticates with the read-only user token of Noldova's events app, a GitHub App apart from the sign-in's OAuth app, which the person turns on under Live updates in Settings, GitHub, with the same device sign-in and its own secret, `git-github.eventsSignIn`; the accounts' tokens, which can write, never leave the main process.
+GitHub's token for that app lasts 8 hours, so the module renews it before it connects when less than 5 minutes are left, or when GitHub refuses it, and keeps the new one; a renewal GitHub refuses signs the events sign-in out.
 It subscribes each watched repository by its GitHub id, which it reads with the person's sign-in, and publishes each notice as `git-github.eventsNoticed` and, each time the covered repositories change or it connects, a `HostEventsState` as `git-github.eventsChanged`; a window that sees the connection count grow tells its listeners to read everything again, since changes may have been missed.
+The relay ends each connection after an hour, so it reads anew what the person can see; the module connects again as after a drop.
 A dropped connection is tried again after 1 second, doubling up to 5 minutes, each wait between half and all of that at random.
 While the events app's client id or the relay's address in `GitHubNames` is empty, as until they exist, the methods follow nothing, the events sign-in answers null and the Live updates row doesn't show.
 

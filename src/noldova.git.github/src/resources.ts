@@ -16,6 +16,10 @@ export class Resources {
   public static readonly tokenNotFromWindowMessage: string = "Only a window can sign in with a token.";
   public static readonly scope: string = "repo";
   public static readonly grantType: string = "urn:ietf:params:oauth:grant-type:device_code";
+  public static readonly renewalGrantType: string = "refresh_token";
+  public static readonly renewalRefusedError: string = "bad_refresh_token";
+  public static readonly renewalMargin: number = 300_000;
+  public static readonly renewalPath: string = "$.renewal";
   public static readonly signInSecret: string = "git-github.signIn";
   public static readonly eventsSignInSecret: string = "git-github.eventsSignIn";
   public static readonly eventsOffMessage: string = "Live updates from GitHub aren't available in this version.";
@@ -81,6 +85,7 @@ export class Resources {
   public static readonly host: string = "github.com";
   public static readonly relayVersion: number = 1;
   public static readonly relayCloseNormal: number = 1000;
+  public static readonly relayCloseRefused: number = 4001;
   public static readonly relayFirstWait: number = 1_000;
   public static readonly relayLongestWait: number = 300_000;
   public static readonly relayAuthenticateField: string = "authenticate";
@@ -96,9 +101,13 @@ export class Resources {
   public static readonly relayKindField: string = "kind";
   public static readonly relayPullRequestField: string = "pullRequest";
   public static readonly relayCommitField: string = "commit";
+  public static readonly relayRunField: string = "run";
+  public static readonly relayIssueField: string = "issue";
   public static readonly relayPullRequestKind: string = "pullRequest";
   public static readonly relayChecksKind: string = "checks";
-  public static readonly relayPushKind: string = "push";
+  public static readonly relayReviewsKind: string = "reviews";
+  public static readonly relayRunKind: string = "run";
+  public static readonly relayIssueKind: string = "issue";
   public static readonly gitSuffix: string = ".git";
   public static readonly originRemote: string = "origin";
   public static readonly freshFor: number = 60_000;
@@ -272,6 +281,9 @@ export class Resources {
   public static readonly verificationUriField: string = "verification_uri";
   public static readonly errorField: string = "error";
   public static readonly accessTokenField: string = "access_token";
+  public static readonly refreshTokenField: string = "refresh_token";
+  public static readonly renewalField: string = "renewal";
+  public static readonly expiresAtField: string = "expiresAt";
   public static readonly bodyField: string = "body";
   public static readonly mediaTypeParameterSeparator: string = ";";
   public static readonly base64Encoding: BufferEncoding = "base64";
@@ -370,6 +382,10 @@ export class Resources {
 
   public static formatSignInBroken(error: string): string {
     return `The GitHub sign-in stopped on an unexpected failure: ${error}`;
+  }
+
+  public static formatRenewalNotKept(reason: string): string {
+    return `The renewed GitHub sign-in couldn't be kept, so it ends with this run of the app: ${reason}`;
   }
 
   public static formatSignInNotChecked(reason: string): string {

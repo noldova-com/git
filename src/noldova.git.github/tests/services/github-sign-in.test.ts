@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { SecretFailureReason } from "@noldova/desktop.protocol";
 import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 import { DeviceCode, HostAccount, HostSignIn, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
@@ -98,6 +98,12 @@ class Rig {
   public states(): readonly string[] {
     return this.changes.map(t => Object.isNull(t.failure) ? t.state : `${t.state} ${t.failure}`);
   }
+}
+
+const renewed = (): Response => FakeGitHub.json({ access_token: "ghu_second", expires_in: 28_800, refresh_token: "ghr_second" });
+
+function keptWith(held: string, renewal: string, expiresAt: number): JsonObject {
+  return { token: held, account: account.toJson(), renewal: { token: renewal, expiresAt } };
 }
 
 async function passAsync(milliseconds: number): Promise<void> {
@@ -761,5 +767,164 @@ describe("GitHubSignIn", () => {
     assert.deepEqual([rig.github.requests.length, (await rig.signIn.startAsync()).state], [1, SignInState.Waiting]);
     assert.deepEqual([await signedOut.signIn.startAsync(), signedOut.github.requests.length], [HostSignIn.signedOut(), 0]);
     assert.deepEqual([waiting.appWindows.activeCallsOf("onChanged").length, linesOf(waiting.log), kept.signIn.current, kept.github.requests.length], [0, [], HostSignIn.signedOut(), 0]);
+  });
+
+  it("keeps what renews a token that expires, and answers the token itself while it has more than five minutes left", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json(grant), FakeGitHub.json({ access_token: "ghu_first", expires_in: 28_800, refresh_token: "ghr_first" }), bareUserAnswer());
+
+    await rig.signIn.startAsync();
+    await passAsync(5_000);
+    await passAsync(28_499_999);
+    const fresh: string | null = await rig.signIn.freshTokenAsync();
+
+    assert.deepEqual([fresh, rig.github.requests.length], ["ghu_first", 3]);
+    assert.deepEqual(rig.kept(), keptWith("ghu_first", "ghr_first", START + 5_000 + 28_800_000));
+  });
+
+  it("renews a token that is about to expire once for all that ask, keeps the new one and says nothing changed", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 600_000)));
+    rig.github.answer(bareUserAnswer(), renewed());
+    await rig.signIn.restoreAsync();
+    await passAsync(300_000);
+    const changes: number = rig.changes.length;
+
+    const answers = await Promise.all([rig.signIn.freshTokenAsync(), rig.signIn.freshTokenAsync()]);
+    const later: string | null = await rig.signIn.freshTokenAsync();
+
+    assert.deepEqual([answers, later, rig.github.requests.length, rig.changes.length], [["ghu_second", "ghu_second"], "ghu_second", 2, changes]);
+    assert.deepEqual(rig.github.requests[1]?.body, { client_id: "Ov23liRKBcNQMxG9PGar", grant_type: "refresh_token", refresh_token: "ghr_first" });
+    assert.deepEqual(rig.kept(), keptWith("ghu_second", "ghr_second", START + 300_000 + 28_800_000));
+  });
+
+  it("renews a kept token that expired while the app was closed before it checks it", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START - 1)));
+    rig.github.answer(renewed(), bareUserAnswer());
+
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.current, rig.signIn.token], [HostSignIn.signedIn(account), "ghu_second"]);
+    assert.equal(rig.github.requests[1]?.header("Authorization"), "Bearer ghu_second");
+  });
+
+  it("renews a token GitHub refuses before its time, as when the computer's clock is wrong, and stays signed in", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 28_800_000)));
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), renewed(), bareUserAnswer());
+
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.current, rig.signIn.token], [HostSignIn.signedIn(account), "ghu_second"]);
+  });
+
+  it("stays signed in when GitHub refuses a token that another check has renewed in the meantime", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 28_800_000)));
+    const refuseFirst = rig.github.hold();
+    const refuseSecond = rig.github.hold();
+    rig.github.answer(renewed(), bareUserAnswer(), bareUserAnswer());
+    await rig.signIn.restoreAsync();
+    rig.signIn.recheck("ghu_first");
+    await passAsync(0);
+
+    refuseFirst(FakeGitHub.json({ message: "Bad credentials" }, 401));
+    await passAsync(0);
+    refuseSecond(FakeGitHub.json({ message: "Bad credentials" }, 401));
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.current, rig.signIn.token, rig.github.requests.length], [HostSignIn.signedIn(account), "ghu_second", 5]);
+  });
+
+  it("signs out as Revoked when GitHub no longer accepts the renewal, as after the person withdrew the app's access", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 28_800_000)));
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), FakeGitHub.json({ error: "bad_refresh_token" }));
+
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.current, await rig.signIn.freshTokenAsync(), rig.kept()], [HostSignIn.signedOut(SignInFailure.Revoked), null, undefined]);
+  });
+
+  it("keeps the sign-in when GitHub can't be reached for a renewal, and renews at the next need", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 600_000)));
+    rig.github.answer(bareUserAnswer(), FakeGitHub.json({}, 502), renewed());
+    await rig.signIn.restoreAsync();
+    await passAsync(600_000);
+
+    const failure: unknown = await rig.signIn.freshTokenAsync().then(() => null, (error: unknown) => error);
+    const state: SignInState = rig.signIn.current.state;
+
+    assert.deepEqual([failure instanceof Error ? failure.name : failure, state], ["SignInRequestRefusedException", SignInState.SignedIn]);
+    assert.equal(await rig.signIn.freshTokenAsync(), "ghu_second");
+  });
+
+  it("uses a renewed token it couldn't keep until the app ends, and says so in the log", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START - 1)));
+    rig.github.answer(renewed(), bareUserAnswer());
+    rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    assert.deepEqual([rig.signIn.token, rig.signIn.current.state], ["ghu_second", SignInState.SignedIn]);
+    assert.deepEqual(linesOf(rig.log), ["The renewed GitHub sign-in couldn't be kept, so it ends with this run of the app: The secret call failed."]);
+  });
+
+  it("passes on a save of a renewed token that fails other than as the secrets' failure", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 600_000)));
+    rig.github.answer(bareUserAnswer(), renewed());
+    await rig.signIn.restoreAsync();
+    await passAsync(600_000);
+    rig.store.saveFailure = new RangeError("Unexpected.");
+
+    await assert.rejects(rig.signIn.freshTokenAsync(), { name: "RangeError" });
+  });
+
+  it("drops a renewal that ends after a sign-out, and forgets a renewed token whose save ends after it", async () => {
+    const early = new Rig();
+    const late = new Rig();
+    for (const rig of [early, late]) {
+      rig.keep(JSON.stringify(keptWith("ghu_first", "ghr_first", START + 600_000)));
+      rig.github.answer(bareUserAnswer(), renewed());
+      await rig.signIn.restoreAsync();
+    }
+    await passAsync(600_000);
+    const release: () => void = late.store.holdSave();
+    const saving: Promise<void> = late.store.savedAsync();
+
+    const dropped: Promise<string | null> = early.signIn.freshTokenAsync();
+    await early.signIn.signOutAsync();
+    const forgotten: Promise<string | null> = late.signIn.freshTokenAsync();
+    await saving;
+    await late.signIn.signOutAsync();
+    release();
+
+    assert.deepEqual([await dropped, await forgotten], [null, null]);
+    assert.deepEqual([early.kept(), late.kept(), early.signIn.current, late.signIn.current],
+      [undefined, undefined, HostSignIn.signedOut(), HostSignIn.signedOut()]);
+  });
+
+  it("checks the token it holds again when asked, and passes over one it no longer holds", async () => {
+    const rig = new Rig();
+    rig.keep(JSON.stringify({ token: "gho_token", account: account.toJson() }));
+    rig.github.answer(bareUserAnswer(), FakeGitHub.json({ message: "Bad credentials" }, 401));
+    await rig.signIn.restoreAsync();
+    await passAsync(0);
+
+    rig.signIn.recheck("gho_old");
+    await passAsync(0);
+    const asked: number = rig.github.requests.length;
+    rig.signIn.recheck("gho_token");
+    await passAsync(0);
+
+    assert.deepEqual([asked, rig.signIn.current], [1, HostSignIn.signedOut(SignInFailure.Revoked)]);
   });
 });

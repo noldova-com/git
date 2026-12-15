@@ -23,7 +23,9 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private static readonly KINDS: ReadonlyMap<string, HostEventKind> = new Map<string, HostEventKind>([
     [Resources.relayPullRequestKind, HostEventKind.PullRequest],
     [Resources.relayChecksKind, HostEventKind.Checks],
-    [Resources.relayPushKind, HostEventKind.Push]
+    [Resources.relayReviewsKind, HostEventKind.Reviews],
+    [Resources.relayRunKind, HostEventKind.Run],
+    [Resources.relayIssueKind, HostEventKind.Issue]
   ]);
 
   private readonly address: string;
@@ -42,6 +44,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
   private link: RelayLink | null = null;
   private isConnecting: boolean = false;
   private pendingToken: string | null = null;
+  private sentToken: string | null = null;
   private isAuthenticated: boolean = false;
   private attempts: number = 0;
   private stopTimer: (() => void) | null = null;
@@ -114,6 +117,7 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
       return;
     const token: string | null = this.pendingToken;
     this.pendingToken = null;
+    this.sentToken = token;
     if (!Object.isNull(token))
       this.send({ [Resources.relayAuthenticateField]: { [Resources.relayVersionField]: Resources.relayVersion, [Resources.relayServerField]: Resources.host,
         [Resources.relayTokenField]: token } });
@@ -147,6 +151,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     this.isAuthenticated = false;
     this.uncover();
     this.log(Resources.formatRelayClosed(code));
+    if (code === Resources.relayCloseRefused && !Object.isNull(this.sentToken))
+      this.token.recheck(this.sentToken);
     this.retry(this.connecting.signal);
   }
 
@@ -254,7 +260,8 @@ export class GitHubEventsRelay implements IRelayLinkOwner {
     if (Object.isUndefined(path) || Object.isUndefined(kind) || reader.readString(Resources.relayServerField) !== Resources.host)
       return;
     this.listener.noticed(new HostEventKey(Resources.host, path, kind, reader.readNullableInteger(Resources.relayPullRequestField),
-      reader.readNullableString(Resources.relayCommitField)));
+      reader.readNullableString(Resources.relayCommitField), reader.readNullableString(Resources.relayRunField),
+      reader.readNullableInteger(Resources.relayIssueField)));
   }
 
   private send(message: JsonObject): void {

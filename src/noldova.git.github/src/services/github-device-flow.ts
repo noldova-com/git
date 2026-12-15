@@ -22,6 +22,8 @@ import { SignInUnreachableException } from "../exceptions/sign-in-unreachable.ex
 import { AccountRead } from "../models/account-read.ts";
 import { DeviceGrant } from "../models/device-grant.ts";
 import { DevicePoll } from "../models/device-poll.ts";
+import { TokenGrant } from "../models/token-grant.ts";
+import { TokenRenewal } from "../models/token-renewal.ts";
 import { Resources } from "../resources.ts";
 import type { Fetcher } from "../types/fetcher.ts";
 import { AnswerText } from "./answer-text.ts";
@@ -57,7 +59,7 @@ export class GitHubDeviceFlow {
     }, signal);
     return GitHubDeviceFlow.read(() => {
       if (!reader.hasField(Resources.errorField))
-        return DevicePoll.granted(reader.readNonBlankString(Resources.accessTokenField));
+        return DevicePoll.granted(GitHubDeviceFlow.grantOf(reader));
       const error: string = reader.readString(Resources.errorField);
       if (error === Resources.pendingError)
         return DevicePoll.pending();
@@ -67,6 +69,20 @@ export class GitHubDeviceFlow {
         throw new SignInExpiredException();
       if (error === Resources.deniedError)
         throw new SignInDeniedException();
+      throw new SignInErrorException(error);
+    });
+  }
+
+  public async renewAsync(renewal: TokenRenewal, signal: AbortSignal): Promise<TokenGrant | null> {
+    const reader = await this.postAsync(Resources.accessTokenUrl, {
+      [Resources.clientIdField]: this.clientId, [Resources.grantTypeField]: Resources.renewalGrantType, [Resources.refreshTokenField]: renewal.token
+    }, signal);
+    return GitHubDeviceFlow.read(() => {
+      if (!reader.hasField(Resources.errorField))
+        return GitHubDeviceFlow.grantOf(reader);
+      const error: string = reader.readString(Resources.errorField);
+      if (error === Resources.renewalRefusedError)
+        return null;
       throw new SignInErrorException(error);
     });
   }
@@ -146,6 +162,12 @@ export class GitHubDeviceFlow {
     if (error instanceof TypeError || error instanceof DOMException && error.name === Resources.timeoutErrorName)
       return new SignInUnreachableException(url, error);
     return error;
+  }
+
+  private static grantOf(reader: JsonReader): TokenGrant {
+    const token: string = reader.readNonBlankString(Resources.accessTokenField);
+    return new TokenGrant(token, reader.hasField(Resources.refreshTokenField) ? new TokenRenewal(reader.readNonBlankString(Resources.refreshTokenField),
+      Date.now() + reader.readInteger(Resources.expiresInField) * Resources.millisecondsPerSecond) : null);
   }
 
   private static intervalOf(reader: JsonReader): number | null {
