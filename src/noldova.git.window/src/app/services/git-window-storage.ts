@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 
 export class GitWindowStorage {
@@ -25,5 +26,15 @@ export class GitWindowStorage {
     }
     catch {
     }
+  }
+
+  // Calls back when another window of the app changes what is kept under a key; gives what ends it.
+  public static follow(key: string, changed: () => void): () => void {
+    const stored = (event: StorageEvent): void => {
+      if (Object.isNull(event.key) || event.key === key)
+        changed();
+    };
+    window.addEventListener("storage", stored);
+    return () => window.removeEventListener("storage", stored);
   }
 }

@@ -29,6 +29,7 @@ import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
+import { OtherWindow } from "../../../fixtures/other-window.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent", () => {
@@ -817,6 +818,25 @@ describe("GitDiffDocumentComponent", () => {
 
     const note: string = "Only whitespace at the start or end of lines changed.";
     expect([hidden, seen()]).toEqual([[[["0 changes"], [note]], [["0 changes"], [note]]], [[["1 change"], []], [["1 change"], []]]]);
+  });
+
+  it("shows whitespace changes in every open diff, and hides them again, when another window switches them", async () => {
+    localStorage.removeItem("git.diffShowsWhitespace");
+    onTestFinished(() => localStorage.removeItem("git.diffShowsWhitespace"));
+    const other: OtherWindow = new OtherWindow();
+    onTestFinished(() => other.close());
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "a\nb\n", "a\n  b\n", false, false).toJson() });
+    const second: Screen = screen.openNext(true);
+    const showAsync = (count: string): Promise<void> => Wait.until(() => [screen, second].every(t => t.texts(".count")[0] === count));
+    await Promise.all([screen.untilEditorAsync(), second.untilEditorAsync()]);
+
+    await showAsync("0 changes");
+    other.keep("git.diffShowsWhitespace", "[true]");
+    await showAsync("1 change");
+    other.keep("git.diffShowsWhitespace", "[false]");
+    await showAsync("0 changes");
+
+    expect([screen, second].map(t => t.texts(".count"))).toEqual([["0 changes"], ["0 changes"]]);
   });
 
   it("opens the file from More actions, and shows it in its folder when the system won't open its kind", async () => {
