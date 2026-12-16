@@ -63,11 +63,13 @@ describe("GitWindowStorage", () => {
 
   it("tells what another window changes under the key, also when it clears all, until it ends", async () => {
     fresh();
+    onTestFinished(() => [`${key}.other`, `${key}.later`].forEach(t => localStorage.removeItem(t)));
     const other: OtherWindow = new OtherWindow();
     onTestFinished(() => other.close());
     const seen: (readonly unknown[])[] = [];
     const later: string[] = [];
     const end: () => void = GitWindowStorage.follow(key, () => seen.push(GitWindowStorage.readArray(key)));
+    onTestFinished(end);
     onTestFinished(GitWindowStorage.follow(`${key}.later`, () => later.push("told")));
 
     GitWindowStorage.write(key, ["own"]);
@@ -83,6 +85,5 @@ describe("GitWindowStorage", () => {
     await Wait.until(() => later.length > cleared);
 
     expect([seen, cleared]).toEqual([[[2], []], 1]);
-    other.clear();
   });
 });
