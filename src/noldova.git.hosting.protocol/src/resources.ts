@@ -141,6 +141,7 @@ export class Resources {
   public static readonly headCommitField: string = "headCommit";
   public static readonly isCountedField: string = "isCounted";
   public static readonly pathField: string = "path";
+  public static readonly pageField: string = "page";
   public static readonly branchField: string = "branch";
   public static readonly emailField: string = "email";
   public static readonly commitField: string = "commit";

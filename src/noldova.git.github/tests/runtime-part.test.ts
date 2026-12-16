@@ -16,7 +16,7 @@ import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@nold
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
   HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads,
-  HostReference, HostRepositoryList, HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestDraft, ReferenceKind, RepositoryAccount,
+  HostReference, HostRepositoryList, HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestDraft, PullRequestHeadsQuery, ReferenceKind, RepositoryAccount,
   RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -402,7 +402,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readBranchPullRequest", new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null).toJson()),
       await Calls.callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
-      await Calls.callAsync(context, "git-github.readPullRequestHeads", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
+      await Calls.callAsync(context, "git-github.readPullRequestHeads", new PullRequestHeadsQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestCommitIds", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
       await Calls.callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(1).toJson()),

@@ -76,6 +76,7 @@ describe("The hosting protocol package's API", () => {
       "PersonQuery",
       "PolicyState",
       "PullRequestDraft",
+      "PullRequestHeadsQuery",
       "PullRequestStatus",
       "ReferenceKind",
       "ReferenceState",

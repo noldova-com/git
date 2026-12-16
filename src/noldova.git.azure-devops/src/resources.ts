@@ -491,9 +491,9 @@ export class Resources {
     return `https://dev.azure.com/${organization}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests/${number}?api-version=7.1`;
   }
 
-  public static formatActivePullRequestsUrl(organization: string, project: string, repository: string, top: number): string {
+  public static formatActivePullRequestsUrl(organization: string, project: string, repository: string, top: number, skip: number): string {
     return `https://dev.azure.com/${organization}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests`
-      + `?searchCriteria.status=active&$top=${top}&api-version=7.1`;
+      + `?searchCriteria.status=active&$top=${top}${skip === 0 ? "" : `&$skip=${skip}`}&api-version=7.1`;
   }
 
   public static formatReviewRequestsUrl(organization: string, project: string, repository: string, reviewer: string): string {

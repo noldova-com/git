@@ -229,7 +229,7 @@ An app that knows which branches were pushed finds their open pull requests with
 
 | Read | What it sends and keeps |
 |---|---|
-| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page, branch names and head commit reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
+| `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for one page of the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page, branch names and head commit reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
 | `git-github.readPullRequestCommitIds` | Only for a repository on a host the module is signed in to: one request for the first 100 commits of the pull request the app names, with the token of the account chosen for that repository. Only the commits' hashes reach the window, and none when the page is full. The module's cache keeps GitHub's whole answer, with the commits' messages and authors, as for `readPullRequestHeads`. |
 
 ## What reaches Azure DevOps for stacks
@@ -238,7 +238,7 @@ The workspace page reads, once for each Azure DevOps remote it shows, the heads 
 
 | Read | What it sends and keeps |
 |---|---|
-| `git-azure-devops.readPullRequestHeads` | Only for a repository in the organization of the sign-in: one request for the repository's active pull request list, like `readPullRequests` but for up to 101 of them, with the sign-in, and no request for each pull request. The window keeps the answer for the page's life, apart from the panel's list, and keeps nothing after a failed read. |
+| `git-azure-devops.readPullRequestHeads` | Only for a repository in the organization of the sign-in: one request for one page of the repository's active pull request list, like `readPullRequests` but for up to 101 of them, with the sign-in, and no request for each pull request. The window keeps the answer for the page's life, apart from the panel's list, and keeps nothing after a failed read. |
 
 ## What reaches the hosts for a pull request's tabs
 

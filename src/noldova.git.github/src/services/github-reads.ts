@@ -15,7 +15,7 @@ import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type
   HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
   HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
-  type PullRequestDraft, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
+  type PullRequestDraft, type PullRequestHeadsQuery, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
@@ -133,7 +133,7 @@ export class GitHubReads {
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
-  public async readPullRequestHeadsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
+  public async readPullRequestHeadsAsync(query: PullRequestHeadsQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
     const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
     const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
     if (Object.isNull(token))
@@ -141,7 +141,8 @@ export class GitHubReads {
     if (!this.tokens.serves(query.host) || Object.isNull(repository))
       return new HostPullRequestHeads([], false);
     const heads: HostPullRequestHeads = await this.askAsync(token, async () => {
-      const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.openPullHeadsPath), token, signal);
+      const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatOpenPullHeadsPath(query.page)),
+        token, signal);
       if (Object.isNull(pulls))
         return new HostPullRequestHeads([], false);
       const rows: readonly HostPullRequestHead[] = GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField)
