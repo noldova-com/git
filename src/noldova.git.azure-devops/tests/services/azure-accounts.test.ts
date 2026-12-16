@@ -13,7 +13,7 @@ import { JsonReader } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
-import { AccountPick, HostAccount, HostReference, type HostSignIn, RepositoryQuery, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
+import { AccountPick, HostAccount, HostReference, type HostSignIn, PullRequestHeadsQuery, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { PullRequestVote } from "../../src/models/pull-request-vote.ts";
@@ -334,7 +334,7 @@ describe("AzureAccounts", () => {
     rig.azure.answer(FakeAzure.json({ value: [pull] }), FakeAzure.json({ authenticatedUser: { id: person } }), voted(),
       FakeAzure.json({ authenticatedUser: { id: person } }), voted());
 
-    const [head] = (await reads.readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", Paths.repositoryOf("fabrikam", "x")), signal)).rows;
+    const [head] = (await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", Paths.repositoryOf("fabrikam", "x")), signal)).rows;
     assert.ok(!Object.isUndefined(head));
     await writes.voteAsync(new PullRequestVote(head.reference, 10), signal);
     await writes.voteAsync(new PullRequestVote(new HostReference("git-azure-devops", "fabrikam", "5b0e1c2d-0000-0000-0000-000000000004", 7), 10), signal);

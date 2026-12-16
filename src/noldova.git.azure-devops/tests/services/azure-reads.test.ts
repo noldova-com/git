@@ -17,7 +17,7 @@ import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, FileChangeKind
   HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile, HostPullRequestFiles,
   HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates, HostReference,
   HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList, HostWorkItemType,
-  PolicyState, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, WorkItemQuery, WorkItemScope,
+  PolicyState, PullRequestHeadsQuery, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, WorkItemQuery, WorkItemScope,
   WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { describe, it, vi } from "vitest";
 
@@ -1211,7 +1211,7 @@ describe("AzureReads", () => {
     const unsaid = Payloads.pull({ pullRequestId: 15 });
     azure.answer(FakeAzure.json({ value: [Payloads.pull(merged), { ...draft, ...merged }, waiting, unsaid] }), pullsOf(101), pullsOf(100));
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
-    const query = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
+    const query = new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site");
 
     const lists = [await reads.readPullRequestHeadsAsync(query, signal), await reads.readPullRequestHeadsAsync(query, signal),
       await reads.readPullRequestHeadsAsync(query, signal)];
@@ -1227,12 +1227,26 @@ describe("AzureReads", () => {
         "https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=101&api-version=7.1")]);
   });
 
+  it("reads the active pull requests of a later page, after those of the pages before it", async () => {
+    const azure = new FakeAzure();
+    const pullsOf = (count: number): Response => FakeAzure.json({ value: Array.from({ length: count }, (_t, index) => Payloads.pull({ pullRequestId: index + 1 })) });
+    azure.answer(pullsOf(101), pullsOf(1));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+
+    const lists = [await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site", 2), signal),
+      await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site", 3), signal)];
+
+    assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore]), [[100, true], [1, false]]);
+    assert.deepEqual(azure.urls(), [100, 200].map(t =>
+      `https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=101&$skip=${t}&api-version=7.1`));
+  });
+
   it("answers signed out or none for the heads as for the list, signed out once the token changed, and none for a repository that is gone", async () => {
     const azure = new FakeAzure();
     const token = new FakeToken();
     const release = azure.hold();
     const reads = new AzureReads(new AzureApi(azure.fetch), token, new FakeModuleLog());
-    const query = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
+    const query = new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site");
 
     const reading = reads.readPullRequestHeadsAsync(query, signal);
     await azure.askedAsync(1);
@@ -1241,9 +1255,9 @@ describe("AzureReads", () => {
     const changed = await reading;
     azure.answer(new Response(null, { status: 404 }));
     const lists = [await new AzureReads(new AzureApi(azure.fetch), new FakeToken(null), new FakeModuleLog()).readPullRequestHeadsAsync(query, signal),
-      await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal),
-      await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", "contoso/web/_git/site"), signal),
-      changed, await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/gone"), signal)];
+      await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world"), signal),
+      await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "contoso/web/_git/site"), signal),
+      changed, await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/gone"), signal)];
 
     assert.deepEqual([lists, azure.requests.length], [[HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false), new HostPullRequestHeads([], false),
       HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false)], 2]);
@@ -1254,7 +1268,7 @@ describe("AzureReads", () => {
     azure.answer(new Response(null, { status: 401 }), FakeAzure.json({ value: [Payloads.pull({ title: " " })] }), FakeAzure.json({ value: [Payloads.pull({ sourceRefName: "refs/heads/" })] }));
     const token = new FakeToken();
     const reads = new AzureReads(new AzureApi(azure.fetch), token, new FakeModuleLog());
-    const query = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
+    const query = new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site");
 
     const failures = [Failures.codeOf(await reads.readPullRequestHeadsAsync(query, signal).then(() => null, (t: unknown) => t)),
       Failures.codeOf(await reads.readPullRequestHeadsAsync(query, signal).then(() => null, (t: unknown) => t)),

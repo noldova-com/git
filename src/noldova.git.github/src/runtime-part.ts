@@ -11,7 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostCommit,
-  HostingProtocolException, HostReference, type HostRun, PullRequestDraft, RepositoryAccount, RepositoryListQuery, RepositoryQuery,
+  HostingProtocolException, HostReference, type HostRun, PullRequestDraft, PullRequestHeadsQuery, RepositoryAccount, RepositoryListQuery, RepositoryQuery,
   RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
@@ -88,7 +88,7 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => (await reads.readPullRequestsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
     });
     context.registerMethod(GitHubNames.readPullRequestHeadsMethod, {
-      handleAsync: async request => (await reads.readPullRequestHeadsAsync(RuntimePart.read(request, RepositoryQuery.fromJson), request.signal)).toJson()
+      handleAsync: async request => (await reads.readPullRequestHeadsAsync(RuntimePart.read(request, PullRequestHeadsQuery.fromJson), request.signal)).toJson()
     });
     context.registerMethod(GitHubNames.readPullRequestCommitIdsMethod, {
       handleAsync: async request => (await reads.readPullRequestCommitIdsAsync(RuntimePart.read(request, HostReference.fromJson), request.signal)).toJson()

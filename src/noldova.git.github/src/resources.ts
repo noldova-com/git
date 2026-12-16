@@ -261,7 +261,6 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly pullsPath: string = "pulls";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
-  public static readonly openPullHeadsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=100";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
   public static readonly repositoryPages: number = 3;
@@ -301,6 +300,10 @@ export class Resources {
   public static readonly signInNotKeptMessage: string = "The GitHub token couldn't be kept in this computer's secrets.";
   public static readonly signInAnswerUnreadableMessage: string = "GitHub's answer to the sign-in couldn't be read.";
   public static readonly signInTokenRefusedMessage: string = "GitHub didn't accept the token it had just granted.";
+
+  public static formatOpenPullHeadsPath(page: number): string {
+    return `pulls?state=open&sort=updated&direction=desc&per_page=100${page === 1 ? "" : `&page=${page}`}`;
+  }
 
   public static formatSignInFailed(failure: string): string {
     return `The GitHub sign-in ended signed out: ${failure}.`;

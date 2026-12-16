@@ -210,8 +210,8 @@ export declare class AzureDevOpsNames {
   public static readonly readPullRequestsMethod: string;
 
   /**
-   * `git-azure-devops.readPullRequestHeads`: takes a `RepositoryQuery` as JSON like `readPullRequests` and answers the repository's active pull
-   * requests as `HostPullRequestHeads` JSON, the newest first, at most 100 and whether there are more, each with its title, page, and head and base
+   * `git-azure-devops.readPullRequestHeads`: takes a `PullRequestHeadsQuery` as JSON and answers that page of the repository's active pull
+   * requests as `HostPullRequestHeads` JSON, the newest first, at most 100 and whether there are more, each with its title, web page, and head and base
    * branch but no approvals or checks, from one read of the list, for finding stacks; signed out, the signed-out list, and for another organization
    * or host, none.
    */

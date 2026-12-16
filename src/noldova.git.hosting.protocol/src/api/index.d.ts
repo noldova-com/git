@@ -892,7 +892,7 @@ export declare class HostingNames {
   public static readonly readPullRequestsMethod: string;
 
   /**
-   * The method that takes a `RepositoryQuery` as JSON and answers the repository's open pull requests as `HostPullRequestHeads` JSON, each with
+   * The method that takes a `PullRequestHeadsQuery` as JSON and answers that page of the repository's open pull requests as `HostPullRequestHeads` JSON, each with
    * its branches but no approvals or checks, from one read of the host's list; signed out, `HostPullRequestHeads.signedOut()`, having asked the
    * host nothing.
    */
@@ -3896,6 +3896,81 @@ export declare class RepositoryQuery {
 }
 
 /**
+ * A page of a repository's open pull requests, as a read of their heads names it. The first page's JSON is the same as a `RepositoryQuery`'s.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestHeadsQuery } from "@noldova/git.hosting.protocol";
+ *
+ * const query = new PullRequestHeadsQuery("github.com", "octocat/hello-world");
+ * ```
+ */
+export declare class PullRequestHeadsQuery {
+  /**
+   * The host the repository is on, such as `github.com` or `dev.azure.com`.
+   */
+  public readonly host: string;
+
+  /**
+   * The repository's path on the host, such as `octocat/hello-world` or `fabrikam/web/_git/site`.
+   */
+  public readonly path: string;
+
+  /**
+   * The page of 100 pull requests, from 1.
+   */
+  public readonly page: number;
+
+  /**
+   * Makes a query from its parts.
+   *
+   * @param host The host, which isn't blank.
+   * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
+   * @param page The page, a whole number above zero; the first one by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `path`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.path`.
+   * @example
+   * ```ts
+   * import { PullRequestHeadsQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site", 2);
+   * ```
+   */
+  public constructor(host: string, path: string, page?: number, reader?: JsonReader);
+
+  /**
+   * Reads a query from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes; without `page`, the first page.
+   * @param path The JSON's path, `$` by default.
+   * @returns The query.
+   * @throws {JsonException} When the value isn't an object, or a field is missing, other than `page`, or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestHeadsQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = PullRequestHeadsQuery.fromJson({ host: "github.com", path: "octocat/hello-world" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestHeadsQuery;
+
+  /**
+   * Writes the query as JSON: `host`, `path` and, after the first page, `page`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { PullRequestHeadsQuery } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new PullRequestHeadsQuery("github.com", "octocat/hello-world").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * An open pull request as a row of the repository's list: its reference, title and page, whether it is a draft, how many reviewers approve it,
  * and how many of its checks passed, failed or still run.
  *
@@ -4243,7 +4318,7 @@ export declare class HostPullRequestHead {
 }
 
 /**
- * A repository's open pull requests' heads, at most 100 in the host's order, whether it may have more, and whether the host was signed in to read
+ * A page of a repository's open pull requests' heads, at most 100 in the host's order, whether it may have more, and whether the host was signed in to read
  * them: the list stacks and pushed branches' pull requests are found in, longer than `HostPullRequestList` since it reads nothing for each pull request.
  *
  * @example
@@ -4265,7 +4340,7 @@ export declare class HostPullRequestHeads {
   public readonly rows: readonly HostPullRequestHead[];
 
   /**
-   * Whether the repository may have more open pull requests than the 100 rows. GitHub's reader looks only at the list itself, not at the
+   * Whether the repository may have more open pull requests after these 100 rows, on the next page. GitHub's reader looks only at the list itself, not at the
    * link to a next page, so it's true for any 100.
    */
   public readonly hasMore: boolean;

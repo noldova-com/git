@@ -78,6 +78,7 @@ export { HostWorkItem } from "../models/host-work-item.ts";
 export { HostingNames } from "../models/hosting-names.ts";
 export { PersonQuery } from "../models/person-query.ts";
 export { PullRequestDraft } from "../models/pull-request-draft.ts";
+export { PullRequestHeadsQuery } from "../models/pull-request-heads-query.ts";
 export { RepositoryAccount } from "../models/repository-account.ts";
 export { RepositoryListQuery } from "../models/repository-list-query.ts";
 export { RepositoryQuery } from "../models/repository-query.ts";

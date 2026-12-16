@@ -15,7 +15,7 @@ import { BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, File
   HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
   HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates,
   HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
-  HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
+  HostWorkItemType, PolicyState, type PullRequestHeadsQuery, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
   WorkItemScope, type WorkItemsQuery } from "@noldova/git.hosting.protocol";
 
 import type { IAccountRead } from "../interfaces/i-account-read.ts";
@@ -357,7 +357,7 @@ export class AzureReads {
     if (Object.isNull(token) || Object.isNull(repository))
       return new HostPullRequestList([], false);
     const list: HostPullRequestList = await this.askAsync(token, async () => {
-      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestList.maximumRows, token, signal);
+      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestList.maximumRows, 0, token, signal);
       const rows: HostPullRequestRow[] = await Promise.all(read.slice(0, HostPullRequestList.maximumRows).map(async pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(repository.organization, pull)));
         const checks: readonly HostCheck[] = await this.readChecksAsync(item, pull, token, signal);
@@ -370,7 +370,7 @@ export class AzureReads {
     return this.signIn.holds(token) ? list : HostPullRequestList.signedOut();
   }
 
-  public async readPullRequestHeadsAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
+  public async readPullRequestHeadsAsync(query: PullRequestHeadsQuery, signal: AbortSignal): Promise<HostPullRequestHeads> {
     if (!this.signIn.isSignedIn)
       return HostPullRequestHeads.signedOut();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
@@ -378,7 +378,8 @@ export class AzureReads {
     if (Object.isNull(token) || Object.isNull(repository))
       return new HostPullRequestHeads([], false);
     const heads: HostPullRequestHeads = await this.askAsync(token, async () => {
-      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestHeads.maximumRows, token, signal);
+      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestHeads.maximumRows,
+        (query.page - 1) * HostPullRequestHeads.maximumRows, token, signal);
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
         return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
@@ -389,9 +390,10 @@ export class AzureReads {
     return this.signIn.holds(token) ? heads : HostPullRequestHeads.signedOut();
   }
 
-  private async readActiveAsync(repository: AzureRepository, limit: number, token: AzureCredential, signal: AbortSignal): Promise<readonly JsonReader[]> {
+  private async readActiveAsync(repository: AzureRepository, limit: number, skip: number, token: AzureCredential,
+    signal: AbortSignal): Promise<readonly JsonReader[]> {
     const pulls: JsonReader | null = await this.api.getAsync(Resources.formatActivePullRequestsUrl(repository.organization, repository.project, repository.name,
-      limit + 1), token, signal);
+      limit + 1, skip), token, signal);
     return Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
   }
 

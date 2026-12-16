@@ -12,7 +12,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
-  HostReviewRequest, HostReviewRequestList, PullRequestDraft, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
+  HostReviewRequest, HostReviewRequestList, PullRequestDraft, PullRequestHeadsQuery, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
@@ -613,7 +613,7 @@ describe("GitHubReads", () => {
         undefined, head);
     rig.github.answer(FakeGitHub.json([numbered(2, { full_name: "octocat/hello-world" }), numbered(3, { full_name: "hubot/hello-world" }), numbered(4, null)]));
 
-    const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world.git"), signal);
+    const heads = await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world.git"), signal);
 
     assert.deepEqual(heads, new HostPullRequestHeads([rowOf(2, "fix-bug"), rowOf(3, "hubot/hello-world:fix-bug"), rowOf(4, "ghost:fix-bug")], false));
     assert.deepEqual(rig.github.urls(), ["https://api.github.com/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"]);
@@ -621,7 +621,7 @@ describe("GitHubReads", () => {
 
   it("tells there may be more branches after 100 pull requests but not after 99, and reads none for a repository GitHub doesn't show", async () => {
     const own = { full_name: "octocat/hello-world" };
-    const query = new RepositoryQuery("github.com", "octocat/hello-world");
+    const query = new PullRequestHeadsQuery("github.com", "octocat/hello-world");
     const lists: HostPullRequestHeads[] = [];
     for (const answer of [...[100, 99].map(count => FakeGitHub.json(Array.from({ length: count }, (_t, index) => ({ ...pull, number: index + 1,
       head: { ...pull.head, repo: own }, base: { ...pull.base, repo: own } })))), FakeGitHub.json({}, 404)]) {
@@ -633,18 +633,32 @@ describe("GitHubReads", () => {
     assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore, t.isSignedIn]), [[100, true, true], [99, false, true], [0, false, true]]);
   });
 
+  it("reads the branches of a later page in the same order, and none after the last one", async () => {
+    const rig = new Rig();
+    const own = { full_name: "octocat/hello-world" };
+    const last = { ...pull, number: 101, head: { ...pull.head, repo: own }, base: { ...pull.base, repo: own } };
+    rig.github.answer(FakeGitHub.json([last]), FakeGitHub.json([]));
+
+    const lists = [await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world", 2), signal),
+      await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world", 3), signal)];
+
+    assert.deepEqual(lists.map(t => [t.rows.map(row => row.reference.number), t.hasMore, t.isSignedIn]), [[[101], false, true], [[], false, true]]);
+    assert.deepEqual(rig.github.urls(), [2, 3].map(t =>
+      `https://api.github.com/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100&page=${t}`));
+  });
+
   it("answers signed out for the branches of a host without an account and once the account changed, and none for a path outside GitHub's names", async () => {
     const signedOut = new Rig(null);
     const rig = new Rig();
     const switched = new Rig();
     const release = switched.github.hold();
 
-    const reading = switched.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal);
+    const reading = switched.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world"), signal);
     switched.signIn.answer("token", "gho_other");
     release(FakeGitHub.json([]));
-    const lists = [await signedOut.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal),
-      await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("gitlab.com", "octocat/hello-world"), signal),
-      await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("github.com", "octocat"), signal), await reading];
+    const lists = [await signedOut.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world"), signal),
+      await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("gitlab.com", "octocat/hello-world"), signal),
+      await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat"), signal), await reading];
 
     assert.deepEqual(lists, [HostPullRequestHeads.signedOut(), HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false),
       HostPullRequestHeads.signedOut()]);
@@ -658,7 +672,7 @@ describe("GitHubReads", () => {
     const page = "https://ghe.example.com/octocat/hello-world/pull/2";
     rig.github.answer(FakeGitHub.json([{ ...pull, html_url: page, head: { ...pull.head, repo: own }, base: { ...pull.base, repo: own } }]));
 
-    const heads = await rig.reads.readPullRequestHeadsAsync(new RepositoryQuery("ghe.example.com", "octocat/hello-world"), signal);
+    const heads = await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("ghe.example.com", "octocat/hello-world"), signal);
 
     const reference = new HostReference("git-github", "octocat", "hello-world", 2, undefined, "ghe.example.com");
     assert.deepEqual(heads, new HostPullRequestHeads([new HostPullRequestHead(reference, "Fix the bug", page, "fix-bug", "main", undefined, head)], false));
@@ -669,7 +683,7 @@ describe("GitHubReads", () => {
   it("tells the sign-in when GitHub refuses its token for the branches, and fails a pull request it can't read as Unavailable", async () => {
     const rig = new Rig();
     rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), FakeGitHub.json([{ ...pull, head: { ref: "fix-bug", sha: head } }]));
-    const query = new RepositoryQuery("github.com", "octocat/hello-world");
+    const query = new PullRequestHeadsQuery("github.com", "octocat/hello-world");
 
     const failures = [await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf),
       await rig.reads.readPullRequestHeadsAsync(query, signal).then(() => null, codeOf)];
