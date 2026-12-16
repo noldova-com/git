@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.57
+
+- `git-github.readPullRequestHeads` and `git-azure-devops.readPullRequestHeads` read a repository's open pull requests past the first 100. They take a `PullRequestHeadsQuery`, a `RepositoryQuery` with an optional `page`, from 1; each page is one request, and `hasMore` says whether there may be another. The query for the first page is the same JSON as before, so an app and a module of different versions still agree on it; a 0.0.56 module refuses a later page. A pull request updated, opened or closed between the reads of two pages can be on both or on neither, until the next read (#668, #667).
+- Show whitespace changes applies to the open diffs of every window of the app. A diff already open in another window used to keep the old choice until it was opened again (#662, #626).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.58 instead of 0.0.55, and the three modules need Noldova Desktop 0.0.58 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.58 instead of 0.0.55 and on the UI kit, `@noldova/ui.components.angular`, 0.0.94 instead of 0.0.92 (#661, #665).
+
 ## 0.0.56
 
 - `HostPullRequestHead` has `headCommit`, the last commit of the branch a pull request merges from, for GitHub and for Azure DevOps, with no request more than before. It's `null` when it isn't known: Azure DevOps gives it only when its last test merge succeeded. A 0.0.55 reader refuses an answer with the new field, so an app that reads this list moves the protocol packages to 0.0.56 together with the modules (#655, #654).
