@@ -1,0 +1,198 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { IModuleLog } from "@noldova/desktop.runtime";
+import type { HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
+
+import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { FollowedPullRequest } from "../models/followed-pull-request.ts";
+import { PullRequestFollower } from "../models/pull-request-follower.ts";
+import { Resources } from "../resources.ts";
+import { AccountSubscriptions } from "./account-subscriptions.ts";
+import type { GitHubApi } from "./github-api.ts";
+import type { GitHubEvents } from "./github-events.ts";
+import { LivePullRequest } from "./live-pull-request.ts";
+
+export class LivePullRequests {
+  private readonly events: GitHubEvents;
+  private readonly api: GitHubApi;
+  private readonly tokens: IGitHubTokens;
+  private readonly log: IModuleLog;
+  private readonly publishChanged: (connection: number, window: number | null, references: HostReferenceList) => void;
+  private readonly publishLive: (connection: number, window: number | null, references: HostReferenceList) => void;
+  private readonly followers: Map<string, PullRequestFollower> = new Map();
+  private readonly entries: Map<string, LivePullRequest> = new Map();
+  private readonly accounts: Map<string, AccountSubscriptions> = new Map();
+  private readonly changedKeys: Set<string> = new Set();
+  private isLiveChanged: boolean = false;
+  private tellAt: number = Infinity;
+  private telling: ReturnType<typeof setTimeout> | undefined = undefined;
+  private releasing: ReturnType<typeof setTimeout> | undefined = undefined;
+
+  public constructor(events: GitHubEvents, api: GitHubApi, tokens: IGitHubTokens, log: IModuleLog,
+    publishChanged: (connection: number, window: number | null, references: HostReferenceList) => void,
+    publishLive: (connection: number, window: number | null, references: HostReferenceList) => void) {
+    this.events = events;
+    this.api = api;
+    this.tokens = tokens;
+    this.log = log;
+    this.publishChanged = publishChanged;
+    this.publishLive = publishLive;
+  }
+
+  public follow(connection: number, window: number | null, follow: PullRequestFollow): HostReferenceList {
+    const key: string = JSON.stringify([connection, window, follow.follower]);
+    const follower: PullRequestFollower = new PullRequestFollower(connection, window, follow.references);
+    this.followers.delete(key);
+    if (follower.pullRequests.length > 0)
+      this.followers.set(key, follower);
+    this.plan();
+    return follower.listOf(t => this.isLive(t));
+  }
+
+  public release(connection: number, window: number | null): void {
+    for (const [key, follower] of [...this.followers]) {
+      if (follower.connection === connection && (Object.isNull(window) || follower.window === window))
+        this.followers.delete(key);
+    }
+    this.plan();
+  }
+
+  public signInsChanged(): void {
+    for (const token of [...this.accounts.keys()]) {
+      if (!this.tokens.holds(token))
+        this.accounts.delete(token);
+    }
+    for (const [key, entry] of [...this.entries]) {
+      if (entry.isSignedOut)
+        this.drop(key, entry);
+    }
+    this.plan();
+  }
+
+  public dispose(): void {
+    clearTimeout(this.telling);
+    clearTimeout(this.releasing);
+    this.followers.clear();
+    for (const entry of this.entries.values())
+      entry.stop();
+    this.entries.clear();
+  }
+
+  private plan(): void {
+    const now: number = Date.now();
+    const wanted: ReadonlyMap<string, FollowedPullRequest> = this.wantedInOrder();
+    for (const [key, entry] of this.entries)
+      entry.releasedAt = wanted.has(key) ? null : entry.releasedAt ?? now;
+    const lingering: readonly string[] = [...this.entries].filter(([, t]) => !Object.isNull(t.releasedAt) && now - t.releasedAt < Resources.followLinger)
+      .map(([key]) => key);
+    const chosen: ReadonlySet<string> = new Set([...wanted.keys(), ...lingering].slice(0, Resources.maximumLivePullRequests));
+    for (const [key, entry] of [...this.entries]) {
+      if (!chosen.has(key))
+        this.drop(key, entry);
+    }
+    for (const [key, pullRequest] of wanted) {
+      if (chosen.has(key) && !this.entries.has(key))
+        this.start(key, pullRequest);
+    }
+    clearTimeout(this.releasing);
+    const released: readonly number[] = [...this.entries.values()].map(t => t.releasedAt).filter(t => !Object.isNull(t));
+    if (released.length > 0)
+      this.releasing = setTimeout(() => this.plan(), Math.min(...released) + Resources.followLinger - now);
+  }
+
+  private wantedInOrder(): ReadonlyMap<string, FollowedPullRequest> {
+    const lists: readonly (readonly FollowedPullRequest[])[] = [...this.followers.values()].map(t => t.pullRequests);
+    const first: readonly FollowedPullRequest[] = lists.flatMap(t => t.slice(0, 1));
+    const others: FollowedPullRequest[] = [];
+    for (let index: number = 1; index < Math.max(0, ...lists.map(t => t.length)); index++)
+      others.push(...lists.flatMap(t => t.slice(index, index + 1)));
+    const ordered: readonly FollowedPullRequest[] = [...first, ...others.filter(t => this.entries.has(t.key)), ...others.filter(t => !this.entries.has(t.key))];
+    const wanted: Map<string, FollowedPullRequest> = new Map();
+    for (const pullRequest of ordered) {
+      if (!wanted.has(pullRequest.key))
+        wanted.set(pullRequest.key, pullRequest);
+    }
+    return wanted;
+  }
+
+  private start(key: string, pullRequest: FollowedPullRequest): void {
+    const entry: LivePullRequest = new LivePullRequest(pullRequest, this.events, this.tokens, t => this.subscriptionsOf(t),
+      (t, delay) => this.noteChange(t, delay), () => this.noteLive());
+    this.entries.set(key, entry);
+    entry.runAsync().catch((error: unknown) => {
+      this.log.write(Resources.formatLiveBroken(String(error)));
+      if (this.entries.get(key) === entry)
+        this.lose(entry);
+    });
+  }
+
+  private drop(key: string, entry: LivePullRequest): void {
+    this.entries.delete(key);
+    this.lose(entry);
+  }
+
+  private lose(entry: LivePullRequest): void {
+    const wasLive: boolean = entry.isLive;
+    entry.stop();
+    if (wasLive)
+      this.noteLive();
+  }
+
+  private subscriptionsOf(token: string): AccountSubscriptions {
+    let account: AccountSubscriptions | undefined = this.accounts.get(token);
+    if (Object.isUndefined(account)) {
+      account = new AccountSubscriptions(this.events, token);
+      this.accounts.set(token, account);
+    }
+    return account;
+  }
+
+  private noteChange(pullRequest: FollowedPullRequest, delay: number): void {
+    this.api.outdate(pullRequest.repository.host, pullRequest.repository.path);
+    this.changedKeys.add(pullRequest.key);
+    this.tellWithin(delay);
+  }
+
+  private noteLive(): void {
+    this.isLiveChanged = true;
+    this.tellWithin(Resources.connectionTellDelay);
+  }
+
+  private tellWithin(delay: number): void {
+    const at: number = Date.now() + delay;
+    if (at >= this.tellAt)
+      return;
+    this.tellAt = at;
+    clearTimeout(this.telling);
+    this.telling = setTimeout(() => this.tell(), delay);
+  }
+
+  private tell(): void {
+    this.tellAt = Infinity;
+    const changed: ReadonlySet<string> = new Set(this.changedKeys);
+    const isLiveChanged: boolean = this.isLiveChanged;
+    this.changedKeys.clear();
+    this.isLiveChanged = false;
+    const windows: Map<string, PullRequestFollower> = new Map();
+    for (const follower of this.followers.values())
+      windows.set(follower.place, windows.get(follower.place)?.with(follower) ?? follower);
+    for (const window of windows.values()) {
+      if (isLiveChanged)
+        this.publishLive(window.connection, window.window, window.listOf(t => this.isLive(t)));
+      const references: HostReferenceList = window.listOf(t => changed.has(t));
+      if (references.references.length > 0)
+        this.publishChanged(window.connection, window.window, references);
+    }
+  }
+
+  private isLive(key: string): boolean {
+    return this.entries.get(key)?.isLive ?? false;
+  }
+}

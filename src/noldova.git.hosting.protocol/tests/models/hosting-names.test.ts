@@ -43,6 +43,11 @@ describe("HostingNames", () => {
       ["git-github.readRun", "git-github.readCommit"]);
   });
 
+  it("names the method that follows pull requests and its two events after the host module's id", () => {
+    assert.deepEqual([HostingNames.followPullRequestsMethod, HostingNames.pullRequestsChangedEvent, HostingNames.livePullRequestsChangedEvent]
+      .map(t => HostingNames.nameOf("git-github", t)), ["git-github.followPullRequests", "git-github.pullRequestsChanged", "git-github.livePullRequestsChanged"]);
+  });
+
   it("names the work item read after the host module's id", () => {
     assert.equal(HostingNames.nameOf("git-azure-devops", HostingNames.readWorkItemMethod), "git-azure-devops.readWorkItem");
   });

@@ -1,0 +1,178 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import timers from "node:timers/promises";
+
+import "@noldova/context.core";
+import { JsonException, JsonReader } from "@noldova/context.json";
+
+import { EventsRefusal } from "../enums/events-refusal.ts";
+import { EventsRefusedException } from "../exceptions/events-refused.exception.ts";
+import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { EventSubscription } from "../models/event-subscription.ts";
+import type { FollowedPullRequest } from "../models/followed-pull-request.ts";
+import { Resources } from "../resources.ts";
+import type { AccountSubscriptions } from "./account-subscriptions.ts";
+import { EventStreamReader } from "./event-stream-reader.ts";
+import type { GitHubEvents } from "./github-events.ts";
+
+export class LivePullRequest {
+  private readonly events: GitHubEvents;
+  private readonly tokens: IGitHubTokens;
+  private readonly subscriptionsOf: (token: string) => AccountSubscriptions;
+  private readonly changed: (pullRequest: FollowedPullRequest, delay: number) => void;
+  private readonly liveChanged: () => void;
+  private readonly stopped: AbortController = new AbortController();
+  private token: string | null = null;
+  private live: boolean = false;
+  private ended: boolean = false;
+  private lapse: ReturnType<typeof setTimeout> | undefined = undefined;
+
+  public readonly pullRequest: FollowedPullRequest;
+  public releasedAt: number | null = null;
+
+  public constructor(pullRequest: FollowedPullRequest, events: GitHubEvents, tokens: IGitHubTokens, subscriptionsOf: (token: string) => AccountSubscriptions,
+    changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void) {
+    this.pullRequest = pullRequest;
+    this.events = events;
+    this.tokens = tokens;
+    this.subscriptionsOf = subscriptionsOf;
+    this.changed = changed;
+    this.liveChanged = liveChanged;
+  }
+
+  public get isLive(): boolean {
+    return this.live;
+  }
+
+  public get isSignedOut(): boolean {
+    return this.ended || !Object.isNull(this.token) && !this.tokens.holds(this.token);
+  }
+
+  public async runAsync(): Promise<void> {
+    const signal: AbortSignal = this.stopped.signal;
+    let failures: number = 0;
+    try {
+      for (;;) {
+        const token: string | null = await this.tokens.tokenForAsync(Resources.host, this.pullRequest.repository.repositoryPath, signal);
+        this.token = token;
+        if (Object.isNull(token))
+          break;
+        let retryAfter: number = 0;
+        try {
+          failures = await this.listenAsync(token, signal) ? 0 : failures + 1;
+        }
+        catch (error) {
+          if (!(error instanceof EventsRefusedException))
+            throw error;
+          if (error.refusal === EventsRefusal.SignedOut) {
+            await this.tokens.refusedAsync(token);
+            break;
+          }
+          failures++;
+          retryAfter = error.retryAfter ?? 0;
+        }
+        await timers.setTimeout(retryAfter + LivePullRequest.waitAfter(failures), undefined, { signal });
+      }
+      this.ended = true;
+    }
+    catch (error) {
+      if (!signal.aborted)
+        throw error;
+    }
+  }
+
+  public stop(): void {
+    this.stopped.abort();
+    clearTimeout(this.lapse);
+    this.live = false;
+  }
+
+  private async listenAsync(token: string, signal: AbortSignal): Promise<boolean> {
+    const subscriptions: AccountSubscriptions = this.subscriptionsOf(token);
+    const subscription: EventSubscription = await subscriptions.takeAsync(this.pullRequest.address, signal);
+    const silent: AbortController = new AbortController();
+    const watch: ReturnType<typeof setTimeout> = setTimeout(() => silent.abort(new DOMException(Resources.streamSilentMessage, Resources.timeoutErrorName)),
+      Resources.streamSilence);
+    const either: AbortSignal = AbortSignal.any([signal, silent.signal]);
+    let isHeard: boolean = false;
+    try {
+      const stream: ReadableStream<Uint8Array> = await this.openAsync(token, subscriptions, subscription, either);
+      this.connected();
+      for await (const event of EventStreamReader.readAsync(stream, either, () => {
+        isHeard = true;
+        watch.refresh();
+      })) {
+        if (event.name === Resources.streamEndEvent) {
+          if (LivePullRequest.outcomeOf(event.data) !== Resources.reconnectOutcome)
+            subscriptions.forget(subscription);
+          break;
+        }
+        if (Resources.pullRequestEventTypes.includes(event.name))
+          this.changed(this.pullRequest, Resources.eventTellDelay);
+      }
+    }
+    finally {
+      clearTimeout(watch);
+      this.disconnected();
+    }
+    signal.throwIfAborted();
+    return isHeard;
+  }
+
+  private async openAsync(token: string, subscriptions: AccountSubscriptions, subscription: EventSubscription,
+    signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    try {
+      return await this.events.openAsync(token, subscription.id, signal);
+    }
+    catch (error) {
+      if (!(error instanceof EventsRefusedException) || error.refusal !== EventsRefusal.Missing)
+        throw error;
+      subscriptions.forget(subscription);
+      throw new EventsRefusedException(EventsRefusal.Unavailable);
+    }
+  }
+
+  private connected(): void {
+    clearTimeout(this.lapse);
+    this.lapse = undefined;
+    if (!this.live) {
+      this.live = true;
+      this.liveChanged();
+    }
+    this.changed(this.pullRequest, Resources.connectionTellDelay);
+  }
+
+  private disconnected(): void {
+    if (!this.live || this.stopped.signal.aborted)
+      return;
+    this.lapse ??= setTimeout(() => {
+      this.lapse = undefined;
+      this.live = false;
+      this.liveChanged();
+    }, Resources.liveGrace);
+  }
+
+  private static outcomeOf(data: string): string | null {
+    try {
+      const reader: JsonReader = JsonReader.parse(data);
+      return reader.hasField(Resources.dataField) ? reader.readObject(Resources.dataField).readString(Resources.outcomeField)
+        : reader.readString(Resources.outcomeField);
+    }
+    catch (error) {
+      if (!(error instanceof SyntaxError || error instanceof JsonException))
+        throw error;
+      return null;
+    }
+  }
+
+  private static waitAfter(failures: number): number {
+    const longest: number = Math.min(Resources.longestReconnectWait, Resources.shortestReconnectWait * 2 ** failures);
+    return longest / 2 + Math.random() * longest / 2;
+  }
+}

@@ -942,6 +942,24 @@ export declare class HostingNames {
   public static readonly readPullRequestThreadsMethod: string;
 
   /**
+   * The method that takes a `PullRequestFollow` as JSON, from a window only, and follows those pull requests as the host's events come in, until the view
+   * sends another list, or its window closes; an empty list ends it. Answers which of them are live now as `HostReferenceList` JSON. The others, and
+   * everything a host's events don't cover, are for the view to read on a timer. GitHub's module has it, and Azure DevOps's doesn't.
+   */
+  public static readonly followPullRequestsMethod: string;
+
+  /**
+   * The event that carries, as `HostReferenceList` JSON, the pull requests of a window's views that may have changed, to that window only. It doesn't say
+   * what changed: a view reads them again.
+   */
+  public static readonly pullRequestsChangedEvent: string;
+
+  /**
+   * The event that carries, as `HostReferenceList` JSON, every pull request of a window's views that is live, to that window only, each time that changes.
+   */
+  public static readonly livePullRequestsChangedEvent: string;
+
+  /**
    * The field of a method failure's `details` that holds, as milliseconds since the epoch, when the host's rate limit for the account resets, on a
    * failure because that limit is used up. A window writes that time by the person's time and date format settings; the failure's message names it
    * too, for logs and agent tools.
@@ -1062,6 +1080,74 @@ export declare class HostReference {
    * import { HostReference } from "@noldova/git.hosting.protocol";
    *
    * console.log(new HostReference("git-github", "team", "repo", 7).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Issues or pull requests on a host, at most 500, such as the pull requests an event names.
+ *
+ * @example
+ * ```ts
+ * import { HostReference, HostReferenceList } from "@noldova/git.hosting.protocol";
+ *
+ * const list = new HostReferenceList([new HostReference("git-github", "team", "repo", 7)]);
+ * ```
+ */
+export declare class HostReferenceList {
+  /**
+   * How many references a list may hold.
+   */
+  public static readonly maximumReferences: number;
+
+  /**
+   * The references, in order.
+   */
+  public readonly references: readonly HostReference[];
+
+  /**
+   * Makes a list from its parts.
+   *
+   * @param references The references, at most 500.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `references`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.references`.
+   * @example
+   * ```ts
+   * import { HostReference, HostReferenceList } from "@noldova/git.hosting.protocol";
+   *
+   * const list = new HostReferenceList([new HostReference("git-github", "team", "repo", 7)]);
+   * ```
+   */
+  public constructor(references: readonly HostReference[], reader?: JsonReader);
+
+  /**
+   * Reads a list from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns What the JSON holds.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostReferenceList } from "@noldova/git.hosting.protocol";
+   *
+   * const list = HostReferenceList.fromJson({ references: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostReferenceList;
+
+  /**
+   * Writes a list as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostReference, HostReferenceList } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostReferenceList([new HostReference("git-github", "team", "repo", 7)]).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -3890,6 +3976,75 @@ export declare class RepositoryQuery {
    * import { RepositoryQuery } from "@noldova/git.hosting.protocol";
    *
    * console.log(new RepositoryQuery("github.com", "octocat/hello-world").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The open pull requests one view of a window shows, for a host module to follow. Each new one replaces the view's last.
+ *
+ * @example
+ * ```ts
+ * import { HostReference, PullRequestFollow } from "@noldova/git.hosting.protocol";
+ *
+ * const list = new PullRequestFollow("work-panel", [new HostReference("git-github", "team", "repo", 7)]);
+ * ```
+ */
+export declare class PullRequestFollow {
+  /**
+   * The view's name in its window.
+   */
+  public readonly follower: string;
+
+  /**
+   * The pull requests, the most important first; none when the view shows none any more.
+   */
+  public readonly references: readonly HostReference[];
+
+  /**
+   * Makes a view's pull requests from its parts.
+   *
+   * @param follower The view's name, the same each time and different from the window's other views, which isn't blank.
+   * @param references The pull requests, at most 500: the one the person looks at first, then the others by how much they matter.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `references`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.references`.
+   * @example
+   * ```ts
+   * import { HostReference, PullRequestFollow } from "@noldova/git.hosting.protocol";
+   *
+   * const list = new PullRequestFollow("work-panel", [new HostReference("git-github", "team", "repo", 7)]);
+   * ```
+   */
+  public constructor(follower: string, references: readonly HostReference[], reader?: JsonReader);
+
+  /**
+   * Reads a view's pull requests from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns What the JSON holds.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestFollow } from "@noldova/git.hosting.protocol";
+   *
+   * const list = PullRequestFollow.fromJson({ follower: "work-panel", references: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestFollow;
+
+  /**
+   * Writes a view's pull requests as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostReference, PullRequestFollow } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new PullRequestFollow("work-panel", [new HostReference("git-github", "team", "repo", 7)]).toJson());
    * ```
    */
   public toJson(): JsonObject;

@@ -495,6 +495,55 @@ export class Resources {
     return host === Resources.host ? Resources.userUrl : `${Resources.formatApiUrl(host)}/user`;
   }
 
+  public static readonly eventSubscriptionsUrl: string = "https://api.github.com/event-subscriptions";
+  public static readonly eventSubscriptionsPageUrl: string = `${Resources.eventSubscriptionsUrl}?per_page=100`;
+  public static readonly eventStreamType: string = "text/event-stream";
+  public static readonly pullRequestEventTypes: readonly string[] = ["com.github.pull_request.check_suite.status.changed.v1", "com.github.pull_request.head.changed.v1",
+    "com.github.pull_request.merge_conflict.v1", "com.github.pull_request.review.submitted.v1", "com.github.pull_request.state.changed.v1"];
+  public static readonly streamEndEvent: string = "github.stream.end";
+  public static readonly reconnectOutcome: string = "reconnect";
+  public static readonly streamEventPrefix: string = "event:";
+  public static readonly streamDataPrefix: string = "data:";
+  public static readonly maximumStreamEventLength: number = 262_144;
+  public static readonly subscriptionsField: string = "subscriptions";
+  public static readonly resourceUrlField: string = "resource_url";
+  public static readonly eventTypesField: string = "event_types";
+  public static readonly expiresAtField: string = "expires_at";
+  public static readonly dataField: string = "data";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly maximumActiveSubscriptions: number = 75;
+  public static readonly maximumLivePullRequests: number = 50;
+  public static readonly subscriptionListFreshFor: number = 60_000;
+  public static readonly subscriptionPace: number = 1_000;
+  public static readonly eventsNotEnabledWait: number = 86_400_000;
+  public static readonly eventsMissingWait: number = 3_600_000;
+  public static readonly eventsFullWait: number = 600_000;
+  public static readonly streamSilence: number = 45_000;
+  public static readonly streamSilentMessage: string = "GitHub's event stream went silent.";
+  public static readonly liveGrace: number = 10_000;
+  public static readonly shortestReconnectWait: number = 2_000;
+  public static readonly longestReconnectWait: number = 300_000;
+  public static readonly followLinger: number = 120_000;
+  public static readonly eventTellDelay: number = 1_000;
+  public static readonly connectionTellDelay: number = 10_000;
+  public static readonly followNotFromWindowMessage: string = "Only a window can follow pull requests.";
+
+  public static formatEventStreamUrl(id: string): string {
+    return `${Resources.eventSubscriptionsUrl}/${encodeURIComponent(id)}/events`;
+  }
+
+  public static formatPullRequestAddress(repository: string, number: number): string {
+    return `https://${Resources.host}/${repository}/pull/${number}`;
+  }
+
+  public static formatEventsRefused(refusal: string): string {
+    return `GitHub's events can't be followed: ${refusal}.`;
+  }
+
+  public static formatLiveBroken(error: string): string {
+    return `Following a pull request's events stopped on an unexpected failure: ${error}`;
+  }
+
   public static formatApiUrl(host: string): string {
     return host === Resources.host ? Resources.apiUrl : `https://${host}/api/v3`;
   }

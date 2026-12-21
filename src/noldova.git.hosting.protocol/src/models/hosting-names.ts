@@ -41,6 +41,9 @@ export class HostingNames {
   public static readonly searchRepositoriesMethod: string = "searchRepositories";
   public static readonly readCommitCommentsMethod: string = "readCommitComments";
   public static readonly readPullRequestThreadsMethod: string = "readPullRequestThreads";
+  public static readonly followPullRequestsMethod: string = "followPullRequests";
+  public static readonly pullRequestsChangedEvent: string = "pullRequestsChanged";
+  public static readonly livePullRequestsChangedEvent: string = "livePullRequestsChanged";
   public static readonly rateLimitedUntilDetail: string = "rateLimitedUntil";
 
   public static nameOf(moduleId: string, member: string): string {

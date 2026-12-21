@@ -185,6 +185,26 @@ export declare class GitHubNames {
   public static readonly readCommitPullRequestMethod: string;
 
   /**
+   * `git-github.followPullRequests`: takes a `PullRequestFollow` as JSON, from a window only, and follows its `github.com` pull requests with GitHub Event
+   * Streams, at most 50 at a time for all windows, the first of each view before the others. Answers those that are live as `HostReferenceList` JSON:
+   * none at first, and none for an account GitHub hasn't given access to the preview, over GitHub's limit, without a connection, or on a GitHub
+   * Enterprise server. A view reads those that aren't live on a timer, and a pull request it adds once.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { GitHubNames } from "@noldova/git.github.protocol";
+   * import { HostReference, HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
+   *
+   * export async function followAsync(context: IWindowPartContext): Promise<HostReferenceList> {
+   *   const follow = new PullRequestFollow("work-panel", [new HostReference(GitHubNames.moduleId, "team", "repo", 7)]);
+   *   return HostReferenceList.fromJson(await context.requestAsync(GitHubNames.followPullRequestsMethod, follow.toJson()));
+   * }
+   * ```
+   */
+  public static readonly followPullRequestsMethod: string;
+
+  /**
    * `git-github.readAccounts`: answers every GitHub account kept on this computer as `HostAccountList` JSON, the first account first.
    * The sign-in methods take nothing for the first account, or `AccountQuery` JSON for another.
    */
@@ -260,6 +280,20 @@ export declare class GitHubNames {
    * ```
    */
   public static readonly accountsChangedEvent: string;
+
+  /**
+   * `git-github.pullRequestsChanged`: carries the pull requests a window follows that may have changed, as `HostReferenceList` JSON, to that window only:
+   * at most a second after a push, a review, a change of state, a merge conflict or a completed check suite, and within 10 seconds of each new
+   * connection, since GitHub doesn't send what happened without one. The next read of any of them asks GitHub again. A check that starts or runs on, a
+   * commit status, a comment in the conversation and a new pull request bring no event.
+   */
+  public static readonly pullRequestsChangedEvent: string;
+
+  /**
+   * `git-github.livePullRequestsChanged`: carries every pull request a window follows that is live, as `HostReferenceList` JSON, to that window only, within
+   * 10 seconds of a change. One whose connection breaks stays live for 10 seconds, so a short break shows nowhere.
+   */
+  public static readonly livePullRequestsChangedEvent: string;
 
   /**
    * `git_github_read`: the agent tool that reads an issue or pull request on github.com by `owner`, `repository` and `number`, and answers
