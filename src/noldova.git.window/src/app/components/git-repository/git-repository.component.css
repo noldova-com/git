@@ -61,7 +61,7 @@
 }
 
 .ms.spin {
-  animation: spin 1s linear infinite;
+  animation: spin 1s steps(20, end) infinite;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;

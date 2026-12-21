@@ -116,12 +116,13 @@ describe("GitRepositoryComponent", () => {
 
     element.querySelector<HTMLElement>("button[title=feature]")?.dispatchEvent(new MouseEvent("dblclick"));
     await domAsync(() => currentOf(element)[1] === "feature");
-    const during: readonly unknown[] = [currentOf(element), element.querySelector(".spin")?.getAttribute("aria-label") ?? null];
+    const during: readonly unknown[] = [currentOf(element),
+      ...[...element.querySelectorAll(".spin")].map(t => [t.getAttribute("aria-label"), getComputedStyle(t).animationTimingFunction])];
     await requests.answerAsync("git.switchBranch",
       GitFixtures.failure(FailureCode.Git, GitCode.ChangesInTheWay, "Your local changes to package-lock.json would be overwritten by checkout."));
     await domAsync(() => context.callsOf("postNotificationAsync").length === 1 && Object.isNull(element.querySelector(".spin")));
 
-    expect([before, during, currentOf(element)]).toEqual([["check", "main"], [["progress_activity", "feature"], "Switching"], ["check", "main"]]);
+    expect([before, during, currentOf(element)]).toEqual([["check", "main"], [["progress_activity", "feature"], ["Switching", "steps(20)"]], ["check", "main"]]);
     expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]")])
       .toEqual([[[GitFixtures.failedNotice("Switch branch", "Your local changes to package-lock.json would be overwritten by checkout.")]], null]);
     expect(element.querySelector<HTMLButtonElement>("button[title=feature]")?.disabled).toBe(false);
