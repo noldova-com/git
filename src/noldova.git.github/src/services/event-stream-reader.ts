@@ -22,8 +22,9 @@ export class EventStreamReader {
       for (let read = await reader.read(); !read.done && !signal.aborted; read = await reader.read()) {
         heard();
         text += decoder.decode(read.value, { stream: true });
-        const lines: string[] = text.split("\n");
-        text = lines.pop() ?? "";
+        const end: number = text.lastIndexOf("\n") + 1;
+        const lines: readonly string[] = text.slice(0, end).split("\n").slice(0, -1);
+        text = text.slice(end);
         for (const line of lines.map(t => t.endsWith("\r") ? t.slice(0, -1) : t)) {
           if (line.length === 0) {
             if (name.length > 0)

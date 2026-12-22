@@ -128,8 +128,7 @@ export class LivePullRequests {
     this.entries.set(key, entry);
     entry.runAsync().catch((error: unknown) => {
       this.log.write(Resources.formatLiveBroken(String(error)));
-      if (this.entries.get(key) === entry)
-        this.lose(entry);
+      this.lose(entry);
     });
   }
 

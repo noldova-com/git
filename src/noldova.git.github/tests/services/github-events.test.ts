@@ -87,6 +87,10 @@ describe("GitHubEvents", () => {
       [["Unavailable", null], ["Unavailable", null], ["Unavailable", null], ["Unavailable", null], ["Unavailable", null], [defect], [defect]]);
   });
 
+  it("counts an answer over 8 MiB as unavailable", async () => {
+    assert.deepEqual(await refusalOf(new Response(new Uint8Array(8 * 1_024 * 1_024 + 1))), ["Unavailable", null]);
+  });
+
   it("refuses a stream that isn't one", async () => {
     const github = new FakeGitHub();
     github.answer(new Response("<html>", { headers: { "Content-Type": "text/html" } }), new Response(null, { headers: { "Content-Type": "text/event-stream" } }),

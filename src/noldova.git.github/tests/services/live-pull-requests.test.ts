@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { HostReference, type HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
@@ -247,6 +248,37 @@ describe("LivePullRequests", () => {
     assert.deepEqual(signedOut, [["gho_token"], ["list"]]);
     assert.deepEqual([live, after, setup.github.requests, setup.lives.at(-1)], [[1], [], ["list", "create octocat/hello-world/pull/1", "open s1"], "1/1: "]);
     assert.ok(setup.github.tokens.has("Bearer gho_next"));
+  });
+
+  it("keeps the same streams when the sign-ins changed but its account is still signed in", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    setup.clear();
+
+    setup.live.signInsChanged();
+    await setup.github.sendAsync("s1", ": ping\n\n");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const live = setup.follow([1]);
+    setup.live.dispose();
+
+    assert.deepEqual([live, setup.github.requests, setup.lives], [[1], [], []]);
+  });
+
+  it("logs a failure of its own while it reads why a stream ended", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.spyOn(JsonReader, "parse").mockImplementation(() => {
+      throw new RangeError("broken");
+    });
+
+    await setup.github.sendAsync("s1", "event: github.stream.end\ndata: {}\n\n");
+    await vi.advanceTimersByTimeAsync(0);
+    const live = setup.follow([1]);
+    setup.live.dispose();
+
+    assert.deepEqual([live, linesOf(setup.log)], [[], ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
 
   it("logs a failure of its own and leaves that pull request to the timer", async () => {
