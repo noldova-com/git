@@ -264,7 +264,7 @@ describe("SaveFileWriter", () => {
     }
   });
 
-  test("refuses the save without writing to the file when the copy fails, or the disk or the person's share of it is full", async () => {
+  test("refuses the save without writing to the file when the disk or the person's share of it is full, or the copy can't be filled", async () => {
     const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     const failure = (code: string): Error => Object.assign(new Error("No room."), { code, syscall: "write" });
     const filling = (code: string) => (): void => void vi.mocked(open).mockImplementationOnce(async (file, flags) => {

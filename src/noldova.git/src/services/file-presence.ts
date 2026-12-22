@@ -25,7 +25,12 @@ export class FilePresence {
   }
 
   public static isDiskFull(error: unknown): boolean {
-    return error instanceof Error && "code" in error && Resources.fullDiskCodes.includes(String(error.code));
+    return Resources.fullDiskCodes.includes(FilePresence.codeOf(error) ?? "");
+  }
+
+  // The code of an error the system reported, such as EIO, or null for any other error.
+  public static codeOf(error: unknown): string | null {
+    return FilePresence.isUnreadable(error) && error instanceof Error && "code" in error ? String(error.code) : null;
   }
 
   public static isUnsavable(error: unknown): boolean {

@@ -89,4 +89,12 @@ describe("FilePresence", () => {
     assert.equal(FilePresence.isUnreadable(Object.assign(new TypeError("bad path"), { code: "ERR_INVALID_ARG_VALUE" })), false);
     assert.equal(FilePresence.isUnreadable("EACCES"), false);
   });
+
+  test("reads the code of a file system call's failure, and tells a full disk or share of it apart", () => {
+    const errors = ["ENOSPC", "EDQUOT", "EIO"].map(code => Object.assign(new Error("failed"), { code, syscall: "write" }));
+    const others = [Object.assign(new Error("another program's"), { code: "ENOSPC" }), Object.assign(new Error("no code"), { syscall: "write" }), "ENOSPC"];
+
+    assert.deepEqual([...errors, ...others].map(t => FilePresence.codeOf(t)), ["ENOSPC", "EDQUOT", "EIO", null, null, null]);
+    assert.deepEqual([...errors, ...others].map(t => FilePresence.isDiskFull(t)), [true, true, false, false, false, false]);
+  });
 });
