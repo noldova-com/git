@@ -31,10 +31,20 @@ describe("HostPullRequestHeads", () => {
     assert.deepEqual(HostPullRequestHeads.signedOut().toJson(), { rows: [], hasMore: false, isSignedIn: false });
   });
 
-  it("refuses more than 100 rows, rows while signed out, and more after fewer than 100 rows, naming the parameter", () => {
+  it("tells a repository the host doesn't show from one without open pull requests, and writes that field for it alone", () => {
+    const unseen: HostPullRequestHeads = HostPullRequestHeads.unseen();
+
+    assert.deepEqual(unseen.toJson(), { rows: [], hasMore: false, isSignedIn: true, isVisible: false });
+    assert.deepEqual(HostPullRequestHeads.fromJson(JSON.parse(JSON.stringify(unseen.toJson()))), unseen);
+    assert.deepEqual([unseen, new HostPullRequestHeads([], false), HostPullRequestHeads.signedOut(),
+      HostPullRequestHeads.fromJson({ rows: [], hasMore: false, isSignedIn: true, isVisible: true })].map(t => t.isVisible), [false, true, true, true]);
+  });
+
+  it("refuses more than 100 rows, rows while signed out or without the repository, and more after fewer than 100 rows, naming the parameter", () => {
     assert.throws(() => new HostPullRequestHeads(rowsOf(101), false), { name: "HostingArgumentException", parameterName: "rows",
-      message: "The argument rows is invalid: expected at most 100 pull requests, and none while signed out." });
+      message: "The argument rows is invalid: expected at most 100 pull requests, and none while signed out or without the repository." });
     assert.throws(() => new HostPullRequestHeads(rowsOf(1), false, false), { name: "HostingArgumentException", parameterName: "rows" });
+    assert.throws(() => new HostPullRequestHeads(rowsOf(1), false, true, undefined, false), { name: "HostingArgumentException", parameterName: "rows" });
     assert.throws(() => new HostPullRequestHeads(rowsOf(99), true), { name: "HostingArgumentException", parameterName: "hasMore",
       message: "The argument hasMore is invalid: expected more only after 100 pull requests." });
   });
@@ -47,5 +57,7 @@ describe("HostPullRequestHeads", () => {
     assert.throws(() => HostPullRequestHeads.fromJson({ ...json, rows: [{ ...rowsOf(1)[0]?.toJson(), title: "" }] }),
       { name: "HostingFieldException", field: "$.rows.0.title" });
     assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isSignedIn: 1 }), { name: "JsonException", path: "$.isSignedIn" });
+    assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isVisible: 1 }), { name: "JsonException", path: "$.isVisible" });
+    assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isVisible: false }), { name: "HostingFieldException", field: "$.rows" });
   });
 });

@@ -64,7 +64,7 @@ export class Resources {
   public static readonly rowsExpected: string = "at most 20 pull requests, and none while signed out";
   public static readonly hasMoreExpected: string = "more only after 20 pull requests";
   public static readonly maximumPullRequestHeads: number = 100;
-  public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out";
+  public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out or without the repository";
   public static readonly pullRequestHeadsMoreExpected: string = "more only after 100 pull requests";
   public static readonly maximumPullRequestBatch: number = 50;
   public static readonly pullRequestBatchExpected: string = "at most 50 pull requests and branches together";
@@ -226,6 +226,7 @@ export class Resources {
   public static readonly updatesField: string = "updates";
   public static readonly isSignedInField: string = "isSignedIn";
   public static readonly itemsField: string = "items";
+  public static readonly isVisibleField: string = "isVisible";
   public static readonly isTruncatedField: string = "isTruncated";
   public static readonly lineField: string = "line";
   public static readonly publishedAtField: string = "publishedAt";

@@ -357,7 +357,7 @@ export class AzureReads {
     if (Object.isNull(token) || Object.isNull(repository))
       return new HostPullRequestList([], false);
     const list: HostPullRequestList = await this.askAsync(token, async () => {
-      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestList.maximumRows, 0, token, signal);
+      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestList.maximumRows, 0, token, signal) ?? [];
       const rows: HostPullRequestRow[] = await Promise.all(read.slice(0, HostPullRequestList.maximumRows).map(async pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(repository.organization, pull)));
         const checks: readonly HostCheck[] = await this.readChecksAsync(item, pull, token, signal);
@@ -375,11 +375,15 @@ export class AzureReads {
       return HostPullRequestHeads.signedOut();
     const repository: AzureRepository | null = AzureRepository.parse(query.host, query.path);
     const token: AzureCredential | null = Object.isNull(repository) ? null : this.signIn.tokenFor(repository.organization, query.host, query.path);
-    if (Object.isNull(token) || Object.isNull(repository))
+    if (Object.isNull(repository))
       return new HostPullRequestHeads([], false);
+    if (Object.isNull(token))
+      return HostPullRequestHeads.unseen();
     const heads: HostPullRequestHeads = await this.askAsync(token, async () => {
-      const read: readonly JsonReader[] = await this.readActiveAsync(repository, HostPullRequestHeads.maximumRows,
+      const read: readonly JsonReader[] | null = await this.readActiveAsync(repository, HostPullRequestHeads.maximumRows,
         (query.page - 1) * HostPullRequestHeads.maximumRows, token, signal);
+      if (Object.isNull(read))
+        return HostPullRequestHeads.unseen();
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
         return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
@@ -391,10 +395,10 @@ export class AzureReads {
   }
 
   private async readActiveAsync(repository: AzureRepository, limit: number, skip: number, token: AzureCredential,
-    signal: AbortSignal): Promise<readonly JsonReader[]> {
+    signal: AbortSignal): Promise<readonly JsonReader[] | null> {
     const pulls: JsonReader | null = await this.api.getAsync(Resources.formatActivePullRequestsUrl(repository.organization, repository.project, repository.name,
       limit + 1, skip), token, signal);
-    return Object.isNull(pulls) ? [] : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
+    return Object.isNull(pulls) ? null : AzureApi.read(() => pulls.readObjectArray(Resources.valueField));
   }
 
   public async readRepositoriesAsync(query: RepositoryListQuery, signal: AbortSignal): Promise<HostRepositoryList> {

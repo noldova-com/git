@@ -145,7 +145,7 @@ export class GitHubReads {
       const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatOpenPullHeadsPath(query.page)),
         token, signal);
       if (Object.isNull(pulls))
-        return new HostPullRequestHeads([], false);
+        return HostPullRequestHeads.unseen();
       const rows: readonly HostPullRequestHead[] = GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField)
         .map(t => GitHubReads.headOf(repository, t)));
       return new HostPullRequestHeads(rows, rows.length === HostPullRequestHeads.maximumRows);
