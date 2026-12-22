@@ -292,7 +292,7 @@ describe("GitViewComponent in the kit's look", () => {
     const text: DOMRect = box(view.find(".undoing .banner-text"));
     const icon: HTMLElement = view.find(".undoing .banner-icon");
     expect([rem(box(banner).right - banner.clientLeft - cancel.right), rem(cancel.left - text.right), rem(text.left - box(icon).right), getComputedStyle(icon).animationName.endsWith("spin"),
-      getComputedStyle(icon).animationDuration]).toEqual([0.625, 0.5, 0.5, true, "1s"]);
+      getComputedStyle(icon).animationDuration, getComputedStyle(icon).animationTimingFunction]).toEqual([0.625, 0.5, 0.5, true, "1s", "steps(20)"]);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-undoing-${mode}.png` });
   });

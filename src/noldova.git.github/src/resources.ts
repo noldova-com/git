@@ -291,6 +291,62 @@ export class Resources {
   public static readonly repositoryUrlField: string = "repository_url";
   public static readonly reviewRequestsPath: string = "/search/issues?q=is%3Apr+is%3Aopen+review-requested%3A%40me&sort=updated&order=desc&per_page=100";
   public static readonly reviewRequestsHeldFor: number = 60_000;
+  public static readonly dataField: string = "data";
+  public static readonly errorsField: string = "errors";
+  public static readonly typeField: string = "type";
+  public static readonly graphUrl: string = `${Resources.apiUrl}/graphql`;
+  public static readonly graphAlias: string = "e";
+  public static readonly graphIndexMark: string = "#";
+  public static readonly graphRateLimitedTypes: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
+  public static readonly graphNotFoundTypes: readonly string[] = ["NOT_FOUND", "FORBIDDEN"];
+  public static readonly graphNodesField: string = "nodes";
+  public static readonly graphTypeField: string = "__typename";
+  public static readonly graphCheckRunType: string = "CheckRun";
+  public static readonly graphBotType: string = "Bot";
+  public static readonly graphPullRequestField: string = "pullRequest";
+  public static readonly graphPullRequestsField: string = "pullRequests";
+  public static readonly graphHeadOwnerField: string = "headRepositoryOwner";
+  public static readonly graphHeadCommitField: string = "headRefOid";
+  public static readonly graphHeadBranchField: string = "headRefName";
+  public static readonly graphBaseBranchField: string = "baseRefName";
+  public static readonly graphChangedFilesField: string = "changedFiles";
+  public static readonly graphCreatedAtField: string = "createdAt";
+  public static readonly graphClosedAtField: string = "closedAt";
+  public static readonly graphMergedAtField: string = "mergedAt";
+  public static readonly graphDraftField: string = "isDraft";
+  public static readonly graphUrlField: string = "url";
+  public static readonly graphTotalCountField: string = "totalCount";
+  public static readonly graphReviewsField: string = "latestOpinionatedReviews";
+  public static readonly graphAssociationField: string = "authorAssociation";
+  public static readonly graphObjectField: string = "object";
+  public static readonly graphRollupField: string = "statusCheckRollup";
+  public static readonly graphContextsField: string = "contexts";
+  public static readonly graphPermalinkField: string = "permalink";
+  public static readonly graphPageField: string = "pageInfo";
+  public static readonly graphHasNextField: string = "hasNextPage";
+  public static readonly graphCursorField: string = "endCursor";
+  public static readonly graphOpenState: string = "OPEN";
+  public static readonly graphMergedState: string = "MERGED";
+  public static readonly graphBranchVariable: string = "branch";
+  public static readonly graphAfterVariable: string = "after";
+  public static readonly graphRepositoryVariables: ReadonlyMap<string, string> = new Map([[Resources.ownerField, "String!"], [Resources.nameField, "String!"]]);
+  public static readonly graphBranchVariables: ReadonlyMap<string, string> = new Map([[Resources.graphBranchVariable, "String!"],
+    [Resources.graphAfterVariable, "String"]]);
+  public static readonly graphBranchPages: number = 10;
+  public static readonly graphNumberVariables: ReadonlyMap<string, string> = new Map([[Resources.numberField, "Int!"]]);
+  public static readonly graphChecksVariables: ReadonlyMap<string, string> = new Map([[Resources.commitField, "GitObjectID!"],
+    [Resources.graphAfterVariable, "String!"]]);
+  public static readonly graphContextsSelection: string =
+    "pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion permalink } }";
+  public static readonly graphBranchSelection: string = "owner { login } pullRequests(headRefName: $branch#, first: 100, after: $after#, "
+    + "orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { number headRepositoryOwner { login } } }";
+  public static readonly graphNumberSelection: string = "pullRequest(number: $number#) { ...Read }";
+  public static readonly graphChecksSelection: string = "object(oid: $commit#) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after#) { "
+    + `${Resources.graphContextsSelection} } } } }`;
+  public static readonly graphPullRequestFragment: string = "fragment Read on PullRequest { number title url state isDraft createdAt closedAt mergedAt "
+    + "additions deletions changedFiles baseRefName headRefName headRefOid author { __typename login url } comments { totalCount } "
+    + "latestOpinionatedReviews(first: 100) { nodes { state authorAssociation author { login } } } "
+    + `commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${Resources.graphContextsSelection} } } } } } }`;
   public static readonly objectType: string = "object";
   public static readonly stringType: string = "string";
   public static readonly booleanType: string = "boolean";
@@ -391,6 +447,26 @@ export class Resources {
 
   public static formatForkBranch(repository: string, branch: string): string {
     return `${repository}:${branch}`;
+  }
+
+  public static formatBotLogin(login: string): string {
+    return `${login}[bot]`;
+  }
+
+  public static formatGraphName(name: string, index: number): string {
+    return `${name}${index}`;
+  }
+
+  public static formatGraphVariable(name: string, index: number, type: string): string {
+    return `$${Resources.formatGraphName(name, index)}: ${type}`;
+  }
+
+  public static formatGraphRepository(alias: string, index: number, selection: string): string {
+    return `${alias}: repository(owner: $owner${index}, name: $name${index}) { ${selection.replaceAll(Resources.graphIndexMark, String(index))} }`;
+  }
+
+  public static formatGraphQuery(variables: readonly string[], repositories: readonly string[], fragment: string): string {
+    return `query(${variables.join(", ")}) { ${repositories.join(" ")} } ${fragment}`.trimEnd();
   }
 
   public static formatHeadFilter(owner: string, branch: string): string {

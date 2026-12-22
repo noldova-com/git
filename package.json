@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git",
-  "version": "0.0.57",
+  "version": "0.0.58",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,8 @@
     "build": "node scripts/build.ts",
     "test": "node scripts/test.ts",
     "test:merge": "node scripts/test-merge.ts",
-    "test:timing": "node scripts/timing/test-timing.ts"
+    "test:timing": "node scripts/timing/test-timing.ts",
+    "test:timing-root": "node scripts/timing/test-timing.ts --root"
   },
   "dependencies": {
     "@noldova/checkpoints.protocol": "0.0.21",
@@ -44,7 +45,7 @@
     "@noldova/desktop.protocol": "0.0.62",
     "@noldova/desktop.runtime": "0.0.62",
     "@noldova/desktop.window": "0.0.62",
-    "@noldova/ui.components.angular": "0.0.102",
+    "@noldova/ui.components.angular": "0.0.103",
     "@types/node": "26.6.6",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",

@@ -298,6 +298,48 @@ export declare const ReviewDecision: {
  */
 export type ReviewDecision = (typeof ReviewDecision)[keyof typeof ReviewDecision];
 
+/**
+ * Why a read of many pull requests couldn't answer one of them.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestReadFailure } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(PullRequestReadFailure.NotFound);
+ * ```
+ */
+export declare const PullRequestReadFailure: {
+  /**
+   * No account reads the repository, or the host refused the account's sign-in.
+   */
+  readonly SignedOut: "SignedOut";
+
+  /**
+   * The module doesn't read this host in one request, such as a GitHub Enterprise server; read the pull request by itself.
+   */
+  readonly OtherHost: "OtherHost";
+
+  /**
+   * The host shows the account no such repository or pull request: it doesn't exist, or the account has no access to it.
+   */
+  readonly NotFound: "NotFound";
+
+  /**
+   * The account's rate limit is used up until the entry's `rateLimitedUntil`.
+   */
+  readonly RateLimited: "RateLimited";
+
+  /**
+   * The host couldn't be reached, or its answer couldn't be read.
+   */
+  readonly Unavailable: "Unavailable";
+};
+
+/**
+ * Why a read of many pull requests couldn't answer one of them.
+ */
+export type PullRequestReadFailure = (typeof PullRequestReadFailure)[keyof typeof PullRequestReadFailure];
+
 
 /**
  * The base of the hosting protocol's own exceptions; catch it to catch them all.
@@ -904,6 +946,12 @@ export declare class HostingNames {
    * `HostPullRequestCommitIds.unknown()`. GitHub's module has it, and Azure DevOps's doesn't.
    */
   public static readonly readPullRequestCommitIdsMethod: string;
+
+  /**
+   * The method that takes a `PullRequestBatchQuery` as JSON and answers up to 50 pull requests with their checks and review decisions as
+   * `HostPullRequestBatch` JSON, from a few requests for all of them; one that can't be read fails alone. GitHub's module has it, and Azure DevOps's doesn't.
+   */
+  public static readonly readPullRequestBatchMethod: string;
 
   /**
    * The method that takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in person for a
@@ -4126,6 +4174,156 @@ export declare class PullRequestHeadsQuery {
 }
 
 /**
+ * A branch of a repository on a host, as a read of many branches' pull requests names it.
+ *
+ * @example
+ * ```ts
+ * import { RepositoryBranch } from "@noldova/git.hosting.protocol";
+ *
+ * const branch = new RepositoryBranch("github.com", "octocat/hello-world", "fix-bug");
+ * ```
+ */
+export declare class RepositoryBranch {
+  /**
+   * The host the repository is on, as its web address names it, such as `github.com`; not a host module's id, such as `git-github`, which a `HostReference` has.
+   */
+  public readonly host: string;
+
+  /**
+   * The repository's path on the host, such as `octocat/hello-world`.
+   */
+  public readonly path: string;
+
+  /**
+   * The branch's name, such as `fix-bug`.
+   */
+  public readonly branch: string;
+
+  /**
+   * Makes a branch from its parts.
+   *
+   * @param host The host, which isn't blank.
+   * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
+   * @param branch The branch's name, which isn't blank.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `path`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.path`.
+   * @example
+   * ```ts
+   * import { RepositoryBranch } from "@noldova/git.hosting.protocol";
+   *
+   * const branch = new RepositoryBranch("github.com", "octocat/hello-world", "main");
+   * ```
+   */
+  public constructor(host: string, path: string, branch: string, reader?: JsonReader);
+
+  /**
+   * Reads a branch from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The branch.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { RepositoryBranch } from "@noldova/git.hosting.protocol";
+   *
+   * const branch = RepositoryBranch.fromJson({ host: "github.com", path: "octocat/hello-world", branch: "fix-bug" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RepositoryBranch;
+
+  /**
+   * Writes it as JSON: `host`, `path` and `branch`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { RepositoryBranch } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new RepositoryBranch("github.com", "octocat/hello-world", "fix-bug").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The pull requests one read answers together: some by their reference, and some by the branch they merge from, at most 50 in all.
+ *
+ * @example
+ * ```ts
+ * import { HostReference, PullRequestBatchQuery, RepositoryBranch } from "@noldova/git.hosting.protocol";
+ *
+ * const query = new PullRequestBatchQuery([new HostReference("git-github", "octocat", "hello-world", 1)],
+ *   [new RepositoryBranch("github.com", "octocat/hello-world", "fix-bug")]);
+ * ```
+ */
+export declare class PullRequestBatchQuery {
+  /**
+   * The most references and branches a query holds together: 50.
+   */
+  public static readonly maximumCount: number;
+
+  /**
+   * The pull requests asked for by their reference. Each names its host by the host module's id, such as `git-github`, and has no `place` for `github.com`.
+   */
+  public readonly references: readonly HostReference[];
+
+  /**
+   * The branches whose newest pull request is asked for. Each names its host as its web address does, such as `github.com`.
+   */
+  public readonly branches: readonly RepositoryBranch[];
+
+  /**
+   * Makes a query from its parts.
+   *
+   * @param references The pull requests' references.
+   * @param branches The branches, at most 50 together with the references.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `references`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.references`.
+   * @example
+   * ```ts
+   * import { HostReference, PullRequestBatchQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = new PullRequestBatchQuery([new HostReference("git-github", "octocat", "hello-world", 1)], []);
+   * ```
+   */
+  public constructor(references: readonly HostReference[], branches: readonly RepositoryBranch[], reader?: JsonReader);
+
+  /**
+   * Reads a query from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The query.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestBatchQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = PullRequestBatchQuery.fromJson({ references: [], branches: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestBatchQuery;
+
+  /**
+   * Writes it as JSON: `references` and `branches`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { PullRequestBatchQuery } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new PullRequestBatchQuery([], []).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * An open pull request as a row of the repository's list: its reference, title and page, whether it is a draft, how many reviewers approve it,
  * and how many of its checks passed, failed or still run.
  *
@@ -4562,6 +4760,180 @@ export declare class HostPullRequestHeads {
    * import { HostPullRequestHeads } from "@noldova/git.hosting.protocol";
    *
    * console.log(HostPullRequestHeads.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a read of many pull requests answers for one of them: the pull request with its checks and its review decision, or why it couldn't be read.
+ *
+ * @example
+ * ```ts
+ * import type { HostPullRequestBatchEntry } from "@noldova/git.hosting.protocol";
+ *
+ * const describe = (entry: HostPullRequestBatchEntry): string => entry.answer?.pullRequest?.title ?? entry.failure ?? "no pull request";
+ * ```
+ */
+export declare class HostPullRequestBatchEntry {
+  /**
+   * The answer, as `readBranchPullRequest` gives it, or null when it couldn't be read. A branch without a pull request has an answer without one.
+   */
+  public readonly answer: BranchPullRequest | null;
+
+  /**
+   * Why it couldn't be read, or null when it was.
+   */
+  public readonly failure: PullRequestReadFailure | null;
+
+  /**
+   * When the account's used-up rate limit ends, in milliseconds since 1970, exactly for the failure `RateLimited`; else null.
+   */
+  public readonly rateLimitedUntil: number | null;
+
+  /**
+   * Makes an entry from its parts.
+   *
+   * @param answer The answer, or null.
+   * @param failure Why there is no answer; null exactly when there is one.
+   * @param rateLimitedUntil When the used-up rate limit ends, a whole number above zero, exactly for `RateLimited`; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `failure`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.failure`.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatchEntry, PullRequestReadFailure } from "@noldova/git.hosting.protocol";
+   *
+   * const entry = new HostPullRequestBatchEntry(null, PullRequestReadFailure.NotFound);
+   * ```
+   */
+  public constructor(answer: BranchPullRequest | null, failure: PullRequestReadFailure | null, rateLimitedUntil?: number | null, reader?: JsonReader);
+
+  /**
+   * The entry of a pull request that was read.
+   *
+   * @param answer The answer.
+   * @returns The entry.
+   * @example
+   * ```ts
+   * import { BranchPullRequest, HostPullRequestBatchEntry } from "@noldova/git.hosting.protocol";
+   *
+   * const none = HostPullRequestBatchEntry.answered(new BranchPullRequest(null, []));
+   * ```
+   */
+  public static answered(answer: BranchPullRequest): HostPullRequestBatchEntry;
+
+  /**
+   * The entry of a pull request that couldn't be read.
+   *
+   * @param failure Why not.
+   * @param rateLimitedUntil When the used-up rate limit ends, exactly for `RateLimited`; null by default.
+   * @returns The entry.
+   * @throws {HostingArgumentException} When the time doesn't go with the failure or isn't a whole number above zero.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatchEntry, PullRequestReadFailure } from "@noldova/git.hosting.protocol";
+   *
+   * const entry = HostPullRequestBatchEntry.failed(PullRequestReadFailure.RateLimited, 1_800_000_000_000);
+   * ```
+   */
+  public static failed(failure: PullRequestReadFailure, rateLimitedUntil?: number | null): HostPullRequestBatchEntry;
+
+  /**
+   * Reads an entry from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The entry.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatchEntry } from "@noldova/git.hosting.protocol";
+   *
+   * const entry = HostPullRequestBatchEntry.fromJson({ answer: null, failure: "NotFound", rateLimitedUntil: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostPullRequestBatchEntry;
+
+  /**
+   * Writes it as JSON: `answer`, `failure` and `rateLimitedUntil`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatchEntry, PullRequestReadFailure } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(HostPullRequestBatchEntry.failed(PullRequestReadFailure.NotFound).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a read of many pull requests answers: one entry for each reference and each branch of its `PullRequestBatchQuery`, in the query's order, at most 50 in all.
+ *
+ * @example
+ * ```ts
+ * import type { HostPullRequestBatch } from "@noldova/git.hosting.protocol";
+ *
+ * const countOfRead = (batch: HostPullRequestBatch): number => batch.references.filter(t => t.answer !== null).length;
+ * ```
+ */
+export declare class HostPullRequestBatch {
+  /**
+   * The entries of the query's references, in its order.
+   */
+  public readonly references: readonly HostPullRequestBatchEntry[];
+
+  /**
+   * The entries of the query's branches, in its order.
+   */
+  public readonly branches: readonly HostPullRequestBatchEntry[];
+
+  /**
+   * Makes an answer from its parts.
+   *
+   * @param references The references' entries.
+   * @param branches The branches' entries, at most 50 together with the references'.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `references`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.references`.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatch } from "@noldova/git.hosting.protocol";
+   *
+   * const empty = new HostPullRequestBatch([], []);
+   * ```
+   */
+  public constructor(references: readonly HostPullRequestBatchEntry[], branches: readonly HostPullRequestBatchEntry[], reader?: JsonReader);
+
+  /**
+   * Reads an answer from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatch } from "@noldova/git.hosting.protocol";
+   *
+   * const batch = HostPullRequestBatch.fromJson({ references: [], branches: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostPullRequestBatch;
+
+  /**
+   * Writes it as JSON: `references` and `branches`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostPullRequestBatch } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostPullRequestBatch([], []).toJson());
    * ```
    */
   public toJson(): JsonObject;

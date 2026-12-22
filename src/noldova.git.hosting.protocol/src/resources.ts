@@ -67,6 +67,10 @@ export class Resources {
   public static readonly maximumPullRequestHeads: number = 100;
   public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out";
   public static readonly pullRequestHeadsMoreExpected: string = "more only after 100 pull requests";
+  public static readonly maximumPullRequestBatch: number = 50;
+  public static readonly pullRequestBatchExpected: string = "at most 50 pull requests and branches together";
+  public static readonly batchFailureExpected: string = "a failure exactly without an answer";
+  public static readonly rateLimitedUntilExpected: string = "a time exactly for a used-up rate limit";
   public static readonly maximumReviewRequestRows: number = 100;
   public static readonly reviewRequestRowsExpected: string = "at most 100 review requests, and none while signed out";
   public static readonly reviewRequestsMoreExpected: string = "more only while signed in";
@@ -146,6 +150,9 @@ export class Resources {
   public static readonly isCountedField: string = "isCounted";
   public static readonly pathField: string = "path";
   public static readonly pageField: string = "page";
+  public static readonly referencesField: string = "references";
+  public static readonly answerField: string = "answer";
+  public static readonly rateLimitedUntilField: string = "rateLimitedUntil";
   public static readonly branchField: string = "branch";
   public static readonly emailField: string = "email";
   public static readonly commitField: string = "commit";

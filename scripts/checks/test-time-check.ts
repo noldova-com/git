@@ -11,8 +11,8 @@ import "@noldova/context.core";
 import type { Writable } from "node:stream";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
-import { RepositoryModule } from "../models/repository-module.ts";
 import { TestTimes } from "../models/test-times.ts";
+import { TimingSelection } from "../models/timing-selection.ts";
 import { Resources } from "../resources.ts";
 
 class TestTimeCheck {
@@ -27,13 +27,8 @@ class TestTimeCheck {
       else if (!Object.isUndefined(allowed))
         output.write(Resources.formatListedSlowFile(file, milliseconds, allowed));
     }
-    for (const file of [...listed.keys()].filter(t => !times.has(t) && TestTimeCheck.isRootSuiteFile(t)))
+    for (const file of [...listed.keys()].filter(t => !times.has(t) && TimingSelection.root.includes(t)))
       output.write(Resources.formatListedFileMissing(file));
-  }
-
-  // A window part's specs run in its own Angular test run, so the root suite's report never holds them.
-  private static isRootSuiteFile(file: string): boolean {
-    return !RepositoryModule.all.some(t => file.startsWith(`${t.windowFolder}${Resources.pathSeparator}`));
   }
 }
 

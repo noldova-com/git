@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.58
+
+- The turning icon of a running undo or staging in the Git view, and of a branch switch in the repository panel, turns in 20 steps a second. It used to turn smoothly, which drew the window again for every frame of the screen. With the UI kit's 0.0.103 it steps at the same moments as the window's other animations (#694, #686).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.62 instead of 0.0.58, and the three modules need Noldova Desktop 0.0.62 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.62 instead of 0.0.58, on the UI kit, `@noldova/ui.components.angular`, 0.0.103 instead of 0.0.94, and on Angular 22.3.4 instead of 22.3.3 (#673, #676, #683, #685, #690).
+
 ## 0.0.57
 
 - `git-github.readPullRequestHeads` and `git-azure-devops.readPullRequestHeads` read a repository's open pull requests past the first 100. They take a `PullRequestHeadsQuery`, a `RepositoryQuery` with an optional `page`, from 1; each page is one request, and `hasMore` says whether there may be another. The query for the first page is the same JSON as before, so an app and a module of different versions still agree on it; a 0.0.56 module refuses a later page. A pull request updated, opened or closed between the reads of two pages can be on both or on neither, until the next read (#668, #667).

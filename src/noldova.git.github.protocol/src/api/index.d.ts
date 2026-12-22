@@ -114,6 +114,17 @@ export declare class GitHubNames {
   public static readonly readPullRequestCommitIdsMethod: string;
 
   /**
+   * `git-github.readPullRequestBatch`: takes a `PullRequestBatchQuery` as JSON and answers its pull requests with their checks and review decisions as
+   * `HostPullRequestBatch` JSON, one entry for each reference and branch, in the query's order. It asks GitHub's GraphQL API with the account chosen for each
+   * repository: one request for each account, one more when the query has branches, and one more for each further 100 checks of a commit. A branch
+   * answers the newest pull request from that branch in the repository itself, not one from a fork. While 100 newer ones of forks hide it, one more
+   * request looks further, and after 1,000 the branch answers `Unavailable`. Nothing is kept, so every call asks GitHub. It reads
+   * only `github.com`: a pull request on another host, a GitHub Enterprise server among them, answers `OtherHost`. The call fails as a whole only when
+   * every account it asked with failed.
+   */
+  public static readonly readPullRequestBatchMethod: string;
+
+  /**
    * `git-github.readReviewRequests`: takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in
    * person for a review, their own or one of their teams', as `HostReviewRequestList` JSON, the newest first. It reads one search of the account's
    * review requests at most once a minute and shares it out by repository, so `hasMore` says the account's search was cut; signed out, the signed-out
