@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal, type WritableSignal } from "@angular/core";
+import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -422,6 +422,24 @@ describe("GitHubHostRowComponent", () => {
     const reads: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
     expect([asDraft, page.followed, reads]).toEqual([["example-owner/example-repository#7"], ["example-owner/example-repository#7", ""], 3]);
     expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
+  });
+
+  it("lets go of its pull request behind another tab, where Desktop checks the page no more, and follows it again once it is shown", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+    await page.openAsync(signedIn);
+    const changes = page.fixture?.componentRef.injector.get(ChangeDetectorRef);
+
+    page.shown.set(false);
+    changes?.detach();
+    await page.settleAsync();
+    const behind: readonly unknown[] = page.followed;
+    page.shown.set(true);
+    changes?.reattach();
+    await page.settleAsync();
+
+    expect([behind, page.followed]).toEqual([["example-owner/example-repository#7", ""],
+      ["example-owner/example-repository#7", "", "example-owner/example-repository#7"]]);
   });
 
   it("follows no pull request on an Enterprise server, and none for a branch without one", async () => {

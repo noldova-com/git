@@ -112,6 +112,28 @@ describe("FollowedPullRequest", () => {
       `The GitHub module's ${GitHubNames.followPullRequestsMethod} request failed: WindowFailure: The runtime stopped.`]);
   });
 
+  it("logs an answer it can't read and still lets go, and does so after any other error too", async () => {
+    row.answerAsync = () => Promise.resolve({ references: "none" });
+    await row.showAsync(FollowedRow.referenceTo(7));
+    row.answerAsync = () => Promise.resolve(FollowedRow.listOf());
+    await row.showAsync(null);
+    let release: (payload: JsonValue) => void = () => undefined;
+    row.answerAsync = () => new Promise<JsonValue>(resolve => {
+      release = resolve;
+    });
+    await row.showAsync(FollowedRow.referenceTo(8));
+    vi.spyOn(HostReferenceList, "fromJson").mockImplementationOnce(() => {
+      throw new RangeError("Unexpected.");
+    });
+    row.answerAsync = () => Promise.resolve(FollowedRow.listOf());
+    await row.showAsync(null);
+    release(FollowedRow.listOf());
+    await row.settleAsync();
+
+    expect(row.numbers).toBe("7 none 8 none");
+    expect(row.context.callsOf("log").map(t => String(t[0]).startsWith(`The GitHub module's ${GitHubNames.followPullRequestsMethod} request failed: `))).toEqual([true]);
+  });
+
   it("logs an event it can't read, and passes on an error other than a malformed payload", async () => {
     await row.showAsync(FollowedRow.referenceTo(7));
     row.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, { references: "none" });

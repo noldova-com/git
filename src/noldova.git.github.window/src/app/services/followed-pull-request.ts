@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DestroyRef, effect, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { DestroyRef, effect, type EffectRef, EnvironmentInjector, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
@@ -32,14 +32,15 @@ export class FollowedPullRequest {
     const seen = (): void => this.isVisible.set(!document.hidden);
     document.addEventListener("visibilitychange", seen);
     const unlisten: () => void = this.context.onEvent(GitHubNames.pullRequestsChangedEvent, payload => this.hear(payload));
-    effect(() => {
+    const following: EffectRef = effect(() => {
       connection();
       const shown: HostReference | null = this.isShown() && this.isVisible() ? reference() : null;
       untracked(() => this.show(shown));
-    });
+    }, { injector: inject(EnvironmentInjector) });
     inject(DestroyRef).onDestroy(() => {
       document.removeEventListener("visibilitychange", seen);
       unlisten();
+      following.destroy();
       this.show(null);
     });
   }
@@ -65,7 +66,8 @@ export class FollowedPullRequest {
     if (Object.isNull(reference) && Object.isNull(this.current))
       return;
     this.current = reference;
-    this.asked = this.asked.then(() => this.askAsync(reference));
+    const ask = (): Promise<void> => this.askAsync(reference);
+    this.asked = this.asked.then(ask, ask);
   }
 
   private async askAsync(reference: HostReference | null): Promise<void> {
@@ -78,7 +80,7 @@ export class FollowedPullRequest {
         this.changed();
     }
     catch (error) {
-      if (!(error instanceof WindowException))
+      if (!(error instanceof WindowException || error instanceof JsonException || error instanceof HostingProtocolException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.followPullRequestsMethod, String(error)));
     }
