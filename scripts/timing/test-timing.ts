@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
@@ -22,24 +22,25 @@ import { ProcessRunner } from "../services/process-runner.ts";
 class TestTiming {
   private static readonly root: string = path.dirname(path.dirname(import.meta.dirname));
 
-  private readonly selection: TimingSelection = TimingSelection.from(process.argv.slice(2), process.env);
   private readonly runner: ProcessRunner = new ProcessRunner();
   private readonly times: Map<string, number[]> = new Map();
 
   public async runAsync(): Promise<number> {
+    const workflow = process.env[Resources.actionsVariable] === Resources.enabledValue ? await readFile(path.join(TestTiming.root, Resources.timingWorkflow), Resources.encoding) : "";
+    const selection = TimingSelection.from(process.argv.slice(2), process.env, workflow);
     const factor = TestTiming.parseFactor(process.env[Resources.timingFactorVariable]);
     const folder = path.join(TestTiming.root, ...Resources.timingFolder);
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true });
     for (let run = 1; run <= Resources.timingRuns; run++) {
-      if (this.selection.runsRoot) {
+      if (selection.runsRoot) {
         const report = path.join(folder, Resources.formatTimingReport(Resources.rootSuiteName, run));
         const ran = await this.runner.runAsync(process.execPath, [...Resources.timingVitestRun, `${Resources.jsonOutputOption}${report}`], TestTiming.root);
         if (ran !== Resources.successExitCode)
           return ran;
         await this.readAsync(report);
       }
-      for (const module of this.selection.windows) {
+      for (const module of selection.windows) {
         const directory = path.join(TestTiming.root, module.windowFolder);
         const windowReport = path.join(folder, Resources.formatTimingReport(path.basename(module.windowFolder), run));
         await rm(path.join(TestTiming.root, Resources.nodeModulesFolder, Resources.viteCacheFolder), { recursive: true, force: true });
@@ -50,7 +51,7 @@ class TestTiming {
         await this.readAsync(windowReport);
       }
     }
-    return await this.judgeAsync(factor);
+    return await this.judgeAsync(factor, selection);
   }
 
   private async readAsync(report: string): Promise<void> {
@@ -58,7 +59,7 @@ class TestTiming {
       this.times.set(file, [...this.times.get(file) ?? [], milliseconds]);
   }
 
-  private async judgeAsync(factor: number): Promise<number> {
+  private async judgeAsync(factor: number, selection: TimingSelection): Promise<number> {
     const listed = await TestTimes.readListedAsync(TestTiming.root);
     let over = 0;
     for (const [file, times] of [...this.times].sort(([left], [right]) => left < right ? -1 : Number(left > right))) {
@@ -70,7 +71,7 @@ class TestTiming {
       if (isOver || !Object.isUndefined(allowed) || median > Resources.fileBudgetMilliseconds)
         console.log(Resources.formatTimingMedian(file, median, limit, isOver));
     }
-    for (const file of [...listed.keys()].filter(t => this.selection.includes(t) && !this.times.has(t))) {
+    for (const file of [...listed.keys()].filter(t => selection.includes(t) && !this.times.has(t))) {
       console.log(Resources.formatListedFileMissing(file).trimEnd());
       over++;
     }

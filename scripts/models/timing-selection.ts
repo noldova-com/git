@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TimingWorkflowException } from "../exceptions/timing-workflow.exception.ts";
 import { Resources } from "../resources.ts";
 import { RepositoryModule } from "./repository-module.ts";
 
@@ -22,12 +23,16 @@ export class TimingSelection {
     this.windows = windows;
   }
 
-  public static from(args: readonly string[], environment: NodeJS.ProcessEnv): TimingSelection {
+  public static from(args: readonly string[], environment: NodeJS.ProcessEnv, workflow: string): TimingSelection {
     if (args.includes(Resources.timingRootOption))
       return TimingSelection.root;
-    if (environment[Resources.actionsVariable] === Resources.enabledValue && environment[Resources.hostedVariable] === Resources.enabledValue)
-      return TimingSelection.windows;
-    return TimingSelection.all;
+    if (environment[Resources.actionsVariable] !== Resources.enabledValue)
+      return TimingSelection.all;
+    if (environment[Resources.hostedVariable] !== Resources.enabledValue)
+      throw new TimingWorkflowException(Resources.timingHostedMissing);
+    if (!Resources.timingRootJobPattern.test(workflow))
+      throw new TimingWorkflowException(Resources.timingRootJobMissing);
+    return TimingSelection.windows;
   }
 
   public includes(file: string): boolean {

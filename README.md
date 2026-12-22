@@ -100,7 +100,7 @@ A test file finishes within 1 second.
 `npm test` reports each file over it, each listed file over its time here and each root suite file named here that the run no longer has, and never fails for a time: no check of `npm test` takes the clock as a pass condition, so a busy machine never fails a test that passes.
 `npm run test:timing`, run after `npm run build`, is the labelled timing check, apart from the gate: it runs the root suite and each window part's specs 3 times without coverage, takes each file's median time, and fails a file whose median is over twice 1 second that this list doesn't name, a listed file whose median is over twice its time here, or a name here the run no longer has.
 The factor is `NOLDOVA_TIMING_LIMIT_FACTOR` and defaults to 2. On GitHub’s hosted `ubuntu-24.04` runners two required jobs share the work. Separate test runs the root suite with `npm run test:timing-root` and Test times runs the window specs. Each checks the listed files for its own suites.
-The runtime package's files run real git, which is how the module works, and the window parts' files draw in a real browser; they take longer for that reason, and a maintainer accepts each. A file under 1 second is listed when its median in the Test times job comes within a third of it.
+The runtime package's files run real git, which is how the module works, and the window parts' files draw in a real browser; they take longer for that reason, and a maintainer accepts each. A file under 1 second is listed when its median in its timing job comes within a third of it.
 The time is the file's whole time as its timing job measures it, its median of 3 runs on the hosted runner, with room a maintainer gives a file whose runs vary.
 
 | File | Time | Why |

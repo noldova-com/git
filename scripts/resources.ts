@@ -251,6 +251,11 @@ export class Resources {
   public static readonly slowFileRow: RegExp = /^\| `([^`]+)` \| (\d+(?:\.\d+)?) s \|/gm;
   public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly timingFolder: readonly string[] = ["_build", "timing"];
+  public static readonly timingWorkflow: string = ".github/workflows/build-and-test.yml";
+  public static readonly timingRootJobPattern: RegExp =
+    /^  build-and-test: *\r?\n(?:    .*\r?\n)*?    with: *\r?\n(?:      .*\r?\n)*?      separate-test: +timing-root(?: +#.*)? *$/m;
+  public static readonly timingRootJobMissing: string = `Test times requires separate-test: timing-root in the build-and-test job in ${Resources.timingWorkflow} so the root suite is timed.`;
+  public static readonly timingHostedMissing: string = "Test times requires HOSTED=true in GitHub Actions. Check the shared workflow's timing step.";
   public static readonly timingRootOption: string = "--root";
   public static readonly hostedVariable: string = "HOSTED";
   public static readonly actionsVariable: string = "GITHUB_ACTIONS";
