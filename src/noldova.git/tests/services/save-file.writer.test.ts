@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, link, mkdir, open, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { GitNames, UndoMode } from "@noldova/git.protocol";
 
@@ -24,7 +24,9 @@ import { SaveFailedException } from "../../src/exceptions/save-failed.exception.
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
+import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
 import { AccessLists } from "../fixtures/access-lists.fixture.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -36,17 +38,29 @@ import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("SaveFileWriter", () => {
-  let repository: RepositoryFixture;
+  const fileCleanUps: CleanUps = new CleanUps();
   const cleanUps: CleanUps = new CleanUps();
+  let template: RepositoryFixture;
   let supervisor: DesktopFixture;
+  let repository: RepositoryFixture;
   let saving: FileSaving;
 
+  // One supervisor for the whole file, since making and closing one waits for the disk about twelve times.
+  beforeAll(async () => {
+    template = await RepositoryFixture.createAsync();
+    fileCleanUps.add(() => template.disposeAsync());
+    supervisor = await DesktopFixture.createAsync(template.supervisorEnvironment());
+    fileCleanUps.add(() => supervisor.disposeAsync());
+  });
+
+  afterAll(async () => {
+    await fileCleanUps.runAsync();
+  });
+
   beforeEach(async () => {
-    repository = await RepositoryFixture.createAsync();
+    repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
-    cleanUps.add(() => supervisor.disposeAsync());
-    saving = new FileSaving(repository, new ProgramRunner(supervisor.context), new FileCopier(supervisor.context, process.platform));
+    saving = new FileSaving(repository, new FileCopier(supervisor.context, process.platform));
     cleanUps.add(() => {
       vi.mocked(open).mockReset();
       vi.mocked(rename).mockReset();
@@ -63,6 +77,12 @@ describe("SaveFileWriter", () => {
     writer.refuse();
 
     assert.deepEqual([writer.method, writer.undo, writer.isBasedOnStatus(), await writer.requestAsync()], [GitNames.saveFileMethod, UndoMode.None, false, null]);
+  });
+
+  test("saves in the folders git names for the repository", async () => {
+    const runner = new ProgramRunner(supervisor.context);
+
+    assert.deepEqual(saving.folders, await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder));
   });
 
   test("writes the text over a line-feed file as it comes, staging nothing", async () => {
@@ -358,11 +378,10 @@ describe("SaveFileWriter", () => {
     cleanUps.add(() => chmod(repository.gitFolder, 0o755));
     const target = path.join(repository.folder, "a.txt");
     const { ino } = await stat(target);
-    const folders = await saving.foldersAsync();
     await chmod(repository.gitFolder, 0o555);
     await assert.rejects(mkdir(path.join(repository.gitFolder, "probe")), { code: "EACCES" });
 
-    await saving.saveAsync("a.txt", "changed\n", "a\n", folders);
+    await saving.saveAsync("a.txt", "changed\n", "a\n");
 
     assert.deepEqual([await saving.textAsync("a.txt"), (await stat(target)).ino, await saving.leftAsync()], ["changed\n", ino, []]);
   });
@@ -480,14 +499,13 @@ describe("SaveFileWriter", () => {
   });
 
   test("refuses a name with a colon as Windows reads it before it opens anything", async () => {
-    const folders = await saving.foldersAsync();
     const platform = process.platform;
     Object.defineProperty(process, "platform", { value: "win32" });
     cleanUps.add(async () => {
       Object.defineProperty(process, "platform", { value: platform });
     });
 
-    await assert.rejects(saving.saveAsync("a.txt:x", "x\n", "a\n", folders), FileSaving.isRefused(FileNotSavableException));
+    await assert.rejects(saving.saveAsync("a.txt:x", "x\n", "a\n"), FileSaving.isRefused(FileNotSavableException));
     assert.deepEqual(vi.mocked(open).mock.calls, []);
   });
 
