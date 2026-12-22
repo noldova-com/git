@@ -27,6 +27,7 @@ export class FakeEvents {
   public readonly subscriptions: ISubscriptionJson[] = [];
   public readonly requests: string[] = [];
   public readonly failing: Set<string> = new Set();
+  public readonly refusedTokens: Map<string, RefusedRequest> = new Map();
   public ending: string | null = null;
   public readonly tokens: Set<string | null> = new Set();
   public readonly streams: Map<string, ReadableStreamDefaultController<Uint8Array>> = new Map();
@@ -35,7 +36,8 @@ export class FakeEvents {
 
   public readonly fetch = (url: string, init: RequestInit): Promise<Response> => {
     const path: string = url.slice("https://api.github.com/event-subscriptions".length);
-    this.tokens.add(new Headers(init.headers).get("Authorization"));
+    const token: string | null = new Headers(init.headers).get("Authorization");
+    this.tokens.add(token);
     const id: string | undefined = /^\/(?<id>[^/]+)\/events$/.exec(path)?.groups?.["id"];
     const request: string = init.method === "POST" ? "create" : Object.isUndefined(id) ? "list" : "open";
     const body: { readonly resource_url: string } | null = request === "create" ? JSON.parse(String(init.body)) : null;
@@ -45,6 +47,9 @@ export class FakeEvents {
       this.refusals.splice(this.refusals.indexOf(refusal), 1);
       return Promise.resolve(refusal.answer);
     }
+    const refused: RefusedRequest | undefined = this.refusedTokens.get(String(token));
+    if (!Object.isUndefined(refused))
+      return Promise.resolve(refused.answer);
     if (this.failing.has(request))
       return Promise.resolve(new Response(null, { status: 500 }));
     if (!Object.isNull(body))

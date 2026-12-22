@@ -105,9 +105,12 @@ export class LivePullRequests {
       entry.releasedAt = wanted.has(key) ? null : entry.releasedAt ?? now;
     const lingering: readonly string[] = [...this.entries].filter(([, t]) => !Object.isNull(t.releasedAt) && now - t.releasedAt < Resources.followLinger)
       .map(([key]) => key);
-    const chosen: ReadonlySet<string> = new Set([...wanted.keys(), ...lingering].slice(0, Resources.maximumLivePullRequests));
+    const kept: readonly string[] = [...wanted.keys(), ...lingering];
+    const chosen: ReadonlySet<string> = new Set(kept.filter(t => !this.isAway(t)).slice(0, Resources.maximumLivePullRequests));
     for (const [key, entry] of [...this.entries]) {
-      if (!chosen.has(key))
+      if (chosen.has(key))
+        entry.takePlace();
+      else if (!entry.isAway || !kept.includes(key))
         this.drop(key, entry);
     }
     for (const [key, pullRequest] of wanted) {
@@ -126,7 +129,7 @@ export class LivePullRequests {
     const others: FollowedPullRequest[] = [];
     for (let index: number = 1; index < Math.max(0, ...lists.map(t => t.length)); index++)
       others.push(...lists.flatMap(t => t.slice(index, index + 1)));
-    const ordered: readonly FollowedPullRequest[] = [...first, ...others.filter(t => this.entries.has(t.key)), ...others.filter(t => !this.entries.has(t.key))];
+    const ordered: readonly FollowedPullRequest[] = [...first, ...others.filter(t => this.hasPlace(t.key)), ...others.filter(t => !this.hasPlace(t.key))];
     const wanted: Map<string, FollowedPullRequest> = new Map();
     for (const pullRequest of ordered) {
       if (!wanted.has(pullRequest.key))
@@ -137,7 +140,7 @@ export class LivePullRequests {
 
   private start(key: string, pullRequest: FollowedPullRequest): void {
     const entry: LivePullRequest = new LivePullRequest(pullRequest, this.events, this.tokens, t => this.subscriptionsOf(t),
-      (t, delay) => this.noteChange(t, delay), () => this.noteLive());
+      (t, delay) => this.noteChange(t, delay), () => this.noteLive(), () => this.plan());
     this.entries.set(key, entry);
     entry.runAsync().catch((error: unknown) => {
       this.log.write(Resources.formatLiveBroken(String(error)));
@@ -202,6 +205,14 @@ export class LivePullRequests {
       if (references.references.length > 0)
         this.publishChanged(window.connection, window.window, references);
     }
+  }
+
+  private isAway(key: string): boolean {
+    return this.entries.get(key)?.isAway ?? false;
+  }
+
+  private hasPlace(key: string): boolean {
+    return this.entries.get(key)?.hasPlace ?? false;
   }
 
   private isLive(key: string): boolean {

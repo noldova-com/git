@@ -522,7 +522,7 @@ The GitHub module's runtime part follows the open pull requests its windows show
 An event says which pull request changed and nothing more: GitHub's events don't carry the new state, can repeat and can come out of order.
 
 - **Who follows:** each view sends its whole list under its own name, and the next list replaces it. A window that closes takes its lists with it.
-- **One stream for each pull request:** `LivePullRequests` keeps it once for every window. It listens to at most 50 at a time: the first of each view, then those it follows already, then the others in the views' order.
+- **One stream for each pull request:** `LivePullRequests` keeps it once for every window. It listens to at most 50 at a time: the first of each view, then those it follows already, then the others in the views' order. One that waits out a refusal, or has no account, gives its place to the next and asks again only once it gets one.
 - **Subscriptions:** GitHub allows an account 100 active ones, shared with every program of the same person, each lasting 24 hours. `AccountSubscriptions` lists them before it makes any, uses one that covers the same pull request and the same five event types, also at the limit and while GitHub refuses new ones, makes at most one a second, and none while 75 are active, those it can't read included. It never deletes one, since that ends it for every program that listens.
 - **Another account:** when a person picks one for the repository, a checkout's remote names one, or the sign-ins change, the pull requests whose account is now another start again with it.
 - **When it stops listening:** two minutes after no view shows the pull request, at a sign-out, and when the module stops.

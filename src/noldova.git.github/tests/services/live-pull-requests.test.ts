@@ -21,6 +21,7 @@ import { LivePullRequests } from "../../src/services/live-pull-requests.ts";
 import { FakeEvents } from "../fixtures/fake-events.fixture.ts";
 import { FakeToken, linesOf } from "../fixtures/fake-github.fixture.ts";
 import { MockClock } from "../fixtures/mock-clock.fixture.ts";
+import { RefusedRequest } from "../fixtures/refused-request.fixture.ts";
 
 const headChanged: string = "event: com.github.pull_request.head.changed.v1\ndata: {}\n\n";
 
@@ -166,7 +167,7 @@ describe("LivePullRequests", () => {
       "create octocat/hello-world/pull/1", "open s5"]);
   });
 
-  it.each([["after a comment", ": ping\n\n"], ["with reconnect", "event: github.stream.end\ndata: {\"outcome\":\"reconnect\"}\n\n"],
+  it.each([["after a comment", ": ping\n\n"], ["after its first event", headChanged], ["with reconnect", "event: github.stream.end\ndata: {\"outcome\":\"reconnect\"}\n\n"],
     ["with subscription_ended", "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\"}\n\n"], ["with nothing", ""]])(
     "waits longer each time GitHub ends the stream at once %s", async (_name, ending) => {
       const setup = new LiveSetup();
@@ -178,6 +179,54 @@ describe("LivePullRequests", () => {
       assert.equal(setup.github.count("open"), 18);
       assert.ok(setup.github.count("create") <= 18, String(setup.github.count("create")));
     });
+
+  it("stays far below the account's requests an hour when GitHub ends 50 streams right after their first event, again and again", async () => {
+    const setup = new LiveSetup();
+    setup.github.ending = headChanged;
+    setup.follow(Array.from({ length: 50 }, (_t, i) => i + 1));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    setup.live.dispose();
+
+    assert.ok(setup.github.count("open") <= 50 * 18, String(setup.github.count("open")));
+    assert.deepEqual([setup.github.count("list"), setup.github.count("create")], [1, 50]);
+  });
+
+  it("gives the places of an account GitHub refuses to another account's pull requests", async () => {
+    const setup = new LiveSetup();
+    setup.tokens.choose("github.com", "octocat/private", new SignedInAccount(2, "hubot", "gho_hubot"));
+    setup.github.refusedTokens.set("Bearer gho_hubot", new RefusedRequest("list", 403, {}));
+    const refused = Array.from({ length: 60 }, (_t, i) => new HostReference("git-github", "octocat", "private", i + 1));
+    const others = [1, 2].map(t => new HostReference("git-github", "octocat", "hello-world", t));
+    const follow = new PullRequestFollow("panel", [...refused, ...others]);
+    setup.live.follow(1, 1, follow);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const live = setup.live.follow(1, 1, follow);
+    setup.live.dispose();
+
+    assert.deepEqual([live.references, setup.github.count("list")], [others, 2]);
+  });
+
+  it("asks again after a refusal only with a place, and never takes one from a pull request that is followed", async () => {
+    const setup = new LiveSetup();
+    setup.tokens.choose("github.com", "octocat/private", new SignedInAccount(2, "hubot", "gho_hubot"));
+    setup.github.refusedTokens.set("Bearer gho_hubot", new RefusedRequest("list", 429, { "Retry-After": "30" }));
+    const [first, ...others] = Array.from({ length: 50 }, (_t, i) => new HostReference("git-github", "octocat", "hello-world", i + 1));
+    assert.ok(!Object.isUndefined(first));
+    const refused = new HostReference("git-github", "octocat", "private", 1);
+    setup.live.follow(1, 1, new PullRequestFollow("panel", [first, refused, ...others]));
+    await vi.advanceTimersByTimeAsync(52_000);
+    const live = setup.live.follow(1, 1, new PullRequestFollow("panel", [first, refused, ...others]));
+    const full: number = setup.github.count("list");
+    setup.live.follow(1, 1, new PullRequestFollow("panel", [first, refused, ...others.slice(1)]));
+    await vi.advanceTimersByTimeAsync(0);
+    const free: number = setup.github.count("list");
+    await vi.advanceTimersByTimeAsync(34_000);
+    const again: number = setup.github.count("list");
+    setup.live.dispose();
+
+    assert.deepEqual([live.references.length, live.references.some(t => t.repository === "private")], [50, false]);
+    assert.deepEqual([full, free, again], [2, 3, 4]);
+  });
 
   it("keeps what is there at the limit after a restart and through a reconnection", async () => {
     const setup = new LiveSetup();

@@ -28,23 +28,27 @@ export class LivePullRequest {
   private readonly subscriptionsOf: (token: string) => AccountSubscriptions;
   private readonly changed: (pullRequest: FollowedPullRequest, delay: number) => void;
   private readonly liveChanged: () => void;
+  private readonly placeChanged: () => void;
   private readonly stopped: AbortController = new AbortController();
   private token: string | null = null;
   private live: boolean = false;
   private ended: boolean = false;
+  private waiting: boolean = false;
+  private placed: boolean = true;
   private lapse: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public readonly pullRequest: FollowedPullRequest;
   public releasedAt: number | null = null;
 
   public constructor(pullRequest: FollowedPullRequest, events: GitHubEvents, tokens: IGitHubTokens, subscriptionsOf: (token: string) => AccountSubscriptions,
-    changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void) {
+    changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void, placeChanged: () => void) {
     this.pullRequest = pullRequest;
     this.events = events;
     this.tokens = tokens;
     this.subscriptionsOf = subscriptionsOf;
     this.changed = changed;
     this.liveChanged = liveChanged;
+    this.placeChanged = placeChanged;
   }
 
   public get isLive(): boolean {
@@ -53,6 +57,18 @@ export class LivePullRequest {
 
   public get isSignedOut(): boolean {
     return this.ended || !Object.isNull(this.token) && !this.tokens.holds(this.token);
+  }
+
+  public get isAway(): boolean {
+    return this.ended || this.waiting;
+  }
+
+  public get hasPlace(): boolean {
+    return this.placed;
+  }
+
+  public takePlace(): void {
+    this.placed = true;
   }
 
   public async runAsync(): Promise<void> {
@@ -78,9 +94,19 @@ export class LivePullRequest {
           failures++;
           retryAfter = error.retryAfter ?? 0;
         }
+        if (retryAfter > 0)
+          this.leavePlace();
         await timers.setTimeout(retryAfter + ReconnectWait.after(failures), undefined, { signal });
+        if (this.waiting) {
+          this.waiting = false;
+          this.placeChanged();
+          signal.throwIfAborted();
+        }
       }
+      signal.throwIfAborted();
       this.ended = true;
+      this.placed = false;
+      this.placeChanged();
     }
     catch (error) {
       if (!signal.aborted)
@@ -103,6 +129,12 @@ export class LivePullRequest {
     this.stopped.abort();
     clearTimeout(this.lapse);
     this.live = false;
+  }
+
+  private leavePlace(): void {
+    this.waiting = true;
+    this.placed = false;
+    this.placeChanged();
   }
 
   private async listenAsync(token: string, signal: AbortSignal): Promise<boolean> {
