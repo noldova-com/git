@@ -22,6 +22,8 @@ export class CheckPoll {
   private readAt: number = 0;
   private limitedUntil: number = 0;
   private isDue: boolean = false;
+  private isReading: boolean = false;
+  private isMissed: boolean = false;
 
   public constructor() {
     this.focused = () => {
@@ -45,22 +47,47 @@ export class CheckPoll {
     const following = async (isFresh: boolean): Promise<void> => {
       this.readAt = Date.now();
       this.isDue = false;
+      this.isMissed = false;
+      this.isReading = true;
       this.clearTimer();
-      const failure: WindowException | null = await read(isFresh);
+      let failure: WindowException | null;
+      try {
+        failure = await read(isFresh);
+      }
+      finally {
+        if (this.read === following)
+          this.isReading = false;
+      }
       if (this.read !== following)
         return;
       this.limitedUntil = Object.isNull(failure) ? 0 : CheckPoll.limitedUntilOf(failure);
       const answer: BranchPullRequest | null = shown();
       if (!Object.isNull(answer) && CheckPoll.isPending(answer))
         this.waitFor(Math.max(CheckPoll.delay(), this.limitedUntil - Date.now()));
+      if (this.isMissed)
+        this.refresh();
     };
     this.read = following;
     void following(false);
   }
 
+  public refresh(): void {
+    const limit: number = this.limitedUntil - Date.now();
+    if (this.isReading)
+      this.isMissed = true;
+    else if (limit > 0 && !Object.isNull(this.read))
+      this.waitFor(limit);
+    else if (this.isShown())
+      this.readAgain();
+    else
+      this.isDue = !Object.isNull(this.read);
+  }
+
   public stop(): void {
     this.read = null;
     this.isDue = false;
+    this.isReading = false;
+    this.isMissed = false;
     this.clearTimer();
   }
 

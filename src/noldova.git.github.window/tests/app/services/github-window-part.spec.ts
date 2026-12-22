@@ -23,6 +23,7 @@ import { GitHubEnterpriseComponent } from "../../../src/app/components/github-en
 import { GitHubFolders } from "../../../src/app/services/github-folders.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
 import { GitHubWindowPart } from "../../../src/app/services/github-window-part.ts";
+import { FollowedRow } from "../../fixtures/followed-row.fixture.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
@@ -70,6 +71,20 @@ describe("GitHubWindowPart", () => {
     answers.push(await part.reconnectAsync(), part.isActive);
 
     expect(answers).toEqual([false, true, true, false, false]);
+  });
+
+  it("has the rows follow their pull requests again when it reconnects", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const row: FollowedRow = new FollowedRow().open();
+    row.context.answer("requestAsync", method => Promise.resolve(method === GitHubNames.readAccountsMethod ? listOf(HostSignIn.signedOut()) : FollowedRow.listOf()));
+    await part.activateAsync(row.context);
+    await row.showAsync(FollowedRow.referenceTo(7));
+    await part.reconnectAsync();
+    await row.settleAsync();
+    await part.deactivateAsync();
+
+    expect(row.context.callsOf("requestAsync").filter(t => t[0] === GitHubNames.followPullRequestsMethod).length).toBe(2);
+    await row.closeAsync();
   });
 
   it("forgets which folders are in use when it reconnects or stops, since the main process that held their user names may be new", async () => {

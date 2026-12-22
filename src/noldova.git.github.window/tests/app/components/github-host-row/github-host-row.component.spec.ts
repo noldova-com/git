@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal, type WritableSignal } from "@angular/core";
+import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -14,7 +14,8 @@ import { LinkPlace, NotificationHandle, RuntimeRequestException, WindowPartToken
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck,
-  HostItem, HostReference, HostSignIn, ReferenceKind, ReferenceState, RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
+  HostItem, HostReference, HostReferenceList, HostSignIn, PullRequestFollow, ReferenceKind,
+  ReferenceState, RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -74,6 +75,17 @@ class Page {
 
   public constructor() {
     this.requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
+    this.requests.setAside(GitHubNames.followPullRequestsMethod, new HostReferenceList([]).toJson());
+  }
+
+  public static pullRequestIn(state: ReferenceState, reference: HostReference = pullRequest.reference): BranchPullRequest {
+    return new BranchPullRequest(new HostItem(reference, ReferenceKind.PullRequest, state, pullRequest.title, pullRequest.url, null, 1_800_000_000_000,
+      state === ReferenceState.Merged ? 1_800_000_000_000 : null, 0, pullRequest.changes), []);
+  }
+
+  public get followed(): readonly unknown[] {
+    return this.context.callsOf("requestAsync").filter(t => t[0] === GitHubNames.followPullRequestsMethod)
+      .map(t => PullRequestFollow.fromJson(t[1]).references.map(u => u.text).join());
   }
 
   public get element(): HTMLElement {
@@ -389,6 +401,55 @@ describe("GitHubHostRowComponent", () => {
     await page.settleAsync();
 
     expect([page.element.querySelector("[role=alert]"), page.texts(".title")]).toEqual([null, ["#7 Sample pull request title"]]);
+  });
+
+  it("follows the open pull request it shows, reads it again, fresh, when an event names it, and lets go once it is merged", async () => {
+    const page = new Page();
+    const draft: BranchPullRequest = Page.pullRequestIn(ReferenceState.Draft);
+    const merged: BranchPullRequest = Page.pullRequestIn(ReferenceState.Merged);
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson(), draft.toJson(), merged.toJson());
+    await page.openAsync(signedIn);
+    const changed = new HostReferenceList([pullRequest.reference]).toJson();
+
+    page.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, changed);
+    await page.settleAsync();
+    const asDraft: readonly unknown[] = page.followed;
+    page.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, changed);
+    await page.settleAsync();
+    page.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, changed);
+    await page.settleAsync();
+
+    const reads: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+    expect([asDraft, page.followed, reads]).toEqual([["example-owner/example-repository#7"], ["example-owner/example-repository#7", ""], 3]);
+    expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
+  });
+
+  it("lets go of its pull request behind another tab, where Desktop checks the page no more, and follows it again once it is shown", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+    await page.openAsync(signedIn);
+    const changes = page.fixture?.componentRef.injector.get(ChangeDetectorRef);
+
+    page.shown.set(false);
+    changes?.detach();
+    await page.settleAsync();
+    const behind: readonly unknown[] = page.followed;
+    page.shown.set(true);
+    changes?.reattach();
+    await page.settleAsync();
+
+    expect([behind, page.followed]).toEqual([["example-owner/example-repository#7", ""],
+      ["example-owner/example-repository#7", "", "example-owner/example-repository#7"]]);
+  });
+
+  it("follows no pull request on an Enterprise server, and none for a branch without one", async () => {
+    const page = new Page();
+    const reference = new HostReference("git-github", "example-owner", "example-repository", 7, undefined, "github.example.com");
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, Page.pullRequestIn(ReferenceState.Open, reference).toJson(), none.toJson());
+    await page.openAsync(signedIn);
+    await page.setAsync("branch", "feature/other");
+
+    expect(page.followed).toEqual([]);
   });
 
   describe("while a check runs", () => {

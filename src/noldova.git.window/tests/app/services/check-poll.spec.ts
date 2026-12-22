@@ -138,6 +138,70 @@ describe("CheckPoll", () => {
     expect([reads, fresh]).toEqual([[0, 20_000, 80_000], [false, true]]);
   });
 
+  it("reads fresh at once when refreshed, with no check running, and not before it has a read or after it stops", async () => {
+    answer = finished;
+    poll.refresh();
+    poll.follow(async isFresh => {
+      reads.push(Date.now() - start);
+      fresh.push(isFresh);
+      return null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(1_000);
+    poll.refresh();
+    await vi.advanceTimersByTimeAsync(1_000);
+    poll.stop();
+    poll.refresh();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect([reads, fresh]).toEqual([[0, 1_000], [false, true]]);
+  });
+
+  it("reads once more after a read that was running when it was refreshed, however often, and not when that read was left", async () => {
+    answer = finished;
+    const releases: (() => void)[] = [];
+    const readAsync = (): Promise<null> => {
+      reads.push(Date.now() - start);
+      return new Promise<null>(resolve => releases.push(() => resolve(null)));
+    };
+    poll.follow(readAsync, () => answer);
+    poll.refresh();
+    poll.refresh();
+    await vi.advanceTimersByTimeAsync(1_000);
+    releases.shift()?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    releases.shift()?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    poll.refresh();
+    poll.refresh();
+    poll.follow(readAsync, () => answer);
+    for (const release of releases.splice(0))
+      release();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(reads).toEqual([0, 1_000, 3_000, 3_000]);
+  });
+
+  it("holds a refresh while the part is hidden until it is shown, and one while a rate limit holds until its end", async () => {
+    answer = finished;
+    failures.push(null, new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 90_000 }));
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return failures.shift() ?? null;
+    }, () => answer);
+    await vi.advanceTimersByTimeAsync(0);
+    isShown.set(false);
+    TestBed.tick();
+    poll.refresh();
+    await vi.advanceTimersByTimeAsync(30_000);
+    isShown.set(true);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    poll.refresh();
+    await vi.advanceTimersByTimeAsync(100_000);
+
+    expect(reads).toEqual([0, 30_000, 90_000]);
+  });
+
   it("after a failed read while a shown check runs, waits the interval or until the failure's rateLimitedUntil, whichever is later, the focus too, and not while none runs", async () => {
     failures.push(new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 300_000 }),
       new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 301_000 }),

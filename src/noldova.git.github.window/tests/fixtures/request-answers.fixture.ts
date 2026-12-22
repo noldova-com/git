@@ -18,12 +18,16 @@ export class RequestAnswers {
   private readonly queues: Map<string, (() => Promise<JsonValue>)[]> = new Map();
   private readonly fallbacks: Map<string, JsonValue> = new Map();
   private readonly waiters: AnswerWaiter[] = [];
+  private readonly aside: Map<string, JsonValue> = new Map();
 
   public readonly answered: Promise<JsonValue>[] = [];
 
   public constructor(context: FakeWindowPartContext) {
     this.context = context;
     context.answer("requestAsync", method => {
+      const apart: JsonValue | undefined = this.aside.get(method);
+      if (!Object.isUndefined(apart))
+        return Promise.resolve(apart);
       const next = this.queue(method).shift();
       const fallback: JsonValue | undefined = this.fallbacks.get(method);
       const reply: Promise<JsonValue> = !Object.isUndefined(next) ? next()
@@ -38,11 +42,15 @@ export class RequestAnswers {
   }
 
   public get methods(): readonly unknown[] {
-    return this.context.callsOf("requestAsync").map(t => t[0]);
+    return this.counted.map(t => t[0]);
   }
 
   public get payloads(): readonly unknown[] {
-    return this.context.callsOf("requestAsync").map(t => t[1]);
+    return this.counted.map(t => t[1]);
+  }
+
+  private get counted(): readonly (readonly unknown[])[] {
+    return this.context.callsOf("requestAsync").filter(t => !this.aside.has(String(t[0])));
   }
 
   public askedAsync(count: number): Promise<void> {
@@ -53,6 +61,10 @@ export class RequestAnswers {
 
   public answer(method: string, ...payloads: JsonValue[]): void {
     this.queue(method).push(...payloads.map(t => () => Promise.resolve(t)));
+  }
+
+  public setAside(method: string, payload: JsonValue): void {
+    this.aside.set(method, payload);
   }
 
   public always(method: string, payload: JsonValue): void {

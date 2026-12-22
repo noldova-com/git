@@ -11,8 +11,8 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, HostSignIn, RepositoryAccount, RepositoryQuery,
-  SignInState } from "@noldova/git.hosting.protocol";
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, type HostItem, type HostReference, HostSignIn, ReferenceState,
+  RepositoryAccount, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { CheckPoll, FocusKeeper, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent,
@@ -23,6 +23,7 @@ import { FailedLink } from "../../models/failed-link.ts";
 import type { GitHubLook } from "../../models/github-look.ts";
 import { ShownPullRequest } from "../../models/shown-pull-request.ts";
 import { Resources } from "../../../resources.ts";
+import { FollowedPullRequest } from "../../services/followed-pull-request.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
 import { GitHubFolders } from "../../services/github-folders.ts";
 import { GitHubLooks } from "../../services/github-looks.ts";
@@ -52,6 +53,8 @@ export class GitHubHostRowComponent implements OnInit {
   private readonly query: Signal<BranchQuery | null> = computed(
     () => this.isSignedIn() ? GitHubHostRowComponent.queryOf(this.remote(), this.branch(), this.head()) : null,
     { equal: GitHubHostRowComponent.isSameQuery });
+  private readonly open: Signal<HostReference | null> = computed(() => GitHubHostRowComponent.openReferenceOf(this.answer()?.pullRequest ?? null),
+    { equal: (a, b) => a?.text === b?.text });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -90,6 +93,7 @@ export class GitHubHostRowComponent implements OnInit {
 
   public constructor() {
     this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
+    FollowedPullRequest.follow(this.open, () => this.poll.refresh());
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();
@@ -317,6 +321,11 @@ export class GitHubHostRowComponent implements OnInit {
 
   private static queryOf(remote: GitRemote, branch: string | null, head: string | null): BranchQuery | null {
     return Object.isNull(branch) || Object.isNull(remote.host) || Object.isNull(remote.path) ? null : new BranchQuery(remote.host, remote.path, branch, head);
+  }
+
+  private static openReferenceOf(pullRequest: HostItem | null): HostReference | null {
+    const isOpen: boolean = pullRequest?.state === ReferenceState.Open || pullRequest?.state === ReferenceState.Draft;
+    return Object.isNull(pullRequest) || !isOpen || !Object.isNull(pullRequest.reference.place) ? null : pullRequest.reference;
   }
 
   private static isSameQuery(a: BranchQuery | null, b: BranchQuery | null): boolean {
