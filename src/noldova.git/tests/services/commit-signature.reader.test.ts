@@ -21,6 +21,7 @@ import { CommitSignatureReader } from "../../src/services/commit-signature.reade
 import { FilePresence } from "../../src/services/file-presence.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
@@ -37,6 +38,7 @@ interface IMarkerScript {
 
 describe("CommitSignatureReader", () => {
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let reader: CommitSignatureReader;
@@ -44,16 +46,17 @@ describe("CommitSignatureReader", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    const supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    const supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     reader = new CommitSignatureReader(new ProgramRunner(supervisor.context));
     scripted = new ScriptedRunnerFixture(supervisor.context);

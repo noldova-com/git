@@ -21,6 +21,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StageWriter } from "../../src/services/stage.writer.ts";
 import { UnstageWriter } from "../../src/services/unstage.writer.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { StatusReading } from "../fixtures/status-reading.fixture.ts";
@@ -28,6 +29,7 @@ import { StatusReading } from "../fixtures/status-reading.fixture.ts";
 describe("A status of tens of thousands of changes", () => {
   const count: number = 25_000;
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let runner: ProgramRunner;
@@ -35,6 +37,7 @@ describe("A status of tens of thousands of changes", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
     const blob = (await template.runGitAsync(["hash-object", "-w", "--stdin"], "x\n")).trim();
     const paths = Array.from({ length: count }, (_, index) => `many/f${String(index).padStart(5, "0")}.txt`);
     await template.runGitAsync(["update-index", "--index-info"], paths.map(t => `100644 ${blob}\t${t}\n`).join(""));
@@ -42,13 +45,13 @@ describe("A status of tens of thousands of changes", () => {
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    const supervisor: DesktopFixture = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    const supervisor: DesktopFixture = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     reading = new StatusReading(runner, repository.folder);

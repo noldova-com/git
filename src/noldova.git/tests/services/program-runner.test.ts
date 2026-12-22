@@ -29,6 +29,7 @@ import { ProgramRun } from "../../src/models/program-run.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeGhFixture } from "../fixtures/fake-gh.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
@@ -40,6 +41,7 @@ interface IClock {
 describe("ProgramRunner", () => {
   const limits = new ProgramLimits(1024 * 1024, 30_000);
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
@@ -47,17 +49,18 @@ describe("ProgramRunner", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
     await FakeGhFixture.createAsync(repository.programs);
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment([repository.programs, process.env["PATH"] ?? ""].join(path.delimiter)));
+    supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment([repository.programs, process.env["PATH"] ?? ""].join(path.delimiter)));
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
   });
@@ -283,7 +286,7 @@ describe("ProgramRunner", () => {
   test("a git or gh that can't be found fails as missing, with the base's cause", async () => {
     const empty = path.join(repository.root, "empty");
     await mkdir(empty);
-    const emptyPath = await DesktopFixture.createAsync(repository.supervisorEnvironment(empty));
+    const emptyPath = DesktopFixture.createOn(storage, repository.supervisorEnvironment(empty));
     onTestFinished(() => emptyPath.disposeAsync());
     const missing = new ProgramRunner(emptyPath.context);
 

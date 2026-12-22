@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.59
+
+- `git-github.readPullRequestBatch` reads up to 50 GitHub pull requests, named by number or by branch, each with its checks and its review decision, in one request for each account. A read by branch, a commit with more than 100 checks, or many newer pull requests from forks takes a few more. Read one at a time, each pull request takes four requests. The answer has one entry for each pull request, in the query's order: the pull request, or the reason it couldn't be read. One that fails doesn't fail the others (#691, #687).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.63 instead of 0.0.62, and the three modules need Noldova Desktop 0.0.63 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.63 instead of 0.0.62 (#699).
+
 ## 0.0.58
 
 - The turning icon of a running undo or staging in the Git view, and of a branch switch in the repository panel, turns in 20 steps a second. It used to turn smoothly, which drew the window again for every frame of the screen. With the UI kit's 0.0.103 it steps at the same moments as the window's other animations (#694, #686).
