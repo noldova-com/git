@@ -79,8 +79,8 @@ class Page {
   }
 
   public static pullRequestIn(state: ReferenceState, reference: HostReference = pullRequest.reference): BranchPullRequest {
-    return new BranchPullRequest(new HostItem(reference, ReferenceKind.PullRequest, state, pullRequest.title, pullRequest.url, null, 1_800_000_000_000, null, 0,
-      pullRequest.changes), []);
+    return new BranchPullRequest(new HostItem(reference, ReferenceKind.PullRequest, state, pullRequest.title, pullRequest.url, null, 1_800_000_000_000,
+      state === ReferenceState.Merged ? 1_800_000_000_000 : null, 0, pullRequest.changes), []);
   }
 
   public get followed(): readonly unknown[] {
