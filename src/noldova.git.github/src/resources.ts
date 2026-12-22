@@ -585,7 +585,6 @@ export class Resources {
   public static readonly resourceUrlField: string = "resource_url";
   public static readonly eventTypesField: string = "event_types";
   public static readonly expiresAtField: string = "expires_at";
-  public static readonly dataField: string = "data";
   public static readonly outcomeField: string = "outcome";
   public static readonly maximumActiveSubscriptions: number = 75;
   public static readonly maximumLivePullRequests: number = 50;

@@ -13,7 +13,6 @@ export class Resources {
   public static readonly positiveExpected: string = "a whole number above zero";
   public static readonly maximumReferences: number = 500;
   public static readonly referencesExpected: string = "at most 500 references";
-  public static readonly referencesField: string = "references";
   public static readonly followerField: string = "follower";
   public static readonly countExpected: string = "a whole number, zero or more";
   public static readonly namedAccountExpected: string = "false while there is no account";
