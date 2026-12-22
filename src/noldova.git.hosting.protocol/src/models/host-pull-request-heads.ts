@@ -28,6 +28,8 @@ export class HostPullRequestHeads {
       FieldCheck.fail(Resources.rowsField, Resources.pullRequestHeadsExpected, reader);
     if (hasMore && rows.length < Resources.maximumPullRequestHeads)
       FieldCheck.fail(Resources.hasMoreField, Resources.pullRequestHeadsMoreExpected, reader);
+    if (!isSignedIn && !isVisible)
+      FieldCheck.fail(Resources.isVisibleField, Resources.visibleWhileSignedOutExpected, reader);
 
     this.rows = [...rows];
     this.hasMore = hasMore;

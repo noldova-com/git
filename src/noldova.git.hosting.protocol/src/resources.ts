@@ -65,6 +65,7 @@ export class Resources {
   public static readonly hasMoreExpected: string = "more only after 20 pull requests";
   public static readonly maximumPullRequestHeads: number = 100;
   public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out or without the repository";
+  public static readonly visibleWhileSignedOutExpected: string = "true while signed out";
   public static readonly pullRequestHeadsMoreExpected: string = "more only after 100 pull requests";
   public static readonly maximumPullRequestBatch: number = 50;
   public static readonly pullRequestBatchExpected: string = "at most 50 pull requests and branches together";

@@ -4705,8 +4705,9 @@ export declare class HostPullRequestHeads {
   public readonly isSignedIn: boolean;
 
   /**
-   * Whether the host shows the repository to the account that read it. False for a repository that is gone or that no signed-in account can see, so an app
-   * can tell it from one without open pull requests; true while signed out, since nothing was read then.
+   * Whether the host shows the repository to the account that read it. False for a repository that is gone or that this account can't see, so an app can
+   * tell it from one without open pull requests. Another signed-in account may still see it, when the person chose this one for the repository or the
+   * remote's address names it. Always true while signed out, since nothing was read then.
    */
   public readonly isVisible: boolean;
 
@@ -4717,7 +4718,7 @@ export declare class HostPullRequestHeads {
    * @param hasMore Whether there are more, only with 100 rows.
    * @param isSignedIn Whether the host was signed in; true by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @param isVisible Whether the host shows the repository; true by default.
+   * @param isVisible Whether the host shows the repository to the account that read it; true by default, and always while signed out.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `hasMore`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.hasMore`.
    * @example

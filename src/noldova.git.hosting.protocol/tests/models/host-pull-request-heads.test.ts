@@ -40,13 +40,15 @@ describe("HostPullRequestHeads", () => {
       HostPullRequestHeads.fromJson({ rows: [], hasMore: false, isSignedIn: true, isVisible: true })].map(t => t.isVisible), [false, true, true, true]);
   });
 
-  it("refuses more than 100 rows, rows while signed out or without the repository, and more after fewer than 100 rows, naming the parameter", () => {
+  it("refuses more rows than 100 and parts that don't go together, such as rows while signed out, naming the parameter", () => {
     assert.throws(() => new HostPullRequestHeads(rowsOf(101), false), { name: "HostingArgumentException", parameterName: "rows",
       message: "The argument rows is invalid: expected at most 100 pull requests, and none while signed out or without the repository." });
     assert.throws(() => new HostPullRequestHeads(rowsOf(1), false, false), { name: "HostingArgumentException", parameterName: "rows" });
     assert.throws(() => new HostPullRequestHeads(rowsOf(1), false, true, undefined, false), { name: "HostingArgumentException", parameterName: "rows" });
     assert.throws(() => new HostPullRequestHeads(rowsOf(99), true), { name: "HostingArgumentException", parameterName: "hasMore",
       message: "The argument hasMore is invalid: expected more only after 100 pull requests." });
+    assert.throws(() => new HostPullRequestHeads([], false, false, undefined, false), { name: "HostingArgumentException", parameterName: "isVisible",
+      message: "The argument isVisible is invalid: expected true while signed out." });
   });
 
   it("refuses JSON with a field it doesn't define or out of its range, naming the field by its path", () => {
@@ -59,5 +61,7 @@ describe("HostPullRequestHeads", () => {
     assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isSignedIn: 1 }), { name: "JsonException", path: "$.isSignedIn" });
     assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isVisible: 1 }), { name: "JsonException", path: "$.isVisible" });
     assert.throws(() => HostPullRequestHeads.fromJson({ ...json, isVisible: false }), { name: "HostingFieldException", field: "$.rows" });
+    assert.throws(() => HostPullRequestHeads.fromJson({ ...HostPullRequestHeads.signedOut().toJson(), isVisible: false }),
+      { name: "HostingFieldException", field: "$.isVisible" });
   });
 });
