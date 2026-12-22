@@ -177,20 +177,25 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-actions-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("keeps the two sides level row by row while Wrap lines is on, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("stands each line beside its counterpart while Wrap lines is on, after a line that wraps higher on one side and after one only the other side has, in %s mode", async mode => {
     localStorage.removeItem("git.diffWrapsLines");
     onTestFinished(() => localStorage.removeItem("git.diffWrapsLines"));
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const long: string = "a line long enough to take several rows in a pane of this width, whatever the font ".repeat(2);
+    const long: string = "a line long enough to take several rows in a pane of this width, whatever the font ";
     const texts: GitFileTexts = new GitFileTexts("notes.md", `# Notes\nold ${long}\nsame\n${long}\nend\n`, `# Notes\nnew ${long}${long}\nsame\nadded ${long}\n${long}\nend\n`, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts);
     const rows = (pane: number): readonly DOMRect[] => [...element.querySelectorAll(".nol-diff-editor-pane")[pane]?.querySelectorAll(".nol-code-editor-line") ?? []].map(t => Geometry.box(t));
     const plain: number = rows(0).length;
     element.querySelector<HTMLElement>(".wrap")?.click();
     await Wait.until(() => rows(0).length > plain && rows(0).length === rows(1).length);
-    const right: readonly DOMRect[] = rows(1);
+    const top = (pane: number, line: number): number => Geometry.box([...element.querySelectorAll(".nol-diff-editor-pane")[pane]?.querySelectorAll(".nol-code-editor-line-number") ?? []]
+      .find(u => u.querySelector(".nol-code-editor-number")?.textContent.trim() === String(line)) ?? null).top;
+    // Notes, the changed line, same, the unchanged long line and end, by their numbers on the two sides.
+    const pairs: readonly (readonly [number, number])[] = [[1, 1], [2, 2], [3, 3], [4, 5], [5, 6]];
+    const tops: readonly number[] = pairs.map(([left]) => top(0, left));
 
-    expect(rows(0).map((t, i) => Geometry.rem(t.top - (right[i]?.top ?? Number.NaN)))).toEqual(right.map(() => 0));
+    expect(pairs.map(([, right], i) => Geometry.rem(top(1, right) - (tops[i] ?? Number.NaN)))).toEqual([0, 0, 0, 0, 0]);
+    expect(tops.every((u, i) => u > (tops[i - 1] ?? 0))).toBe(true);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-wrapped-${mode}.png` });
   });
