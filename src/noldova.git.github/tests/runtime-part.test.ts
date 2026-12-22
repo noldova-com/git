@@ -15,9 +15,10 @@ import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } 
 import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
-  HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads,
-  HostReference, HostRepositoryList, HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestDraft, PullRequestHeadsQuery, ReferenceKind, RepositoryAccount,
-  RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+  HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestBatch,
+  HostPullRequestBatchEntry, HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList,
+  HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestHeadsQuery, PullRequestReadFailure,
+  ReferenceKind, RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -121,7 +122,8 @@ describe("RuntimePart", () => {
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
       "git-github.readReference", "git-github.readRun", "git-github.readCommit", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
-      "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds", "git-github.readRepositories",
+      "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
+      "git-github.readPullRequestBatch", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
@@ -404,6 +406,8 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestHeads", new PullRequestHeadsQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestCommitIds", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readPullRequestBatch", new PullRequestBatchQuery(
+        [new HostReference("git-github", "octocat", "hello-world", 1)], [new RepositoryBranch("github.com", "octocat/hello-world", "fix-bug")]).toJson()),
       await Calls.callAsync(context, "git-github.readReviewRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readRepositories", new AccountQuery(1).toJson()),
       await Calls.callAsync(context, "git-github.readRepositories", new RepositoryListQuery(9, true).toJson()),
@@ -421,6 +425,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestHeads", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestCommitIds", { number: 1 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readPullRequestBatch", { references: [] }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readReviewRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readRepositories", { account: 0 }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.searchRepositories", { account: 1, text: " " }).then(() => null, Calls.failureOf),
@@ -432,10 +437,12 @@ describe("RuntimePart", () => {
         .then(() => null, Calls.failureOf)];
     await part.deactivateAsync();
 
+    const signedOutEntry = HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut);
     assert.deepEqual([answers, github.requests.length], [[null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
       HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostPullRequestCommitIds.unknown().toJson(),
+      new HostPullRequestBatch([signedOutEntry], [signedOutEntry]).toJson(),
       HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 16 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 17 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {

@@ -42,6 +42,8 @@ describe("The hosting protocol package's API", () => {
       "HostPerson",
       "HostPolicy",
       "HostPullRequest",
+      "HostPullRequestBatch",
+      "HostPullRequestBatchEntry",
       "HostPullRequestCommit",
       "HostPullRequestCommitIds",
       "HostPullRequestCommits",
@@ -75,12 +77,15 @@ describe("The hosting protocol package's API", () => {
       "HostingProtocolException",
       "PersonQuery",
       "PolicyState",
+      "PullRequestBatchQuery",
       "PullRequestDraft",
       "PullRequestHeadsQuery",
+      "PullRequestReadFailure",
       "PullRequestStatus",
       "ReferenceKind",
       "ReferenceState",
       "RepositoryAccount",
+      "RepositoryBranch",
       "RepositoryListQuery",
       "RepositoryQuery",
       "RepositorySearch",
@@ -103,6 +108,8 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.CheckState, { Queued: "Queued", Running: "Running", Succeeded: "Succeeded", Failed: "Failed", Neutral: "Neutral" });
     assert.deepEqual(api.FileChangeKind, { Added: "Added", Modified: "Modified", Deleted: "Deleted", Renamed: "Renamed" });
     assert.deepEqual(api.ReviewDecision, { Waiting: "Waiting", ChangesRequested: "ChangesRequested", Approved: "Approved" });
+    assert.deepEqual(api.PullRequestReadFailure, { SignedOut: "SignedOut", OtherHost: "OtherHost", NotFound: "NotFound", RateLimited: "RateLimited",
+      Unavailable: "Unavailable" });
     assert.deepEqual(api.HostCapability, { SignIn: "SignIn", ReadItem: "ReadItem", BranchPullRequest: "BranchPullRequest", CreatePullRequest: "CreatePullRequest",
       Checks: "Checks", Votes: "Votes", Policies: "Policies", Builds: "Builds", AutoComplete: "AutoComplete", WorkItems: "WorkItems",
       BranchFromItem: "BranchFromItem", Pipelines: "Pipelines", AuthorAvatars: "AuthorAvatars",

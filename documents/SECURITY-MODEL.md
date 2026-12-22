@@ -225,12 +225,13 @@ The Clone dialog lists the repositories of one account the person picks, and sea
 
 ## What reaches GitHub for pushed branches
 
-An app that knows which branches were pushed finds their open pull requests with one read for each repository, and reads a pull request's commits when its head commit isn't one the app knows; the reads only read and don't ask the person.
+An app that knows which branches were pushed finds their open pull requests with one read for each repository, and reads a pull request's commits when its head commit isn't one the app knows. An app that shows many pull requests reads their state together. The reads only read and don't ask the person.
 
 | Read | What it sends and keeps |
 |---|---|
 | `git-github.readPullRequestHeads` | Only for a repository on a host the module is signed in to: one request for one page of the repository's open pull requests, at most 100, with the token of the account chosen for that repository, and no request for each pull request. Only each one's number, title, page, branch names and head commit reach the window, with the name of the fork a branch is in. The module's cache, in memory and apart for each token, keeps GitHub's whole answer, with the pull requests' texts and people that don't reach the window, unless it's longer than 262,144 characters (UTF-16 code units). It answers from there for a minute, and near the rate limit until the limit resets. |
 | `git-github.readPullRequestCommitIds` | Only for a repository on a host the module is signed in to: one request for the first 100 commits of the pull request the app names, with the token of the account chosen for that repository. Only the commits' hashes reach the window, and none when the page is full. The module's cache keeps GitHub's whole answer, with the commits' messages and authors, as for `readPullRequestHeads`. |
+| `git-github.readPullRequestBatch` | Only for repositories on `github.com`, never on another host: requests to GitHub's GraphQL API, `https://api.github.com/graphql`, that only read, for up to 50 pull requests the app names by number or by branch. Each request goes with the token of the account chosen for its repositories, and asks only about those: an account's token never asks about a repository another account was chosen for. The repositories' names, branch names, numbers and commits go as the query's variables, never as a part of its text. A pull request's number, title, page, state, times, author's name, branches, head commit, counts of changes and comments, checks and review decision reach the window; the reviewers' names and the token don't. The module keeps nothing of the answer. A token GitHub refuses signs its account out, as for the other reads. |
 
 ## What reaches Azure DevOps for stacks
 
