@@ -22,7 +22,7 @@ concurrency:
 jobs:
   git:
     name: Module range / Git
-    uses: noldova-com/desktop/.github/workflows/module-range.yml@31be05a2dd007584ce2feedea48cbfc65eecb8f8 # v0.0.51
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@64878bf3fa6c4dd32e7269b62845eb44103e6c00 # v0.0.64
     permissions:
       contents: read
       issues: write
@@ -31,7 +31,7 @@ jobs:
 
   github:
     name: Module range / GitHub
-    uses: noldova-com/desktop/.github/workflows/module-range.yml@31be05a2dd007584ce2feedea48cbfc65eecb8f8 # v0.0.51
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@64878bf3fa6c4dd32e7269b62845eb44103e6c00 # v0.0.64
     permissions:
       contents: read
       issues: write
@@ -40,7 +40,7 @@ jobs:
 
   azure-devops:
     name: Module range / Azure DevOps
-    uses: noldova-com/desktop/.github/workflows/module-range.yml@31be05a2dd007584ce2feedea48cbfc65eecb8f8 # v0.0.51
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@64878bf3fa6c4dd32e7269b62845eb44103e6c00 # v0.0.64
     permissions:
       contents: read
       issues: write
