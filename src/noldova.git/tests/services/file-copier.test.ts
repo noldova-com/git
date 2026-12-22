@@ -47,11 +47,18 @@ describe("FileCopier", () => {
     }
   }
 
-  // Programs whose output breaks off while they run.
+  // Programs whose output or errors break off while they run.
   class BrokenPrograms extends NodePrograms {
+    private readonly broken: "output" | "errors";
+
+    public constructor(broken: "output" | "errors") {
+      super("setTimeout(() => {}, 200)");
+      this.broken = broken;
+    }
+
     public override async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
       const started = await super.startProcessAsync(request);
-      setImmediate(() => started.errors.destroy(new Error("The output broke off.")));
+      setImmediate(() => started[this.broken].destroy(new Error("The stream broke off.")));
       return started;
     }
   }
@@ -137,9 +144,13 @@ describe("FileCopier", () => {
   test("says so when cp fails, as on a disk that can't store the file's access control list, or can't be followed to its end", async () => {
     const failing = (line: string): NodePrograms => new NodePrograms(`console.error(${JSON.stringify(line)}); process.exitCode = 1`);
     const programs = [failing(`cp: preserving permissions for '${copy}': Operation not supported`), failing("cp: 'No space left on device.txt': Permission denied"),
-      new NodePrograms("process.exitCode = 1"), new BrokenPrograms("setTimeout(() => {}, 200)")];
+      new NodePrograms("process.exitCode = 1"), new BrokenPrograms("errors")];
 
     assert.deepEqual(await copyWithAsync("linux", programs), [false, false, false, false]);
+  });
+
+  test("says so on macOS when what the system's programs list can't be read to its end", async () => {
+    assert.deepEqual(await copyWithAsync("darwin", [new BrokenPrograms("output")]), [false]);
   });
 
   test("refuses the save when cp says that the disk, or the person's share of it, is full", async () => {
