@@ -4706,8 +4706,9 @@ export declare class HostPullRequestHeads {
 
   /**
    * Whether the host shows the repository to the account that read it. False for a repository that is gone or that this account can't see, so an app can
-   * tell it from one without open pull requests. Another signed-in account may still see it, when the person chose this one for the repository or the
-   * remote's address names it. Always true while signed out, since nothing was read then.
+   * tell it from one without open pull requests. Another signed-in account may still see it, when the person chose this one for the repository, the
+   * remote's address names it, or the module took the organization's first one, as for Azure DevOps. Always true while signed out, since nothing was read
+   * then.
    */
   public readonly isVisible: boolean;
 
