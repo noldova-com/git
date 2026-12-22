@@ -1241,7 +1241,7 @@ describe("AzureReads", () => {
       `https://dev.azure.com/fabrikam/web/_apis/git/repositories/site/pullrequests?searchCriteria.status=active&$top=101&$skip=${t}&api-version=7.1`));
   });
 
-  it("answers signed out or none for the heads as for the list, signed out once the token changed, and none for a repository that is gone", async () => {
+  it("answers signed out or none for the heads as for the list, signed out once the token changed, and says when a repository isn't shown", async () => {
     const azure = new FakeAzure();
     const token = new FakeToken();
     const release = azure.hold();
@@ -1259,8 +1259,8 @@ describe("AzureReads", () => {
       await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "contoso/web/_git/site"), signal),
       changed, await new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog()).readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/gone"), signal)];
 
-    assert.deepEqual([lists, azure.requests.length], [[HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false), new HostPullRequestHeads([], false),
-      HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false)], 2]);
+    assert.deepEqual([lists, azure.requests.length], [[HostPullRequestHeads.signedOut(), new HostPullRequestHeads([], false), HostPullRequestHeads.unseen(),
+      HostPullRequestHeads.signedOut(), HostPullRequestHeads.unseen()], 2]);
   });
 
   it("signs out the token Azure DevOps refuses for the heads and fails as Unauthorized, and fails a head it can't read as Unavailable", async () => {

@@ -4688,7 +4688,8 @@ export declare class HostPullRequestHeads {
   public static readonly maximumRows: number;
 
   /**
-   * The open pull requests' heads in the host's order, the newest or the most recently updated first; none while signed out.
+   * The open pull requests' heads in the host's order, the newest or the most recently updated first; none while signed out or for a repository the host
+   * doesn't show.
    */
   public readonly rows: readonly HostPullRequestHead[];
 
@@ -4704,12 +4705,21 @@ export declare class HostPullRequestHeads {
   public readonly isSignedIn: boolean;
 
   /**
+   * Whether the host shows the repository to the account that read it. False for a repository that is gone or that this account can't see, so an app can
+   * tell it from one without open pull requests. Another signed-in account may still see it, when the person chose this one for the repository, the
+   * remote's address names it, or the module took the organization's first one, as for Azure DevOps. Always true while signed out, since nothing was read
+   * then.
+   */
+  public readonly isVisible: boolean;
+
+  /**
    * Makes a list of heads from its parts.
    *
-   * @param rows The rows, at most 100, and none while signed out.
+   * @param rows The rows, at most 100, and none while signed out or for a repository the host doesn't show.
    * @param hasMore Whether there are more, only with 100 rows.
    * @param isSignedIn Whether the host was signed in; true by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param isVisible Whether the host shows the repository to the account that read it; true by default, and always while signed out.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `hasMore`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.hasMore`.
    * @example
@@ -4719,7 +4729,7 @@ export declare class HostPullRequestHeads {
    * const empty = new HostPullRequestHeads([], false);
    * ```
    */
-  public constructor(rows: readonly HostPullRequestHead[], hasMore: boolean, isSignedIn?: boolean, reader?: JsonReader);
+  public constructor(rows: readonly HostPullRequestHead[], hasMore: boolean, isSignedIn?: boolean, reader?: JsonReader, isVisible?: boolean);
 
   /**
    * The list a host answers while signed out: no rows, and not signed in.
@@ -4733,6 +4743,19 @@ export declare class HostPullRequestHeads {
    * ```
    */
   public static signedOut(): HostPullRequestHeads;
+
+  /**
+   * The list a host answers for a repository it doesn't show to the account that read it: no rows, signed in, and not visible.
+   *
+   * @returns The list.
+   * @example
+   * ```ts
+   * import { HostPullRequestHeads } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostPullRequestHeads.unseen().toJson();
+   * ```
+   */
+  public static unseen(): HostPullRequestHeads;
 
   /**
    * Reads a list of heads from its JSON.
@@ -4752,7 +4775,8 @@ export declare class HostPullRequestHeads {
   public static fromJson(value: unknown, path?: string): HostPullRequestHeads;
 
   /**
-   * Writes the list as JSON: `rows`, `hasMore` and `isSignedIn`.
+   * Writes the list as JSON: `rows`, `hasMore` and `isSignedIn`, and `isVisible` only when it's false, so a reader from before that field still reads
+   * every other list.
    *
    * @returns The JSON.
    * @example
