@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.60
+
+- `HostPullRequestHeads`, the answer of `git-github.readPullRequestHeads` and `git-azure-devops.readPullRequestHeads`, has `isVisible`. It's false when the host doesn't show the repository to the account that read it, or when no signed-in account belongs to its Azure DevOps organization. Such a repository used to look like one without open pull requests. The answer holds the field only when it's false, and a 0.0.59 reader refuses that answer, so an app that reads this list moves the protocol packages to 0.0.60 together with the modules (#708, #707).
+- `git-github.followPullRequests` follows the `github.com` pull requests a window shows with GitHub Event Streams, a public preview. `git-github.pullRequestsChanged` names those that may have changed, and `git-github.livePullRequestsChanged` all that are live, so a view can read a pull request when something happened to it instead of on a timer. The Git view doesn't use it yet (#693, #658).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.64 instead of 0.0.63, and the three modules need Noldova Desktop 0.0.64 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.64 instead of 0.0.63 (#706).
+
 ## 0.0.59
 
 - `git-github.readPullRequestBatch` reads up to 50 GitHub pull requests, named by number or by branch, each with its checks and its review decision, in one request for each account. A read by branch, a commit with more than 100 checks, or many newer pull requests from forks takes a few more. Read one at a time, each pull request takes four requests. The answer has one entry for each pull request, in the query's order: the pull request, or the reason it couldn't be read. One that fails doesn't fail the others (#691, #687).

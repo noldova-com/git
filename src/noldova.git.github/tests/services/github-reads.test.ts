@@ -619,7 +619,7 @@ describe("GitHubReads", () => {
     assert.deepEqual(rig.github.urls(), ["https://api.github.com/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100"]);
   });
 
-  it("tells there may be more branches after 100 pull requests but not after 99, and reads none for a repository GitHub doesn't show", async () => {
+  it("tells there may be more branches after 100 pull requests but not after 99, and says when GitHub doesn't show the repository", async () => {
     const own = { full_name: "octocat/hello-world" };
     const query = new PullRequestHeadsQuery("github.com", "octocat/hello-world");
     const lists: HostPullRequestHeads[] = [];
@@ -630,7 +630,8 @@ describe("GitHubReads", () => {
       lists.push(await rig.reads.readPullRequestHeadsAsync(query, signal));
     }
 
-    assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore, t.isSignedIn]), [[100, true, true], [99, false, true], [0, false, true]]);
+    assert.deepEqual(lists.map(t => [t.rows.length, t.hasMore, t.isSignedIn, t.isVisible]),
+      [[100, true, true, true], [99, false, true, true], [0, false, true, false]]);
   });
 
   it("reads the branches of a later page in the same order, and none after the last one", async () => {
@@ -642,7 +643,8 @@ describe("GitHubReads", () => {
     const lists = [await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world", 2), signal),
       await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world", 3), signal)];
 
-    assert.deepEqual(lists.map(t => [t.rows.map(row => row.reference.number), t.hasMore, t.isSignedIn]), [[[101], false, true], [[], false, true]]);
+    assert.deepEqual(lists.map(t => [t.rows.map(row => row.reference.number), t.hasMore, t.isSignedIn, t.isVisible]),
+      [[[101], false, true, true], [[], false, true, true]]);
     assert.deepEqual(rig.github.urls(), [2, 3].map(t =>
       `https://api.github.com/repos/octocat/hello-world/pulls?state=open&sort=updated&direction=desc&per_page=100&page=${t}`));
   });
