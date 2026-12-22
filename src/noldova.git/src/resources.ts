@@ -668,7 +668,10 @@ export class Resources {
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
-  public static readonly fullDiskCodes: readonly string[] = ["ENOSPC", "EDQUOT"];
+  public static readonly fullDiskCode: string = "ENOSPC";
+  public static readonly fullDiskCodes: readonly string[] = [Resources.fullDiskCode, "EDQUOT"];
+  // How cp ends a line that says the disk, or the person's share of it, is full.
+  public static readonly fullDiskPattern: RegExp = /: (?:No space left on device|(?:Dis[ck] )?quota exceeded)$/imu;
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
   public static readonly headNameFile: string = "head-name";
@@ -987,7 +990,6 @@ export class Resources {
   public static readonly privateFolderMode: number = 0o700;
   public static readonly privateFileMode: number = 0o600;
   public static readonly newFileFlags: string = "wx";
-  public static readonly saveFailed: string = "The file couldn't be saved, so it keeps its old text. Check that the disk has room, then save again.";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
   public static readonly byteOrderMark: string = "\uFEFF";
   public static readonly latin1ByteOrderMark: string = "\u00EF\u00BB\u00BF";
@@ -1669,6 +1671,15 @@ export class Resources {
 
   public static formatSaveFoundCutShort(file: string, kept: string): string {
     return `The last save of ${file} didn't finish, so the file may be missing text. Its old text is in ${kept}. Take what you need from it, then delete it.`;
+  }
+
+  public static formatSaveFailed(code: string | null): string {
+    const failed = "The file couldn't be saved, so it keeps its old text.";
+    if (Object.isNull(code))
+      return `${failed} Save it again.`;
+    if (Resources.fullDiskCodes.includes(code))
+      return `${failed} The disk with the file or the repository's git folder is full, or your share of it is. Make room, then save again.`;
+    return `${failed} The system reported the error ${code}. Save it again, and check the disk if that fails too.`;
   }
 
   public static formatSaveCutShort(kept: string | null): string {

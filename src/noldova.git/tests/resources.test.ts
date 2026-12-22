@@ -113,6 +113,12 @@ describe("Resources", () => {
     assert.equal(Resources.formatAlreadyOnBranch("main"), "HEAD is already on main.");
     assert.equal(Resources.formatSaveFoundCutShort("a.txt", "/r/a.txt"),
       "The last save of a.txt didn't finish, so the file may be missing text. Its old text is in /r/a.txt. Take what you need from it, then delete it.");
+    for (const code of ["ENOSPC", "EDQUOT"])
+      assert.equal(Resources.formatSaveFailed(code), "The file couldn't be saved, so it keeps its old text. "
+        + "The disk with the file or the repository's git folder is full, or your share of it is. Make room, then save again.");
+    assert.equal(Resources.formatSaveFailed("EIO"),
+      "The file couldn't be saved, so it keeps its old text. The system reported the error EIO. Save it again, and check the disk if that fails too.");
+    assert.equal(Resources.formatSaveFailed(null), "The file couldn't be saved, so it keeps its old text. Save it again.");
     assert.equal(Resources.formatSaveCutShort(null),
       "The file couldn't be saved whole, and its old text couldn't be put back or kept. Copy your text from the document before you close it.");
     assert.equal(Resources.formatSaveCutShort("/r/a.txt"),

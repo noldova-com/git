@@ -51,7 +51,7 @@ describe("FileCopier", () => {
   class BrokenPrograms extends NodePrograms {
     public override async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
       const started = await super.startProcessAsync(request);
-      setImmediate(() => started.output.destroy(new Error("The output broke off.")));
+      setImmediate(() => started.errors.destroy(new Error("The output broke off.")));
       return started;
     }
   }
@@ -134,9 +134,20 @@ describe("FileCopier", () => {
       assert.equal(await new FileCopier(missing, platform).copyAsync(file, copy), false, platform);
   });
 
-  test("refuses the save when cp fails or can't be followed to its end, as a full disk may be why", async () => {
-    for (const programs of [new NodePrograms("process.exitCode = 1"), new BrokenPrograms("setTimeout(() => {}, 200)")])
-      await assert.rejects(new FileCopier(programs, "linux").copyAsync(file, copy), SaveFailedException);
+  test("says so when cp fails, as on a disk that can't store the file's access control list, or can't be followed to its end", async () => {
+    const failing = (line: string): NodePrograms => new NodePrograms(`console.error(${JSON.stringify(line)}); process.exitCode = 1`);
+    const programs = [failing(`cp: preserving permissions for '${copy}': Operation not supported`), failing("cp: 'No space left on device.txt': Permission denied"),
+      new NodePrograms("process.exitCode = 1"), new BrokenPrograms("setTimeout(() => {}, 200)")];
+
+    assert.deepEqual(await copyWithAsync("linux", programs), [false, false, false, false]);
+  });
+
+  test("refuses the save when cp says that the disk, or the person's share of it, is full", async () => {
+    for (const reason of ["No space left on device", "Disk quota exceeded", "Disc quota exceeded", "Quota exceeded"]) {
+      const programs = new NodePrograms(`console.error("cp: error writing 'a.txt': ${reason}\\ncp: more"); process.exitCode = 1`);
+      await assert.rejects(new FileCopier(programs, "linux").copyAsync(file, copy),
+        (error: unknown) => error instanceof SaveFailedException && error.message.includes("is full"), reason);
+    }
   });
 
   test("keeps the mode and the time with the real cp, and on macOS the extended attributes, the flags and the access control list", async context => {
