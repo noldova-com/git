@@ -8,12 +8,10 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
-
-import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 
 import { SaveFailedException } from "../../src/exceptions/save-failed.exception.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
@@ -21,6 +19,8 @@ import { AccessLists } from "../fixtures/access-lists.fixture.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
+import { ScriptedProcess } from "../fixtures/scripted-process.fixture.ts";
+import { ScriptedPrograms } from "../fixtures/scripted-programs.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
 
@@ -30,48 +30,25 @@ describe("FileCopier", () => {
   let file: string;
   let copy: string;
 
-  // Runs a script of Node's in place of each system program, and keeps what was asked.
-  class NodePrograms implements Pick<IRuntimePartContext, "startProcessAsync"> {
-    public readonly asked: (readonly string[])[] = [];
-    private readonly script: string;
-
-    public constructor(script: string) {
-      this.script = script;
-    }
-
-    public async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
-      this.asked.push([request.program, ...request.arguments]);
-      const scriptArguments = ["--eval", this.script, "--", request.program, ...request.arguments];
-      return await supervisor.context.startProcessAsync(
-        new ProcessRequest(process.execPath, scriptArguments, request.workingFolder, request.environment, [], request.signal));
-    }
-  }
-
-  // Programs whose output or errors break off while they run.
-  class BrokenPrograms extends NodePrograms {
-    private readonly broken: "output" | "errors";
-
-    public constructor(broken: "output" | "errors") {
-      super("setTimeout(() => {}, 200)");
-      this.broken = broken;
-    }
-
-    public override async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
-      const started = await super.startProcessAsync(request);
-      setImmediate(() => started[this.broken].destroy(new Error("The stream broke off.")));
-      return started;
-    }
-  }
-
-  // Copies as cp does, clears nothing, and lists each file with what the script's expressions give its path: the mark after its mode, and its entry.
-  const copyingAndListing = (mark: string, entry: string): NodePrograms => new NodePrograms("const [program, ...given] = process.argv.slice(1); "
-    + "const files = given.slice(given.indexOf('--') + 1); if (program === '/bin/cp') fs.copyFileSync(...files); "
-    + `if (program === '/bin/ls') for (const target of files) console.log("-rw-r--r--" + (${mark}) + " 1 a" + (${entry}));`);
+  // Copies as cp does, clears nothing, and lists each file with the mark after its mode and its entry; ls fails where one of them is null.
+  const copyingAndListing = (markOf: (target: string) => string | null, entryOf: (target: string) => string | null): ScriptedPrograms =>
+    new ScriptedPrograms(async (program, files) => {
+      if (program === "/bin/cp")
+        await Promise.all(files.slice(1).map(t => copyFile(file, t)));
+      if (program !== "/bin/ls")
+        return ScriptedProcess.succeed();
+      const listed = files.map(t => [markOf(t), entryOf(t)]);
+      if (listed.flat().includes(null))
+        return ScriptedProcess.fail();
+      return ScriptedProcess.succeed(listed.map(([mark, entry]) => `-rw-r--r--${mark} 1 a${entry}\n`).join(""));
+    });
   // Copies with each of the programs, all at once.
-  const copyWithAsync = (platform: NodeJS.Platform, programs: readonly NodePrograms[]): Promise<readonly boolean[]> =>
+  const copyWithAsync = (platform: NodeJS.Platform, programs: readonly ScriptedPrograms[]): Promise<readonly boolean[]> =>
     Promise.all(programs.map((t, index) => new FileCopier(t, platform).copyAsync(file, path.join(path.dirname(file), `copies${index}`, "a.txt"))));
-  const ofFile: string = "target.endsWith('a.txt') && !target.includes('copies')";
-  const ofCopy: string = "target.endsWith('a.txt') && target.includes('copies')";
+  const nothing = (): string => "";
+  const isFile = (target: string): boolean => target.endsWith("a.txt");
+  const isCopy = (target: string): boolean => isFile(target) && target.includes("copies");
+  const isSource = (target: string): boolean => isFile(target) && !target.includes("copies");
 
   beforeEach(async () => {
     supervisor = await DesktopFixture.createAsync({ PATH: process.env["PATH"] ?? "" });
@@ -88,7 +65,7 @@ describe("FileCopier", () => {
   });
 
   test("asks the system's cp for everything the file keeps, with the paths after --, on Linux and macOS", async () => {
-    const programs = copyingAndListing("''", "''");
+    const programs = copyingAndListing(nothing, nothing);
     const folder = path.dirname(copy);
 
     assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
@@ -99,17 +76,18 @@ describe("FileCopier", () => {
   });
 
   test("says so on macOS when the copy's access control list isn't the file's, when its folder keeps one, or when one can't be read", async () => {
-    const entry = "'\\n 0: group:everyone allow read'";
-    const entries = ["target.endsWith('a.txt')", ofCopy, ofFile, "!target.endsWith('a.txt')"].map(t => `${t} ? ${entry} : ''`);
+    const entries = [isFile, isCopy, isSource, (target: string): boolean => !isFile(target)]
+      .map(hasEntry => (target: string): string => hasEntry(target) ? "\n 0: group:everyone allow read" : "");
 
-    const copied = await copyWithAsync("darwin", [...entries, "process.exit(1)"].map(t => copyingAndListing("''", t)));
+    const copied = await copyWithAsync("darwin", [...entries, (): null => null].map(t => copyingAndListing(nothing, t)));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
 
   test("says so on Linux when the file or its copy has an access control list, or ls fails, and not for a security context", async () => {
-    const marks = ["'.'", `${ofFile} ? '+' : ''`, `${ofCopy} ? '+' : ''`, "'+'", "process.exit(1)"];
-    const copied = await copyWithAsync("linux", marks.map(t => copyingAndListing(t, "''")));
+    const marks = [(): string => ".", (target: string): string => isSource(target) ? "+" : "", (target: string): string => isCopy(target) ? "+" : "", (): string => "+",
+      (): null => null];
+    const copied = await copyWithAsync("linux", marks.map(t => copyingAndListing(t, nothing)));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
@@ -133,7 +111,7 @@ describe("FileCopier", () => {
   });
 
   test("makes no copy on Windows, and says so when the system's programs aren't there", async () => {
-    const failing = new NodePrograms("process.exitCode = 1");
+    const failing = new ScriptedPrograms(() => ScriptedProcess.fail());
     const missing = new MissingProgram();
 
     assert.deepEqual([await new FileCopier(failing, "win32").copyAsync(file, copy), failing.asked], [false, []]);
@@ -142,23 +120,32 @@ describe("FileCopier", () => {
   });
 
   test("says so when cp fails, as on a disk that can't store the file's access control list, or can't be followed to its end", async () => {
-    const failing = (line: string): NodePrograms => new NodePrograms(`console.error(${JSON.stringify(line)}); process.exitCode = 1`);
-    const programs = [failing(`cp: preserving permissions for '${copy}': Operation not supported`), failing("cp: 'No space left on device.txt': Permission denied"),
-      new NodePrograms("process.exitCode = 1"), new BrokenPrograms("errors")];
+    const programs = [
+      () => ScriptedProcess.fail(`cp: preserving permissions for '${copy}': Operation not supported\n`),
+      () => ScriptedProcess.fail("cp: 'No space left on device.txt': Permission denied\n"),
+      () => ScriptedProcess.fail(),
+      () => ScriptedProcess.breakOff("errors")
+    ].map(t => new ScriptedPrograms(t));
 
     assert.deepEqual(await copyWithAsync("linux", programs), [false, false, false, false]);
   });
 
   test("says so on macOS when what the system's programs list can't be read to its end", async () => {
-    assert.deepEqual(await copyWithAsync("darwin", [new BrokenPrograms("output")]), [false]);
+    assert.deepEqual(await copyWithAsync("darwin", [new ScriptedPrograms(() => ScriptedProcess.breakOff("output"))]), [false]);
   });
 
   test("refuses the save when cp says that the disk, or the person's share of it, is full", async () => {
     for (const reason of ["No space left on device", "Disk quota exceeded", "Disc quota exceeded", "Quota exceeded"]) {
-      const programs = new NodePrograms(`console.error("cp: error writing 'a.txt': ${reason}\\ncp: more"); process.exitCode = 1`);
+      const programs = new ScriptedPrograms(() => ScriptedProcess.fail(`cp: error writing 'a.txt': ${reason}\ncp: more\n`));
       await assert.rejects(new FileCopier(programs, "linux").copyAsync(file, copy),
         (error: unknown) => error instanceof SaveFailedException && error.message.includes("is full"), reason);
     }
+  });
+
+  test("says so when the real cp fails", async context => {
+    context.skip(process.platform === "win32", "Windows has no cp.");
+
+    assert.equal(await new FileCopier(supervisor.context, process.platform).copyAsync(path.join(path.dirname(file), "missing.txt"), copy), false);
   });
 
   test("keeps the mode and the time with the real cp, and on macOS the extended attributes, the flags and the access control list", async context => {
@@ -191,7 +178,7 @@ describe("FileCopier", () => {
   });
 
   test("removes a copy, or none, and clears the access control list of one the system won't delete before it tries again", async () => {
-    const programs = new NodePrograms("");
+    const programs = new ScriptedPrograms(() => ScriptedProcess.succeed());
     const copier = new FileCopier(programs, "darwin");
     const folder = path.dirname(copy);
     await copier.removeAsync(folder);
