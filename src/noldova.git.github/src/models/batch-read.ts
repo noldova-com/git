@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { BranchPullRequest, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestBatchEntry, type PullRequestReadFailure, ReferenceKind,
+import { BranchPullRequest, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestBatchEntry, PullRequestReadFailure, ReferenceKind,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
@@ -20,6 +20,7 @@ export class BatchRead {
   private pullRequest: HostItem | null = null;
   private decision: ReviewDecision | null = null;
   private entry: HostPullRequestBatchEntry | null = null;
+  private pages: number = 0;
 
   public readonly repository: GitHubRepository;
   public readonly branch: string | null;
@@ -41,18 +42,26 @@ export class BatchRead {
     return Object.isNull(this.entry) && (Object.isNull(this.pullRequest) || !Object.isNull(this.cursor));
   }
 
+  public get isUnnumbered(): boolean {
+    return Object.isNull(this.entry) && Object.isNull(this.number);
+  }
+
   public fail(failure: PullRequestReadFailure, rateLimitedUntil: number | null = null): void {
     this.entry = HostPullRequestBatchEntry.failed(failure, rateLimitedUntil);
   }
 
   public takeNumber(repository: JsonReader): void {
     const owner: string = BatchRead.loginOf(repository.readObject(Resources.ownerField));
-    const own: JsonReader | undefined = repository.readObject(Resources.graphPullRequestsField).readObjectArray(Resources.graphNodesField)
+    const listed: JsonReader = repository.readObject(Resources.graphPullRequestsField);
+    const own: JsonReader | undefined = listed.readObjectArray(Resources.graphNodesField)
       .find(t => BatchRead.isOwnedBy(t.readNullableObject(Resources.graphHeadOwnerField), owner));
-    if (Object.isUndefined(own))
-      this.entry = HostPullRequestBatchEntry.answered(new BranchPullRequest(null, []));
-    else
+    this.cursor = Object.isUndefined(own) ? BatchRead.nextOf(listed) : null;
+    if (!Object.isUndefined(own))
       this.number = own.readInteger(Resources.numberField);
+    else if (Object.isNull(this.cursor))
+      this.entry = HostPullRequestBatchEntry.answered(new BranchPullRequest(null, []));
+    else if (++this.pages === Resources.graphBranchPages)
+      this.fail(PullRequestReadFailure.Unavailable);
   }
 
   public takePullRequest(repository: JsonReader): void {
@@ -78,9 +87,7 @@ export class BatchRead {
       if (run.readString(Resources.graphTypeField) === Resources.graphCheckRunType)
         this.checks.push(new HostCheck(run.readNonBlankString(Resources.nameField), CheckRunState.of(run),
           run.readNullableString(Resources.graphPermalinkField)));
-    const page: JsonReader = contexts.readObject(Resources.graphPageField);
-    if (page.readBoolean(Resources.graphHasNextField))
-      this.cursor = page.readString(Resources.graphCursorField);
+    this.cursor = BatchRead.nextOf(contexts);
   }
 
   private itemOf(pull: JsonReader): HostItem {
@@ -93,6 +100,11 @@ export class BatchRead {
       pull.readString(Resources.titleField), pull.readString(Resources.graphUrlField), BatchRead.authorOf(pull.readNullableObject(Resources.authorField)),
       Date.parse(pull.readString(Resources.graphCreatedAtField)), Object.isNull(closedAt) ? null : Date.parse(closedAt),
       pull.readObject(Resources.commentsField).readInteger(Resources.graphTotalCountField), changes);
+  }
+
+  private static nextOf(list: JsonReader): string | null {
+    const page: JsonReader = list.readObject(Resources.graphPageField);
+    return page.readBoolean(Resources.graphHasNextField) ? page.readString(Resources.graphCursorField) : null;
   }
 
   private static isOwnedBy(headOwner: JsonReader | null, owner: string): boolean {

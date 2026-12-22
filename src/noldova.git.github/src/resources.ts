@@ -297,7 +297,7 @@ export class Resources {
   public static readonly graphUrl: string = `${Resources.apiUrl}/graphql`;
   public static readonly graphAlias: string = "e";
   public static readonly graphIndexMark: string = "#";
-  public static readonly graphRateLimitedType: string = "RATE_LIMITED";
+  public static readonly graphRateLimitedTypes: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
   public static readonly graphNotFoundTypes: readonly string[] = ["NOT_FOUND", "FORBIDDEN"];
   public static readonly graphNodesField: string = "nodes";
   public static readonly graphTypeField: string = "__typename";
@@ -330,14 +330,16 @@ export class Resources {
   public static readonly graphBranchVariable: string = "branch";
   public static readonly graphAfterVariable: string = "after";
   public static readonly graphRepositoryVariables: ReadonlyMap<string, string> = new Map([[Resources.ownerField, "String!"], [Resources.nameField, "String!"]]);
-  public static readonly graphBranchVariables: ReadonlyMap<string, string> = new Map([[Resources.graphBranchVariable, "String!"]]);
+  public static readonly graphBranchVariables: ReadonlyMap<string, string> = new Map([[Resources.graphBranchVariable, "String!"],
+    [Resources.graphAfterVariable, "String"]]);
+  public static readonly graphBranchPages: number = 10;
   public static readonly graphNumberVariables: ReadonlyMap<string, string> = new Map([[Resources.numberField, "Int!"]]);
   public static readonly graphChecksVariables: ReadonlyMap<string, string> = new Map([[Resources.commitField, "GitObjectID!"],
     [Resources.graphAfterVariable, "String!"]]);
   public static readonly graphContextsSelection: string =
     "pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion permalink } }";
-  public static readonly graphBranchSelection: string = "owner { login } pullRequests(headRefName: $branch#, first: 100, "
-    + "orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number headRepositoryOwner { login } } }";
+  public static readonly graphBranchSelection: string = "owner { login } pullRequests(headRefName: $branch#, first: 100, after: $after#, "
+    + "orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { number headRepositoryOwner { login } } }";
   public static readonly graphNumberSelection: string = "pullRequest(number: $number#) { ...Read }";
   public static readonly graphChecksSelection: string = "object(oid: $commit#) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after#) { "
     + `${Resources.graphContextsSelection} } } } }`;

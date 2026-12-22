@@ -117,7 +117,8 @@ export declare class GitHubNames {
    * `git-github.readPullRequestBatch`: takes a `PullRequestBatchQuery` as JSON and answers its pull requests with their checks and review decisions as
    * `HostPullRequestBatch` JSON, one entry for each reference and branch, in the query's order. It asks GitHub's GraphQL API with the account chosen for each
    * repository: one request for each account, one more when the query has branches, and one more for each further 100 checks of a commit. A branch
-   * answers the newest pull request from that branch in the repository itself, not one from a fork. Nothing is kept, so every call asks GitHub. It reads
+   * answers the newest pull request from that branch in the repository itself, not one from a fork. While 100 newer ones of forks hide it, one more
+   * request looks further, and after 1,000 the branch answers `Unavailable`. Nothing is kept, so every call asks GitHub. It reads
    * only `github.com`: a pull request on another host, a GitHub Enterprise server among them, answers `OtherHost`. The call fails as a whole only when
    * every account it asked with failed.
    */

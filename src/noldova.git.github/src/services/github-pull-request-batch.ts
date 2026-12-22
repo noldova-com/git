@@ -68,8 +68,9 @@ export class GitHubPullRequestBatch {
 
   private async readGroupAsync(token: string, reads: readonly BatchRead[], signal: AbortSignal): Promise<MethodFailureException | null> {
     try {
-      await this.askAsync(token, reads.filter(t => Object.isNull(t.number)), GraphQuery.branches,
-        t => new Map([[Resources.graphBranchVariable, t.branch]]), (t, answer) => t.takeNumber(answer), signal);
+      while (reads.some(t => t.isUnnumbered))
+        await this.askAsync(token, reads.filter(t => t.isUnnumbered), GraphQuery.branches,
+          t => new Map([[Resources.graphBranchVariable, t.branch], [Resources.graphAfterVariable, t.cursor]]), (t, answer) => t.takeNumber(answer), signal);
       await this.askAsync(token, reads.filter(t => t.isPending), GraphQuery.pullRequests,
         t => new Map([[Resources.numberField, t.number]]), (t, answer) => t.takePullRequest(answer), signal);
       while (reads.some(t => t.isPending))
@@ -81,10 +82,13 @@ export class GitHubPullRequestBatch {
     }
     catch (error) {
       const isWhole: boolean = reads.every(t => t.isPending);
-      const failure: MethodFailureException = GitHubPullRequestBatch.failBy(reads, error);
+      const failure: MethodFailureException = GitHubPullRequestBatch.failBy(reads.filter(t => t.isPending), error);
       if (GitHubApi.isUnauthorized(failure))
         await this.tokens.refusedAsync(token);
-      return isWhole ? failure : null;
+      else if (this.tokens.holds(token))
+        return isWhole ? failure : null;
+      GitHubPullRequestBatch.fail(reads, PullRequestReadFailure.SignedOut);
+      return isWhole && GitHubApi.isUnauthorized(failure) ? failure : null;
     }
   }
 
@@ -130,7 +134,7 @@ export class GitHubPullRequestBatch {
       return error;
     }
     const until: unknown = error.failure.details?.[HostingNames.rateLimitedUntilDetail];
-    for (const read of reads.filter(t => t.isPending))
+    for (const read of reads)
       if (Object.isNumber(until))
         read.fail(PullRequestReadFailure.RateLimited, until);
       else

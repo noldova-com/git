@@ -83,8 +83,9 @@ export class GitHubApi {
       body: JSON.stringify({ query, variables })
     }, signal);
     const until: number | null = GitHubApi.limitedUntilOf(response);
+    const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
     const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
-    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer)))
+    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
       throw GitHubApi.rateLimited(until);
     return answer;
   }

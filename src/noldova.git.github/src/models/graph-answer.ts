@@ -29,8 +29,14 @@ export class GraphAnswer {
     return this.data.readObject(alias);
   }
 
-  public static isRateLimited(answer: JsonReader): boolean {
-    return GraphAnswer.errorsOf(answer).some(t => GraphAnswer.typeOf(t) === Resources.graphRateLimitedType);
+  public static isRateLimited(answer: JsonReader, isLimitSpent: boolean): boolean {
+    const errors: readonly JsonReader[] = GraphAnswer.errorsOf(answer);
+    return isLimitSpent && errors.length > 0 && !GraphAnswer.hasData(answer)
+      || errors.some(t => Resources.graphRateLimitedTypes.includes(GraphAnswer.typeOf(t) ?? ""));
+  }
+
+  private static hasData(answer: JsonReader): boolean {
+    return answer.hasField(Resources.dataField) && !Object.isNull(answer.readNullableObject(Resources.dataField));
   }
 
   private static errorsOf(answer: JsonReader): readonly JsonReader[] {
