@@ -13,8 +13,8 @@ import path from "node:path";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
 import { TimingFactorInvalidException } from "../exceptions/timing-factor-invalid.exception.ts";
-import { RepositoryModule } from "../models/repository-module.ts";
 import { TestTimes } from "../models/test-times.ts";
+import { TimingSelection } from "../models/timing-selection.ts";
 import { Resources } from "../resources.ts";
 import { PackageBinary } from "../services/package-binary.ts";
 import { ProcessRunner } from "../services/process-runner.ts";
@@ -22,6 +22,7 @@ import { ProcessRunner } from "../services/process-runner.ts";
 class TestTiming {
   private static readonly root: string = path.dirname(path.dirname(import.meta.dirname));
 
+  private readonly selection: TimingSelection = TimingSelection.from(process.argv.slice(2), process.env);
   private readonly runner: ProcessRunner = new ProcessRunner();
   private readonly times: Map<string, number[]> = new Map();
 
@@ -31,12 +32,14 @@ class TestTiming {
     await rm(folder, { recursive: true, force: true });
     await mkdir(folder, { recursive: true });
     for (let run = 1; run <= Resources.timingRuns; run++) {
-      const report = path.join(folder, Resources.formatTimingReport(Resources.rootSuiteName, run));
-      const ran = await this.runner.runAsync(process.execPath, [...Resources.timingVitestRun, `${Resources.jsonOutputOption}${report}`], TestTiming.root);
-      if (ran !== Resources.successExitCode)
-        return ran;
-      await this.readAsync(report);
-      for (const module of RepositoryModule.all) {
+      if (this.selection.runsRoot) {
+        const report = path.join(folder, Resources.formatTimingReport(Resources.rootSuiteName, run));
+        const ran = await this.runner.runAsync(process.execPath, [...Resources.timingVitestRun, `${Resources.jsonOutputOption}${report}`], TestTiming.root);
+        if (ran !== Resources.successExitCode)
+          return ran;
+        await this.readAsync(report);
+      }
+      for (const module of this.selection.windows) {
         const directory = path.join(TestTiming.root, module.windowFolder);
         const windowReport = path.join(folder, Resources.formatTimingReport(path.basename(module.windowFolder), run));
         await rm(path.join(TestTiming.root, Resources.nodeModulesFolder, Resources.viteCacheFolder), { recursive: true, force: true });
@@ -67,7 +70,7 @@ class TestTiming {
       if (isOver || !Object.isUndefined(allowed) || median > Resources.fileBudgetMilliseconds)
         console.log(Resources.formatTimingMedian(file, median, limit, isOver));
     }
-    for (const file of [...listed.keys()].filter(t => !this.times.has(t))) {
+    for (const file of [...listed.keys()].filter(t => this.selection.includes(t) && !this.times.has(t))) {
       console.log(Resources.formatListedFileMissing(file).trimEnd());
       over++;
     }

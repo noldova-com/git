@@ -251,6 +251,10 @@ export class Resources {
   public static readonly slowFileRow: RegExp = /^\| `([^`]+)` \| (\d+(?:\.\d+)?) s \|/gm;
   public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly timingFolder: readonly string[] = ["_build", "timing"];
+  public static readonly timingRootOption: string = "--root";
+  public static readonly hostedVariable: string = "HOSTED";
+  public static readonly actionsVariable: string = "GITHUB_ACTIONS";
+  public static readonly enabledValue: string = "true";
   public static readonly timingRuns: number = 3;
   public static readonly timingFactorVariable: string = "NOLDOVA_TIMING_LIMIT_FACTOR";
   public static readonly defaultTimingFactor: number = 2;
