@@ -252,4 +252,15 @@ describe("GitRebaseComponent in the kit's look", () => {
 
     expect(found).toEqual([FocusRing.whole, FocusRing.whole]);
   });
+
+  it("brings a focused chip that starts past the preview's edge into view", async () => {
+    onTestFinished(FocusRing.provideChips("stream"));
+    const { view } = await renderAsync(ThemeMode.Dark, "70rem", "40rem", "8rem");
+    const chip: HTMLElement | null = view.querySelector<HTMLElement>(".result a");
+    const result: Element | null = chip?.closest(".result") ?? null;
+    const past: boolean = box(chip).left >= box(result).right;
+    chip?.focus();
+
+    expect([past, box(chip).left >= box(result).left, box(chip).right <= box(result).right]).toEqual([true, true, true]);
+  });
 });

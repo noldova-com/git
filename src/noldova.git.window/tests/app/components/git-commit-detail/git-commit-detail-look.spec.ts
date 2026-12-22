@@ -335,11 +335,8 @@ describe("GitCommitDetailComponent in the kit's look", () => {
       await page.screenshot({ element: view.element, path: `${screenshots}/git-commit-detail-no-ai-${mode}.png` });
     });
 
-  it.each([true, false])("keeps a focused link's ring whole in the pull request's title, as a chip: %s", async asChip => {
-    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
-    if (asChip)
-      onTestFinished(FocusRing.provideChips());
-    const row: GitPullRequestRow = new GitPullRequestRow("pull-212", "#212", "Follow renames", "https://example.invalid/pull/212", false, 2, 6, 0, 0, "fix/renames");
+  async function renderPullRequestAsync(title: string): Promise<GitViewFixture> {
+    const row: GitPullRequestRow = new GitPullRequestRow("pull-212", "#212", title, "https://example.invalid/pull/212", false, 2, 6, 0, 0, "fix/renames");
     onTestFinished(GitPullRequests.provide(new FakeWindowPartContext(), {
       claims: () => true, hostName: "GitHub", signInPage: "git-github.account", listFor: () => signal(null), refresh: () => undefined,
       commitFor: () => signal(GitBranchPullRequest.of(row, GitPullRequestState.Merged, false))
@@ -355,7 +352,25 @@ describe("GitCommitDetailComponent in the kit's look", () => {
     view.element.style.height = "40rem";
     await view.waitForAsync(".pull-request-title a");
     await view.fixture.whenStable();
+    return view;
+  }
+
+  it.each([true, false])("keeps a focused link's ring whole in the pull request's title, as a chip: %s", async asChip => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    if (asChip)
+      onTestFinished(FocusRing.provideChips());
+    const view: GitViewFixture = await renderPullRequestAsync("Follow renames");
 
     expect([view.find(".pull-request-title a").matches("[nol-link-reference-chip]"), await FocusRing.measureAsync(view.find(".pull-request-title a"))]).toEqual([asChip, FocusRing.whole]);
+  });
+
+  it("shortens a pull request's title too long for its card before the state", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    const view: GitViewFixture = await renderPullRequestAsync("Follow renames across folders ".repeat(8));
+    const title: HTMLElement = view.find(".pull-request-title");
+    const state: DOMRect = view.find(".pull-request-state").getBoundingClientRect();
+
+    expect([title.scrollWidth > title.clientWidth, title.getBoundingClientRect().right <= state.left, state.right <= view.find(".pull-request").getBoundingClientRect().right])
+      .toEqual([true, true, true]);
   });
 });

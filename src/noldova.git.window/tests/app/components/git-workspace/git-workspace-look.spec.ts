@@ -473,4 +473,14 @@ describe("GitWorkspaceComponent in the kit's look", () => {
 
     expect([links.map(t => t.matches("[nol-link-reference-chip]")), found]).toEqual([Array.from({ length: 4 }, () => asChip), Array.from({ length: 4 }, () => FocusRing.whole)]);
   });
+
+  it("shortens a pull request's text too long for its cell inside the cell", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    const element: HTMLElement = await renderAsync();
+    const cell: HTMLElement = element.querySelector<HTMLElement>(".pull-request:has(a)") ?? element;
+    cell.style.width = "2.5rem";
+    const text: HTMLElement = cell.querySelector<HTMLElement>(".link") ?? element;
+
+    expect([text.scrollWidth > text.clientWidth, box(text).right <= box(cell).right, rem(box(cell).width)]).toEqual([true, true, 2.5]);
+  });
 });

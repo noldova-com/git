@@ -18,7 +18,7 @@ export class FocusRing {
   public static readonly whole: string = "cut 0, moved 0 0";
   private static readonly icon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3C/svg%3E";
 
-  // Draws every link, and every place of the word in a text, as a chip that names it.
+  // Draws every link, and the first place of the word in a text, as a chip that names it.
   public static provideChips(word: string = ""): () => void {
     return GitLinkReferences.provide({
       referencesFor: () => ({
@@ -47,7 +47,7 @@ export class FocusRing {
         continue;
       const box: DOMRect = around.getBoundingClientRect();
       const room: number = reach - (overflowX === "clip" ? Number.parseFloat(overflowClipMargin.replace("padding-box ", "")) : 0);
-      cut = Math.max(cut, box.left - (place.left - room), box.top - (place.top - room), place.bottom + room - box.bottom);
+      cut = Math.max(cut, box.left - (place.left - room), place.right + room - box.right, box.top - (place.top - room), place.bottom + room - box.bottom);
       if (overflowX === "clip")
         roomy.push(around);
     }
