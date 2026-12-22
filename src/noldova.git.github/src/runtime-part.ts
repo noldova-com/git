@@ -11,8 +11,8 @@ import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostCommit,
-  HostingProtocolException, HostReference, type HostRun, PullRequestBatchQuery, PullRequestDraft, PullRequestHeadsQuery, RepositoryAccount, RepositoryListQuery,
-  RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
+  HostingProtocolException, HostReference, type HostRun, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery,
+  RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
 
@@ -24,9 +24,11 @@ import { GitHubAccounts } from "./services/github-accounts.ts";
 import { GitHubApi } from "./services/github-api.ts";
 import { GitHubAvatars } from "./services/github-avatars.ts";
 import { GitHubDeviceFlow } from "./services/github-device-flow.ts";
+import { GitHubEvents } from "./services/github-events.ts";
 import { GitHubFolderUsers } from "./services/github-folder-users.ts";
 import { GitHubPullRequestBatch } from "./services/github-pull-request-batch.ts";
 import { GitHubReads } from "./services/github-reads.ts";
+import { LivePullRequests } from "./services/live-pull-requests.ts";
 import { GitHubTools } from "./tools/github-tools.ts";
 
 export class RuntimePart implements IRuntimePart {
@@ -35,6 +37,7 @@ export class RuntimePart implements IRuntimePart {
   private context: IRuntimePartContext | null = null;
   private accounts: GitHubAccounts | null = null;
   private tools: GitHubTools | null = null;
+  private live: LivePullRequests | null = null;
 
   public get isActive(): boolean {
     return !Object.isNull(this.context);
@@ -43,6 +46,8 @@ export class RuntimePart implements IRuntimePart {
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     const changed: EventChannel = context.declareEvent(GitHubNames.signInChangedEvent);
     const accountsChanged: EventChannel = context.declareEvent(GitHubNames.accountsChangedEvent);
+    const pullRequestsChanged: EventChannel = context.declareEvent(GitHubNames.pullRequestsChangedEvent);
+    const livePullRequestsChanged: EventChannel = context.declareEvent(GitHubNames.livePullRequestsChangedEvent);
     const fetcher = (url: string, init: RequestInit): Promise<Response> => fetch(url, init);
     const api = new GitHubApi(fetcher);
     const avatars = new GitHubAvatars(fetcher, context.log);
@@ -51,7 +56,11 @@ export class RuntimePart implements IRuntimePart {
       if (id === RuntimePart.firstAccount)
         changed.publish(t.toJson());
       accountsChanged.publish(accounts.list.toJson());
+      live.signInsChanged();
     });
+    const live: LivePullRequests = new LivePullRequests(new GitHubEvents(fetcher), api, accounts, context.log,
+      (connection, window, t) => pullRequestsChanged.publishTo(connection, window, t.toJson()),
+      (connection, window, t) => livePullRequestsChanged.publishTo(connection, window, t.toJson()));
     const reads = new GitHubReads(api, accounts, avatars);
     const batch = new GitHubPullRequestBatch(api, accounts);
     const methods: readonly SignInMethod[] = [
@@ -123,6 +132,13 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => (await reads.createPullRequestAsync(RuntimePart.read(RuntimePart.fromWindow(request, Resources.notFromWindowMessage),
         PullRequestDraft.fromJson), request.signal)).toJson()
     });
+    context.registerMethod(GitHubNames.followPullRequestsMethod, {
+      handleAsync: async request => {
+        const { connection, window } = RuntimePart.fromWindow(request, Resources.followNotFromWindowMessage);
+        return live.follow(connection, window, RuntimePart.read(request, PullRequestFollow.fromJson)).toJson();
+      }
+    });
+    context.onClientClosed(t => live.release(t.connection, t.window));
     context.registerMethod(GitHubNames.readAccountsMethod, { handleAsync: () => Promise.resolve(accounts.list.toJson()) });
     context.registerMethod(GitHubNames.addAccountMethod, { handleAsync: async () => (await accounts.addAsync()).toJson() });
     context.registerMethod(GitHubNames.readRepositoryAccountMethod, {
@@ -132,7 +148,11 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(GitHubNames.pickAccountMethod, {
-      handleAsync: async request => (await accounts.pickAsync(RuntimePart.read(request, AccountPick.fromJson), request.signal)).toJson()
+      handleAsync: async request => {
+        const picked: Promise<RepositoryAccount> = accounts.pickAsync(RuntimePart.read(request, AccountPick.fromJson), request.signal);
+        live.accountsChosen();
+        return (await picked).toJson();
+      }
     });
     context.registerMethod(GitHubNames.useFolderMethod, {
       handleAsync: async request => {
@@ -142,6 +162,7 @@ export class RuntimePart implements IRuntimePart {
         if (Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path))
           return new RepositoryAccount(null).toJson();
         accounts.useUser(remote.host, remote.path, await repositories.readRemoteUserAsync(query.folder, query.remote, request.signal));
+        live.accountsChosen();
         return (await accounts.repositoryAccountAsync(remote.host, remote.path, request.signal)).toJson();
       }
     });
@@ -154,6 +175,7 @@ export class RuntimePart implements IRuntimePart {
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
     this.context = context;
     this.accounts = accounts;
+    this.live = live;
     this.tools = tools;
     await accounts.restoreAsync();
     tools.publish(context.tools);
@@ -162,6 +184,8 @@ export class RuntimePart implements IRuntimePart {
   public async deactivateAsync(): Promise<void> {
     this.tools?.dispose();
     this.tools = null;
+    this.live?.dispose();
+    this.live = null;
     this.accounts?.dispose();
     this.accounts = null;
     this.context = null;

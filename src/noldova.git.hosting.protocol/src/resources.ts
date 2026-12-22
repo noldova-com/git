@@ -11,6 +11,9 @@ export class Resources {
   public static readonly nonBlankTextExpected: string = "a text that isn't blank";
   public static readonly httpsAddressExpected: string = "an https address with no user name or password";
   public static readonly positiveExpected: string = "a whole number above zero";
+  public static readonly maximumReferences: number = 500;
+  public static readonly referencesExpected: string = "at most 500 references";
+  public static readonly followerField: string = "follower";
   public static readonly countExpected: string = "a whole number, zero or more";
   public static readonly namedAccountExpected: string = "false while there is no account";
   public static readonly nameExpected: string = "a name of letters, digits, '.', '_' and '-', other than '.' and '..'";

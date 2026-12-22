@@ -1,0 +1,95 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { vi } from "vitest";
+
+import { FakeGitHub } from "./fake-github.fixture.ts";
+import { RefusedRequest } from "./refused-request.fixture.ts";
+
+interface ISubscriptionJson {
+  readonly id: string;
+  readonly resource_url: string;
+  readonly event_types: readonly string[];
+  readonly expires_at: string;
+}
+
+export class FakeEvents {
+  private static readonly day: number = 86_400_000;
+
+  private readonly refusals: RefusedRequest[] = [];
+
+  public readonly subscriptions: ISubscriptionJson[] = [];
+  public readonly requests: string[] = [];
+  public readonly failing: Set<string> = new Set();
+  public readonly refusedTokens: Map<string, RefusedRequest> = new Map();
+  public ending: string | null = null;
+  public readonly tokens: Set<string | null> = new Set();
+  public readonly streams: Map<string, ReadableStreamDefaultController<Uint8Array>> = new Map();
+  public readonly types: readonly string[] = ["com.github.pull_request.check_suite.status.changed.v1", "com.github.pull_request.head.changed.v1",
+    "com.github.pull_request.merge_conflict.v1", "com.github.pull_request.review.submitted.v1", "com.github.pull_request.state.changed.v1"];
+
+  public readonly fetch = (url: string, init: RequestInit): Promise<Response> => {
+    const path: string = url.slice("https://api.github.com/event-subscriptions".length);
+    const token: string | null = new Headers(init.headers).get("Authorization");
+    this.tokens.add(token);
+    const id: string | undefined = /^\/(?<id>[^/]+)\/events$/.exec(path)?.groups?.["id"];
+    const request: string = init.method === "POST" ? "create" : Object.isUndefined(id) ? "list" : "open";
+    const body: { readonly resource_url: string } | null = request === "create" ? JSON.parse(String(init.body)) : null;
+    this.requests.push(Object.isNull(body) ? Object.isUndefined(id) ? request : `${request} ${id}` : `${request} ${body.resource_url.replace("https://github.com/", "")}`);
+    const refusal = this.refusals.find(t => t.request === request);
+    if (!Object.isUndefined(refusal)) {
+      this.refusals.splice(this.refusals.indexOf(refusal), 1);
+      return Promise.resolve(refusal.answer);
+    }
+    const refused: RefusedRequest | undefined = this.refusedTokens.get(String(token));
+    if (!Object.isUndefined(refused))
+      return Promise.resolve(refused.answer);
+    if (this.failing.has(request))
+      return Promise.resolve(new Response(null, { status: 500 }));
+    if (!Object.isNull(body))
+      return Promise.resolve(FakeGitHub.json(this.add(body.resource_url), 201));
+    return Promise.resolve(Object.isUndefined(id) ? FakeGitHub.json({ subscriptions: this.subscriptions }) : this.open(id));
+  };
+
+  public add(address: string, types: readonly string[] = this.types, lasts: number = FakeEvents.day): ISubscriptionJson {
+    const subscription: ISubscriptionJson = { id: `s${this.subscriptions.length + 1}`, resource_url: address, event_types: types,
+      expires_at: new Date(Date.now() + lasts).toISOString() };
+    this.subscriptions.push(subscription);
+    return subscription;
+  }
+
+  public refuse(request: string, status: number, headers: Readonly<Record<string, string>> = {}): void {
+    this.refusals.push(new RefusedRequest(request, status, headers));
+  }
+
+  public async sendAsync(id: string, text: string): Promise<void> {
+    this.streams.get(id)?.enqueue(new TextEncoder().encode(text));
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  public async endAsync(id: string): Promise<void> {
+    this.streams.get(id)?.close();
+    this.streams.delete(id);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  public count(request: string): number {
+    return this.requests.filter(t => t.startsWith(request)).length;
+  }
+
+  private open(id: string): Response {
+    if (!Object.isNull(this.ending))
+      return new Response(this.ending, { headers: { "Content-Type": "text/event-stream" } });
+    const stream: ReadableStream<Uint8Array> = new ReadableStream({
+      start: controller => void this.streams.set(id, controller),
+      cancel: () => void this.streams.delete(id)
+    });
+    return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+  }
+}

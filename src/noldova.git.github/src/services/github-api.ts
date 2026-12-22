@@ -24,6 +24,7 @@ export class GitHubApi {
   private readonly fetcher: Fetcher;
   private readonly answers: Map<string, Map<string, CachedAnswer>> = new Map();
   private readonly limits: Map<string, RateLimitWindow> = new Map();
+  private readonly outdated: Map<string, number> = new Map();
 
   public constructor(fetcher: Fetcher) {
     this.fetcher = fetcher;
@@ -39,7 +40,7 @@ export class GitHubApi {
     const cached: CachedAnswer | undefined = answers.get(url);
     const now: number = Date.now();
     const isNearLimit: boolean = this.limits.get(token)?.isNearAt(now, Resources.nearLimitFloor) ?? false;
-    if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor))
+    if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && cached.readAt > this.outdatedAt(url)))
       return this.reuse(url, cached, cached.readAt, token);
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;
@@ -74,6 +75,10 @@ export class GitHubApi {
       throw GitHubApi.failure(FailureCode.Conflict, Resources.refusedPullRequestMessage);
     }
     return GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
+  }
+
+  public outdate(host: string, path: string): void {
+    this.outdated.set((Resources.formatApiUrl(host) + path).toLowerCase(), Date.now());
   }
 
   public async queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal): Promise<JsonReader> {
@@ -122,6 +127,16 @@ export class GitHubApi {
         throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
       throw error;
     }
+  }
+
+  private outdatedAt(url: string): number {
+    const address: string = url.toLowerCase();
+    let latest: number = 0;
+    for (const [prefix, at] of this.outdated) {
+      if (address === prefix || address.startsWith(prefix + Resources.repositoryPathSeparator))
+        latest = Math.max(latest, at);
+    }
+    return latest;
   }
 
   private noteLimit(token: string, response: Response): void {
@@ -187,7 +202,7 @@ export class GitHubApi {
     return !Object.isNull(url) && url.origin === new URL(base).origin && url.username.length === 0 && url.password.length === 0 ? url : null;
   }
 
-  private static headersOf(token: string): Record<string, string> {
+  public static headersOf(token: string): Record<string, string> {
     return {
       [Resources.acceptHeader]: Resources.gitHubJsonType, [Resources.authorizationHeader]: Resources.formatBearer(token), [Resources.userAgentHeader]: Resources.userAgent,
       [Resources.apiVersionHeader]: Resources.apiVersion
@@ -234,16 +249,21 @@ export class GitHubApi {
     return error;
   }
 
-  private static isRateLimited(response: Response): boolean {
+  public static isRateLimited(response: Response): boolean {
     return response.status === Resources.tooManyRequestsStatus
       || response.status === Resources.forbiddenStatus && (response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining
         || response.headers.has(Resources.retryAfterHeader));
   }
 
-  private static limitedUntilOf(response: Response): number | null {
+  public static retryAtOf(response: Response): number | null {
     const after: number = Number(response.headers.get(Resources.retryAfterHeader) ?? "");
-    if (Number.isSafeInteger(after) && after > 0)
-      return Date.now() + after * Resources.millisecondsPerSecond;
+    return Number.isSafeInteger(after) && after > 0 ? Date.now() + after * Resources.millisecondsPerSecond : null;
+  }
+
+  public static limitedUntilOf(response: Response): number | null {
+    const retryAt: number | null = GitHubApi.retryAtOf(response);
+    if (!Object.isNull(retryAt))
+      return retryAt;
     const reset: number = Number(response.headers.get(Resources.rateLimitResetHeader) ?? "");
     return Number.isSafeInteger(reset) && reset > 0 ? reset * Resources.millisecondsPerSecond : null;
   }

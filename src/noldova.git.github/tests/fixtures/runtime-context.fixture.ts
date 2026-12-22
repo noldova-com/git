@@ -12,6 +12,7 @@ import { EventChannel, type IMethodHandler, ServiceMissingException, ServiceType
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
 import { KeptSecrets } from "./fake-github.fixture.ts";
+import { SentEvent } from "./sent-event.fixture.ts";
 import { ServedTools } from "./served-tools.fixture.ts";
 
 export class RuntimeContext {
@@ -21,13 +22,17 @@ export class RuntimeContext {
   public readonly methods: Map<string, IMethodHandler> = new Map();
   public readonly services: Map<string, object> = new Map();
   public readonly events: Map<string, JsonValue[]> = new Map();
+  public readonly sent: SentEvent[] = [];
 
   public constructor() {
     this.fake.answer("registerMethod", (name, handler) => void this.methods.set(name, handler));
     this.fake.answer("declareEvent", name => {
       const published: JsonValue[] = [];
       this.events.set(name, published);
-      return new EventChannel(payload => published.push(payload), () => this.events.delete(name));
+      return new EventChannel((payload, connection, window) => {
+        published.push(payload);
+        this.sent.push(new SentEvent(name, connection, window));
+      }, () => this.events.delete(name));
     });
     this.fake.answer("getService", (name, type) => {
       const service: object | undefined = this.services.get(name);
@@ -38,7 +43,7 @@ export class RuntimeContext {
       return service;
     });
     this.fake.beStrict();
-    this.fake.allow("publishService");
+    this.fake.allow("publishService", "onClientClosed");
     this.fake.log.allow("write");
     this.fake.appWindows.allow("onChanged");
   }

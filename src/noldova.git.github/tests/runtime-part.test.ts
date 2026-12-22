@@ -11,18 +11,20 @@ import assert from "node:assert/strict";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, SecretFailureReason, ShellClients } from "@noldova/desktop.protocol";
-import { MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
+import { ClientClosure, MethodFailureException, RequestContext, ToolFailure, ToolFailureCode } from "@noldova/desktop.runtime";
 import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@noldova/git.github.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
-  HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestBatch,
-  HostPullRequestBatchEntry, HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList,
-  HostReviewRequestList, HostRun, HostSignIn, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestHeadsQuery, PullRequestReadFailure,
-  ReferenceKind, RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+  HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostPerson, HostPullRequestBatch, HostPullRequestBatchEntry,
+  HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList,
+  HostRun, HostSignIn, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
+  RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
+import { KeptSignIn } from "../src/models/kept-sign-in.ts";
 import { GitHubAccess } from "../src/services/github-access.ts";
+import { FakeEvents } from "./fixtures/fake-events.fixture.ts";
 import { FakeGitHub, KeptSecrets, linesOf } from "./fixtures/fake-github.fixture.ts";
 import { FakeRepositories, statusOf } from "./fixtures/fake-tools.fixture.ts";
 import { MockClock } from "./fixtures/mock-clock.fixture.ts";
@@ -106,6 +108,35 @@ describe("RuntimePart", () => {
     assert.deepEqual(repositories.folders, ["/home/monalisa/hello-world"]);
   });
 
+  it("follows a window's pull requests, tells that window what is live and what changed, and stops when the window closes and on deactivation", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeEvents();
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => url.includes("event-subscriptions") ? github.fetch(url, init) : Promise.reject(new TypeError("fetch failed")));
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify(new KeptSignIn("gho_token", new HostAccount("octocat", null, null, ["repo"])).toJson()));
+    const reference = new HostReference("git-github", "octocat", "hello-world", 1);
+    const follow = new PullRequestFollow("panel", [reference]).toJson();
+
+    await part.activateAsync(context.fake);
+    const first = await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const second = await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
+    const refused = await Calls.callAsync(context, "git-github.followPullRequests", follow).catch(Calls.failureOf);
+    const events = ["git-github.livePullRequestsChanged", "git-github.pullRequestsChanged"].map(t => context.events.get(t));
+    await context.fake.raiseClientClosedAsync(new ClientClosure(1, 7));
+    await vi.advanceTimersByTimeAsync(0);
+    const open: number = github.streams.size;
+    await part.deactivateAsync();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const list = { references: [reference.toJson()] };
+    assert.deepEqual([first, second, events], [{ references: [] }, list, [[list], [list]]]);
+    assert.deepEqual(context.sent.filter(t => t.name.includes("ullRequests")).map(t => [t.name, t.connection, t.window]), [["git-github.livePullRequestsChanged", 1, 7], ["git-github.pullRequestsChanged", 1, 7]]);
+    assert.deepEqual(refused, [FailureCode.Unauthorized, "Only a window can follow pull requests."]);
+    assert.deepEqual([open, github.streams.size], [1, 0]);
+  });
+
   it("serves the sign-in through its methods and publishes each change on its event, asking GitHub with the global fetch", async () => {
     MockClock.use(1_800_000_000_000);
     const github = new FakeGitHub();
@@ -125,7 +156,7 @@ describe("RuntimePart", () => {
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
       "git-github.readPullRequestBatch", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
-      "git-github.createPullRequest", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
+      "git-github.createPullRequest", "git-github.followPullRequests", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson()]);
     assert.deepEqual([context.events.get("git-github.signInChanged"), github.urls()], [[waiting, HostSignIn.signedOut().toJson()], ["https://github.com/login/device/code"]]);
@@ -206,6 +237,38 @@ describe("RuntimePart", () => {
     assert.deepEqual([used, read, offHost, forgotten], [{ account: 2, isNamedByRemote: true }, { account: 2, isNamedByRemote: true },
       [{ account: null }, { account: null }, { account: null }], { account: 1 }]);
     assert.deepEqual(repositories.userReads, [["/home/monalisa/hello-world", "origin"], ["/home/monalisa/hello-world", "origin"]]);
+  });
+
+  it("follows a pull request with the account picked for its repository, and with the one its checkout's remote names, as soon as each is chosen", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeEvents();
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => url.includes("event-subscriptions") ? github.fetch(url, init) : Promise.reject(new TypeError("fetch failed")));
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    context.services.set("git.repositories", repositories);
+    repositories.users.set("origin", "octocat");
+    const follow = new PullRequestFollow("panel", [new HostReference("git-github", "octocat", "hello-world", 1)]).toJson();
+    const used: string[][] = [];
+    const settleAsync = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(0);
+      used.push([...github.tokens].map(String));
+      github.tokens.clear();
+    };
+
+    await part.activateAsync(context.fake);
+    await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
+    await settleAsync();
+    await Calls.callAsync(context, "git-github.pickAccount", { host: "github.com", path: "octocat/hello-world", account: 2 });
+    await settleAsync();
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 7);
+    await settleAsync();
+    await part.deactivateAsync();
+
+    assert.deepEqual(used, [["Bearer gho_octocat"], ["Bearer gho_hubot"], ["Bearer gho_octocat"]]);
   });
 
   it("connects a GitHub Enterprise account with a window's token, answers a second connect of it as already kept, and refuses a request that isn't "

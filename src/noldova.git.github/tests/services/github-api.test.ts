@@ -44,6 +44,24 @@ describe("GitHubApi", () => {
       ["Bearer gho_token", "application/vnd.github+json", null]);
   });
 
+  it("asks GitHub again within the minute for an outdated repository's answers, also for one asked for before that, and for no other's", async () => {
+    const github = new FakeGitHub();
+    const other: string = "/repos/octocat/hello-world-2/issues/1";
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), ApiOutcome.tagged(issue, "\"b\""), new Response(null, { status: 304 }), new Response(null, { status: 304 }));
+    const api = new GitHubApi(github.fetch);
+
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    await api.getAsync("github.com", other, "gho_token", signal);
+    api.outdate("github.com", "/repos/Octocat/Hello-World");
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    vi.advanceTimersByTime(1);
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    await api.getAsync("github.com", "/repos/octocat/hello-world/issues/1", "gho_token", signal);
+    await api.getAsync("github.com", other, "gho_token", signal);
+
+    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, null, "\"a\"", "\"a\""]);
+  });
+
   it("asks GitHub again within the minute for a fresh read, with the kept answer's tag, reusing it only when GitHub says nothing changed", async () => {
     const github = new FakeGitHub();
     const changed = { ...issue, title: "Found a bug, again" };
