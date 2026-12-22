@@ -19,6 +19,7 @@ import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { AccountSearch } from "../models/account-search.ts";
+import { CheckRunState } from "../models/check-run-state.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { NewestItems } from "../models/newest-items.ts";
 import type { RemoteUser } from "../models/remote-user.ts";
@@ -683,11 +684,11 @@ export class GitHubReads {
   }
 
   private static runOf(reference: HostActivityReference, run: JsonReader, jobs: readonly JsonReader[], avatar: string | null): HostRun {
-    const state: CheckState = GitHubReads.stateOf(run);
+    const state: CheckState = CheckRunState.of(run);
     const actor: JsonReader | null = run.readNullableObject(Resources.actorField);
     const startedAt: number = Date.parse(run.readString(Resources.runStartedAtField));
     const isFinished: boolean = state !== CheckState.Queued && state !== CheckState.Running;
-    const states: readonly CheckState[] = jobs.map(GitHubReads.stateOf);
+    const states: readonly CheckState[] = jobs.map(t => CheckRunState.of(t));
     return new HostRun(reference, run.readNonBlankString(Resources.nameField), state, run.readString(Resources.htmlUrlField),
       Object.isNull(actor) ? null : new HostPerson(actor.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(actor)),
       run.readNullableString(Resources.headBranchField), run.readString(Resources.headShaField), startedAt,
@@ -716,28 +717,17 @@ export class GitHubReads {
     return Object.isNull(user) ? null : user.readNullableString(Resources.avatarUrlField);
   }
 
-  private static stateOf(run: JsonReader): CheckState {
-    const status: string = run.readString(Resources.statusField);
-    return status !== Resources.completedCheckStatus ? (status === Resources.runningCheckStatus ? CheckState.Running : CheckState.Queued)
-      : GitHubReads.conclusionOf(run.readString(Resources.conclusionField));
-  }
-
   private static personOf(user: JsonReader): HostPerson {
     return new HostPerson(user.readNonBlankString(Resources.loginField), null, GitHubReads.profileOf(user));
   }
 
   private static checkOf(run: JsonReader): HostCheck {
-    return new HostCheck(run.readNonBlankString(Resources.nameField), GitHubReads.stateOf(run), run.readNullableString(Resources.htmlUrlField));
+    return new HostCheck(run.readNonBlankString(Resources.nameField), CheckRunState.of(run), run.readNullableString(Resources.htmlUrlField));
   }
 
   private static reviewOf(review: JsonReader): ReviewVerdict {
     const login: string | null = review.readNullableObject(Resources.userField)?.readString(Resources.loginField) ?? null;
     const isReviewer: boolean = Resources.reviewerAssociations.includes(review.readString(Resources.authorAssociationField));
     return new ReviewVerdict(isReviewer ? login : null, review.readString(Resources.stateField));
-  }
-
-  private static conclusionOf(conclusion: string): CheckState {
-    return Resources.succeededConclusions.includes(conclusion) ? CheckState.Succeeded
-      : Resources.neutralConclusions.includes(conclusion) ? CheckState.Neutral : CheckState.Failed;
   }
 }

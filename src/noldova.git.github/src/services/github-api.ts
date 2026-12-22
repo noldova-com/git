@@ -7,13 +7,14 @@
  */
 
 import "@noldova/context.core";
-import { JsonException, JsonReader } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { HostingNames, HostingProtocolException } from "@noldova/git.hosting.protocol";
 
 import { GitHubUnreachableException } from "../exceptions/github-unreachable.exception.ts";
 import { CachedAnswer } from "../models/cached-answer.ts";
+import { GraphAnswer } from "../models/graph-answer.ts";
 import { RateLimitWindow } from "../models/rate-limit-window.ts";
 import { Resources } from "../resources.ts";
 import type { Fetcher } from "../types/fetcher.ts";
@@ -73,6 +74,20 @@ export class GitHubApi {
       throw GitHubApi.failure(FailureCode.Conflict, Resources.refusedPullRequestMessage);
     }
     return GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
+  }
+
+  public async queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal): Promise<JsonReader> {
+    const response: Response = await this.fetchAsync(Resources.graphUrl, {
+      method: Resources.postMethod,
+      headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
+      body: JSON.stringify({ query, variables })
+    }, signal);
+    const until: number | null = GitHubApi.limitedUntilOf(response);
+    const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
+    const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
+    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
+      throw GitHubApi.rateLimited(until);
+    return answer;
   }
 
   public keepOnly(isHeld: (token: string) => boolean): void {
