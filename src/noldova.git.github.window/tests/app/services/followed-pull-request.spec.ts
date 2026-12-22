@@ -121,10 +121,10 @@ describe("FollowedPullRequest", () => {
     row.answerAsync = () => new Promise<JsonValue>(resolve => {
       release = resolve;
     });
-    await row.showAsync(FollowedRow.referenceTo(8));
     vi.spyOn(HostReferenceList, "fromJson").mockImplementationOnce(() => {
       throw new RangeError("Unexpected.");
     });
+    await row.showAsync(FollowedRow.referenceTo(8));
     row.answerAsync = () => Promise.resolve(FollowedRow.listOf());
     await row.showAsync(null);
     release(FollowedRow.listOf());
