@@ -17,12 +17,14 @@ import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RemoteReader } from "../../src/services/remote.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("RemoteReader", () => {
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
@@ -30,16 +32,17 @@ describe("RemoteReader", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     reader = new RemoteReader(new ProgramRunner(supervisor.context));
   });

@@ -19,12 +19,14 @@ import { UnreadableOutputException } from "../../src/exceptions/unreadable-outpu
 import { MessageReferenceReader } from "../../src/services/message-reference.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("MessageReferenceReader", () => {
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
@@ -36,6 +38,7 @@ describe("MessageReferenceReader", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
     await commitAsync(template, "Read local times", "Closes AB#7402 and AB#7531, then AB#7402 again.");
     await template.runGitAsync(["switch", "--quiet", "--create", "side"]);
     await commitAsync(template, "Fold tag case AB#7532", "See https://dev.azure.com/fabrikam/_workitems/AB#9, src/AB#7, xAB#6, AB#5a, AB#0 and AB#12345678901.");
@@ -45,13 +48,13 @@ describe("MessageReferenceReader", () => {
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     reader = new MessageReferenceReader(new ProgramRunner(supervisor.context));
   });

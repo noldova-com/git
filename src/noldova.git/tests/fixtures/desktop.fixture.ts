@@ -7,27 +7,23 @@
  */
 
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { mkdir } from "node:fs/promises";
 import { Writable } from "node:stream";
 
 import "@noldova/context.core";
-import { DataDirectory, EventChannel, type IMethodHandler, ModuleDatabase, type OwnedProcess, OwnershipLock, PermissionCenter, ProcessRequest, ProcessSupervisor, ShellDatabase,
-  ShellMigrations, ToolDescriptor, ToolRegistry, WorkTracker } from "@noldova/desktop.runtime";
+import { EventChannel, type IMethodHandler, type OwnedProcess, PermissionCenter, ProcessRequest, ProcessSupervisor, ToolDescriptor, ToolRegistry,
+  WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/git.protocol";
 
-import { WorktreeTable } from "../../src/services/worktree-table.ts";
+import { DesktopStorage } from "./desktop-storage.fixture.ts";
 
 export class DesktopFixture {
-  private static readonly MODULE: string = "git";
+  private static readonly MODULE: string = DesktopStorage.MODULE;
   private static readonly ISOLATION: Readonly<Record<string, string>> = { GIT_CONFIG_NOSYSTEM: "1" };
   private static readonly TOOLS: readonly string[] = DesktopFixture.readTools();
-  private readonly folder: string;
-  private readonly lock: OwnershipLock;
-  private readonly shell: ShellDatabase;
-  private readonly database: ModuleDatabase;
+  private readonly storage: DesktopStorage;
+  private readonly isStorageShared: boolean;
   private readonly processes: ProcessSupervisor;
   private readonly added: Readonly<Record<string, string>>;
   private readonly running: Set<Promise<void>> = new Set();
@@ -51,18 +47,14 @@ export class DesktopFixture {
   public readonly context: FakeRuntimePartContext;
 
   private constructor(
-    folder: string,
-    lock: OwnershipLock,
-    shell: ShellDatabase,
-    database: ModuleDatabase,
+    storage: DesktopStorage,
+    isStorageShared: boolean,
     environment: Readonly<Record<string, string>>,
     added: Readonly<Record<string, string>>) {
-    this.folder = folder;
-    this.lock = lock;
-    this.shell = shell;
-    this.database = database;
+    this.storage = storage;
+    this.isStorageShared = isStorageShared;
     this.added = added;
-    this.workFolder = path.join(folder, "work", DesktopFixture.MODULE);
+    this.workFolder = storage.workFolder;
     this.registry = this.createRegistry();
     const diagnostics = new Writable({
       write: (chunk: unknown, _encoding, done): void => {
@@ -70,19 +62,18 @@ export class DesktopFixture {
         done();
       }
     });
-    this.processes = ProcessSupervisor.create(shell, process.platform, environment, diagnostics);
+    this.processes = ProcessSupervisor.create(storage.shell, process.platform, environment, diagnostics);
     this.context = this.createContextOn(this.registry);
     this.context.answer("registerMethod", (name, handler) => void this.methods.set(name, handler));
     this.context.answer("publishService", (name, service) => void this.services.set(name, service));
   }
 
   public static async createAsync(environment: Readonly<Record<string, string>>, added: Readonly<Record<string, string>> = {}): Promise<DesktopFixture> {
-    const folder = await mkdtemp(path.join(tmpdir(), "git-desktop-"));
-    const directory = new DataDirectory(folder);
-    const lock = OwnershipLock.acquire(directory);
-    const shell = await ShellDatabase.openAsync(lock, ShellMigrations.all);
-    const database = await ModuleDatabase.openAsync(directory, DesktopFixture.MODULE, [WorktreeTable.migration]);
-    return new DesktopFixture(folder, lock, shell, database, environment, added);
+    return new DesktopFixture(await DesktopStorage.createAsync(), false, environment, added);
+  }
+
+  public static createOn(storage: DesktopStorage, environment: Readonly<Record<string, string>>): DesktopFixture {
+    return new DesktopFixture(storage, true, environment, {});
   }
 
   public createContext(): FakeRuntimePartContext {
@@ -116,10 +107,7 @@ export class DesktopFixture {
   public async disposeAsync(): Promise<void> {
     await this.settleAsync();
     await this.processes.stopAllAsync();
-    this.database.close();
-    this.shell.close();
-    this.lock.release();
-    await rm(this.folder, { recursive: true, force: true });
+    await (this.isStorageShared ? this.storage.clearAsync() : this.storage.disposeAsync());
   }
 
   private createContextOn(registry: ToolRegistry): FakeRuntimePartContext {
@@ -132,10 +120,10 @@ export class DesktopFixture {
     });
     context.answer("beginWork", description => this.work.begin(description));
     context.answer("declareEvent", name => new EventChannel((payload, connection, window) => this.publish(name, connection, window, payload), () => {}));
-    context.database.answer("read", this.database.read.bind(this.database));
-    context.database.answer("readAll", this.database.readAll.bind(this.database));
-    context.database.answer("run", this.database.run.bind(this.database));
-    context.database.answer("transaction", this.database.transaction.bind(this.database));
+    context.database.answer("read", this.storage.database.read.bind(this.storage.database));
+    context.database.answer("readAll", this.storage.database.readAll.bind(this.storage.database));
+    context.database.answer("run", this.storage.database.run.bind(this.storage.database));
+    context.database.answer("transaction", this.storage.database.transaction.bind(this.storage.database));
     context.tools.answer("register", (descriptor, handler) =>
       registry.register(DesktopFixture.MODULE, new ToolDescriptor(descriptor, DesktopFixture.TOOLS), handler, DesktopFixture.TOOLS, context.log));
     context.beStrict();

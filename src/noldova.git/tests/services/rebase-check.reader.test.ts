@@ -17,6 +17,7 @@ import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { RebaseCheckReader } from "../../src/services/rebase-check.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
@@ -28,6 +29,7 @@ interface IPlannedStep {
 
 describe("RebaseCheckReader", () => {
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
@@ -36,6 +38,7 @@ describe("RebaseCheckReader", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
     await template.runGitAsync(["switch", "--quiet", "--create", "feature"]);
     await template.writeAsync("a.txt", "feature a\n");
     await template.runGitAsync(["commit", "--quiet", "-am", "Change a"]);
@@ -53,13 +56,13 @@ describe("RebaseCheckReader", () => {
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
     reader = new RebaseCheckReader(runner, new GitVersionReader(runner), new FilterOptionsReader(runner));
