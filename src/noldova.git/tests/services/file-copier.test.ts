@@ -30,22 +30,20 @@ describe("FileCopier", () => {
   let file: string;
   let copy: string;
 
-  // Copies as cp does, clears nothing, and lists each file with the mark after its mode and its entry; ls fails where one of them is null.
-  const copyingAndListing = (markOf: (target: string) => string | null, entryOf: (target: string) => string | null): ScriptedPrograms =>
+  // Copies as cp does, clears nothing, and lists each file with the line given for it; ls fails where one is null.
+  const copyingAndListing = (lineOf: (target: string) => string | null): ScriptedPrograms =>
     new ScriptedPrograms(async (program, files) => {
       if (program === "/bin/cp")
         await Promise.all(files.slice(1).map(t => copyFile(file, t)));
       if (program !== "/bin/ls")
         return ScriptedProcess.succeed();
-      const listed = files.map(t => [markOf(t), entryOf(t)]);
-      if (listed.flat().includes(null))
-        return ScriptedProcess.fail();
-      return ScriptedProcess.succeed(listed.map(([mark, entry]) => `-rw-r--r--${mark} 1 a${entry}\n`).join(""));
+      const lines = files.map(lineOf);
+      return lines.includes(null) ? ScriptedProcess.fail() : ScriptedProcess.succeed(lines.join(""));
     });
+  const listed = (mark: string, entry: string): string => `-rw-r--r--${mark} 1 a${entry}\n`;
   // Copies with each of the programs, all at once.
   const copyWithAsync = (platform: NodeJS.Platform, programs: readonly ScriptedPrograms[]): Promise<readonly boolean[]> =>
     Promise.all(programs.map((t, index) => new FileCopier(t, platform).copyAsync(file, path.join(path.dirname(file), `copies${index}`, "a.txt"))));
-  const nothing = (): string => "";
   const isFile = (target: string): boolean => target.endsWith("a.txt");
   const isCopy = (target: string): boolean => isFile(target) && target.includes("copies");
   const isSource = (target: string): boolean => isFile(target) && !target.includes("copies");
@@ -65,7 +63,7 @@ describe("FileCopier", () => {
   });
 
   test("asks the system's cp for everything the file keeps, with the paths after --, on Linux and macOS", async () => {
-    const programs = copyingAndListing(nothing, nothing);
+    const programs = copyingAndListing(() => listed("", ""));
     const folder = path.dirname(copy);
 
     assert.deepEqual([await new FileCopier(programs, "linux").copyAsync(file, copy), await readFile(copy, "utf8")], [true, "a\n"]);
@@ -77,17 +75,16 @@ describe("FileCopier", () => {
 
   test("says so on macOS when the copy's access control list isn't the file's, when its folder keeps one, or when one can't be read", async () => {
     const entries = [isFile, isCopy, isSource, (target: string): boolean => !isFile(target)]
-      .map(hasEntry => (target: string): string => hasEntry(target) ? "\n 0: group:everyone allow read" : "");
+      .map(hasEntry => (target: string): string => listed("", hasEntry(target) ? "\n 0: group:everyone allow read" : ""));
 
-    const copied = await copyWithAsync("darwin", [...entries, (): null => null].map(t => copyingAndListing(nothing, t)));
+    const copied = await copyWithAsync("darwin", [...entries, (): null => null].map(copyingAndListing));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
 
   test("says so on Linux when the file or its copy has an access control list, or ls fails, and not for a security context", async () => {
-    const marks = [(): string => ".", (target: string): string => isSource(target) ? "+" : "", (target: string): string => isCopy(target) ? "+" : "", (): string => "+",
-      (): null => null];
-    const copied = await copyWithAsync("linux", marks.map(t => copyingAndListing(t, nothing)));
+    const marked = [isSource, isCopy, (): boolean => true].map(hasMark => (target: string): string => listed(hasMark(target) ? "+" : "", ""));
+    const copied = await copyWithAsync("linux", [(): string => listed(".", ""), ...marked, (): null => null].map(copyingAndListing));
 
     assert.deepEqual(copied, [true, false, false, false, false]);
   });
