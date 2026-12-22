@@ -355,7 +355,7 @@ describe("GitDiffDocumentComponent", () => {
 
   it("moves to the next and the previous change from its buttons, disabled until the diff shows", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, ["git.fileTexts"]);
-    await Wait.until(() => screen.element.querySelectorAll(".actions button").length === 4);
+    await Wait.until(() => screen.element.querySelectorAll(".actions button").length === 5);
     const before: readonly boolean[] = [screen.find<HTMLButtonElement>(".previous").disabled, screen.find<HTMLButtonElement>(".next").disabled];
     await screen.held.answerAsync("git.fileTexts", changed.toJson());
     await screen.untilEditorAsync();
@@ -839,7 +839,7 @@ describe("GitDiffDocumentComponent", () => {
     expect([screen, second].map(t => t.texts(".count"))).toEqual([["0 changes"], ["0 changes"]]);
   });
 
-  it("wraps the long lines of every open diff at a press of Wrap lines, whose pressed state and name follow, and unwraps them at the next", async () => {
+  it("wraps the long lines of every open diff at a press of Wrap lines, also of one out of view then, whose pressed state and name follow, and unwraps them at the next", async () => {
     localStorage.removeItem("git.diffWrapsLines");
     onTestFinished(() => localStorage.removeItem("git.diffWrapsLines"));
     const long: string = "word ".repeat(400);
@@ -848,12 +848,15 @@ describe("GitDiffDocumentComponent", () => {
     const rows = (t: Screen): number => t.element.querySelectorAll(".nol-code-editor-line").length;
     const buttons = (): readonly unknown[] => [screen, second].map(t => [t.find(".wrap").getAttribute("aria-pressed"), t.find(".wrap").getAttribute("aria-label")]);
     await Promise.all([screen.untilEditorAsync(), second.untilEditorAsync()]);
-    await Wait.until(() => [screen, second].every(t => rows(t) === 6));
+    await Wait.until(() => rows(second) === 6);
     const off: readonly unknown[] = buttons();
-    screen.find(".wrap").click();
-    await Wait.until(() => [screen, second].every(t => rows(t) > 6));
-    const on: readonly unknown[] = buttons();
     second.find(".wrap").click();
+    await Wait.until(() => rows(second) > 6);
+    onTestFinished(() => screen.element.remove());
+    document.body.append(screen.element);
+    await Wait.until(() => rows(screen) > 6);
+    const on: readonly unknown[] = buttons();
+    screen.find(".wrap").click();
     await Wait.until(() => [screen, second].every(t => rows(t) === 6));
 
     expect([off, on, buttons()]).toEqual([[["false", "Wrap lines"], ["false", "Wrap lines"]], [["true", "Don't wrap lines"], ["true", "Don't wrap lines"]],

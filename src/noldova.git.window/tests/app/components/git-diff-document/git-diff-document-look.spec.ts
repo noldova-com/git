@@ -125,7 +125,8 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
-    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await Wait.until(() => !Object.isNull(element.querySelector(".count")) && !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
     const current: HTMLElement | undefined = labels.at(-1);
     const more: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-more"));
