@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git",
-  "version": "0.0.60",
+  "version": "0.0.61",
   "private": true,
   "type": "module",
   "license": "MIT",

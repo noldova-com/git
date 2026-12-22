@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.61
+
+- The pull request row of the Git view follows its pull request on `github.com` by GitHub's events, where the account has access to GitHub Event Streams. A finished check, a push, a review or a merge shows moments after it happens, also when no check ran before. The timer stays as it was, since GitHub sends no event for a check that starts, and without access nothing changes (#711, #658).
+
 ## 0.0.60
 
 - `HostPullRequestHeads`, the answer of `git-github.readPullRequestHeads` and `git-azure-devops.readPullRequestHeads`, has `isVisible`. It's false when the host doesn't show the repository to the account that read it, or when no signed-in account belongs to its Azure DevOps organization. Such a repository used to look like one without open pull requests. The answer holds the field only when it's false, and a 0.0.59 reader refuses that answer, so an app that reads this list moves the protocol packages to 0.0.60 together with the modules (#708, #707).
