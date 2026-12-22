@@ -6,7 +6,7 @@
       @if (reference.title === null && title(); as words) {{{ ' ' }}<span [title]="words">{{ words }}</span>}
     }
     @else {
-      <a class="reference" [class.linked]="link() !== null" [href]="url" [attr.tabindex]="chipTabIndex()" (click)="activate($event, url)">{{ part.reference?.()?.reference ?? part.text }}</a>
+      <a class="reference nol-text-control" [class.linked]="link() !== null" [href]="url" [attr.tabindex]="chipTabIndex()" (click)="activate($event, url)">{{ part.reference?.()?.reference ?? part.text }}</a>
       @if (title(); as words) {{{ ' ' }}<span [title]="words">{{ words }}</span>}
     }
   } @else {

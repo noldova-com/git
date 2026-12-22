@@ -24,6 +24,7 @@ import { GitCommitView } from "../../../../src/app/models/git-commit-view.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
@@ -333,4 +334,28 @@ describe("GitCommitDetailComponent in the kit's look", () => {
       expect(buttons.every(t => t.right <= box(actions).right && t.left >= box(actions).left)).toBe(true);
       await page.screenshot({ element: view.element, path: `${screenshots}/git-commit-detail-no-ai-${mode}.png` });
     });
+
+  it.each([true, false])("keeps a focused link's ring whole in the pull request's title, as a chip: %s", async asChip => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    if (asChip)
+      onTestFinished(FocusRing.provideChips());
+    const row: GitPullRequestRow = new GitPullRequestRow("pull-212", "#212", "Follow renames", "https://example.invalid/pull/212", false, 2, 6, 0, 0, "fix/renames");
+    onTestFinished(GitPullRequests.provide(new FakeWindowPartContext(), {
+      claims: () => true, hostName: "GitHub", signInPage: "git-github.account", listFor: () => signal(null), refresh: () => undefined,
+      commitFor: () => signal(GitBranchPullRequest.of(row, GitPullRequestState.Merged, false))
+    }));
+    onTestFinished(() => GitViewing.showChanges(GitFixtures.folder));
+    GitViewing.show(new GitCommitView(GitFixtures.folder, commit));
+    const view: GitViewFixture = await GitViewFixture.renderCommitAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { remote: new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https) }).toJson(),
+      "git.diff": GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson(),
+      "git.commitDetail": new GitCommitDetail("c".repeat(40), "", "Sample Author", "author@example.com", "2026-11-20T14:02:00Z", false).toJson()
+    }, ".detail .files");
+    view.element.style.width = "32rem";
+    view.element.style.height = "40rem";
+    await view.waitForAsync(".pull-request-title a");
+    await view.fixture.whenStable();
+
+    expect([view.find(".pull-request-title a").matches("[nol-link-reference-chip]"), await FocusRing.measureAsync(view.find(".pull-request-title a"))]).toEqual([asChip, FocusRing.whole]);
+  });
 });

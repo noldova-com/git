@@ -82,8 +82,10 @@
   padding-left: 1.125rem;
 }
 
+/* What is drawn may leave the box by the room a focused link's ring takes, which stands outside its letters. */
 .result {
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: padding-box var(--nol-space-1);
   color: var(--nol-text);
   text-overflow: ellipsis;
 }

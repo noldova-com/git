@@ -12,7 +12,9 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { ConflictKind, FailureCode, FileState, GitRemote, type GitStatus, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
-import { describe, expect, it, vi } from "vitest";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitWorkspaceAcrossComponent } from "../../../../src/app/components/git-workspace-across/git-workspace-across.component.ts";
 import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
@@ -29,6 +31,7 @@ import { GitWorkspaceReview } from "../../../../src/app/models/git-workspace-rev
 import { GitWorkspaceReviews } from "../../../../src/app/models/git-workspace-reviews.ts";
 import { GitWorkspaceRow } from "../../../../src/app/models/git-workspace-row.ts";
 import { GitWorkspaceRun } from "../../../../src/app/models/git-workspace-run.ts";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
@@ -321,6 +324,20 @@ describe("GitWorkspaceAcrossComponent", () => {
     await panel.fixture.whenStable();
 
     expect([panel.texts(".needs .row"), panel.find(".review a").textContent?.trim()]).toEqual([["rate_review Review #9 Change 9 · a · kim Review"], "#9"]);
+  });
+
+  it.each([true, false])("keeps a focused link's ring whole in a review request, as a chip: %s", async asChip => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    if (asChip)
+      onTestFinished(FocusRing.provideChips());
+    onTestFinished(() => AppearanceFixture.reset());
+    const host: IGitPullRequests = { claims: () => true, hostName: "GitHub", signInPage: "github.account", listFor: () => signal(null), refresh: () => undefined };
+    const panel: Panel = Panel.render([rowOf("/work/a", statusOf("main", null))]);
+    panel.fixture.componentRef.setInput("reviews", new GitWorkspaceReviews([new GitWorkspaceReview(new GitPullRequestRow("9", "#9", "Change 9",
+      "https://github.com/example-owner/a/pull/9", false, 0, 0, 0, 0, "fix/y"), "/work/a", "a", host)], false));
+    await panel.fixture.whenStable();
+
+    expect([panel.find(".review a").matches("[nol-link-reference-chip]"), await FocusRing.measureAsync(panel.find(".review a"))]).toEqual([asChip, FocusRing.whole]);
   });
 
   it("says nothing needs the person when nothing does", async () => {
