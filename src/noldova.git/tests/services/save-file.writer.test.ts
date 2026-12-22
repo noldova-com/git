@@ -38,23 +38,23 @@ import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("SaveFileWriter", () => {
-  const shared: CleanUps = new CleanUps();
+  const fileCleanUps: CleanUps = new CleanUps();
   const cleanUps: CleanUps = new CleanUps();
   let template: RepositoryFixture;
   let supervisor: DesktopFixture;
   let repository: RepositoryFixture;
   let saving: FileSaving;
 
-  // One supervisor for the whole file: making and closing one waits for the disk about twelve times, so one for each test made the file slow on a slow disk.
+  // One supervisor for the whole file, since making and closing one waits for the disk about twelve times.
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
-    shared.add(() => template.disposeAsync());
+    fileCleanUps.add(() => template.disposeAsync());
     supervisor = await DesktopFixture.createAsync(template.supervisorEnvironment());
-    shared.add(() => supervisor.disposeAsync());
+    fileCleanUps.add(() => supervisor.disposeAsync());
   });
 
   afterAll(async () => {
-    await shared.runAsync();
+    await fileCleanUps.runAsync();
   });
 
   beforeEach(async () => {
