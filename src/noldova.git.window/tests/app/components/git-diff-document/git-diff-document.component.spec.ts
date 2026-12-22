@@ -443,7 +443,7 @@ describe("GitDiffDocumentComponent", () => {
     const mac: boolean = CoreConditions.platform.defaultValue === "mac";
 
     expect(tips).toEqual([mac ? "Previous change (⌥ArrowUp)" : "Previous change (Alt+ArrowUp)", mac ? "Next change (⌥ArrowDown)" : "Next change (Alt+ArrowDown)",
-      "Stage all changes in this file", "More actions"]);
+      "Wrap lines", "Stage all changes in this file", "More actions"]);
   });
 
   it("offers only Revert this change while the file changed on disk since the diff read it", async () => {
@@ -837,6 +837,27 @@ describe("GitDiffDocumentComponent", () => {
     await showAsync("0 changes");
 
     expect([screen, second].map(t => t.texts(".count"))).toEqual([["0 changes"], ["0 changes"]]);
+  });
+
+  it("wraps the long lines of every open diff at a press of Wrap lines, whose pressed state and name follow, and unwraps them at the next", async () => {
+    localStorage.removeItem("git.diffWrapsLines");
+    onTestFinished(() => localStorage.removeItem("git.diffWrapsLines"));
+    const long: string = "word ".repeat(400);
+    const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", `a\n${long}\n`, `b\n${long}\n`, false, false).toJson() });
+    const second: Screen = screen.openNext(true);
+    const rows = (t: Screen): number => t.element.querySelectorAll(".nol-code-editor-line").length;
+    const buttons = (): readonly unknown[] => [screen, second].map(t => [t.find(".wrap").getAttribute("aria-pressed"), t.find(".wrap").getAttribute("aria-label")]);
+    await Promise.all([screen.untilEditorAsync(), second.untilEditorAsync()]);
+    await Wait.until(() => [screen, second].every(t => rows(t) === 6));
+    const off: readonly unknown[] = buttons();
+    screen.find(".wrap").click();
+    await Wait.until(() => [screen, second].every(t => rows(t) > 6));
+    const on: readonly unknown[] = buttons();
+    second.find(".wrap").click();
+    await Wait.until(() => [screen, second].every(t => rows(t) === 6));
+
+    expect([off, on, buttons()]).toEqual([[["false", "Wrap lines"], ["false", "Wrap lines"]], [["true", "Don't wrap lines"], ["true", "Don't wrap lines"]],
+      [["false", "Wrap lines"], ["false", "Wrap lines"]]]);
   });
 
   it("opens the file from More actions, and shows it in its folder when the system won't open its kind", async () => {

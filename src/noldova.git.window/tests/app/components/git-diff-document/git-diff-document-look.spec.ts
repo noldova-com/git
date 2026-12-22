@@ -18,7 +18,7 @@ import { FailureCode, FileState, GitFileTexts } from "@noldova/git.protocol";
 import type {} from "@vitest/browser-playwright";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -80,7 +80,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-crumbs :is(.nol-address-bar-segment, .nol-address-bar-chevron)")];
     const boxes: readonly DOMRect[] = crumbs.map(t => Geometry.box(t));
     const count: DOMRect = Geometry.box(element.querySelector(".count"));
-    const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
+    const buttons: readonly DOMRect[] = [".previous", ".next", ".wrap", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const panes: readonly DOMRect[] = [...element.querySelectorAll(".nol-diff-editor-pane")].map(t => Geometry.box(t));
     const inOrder: boolean = buttons.every((t, i) => i === 0 ? t.left >= count.right : t.left >= (buttons[i - 1]?.right ?? 0));
@@ -93,7 +93,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
       crumbs.at(-1)?.getAttribute("aria-current"), crumbsInOrder, flat, element.querySelectorAll(".nol-address-bar-history").length])
       .toEqual([["src", "›", "app", "›", "total.ts"], "location", true, true, 0]);
     expect([Geometry.rem(head.height), Geometry.rem(bar.left - head.left), bar.right <= count.left, inOrder, level,
-      Geometry.rem(head.right - (buttons[3]?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
+      Geometry.rem(head.right - (buttons.at(-1)?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
       .toEqual([2, 0.75, true, true, true, true, 0, 0]);
     expect([panes.length, Geometry.rem((panes[0]?.left ?? 0) - diff.left), Geometry.rem(diff.right - (panes[1]?.right ?? 0)), Geometry.rem((panes[1]?.left ?? 0) - (panes[0]?.right ?? 0)) <= 0.25])
       .toEqual([2, 0, 0, true]);
@@ -174,6 +174,24 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["Staged −4", "Working tree +3 editable"]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-actions-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("keeps the two sides level row by row while Wrap lines is on, in %s mode", async mode => {
+    localStorage.removeItem("git.diffWrapsLines");
+    onTestFinished(() => localStorage.removeItem("git.diffWrapsLines"));
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const long: string = "a line long enough to take several rows in a pane of this width, whatever the font ".repeat(2);
+    const texts: GitFileTexts = new GitFileTexts("notes.md", `# Notes\nold ${long}\nsame\n${long}\nend\n`, `# Notes\nnew ${long}${long}\nsame\nadded ${long}\n${long}\nend\n`, false, false);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts);
+    const rows = (pane: number): readonly DOMRect[] => [...element.querySelectorAll(".nol-diff-editor-pane")[pane]?.querySelectorAll(".nol-code-editor-line") ?? []].map(t => Geometry.box(t));
+    const plain: number = rows(0).length;
+    element.querySelector<HTMLElement>(".wrap")?.click();
+    await Wait.until(() => rows(0).length > plain && rows(0).length === rows(1).length);
+    const right: readonly DOMRect[] = rows(1);
+
+    expect(rows(0).map((t, i) => Geometry.rem(t.top - (right[i]?.top ?? Number.NaN)))).toEqual(right.map(() => 0));
+
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-wrapped-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("shows the staged side read-only under the HEAD and Staged headers, in %s mode", async mode => {

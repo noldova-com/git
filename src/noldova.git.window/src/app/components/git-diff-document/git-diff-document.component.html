@@ -16,6 +16,8 @@ LICENSE file in the root directory of this source tree.
       [disabled]="view() === null" (click)="previous()"></button>
     <button nol-icon-button type="button" class="next" [icon]="resources.nextChangeIcon" [label]="resources.nextChangeLabel" [nolTooltip]="nextTip"
       [disabled]="view() === null" (click)="next()"></button>
+    <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrap.isOn()" [label]="wrapLabel()" [nolTooltip]="wrapLabel()"
+      [disabled]="view() === null" (click)="wrap.toggle()"></button>
     <span class="divider" aria-hidden="true"></span>
     <button nol-icon-button type="button" class="stage-file" [icon]="target().staged ? resources.unstageIcon : resources.stageIcon" [label]="stageFileLabel()"
       [nolTooltip]="stageFileLabel()" [disabled]="view() === null || !canStage()" (click)="stageFile()"></button>
@@ -49,5 +51,6 @@ LICENSE file in the root directory of this source tree.
   <p class="quiet">{{ resources.binaryDiffNote }}</p>
 } @else if (view(); as view) {
   <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
-    [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()" [actions]="view.actions" (action)="act(view, $event)" />
+    [wrap]="wrap.isOn()" [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()"
+    [actions]="view.actions" (action)="act(view, $event)" />
 }
