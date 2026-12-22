@@ -22,6 +22,7 @@ import type { IUntrustedText } from "../../src/interfaces/i-untrusted-text.ts";
 import { WorktreeService } from "../../src/services/worktree.service.ts";
 import { WorktreeTable } from "../../src/services/worktree-table.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { PermissionGateFixture } from "../fixtures/permission-gate.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
@@ -48,6 +49,7 @@ describe("WorktreeService", () => {
   const LOCK_REASON = "In use by the Git module; remove it through the app that made it.";
   const context = { scope: "project-1", sessionId: "session-1" };
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let desktop: DesktopFixture;
@@ -58,16 +60,17 @@ describe("WorktreeService", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    desktop = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => desktop.disposeAsync());
     runner = new ScriptedRunnerFixture(desktop.context);
     gate = new PermissionGateFixture();

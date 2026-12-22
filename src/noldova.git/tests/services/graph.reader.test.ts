@@ -20,12 +20,14 @@ import { GraphReader } from "../../src/services/graph.reader.ts";
 import { LogReader } from "../../src/services/log.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("GraphReader", () => {
   let template: RepositoryFixture;
+  let storage: DesktopStorage;
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
@@ -33,6 +35,7 @@ describe("GraphReader", () => {
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
     await template.runGitAsync(["switch", "--quiet", "--create", "side"]);
     await template.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Side", "--date=2030-01-01T00:00:00Z"]);
     await template.runGitAsync(["switch", "--quiet", "main"]);
@@ -41,13 +44,13 @@ describe("GraphReader", () => {
   });
 
   afterAll(async () => {
-    await template.disposeAsync();
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
   });
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
-    supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     reader = new GraphReader(new ProgramRunner(supervisor.context));
   });
