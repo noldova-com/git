@@ -18,7 +18,7 @@ import { FailureCode, FileState, GitFileTexts } from "@noldova/git.protocol";
 import type {} from "@vitest/browser-playwright";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -80,7 +80,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const crumbs: readonly Element[] = [...element.querySelectorAll(".nol-address-bar-crumbs :is(.nol-address-bar-segment, .nol-address-bar-chevron)")];
     const boxes: readonly DOMRect[] = crumbs.map(t => Geometry.box(t));
     const count: DOMRect = Geometry.box(element.querySelector(".count"));
-    const buttons: readonly DOMRect[] = [".previous", ".next", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
+    const buttons: readonly DOMRect[] = [".previous", ".next", ".wrap", ".stage-file", ".more"].map(t => Geometry.box(element.querySelector(t)));
     const diff: DOMRect = Geometry.box(element.querySelector(".diff"));
     const panes: readonly DOMRect[] = [...element.querySelectorAll(".nol-diff-editor-pane")].map(t => Geometry.box(t));
     const inOrder: boolean = buttons.every((t, i) => i === 0 ? t.left >= count.right : t.left >= (buttons[i - 1]?.right ?? 0));
@@ -93,7 +93,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
       crumbs.at(-1)?.getAttribute("aria-current"), crumbsInOrder, flat, element.querySelectorAll(".nol-address-bar-history").length])
       .toEqual([["src", "›", "app", "›", "total.ts"], "location", true, true, 0]);
     expect([Geometry.rem(head.height), Geometry.rem(bar.left - head.left), bar.right <= count.left, inOrder, level,
-      Geometry.rem(head.right - (buttons[3]?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
+      Geometry.rem(head.right - (buttons.at(-1)?.right ?? 0)) <= 0.75, Geometry.rem(diff.top - head.bottom), Geometry.rem(element.getBoundingClientRect().bottom - diff.bottom)])
       .toEqual([2, 0.75, true, true, true, true, 0, 0]);
     expect([panes.length, Geometry.rem((panes[0]?.left ?? 0) - diff.left), Geometry.rem(diff.right - (panes[1]?.right ?? 0)), Geometry.rem((panes[1]?.left ?? 0) - (panes[0]?.right ?? 0)) <= 0.25])
       .toEqual([2, 0, 0, true]);
@@ -125,7 +125,8 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
-    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await Wait.until(() => !Object.isNull(element.querySelector(".count")) && !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
     const current: HTMLElement | undefined = labels.at(-1);
     const more: DOMRect = Geometry.box(element.querySelector(".nol-address-bar-more"));
@@ -174,6 +175,28 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     expect([...element.querySelectorAll(".nol-diff-editor-header")].map(t => [...t.children].map(u => u.textContent).join(" "))).toEqual(["Staged −4", "Working tree +3 editable"]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-actions-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("stands each line beside its counterpart while Wrap lines is on, after a line that wraps higher on one side and after one only the other side has, in %s mode", async mode => {
+    localStorage.removeItem("git.diffWrapsLines");
+    onTestFinished(() => localStorage.removeItem("git.diffWrapsLines"));
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const long: string = "a line long enough to take several rows in a pane of this width, whatever the font ";
+    const texts: GitFileTexts = new GitFileTexts("notes.md", `# Notes\nold ${long}\nsame\n${long}\nend\n`, `# Notes\nnew ${long}${long}\nsame\nadded ${long}\n${long}\nend\n`, false, false);
+    const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts);
+    const rows = (pane: number): readonly DOMRect[] => [...element.querySelectorAll(".nol-diff-editor-pane")[pane]?.querySelectorAll(".nol-code-editor-line") ?? []].map(t => Geometry.box(t));
+    const plain: number = rows(0).length;
+    element.querySelector<HTMLElement>(".wrap")?.click();
+    await Wait.until(() => rows(0).length > plain && rows(0).length === rows(1).length);
+    const panes: readonly Element[] = [...element.querySelectorAll(".nol-diff-editor-pane")];
+    const numbers: readonly Element[] = [...panes[0]?.querySelectorAll(".nol-code-editor-line-number") ?? []];
+    const topOf = (line: number): number => Geometry.box(numbers.find(t => t.querySelector(".nol-code-editor-number")?.textContent.trim() === String(line)) ?? null).top;
+    const textAt = (pane: number, top: number): string | undefined => [...panes[pane]?.querySelectorAll(".nol-code-editor-line") ?? []].find(t => Geometry.rem(Geometry.box(t).top - top) === 0)?.textContent.slice(0, 11);
+
+    expect([1, 2, 3, 4, 5].map(t => [textAt(0, topOf(t)), textAt(1, topOf(t))]))
+      .toEqual([["# Notes", "# Notes"], ["old a line ", "new a line "], ["same", "same"], ["a line long", "a line long"], ["end", "end"]]);
+
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-wrapped-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("shows the staged side read-only under the HEAD and Staged headers, in %s mode", async mode => {

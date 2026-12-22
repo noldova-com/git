@@ -29,6 +29,7 @@ import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitDiffWhitespace } from "../../services/git-diff-whitespace.ts";
+import { GitDiffWrap } from "../../services/git-diff-wrap.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -66,6 +67,8 @@ export class GitDiffDocumentComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly whitespace: GitDiffWhitespace = inject(GitDiffWhitespace);
+  protected readonly wrap: GitDiffWrap = inject(GitDiffWrap);
+  protected readonly wrapLabel: Signal<string> = computed(() => this.wrap.isOn() ? Resources.unwrapLinesLabel : Resources.wrapLinesLabel);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
