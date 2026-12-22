@@ -520,7 +520,9 @@ export class Resources {
   public static readonly eventsFullWait: number = 600_000;
   public static readonly streamSilence: number = 45_000;
   public static readonly streamSilentMessage: string = "GitHub's event stream went silent.";
+  public static readonly invalidTimeMessage: string = "expected a time";
   public static readonly liveGrace: number = 10_000;
+  public static readonly steadyStream: number = 60_000;
   public static readonly shortestReconnectWait: number = 2_000;
   public static readonly longestReconnectWait: number = 300_000;
   public static readonly followLinger: number = 120_000;

@@ -74,6 +74,12 @@ export class LivePullRequests {
         this.drop(key, entry);
     }
     this.plan();
+    this.accountsChosen();
+  }
+
+  public accountsChosen(): void {
+    for (const [key, entry] of this.entries)
+      this.followAccountAsync(key, entry).catch((error: unknown) => this.log.write(Resources.formatLiveBroken(String(error))));
   }
 
   public dispose(): void {
@@ -83,6 +89,13 @@ export class LivePullRequests {
     for (const entry of this.entries.values())
       entry.stop();
     this.entries.clear();
+  }
+
+  private async followAccountAsync(key: string, entry: LivePullRequest): Promise<void> {
+    if (!await entry.hasOtherTokenAsync() || this.entries.get(key) !== entry)
+      return;
+    this.drop(key, entry);
+    this.plan();
   }
 
   private plan(): void {

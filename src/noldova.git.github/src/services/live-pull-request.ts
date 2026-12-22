@@ -20,6 +20,7 @@ import { Resources } from "../resources.ts";
 import type { AccountSubscriptions } from "./account-subscriptions.ts";
 import { EventStreamReader } from "./event-stream-reader.ts";
 import type { GitHubEvents } from "./github-events.ts";
+import { ReconnectWait } from "./reconnect-wait.ts";
 
 export class LivePullRequest {
   private readonly events: GitHubEvents;
@@ -77,13 +78,24 @@ export class LivePullRequest {
           failures++;
           retryAfter = error.retryAfter ?? 0;
         }
-        await timers.setTimeout(retryAfter + LivePullRequest.waitAfter(failures), undefined, { signal });
+        await timers.setTimeout(retryAfter + ReconnectWait.after(failures), undefined, { signal });
       }
       this.ended = true;
     }
     catch (error) {
       if (!signal.aborted)
         throw error;
+    }
+  }
+
+  public async hasOtherTokenAsync(): Promise<boolean> {
+    try {
+      return await this.tokens.tokenForAsync(Resources.host, this.pullRequest.repository.repositoryPath, this.stopped.signal) !== this.token;
+    }
+    catch (error) {
+      if (!this.stopped.signal.aborted)
+        throw error;
+      return false;
     }
   }
 
@@ -100,14 +112,12 @@ export class LivePullRequest {
     const watch: ReturnType<typeof setTimeout> = setTimeout(() => silent.abort(new DOMException(Resources.streamSilentMessage, Resources.timeoutErrorName)),
       Resources.streamSilence);
     const either: AbortSignal = AbortSignal.any([signal, silent.signal]);
-    let isHeard: boolean = false;
+    let openedAt: number = Infinity;
     try {
       const stream: ReadableStream<Uint8Array> = await this.openAsync(token, subscriptions, subscription, either);
+      openedAt = Date.now();
       this.connected();
-      for await (const event of EventStreamReader.readAsync(stream, either, () => {
-        isHeard = true;
-        watch.refresh();
-      })) {
+      for await (const event of EventStreamReader.readAsync(stream, either, () => void watch.refresh())) {
         if (event.name === Resources.streamEndEvent) {
           if (LivePullRequest.outcomeOf(event.data) !== Resources.reconnectOutcome)
             subscriptions.forget(subscription);
@@ -122,7 +132,7 @@ export class LivePullRequest {
       this.disconnected();
     }
     signal.throwIfAborted();
-    return isHeard;
+    return Date.now() - openedAt >= Resources.steadyStream;
   }
 
   private async openAsync(token: string, subscriptions: AccountSubscriptions, subscription: EventSubscription,
@@ -169,10 +179,5 @@ export class LivePullRequest {
         throw error;
       return null;
     }
-  }
-
-  private static waitAfter(failures: number): number {
-    const longest: number = Math.min(Resources.longestReconnectWait, Resources.shortestReconnectWait * 2 ** failures);
-    return longest / 2 + Math.random() * longest / 2;
   }
 }

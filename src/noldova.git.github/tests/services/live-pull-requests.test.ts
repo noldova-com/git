@@ -14,6 +14,7 @@ import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { HostReference, type HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubEvents } from "../../src/services/github-events.ts";
 import { LivePullRequests } from "../../src/services/live-pull-requests.ts";
@@ -41,6 +42,13 @@ class LiveSetup {
   public follow(numbers: readonly number[], window: number = 1, follower: string = "panel", connection: number = 1): readonly number[] {
     return this.live.follow(connection, window, new PullRequestFollow(follower, numbers.map(t => new HostReference("git-github", "octocat", "hello-world", t))))
       .references.map(t => t.number);
+  }
+
+  public async steadyAsync(id: string): Promise<void> {
+    await this.github.sendAsync(id, ": ping\n\n");
+    await vi.advanceTimersByTimeAsync(40_000);
+    await this.github.sendAsync(id, ": ping\n\n");
+    await vi.advanceTimersByTimeAsync(10_000);
   }
 
   public clear(): void {
@@ -105,11 +113,11 @@ describe("LivePullRequests", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     setup.clear();
 
-    await setup.github.sendAsync("s1", ": ping\n\n");
+    await setup.steadyAsync("s1");
     await setup.github.endAsync("s1");
     await vi.advanceTimersByTimeAsync(12_000);
     const short = [setup.changed.splice(0), setup.lives.splice(0), setup.github.requests.splice(0)];
-    await setup.github.sendAsync("s1", ": ping\n\n");
+    await setup.steadyAsync("s1");
     for (let count = 0; count < 3; count++)
       setup.github.refuse("open", 500);
     await setup.github.endAsync("s1");
@@ -138,6 +146,7 @@ describe("LivePullRequests", () => {
   });
 
   it("opens the same subscription when GitHub asks to reconnect, and a new one when it ended, is gone or says something unreadable", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
     const setup = new LiveSetup();
     setup.follow([1]);
     await vi.advanceTimersByTimeAsync(0);
@@ -147,14 +156,104 @@ describe("LivePullRequests", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     setup.github.subscriptions.splice(0, 1, { ...setup.github.add("https://github.com/octocat/hello-world/pull/9"), id: "s9" });
     await setup.github.sendAsync("s1", "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\",\"reason\":\"expired\"}\n\n");
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(4_000);
     await setup.github.sendAsync("s3", "event: github.stream.end\ndata: ?\n\n");
     setup.github.refuse("open", 404);
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(24_000);
     setup.live.dispose();
 
     assert.deepEqual(setup.github.requests, ["open s1", "create octocat/hello-world/pull/1", "open s3", "create octocat/hello-world/pull/1", "open s4",
       "create octocat/hello-world/pull/1", "open s5"]);
+  });
+
+  it.each([["after a comment", ": ping\n\n"], ["with reconnect", "event: github.stream.end\ndata: {\"outcome\":\"reconnect\"}\n\n"],
+    ["with subscription_ended", "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\"}\n\n"], ["with nothing", ""]])(
+    "waits longer each time GitHub ends the stream at once %s", async (_name, ending) => {
+      const setup = new LiveSetup();
+      setup.github.ending = ending;
+      setup.follow([1]);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      setup.live.dispose();
+
+      assert.equal(setup.github.count("open"), 18);
+      assert.ok(setup.github.count("create") <= 18, String(setup.github.count("create")));
+    });
+
+  it("keeps what is there at the limit after a restart and through a reconnection", async () => {
+    const setup = new LiveSetup();
+    for (let number = 1; number <= 74; number++)
+      setup.github.add(`https://github.com/monalisa/other/pull/${number}`);
+    setup.github.add("https://github.com/octocat/hello-world/pull/2");
+    setup.follow([1, 2]);
+    await vi.advanceTimersByTimeAsync(0);
+    const started = setup.follow([1, 2]);
+    await setup.github.sendAsync("s75", "event: github.stream.end\ndata: {\"outcome\":\"reconnect\"}\n\n");
+    await vi.advanceTimersByTimeAsync(4_000);
+    const again = setup.follow([1, 2]);
+    setup.live.dispose();
+
+    assert.deepEqual([started, again, setup.github.requests], [[2], [2], ["list", "open s75", "open s75"]]);
+  });
+
+  it("asks once for the account, not once for each of 50, while GitHub's list keeps failing", async () => {
+    const setup = new LiveSetup();
+    setup.github.failing.add("list");
+    setup.follow(Array.from({ length: 50 }, (_t, i) => i + 1));
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    setup.live.dispose();
+
+    assert.ok(setup.github.requests.length <= 18, String(setup.github.requests.length));
+    assert.equal(setup.github.count("list"), setup.github.requests.length);
+  });
+
+  it("starts anew with the account chosen for the repository, while it waits and while it is live, and leaves the others as they are", async () => {
+    const setup = new LiveSetup();
+    setup.github.refuse("list", 403);
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    setup.live.accountsChosen();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const waiting = [setup.follow([1]), setup.github.requests.splice(0)];
+    setup.tokens.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_hubot"));
+    setup.live.accountsChosen();
+    await vi.advanceTimersByTimeAsync(0);
+    const chosen = [setup.follow([1]), setup.github.requests.splice(0), [...setup.github.tokens]];
+    setup.github.tokens.clear();
+    setup.tokens.choose("github.com", "octocat/hello-world", new SignedInAccount(3, "monalisa", "gho_monalisa"));
+    setup.live.accountsChosen();
+    await vi.advanceTimersByTimeAsync(0);
+    const other = [setup.follow([1]), setup.github.requests.splice(0), [...setup.github.tokens]];
+    setup.live.dispose();
+
+    assert.deepEqual(waiting, [[], ["list"]]);
+    assert.deepEqual(chosen, [[1], ["list", "create octocat/hello-world/pull/1", "open s1"], ["Bearer gho_token", "Bearer gho_hubot"]]);
+    assert.deepEqual(other, [[1], ["list", "open s1"], ["Bearer gho_monalisa"]]);
+  });
+
+  it("leaves a pull request it stopped following alone, and logs a failure of its own while it asks for the account", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const asking = vi.spyOn(setup.tokens, "tokenForAsync").mockRejectedValueOnce(new RangeError("broken"));
+    setup.live.accountsChosen();
+    await vi.advanceTimersByTimeAsync(0);
+    const live = setup.follow([1]);
+    setup.clear();
+    asking.mockResolvedValueOnce("gho_hubot");
+    setup.live.accountsChosen();
+    setup.live.release(1, null);
+    setup.live.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+    const stopped = new LiveSetup();
+    stopped.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.spyOn(stopped.tokens, "tokenForAsync").mockRejectedValueOnce(new Error("stopped"));
+    stopped.live.accountsChosen();
+    stopped.live.dispose();
+    await vi.advanceTimersByTimeAsync(0);
+
+    assert.deepEqual([live, setup.github.requests, linesOf(stopped.log)], [[1], [], []]);
+    assert.deepEqual(linesOf(setup.log), ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]);
   });
 
   it("follows 50, the first of each view before the others and those it follows before new ones", async () => {

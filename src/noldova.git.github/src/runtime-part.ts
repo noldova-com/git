@@ -143,7 +143,11 @@ export class RuntimePart implements IRuntimePart {
       }
     });
     context.registerMethod(GitHubNames.pickAccountMethod, {
-      handleAsync: async request => (await accounts.pickAsync(RuntimePart.read(request, AccountPick.fromJson), request.signal)).toJson()
+      handleAsync: async request => {
+        const picked: Promise<RepositoryAccount> = accounts.pickAsync(RuntimePart.read(request, AccountPick.fromJson), request.signal);
+        live.accountsChosen();
+        return (await picked).toJson();
+      }
     });
     context.registerMethod(GitHubNames.useFolderMethod, {
       handleAsync: async request => {
@@ -153,6 +157,7 @@ export class RuntimePart implements IRuntimePart {
         if (Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path))
           return new RepositoryAccount(null).toJson();
         accounts.useUser(remote.host, remote.path, await repositories.readRemoteUserAsync(query.folder, query.remote, request.signal));
+        live.accountsChosen();
         return (await accounts.repositoryAccountAsync(remote.host, remote.path, request.signal)).toJson();
       }
     });

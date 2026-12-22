@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import "@noldova/context.core";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
-import { EventsRefusedException } from "../../src/exceptions/events-refused.exception.ts";
 import { GitHubEvents } from "../../src/services/github-events.ts";
+import { EventsOutcome } from "../fixtures/events-outcome.fixture.ts";
 import { FakeGitHub } from "../fixtures/fake-github.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
@@ -20,16 +20,6 @@ const address: string = "https://github.com/octocat/hello-world/pull/1";
 const types: readonly string[] = ["com.github.pull_request.check_suite.status.changed.v1", "com.github.pull_request.head.changed.v1",
   "com.github.pull_request.merge_conflict.v1", "com.github.pull_request.review.submitted.v1", "com.github.pull_request.state.changed.v1"];
 const json = { id: "s1", resource_url: address, event_types: types, expires_at: "2027-01-16T08:00:00Z" };
-
-async function refusalOf(response: Response | Error): Promise<readonly unknown[]> {
-  const github = new FakeGitHub();
-  if (response instanceof Error)
-    github.fail(response);
-  else
-    github.answer(response);
-  const error: unknown = await new GitHubEvents(github.fetch).createAsync("gho_token", address, signal).catch((t: unknown) => t);
-  return error instanceof EventsRefusedException ? [error.refusal, error.retryAfter] : [error];
-}
 
 describe("GitHubEvents", () => {
   beforeEach(() => {
@@ -45,7 +35,7 @@ describe("GitHubEvents", () => {
     github.answer(FakeGitHub.json({ subscriptions: [json] }), FakeGitHub.json(json, 201), new Response("", { headers: { "Content-Type": "text/event-stream" } }));
     const events = new GitHubEvents(github.fetch);
 
-    const [listed] = await events.listAsync("gho_token", signal);
+    const { subscriptions: [listed] } = await events.listAsync("gho_token", signal);
     const created = await events.createAsync("gho_token", address, signal);
     const stream = await events.openAsync("gho_token", "s/1", signal);
 
@@ -63,16 +53,16 @@ describe("GitHubEvents", () => {
     const reset: string = String(1_800_000_000 + 90);
 
     assert.deepEqual(await Promise.all([
-      refusalOf(new Response(null, { status: 401 })),
-      refusalOf(new Response("{}", { status: 403 })),
-      refusalOf(new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } })),
-      refusalOf(new Response(null, { status: 404 })),
-      refusalOf(new Response(null, { status: 422 })),
-      refusalOf(new Response(null, { status: 429, headers: { "Retry-After": "7" } })),
-      refusalOf(new Response(null, { status: 503, headers: { "Retry-After": "5", "x-ratelimit-reset": reset } })),
-      refusalOf(new Response(null, { status: 500, headers: { "x-ratelimit-reset": reset } })),
-      refusalOf(new Response(null, { status: 302 })),
-      refusalOf(new Response(null, { status: 429, headers: { "x-ratelimit-reset": "1" } }))
+      EventsOutcome.refusalOf(new Response(null, { status: 401 })),
+      EventsOutcome.refusalOf(new Response("{}", { status: 403 })),
+      EventsOutcome.refusalOf(new Response(null, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } })),
+      EventsOutcome.refusalOf(new Response(null, { status: 404 })),
+      EventsOutcome.refusalOf(new Response(null, { status: 422 })),
+      EventsOutcome.refusalOf(new Response(null, { status: 429, headers: { "Retry-After": "7" } })),
+      EventsOutcome.refusalOf(new Response(null, { status: 503, headers: { "Retry-After": "5", "x-ratelimit-reset": reset } })),
+      EventsOutcome.refusalOf(new Response(null, { status: 500, headers: { "x-ratelimit-reset": reset } })),
+      EventsOutcome.refusalOf(new Response(null, { status: 302 })),
+      EventsOutcome.refusalOf(new Response(null, { status: 429, headers: { "x-ratelimit-reset": "1" } }))
     ]), [["SignedOut", null], ["NotEnabled", 86_400_000], ["Unavailable", 90_000], ["Missing", 3_600_000], ["Full", 600_000], ["Unavailable", 7_000],
       ["Unavailable", 5_000], ["Unavailable", null], ["Unavailable", null], ["Unavailable", 0]]);
   });
@@ -82,13 +72,13 @@ describe("GitHubEvents", () => {
     const defect: RangeError = new RangeError("broken");
     const defective: Response = new Response(new ReadableStream({ start: t => t.error(defect) }));
 
-    assert.deepEqual(await Promise.all([refusalOf(new TypeError("fetch failed")), refusalOf(new DOMException("late", "TimeoutError")), refusalOf(new Response("<html>")),
-      refusalOf(FakeGitHub.json({ ...json, id: 1 })), refusalOf(broken), refusalOf(defect), refusalOf(defective)]),
+    assert.deepEqual(await Promise.all([EventsOutcome.refusalOf(new TypeError("fetch failed")), EventsOutcome.refusalOf(new DOMException("late", "TimeoutError")), EventsOutcome.refusalOf(new Response("<html>")),
+      EventsOutcome.refusalOf(FakeGitHub.json({ ...json, id: 1 })), EventsOutcome.refusalOf(broken), EventsOutcome.refusalOf(defect), EventsOutcome.refusalOf(defective)]),
       [["Unavailable", null], ["Unavailable", null], ["Unavailable", null], ["Unavailable", null], ["Unavailable", null], [defect], [defect]]);
   });
 
   it("counts an answer over 8 MiB as unavailable", async () => {
-    assert.deepEqual(await refusalOf(new Response(new Uint8Array(8 * 1_024 * 1_024 + 1))), ["Unavailable", null]);
+    assert.deepEqual(await EventsOutcome.refusalOf(new Response(new Uint8Array(8 * 1_024 * 1_024 + 1))), ["Unavailable", null]);
   });
 
   it("refuses a stream that isn't one", async () => {

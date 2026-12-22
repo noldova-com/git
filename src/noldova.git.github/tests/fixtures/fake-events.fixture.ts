@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { vi } from "vitest";
 
 import { FakeGitHub } from "./fake-github.fixture.ts";
+import { RefusedRequest } from "./refused-request.fixture.ts";
 
 interface ISubscriptionJson {
   readonly id: string;
@@ -21,10 +22,12 @@ interface ISubscriptionJson {
 export class FakeEvents {
   private static readonly day: number = 86_400_000;
 
-  private readonly refusals: { readonly request: string; readonly answer: () => Response }[] = [];
+  private readonly refusals: RefusedRequest[] = [];
 
   public readonly subscriptions: ISubscriptionJson[] = [];
   public readonly requests: string[] = [];
+  public readonly failing: Set<string> = new Set();
+  public ending: string | null = null;
   public readonly tokens: Set<string | null> = new Set();
   public readonly streams: Map<string, ReadableStreamDefaultController<Uint8Array>> = new Map();
   public readonly types: readonly string[] = ["com.github.pull_request.check_suite.status.changed.v1", "com.github.pull_request.head.changed.v1",
@@ -40,8 +43,10 @@ export class FakeEvents {
     const refusal = this.refusals.find(t => t.request === request);
     if (!Object.isUndefined(refusal)) {
       this.refusals.splice(this.refusals.indexOf(refusal), 1);
-      return Promise.resolve(refusal.answer());
+      return Promise.resolve(refusal.answer);
     }
+    if (this.failing.has(request))
+      return Promise.resolve(new Response(null, { status: 500 }));
     if (!Object.isNull(body))
       return Promise.resolve(FakeGitHub.json(this.add(body.resource_url), 201));
     return Promise.resolve(Object.isUndefined(id) ? FakeGitHub.json({ subscriptions: this.subscriptions }) : this.open(id));
@@ -55,7 +60,7 @@ export class FakeEvents {
   }
 
   public refuse(request: string, status: number, headers: Readonly<Record<string, string>> = {}): void {
-    this.refusals.push({ request, answer: () => new Response(null, { status, headers }) });
+    this.refusals.push(new RefusedRequest(request, status, headers));
   }
 
   public async sendAsync(id: string, text: string): Promise<void> {
@@ -74,6 +79,8 @@ export class FakeEvents {
   }
 
   private open(id: string): Response {
+    if (!Object.isNull(this.ending))
+      return new Response(this.ending, { headers: { "Content-Type": "text/event-stream" } });
     const stream: ReadableStream<Uint8Array> = new ReadableStream({
       start: controller => void this.streams.set(id, controller),
       cancel: () => void this.streams.delete(id)

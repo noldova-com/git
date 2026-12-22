@@ -26,12 +26,12 @@ describe("EventSubscription", () => {
     assert.equal(new EventSubscription("s1", address, [...types.slice(1), "other"], 10).covers(address), false);
   });
 
-  it("is active until its end, and never with an end it can't read", () => {
+  it("is active until its end, and refuses an end it can't read", () => {
     const json = { id: "s1", resource_url: address, event_types: [...types], expires_at: "2027-01-16T08:00:00Z" };
     const end: number = Date.parse(json.expires_at);
     const read = EventSubscription.fromJson(JsonReader.fromValue(json));
 
     assert.deepEqual([read.isActiveAt(end - 1), read.isActiveAt(end)], [true, false]);
-    assert.equal(EventSubscription.fromJson(JsonReader.fromValue({ ...json, expires_at: "soon" })).isActiveAt(0), false);
+    assert.throws(() => EventSubscription.fromJson(JsonReader.fromValue({ ...json, expires_at: "soon" })), { name: "JsonException", path: "$.expires_at" });
   });
 });

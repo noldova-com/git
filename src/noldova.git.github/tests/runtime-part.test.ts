@@ -131,7 +131,7 @@ describe("RuntimePart", () => {
 
     const list = { references: [reference.toJson()] };
     assert.deepEqual([first, second, events], [{ references: [] }, list, [[list], [list]]]);
-    assert.deepEqual(context.sent.filter(([name]) => name.includes("ullRequests")), [["git-github.livePullRequestsChanged", 1, 7], ["git-github.pullRequestsChanged", 1, 7]]);
+    assert.deepEqual(context.sent.filter(t => t.name.includes("ullRequests")).map(t => [t.name, t.connection, t.window]), [["git-github.livePullRequestsChanged", 1, 7], ["git-github.pullRequestsChanged", 1, 7]]);
     assert.deepEqual(refused, [FailureCode.Unauthorized, "Only a window can follow pull requests."]);
     assert.deepEqual([open, github.streams.size], [1, 0]);
   });
@@ -235,6 +235,38 @@ describe("RuntimePart", () => {
     assert.deepEqual([used, read, offHost, forgotten], [{ account: 2, isNamedByRemote: true }, { account: 2, isNamedByRemote: true },
       [{ account: null }, { account: null }, { account: null }], { account: 1 }]);
     assert.deepEqual(repositories.userReads, [["/home/monalisa/hello-world", "origin"], ["/home/monalisa/hello-world", "origin"]]);
+  });
+
+  it("follows a pull request with the account picked for its repository, and with the one its checkout's remote names, as soon as each is chosen", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeEvents();
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => url.includes("event-subscriptions") ? github.fetch(url, init) : Promise.reject(new TypeError("fetch failed")));
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    const repositories = new FakeRepositories();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_octocat", account: new HostAccount("octocat", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_hubot", account: new HostAccount("hubot", null, null, ["repo"]).toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    context.services.set("git.repositories", repositories);
+    repositories.users.set("origin", "octocat");
+    const follow = new PullRequestFollow("panel", [new HostReference("git-github", "octocat", "hello-world", 1)]).toJson();
+    const used: string[][] = [];
+    const settleAsync = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(0);
+      used.push([...github.tokens].map(String));
+      github.tokens.clear();
+    };
+
+    await part.activateAsync(context.fake);
+    await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
+    await settleAsync();
+    await Calls.callAsync(context, "git-github.pickAccount", { host: "github.com", path: "octocat/hello-world", account: 2 });
+    await settleAsync();
+    await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 7);
+    await settleAsync();
+    await part.deactivateAsync();
+
+    assert.deepEqual(used, [["Bearer gho_octocat"], ["Bearer gho_hubot"], ["Bearer gho_octocat"]]);
   });
 
   it("connects a GitHub Enterprise account with a window's token, answers a second connect of it as already kept, and refuses a request that isn't "

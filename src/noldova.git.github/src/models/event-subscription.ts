@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonReader } from "@noldova/context.json";
+import { JsonException, type JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
 
@@ -24,8 +24,11 @@ export class EventSubscription {
   }
 
   public static fromJson(reader: JsonReader): EventSubscription {
+    const expiresAt: number = Date.parse(reader.readString(Resources.expiresAtField));
+    if (Number.isNaN(expiresAt))
+      throw new JsonException(Resources.invalidTimeMessage, `${reader.path}.${Resources.expiresAtField}`);
     return new EventSubscription(reader.readNonBlankString(Resources.idField), reader.readString(Resources.resourceUrlField),
-      reader.readStringArray(Resources.eventTypesField), Date.parse(reader.readString(Resources.expiresAtField)));
+      reader.readStringArray(Resources.eventTypesField), expiresAt);
   }
 
   public isActiveAt(now: number): boolean {

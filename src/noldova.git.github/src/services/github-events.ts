@@ -12,6 +12,7 @@ import { JsonException, JsonReader } from "@noldova/context.json";
 import { EventsRefusal } from "../enums/events-refusal.ts";
 import { EventsRefusedException } from "../exceptions/events-refused.exception.ts";
 import { EventSubscription } from "../models/event-subscription.ts";
+import { EventSubscriptionList } from "../models/event-subscription-list.ts";
 import { Resources } from "../resources.ts";
 import type { Fetcher } from "../types/fetcher.ts";
 import { AnswerText } from "./answer-text.ts";
@@ -24,9 +25,8 @@ export class GitHubEvents {
     this.fetcher = fetcher;
   }
 
-  public async listAsync(token: string, signal: AbortSignal): Promise<readonly EventSubscription[]> {
-    return this.readAsync(Resources.eventSubscriptionsPageUrl, { headers: GitHubApi.headersOf(token) }, signal,
-      reader => reader.readObjectArray(Resources.subscriptionsField).map(t => EventSubscription.fromJson(t)));
+  public async listAsync(token: string, signal: AbortSignal): Promise<EventSubscriptionList> {
+    return this.readAsync(Resources.eventSubscriptionsPageUrl, { headers: GitHubApi.headersOf(token) }, signal, t => EventSubscriptionList.fromJson(t));
   }
 
   public async createAsync(token: string, address: string, signal: AbortSignal): Promise<EventSubscription> {
