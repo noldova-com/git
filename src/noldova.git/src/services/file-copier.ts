@@ -28,7 +28,7 @@ export class FileCopier {
   }
 
   // Makes the copy in a folder only the person can open. False when the system has no such program, and when the copy's access control list may not be the
-  // file's. A copy that fails refuses the save: a full disk may be why, and would cut a write in place short too.
+  // file's, or that fails, as on a disk that can't store the list. A full disk refuses the save, since it would cut a write in place short too.
   // On macOS, cp leaves out the entries the file inherited. On Linux, the copy of a file without a list keeps the entries its folder passes on.
   public async copyAsync(file: string, copy: string): Promise<boolean> {
     const options = Resources.copyOptions[this.platform];
@@ -37,10 +37,8 @@ export class FileCopier {
     if (!await this.makePrivateFolderAsync(path.dirname(copy)))
       return false;
     const copying = await this.startAsync(Resources.copyProgram, [...options, file, copy]);
-    if (Object.isNull(copying))
+    if (Object.isNull(copying) || !await FileCopier.isCopiedAsync(copying))
       return false;
-    if (Object.isNull(await FileCopier.outputAsync(copying)))
-      throw new SaveFailedException(null);
     return await this.hasSameAccessListAsync(file, copy);
   }
 
@@ -93,6 +91,23 @@ export class FileCopier {
     } catch {
       return null;
     }
+  }
+
+  // False when the copy failed for another reason than a full disk.
+  private static async isCopiedAsync(copying: OwnedProcess): Promise<boolean> {
+    const errors = text(copying.errors);
+    copying.input.destroy();
+    copying.output.resume();
+    try {
+      const [failure, exit] = await Promise.all([errors, copying.exited]);
+      if (exit.code === 0)
+        return true;
+      if (!Resources.fullDiskPattern.test(failure))
+        return false;
+    } catch {
+      return false;
+    }
+    throw new SaveFailedException(null, Resources.fullDiskCode);
   }
 
   // What a program wrote, or null when it failed.
