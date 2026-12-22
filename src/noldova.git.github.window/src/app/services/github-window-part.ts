@@ -20,6 +20,7 @@ import { GitHubEnterpriseComponent } from "../components/github-enterprise/githu
 import type { EnterpriseEntry } from "../models/enterprise-entry.ts";
 import { Resources } from "../../resources.ts";
 import { AccountEvents } from "./account-events.ts";
+import { FollowedPullRequest } from "./followed-pull-request.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubAuthorAvatars } from "./github-author-avatars.ts";
 import { GitHubFolders } from "./github-folders.ts";
@@ -92,6 +93,7 @@ export class GitHubWindowPart implements IWindowPart {
     if (Object.isNull(this.context))
       return false;
     GitHubFolders.forget(this.context);
+    FollowedPullRequest.reconnected(this.context);
     return true;
   }
 

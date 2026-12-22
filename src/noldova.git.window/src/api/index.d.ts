@@ -1207,8 +1207,8 @@ export declare class FocusKeeper {
  * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
  * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the host element is out of the page waits
  * another interval, and one that comes due while the part is hidden waits until it is shown. A failed read, while a shown check still runs, waits the
- * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. Host modules' rows
- * use it for the pull request they show.
+ * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. A row whose host tells
+ * it of a change calls `refresh`. Host modules' rows use it for the pull request they show.
  */
 export declare class CheckPoll {
   /**
@@ -1243,6 +1243,12 @@ export declare class CheckPoll {
    * ```
    */
   public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
+
+  /**
+   * Reads the pull request again, fresh, as when its host tells of a change: at once, or after a read that runs now, once the part is shown, and never before
+   * a failure's `rateLimitedUntil`. Without a read to run it does nothing.
+   */
+  public refresh(): void;
 
   /**
    * Forgets the read and its timer, as when the row's branch changes.

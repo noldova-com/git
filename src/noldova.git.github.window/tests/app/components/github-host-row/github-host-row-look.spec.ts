@@ -14,7 +14,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostReference, HostSignIn,
-  ReferenceKind, ReferenceState, RepositoryAccount } from "@noldova/git.hosting.protocol";
+  HostReferenceList, ReferenceKind, ReferenceState, RepositoryAccount } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
@@ -77,6 +77,7 @@ async function openAsync(mode: ThemeMode, signIn: HostSignIn, pullRequest: Branc
   const requests = new RequestAnswers(context);
   requests.answer(GitHubNames.readSignInMethod, signIn.toJson());
   requests.always(GitHubNames.useFolderMethod, new RepositoryAccount(null).toJson());
+  requests.setAside(GitHubNames.followPullRequestsMethod, new HostReferenceList([]).toJson());
   if (!Object.isNull(pullRequest))
     requests.answer(GitHubNames.readBranchPullRequestMethod, pullRequest.toJson());
   prepare(context, requests);

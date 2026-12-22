@@ -197,6 +197,10 @@ export class Resources {
     return `The GitHub module's ${method} request failed: ${reason}`;
   }
 
+  public static formatFollower(count: number): string {
+    return `git-github.host-row.${count}`;
+  }
+
   public static formatEventUnread(event: string, reason: string): string {
     return `The GitHub module's ${event} event couldn't be read: ${reason}`;
   }
