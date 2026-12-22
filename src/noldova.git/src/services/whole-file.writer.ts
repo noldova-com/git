@@ -48,7 +48,7 @@ export class WholeFileWriter {
 
   // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
   // The copy is made in the git folder, where nobody commits it and the next run finds it when the app ends before the save does.
-  // A copy that can't be made or filled whole, as on a full disk, refuses the save here, while the file is untouched.
+  // A full disk, or a copy that can't be filled whole, refuses the save here, while the file is untouched.
   private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer): Promise<boolean> {
     const folder = path.join(folders.gitFolder, UnfinishedSave.nameOf(Resources.saveCopyPrefix));
     const copy = path.join(folder, path.basename(target));
