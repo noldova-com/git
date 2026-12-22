@@ -188,14 +188,13 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const plain: number = rows(0).length;
     element.querySelector<HTMLElement>(".wrap")?.click();
     await Wait.until(() => rows(0).length > plain && rows(0).length === rows(1).length);
-    const top = (pane: number, line: number): number => Geometry.box([...element.querySelectorAll(".nol-diff-editor-pane")[pane]?.querySelectorAll(".nol-code-editor-line-number") ?? []]
-      .find(u => u.querySelector(".nol-code-editor-number")?.textContent.trim() === String(line)) ?? null).top;
-    // Notes, the changed line, same, the unchanged long line and end, by their numbers on the two sides.
-    const pairs: readonly (readonly [number, number])[] = [[1, 1], [2, 2], [3, 3], [4, 5], [5, 6]];
-    const tops: readonly number[] = pairs.map(([left]) => top(0, left));
+    const panes: readonly Element[] = [...element.querySelectorAll(".nol-diff-editor-pane")];
+    const numbers: readonly Element[] = [...panes[0]?.querySelectorAll(".nol-code-editor-line-number") ?? []];
+    const topOf = (line: number): number => Geometry.box(numbers.find(t => t.querySelector(".nol-code-editor-number")?.textContent.trim() === String(line)) ?? null).top;
+    const textAt = (pane: number, top: number): string | undefined => [...panes[pane]?.querySelectorAll(".nol-code-editor-line") ?? []].find(t => Geometry.rem(Geometry.box(t).top - top) === 0)?.textContent.slice(0, 11);
 
-    expect(pairs.map(([, right], i) => Geometry.rem(top(1, right) - (tops[i] ?? Number.NaN)))).toEqual([0, 0, 0, 0, 0]);
-    expect(tops.every((u, i) => u > (tops[i - 1] ?? 0))).toBe(true);
+    expect([1, 2, 3, 4, 5].map(t => [textAt(0, topOf(t)), textAt(1, topOf(t))]))
+      .toEqual([["# Notes", "# Notes"], ["old a line ", "new a line "], ["same", "same"], ["a line long", "a line long"], ["end", "end"]]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-wrapped-${mode}.png` });
   });
