@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitCommit, GitGraph, GitGraphCommit } from "@noldova/git.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceMatch, LinkReferenceState, LinkReferenceTone,
-  LinkReferenceWorkItemState } from "@noldova/ui.components.angular";
+  LinkReferenceWorkItemState, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
@@ -20,6 +20,7 @@ import { page } from "vitest/browser";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
 import { GitLinkReferences } from "../../../../src/app/services/git-link-references.ts";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
@@ -136,5 +137,32 @@ describe("GitHistoryComponent references in the kit's look", () => {
       .toEqual([true, false, true, true]);
     AppearanceFixture.expectPixels(Math.min(box(chip).right, box(message).right), box(chip).right);
     await page.screenshot({ element, path: `${screenshots}/git-history-reference-chip-cut-${mode}.png` });
+  });
+
+  it("keeps the ring of a focused chip and a focused link whole in a commit's row", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    onTestFinished(GitLinkReferences.provide({
+      referencesFor: () => ({
+        find: t => t === issue ? signal(reference) : null,
+        findText: t => [new LinkReferenceMatch(t.indexOf("AB#12"), 5, issue), new LinkReferenceMatch(t.indexOf("#5"), 2, other)].filter(u => u.start >= 0)
+      }),
+      opens: () => false
+    }));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": GitFixtures.status().toJson() });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "20rem";
+    await until(() => element.querySelectorAll(".message a").length === 2);
+    await fixture.whenStable();
+    const found: string[] = [];
+    for (const link of element.querySelectorAll<HTMLElement>(".message a"))
+      found.push(await FocusRing.measureAsync(link));
+
+    expect(found).toEqual([FocusRing.whole, FocusRing.whole]);
   });
 });

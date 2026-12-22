@@ -22,6 +22,7 @@ import { GitRebaseComponent } from "../../../../src/app/components/git-rebase/gi
 import { GitRebasePreviewComponent } from "../../../../src/app/components/git-rebase-preview/git-rebase-preview.component.ts";
 import { GitRebaseTarget, GitRebasing } from "../../../../src/app/services/git-rebasing.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
@@ -239,5 +240,27 @@ describe("GitRebaseComponent in the kit's look", () => {
       getComputedStyle(empty).color, getComputedStyle(element).backgroundColor])
       .toEqual(["Open an interactive rebase to preview it.", 0.75, 0.75, 0.75, resolve("var(--nol-text-muted)"), resolve("var(--nol-panel)")]);
     await page.screenshot({ element, path: `${screenshots}/git-rebase-preview-empty-${mode}.png` });
+  });
+
+  it("keeps a focused chip's ring whole in a step's message and in the preview's result", async () => {
+    onTestFinished(FocusRing.provideChips("Read"));
+    const { document: element, view } = await renderAsync(ThemeMode.Dark);
+    const chips: readonly (HTMLElement | null)[] = [element.querySelector<HTMLElement>(".steps .message a"), view.querySelector<HTMLElement>(".result a")];
+    const found: string[] = [];
+    for (const chip of chips)
+      found.push(Object.isNull(chip) ? "no chip" : await FocusRing.measureAsync(chip));
+
+    expect(found).toEqual([FocusRing.whole, FocusRing.whole]);
+  });
+
+  it("brings a focused chip that starts past the preview's edge into view", async () => {
+    onTestFinished(FocusRing.provideChips("stream"));
+    const { view } = await renderAsync(ThemeMode.Dark, "70rem", "40rem", "8rem");
+    const chip: HTMLElement | null = view.querySelector<HTMLElement>(".result a");
+    const result: Element | null = chip?.closest(".result") ?? null;
+    const past: boolean = box(chip).left >= box(result).right;
+    chip?.focus();
+
+    expect([past, box(chip).left >= box(result).left, box(chip).right <= box(result).right]).toEqual([true, true, true]);
   });
 });

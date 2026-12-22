@@ -48,10 +48,12 @@
   letter-spacing: 0.02em;
 }
 
+/* What is drawn may leave the box by the room a focused link's ring takes, which stands outside its letters. */
 .grow {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: padding-box var(--nol-space-1);
   text-overflow: ellipsis;
 }
 
