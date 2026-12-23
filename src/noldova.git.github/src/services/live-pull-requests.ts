@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import timers from "node:timers/promises";
+
 import "@noldova/context.core";
 import type { IModuleLog } from "@noldova/desktop.runtime";
 import type { HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
@@ -29,8 +31,11 @@ export class LivePullRequests {
   private readonly followers: Map<string, PullRequestFollower> = new Map();
   private readonly entries: Map<string, LivePullRequest> = new Map();
   private readonly accounts: Map<string, AccountSubscriptions> = new Map();
+  private readonly openedBy: Map<string, string> = new Map();
+  private opened: string | null = null;
   private readonly changedKeys: Set<string> = new Set();
   private isLiveChanged: boolean = false;
+  private isClosed: boolean = false;
   private tellAt: number = Infinity;
   private telling: ReturnType<typeof setTimeout> | undefined = undefined;
   private releasing: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -48,26 +53,36 @@ export class LivePullRequests {
 
   public follow(connection: number, window: number | null, follow: PullRequestFollow): HostReferenceList {
     const key: string = JSON.stringify([connection, window, follow.follower]);
-    const follower: PullRequestFollower = new PullRequestFollower(connection, window, follow.references);
+    const follower: PullRequestFollower = new PullRequestFollower(connection, window, follow.references, follow.isOpened);
+    if (this.isClosed)
+      return follower.listOf(() => false);
     this.followers.delete(key);
     if (follower.pullRequests.length > 0)
       this.followers.set(key, follower);
+    if (this.openedBy.get(key) !== follower.opened)
+      this.openedBy.delete(key);
+    if (!Object.isNull(follower.opened))
+      this.openedBy.set(key, follower.opened);
     this.plan();
     return follower.listOf(t => this.isLive(t));
   }
 
   public release(connection: number, window: number | null): void {
     for (const [key, follower] of [...this.followers]) {
-      if (follower.connection === connection && (Object.isNull(window) || follower.window === window))
+      if (follower.connection === connection && (Object.isNull(window) || follower.window === window)) {
         this.followers.delete(key);
+        this.openedBy.delete(key);
+      }
     }
     this.plan();
   }
 
   public signInsChanged(): void {
     for (const token of [...this.accounts.keys()]) {
-      if (!this.tokens.holds(token))
+      if (!this.tokens.holds(token)) {
+        this.accounts.get(token)?.close();
         this.accounts.delete(token);
+      }
     }
     for (const [key, entry] of [...this.entries]) {
       if (entry.isSignedOut)
@@ -83,12 +98,24 @@ export class LivePullRequests {
   }
 
   public dispose(): void {
+    this.isClosed = true;
     clearTimeout(this.telling);
     clearTimeout(this.releasing);
     this.followers.clear();
+    this.openedBy.clear();
     for (const entry of this.entries.values())
       entry.stop();
     this.entries.clear();
+  }
+
+  public async closeAsync(): Promise<void> {
+    this.dispose();
+    const settled: AbortController = new AbortController();
+    const limit: Promise<void> = timers.setTimeout(Resources.giveBackLimit, undefined, { signal: settled.signal }).catch(() => undefined);
+    await Promise.race([Promise.all([...this.accounts.values()].map(t => t.settledAsync())), limit]);
+    settled.abort();
+    for (const account of this.accounts.values())
+      account.close();
   }
 
   private async followAccountAsync(key: string, entry: LivePullRequest): Promise<void> {
@@ -99,7 +126,10 @@ export class LivePullRequests {
   }
 
   private plan(): void {
+    if (this.isClosed)
+      return;
     const now: number = Date.now();
+    this.open([...this.openedBy.values()].at(-1) ?? null);
     const wanted: ReadonlyMap<string, FollowedPullRequest> = this.wantedInOrder();
     for (const [key, entry] of this.entries)
       entry.releasedAt = wanted.has(key) ? null : entry.releasedAt ?? now;
@@ -123,13 +153,24 @@ export class LivePullRequests {
       this.releasing = setTimeout(() => this.plan(), Math.min(...released) + Resources.followLinger - now);
   }
 
+  private open(opened: string | null): void {
+    if (opened === this.opened)
+      return;
+    this.opened = opened;
+    for (const [key, entry] of [...this.entries]) {
+      if (key === opened ? entry.isFull : entry.hasExtra)
+        this.drop(key, entry);
+    }
+  }
+
   private wantedInOrder(): ReadonlyMap<string, FollowedPullRequest> {
     const lists: readonly (readonly FollowedPullRequest[])[] = [...this.followers.values()].map(t => t.pullRequests);
     const first: readonly FollowedPullRequest[] = lists.flatMap(t => t.slice(0, 1));
     const others: FollowedPullRequest[] = [];
     for (let index: number = 1; index < Math.max(0, ...lists.map(t => t.length)); index++)
       others.push(...lists.flatMap(t => t.slice(index, index + 1)));
-    const ordered: readonly FollowedPullRequest[] = [...first, ...others.filter(t => this.hasPlace(t.key)), ...others.filter(t => !this.hasPlace(t.key))];
+    const opened: readonly FollowedPullRequest[] = lists.flat().filter(t => t.key === this.opened);
+    const ordered: readonly FollowedPullRequest[] = [...opened, ...first, ...others.filter(t => this.hasPlace(t.key)), ...others.filter(t => !this.hasPlace(t.key))];
     const wanted: Map<string, FollowedPullRequest> = new Map();
     for (const pullRequest of ordered) {
       if (!wanted.has(pullRequest.key))
@@ -140,7 +181,7 @@ export class LivePullRequests {
 
   private start(key: string, pullRequest: FollowedPullRequest): void {
     const entry: LivePullRequest = new LivePullRequest(pullRequest, this.events, this.tokens, t => this.subscriptionsOf(t),
-      (t, delay) => this.noteChange(t, delay), () => this.noteLive(), () => this.plan());
+      (t, delay) => this.noteChange(t, delay), () => this.noteLive(), () => this.plan(), () => this.opened === key);
     this.entries.set(key, entry);
     entry.runAsync().catch((error: unknown) => {
       this.log.write(Resources.formatLiveBroken(String(error)));
@@ -163,7 +204,7 @@ export class LivePullRequests {
   private subscriptionsOf(token: string): AccountSubscriptions {
     let account: AccountSubscriptions | undefined = this.accounts.get(token);
     if (Object.isUndefined(account)) {
-      account = new AccountSubscriptions(this.events, token);
+      account = new AccountSubscriptions(this.events, token, t => this.log.write(Resources.formatLiveBroken(String(t))));
       this.accounts.set(token, account);
     }
     return account;

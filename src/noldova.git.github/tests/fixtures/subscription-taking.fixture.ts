@@ -19,9 +19,14 @@ export class SubscriptionTaking {
     return `https://github.com/octocat/hello-world/pull/${number}`;
   }
 
-  public static async outcomeAsync(subscriptions: AccountSubscriptions, number: number, signal: AbortSignal = SubscriptionTaking.signal): Promise<unknown> {
+  public static openedAsync(subscriptions: AccountSubscriptions, number: number): Promise<unknown> {
+    return SubscriptionTaking.outcomeAsync(subscriptions, number, SubscriptionTaking.signal, true);
+  }
+
+  public static async outcomeAsync(subscriptions: AccountSubscriptions, number: number, signal: AbortSignal = SubscriptionTaking.signal,
+    isOpened: boolean = false): Promise<unknown> {
     let outcome: unknown = "waiting";
-    void subscriptions.takeAsync(SubscriptionTaking.addressOf(number), signal).then(t => {
+    void subscriptions.takeAsync(SubscriptionTaking.addressOf(number), signal, () => isOpened).then(t => {
       outcome = t.id;
     }, (error: unknown) => {
       outcome = error instanceof EventsRefusedException ? [error.refusal, error.retryAfter] : error;

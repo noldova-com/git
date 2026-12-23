@@ -18,9 +18,10 @@ describe("PullRequestFollow", () => {
     const list: PullRequestFollow = new PullRequestFollow("work-panel", SampleReferences.of(500));
     const references: HostReference[] = SampleReferences.of(2);
 
-    assert.deepEqual(new PullRequestFollow("work-panel", references).toJson(), { follower: "work-panel", references: references.map(t => t.toJson()) });
+    assert.deepEqual(new PullRequestFollow("work-panel", references).toJson(), { follower: "work-panel", references: references.map(t => t.toJson()), isOpened: false });
     assert.deepEqual(PullRequestFollow.fromJson(JSON.parse(JSON.stringify(list.toJson()))), list);
-    assert.deepEqual(PullRequestFollow.fromJson({ follower: "work-panel", references: [] }).references, []);
+    assert.deepEqual(PullRequestFollow.fromJson({ follower: "work-panel", references: [] }), new PullRequestFollow("work-panel", []));
+    assert.equal(PullRequestFollow.fromJson(new PullRequestFollow("work-panel", references, true).toJson()).isOpened, true);
   });
 
   it("refuses more than 500 references and a blank follower, naming the parameter", () => {

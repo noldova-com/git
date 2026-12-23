@@ -11,6 +11,7 @@ import { JsonException, JsonReader } from "@noldova/context.json";
 
 import { EventsRefusal } from "../enums/events-refusal.ts";
 import { EventsRefusedException } from "../exceptions/events-refused.exception.ts";
+import { CreatedSubscription } from "../models/created-subscription.ts";
 import { EventSubscription } from "../models/event-subscription.ts";
 import { EventSubscriptionList } from "../models/event-subscription-list.ts";
 import { Resources } from "../resources.ts";
@@ -29,12 +30,18 @@ export class GitHubEvents {
     return this.readAsync(Resources.eventSubscriptionsPageUrl, { headers: GitHubApi.headersOf(token) }, signal, t => EventSubscriptionList.fromJson(t));
   }
 
-  public async createAsync(token: string, address: string, signal: AbortSignal): Promise<EventSubscription> {
+  public async createAsync(token: string, address: string, signal: AbortSignal): Promise<CreatedSubscription> {
     return this.readAsync(Resources.eventSubscriptionsUrl, {
       method: Resources.postMethod,
       headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
       body: JSON.stringify({ [Resources.resourceUrlField]: address, [Resources.eventTypesField]: Resources.pullRequestEventTypes })
-    }, signal, t => EventSubscription.fromJson(t));
+    }, signal, (t, status) => new CreatedSubscription(EventSubscription.fromJson(t), status === Resources.createdStatus));
+  }
+
+  public async deleteAsync(token: string, id: string): Promise<void> {
+    const response: Response = await this.askAsync(Resources.formatEventSubscriptionUrl(id),
+      { method: Resources.deleteMethod, headers: GitHubApi.headersOf(token) }, AbortSignal.timeout(Resources.requestTimeout));
+    await response.body?.cancel();
   }
 
   public async openAsync(token: string, id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
@@ -48,12 +55,12 @@ export class GitHubEvents {
     return response.body;
   }
 
-  private async readAsync<T>(url: string, init: RequestInit, signal: AbortSignal, read: (reader: JsonReader) => T): Promise<T> {
+  private async readAsync<T>(url: string, init: RequestInit, signal: AbortSignal, read: (reader: JsonReader, status: number) => T): Promise<T> {
     const limited: AbortSignal = AbortSignal.any([signal, AbortSignal.timeout(Resources.requestTimeout)]);
     const response: Response = await this.askAsync(url, init, limited);
     try {
       const text: string | null = await AnswerText.readAsync(response, Resources.maximumAnswerBytes);
-      return read(JsonReader.parse(text ?? ""));
+      return read(JsonReader.parse(text ?? ""), response.status);
     }
     catch (error) {
       signal.throwIfAborted();

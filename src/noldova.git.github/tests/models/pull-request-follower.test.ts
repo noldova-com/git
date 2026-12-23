@@ -26,6 +26,14 @@ describe("PullRequestFollower", () => {
     assert.deepEqual(follower.listOf(t => t.endsWith("/2")).references, [second]);
   });
 
+  it("names the pull request being looked at: the first when its view says so, and none when that isn't github.com's", () => {
+    const enterprise = new HostReference("git-github", "octocat", "hello-world", 1, undefined, "github.example.com");
+    const openedOf = (references: readonly HostReference[], isOpened: boolean): string | null => new PullRequestFollower(1, 2, references, isOpened).opened;
+
+    assert.deepEqual([openedOf([first, second], true), openedOf([first, second], false), openedOf([enterprise, second], true), openedOf([], true)],
+      [new PullRequestFollower(1, 2, [first]).pullRequests[0]?.key, null, null, null]);
+  });
+
   it("joins with another follower of its window", () => {
     const one = new PullRequestFollower(1, 2, [first]);
     const other = new PullRequestFollower(1, 2, [second, first]);

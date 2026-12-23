@@ -29,19 +29,23 @@ export class LivePullRequest {
   private readonly changed: (pullRequest: FollowedPullRequest, delay: number) => void;
   private readonly liveChanged: () => void;
   private readonly placeChanged: () => void;
+  private readonly isOpened: () => boolean;
   private readonly stopped: AbortController = new AbortController();
   private token: string | null = null;
+  private subscriptions: AccountSubscriptions | null = null;
   private live: boolean = false;
   private ended: boolean = false;
   private waiting: boolean = false;
   private placed: boolean = true;
+  private full: boolean = false;
   private lapse: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public readonly pullRequest: FollowedPullRequest;
   public releasedAt: number | null = null;
 
   public constructor(pullRequest: FollowedPullRequest, events: GitHubEvents, tokens: IGitHubTokens, subscriptionsOf: (token: string) => AccountSubscriptions,
-    changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void, placeChanged: () => void) {
+    changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void, placeChanged: () => void,
+    isOpened: () => boolean) {
     this.pullRequest = pullRequest;
     this.events = events;
     this.tokens = tokens;
@@ -49,6 +53,7 @@ export class LivePullRequest {
     this.changed = changed;
     this.liveChanged = liveChanged;
     this.placeChanged = placeChanged;
+    this.isOpened = isOpened;
   }
 
   public get isLive(): boolean {
@@ -65,6 +70,14 @@ export class LivePullRequest {
 
   public get hasPlace(): boolean {
     return this.placed;
+  }
+
+  public get isFull(): boolean {
+    return this.waiting && this.full;
+  }
+
+  public get hasExtra(): boolean {
+    return this.subscriptions?.holdsExtra(this.pullRequest.address) ?? false;
   }
 
   public takePlace(): void {
@@ -93,6 +106,7 @@ export class LivePullRequest {
           }
           failures++;
           retryAfter = error.retryAfter ?? 0;
+          this.full = error.refusal === EventsRefusal.Full;
         }
         if (retryAfter > 0)
           this.leavePlace();
@@ -127,6 +141,7 @@ export class LivePullRequest {
 
   public stop(): void {
     this.stopped.abort();
+    this.subscriptions?.giveBack(this.pullRequest.address);
     clearTimeout(this.lapse);
     this.live = false;
   }
@@ -139,7 +154,8 @@ export class LivePullRequest {
 
   private async listenAsync(token: string, signal: AbortSignal): Promise<boolean> {
     const subscriptions: AccountSubscriptions = this.subscriptionsOf(token);
-    const subscription: EventSubscription = await subscriptions.takeAsync(this.pullRequest.address, signal);
+    this.subscriptions = subscriptions;
+    const subscription: EventSubscription = await subscriptions.takeAsync(this.pullRequest.address, signal, this.isOpened);
     const silent: AbortController = new AbortController();
     const watch: ReturnType<typeof setTimeout> = setTimeout(() => silent.abort(new DOMException(Resources.streamSilentMessage, Resources.timeoutErrorName)),
       Resources.streamSilence);

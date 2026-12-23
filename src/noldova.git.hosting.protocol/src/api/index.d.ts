@@ -4051,10 +4051,17 @@ export declare class PullRequestFollow {
   public readonly references: readonly HostReference[];
 
   /**
+   * Whether the first pull request is the one the person is looking at, so a host module may keep it live when it has few places left. When several
+   * views say so, the one that said so last counts.
+   */
+  public readonly isOpened: boolean;
+
+  /**
    * Makes a view's pull requests from its parts.
    *
    * @param follower The view's name, the same each time and different from the window's other views, which isn't blank.
    * @param references The pull requests, at most 500: the one the person looks at first, then the others by how much they matter.
+   * @param isOpened Whether the first pull request is the one the person is looking at, false when it's only the first of a list.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `references`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.references`.
@@ -4062,10 +4069,10 @@ export declare class PullRequestFollow {
    * ```ts
    * import { HostReference, PullRequestFollow } from "@noldova/git.hosting.protocol";
    *
-   * const list = new PullRequestFollow("work-panel", [new HostReference("git-github", "team", "repo", 7)]);
+   * const list = new PullRequestFollow("work-panel", [new HostReference("git-github", "team", "repo", 7)], true);
    * ```
    */
-  public constructor(follower: string, references: readonly HostReference[], reader?: JsonReader);
+  public constructor(follower: string, references: readonly HostReference[], isOpened?: boolean, reader?: JsonReader);
 
   /**
    * Reads a view's pull requests from its JSON.

@@ -16,8 +16,9 @@ export class PullRequestFollower {
   public readonly window: number | null;
   public readonly references: ReadonlyMap<string, HostReference>;
   public readonly pullRequests: readonly FollowedPullRequest[];
+  public readonly opened: string | null;
 
-  public constructor(connection: number, window: number | null, references: readonly HostReference[]) {
+  public constructor(connection: number, window: number | null, references: readonly HostReference[], isOpened: boolean = false) {
     const kept: Map<string, HostReference> = new Map();
     const pullRequests: FollowedPullRequest[] = [];
     for (const reference of references) {
@@ -31,6 +32,8 @@ export class PullRequestFollower {
     this.window = window;
     this.references = kept;
     this.pullRequests = pullRequests;
+    const [first] = references;
+    this.opened = isOpened && !Object.isUndefined(first) ? FollowedPullRequest.of(first)?.key ?? null : null;
   }
 
   public get place(): string {

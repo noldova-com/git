@@ -238,6 +238,7 @@ export class Resources {
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly timeoutErrorName: string = "TimeoutError";
   public static readonly postMethod: string = "POST";
+  public static readonly deleteMethod: string = "DELETE";
   public static readonly acceptHeader: string = "Accept";
   public static readonly authorizationHeader: string = "Authorization";
   public static readonly userAgentHeader: string = "User-Agent";
@@ -587,6 +588,9 @@ export class Resources {
   public static readonly expiresAtField: string = "expires_at";
   public static readonly outcomeField: string = "outcome";
   public static readonly maximumActiveSubscriptions: number = 75;
+  public static readonly maximumSubscriptionsWithOpened: number = 95;
+  public static readonly createdStatus: number = 201;
+  public static readonly giveBackLimit: number = 2_000;
   public static readonly maximumLivePullRequests: number = 50;
   public static readonly subscriptionListFreshFor: number = 60_000;
   public static readonly subscriptionPace: number = 1_000;
@@ -605,8 +609,12 @@ export class Resources {
   public static readonly connectionTellDelay: number = 10_000;
   public static readonly followNotFromWindowMessage: string = "Only a window can follow pull requests.";
 
+  public static formatEventSubscriptionUrl(id: string): string {
+    return `${Resources.eventSubscriptionsUrl}/${encodeURIComponent(id)}`;
+  }
+
   public static formatEventStreamUrl(id: string): string {
-    return `${Resources.eventSubscriptionsUrl}/${encodeURIComponent(id)}/events`;
+    return `${Resources.formatEventSubscriptionUrl(id)}/events`;
   }
 
   public static formatPullRequestAddress(repository: string, number: number): string {
