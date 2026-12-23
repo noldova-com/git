@@ -566,6 +566,56 @@ describe("LivePullRequests", () => {
     assert.deepEqual([setup.github.requests.at(-1), early, isClosed], ["delete s76", false, true]);
   });
 
+  it("gives back a place GitHub is still making when it closes, and waits no longer than two seconds for that either", async () => {
+    const setup = LiveSetup.full();
+    const answer = Promise.withResolvers<void>();
+    const create = GitHubEvents.prototype.createAsync;
+    const creating = vi.spyOn(GitHubEvents.prototype, "createAsync").mockImplementation(async function (this: GitHubEvents, ...values) {
+      await answer.promise;
+      return await create.apply(this, values);
+    });
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const closing = setup.live.closeAsync();
+    await vi.advanceTimersByTimeAsync(1_000);
+    answer.resolve();
+    await closing;
+    creating.mockReturnValue(new Promise(() => undefined));
+    const slow = LiveSetup.full();
+    slow.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    let isClosed: boolean = false;
+    const closingSlow = slow.live.closeAsync().then(() => {
+      isClosed = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    const early: boolean = isClosed;
+    await vi.advanceTimersByTimeAsync(1);
+    await closingSlow;
+
+    assert.deepEqual([creating.mock.calls.length, setup.github.requests, setup.github.subscriptions.length, early],
+      [2, ["list", "create octocat/hello-world/pull/1", "delete s76"], 75, false]);
+  });
+
+  it("starts nothing any more once it is closing, whatever a view shows or signs in", async () => {
+    const setup = LiveSetup.full();
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    vi.spyOn(GitHubEvents.prototype, "deleteAsync").mockReturnValue(new Promise(() => undefined));
+    const closing = setup.live.closeAsync();
+    setup.clear();
+
+    const answers = [setup.open(2), setup.follow([3])];
+    setup.live.signInsChanged();
+    setup.live.accountsChosen();
+    setup.live.release(1, 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await closing;
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    assert.deepEqual([answers, setup.github.requests, setup.changed, setup.lives], [[[], []], [], [], []]);
+  });
+
   it("asks GitHub nothing more for a signed-out account, and logs a failure of its own while it gives a place back", async () => {
     const setup = LiveSetup.full();
     setup.open(1);

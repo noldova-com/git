@@ -35,6 +35,7 @@ export class LivePullRequests {
   private opened: string | null = null;
   private readonly changedKeys: Set<string> = new Set();
   private isLiveChanged: boolean = false;
+  private isClosed: boolean = false;
   private tellAt: number = Infinity;
   private telling: ReturnType<typeof setTimeout> | undefined = undefined;
   private releasing: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -53,6 +54,8 @@ export class LivePullRequests {
   public follow(connection: number, window: number | null, follow: PullRequestFollow): HostReferenceList {
     const key: string = JSON.stringify([connection, window, follow.follower]);
     const follower: PullRequestFollower = new PullRequestFollower(connection, window, follow.references, follow.isOpened);
+    if (this.isClosed)
+      return follower.listOf(() => false);
     this.followers.delete(key);
     if (follower.pullRequests.length > 0)
       this.followers.set(key, follower);
@@ -95,6 +98,7 @@ export class LivePullRequests {
   }
 
   public dispose(): void {
+    this.isClosed = true;
     clearTimeout(this.telling);
     clearTimeout(this.releasing);
     this.followers.clear();
@@ -122,6 +126,8 @@ export class LivePullRequests {
   }
 
   private plan(): void {
+    if (this.isClosed)
+      return;
     const now: number = Date.now();
     this.open([...this.openedBy.values()].at(-1) ?? null);
     const wanted: ReadonlyMap<string, FollowedPullRequest> = this.wantedInOrder();

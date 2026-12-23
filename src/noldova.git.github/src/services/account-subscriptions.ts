@@ -28,7 +28,7 @@ export class AccountSubscriptions {
   private readonly known: Map<string, EventSubscription> = new Map();
   private readonly extras: Set<string> = new Set();
   private readonly leaving: Map<string, EventSubscription> = new Map();
-  private readonly deletions: Set<Promise<number | null>> = new Set();
+  private readonly underWay: Set<Promise<unknown>> = new Set();
   private readonly closed: AbortController = new AbortController();
   private unreadable: number = 0;
   private readAt: number | null = null;
@@ -64,7 +64,8 @@ export class AccountSubscriptions {
   }
 
   public async settledAsync(): Promise<void> {
-    await Promise.allSettled([...this.deletions]);
+    while (this.underWay.size > 0)
+      await Promise.allSettled([...this.underWay]);
   }
 
   public close(): void {
@@ -87,7 +88,7 @@ export class AccountSubscriptions {
       throw new EventsRefusedException(this.refused, refusedUntil - now);
     let made: EventSubscription | null;
     try {
-      made = await this.makeAsync(address, signal, isOpened);
+      made = await this.finishAsync(this.makeAsync(address, signal, isOpened));
     }
     catch (error) {
       if (!(error instanceof EventsRefusedException) || error.refusal === EventsRefusal.Missing)
@@ -166,14 +167,17 @@ export class AccountSubscriptions {
       await timers.setTimeout(Math.max(retryAfter, ReconnectWait.after(++failures)), undefined, { ref: false });
   }
 
-  private async tryDeleteAsync(subscription: EventSubscription): Promise<number | null> {
-    const deletion: Promise<number | null> = this.queue.addAsync(() => true, () => this.deleteOnceAsync(subscription));
-    this.deletions.add(deletion);
+  private tryDeleteAsync(subscription: EventSubscription): Promise<number | null> {
+    return this.finishAsync(this.queue.addAsync(() => true, () => this.deleteOnceAsync(subscription)));
+  }
+
+  private async finishAsync<T>(work: Promise<T>): Promise<T> {
+    this.underWay.add(work);
     try {
-      return await deletion;
+      return await work;
     }
     finally {
-      this.deletions.delete(deletion);
+      this.underWay.delete(work);
     }
   }
 
