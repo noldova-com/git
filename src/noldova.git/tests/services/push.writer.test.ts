@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 
@@ -14,8 +14,8 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, test } from "vitest";
 
 import {
-  DataDirectory, OwnershipLock, PermissionCenter, PermissionDecision, PermissionDetailKind, PermissionOption,
-  RememberedPermissionStore, ShellDatabase, ShellMigrations, ToolDescriptor, ToolRegistry, ToolRisk, ToolSession
+  PermissionCenter, PermissionDecision, PermissionDetailKind, PermissionOption, RememberedPermissionStore,
+  ToolDescriptor, ToolRegistry, ToolRisk, ToolSession
 } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { FailureCode, GitCode, GitStatus, StatusUpstream, UntrustedSource } from "@noldova/git.protocol";
@@ -43,6 +43,7 @@ import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { SessionBranches } from "../../src/services/session-branches.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeAnswerer } from "../fixtures/fake-answerer.fixture.ts";
 import { RepositoryState } from "../fixtures/repository-state.fixture.ts";
@@ -236,14 +237,11 @@ describe("PushWriter", () => {
     branches.add("session-1", folders.top, "feature");
     branches.add("session-2", folders.top, "feature");
     const write = new PushWriter(runner, hooks, branches);
-    const shell = path.join(repository.root, "shell");
-    await mkdir(shell);
-    const lock = OwnershipLock.acquire(new DataDirectory(shell));
-    const database = await ShellDatabase.openAsync(lock, ShellMigrations.all);
+    const storage = await DesktopStorage.createAsync();
     try {
       const log = new FakeModuleLog();
       const center = new PermissionCenter("app");
-      center.open(new RememberedPermissionStore(database));
+      center.open(new RememberedPermissionStore(storage.shell));
       const answerer = new FakeAnswerer();
       answerer.answerNext(PermissionDecision.AllowedAlways, PermissionDecision.AllowedOnce);
       center.registerAnswerer("app", answerer, log);
@@ -267,8 +265,7 @@ describe("PushWriter", () => {
       assert.equal(await askAsync("session-1"), `${PermissionDecision.AllowedAlways}|true|1`);
       assert.equal(await askAsync("session-2"), `${PermissionDecision.AllowedOnce}|false|2`);
     } finally {
-      database.close();
-      lock.release();
+      await storage.disposeAsync();
     }
   });
 
