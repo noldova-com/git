@@ -347,6 +347,7 @@ export class Resources {
   public static readonly reftableStorage: string = "reftable";
   public static readonly refStorageArguments: readonly string[] = ["config", "--get", "extensions.refStorage"];
   public static readonly lockExtension: string = ".lock";
+  public static readonly watchNotStarted: string = "macOS refused to start the watch.";
   public static readonly watchCookiePrefix: string = "noldova-watch-";
   public static readonly digestAlgorithm: string = "sha256";
   public static readonly digestLengthBytes: number = 8;

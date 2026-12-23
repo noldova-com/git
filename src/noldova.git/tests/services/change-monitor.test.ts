@@ -20,6 +20,7 @@ import { FileState, GitOperation, GitStatus, OperationKind, StatusEntry, Submodu
 
 import { TreeWatch } from "../../src/enums/tree-watch.ts";
 import { WatchStart } from "../../src/enums/watch-start.ts";
+import type { IFolderWatches } from "../../src/interfaces/i-folder-watches.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
 import { HomeFolder } from "../../src/models/home-folder.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -29,11 +30,14 @@ import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
 import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
 import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
+import { MacFolderWatches } from "../../src/services/mac-folder-watches.ts";
+import { NodeFolderWatches } from "../../src/services/node-folder-watches.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FileEventsFixture } from "../fixtures/file-events.fixture.ts";
+import { LateFolderWatches } from "../fixtures/late-folder-watches.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
 vi.mock(import("node:fs"), { spy: true });
@@ -77,6 +81,7 @@ describe("ChangeMonitor", () => {
   let monitor: ChangeMonitor;
   let monitorOf: (treeWatch: TreeWatch) => ChangeMonitor;
   let home: HomeFolder;
+  let watches: IFolderWatches;
   let changes: IChange[];
   let lines: string[];
   let waits: IHeldWait[];
@@ -106,6 +111,7 @@ describe("ChangeMonitor", () => {
     });
     changes = [];
     lines = [];
+    watches = new NodeFolderWatches();
     waits = [];
     asked = [];
     heard = [];
@@ -150,7 +156,7 @@ describe("ChangeMonitor", () => {
     monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
-    }, treeWatch, home, { now: () => now, after: () => () => undefined });
+    }, treeWatch, home, watches, { now: () => now, after: () => () => undefined });
     monitor = monitorOf(TreeWatch.None);
     cleanUps.add(() => monitor.disposeAsync());
   });
@@ -1356,6 +1362,97 @@ describe("ChangeMonitor", () => {
       await rememberAsync(cut);
 
       assert.deepEqual([whileMerging, await monitor.vouchAsync(KEY, read.fingerprint)], [null, null]);
+    });
+  });
+
+  describe("watches that the system starts on its own time", () => {
+    test("counts the tree as watched only once its watch runs, and reads once then for what changed before it ran", async () => {
+      const late = new LateFolderWatches();
+      watches = late;
+      monitor = monitorOf(TreeWatch.Whole);
+      cleanUps.add(() => monitor.disposeAsync());
+      monitor.watch(KEY, repository.folder, folders());
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      const polls = (): number => waits.filter(t => t.milliseconds === POLL && !t.isCleared).length;
+      const before = [polls(), monitor.markOf(KEY).noticed];
+      await repository.writeAsync("a.txt", "changed before the watch ran\n");
+
+      late.last(repository.folder).onStarted();
+      const noticed = monitor.markOf(KEY).noticed;
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
+
+      assert.deepEqual([before, noticed, changes.length], [[2, 0], 1, 2]);
+    });
+
+    test("reads once when the watch of the packed refs runs, and not for the watches a cookie proves", async () => {
+      const late = new LateFolderWatches();
+      watches = late;
+      monitor = monitorOf(TreeWatch.None);
+      cleanUps.add(() => monitor.disposeAsync());
+      monitor.watch(KEY, repository.folder, folders());
+      const [own, branches, packed] = late.listeners;
+      assert.ok(!Object.isUndefined(own) && !Object.isUndefined(branches) && !Object.isUndefined(packed));
+
+      own.onStarted();
+      branches.onStarted();
+      const proved = waits.filter(t => t.milliseconds === DEBOUNCE).length;
+      packed.onStarted();
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      assert.deepEqual([proved, monitor.markOf(KEY).noticed, changes.length], [0, 1, 1]);
+    });
+
+    test("says that a watch never started, closes it and checks the worktree every few seconds instead", async () => {
+      const late = new LateFolderWatches();
+      watches = late;
+      monitor = monitorOf(TreeWatch.Whole);
+      cleanUps.add(() => monitor.disposeAsync());
+      monitor.watch(KEY, repository.folder, folders());
+
+      late.last(repository.folder).onFailed("refused");
+      late.last(repository.gitFolder).onFailed("refused");
+
+      assert.deepEqual([lines, late.closed], [[
+        `Couldn't watch ${repository.folder}, so the module checks the worktree for changes every few seconds instead: refused`,
+        `Couldn't watch ${repository.gitFolder}, so the module checks the worktree for changes every few seconds instead: refused`
+      ], [repository.folder, repository.gitFolder]]);
+    });
+
+    test("closes every watch of a worktree that is no longer watched, and nothing more once disposed", async () => {
+      const late = new LateFolderWatches();
+      watches = late;
+      monitor = monitorOf(TreeWatch.Whole);
+      monitor.watch(KEY, repository.folder, folders());
+
+      monitor.unwatch(KEY);
+      const closed = late.closed.length;
+      await monitor.disposeAsync();
+
+      assert.deepEqual([closed, late.closed.length, late.listeners.length], [4, 4, 4]);
+    });
+
+    test("hears a commit and vouches for a status on macOS without one of Node's watches", async context => {
+      context.skip(process.platform !== "darwin", "Noldova Desktop's own folder watch is for macOS.");
+      const earlier = vi.mocked(watch).mock.calls.length;
+      watches = new MacFolderWatches();
+      monitor = monitorOf(TreeWatch.Whole);
+      cleanUps.add(() => monitor.disposeAsync());
+      monitor.watch(KEY, repository.folder, folders());
+      const start = await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      await repository.writeAsync("a.txt", "changed\n");
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Changed"]);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
+
+      assert.deepEqual([start, vi.mocked(watch).mock.calls.length - earlier, lines], [WatchStart.Seen, 0, []]);
     });
   });
 });

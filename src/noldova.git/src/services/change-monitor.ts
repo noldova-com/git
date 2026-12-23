@@ -7,7 +7,6 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { watch } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import timers from "node:timers";
@@ -19,6 +18,7 @@ import type { GitStatus } from "@noldova/git.protocol";
 import { TreeWatch } from "../enums/tree-watch.ts";
 import { WatchStart } from "../enums/watch-start.ts";
 import type { IClock } from "../interfaces/i-clock.ts";
+import type { IFolderWatches } from "../interfaces/i-folder-watches.ts";
 import type { HomeFolder } from "../models/home-folder.ts";
 import { ReadMark } from "../models/read-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -40,6 +40,7 @@ export class ChangeMonitor {
   private readonly gitlinks: IndexGitlinks;
   private readonly treeWatch: TreeWatch;
   private readonly home: HomeFolder;
+  private readonly watches: IFolderWatches;
   private readonly log: IModuleLog;
   private readonly clock: IClock;
   private readonly onChanged: (key: string, sequence: number) => void;
@@ -50,12 +51,13 @@ export class ChangeMonitor {
   private isDisposed: boolean = false;
 
   public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
-    home: HomeFolder, clock: IClock = new SystemClock()) {
+    home: HomeFolder, watches: IFolderWatches, clock: IClock = new SystemClock()) {
     this.statuses = new StatusReader(runner);
     this.ignored = new IgnoredPaths(runner);
     this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;
     this.home = home;
+    this.watches = watches;
     this.log = log;
     this.clock = clock;
     this.onChanged = onChanged;
@@ -99,7 +101,7 @@ export class ChangeMonitor {
     ChangeMonitor.endTreeWaits(watched);
     ChangeMonitor.stopFolderTree(watched);
     for (const watcher of watched.watchers)
-      watcher.close();
+      watcher[Symbol.dispose]();
   }
 
   public setVisible(key: string, isVisible: boolean): void {
@@ -244,21 +246,20 @@ export class ChangeMonitor {
   private addWatcher(watched: WatchedWorktree, folder: string, accepts: (name: string) => boolean, cookieExtension: string | undefined): WatchCookie | undefined {
     const cookie = Object.isUndefined(cookieExtension) ? undefined : new WatchCookie(folder, Resources.formatWatchCookie(randomUUID(), cookieExtension));
     try {
-      const watcher = watch(folder, { persistent: false }, (_event, name) => {
+      this.openWatch(watched, folder, false, name => {
         if (!Object.isUndefined(cookie) && name === cookie.name)
           cookie.markSeen();
         else if (Object.isNull(name) || accepts(name)) {
           watched.noticed += 1;
           this.schedule(watched);
         }
-      });
-      watcher.on("error", (error: Error) => {
-        this.log.write(Resources.formatWatchFailed(folder, String(error)));
-        watched.isWatchLost = true;
-        watcher.close();
-        this.pollAlways(watched);
-      });
-      watched.watchers.push(watcher);
+      }, isLate => {
+        // A folder with a cookie shows by it that the watch hears; for one without, what changed before the watch ran is read now.
+        if (isLate && Object.isUndefined(cookie)) {
+          watched.noticed += 1;
+          this.schedule(watched);
+        }
+      }, () => this.pollAlways(watched));
       return cookie;
     } catch (error) {
       this.log.write(Resources.formatWatchFailed(folder, String(error)));
@@ -277,18 +278,34 @@ export class ChangeMonitor {
 
   private addTreeWatcher(watched: WatchedWorktree): void {
     try {
-      const watcher = watch(watched.worktree, { persistent: false, recursive: true }, (_event, name) => this.noteTreeChange(watched, name));
-      watcher.on("error", (error: Error) => {
-        this.log.write(Resources.formatWatchFailed(watched.worktree, String(error)));
-        watched.isWatchLost = true;
-        watcher.close();
+      this.openWatch(watched, watched.worktree, true, name => this.noteTreeChange(watched, name), isLate => {
+        watched.isTreeWatched = true;
+        if (isLate)
+          this.noteTreeChange(watched, null);
+      }, () => {
         watched.isTreeWatched = false;
       });
-      watched.watchers.push(watcher);
-      watched.isTreeWatched = true;
     } catch (error) {
       this.log.write(Resources.formatWatchFailed(watched.worktree, String(error)));
     }
+  }
+
+  // Tells the start as late when it came after the watch was opened, as macOS starts one, so a change in between went unheard.
+  private openWatch(watched: WatchedWorktree, folder: string, isRecursive: boolean, change: (name: string | null) => void, start: (isLate: boolean) => void,
+    lose: () => void): void {
+    let isOpened = false;
+    const watcher = this.watches.open(folder, isRecursive, {
+      onStarted: () => start(isOpened),
+      onChanged: change,
+      onFailed: failure => {
+        this.log.write(Resources.formatWatchFailed(folder, failure));
+        watched.isWatchLost = true;
+        watcher[Symbol.dispose]();
+        lose();
+      }
+    });
+    isOpened = true;
+    watched.watchers.push(watcher);
   }
 
   private startFolderTree(watched: WatchedWorktree): void {
