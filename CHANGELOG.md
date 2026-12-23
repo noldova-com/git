@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.63
+
+- On macOS, nothing waits any more for the system's file event service when a repository or the app closes. That could take up to 23 seconds. Git's watches there are Noldova Desktop's `MacFolderWatch` instead of Node.js's; Windows and Linux keep Node.js's (#742, #737).
+- The pull request being looked at stays live on GitHub when the account's event subscriptions are nearly used up. It's asked for first and may use the places from 75 to 95 of GitHub's 100, and its place above 75 is given back once it isn't looked at any more. `PullRequestFollow` has `isOpened`, which says that the first pull request on the list is the one being looked at (#738, #658).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.68 instead of 0.0.66, and the three modules need Noldova Desktop 0.0.68 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.68 instead of 0.0.66 and on the UI kit, `@noldova/ui.components.angular`, 0.0.109 instead of 0.0.107 (#735, #733, #742).
+
 ## 0.0.62
 
 - The diff document has a Wrap lines button after Next change. With it on, a line wider than its side takes several rows instead of scrolling sideways, and the two sides stay level. It's off at first. The choice applies to every open diff, also in the app's other windows, and is kept after a restart (#726, #383).
