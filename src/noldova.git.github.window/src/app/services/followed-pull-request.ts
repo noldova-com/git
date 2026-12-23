@@ -74,7 +74,7 @@ export class FollowedPullRequest {
     if (this.current !== reference)
       return;
     try {
-      const follow = new PullRequestFollow(this.follower, Object.isNull(reference) ? [] : [reference]);
+      const follow = new PullRequestFollow(this.follower, Object.isNull(reference) ? [] : [reference], !Object.isNull(reference));
       const live = HostReferenceList.fromJson(await this.context.requestAsync(GitHubNames.followPullRequestsMethod, follow.toJson()));
       if (this.current === reference && this.isAmong(live))
         this.changed();

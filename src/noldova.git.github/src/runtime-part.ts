@@ -184,7 +184,7 @@ export class RuntimePart implements IRuntimePart {
   public async deactivateAsync(): Promise<void> {
     this.tools?.dispose();
     this.tools = null;
-    this.live?.dispose();
+    await this.live?.closeAsync();
     this.live = null;
     this.accounts?.dispose();
     this.accounts = null;

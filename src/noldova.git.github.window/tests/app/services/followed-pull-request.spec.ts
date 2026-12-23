@@ -38,6 +38,7 @@ describe("FollowedPullRequest", () => {
     await other.showAsync(FollowedRow.referenceTo(7));
 
     expect([before, row.numbers, new Set(row.follows.map(t => t.follower)).size]).toEqual(["", "7 8 none", 1]);
+    expect(row.follows.map(t => t.isOpened)).toEqual([true, true, false]);
     expect(other.follows[0]?.follower).not.toBe(row.follows[0]?.follower);
     await other.closeAsync();
   });

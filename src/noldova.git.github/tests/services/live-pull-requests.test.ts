@@ -40,6 +40,19 @@ class LiveSetup {
     this.log.allow("write");
   }
 
+  public static full(taken: number = 75): LiveSetup {
+    const setup = new LiveSetup();
+    setup.github.returnsExisting = true;
+    for (let number = 1; number <= taken; number++)
+      setup.github.add(`https://github.com/monalisa/other/pull/${number}`);
+    return setup;
+  }
+
+  public open(number: number, window: number = 1, others: readonly number[] = []): readonly number[] {
+    return this.live.follow(1, window, new PullRequestFollow("card", [number, ...others].map(t => new HostReference("git-github", "octocat", "hello-world", t)), true))
+      .references.map(t => t.number);
+  }
+
   public follow(numbers: readonly number[], window: number = 1, follower: string = "panel", connection: number = 1): readonly number[] {
     return this.live.follow(connection, window, new PullRequestFollow(follower, numbers.map(t => new HostReference("git-github", "octocat", "hello-world", t))))
       .references.map(t => t.number);
@@ -445,5 +458,130 @@ describe("LivePullRequests", () => {
 
     assert.deepEqual([live, refused.mock.calls.length], [[], 2]);
     assert.deepEqual(new Set(linesOf(setup.log)), new Set(["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]));
+  });
+
+  it("follows the pull request being looked at above 75, gives its place back as soon as another one is, and leaves the rest to the timer", async () => {
+    const setup = LiveSetup.full();
+    setup.follow([1, 2, 3]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const none = setup.follow([1, 2, 3]);
+    setup.open(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const second = setup.follow([1, 2, 3]);
+    setup.open(3);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const third = setup.follow([1, 2, 3]);
+    setup.live.dispose();
+
+    assert.deepEqual([none, second, third], [[], [2], [3]]);
+    assert.deepEqual(setup.github.requests, ["list", "create octocat/hello-world/pull/2", "open s76", "delete s76", "create octocat/hello-world/pull/3", "open s77", "delete s77"]);
+    assert.deepEqual([setup.github.subscriptions.length, linesOf(setup.log)], [75, []]);
+  });
+
+  it("gives the place back at once when the window closes or the view hides, and not when another view's list changes", async () => {
+    const setup = LiveSetup.full();
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.follow([1, 2]);
+    const kept: number = setup.github.count("delete");
+    setup.live.release(1, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    const closed: number = setup.github.count("delete");
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.follow([], 1, "card");
+    await vi.advanceTimersByTimeAsync(0);
+    const hidden: number = setup.github.count("delete");
+    setup.live.dispose();
+
+    assert.deepEqual([kept, closed, hidden, setup.github.subscriptions.length], [0, 1, 2, 75]);
+  });
+
+  it("keeps the extra place for the pull request looked at last, also when an earlier view sends its own again, and goes back to that one", async () => {
+    const setup = LiveSetup.full();
+    setup.open(1, 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.open(2, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.open(1, 1, [5]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const last = [setup.open(1, 1), setup.open(2, 2)];
+    setup.live.release(1, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const back = setup.open(1, 1);
+    setup.live.dispose();
+
+    assert.deepEqual([last, back], [[[], [2]], [1]]);
+  });
+
+  it("asks once and tells the window nothing when there is no place for the pull request being looked at, or GitHub refuses", async () => {
+    const full = LiveSetup.full(95);
+    full.open(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const refused = LiveSetup.full(80);
+    refused.github.refuse("create", 422);
+    refused.open(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const lives = [full.open(1), refused.open(1)];
+    full.live.dispose();
+    refused.live.dispose();
+
+    assert.deepEqual([lives, full.changed, full.lives, refused.changed, refused.lives], [[[], []], [], [], [], []]);
+    assert.deepEqual([full.github.requests, refused.github.requests], [["list"], ["list", "create octocat/hello-world/pull/1"]]);
+    assert.deepEqual([linesOf(full.log), linesOf(refused.log)], [[], []]);
+  });
+
+  it("follows the pull request being looked at even when 50 others are followed", async () => {
+    const setup = new LiveSetup();
+    const many: readonly number[] = Array.from({ length: 50 }, (_t, i) => i + 1);
+    setup.follow(many);
+    await vi.advanceTimersByTimeAsync(60_000);
+    setup.open(60);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const live = setup.open(60);
+    const others = setup.follow(many);
+    setup.live.dispose();
+
+    assert.deepEqual([live, others.length], [[60], 49]);
+  });
+
+  it("gives the place back when it closes, and waits no longer than two seconds for GitHub", async () => {
+    const setup = LiveSetup.full();
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await setup.live.closeAsync();
+    const slow = LiveSetup.full();
+    slow.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    vi.spyOn(GitHubEvents.prototype, "deleteAsync").mockReturnValue(new Promise(() => undefined));
+    let isClosed: boolean = false;
+    const closing = slow.live.closeAsync().then(() => {
+      isClosed = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    const early: boolean = isClosed;
+    await vi.advanceTimersByTimeAsync(1);
+    await closing;
+
+    assert.deepEqual([setup.github.requests.at(-1), early, isClosed], ["delete s76", false, true]);
+  });
+
+  it("asks GitHub nothing more for a signed-out account, and logs a failure of its own while it gives a place back", async () => {
+    const setup = LiveSetup.full();
+    setup.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.tokens.answer("token", null);
+    setup.live.signInsChanged();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const broken = LiveSetup.full();
+    broken.open(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    vi.spyOn(GitHubEvents.prototype, "deleteAsync").mockRejectedValue(new RangeError("broken"));
+    broken.live.release(1, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    setup.live.dispose();
+    broken.live.dispose();
+
+    assert.deepEqual([setup.github.count("delete"), linesOf(broken.log)], [0, ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
 });

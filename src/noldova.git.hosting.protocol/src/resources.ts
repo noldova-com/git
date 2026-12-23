@@ -151,6 +151,7 @@ export class Resources {
   public static readonly pathField: string = "path";
   public static readonly pageField: string = "page";
   public static readonly referencesField: string = "references";
+  public static readonly isOpenedField: string = "isOpened";
   public static readonly answerField: string = "answer";
   public static readonly rateLimitedUntilField: string = "rateLimitedUntil";
   public static readonly branchField: string = "branch";

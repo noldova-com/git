@@ -32,21 +32,38 @@ describe("GitHubEvents", () => {
 
   it("lists the account's subscriptions, makes one for a pull request's five event types and opens its stream, each with the token", async () => {
     const github = new FakeGitHub();
-    github.answer(FakeGitHub.json({ subscriptions: [json] }), FakeGitHub.json(json, 201), new Response("", { headers: { "Content-Type": "text/event-stream" } }));
+    github.answer(FakeGitHub.json({ subscriptions: [json] }), FakeGitHub.json(json, 201), FakeGitHub.json(json), new Response("", { headers: { "Content-Type": "text/event-stream" } }));
     const events = new GitHubEvents(github.fetch);
 
     const { subscriptions: [listed] } = await events.listAsync("gho_token", signal);
     const created = await events.createAsync("gho_token", address, signal);
+    const existing = await events.createAsync("gho_token", address, signal);
     const stream = await events.openAsync("gho_token", "s/1", signal);
 
-    assert.deepEqual([listed, listed?.id, listed?.expiresAt], [created, "s1", Date.parse("2027-01-16T08:00:00Z")]);
+    assert.deepEqual([listed, listed?.id, listed?.expiresAt], [created.subscription, "s1", Date.parse("2027-01-16T08:00:00Z")]);
+    assert.deepEqual([created.isNew, existing.isNew, existing.subscription], [true, false, listed]);
     assert.ok(stream instanceof ReadableStream);
     assert.deepEqual(github.requests.map(t => [t.init.method ?? "GET", t.url, t.header("Authorization"), t.header("Accept"), t.init.redirect]), [
       ["GET", "https://api.github.com/event-subscriptions?per_page=100", "Bearer gho_token", "application/vnd.github+json", "manual"],
       ["POST", "https://api.github.com/event-subscriptions", "Bearer gho_token", "application/vnd.github+json", "manual"],
+      ["POST", "https://api.github.com/event-subscriptions", "Bearer gho_token", "application/vnd.github+json", "manual"],
       ["GET", "https://api.github.com/event-subscriptions/s%2F1/events", "Bearer gho_token", "text/event-stream", "manual"]
     ]);
     assert.deepEqual(github.requests[1]?.body, { resource_url: address, event_types: types });
+  });
+
+  it("deletes a subscription with the token, and says why GitHub refused to", async () => {
+    const github = new FakeGitHub();
+    github.answer(new Response(null, { status: 204 }), new Response("{}", { status: 404 }));
+    const events = new GitHubEvents(github.fetch);
+
+    await events.deleteAsync("gho_token", "s/1");
+    await assert.rejects(events.deleteAsync("gho_token", "s2"), { name: "EventsRefusedException", refusal: "Missing" });
+
+    assert.deepEqual(github.requests.map(t => [t.init.method, t.url, t.header("Authorization"), t.init.redirect]), [
+      ["DELETE", "https://api.github.com/event-subscriptions/s%2F1", "Bearer gho_token", "manual"],
+      ["DELETE", "https://api.github.com/event-subscriptions/s2", "Bearer gho_token", "manual"]
+    ]);
   });
 
   it("says why GitHub refused, and how long to wait", async () => {
