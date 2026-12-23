@@ -132,6 +132,7 @@ import { CommandLog } from "./services/command-log.ts";
 import { ConflictReader } from "./services/conflict.reader.ts";
 import { FileCopier } from "./services/file-copier.ts";
 import { FileTextsReader } from "./services/file-texts.reader.ts";
+import { FolderWatches } from "./services/folder-watches.ts";
 import { MarkerCheckReader } from "./services/marker-check.reader.ts";
 import { MessageReferenceReader } from "./services/message-reference.reader.ts";
 import { OperationWriter } from "./services/operation.writer.ts";
@@ -215,7 +216,7 @@ export class RuntimePart implements IRuntimePart {
     const monitor = new ChangeMonitor(runner, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
-    }, Resources.treeWatchOf(process.platform), home);
+    }, Resources.treeWatchOf(process.platform), home, FolderWatches.of(process.platform));
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
     const pages = new StatusPages();

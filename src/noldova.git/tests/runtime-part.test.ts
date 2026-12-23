@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { type FSWatcher, readFileSync, watch } from "node:fs";
 import { chmod, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -539,6 +539,19 @@ describe("RuntimePart", () => {
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     await context.raiseClientClosedAsync(new ClientClosure(1, null));
     assert.equal(await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2), null);
+  });
+
+  it("closes none of Node's watches on macOS as a watch ends, since such a close can hold the runtime for as long as the system doesn't answer", async () => {
+    const own = watch(repository.root, { persistent: false });
+    const prototype: Pick<FSWatcher, "close"> = Object.getPrototypeOf(own);
+    own.close();
+    const closing = vi.spyOn(prototype, "close");
+    onTestFinished(() => closing.mockRestore());
+
+    assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
+    assert.equal(await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2), null);
+
+    assert.equal(closing.mock.calls.length > 0, process.platform !== "darwin");
   });
 
   it("cancels a watch whose unwatch, or whose window's closure, comes while its repository is read", async () => {

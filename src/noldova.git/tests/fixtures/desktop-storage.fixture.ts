@@ -49,6 +49,8 @@ export class DesktopStorage {
 
   public async disposeAsync(): Promise<void> {
     this.database.close();
+    // The shell database saves on threads of its own, which would still write into the folder while it is removed.
+    await this.shell.shellSaves.endAsync();
     this.shell.close();
     this.lock.release();
     await rm(this.folder, { recursive: true, force: true });

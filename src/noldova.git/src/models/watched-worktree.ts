@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { FSWatcher } from "node:fs";
-
 import { WatchStart } from "../enums/watch-start.ts";
 import type { FolderTreeWatch } from "../services/folder-tree-watch.ts";
 import type { RepositoryFolders } from "./repository-folders.ts";
@@ -17,7 +15,7 @@ export class WatchedWorktree {
   public readonly key: string;
   public readonly worktree: string;
   public readonly folders: RepositoryFolders;
-  public readonly watchers: FSWatcher[] = [];
+  public readonly watchers: Disposable[] = [];
   public readonly stop: AbortController = new AbortController();
   public poll: AbortController | null = null;
   public fingerprint: string | null = null;
