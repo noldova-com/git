@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.64
+
+- One-line rows in the Git, pull request, issue and board views are 1.5rem high with 0.125rem between them and corners of 0.25rem, like every row of the UI kit, and follow a theme that changes these sizes. A click between two rows reaches a row. The toolbars of the history and of the repositories table are 2rem high instead of 2.25rem, and the repositories table has no lines between its rows (#750, #736).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.69 instead of 0.0.68, and the three modules need Noldova Desktop 0.0.69 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.69 instead of 0.0.68, on the UI kit, `@noldova/ui.components.angular`, 0.0.110 instead of 0.0.109, and on `@angular/cdk` 22.3.5 instead of 22.3.4 (#747, #750).
+
 ## 0.0.63
 
 - On macOS, nothing waits any more for the system's file event service when a repository or the app closes. That could take up to 23 seconds. Git's watches there are Noldova Desktop's `MacFolderWatch` instead of Node.js's; Windows and Linux keep Node.js's (#742, #737).
