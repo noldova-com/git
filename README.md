@@ -177,6 +177,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.window/tests/app/components/git-view/git-view.component.spec.ts` | 2.3 s | 57 specs render the Git view in a browser and walk its reads, writes, errors, notices and watch, and the pane's scroll on every frame of a pointer stage; its median on CI's runner spreads from 1.1 s to 2.3 s with no change to the window, as runner noise. |
 | `src/noldova.git/tests/services/lfs-pointer.reader.test.ts` | 2.2 s | 5 tests read real LFS pointers and attributes against the files in the worktree and the index. |
 | `src/noldova.git/tests/services/commit-path.reader.test.ts` | 2.2 s | 6 tests read each real commit's changed paths. |
+| `src/noldova.git.window/tests/app/components/git-history/git-history-rows-look.spec.ts` | 2.2 s | 9 specs draw the history's rows in a browser and press the arrow keys at three row heights, waiting for the chosen row to be drawn after each scroll. |
 | `src/noldova.git/tests/services/file-texts.reader.staged.test.ts` | 2.1 s | 6 tests read the real index's and commits' texts of staged changes, new files, deletions and binary blobs, and git's failures. |
 | `src/noldova.git/tests/services/ref-snapshot.reader.test.ts` | 2.0 s | 6 tests read the real branches, tags, HEAD and index tree an undo compares against. |
 | `src/noldova.git/tests/services/repository-scan.reader.test.ts` | 1.9 s | 11 tests make real folder trees, a thousand repositories in one, and ask real git whether a folder is in a repository. |
