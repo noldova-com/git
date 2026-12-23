@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { GitBranchTrack, GitCommit, GitGraph, GitGraphCommit, GitRef, GitRemote, GitRepositoryItems, GitWorktrees, RefKind, RemoteTransport } from "@noldova/git.protocol";
+import { GitBranchTrack, GitCommit, GitGraph, GitGraphCommit, GitRef, GitRemote, GitRepositoryItems, GitStash, GitTag, GitWorktrees, RefKind, RemoteTransport } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -20,15 +20,19 @@ import { page, userEvent } from "vitest/browser";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
 import { GitRepositoryComponent } from "../../../../src/app/components/git-repository/git-repository.component.ts";
+import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
+import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
 import { GitPullRequestList } from "../../../../src/app/models/git-pull-request-list.ts";
 import { GitPullRequestRow } from "../../../../src/app/models/git-pull-request-row.ts";
 import { GitRepositoryLink } from "../../../../src/app/models/git-repository-link.ts";
+import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRepositoryLinks } from "../../../../src/app/services/git-repository-links.ts";
 import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class RepositoryLook {
@@ -74,7 +78,7 @@ class RepositoryLook {
     onTestFinished(GitPullRequests.provide(context, {
       claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
       listFor: () => signal(GitPullRequestList.ready([new GitPullRequestRow("214", "#214", "Draw lanes on a canvas", "https://github.com/example-owner/example-repository/pull/214",
-        false, 2, 1, 0, 0, "feature")])),
+        false, 2, 1, 0, 0, "feature"), new GitPullRequestRow("215", "#215", "Name each lane", "https://github.com/example-owner/example-repository/pull/215", false, 0, 1, 0, 0, "lanes")])),
       refresh: () => undefined
     }));
     onTestFinished(GitRepositoryLinks.provide({ linksFor: () => [new GitRepositoryLink("sprint", "Sprint", "view_kanban", () => undefined)] }));
@@ -148,6 +152,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect([RepositoryLook.rem(glyph(".new-branch").right - host.right), RepositoryLook.rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
     const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
     expect(RightEdge.missesOf(element, edge, [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
+    expect(RowLook.underHeadersOf(element)).toEqual([0.125]);
   });
 
   it.each(AppearanceFixture.modes)("draws Fetch all and New branch as the kit's icon buttons, ending at one edge, New branch shown at rest, in %s mode",
@@ -167,6 +172,25 @@ describe("GitRepositoryComponent in the kit's look", () => {
       expect(getComputedStyle(newBranch?.closest(".nol-section-header-actions") ?? element).opacity).toBe("1");
     });
 
+  it("gives each half of the gap between two rows to the row beside it in every section, so no click between them is lost", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const id: string = "0123456789abcdef0123456789abcdef01234567";
+    const agents = signal(["Blame gutter", "Flaky watch test"].map(t => new GitAgentRow(t, t, GitAgentState.Working, "/work/site-agents")));
+    onTestFinished(GitAgents.provide({ listFor: () => agents, open: () => undefined }));
+    const element: HTMLElement = await RepositoryLook.renderAsync({
+      "git.branches": GitFixtures.branches("main", ["feature", "main", "topic/lanes"], ["origin/feature", "origin/main", "origin/topic/lanes"]).toJson(),
+      "git.repositoryItems": new GitRepositoryItems([new GitTag("v2", id), new GitTag("v1", id)], [new GitStash(0, "On main: tidy", id), new GitStash(1, "On main: try", id)], [], false).toJson()
+    });
+    for (const label of ["Remotes", "Tags", "Stashes"])
+      [...element.querySelectorAll<HTMLElement>(".nol-section-header-toggle")].find(t => (t.textContent ?? "").includes(label))?.click();
+    await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector("[title='origin/']")));
+    element.querySelector<HTMLElement>("[title='origin/']")?.click();
+    await RepositoryLook.untilAsync(() => element.querySelectorAll(".remote").length === 2 && element.querySelectorAll("button.row.nested").length === 4);
+    const runs: readonly (readonly Element[])[] = RowLook.runsOf(element.querySelectorAll("button.row"));
+
+    expect(runs.map(t => [t[0]?.textContent?.includes("Changes") === true, t.length >= 2, RowLook.lostClicksOf(t)])).toEqual(Array.from({ length: 7 }, (_, i) => [i === 0, true, 0]));
+  });
+
   it.each(AppearanceFixture.modes)("indents a pull request's dot and title as a branch row's icon and name, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
@@ -178,7 +202,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest).left - RepositoryLook.box(branch).left)).toBe(0);
   });
 
-  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.75rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.5rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>("nol-section-header")];
@@ -188,7 +212,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect(headers.map(t => t.querySelector(".nol-section-header-label")?.textContent?.trim())).toEqual(["Branches", "Pull requests", "Remotes", "Tags", "Stashes", "Worktrees", "Submodules"]);
     expect(headers.map(t => [RepositoryLook.rem(RepositoryLook.box(t).height), RepositoryLook.rem(part(t, ".nol-section-header-caret").left - icon.left),
-      RepositoryLook.rem(part(t, ".nol-section-header-label").left - name.left)])).toEqual(headers.map(() => [1.75, 0, 0]));
+      RepositoryLook.rem(part(t, ".nol-section-header-label").left - name.left)])).toEqual(headers.map(() => [1.5, 0, 0]));
   });
 
   it.each(AppearanceFixture.modes)("spaces Branches 0.625rem below the links and each section after it the panel's gap from the one before, its pull requests' last row included, in %s mode", async mode => {
@@ -377,7 +401,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect([getComputedStyle(row ?? element).backgroundColor, getComputedStyle(changes ?? element).backgroundColor === getComputedStyle(row ?? element).backgroundColor])
       .toEqual([getComputedStyle(probe).backgroundColor, false]);
     expect([RepositoryLook.rem(RepositoryLook.box(row).height), RepositoryLook.rem(RepositoryLook.box(row).left - RepositoryLook.box(changes).left), RepositoryLook.rem(RepositoryLook.box(row).width - RepositoryLook.box(changes).width)])
-      .toEqual([1.625, 0, 0]);
+      .toEqual([1.5, 0, 0]);
+    expect(RowLook.of(element.querySelectorAll("button.row:is(.changes, .history)"))).toEqual(RowLook.kit);
     expect(RepositoryLook.rem(RepositoryLook.box(row?.querySelector(".ms") ?? null).left - RepositoryLook.box(changes?.querySelector(".ms") ?? null).left)).toBe(0);
   });
 });

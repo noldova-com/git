@@ -22,6 +22,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -264,6 +265,7 @@ describe("GitHubHostRowComponent in the kit's look", () => {
     AppearanceFixture.expectTruncates(find(root, ".title .text"));
     AppearanceFixture.expectTruncates(all(root, ".name .text").at(-1) ?? find(root, ".name .text"));
     expect(checks.map(t => t.getBoundingClientRect().height >= px(1.375) - 1 / 32)).toEqual([true, true, true, true]);
+    expect(RowLook.lostClicksOf(all(root, "button.name"))).toBe(0);
     AppearanceFixture.expectPixels((checks[0]?.getBoundingClientRect().top ?? 0) - line.bottom, px(0.25 + 0.125));
     AppearanceFixture.expectPixels(card.bottom - (checks.at(-1)?.getBoundingClientRect().bottom ?? 0), px(0.5) + border);
     for (const icon of icons)

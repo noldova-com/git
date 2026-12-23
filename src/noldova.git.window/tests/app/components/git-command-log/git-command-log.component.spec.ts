@@ -22,6 +22,7 @@ import { GitRuntimeClient } from "../../../../src/app/services/git-runtime-clien
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -83,8 +84,9 @@ describe("GitCommandLogComponent", () => {
     ]);
     expect([...element.querySelectorAll(".exit")].map(t => t.className)).toEqual(["exit ok", "exit failure", "exit muted"]);
     expect([line?.title, (line?.scrollWidth ?? 0) > (line?.clientWidth ?? 0), rem(row.height), rem(row.left - list.left), rem(list.right - row.right)]).toEqual([
-      push.line, true, 1.75, RightEdge.contentInset(), RightEdge.contentInset()
+      push.line, true, 1.5, RightEdge.contentInset(), RightEdge.contentInset()
     ]);
+    expect(RowLook.of(element.querySelectorAll(".command"))).toEqual([1.5, 0.125, 0]);
   });
 
   it("shows when each command started by the time format setting, and again when it changes", async () => {

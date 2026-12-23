@@ -143,7 +143,7 @@ describe("GitCommitDetailComponent in the kit's look", () => {
     label.selectNodeContents(header.querySelector("[role=heading]") ?? header);
     const layout: HTMLElement = view.find("nol-git-diff-files nol-section-header .layout button");
     expect([rem(box(header).height), rem(label.getBoundingClientRect().left - box(second?.querySelector("nol-file-badge") ?? null).left), RightEdge.missesOf(header, edge, [".layout button"])])
-      .toEqual([1.75, 0, []]);
+      .toEqual([1.5, 0, []]);
     expect(RightEdge.endOf(view.find("nol-git-diff-files .totals"))).toBeLessThan(box(layout).left);
     await page.screenshot({ element: view.element, path: `${screenshots}/git-commit-detail-similarity-${mode}.png` });
   });

@@ -19,6 +19,7 @@ import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitFileGroupComponent in the kit's look", () => {
@@ -269,16 +270,29 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(headers).toEqual([[2, []], [3, []]]);
   });
 
-  it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {
+  it("gives each half of the gap between a folder's row, its files' rows and the row naming the rest to the row beside it, so no click between them is lost", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["a", "b", "c", "d"].map(t => GitFixtures.entry(`docs/${t}.md`, FileState.Unmodified, FileState.Modified))).toJson()
+    });
+    const runs: readonly (readonly Element[])[] = RowLook.runsOf(view.all("nol-git-file-group :is(.folder, .name, .more)"));
+
+    expect(runs.map(t => [t.map(u => u.className), RowLook.lostClicksOf(t)])).toEqual([[["folder", "name", "name", "more"], 0]]);
+  });
+
+  it("draws its folder and file rows with the kit's row height, gap and corners, and as high as a host sets that height", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("docs/c.md", FileState.Unmodified, FileState.Modified)]).toJson()
     });
     const heights = (): readonly number[] => [view.find(".folder"), view.find(".file")].map(t => view.rem(t.getBoundingClientRect().height));
+    const look: readonly number[] = RowLook.of(view.element.querySelectorAll(":is(.folder, .file)"));
     const kit: readonly number[] = heights();
+    const under: readonly number[] = RowLook.underHeadersOf(view.element);
 
-    view.element.style.setProperty("--nol-tree-row-height", "1.5rem");
+    view.element.style.setProperty("--nol-row-height", "2rem");
 
-    expect([kit, heights()]).toEqual([[1.625, 1.625], [1.5, 1.5]]);
+    expect([look, kit, under, heights()]).toEqual([RowLook.kit, [1.5, 1.5], [0.125], [2, 2]]);
   });
 });

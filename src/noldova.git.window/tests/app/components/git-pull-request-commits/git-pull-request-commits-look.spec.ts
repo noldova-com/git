@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { GitPullRequestCommitsComponent } from "../../../../src/app/components/git-pull-request-commits/git-pull-request-commits.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 
 const reference: HostReference = new HostReference("git-example", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -87,6 +88,7 @@ describe("The pull request's Commits tab in the kit's look", () => {
     AppearanceFixture.expectPixels(box.right - byline.right, px(0.25));
     expect(subject.scrollWidth).toBeGreaterThan(subject.clientWidth);
     AppearanceFixture.expectPixels(cap.left + px(0.25), sha.left);
+    expect([RowLook.of(tab.querySelectorAll(".row")), RowLook.lostClicksOf([...tab.querySelectorAll(".row")].slice(0, 3))]).toEqual([RowLook.kit, 0]);
   });
 
 });

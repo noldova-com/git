@@ -66,7 +66,7 @@ describe("GitFileGroupComponent's row focus", () => {
       RowOutline.clears(file, GitFileRows.partOf(file, ".actions"))];
     await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-keyboard-focus-${mode}.png` });
 
-    const outlined: RowOutline = new RowOutline("solid", "1px", accent, "-1px", `${AppearanceFixture.toPixels(0.375)}px`, 0);
+    const outlined: RowOutline = new RowOutline("solid", "1px", accent, "-1px", `${AppearanceFixture.toPixels(0.25)}px`, 0);
     expect([folderFocused, fileFocused]).toEqual([true, true]);
     expect(actionOutlines).toEqual([new RowFocusStep(true, false), new RowFocusStep(true, false)]);
     expect(folderOutlines).toEqual([outlined, "none"]);

@@ -120,8 +120,8 @@ describe("GitViewComponent in the kit's look", () => {
     expect(cards.slice(1, -1).map((t, i) => rem(t.top - (cards[i]?.bottom ?? 0)))).toEqual(cards.slice(1, -1).map(() => 0.75));
     expect(cards.map(t => rem(t.width))).toEqual(cards.map(() => 25 - 2 * RightEdge.contentInset()));
     const header: DOMRect = box(changes.querySelector("nol-section-header"));
-    expect([rem(header.height), rem(header.left - box(row).left), rem(header.right - box(row).right)]).toEqual([1.75, 0, 0]);
-    expect(rem(box(row).height)).toBe(1.625);
+    expect([rem(header.height), rem(header.left - box(row).left), rem(header.right - box(row).right)]).toEqual([1.5, 0, 0]);
+    expect(rem(box(row).height)).toBe(1.5);
     expect([rem(box(row.querySelector("nol-file-badge")).left - changesBox.left), rem(changesBox.left - box(row).left), rem(box(row).right - changesBox.right)]).toEqual([0, 0.5, 0.5]);
     expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, RightEdge.contentInset()),
       ["nol-git-file-group:nth-of-type(3) .move-all", "nol-git-file-group:nth-of-type(3) .file .move", ".commit"])).toEqual([]);
@@ -221,7 +221,7 @@ describe("GitViewComponent in the kit's look", () => {
     const card: DOMRect = box(branchCard);
     const menu: DOMRect = box(view.find(".menu"));
     expect([rem(menu.left - card.left - branchCard.clientLeft), rem(card.right - branchCard.clientLeft - menu.right), rem(menu.top - card.top - branchCard.clientTop)])
-      .toEqual([0.25, 0.25, 2.5]);
+      .toEqual([0.25, 0.25, 2.375]);
     expect(new Set(view.all(".menu .item").map(t => rem(box(t).height))).size).toBe(1);
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-branch-menu-${mode}.png` });
 
@@ -255,7 +255,7 @@ describe("GitViewComponent in the kit's look", () => {
     expect([view.find("nol-git-branch-card .push").getAttribute("aria-label"), ...view.texts("nol-git-branch-card .upstream span")]).toEqual(["Publish branch", "No upstream yet"]);
     expect([rem(publish.height), rem(publish.width), rem(card.right - branchCard.clientLeft - publish.right), rem(upstream.left - card.left - branchCard.clientLeft)])
       .toEqual([rem(recent.height), rem(recent.width), 0.625, 0.625]);
-    expect(rem(box(view.find("nol-git-file-group:nth-of-type(1) .file")).height)).toBe(1.625);
+    expect(rem(box(view.find("nol-git-file-group:nth-of-type(1) .file")).height)).toBe(1.5);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-no-upstream-${mode}.png` });
   });
@@ -407,7 +407,7 @@ describe("GitViewComponent in the kit's look", () => {
       };
       expect([rem(card.left - frame.left), rem(card.top - frame.top), rem(card.width)])
         .toEqual([RightEdge.contentInset(), 0.75, 25 - 2 * RightEdge.contentInset()]);
-      expect([rem(box(changes.querySelector("nol-section-header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.75, 1.625, 1.125]);
+      expect([rem(box(changes.querySelector("nol-section-header")).height), rem(box(row).height), rem(box(changes.querySelector(".diff > div")).height)]).toEqual([1.5, 1.5, 1.125]);
       expect(rem(box(row.querySelector("nol-file-badge")).left - box(changes).left)).toBe(0);
       expect([getComputedStyle(view.find("nol-git-branch-card")).borderTopStyle, getComputedStyle(view.find("nol-git-file-group .diff")).borderTopStyle])
         .toEqual(["solid", "solid"]);

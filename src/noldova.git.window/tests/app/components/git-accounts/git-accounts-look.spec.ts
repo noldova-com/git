@@ -108,7 +108,7 @@ describe("GitAccountsComponent in the kit's look", () => {
     expect([getComputedStyle(card.querySelector(".card-title") ?? card).fontSize, getComputedStyle(card.querySelector(".detail") ?? card).fontSize,
       getComputedStyle(element.querySelector("h2") ?? card).fontSize]).toEqual(["13px", "12px", "15px"]);
     const rowBorder: number = parseFloat(getComputedStyle(element.querySelector("[role=row]") ?? card).borderBottomWidth);
-    expect([rowBorder, ...rows.map(t => rem(t.height - rowBorder))]).toEqual([1, ...rows.map(() => 1.625)]);
+    expect([rowBorder, ...rows.map(t => rem(t.height - rowBorder))]).toEqual([1, ...rows.map(() => 1.5)]);
     expect(cells.slice(1).map(t => rem(t.width))).toEqual([4.75, 4.75]);
     expect([rem(features.right - (cells[2]?.right ?? 0)), getComputedStyle(element.querySelector("[role=row]") ?? card).fontSize]).toEqual([0, "10px"]);
     expect([getComputedStyle(yes ?? card).color, getComputedStyle(no ?? card).color]).toEqual([resolve("var(--nol-status-ok)"), resolve("var(--nol-text-muted)")]);

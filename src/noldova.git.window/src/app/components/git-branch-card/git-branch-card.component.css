@@ -126,19 +126,33 @@
 }
 
 .list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nol-row-gap);
+  padding-block: calc(var(--nol-row-gap) / 2);
   max-height: var(--nol-list-max-height);
   overflow-y: auto;
 }
 
 .item {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: var(--nol-space-2);
   align-items: center;
-  height: var(--nol-menu-item-height);
+  height: var(--nol-row-height);
   padding: 0 var(--nol-menu-item-padding);
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+.item::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 .item:hover:not(.active) {

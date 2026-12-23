@@ -548,7 +548,7 @@ describe("GitHistoryComponent", () => {
     probe.style.color = "var(--nol-border)";
     toolbar.append(probe);
     expect([getComputedStyle(toolbar).borderBottomWidth, getComputedStyle(toolbar).borderBottomColor, toolbar.getBoundingClientRect().height
-      / parseFloat(getComputedStyle(document.documentElement).fontSize)]).toEqual(["1px", getComputedStyle(probe).color, 2.25]);
+      / parseFloat(getComputedStyle(document.documentElement).fontSize)]).toEqual(["1px", getComputedStyle(probe).color, 2]);
     probe.remove();
   });
 

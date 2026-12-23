@@ -33,6 +33,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 class WorkspaceScreens {
   public readonly page: HTMLElement;
@@ -195,8 +196,11 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       const link: HTMLElement = t.querySelector<HTMLElement>(".link") ?? t;
       return [rem(box(link).left - box(t).left), getComputedStyle(link).color, getComputedStyle(link).fontSize, getComputedStyle(link).fontWeight];
     })).toEqual(pullRequests.map(() => [0, getComputedStyle(changes).color, "12px", getComputedStyle(changes).fontWeight]));
-    expect([rem(box(pullRequests[0] ?? element).width), rem(box(checks[0] ?? element).width), ...rows.map(t => rem(box(t).height))])
-      .toEqual([8.5, 5, ...rows.map(() => 2)]);
+    expect([rem(box(pullRequests[0] ?? element).width), rem(box(checks[0] ?? element).width), RowLook.of(rows), RowLook.offMiddleOf(rows, ".nol-checkbox-box")])
+      .toEqual([8.5, 5, RowLook.kit, 0]);
+    const inset: number = rem(AppearanceFixture.measureLook("content-padding-inline")) - 0.5;
+    expect(rows.map(t => [rem(box(t).left - box(element).left), rem(box(element).right - box(t).right)])).toEqual(rows.map(() => [inset, inset]));
+    expect([...element.querySelectorAll(".tr")].map(t => getComputedStyle(t).borderBottomWidth)).toEqual(["0px", ...rows.map(() => "0px")]);
     expect(RightEdge.missesOf(element, RightEdge.insideOf(element, 0.75), [".toolbar .filter", ".tr:not(.th) .fetched", ".th .fetched-head"])).toEqual([]);
     expect(rem(textBox(element.querySelector<HTMLElement>(".toolbar .name") ?? element).left - box(element).left)).toBe(0.75);
 
@@ -254,7 +258,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       expect([getComputedStyle(card).backgroundColor, getComputedStyle(card).borderTopColor, getComputedStyle(card).borderTopLeftRadius, getComputedStyle(panel).backgroundColor])
         .toEqual([resolve("var(--nol-raised)"), resolve("var(--nol-card-border)"), "6px", "rgba(0, 0, 0, 0)"]);
       expect([getComputedStyle(failing).color, getComputedStyle(behind).color]).toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-icon-color)")]);
-      expect(rows.map(t => rem(box(t).height))).toEqual(rows.map(() => 1.625));
+      expect(rows.map(t => rem(box(t).height))).toEqual(rows.map(() => 1.5));
       expect(RightEdge.missesOf(across, RightEdge.insideOf(across, 0.75), [".failing [nol-toolbar-button]", ".behind [nol-toolbar-button]"])).toEqual([]);
       expect([rem(box(failing).left - box(across).left), rem(box(behind).left - box(across).left), ...rows.map(t => rem(box(across).right - box(t).right))])
         .toEqual([0.75, 0.75, ...rows.map(() => 0.25)]);
@@ -281,13 +285,13 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect(views.map(t => t.innerText.replace(/\s+/gu, " ").trim())).toEqual(["sync_problem Behind their upstream 2", "edit_note With uncommitted changes 2",
       "rate_review Waiting for review 1", "smart_toy Agents at work"]);
     expect([...views, host].map(t => [rem(box(t).height), rem(box(t).left - box(workspace).left), rem(box(t).width - box(workspace).width)]))
-      .toEqual([...views, host].map(() => [1.625, 0, 0]));
+      .toEqual([...views, host].map(() => [1.5, 0, 0]));
     expect(views.map(t => [rem(box(icon(t)).left - box(t).left), rem(box(icon(t)).width)])).toEqual(views.map(() => [0.5, 1]));
     expect(badges.map(t => [rem(box(t).height), rem(box(t).width) >= 1, rem(box(t.parentElement ?? t).right - box(t).right),
       rem((box(t).top + box(t).bottom - box(t.parentElement ?? t).top - box(t.parentElement ?? t).bottom) / 2), getComputedStyle(t).backgroundColor, getComputedStyle(t).color,
       getComputedStyle(t).fontSize])).toEqual(badges.map(() => [1, true, 0.5, 0, resolve("var(--nol-badge)"), resolve("var(--nol-badge-text)"), "11px"]));
     expect(sections.map(t => [(t.querySelector<HTMLElement>("[role=heading]") ?? t).innerText.trim(), rem(box(t).top - box(t.previousElementSibling ?? t).bottom), rem(box(t).height)]))
-      .toEqual([["WORKSPACES", 0.625, 1.75], ["VIEWS", 0.625, 1.75], ["HOSTS", 0.625, 1.75]]);
+      .toEqual([["WORKSPACES", 0.625, 1.5], ["VIEWS", 0.625, 1.5], ["HOSTS", 0.625, 1.5]]);
     expect([host.innerText.replace(/\s+/gu, " ").trim(), rem(box(dot).width), rem(box(dot).height), rem(box(dot).left - box(host).left), getComputedStyle(dot).backgroundColor,
       getComputedStyle(detail).color, getComputedStyle(detail).fontSize, rem(box(host).right - box(detail).right)])
       .toEqual(["GitHub signed in", 0.5, 0.5, 0.5, resolve("var(--nol-status-ok)"), resolve("var(--nol-text-muted)"), "12px", 0.5]);
@@ -394,7 +398,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       await page.screenshot({ element, path: `${screenshots}/git-workspace-narrow-${mode}.png` });
       expect(GitLayout.problemsOf(element).filter(t => !t.startsWith("scrolls sideways: div.table "))).toEqual([]);
       const panel: CSSStyleDeclaration = getComputedStyle(element.querySelector("main") ?? element);
-      expect([rem(main.width), rem(main.height), rem(main.left - box(element).left), rem(main.top - box(element).top), rem(toolbar.height) > 2.25])
+      expect([rem(main.width), rem(main.height), rem(main.left - box(element).left), rem(main.top - box(element).top), rem(toolbar.height) > 2])
         .toEqual([rem(box(element).width), rem(box(element).height), 0, 0, true]);
       expect([panel.borderTopWidth, panel.borderLeftWidth, panel.borderTopLeftRadius, panel.backgroundColor]).toEqual(["0px", "0px", "0px", resolve("var(--nol-panel)")]);
       expect([filter.bottom <= toolbar.bottom, rem(box(element.querySelector(".table")).top - toolbar.bottom)]).toEqual([true, 0]);

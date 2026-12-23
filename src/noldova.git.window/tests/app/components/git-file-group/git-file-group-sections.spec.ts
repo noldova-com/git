@@ -92,7 +92,7 @@ describe("GitFileGroupComponent's section headers", () => {
     expect(tooltips).toEqual(["Unstage all", "Discard all", "Stage all"]);
     expect(centers.map(t => Math.abs(t) < 0.0625)).toEqual([true, true]);
     expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
-    expect([view.rem(header.height), view.rem(header.right - (buttons.at(-1)?.getBoundingClientRect().right ?? 0))]).toEqual([1.75, 0.25]);
+    expect([view.rem(header.height), view.rem(header.right - (buttons.at(-1)?.getBoundingClientRect().right ?? 0))]).toEqual([1.5, 0.25]);
   });
 
   it("stages, unstages and discards every change of its group, also those past the list's first rows, discarding only once confirmed with the counts", async () => {

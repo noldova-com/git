@@ -13,6 +13,8 @@ import { DatePattern, FailureCode } from "@noldova/desktop.protocol";
 import { LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitPullRequestsComponent } from "../../../../src/app/components/git-pull-requests/git-pull-requests.component.ts";
@@ -65,6 +67,8 @@ describe("GitPullRequestsComponent", () => {
   };
 
   it("lists the first 20 pull requests with a dot and a note each, the header saying there are more, in the panel's row geometry", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const mounted: IMounted = await mount();
     mounted.list.set(GitPullRequestList.ready([
       rowOf(1, { failing: 2, pending: 1, approvals: 1 }), rowOf(2, { pending: 1, passed: 3 }), rowOf(3, { approvals: 1, passed: 1 }), rowOf(4, { approvals: 2, isDraft: true }),
@@ -81,7 +85,8 @@ describe("GitPullRequestsComponent", () => {
       "#1 · Change 1 2 failing", "#2 · Change 2 checks running", "#3 · Change 3 1 review", "#4 · Change 4 2 reviews", "#5 · Change 5 Draft", "#6 · Change 6"
     ]);
     expect([...mounted.element.querySelectorAll(".pull-request .dot")].slice(0, 6).map(t => t.className)).toEqual(["dot failed", "dot pending", "dot ok", "dot none", "dot none", "dot none"]);
-    expect([rem(row.height), rem(dot.width), rem(dot.height), rem(dot.left - row.left), rem(title.left - row.left)]).toEqual([1.625, 0.5, 0.5, 1.875, 3.25]);
+    expect([rem(row.height), rem(dot.width), rem(dot.height), rem(dot.left - row.left), rem(title.left - row.left)]).toEqual([1.5, 0.5, 0.5, 1.875, 3.25]);
+    expect(getComputedStyle(mounted.element.querySelector(".pull-request") ?? mounted.element).borderTopLeftRadius).toBe(`${0.25 * parseFloat(getComputedStyle(document.documentElement).fontSize)}px`);
     expect([mounted.element.querySelector(".pull-request")?.getAttribute("title"), mounted.element.querySelector(".pull-request .title")?.getAttribute("title")])
       .toEqual([null, "Change 1"]);
   });

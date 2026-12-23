@@ -8,6 +8,8 @@
 
 import { ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitAgentsComponent } from "../../../../src/app/components/git-agents/git-agents.component.ts";
@@ -15,6 +17,7 @@ import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
 import type { IGitAgents } from "../../../../src/app/interfaces/i-git-agents.ts";
 import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
 import { GitAgents } from "../../../../src/app/services/git-agents.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitAgentsComponent", () => {
   interface IMounted {
@@ -42,6 +45,8 @@ describe("GitAgentsComponent", () => {
   const flakyTest: GitAgentRow = new GitAgentRow("run-2", "Flaky watch test", GitAgentState.WaitingForYou, "/work/site-agents/flaky");
 
   it("lists each run with the robot, its name and its state's icon, the header counting their worktrees, in the panel's row geometry", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     provide(signal([blameGutter, flakyTest, new GitAgentRow("run-3", "Docs", GitAgentState.Done, "/work/site-agents/flaky"),
       new GitAgentRow("run-4", "Lint", GitAgentState.Failed, "/work/site-agents/lint")]));
     const mounted: IMounted = await mount();
@@ -60,7 +65,10 @@ describe("GitAgentsComponent", () => {
     ]);
     expect(mounted.element.querySelector(".run")?.getAttribute("title")).toBe("/work/site-agents/blame");
     expect([rem(row.height), rem(robot.width), rem(robot.left - row.left), rem(name.left - row.left), rem(row.right - state.right), rem(state.width)])
-      .toEqual([1.625, 1, 0.5, 1.875, 0.5, 1]);
+      .toEqual([1.5, 1, 0.5, 1.875, 0.5, 1]);
+    // The gap under the header is the panel's, which isn't here.
+    expect(RowLook.underHeadersOf(mounted.element)).toEqual([0]);
+    expect(getComputedStyle(mounted.element.querySelector(".run") ?? mounted.element).borderTopLeftRadius).toBe(`${0.25 * parseFloat(getComputedStyle(document.documentElement).fontSize)}px`);
   });
 
   it("folds the section closed and open, says one worktree in the singular, and says so when no agent works there", async () => {

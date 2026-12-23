@@ -21,6 +21,7 @@ import { page } from "vitest/browser";
 import { GitPullRequestThreadsComponent } from "../../../../src/app/components/git-pull-request-threads/git-pull-request-threads.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 
 const reference: HostReference = new HostReference("git-azure-devops", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -144,7 +145,8 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     const threadsHead = find(root, ".threads-head");
     const title: Range = document.createRange();
     title.selectNodeContents(find(threadsHead, "[role=heading]"));
-    AppearanceFixture.expectPixels(threadsHead.getBoundingClientRect().height, px(1.75));
+    AppearanceFixture.expectPixels(threadsHead.getBoundingClientRect().height, px(1.5));
+    expect(RowLook.underHeadersOf(root)).toEqual([0.5]);
     AppearanceFixture.expectPixels(title.getBoundingClientRect().left, box.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(threadsHead, "[nolSectionHeaderDetail]")), box.right);
     await page.screenshot({ element: find(root, "nol-git-pull-request-threads"), path: `${screenshots}/git-pull-request-threads-${mode}.png` });
@@ -250,7 +252,8 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(foldBox.left - box.left, fill);
     AppearanceFixture.expectPixels(box.right - foldBox.right, fill);
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(fold).paddingLeft), px(0.5));
-    AppearanceFixture.expectPixels(foldBox.height, px(1.625));
+    AppearanceFixture.expectPixels(foldBox.height, px(1.5));
+    AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(fold).borderTopLeftRadius), px(0.25));
     expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
   });
   it.each(AppearanceFixture.modes)("ends an open thread with Resolve alone at the card's end inset for a host that can't reply, in %s mode", async mode => {

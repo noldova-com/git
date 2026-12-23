@@ -16,10 +16,11 @@ import { HostPullRequestCommit, HostPullRequestCommits, HostPullRequestUpdate, H
 import { GitPullRequestCommitsComponent } from "@noldova/git.window";
 import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { AzureDevOpsPullRequestUpdatesComponent } from "../../../../src/app/components/azure-devops-pull-request-updates/azure-devops-pull-request-updates.component.ts";
 import { AzureDevOpsPullRequestHost } from "../../../../src/app/services/azure-devops-pull-request-host.ts";
+import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 
 const reference: HostReference = new HostReference("git-azure-devops", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -49,7 +50,7 @@ async function openAsync(mode: ThemeMode): Promise<ComponentFixture<DocumentComp
     new HostPullRequestCommit(HEAD, `Show ${"exported Markdown notes ".repeat(8)}`, "Mona Lisa", AT),
     ...Array.from({ length: 249 }, () => new HostPullRequestCommit(HEAD, "Step", "Hubot", AT))], true).toJson());
   requests.answer(AzureDevOpsNames.readPullRequestUpdatesMethod, new HostPullRequestUpdates([
-    new HostPullRequestUpdate(2, null, AT, HEAD, null)], false).toJson());
+    new HostPullRequestUpdate(2, null, AT, HEAD, null), new HostPullRequestUpdate(1, null, AT, HEAD, null)], false).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
   const fixture = TestBed.createComponent(DocumentComponent);
   fixture.autoDetectChanges();
@@ -86,5 +87,7 @@ describe("The pull request's Updates tab in the kit's look", () => {
     AppearanceFixture.expectPixels(box.height, commit.height);
     AppearanceFixture.expectPixels(number.left - box.left, px(0.25));
     AppearanceFixture.expectPixels(box.right - sha.right, px(0.25));
+    const rows = root.querySelectorAll("nol-git-azure-devops-pull-request-updates .row");
+    expect([RowLook.of(rows), RowLook.lostClicksOf(rows)]).toEqual([RowLook.kit, 0]);
   });
 });

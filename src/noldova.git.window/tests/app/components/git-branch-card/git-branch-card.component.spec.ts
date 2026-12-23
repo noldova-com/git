@@ -24,6 +24,7 @@ import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts"
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import { NoPullCase } from "../../../fixtures/no-pull-case.fixture.ts";
 import { PullReachCase } from "../../../fixtures/pull-reach-case.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitBranchCardComponent", () => {
   const branches = GitFixtures.branches("main", ["main", "sample-branch", "release"], ["origin/sample/4321-long-branch"]).toJson();
@@ -123,6 +124,8 @@ describe("GitBranchCardComponent", () => {
   });
 
   it("opens the branch menu from the name with its field focused, marks the current branch, lists local and remote branches, filters them, and switches", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.switchBranch": null, "git.status": GitFixtures.status().toJson(), "git.branches": branches });
 
     await view.clickAsync(".name");
@@ -131,6 +134,8 @@ describe("GitBranchCardComponent", () => {
       view.find(".name").getAttribute("aria-expanded"), document.activeElement === view.find(".filter"), view.texts(".menu .item .title"), view.texts(".menu .label"),
       view.all(".menu .separator").length, view.texts(".menu .item.current .title")
     ];
+    const local: readonly Element[] = view.all(".menu .item").slice(1, 4);
+    const look: readonly unknown[] = [RowLook.of(local), RowLook.lostClicksOf(local)];
     await GitBranchCardFixture.typeAsync(view, "LONG");
     const filtered: readonly string[] = view.texts(".menu .item .title");
     view.all(".menu .item")[1]?.click();
@@ -139,6 +144,7 @@ describe("GitBranchCardComponent", () => {
     expect(opened).toEqual([
       "true", true, ["Create branch from here…", "main", "sample-branch", "release", "origin/sample/4321-long-branch"], ["Local branches", "Remote branches"], 1, ["main"]
     ]);
+    expect(look).toEqual([RowLook.kit, 0]);
     expect(filtered).toEqual(["Create branch LONG", "origin/sample/4321-long-branch"]);
     expect(view.requested("git.switchBranch")).toEqual([{ folder: GitFixtures.folder, name: "sample/4321-long-branch", basedOn: "f1" }]);
     expect(view.all(".menu")).toHaveLength(0);

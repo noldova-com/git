@@ -24,6 +24,7 @@ import { page as browser } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent } from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -51,12 +52,12 @@ const item: HostItem = new HostItem(new HostReference("git-azure-devops", "fabri
   "Export notes as Markdown from the shared notes list, with a title long enough to run past the header's width so the header cuts it short", URL,
   new HostPerson("monalisa@fabrikam.test", null, null), 1_800_000_000_000, null, 0,
   HostChanges.uncounted("users/monalisa/7521-export-notes", "main", "0123456789abcdef0123456789abcdef01234567"));
-const pullRequestWith = (reviewers: readonly HostReviewer[]): HostPullRequest => new HostPullRequest(item, reviewers,
+const pullRequestWith = (reviewers: readonly HostReviewer[], workItems: number = 1): HostPullRequest => new HostPullRequest(item, reviewers,
   [new HostPolicy("Minimum number of reviewers", PolicyState.Approved, true, null), new HostPolicy("Comment requirements", PolicyState.Rejected, true, null)],
   [new HostBuild("site-ci", CheckState.Succeeded, "https://dev.azure.com/fabrikam/web/_build/results?buildId=7", 1_800_000_000_000, 1_800_000_372_000)],
   true, "Readers see **due dates** before they pass.", 5,
-  [new HostWorkItemLink(7521, "Export notes as Markdown files", new HostWorkItemType("User Story", "009CCC", "icon_book"), "Active",
-    WorkItemCategory.InProgress, "https://dev.azure.com/fabrikam/web/_workitems/edit/7521")]);
+  Array.from({ length: workItems }, (_, i) => new HostWorkItemLink(7521 + i, "Export notes as Markdown files", new HostWorkItemType("User Story", "009CCC", "icon_book"), "Active",
+    WorkItemCategory.InProgress, `https://dev.azure.com/fabrikam/web/_workitems/edit/${7521 + i}`)));
 const pullRequest: HostPullRequest = pullRequestWith([new HostReviewer(new HostPerson("octocat@fabrikam.test", null, null), 1, "Approved", true)]);
 
 const picture: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -284,7 +285,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const group = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .name");
     const kind = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .kind");
 
-    AppearanceFixture.expectPixels(head.height, px(1.75));
+    AppearanceFixture.expectPixels(head.height, px(1.5));
     AppearanceFixture.expectPixels(title.left, side.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(root, ".add-reviewer")), side.right);
     const heading = boxOf(root, ".detail .section-head [role=heading]");
@@ -416,6 +417,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const root: HTMLElement = fixture.nativeElement;
     find(root, ".view").style.width = "32rem";
     const card = find(root, ".card");
+    expect([RowLook.of(root.querySelectorAll(".policy")), RowLook.underHeadersOf(card)]).toEqual([[1.5, 0.125, 0], [0.125]]);
     const border = Number.parseFloat(getComputedStyle(card).borderRightWidth);
     const [numbered, running] = [...root.querySelectorAll<HTMLElement>(".policy")];
     const policyNumber = numbered?.querySelector<HTMLElement>(".build-number") ?? card;
@@ -523,10 +525,21 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-pictures-${mode}.png` });
   });
 
+  it("sets a pull request's work items the kit's gap apart and loses no click between them", async () => {
+    const fixture = await openAsync(ThemeMode.Light, 60, pullRequestWith([], 3));
+    const root: HTMLElement = fixture.nativeElement;
+    await untilAsync(() => root.querySelectorAll("button.row:has(.work-state)").length === 3);
+    const items = root.querySelectorAll("button.row:has(.work-state)");
+
+    expect([RowLook.of(items), RowLook.lostClicksOf(items)]).toEqual([RowLook.kit, 0]);
+  });
+
   it.each(AppearanceFixture.modes)("puts a 0.5rem dot before each work item's state, a quarter rem from its text and centred on its line, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     await untilAsync(() => !Object.isNull(root.querySelector(".description strong")));
+    const items = root.querySelectorAll("button.row:has(.work-state)");
+    expect(RowLook.of(items)).toEqual([1.5, 0.25]);
     const state = find(root, ".work-state");
     const dot = boxOf(root, ".work-state .dot");
     const text = state.lastChild;

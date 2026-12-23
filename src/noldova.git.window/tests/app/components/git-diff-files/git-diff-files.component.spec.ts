@@ -13,7 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { DiffFile, DiffHunk, DiffLine, DiffScope, DiffScopeKind, DiffTotals, FileChange, GitDiff, GitDiffParams, LineKind } from "@noldova/git.protocol";
-import { DefaultTheme } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -21,6 +21,7 @@ import { GitDiffFilesComponent } from "../../../../src/app/components/git-diff-f
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class OpenedFiles {
@@ -60,7 +61,9 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
   });
 
-  it("draws its folder and file rows the kit's tree row height high, and as high as a host sets that height", async () => {
+  it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const context = new FakeWindowPartContext();
     context.answer("requestAsync", async () => GitFixtures.diff("src/a.ts", new FixtureLine(LineKind.Added, "one")).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
@@ -72,11 +75,13 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     await Wait.until(() => element.querySelectorAll(".file-row").length === 2);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const heights = (): readonly number[] => [...element.querySelectorAll(".file-row")].map(t => t.getBoundingClientRect().height / rem);
+    const look: readonly unknown[] = [RowLook.of(element.querySelectorAll(".file-row")), RowLook.lostClicksOf(element.querySelectorAll(".file-row"))];
     const kit: readonly number[] = heights();
+    const under: readonly number[] = RowLook.underHeadersOf(element);
 
-    element.style.setProperty("--nol-tree-row-height", "1.5rem");
+    element.style.setProperty("--nol-row-height", "2rem");
 
-    expect([kit, heights()]).toEqual([[1.625, 1.625], [1.5, 1.5]]);
+    expect([look, kit, under, heights()]).toEqual([[RowLook.kit, 0], [1.5, 1.5], [0.125], [2, 2]]);
   });
 
   it("keeps a deep file's counts and letter in its row at the narrowest dock, and indents it by its whole depth in a wide page", async () => {

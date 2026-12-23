@@ -8,7 +8,7 @@
 
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, linkedSignal,
+import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, type InputSignal, linkedSignal,
   output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, DiffHunk, GitDiff, LineCounts } from "@noldova/git.protocol";
@@ -32,6 +32,7 @@ import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
+import { GitRowSize } from "../../services/git-row-size.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -93,7 +94,7 @@ export class GitFileGroupComponent {
   protected readonly items: Signal<readonly GitFileItem[]> = computed(() => GitFileTree.itemsOf(this.shownRows(), this.state.fileLayout(), this.closed()));
   protected readonly trackItem = (_index: number, item: GitFileItem): string => item.key;
   protected readonly segments: Signal<readonly GitFileSegment[]> = computed(() => GitFileSegment.of(this.items(), this.open(), Resources.fileRunDrawnMaximum));
-  protected readonly rowPixels: WritableSignal<number> = signal(Resources.fileRowRem * parseFloat(getComputedStyle(document.documentElement).fontSize));
+  protected readonly rowPixels: Signal<number> = new GitRowSize(this.host, inject(DestroyRef)).pixels;
   protected readonly discardable: Signal<readonly GitFileRow[]> = computed(() => this.group().rows.filter(t => !t.isSubmodule));
   protected readonly hiddenCount: Signal<number> = computed(() => this.group().rows.length - this.shownRows().length);
   protected readonly codes: Signal<ReadonlyMap<string, readonly (readonly GitCodeSpan[])[]>> = computed(() => {
@@ -116,16 +117,7 @@ export class GitFileGroupComponent {
   public readonly openDiff: OutputEmitterRef<GitFileRow> = output<GitFileRow>();
 
   public constructor() {
-    const host: HTMLElement = this.host;
-    const destroyed: DestroyRef = inject(DestroyRef);
-    destroyed.onDestroy(FocusKeeper.keep(host));
-    afterNextRender(() => {
-      const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
-      host.append(probe);
-      const sizes: ResizeObserver = new ResizeObserver(() => this.measure(probe));
-      sizes.observe(probe);
-      destroyed.onDestroy(() => sizes.disconnect());
-    });
+    inject(DestroyRef).onDestroy(FocusKeeper.keep(this.host));
     effect(() => {
       this.state.status();
       const rows: readonly GitFileRow[] = this.group().rows;
@@ -151,8 +143,7 @@ export class GitFileGroupComponent {
       return;
     }
     // A long run draws only the rows near the screen, so a probe stands where the row will be.
-    const probe: HTMLElement = GitFileGroupComponent.probeOf(Resources.fileRowStride);
-    probe.style.insetBlockStart = `${index * this.rowPixels()}px`;
+    const probe: HTMLElement = GitRowSize.probeAt(index * this.rowPixels());
     drawn.append(probe);
     probe.scrollIntoView({ block: "nearest" });
     probe.remove();
@@ -329,24 +320,6 @@ export class GitFileGroupComponent {
     this.diffs.update(t => new Map([...t, [row.key, rows]]));
     this.hunks.update(t => new Map([...t, [row.key, hunks]]));
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
-  }
-
-  private measure(probe: HTMLElement): void {
-    const pixels: number = probe.getBoundingClientRect().height;
-    if (pixels > 0)
-      this.rowPixels.set(pixels);
-  }
-
-  private static probeOf(length: string): HTMLElement {
-    const probe: HTMLElement = document.createElement("div");
-    probe.setAttribute("aria-hidden", "true");
-    probe.style.position = "absolute";
-    probe.style.inlineSize = "0";
-    probe.style.blockSize = length;
-    probe.style.visibility = "hidden";
-    probe.style.pointerEvents = "none";
-
-    return probe;
   }
 
   private static toggled<T>(current: ReadonlySet<T>, key: T): ReadonlySet<T> {
