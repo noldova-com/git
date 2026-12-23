@@ -41,6 +41,7 @@ import { GitFolderLooks } from "../../services/git-folder-looks.ts";
 import { GitFolderWatch } from "../../services/git-folder-watch.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
+import { GitRowSize } from "../../services/git-row-size.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitHistoryRows } from "../../services/git-history-rows.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -136,6 +137,7 @@ export class GitHistoryComponent {
   protected readonly graphPixels: Signal<number> = computed(() =>
     Math.max(Resources.graphMinimumPixels, Resources.graphLaneOffsetPixels * 2 + (this.lanes() - 1) * Resources.graphLanePixels));
   protected readonly graphWidth: Signal<string> = computed(() => `${this.graphPixels() / 16}rem`);
+  protected readonly rowPixels: Signal<number> = new GitRowSize(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, inject(DestroyRef)).pixels;
   protected readonly isLoading: Signal<boolean> = computed(() => !this.loaded() && Object.isNull(this.failure()));
   protected readonly ahead: Signal<number> = computed(() => this.status()?.upstream?.ahead ?? 0);
   protected readonly writable: Signal<GitStatus | null> = computed(() => this.busy() ? null : this.status());
@@ -290,8 +292,9 @@ export class GitHistoryComponent {
 
   private keepInView(index: number): void {
     const viewport: CdkVirtualScrollViewport = this.viewport();
-    const shown: number = Math.max(1, Math.floor(viewport.getViewportSize() / Resources.graphRowPixels));
-    const first: number = Math.ceil(viewport.measureScrollOffset() / Resources.graphRowPixels);
+    const shown: number = Math.max(1, Math.floor(viewport.getViewportSize() / this.rowPixels()));
+    // The browser rounds the offset, so a row less than a pixel past the edge is still whole.
+    const first: number = Math.ceil((viewport.measureScrollOffset() - 1) / this.rowPixels());
     if (index < first)
       viewport.scrollToIndex(index);
     else if (index >= first + shown)
@@ -418,7 +421,7 @@ export class GitHistoryComponent {
   }
 
   protected path(line: GitGraphLine): string {
-    const row: number = Resources.graphRowPixels;
+    const row: number = this.rowPixels();
     const [x1, y1] = [this.x(line.fromLane), line.fromMiddle ? row / 2 : 0];
     const [x2, y2] = [this.x(line.toLane), line.toMiddle ? row / 2 : row];
     if (x1 === x2)
@@ -473,13 +476,13 @@ export class GitHistoryComponent {
     afterNextRender(() => {
       const viewport: CdkVirtualScrollViewport = this.viewport();
       const rows: readonly GitHistoryRow[] = this.rows();
-      if (viewport.elementRef.nativeElement.scrollHeight < rows.length * Resources.graphRowPixels) {
+      if (viewport.elementRef.nativeElement.scrollHeight < Math.floor(rows.length * this.rowPixels())) {
         if (renders > 1)
           queueMicrotask(() => this.centre(id, renders - 1));
         return;
       }
       const index: number = rows.findIndex(t => t.id === id);
-      const shown: number = Math.floor(viewport.getViewportSize() / Resources.graphRowPixels);
+      const shown: number = Math.floor(viewport.getViewportSize() / this.rowPixels());
       viewport.scrollToIndex(Math.max(0, index - Math.floor(shown / 2)));
     }, { injector: this.injector });
   }

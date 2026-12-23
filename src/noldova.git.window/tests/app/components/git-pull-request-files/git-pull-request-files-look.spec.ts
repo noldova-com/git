@@ -22,6 +22,7 @@ import { GitPullRequestFilesComponent } from "../../../../src/app/components/git
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { TestPullRequestHost } from "../../../fixtures/test-pull-request-host.fixture.ts";
 
 const reference: HostReference = new HostReference("git-example", "fabrikam", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", 752);
@@ -105,11 +106,13 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     AppearanceFixture.expectPixels(file.getBoundingClientRect().right - letter.right, px(0.25));
     AppearanceFixture.expectPixels(box.right - long.getBoundingClientRect().right, px(0.25));
     expect(long.scrollWidth).toBeGreaterThan(long.clientWidth);
-    AppearanceFixture.expectPixels(header.getBoundingClientRect().height, px(1.75));
+    AppearanceFixture.expectPixels(header.getBoundingClientRect().height, px(1.5));
     AppearanceFixture.expectPixels(label.getBoundingClientRect().left, icon.left);
     expect(RightEdge.missesOf(file, RightEdge.endOf(layout), [".letter"])).toEqual([]);
     AppearanceFixture.expectPixels(hint.left, icon.left);
     AppearanceFixture.expectPixels(cap.left + px(0.25), icon.left);
+    expect([RowLook.of(tab.querySelectorAll(".row")), RowLook.lostClicksOf([...tab.querySelectorAll(".row")].slice(0, 3))]).toEqual([RowLook.kit, 0]);
+    expect(RowLook.underHeadersOf(tab)).toEqual([0.125]);
     await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });
   });
 
@@ -140,5 +143,6 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     AppearanceFixture.expectPixels(path.getBoundingClientRect().left - icon.right, px(0.5));
     AppearanceFixture.expectPixels(box.right - path.getBoundingClientRect().right, px(0.25));
     expect(path.scrollWidth).toBeGreaterThan(path.clientWidth);
+    expect([RowLook.of(tab.querySelectorAll(".row")), RowLook.lostClicksOf([...tab.querySelectorAll(".row")].slice(0, 3))]).toEqual([RowLook.kit, 0]);
   });
 });

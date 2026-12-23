@@ -11,12 +11,15 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitRebaseCommit, GitRebasePlan } from "@noldova/git.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitRebasePreviewComponent } from "../../../../src/app/components/git-rebase-preview/git-rebase-preview.component.ts";
 import { GitRebasePreview, type IGitRebaseStop } from "../../../../src/app/models/git-rebase-preview.ts";
 import { GitRebasePreviews } from "../../../../src/app/services/git-rebase-previews.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 const onto: string = "0123456789abcdef0123456789abcdef01234567";
 const base: string = "fedcba9876543210fedcba9876543210fedcba98";
@@ -70,11 +73,14 @@ describe("GitRebasePreviewComponent", () => {
   });
 
   it("shows the branch now, from its base onto its target, and after, with the stacked branches it moves and the subjects it ends with", () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const screen = new Screen(signal(previewOf(false, null, null)));
 
     expect([screen.texts(".now .node"), screen.texts(".after .node"), screen.element.querySelector(".stop-card"), screen.texts(".pushed")]).toEqual([
       ["feature/graph", "2 commits from fedcba9", "main1 commit ahead of the base"],
       ["feature/minimapmoved too", "feature/graph", "Draw lanes on a canvas", "Read the log as a stream", "main0123456"], null, []]);
+    expect(RowLook.of(screen.element.querySelectorAll(".after .node")).slice(0, 2)).toEqual([1.5, 0.125]);
   });
 
   it("says a pushed branch will need a force push with lease", () => {

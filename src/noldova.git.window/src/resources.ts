@@ -573,8 +573,8 @@ export class Resources {
   public static readonly graphReadLimit: number = 5000;
   public static readonly graphBufferPixels: number = 1200;
   public static readonly fileBufferPixels: number = 1200;
-  public static readonly fileRowRem: number = 1.75;
-  public static readonly fileRowStride: string = "calc(var(--nol-tree-row-height, 1.625rem) + 0.125rem)";
+  public static readonly firstRowStrideRem: number = 1.625;
+  public static readonly rowStride: string = "calc(var(--nol-row-height) + var(--nol-row-gap))";
   public static readonly fileRunDrawnMaximum: number = 200;
   public static readonly statusReadAttempts: number = 3;
   public static readonly requestBytesMaximum: number = 16 * 1024 * 1024 - 64 * 1024;
@@ -588,7 +588,6 @@ export class Resources {
   }
 
   public static readonly graphColorCount: number = 8;
-  public static readonly graphRowPixels: number = 28;
   public static readonly centringRenders: number = 5;
   public static readonly graphLanePixels: number = 16;
   public static readonly graphLaneOffsetPixels: number = 14;

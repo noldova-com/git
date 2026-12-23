@@ -30,6 +30,7 @@ import { GitWorkspaceSides } from "../../../../src/app/services/git-workspace-si
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitWorkspacesComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
@@ -39,7 +40,7 @@ describe("GitWorkspacesComponent in the kit's look", () => {
   });
 
   it.each(AppearanceFixture.modes)("ends the header's add glyph, shown at rest, the counts, a view's badge and a host's detail the content padding"
-    + " inside the panel, and starts each 1.75rem section header's label where a row's icon starts, in %s mode", async mode => {
+    + " inside the panel, and starts each 1.5rem section header's label where a row's icon starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     localStorage.clear();
     GitWorkspaces.restore();
@@ -77,6 +78,7 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     expect(RightEdge.missesOf(element, RightEdge.insideOf(element, RightEdge.contentInset()), ends)).toEqual([]);
     expect(getComputedStyle(element.querySelector(".nol-section-header-actions") ?? element).opacity).toBe("1");
     expect(headers.map(t => [(t.querySelector("[role=heading]") ?? t).textContent?.trim(), Math.round(t.getBoundingClientRect().height / rem * 1000) / 1000, Math.round((textLeft(t) - icon) / rem * 1000) / 1000]))
-      .toEqual([["Workspaces", 1.75, 0], ["Views", 1.75, 0], ["Hosts", 1.75, 0]]);
+      .toEqual([["Workspaces", 1.5, 0], ["Views", 1.5, 0], ["Hosts", 1.5, 0]]);
+    expect([RowLook.of(element.querySelectorAll(".row.view")), RowLook.underHeadersOf(element)]).toEqual([RowLook.kit, [0.125]]);
   });
 });

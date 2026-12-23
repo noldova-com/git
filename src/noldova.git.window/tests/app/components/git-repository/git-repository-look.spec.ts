@@ -29,6 +29,7 @@ import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 class RepositoryLook {
@@ -148,6 +149,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect([RepositoryLook.rem(glyph(".new-branch").right - host.right), RepositoryLook.rem(glyph(".fetch-all").right - host.right)]).toEqual([0, 0]);
     const edge: number = RightEdge.insideOf(element, RightEdge.contentInset());
     expect(RightEdge.missesOf(element, edge, [".new-branch", ".fetch-all", "nol-git-pull-requests .host"])).toEqual([]);
+    expect(RowLook.underHeadersOf(element)).toEqual([0.125]);
   });
 
   it.each(AppearanceFixture.modes)("draws Fetch all and New branch as the kit's icon buttons, ending at one edge, New branch shown at rest, in %s mode",
@@ -178,7 +180,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest).left - RepositoryLook.box(branch).left)).toBe(0);
   });
 
-  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.75rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.5rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await RepositoryLook.renderAsync();
     const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>("nol-section-header")];
@@ -188,7 +190,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect(headers.map(t => t.querySelector(".nol-section-header-label")?.textContent?.trim())).toEqual(["Branches", "Pull requests", "Remotes", "Tags", "Stashes", "Worktrees", "Submodules"]);
     expect(headers.map(t => [RepositoryLook.rem(RepositoryLook.box(t).height), RepositoryLook.rem(part(t, ".nol-section-header-caret").left - icon.left),
-      RepositoryLook.rem(part(t, ".nol-section-header-label").left - name.left)])).toEqual(headers.map(() => [1.75, 0, 0]));
+      RepositoryLook.rem(part(t, ".nol-section-header-label").left - name.left)])).toEqual(headers.map(() => [1.5, 0, 0]));
   });
 
   it.each(AppearanceFixture.modes)("spaces Branches 0.625rem below the links and each section after it the panel's gap from the one before, its pull requests' last row included, in %s mode", async mode => {
@@ -377,7 +379,8 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect([getComputedStyle(row ?? element).backgroundColor, getComputedStyle(changes ?? element).backgroundColor === getComputedStyle(row ?? element).backgroundColor])
       .toEqual([getComputedStyle(probe).backgroundColor, false]);
     expect([RepositoryLook.rem(RepositoryLook.box(row).height), RepositoryLook.rem(RepositoryLook.box(row).left - RepositoryLook.box(changes).left), RepositoryLook.rem(RepositoryLook.box(row).width - RepositoryLook.box(changes).width)])
-      .toEqual([1.625, 0, 0]);
+      .toEqual([1.5, 0, 0]);
+    expect(RowLook.of(element.querySelectorAll("button.row:is(.changes, .history)"))).toEqual(RowLook.kit);
     expect(RepositoryLook.rem(RepositoryLook.box(row?.querySelector(".ms") ?? null).left - RepositoryLook.box(changes?.querySelector(".ms") ?? null).left)).toBe(0);
   });
 });

@@ -9,10 +9,13 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { GitPrediction, PredictionOutcome } from "@noldova/git.protocol";
-import { describe, expect, it } from "vitest";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitBranchDropComponent } from "../../../../src/app/components/git-branch-drop/git-branch-drop.component.ts";
 import { GitBranchDrop } from "../../../../src/app/models/git-branch-drop.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 class RenderedDrop {
   public readonly fixture: ComponentFixture<GitBranchDropComponent>;
@@ -124,13 +127,17 @@ describe("GitBranchDropComponent", () => {
   });
 
   it("offers the merge into a local branch that isn't current with the switch to it first, focusing it when nothing else runs, and holds it for a remote branch", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const { fixture, element, events } = render(new GitBranchDrop("feature", b, "topic", a, "main", true), null);
     await fixture.whenStable();
     const local: readonly unknown[] = [text(element, ".merge"), option(element, "merge").title, option(element, "merge").disabled,
       document.activeElement === option(element, "merge")];
+    const look: readonly number[] = RowLook.of(element.querySelectorAll(".option"));
     const remote = render(new GitBranchDrop("feature", b, "origin/topic", a, "main", false), null);
 
     expect(local).toEqual(["merge Switch to topic and merge feature", "Switch to topic and merge feature", false, true]);
+    expect(look).toEqual(RowLook.kit);
     expect([text(remote.element, ".merge"), option(remote.element, "merge").title, option(remote.element, "merge").disabled])
       .toEqual(["merge Merge feature into origin/topic", "Switch to origin/topic to merge into it", true]);
     option(element, "merge").click();

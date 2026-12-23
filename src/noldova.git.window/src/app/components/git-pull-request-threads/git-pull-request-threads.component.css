@@ -22,6 +22,11 @@
   margin-inline: calc(-1 * var(--nol-space-2));
 }
 
+/* The list's own gap stands under the header, so the kit's isn't added to it. */
+nol-section-header:not(:last-child) {
+  margin-block-end: 0;
+}
+
 .threads-notice,
 .thread-head,
 .fold,
@@ -78,11 +83,11 @@
 }
 
 .fold {
-  min-height: var(--nol-button-height);
+  min-height: var(--nol-row-height);
   margin-inline: calc(-1 * var(--nol-space-2));
   padding: 0 var(--nol-space-2);
   border: 0;
-  border-radius: var(--nol-radius-medium);
+  border-radius: var(--nol-row-radius);
   background: none;
   color: inherit;
   font: inherit;

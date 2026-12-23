@@ -129,8 +129,17 @@
   gap: var(--nol-space-1);
 }
 
+.section:has(> .line) {
+  gap: var(--nol-row-gap);
+}
+
 .section-head {
   margin-inline: calc(-1 * var(--nol-space-2));
+}
+
+/* The list's own gap stands under the header, so the kit's isn't added to it. */
+nol-section-header:not(:last-child) {
+  margin-block-end: 0;
 }
 
 .acceptance-text,
@@ -139,10 +148,10 @@
 }
 
 .line {
-  height: 1.625rem;
+  height: var(--nol-row-height);
   margin-inline: calc(-1 * var(--nol-space-2));
   padding: 0 var(--nol-space-2);
-  border-radius: var(--nol-radius-medium);
+  border-radius: var(--nol-row-radius);
 }
 
 .kind > [nol-icon-button]:last-child,

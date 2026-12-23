@@ -34,6 +34,7 @@ import { GitWorkspaceRun } from "../../../../src/app/models/git-workspace-run.ts
 import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitWorkspaceAcrossComponent", () => {
   const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https);
@@ -152,6 +153,8 @@ describe("GitWorkspaceAcrossComponent", () => {
   }
 
   it("shows the branch out in several repositories, what needs the person, the agents at work and the fetch note, laid out to the design", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const provider: IGitAgents = agents();
     const panel: Panel = Panel.render([rowOf("/work/ui", statusOf("feature/kit", kitUpstream), pull(1)), rowOf("/work/git", statusOf("feature/kit", null)),
       rowOf("/work/context", statusOf("main", null, 2)), rowOf("/work/desktop", statusOf("main", behind)), rowOf("/work/site", statusOf("main", behind)),
@@ -175,8 +178,9 @@ describe("GitWorkspaceAcrossComponent", () => {
     expect(getComputedStyle(card).paddingTop).toBe("12px");
     expect(panel.rem(card).x - panel.rem(panel.element).x).toBeCloseTo(0.75, 2);
     expect(panel.rem(card).width).toBeCloseTo(20.5, 2);
-    expect(panel.rem(row).height).toBeCloseTo(1.625, 2);
+    expect(panel.rem(row).height).toBeCloseTo(1.5, 2);
     expect(panel.rem(panel.find(".needs")).y - (panel.rem(card).y + panel.rem(card).height)).toBeCloseTo(0.75, 2);
+    expect([".needs .row", ".working .row"].map(t => RowLook.of(panel.element.querySelectorAll(t)))).toEqual([RowLook.kit, RowLook.kit]);
   });
 
   it("ends a waiting agent's Review, each Needs you action and a run's own worktree on the content edge, each row's fill 0.5rem past it on both sides, a run's with the pointer", async () => {
@@ -220,6 +224,8 @@ describe("GitWorkspaceAcrossComponent", () => {
   });
 
   it("names each repository's stacked pull requests under Needs you, in the order they merge, and opens the bottom one", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const pullOf = (number: number, head: string, base: string): GitPullRequestRow =>
       new GitPullRequestRow(String(number), `#${number}`, `Change ${number}`, `https://github.com/example-owner/git/pull/${number}`, false, 0, 0, 0, 0, head, base);
     const list: GitPullRequestList = GitPullRequestList.ready([pullOf(215, "feature/graph", "feature/graph-base"), pullOf(214, "feature/graph-base", "main")]);
@@ -232,9 +238,9 @@ describe("GitWorkspaceAcrossComponent", () => {
     panel.click(".stacked button");
 
     expect([panel.texts(".needs .row"), panel.pullRequests]).toEqual([["stacks git: #214, then #215: merge in order, #214 first Open"], ["git #214"]]);
-    expect(panel.rem(row).height).toBeCloseTo(1.625, 2);
+    expect(panel.rem(row).height).toBeCloseTo(1.5, 2);
     expect(panel.rem(icon).x - panel.rem(row).x).toBeCloseTo(0.5, 2);
-    expect(panel.rem(icon).width).toBeCloseTo(0.8125, 2);
+    expect(panel.rem(icon).width).toBeCloseTo(1, 2);
   });
 
   it("asks once before Push all, pushes nothing on Cancel, and on Push pushes what the confirm named, saying what it pushed, skipped and failed", async () => {
@@ -283,6 +289,8 @@ describe("GitWorkspaceAcrossComponent", () => {
 
   it("lists each pull request asking for the person's review after the agents waiting, before the conflicts, with a note when the host listed only some, and opens the one chosen once from its button, its number's link or the rest of its row",
     async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
       const host: IGitPullRequests = { claims: () => true, hostName: "GitHub", signInPage: "github.account", listFor: () => signal(null), refresh: () => undefined };
       const review = (number: number, repository: string): GitWorkspaceReview => new GitWorkspaceReview(new GitPullRequestRow(String(number), `#${number}`,
         `Change ${number}`, `https://github.com/example-owner/${repository}/pull/${number}`, false, 0, 0, 0, 0, "feature/x"), `/work/${repository}`, repository, host);
@@ -301,7 +309,7 @@ describe("GitWorkspaceAcrossComponent", () => {
         "rate_review Review #41 Change 41 · site Review", "More pull requests ask for your review than the host listed.", "warning context: one conflict Open"]);
       expect([panel.find(".review").title, [...panel.find(".review").querySelectorAll(".grow [title]")].map(t => [t.textContent, t.getAttribute("title")])])
         .toEqual(["", [["Change 533", "Change 533"]]]);
-      expect(panel.rem(panel.find(".review")).height).toBeCloseTo(1.625, 2);
+      expect(panel.rem(panel.find(".review")).height).toBeCloseTo(1.5, 2);
       expect([opened, panel.find(".review a").getAttribute("href"), getComputedStyle(panel.find(".review")).cursor])
         .toEqual([[reviews[1], reviews[0], reviews[0]], "https://github.com/example-owner/desktop/pull/533", "pointer"]);
     });

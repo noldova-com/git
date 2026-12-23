@@ -36,24 +36,36 @@
 .list {
   display: flex;
   flex-direction: column;
+  gap: var(--nol-row-gap);
+  padding-block: calc(var(--nol-row-gap) / 2);
   min-width: 0;
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: var(--nol-space-2);
   align-items: center;
   min-width: 0;
-  min-height: var(--nol-button-height);
+  min-height: var(--nol-row-height);
   padding: 0 var(--nol-space-1);
   border: 0;
-  border-radius: var(--nol-radius-medium);
+  border-radius: var(--nol-row-radius);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+.row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 .row:hover {

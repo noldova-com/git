@@ -43,7 +43,7 @@
   align-items: center;
   gap: 0.25rem;
   box-sizing: border-box;
-  height: 2.25rem;
+  height: 2rem;
   padding: 0 var(--nol-content-padding-inline) 0 0.5rem;
   border-bottom: var(--nol-border-width) solid var(--nol-border);
 }
@@ -74,7 +74,7 @@
   box-sizing: border-box;
   flex: 0 1 17rem;
   min-width: 7rem;
-  height: 1.625rem;
+  height: var(--nol-field-height);
   padding: 0 0.375rem;
   border: var(--nol-border-width) solid var(--nol-input-border);
   border-radius: 0.25rem;
@@ -102,8 +102,8 @@
   grid-template-columns: 13rem var(--graph-width) minmax(0, 1fr) 9.5rem 5.5rem;
   align-items: center;
   box-sizing: border-box;
-  height: 1.75rem;
-  padding: 0 max(0px, calc(var(--nol-content-padding-inline) - var(--git-history-scrollbar))) 0 0.5rem;
+  height: var(--nol-row-height);
+  padding: 0 max(0px, calc(var(--nol-content-padding-inline) - var(--git-history-scrollbar))) 0 var(--nol-content-padding-inline);
   white-space: nowrap;
 }
 
@@ -124,12 +124,28 @@
   outline: none;
 }
 
-.list .grow-row:hover {
+/* The row holds its gap, so the graph's lines run on through it, and only the background behind them stops short of the next row's. */
+.list .grow-row {
+  position: relative;
+  isolation: isolate;
+  height: calc(var(--nol-row-height) + var(--nol-row-gap));
+}
+
+.list .grow-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: calc(var(--nol-row-gap) / 2);
+  inset-inline: calc(var(--nol-content-padding-inline) - 0.5rem) max(0px, calc(var(--nol-content-padding-inline) - 0.5rem - var(--git-history-scrollbar)));
+  border-radius: var(--nol-row-radius);
+}
+
+.list .grow-row:hover::before {
   background: var(--nol-hover);
 }
 
-.list .grow-row.sel,
-.list .grow-row.sel:hover {
+.list .grow-row.sel::before,
+.list .grow-row.sel:hover::before {
   background: var(--nol-selected);
 }
 

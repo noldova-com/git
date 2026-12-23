@@ -132,7 +132,7 @@
   grid-template-columns: minmax(0, 1fr) repeat(var(--git-host-columns), 4.75rem);
   gap: var(--nol-space-1);
   align-items: center;
-  min-height: 1.625rem;
+  min-height: var(--nol-row-height);
   border-bottom: var(--nol-border-width) solid var(--nol-border);
   font-size: var(--nol-text-small);
 }

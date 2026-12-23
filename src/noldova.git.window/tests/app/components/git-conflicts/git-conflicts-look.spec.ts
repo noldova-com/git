@@ -25,6 +25,7 @@ import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { Geometry } from "../../../fixtures/geometry.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitConflictsComponent in the kit's look", () => {
@@ -48,7 +49,7 @@ describe("GitConflictsComponent in the kit's look", () => {
         ...GitFixtures.watching,
         "git.status": GitFixtures.status([
           GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem),
-          GitFixtures.entry("src/b.ts", FileState.Modified, FileState.Unmodified)
+          GitFixtures.entry("src/b.ts", FileState.Modified, FileState.Unmodified), GitFixtures.entry("src/c.ts", FileState.Modified, FileState.Unmodified)
         ], null, { operation: new GitOperation(OperationKind.Merge, "feature", "Merge branch 'feature'"), fingerprint: "f1" }).toJson(),
         "git.conflict": new GitConflict("src/a.ts", ConflictKind.DeletedByThem, OperationKind.Merge, "b\n", `ours\n${"const ours = 0; ".repeat(8)}\n`, null, null, "main", "feature", null, null,
           false, false).toJson()
@@ -72,6 +73,11 @@ describe("GitConflictsComponent in the kit's look", () => {
       expect(RightEdge.missesOf(ConflictLook.find(element, ".files"), RightEdge.insideOf(ConflictLook.find(element, ".files"), 0.75), [".group:first-child .count", ".group:not(:first-child) .count"])).toEqual([]);
 
       expect([ConflictLook.iconMarks(ConflictLook.find(element, ".abort")), ConflictLook.iconMarks(ConflictLook.find(element, ".continue"))]).toEqual([["close", 1, true], ["check", 1, true]]);
+
+      expect(RowLook.of(element.querySelectorAll(".file.clean"))).toEqual(RowLook.kit);
+      const files: HTMLElement = ConflictLook.find(element, ".files");
+      expect(Geometry.rem(Geometry.box(ConflictLook.find(element, ".file.selected")).left - Geometry.box(files).left - files.clientLeft))
+        .toBe(Geometry.rem(AppearanceFixture.measureLook("content-padding-inline")) - 0.5);
 
       const head: HTMLElement = ConflictLook.find(element, ".ours .pane-head");
       const take: DOMRect = Geometry.box(ConflictLook.find(element, ".take-ours"));

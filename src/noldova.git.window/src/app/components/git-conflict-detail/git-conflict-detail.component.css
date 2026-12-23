@@ -64,7 +64,7 @@
 }
 
 .checklist {
-  gap: 0.375rem;
+  gap: var(--nol-row-gap);
 }
 
 .base-text {
@@ -87,7 +87,7 @@
 .checklist-title {
   display: flex;
   align-items: center;
-  height: 1.625rem;
+  height: var(--nol-row-height);
   margin: 0;
   padding: 0;
   color: var(--nol-text-muted);
@@ -101,7 +101,7 @@
   display: flex;
   gap: 0.375rem;
   align-items: center;
-  min-height: 1.625rem;
+  min-height: var(--nol-row-height);
   margin: 0;
 }
 

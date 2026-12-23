@@ -24,6 +24,7 @@ import { page } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsWorkItemComponent } from "../../../../src/app/components/azure-devops-work-item/azure-devops-work-item.component.ts";
 import { AzureDevOpsWorkItemDetailComponent } from "../../../../src/app/components/azure-devops-work-item-detail/azure-devops-work-item-detail.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -163,7 +164,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       return [header.textContent.trim(), Math.round((label.getBoundingClientRect().left - line.left) / px(1) * 1000) / 1000,
         Math.round(header.getBoundingClientRect().height / px(1) * 1000) / 1000];
     };
-    expect(headers.map(placeOf)).toEqual(headers.map(t => [t.textContent.trim(), 0, 1.75]));
+    expect(headers.map(placeOf)).toEqual(headers.map(t => [t.textContent.trim(), 0, 1.5]));
     await page.screenshot({ element: find(root, ".detail"), path: `${screenshots}/work-item-assignee-picture-${mode}.png` });
   });
 
@@ -339,7 +340,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       expect(last.right).toBeLessThanOrEqual(button.left);
     });
 
-  it.each(AppearanceFixture.modes)("lines every row up in the artboard's columns, 1.75rem high, indenting each level by 1rem, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("lines every row up in the artboard's columns, with the kit's row height, gap and corners, indenting each level by 1rem, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     const list = boxOf(root, ".list");
@@ -354,8 +355,10 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     const widths = storyCells.map(t => t.width);
     const titles = [...root.querySelectorAll<HTMLElement>(".item .cell-title")];
 
-    expect(rows.map(t => t.getBoundingClientRect().height).every(t => Math.abs(t - px(1.75)) < 0.5)).toBe(true);
-    AppearanceFixture.expectPixels(storyCells[0]?.left ?? 0, list.left + px(0.25) + px(0.5));
+    expect([RowLook.of(rows), RowLook.lostClicksOf(rows.slice(1))]).toEqual([RowLook.kit, 0]);
+    expect(RowLook.offMiddleOf(rows.slice(1), ".wi")).toBe(0);
+    AppearanceFixture.expectPixels(story.getBoundingClientRect().left - list.left, AppearanceFixture.measureLook("content-padding-inline") - px(0.5));
+    AppearanceFixture.expectPixels(storyCells[0]?.left ?? 0, list.left + px(0.75));
     expect([widths[0], widths[1], widths[3], widths[4], widths[5]].map(t => Math.round(t ?? 0)))
       .toEqual([px(1.25), px(3.5), px(6.5), px(7), px(6)].map(t => Math.round(t)));
     AppearanceFixture.expectPixels((storyCells[1]?.left ?? 0) - (storyCells[0]?.right ?? 0), px(0.5));
@@ -404,14 +407,16 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(create.left - detail.left, border + px(0.75));
   });
 
-  it.each(AppearanceFixture.modes)("keeps a task's icon and hours whole on one 1.625rem line beside a long title cut short, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("keeps a task's icon and hours whole on one 1.5rem line beside a long title cut short, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     const line = find(root, ".section .line");
     const [icon, title, hours] = [...line.children].map(t => t.getBoundingClientRect());
     const text = find(line, ".grow");
 
-    AppearanceFixture.expectPixels(line.getBoundingClientRect().height, px(1.625));
+    AppearanceFixture.expectPixels(line.getBoundingClientRect().height, px(1.5));
+    expect(RowLook.underHeadersOf(find(root, ".section:has(> .line)"))).toEqual([0.125]);
+    AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(line).borderTopLeftRadius), px(0.25));
     AppearanceFixture.expectPixels(icon?.width ?? 0, px(1));
     expect(text.scrollWidth > text.clientWidth).toBe(true);
     expect((hours?.height ?? Number.POSITIVE_INFINITY) <= (title?.height ?? 0)).toBe(true);

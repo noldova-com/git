@@ -113,7 +113,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/stash-entry.writer.test.ts` | 33.6 s | 31 tests apply, pop and drop real stashes after a checkpoint, and undo each. |
 | `src/noldova.git/tests/tools/git-tools.test.ts` | 32.8 s | 10 tests run each agent tool through Noldova Desktop's tool registry and real git, the writes against a real remote. |
 | `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 98 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
-| `src/noldova.git/tests/services/change-monitor.test.ts` | 30.6 s | 60 tests watch real repositories through file-system events and read each change with real git. |
+| `src/noldova.git/tests/services/change-monitor.test.ts` | 34.5 s | 60 tests watch real repositories through file-system events and read each change with real git. |
 | `src/noldova.git/tests/services/write.runner.test.ts` | 4.2 s | 18 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
 | `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 3.5 s | 12 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |
 | `src/noldova.git/tests/services/status.reader.test.ts` | 6.0 s | 24 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |

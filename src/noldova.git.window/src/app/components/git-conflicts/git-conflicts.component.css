@@ -82,16 +82,17 @@
 }
 
 .files {
-  gap: 0.125rem;
-  padding: 0.5rem 0.25rem;
+  gap: var(--nol-row-gap);
+  /* The rows' backgrounds stand as far from the edge as in the sidebar. */
+  padding: 0.5rem calc(var(--nol-content-padding-inline) - 0.5rem);
 }
 
 .group {
   display: flex;
   align-items: center;
-  height: 1.625rem;
+  height: var(--nol-row-height);
   margin: 0;
-  padding: 0 0.5rem;
+  padding: 0 calc(1.25rem - var(--nol-content-padding-inline));
   color: var(--nol-text-muted);
   font-size: 0.75rem;
   font-weight: normal;
@@ -111,10 +112,10 @@
   display: flex;
   gap: 0.375rem;
   align-items: center;
-  height: 1.625rem;
-  padding: 0 0.5rem;
+  height: var(--nol-row-height);
+  padding: 0 calc(1.25rem - var(--nol-content-padding-inline));
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--nol-row-radius);
   background: transparent;
   color: var(--nol-text);
   font: inherit;

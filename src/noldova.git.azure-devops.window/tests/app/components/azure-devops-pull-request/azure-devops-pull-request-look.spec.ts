@@ -24,6 +24,7 @@ import { page as browser } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
+import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent } from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -284,7 +285,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const group = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .name");
     const kind = boxOf(root, "nol-git-azure-devops-add-reviewer .person:nth-child(2) .kind");
 
-    AppearanceFixture.expectPixels(head.height, px(1.75));
+    AppearanceFixture.expectPixels(head.height, px(1.5));
     AppearanceFixture.expectPixels(title.left, side.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(root, ".add-reviewer")), side.right);
     const heading = boxOf(root, ".detail .section-head [role=heading]");
@@ -416,6 +417,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const root: HTMLElement = fixture.nativeElement;
     find(root, ".view").style.width = "32rem";
     const card = find(root, ".card");
+    expect([RowLook.of(root.querySelectorAll(".policy")), RowLook.underHeadersOf(card)]).toEqual([[1.5, 0.125, 0], [0.125]]);
     const border = Number.parseFloat(getComputedStyle(card).borderRightWidth);
     const [numbered, running] = [...root.querySelectorAll<HTMLElement>(".policy")];
     const policyNumber = numbered?.querySelector<HTMLElement>(".build-number") ?? card;
@@ -527,6 +529,8 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     await untilAsync(() => !Object.isNull(root.querySelector(".description strong")));
+    const items = root.querySelectorAll("button.row:has(.work-state)");
+    expect(RowLook.of(items)).toEqual(items.length > 1 ? RowLook.kit : [1.5, 0.25]);
     const state = find(root, ".work-state");
     const dot = boxOf(root, ".work-state .dot");
     const text = state.lastChild;

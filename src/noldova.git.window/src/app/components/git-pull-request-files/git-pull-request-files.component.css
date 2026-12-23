@@ -36,6 +36,8 @@
 .list {
   display: flex;
   flex-direction: column;
+  gap: var(--nol-row-gap);
+  padding-block: calc(var(--nol-row-gap) / 2);
   min-width: 0;
 }
 
@@ -64,27 +66,42 @@ nol-section-header {
   margin-inline: calc(-1 * var(--nol-space-1)) 0;
 }
 
+/* The list's own gap stands under the header, so the kit's isn't added to it. */
+nol-section-header:not(:last-child) {
+  margin-block-end: 0;
+}
+
 nol-git-file-layout-button {
   display: flex;
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: var(--nol-space-2);
   align-items: center;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: var(--nol-button-height);
+  min-height: var(--nol-row-height);
   /* A row indents by its depth only as far as leaves room for its badge, the start of its name and its letter, so they stay in the row. */
   padding: 0 var(--nol-space-1) 0 max(var(--nol-space-1), min(var(--git-inset, 0.25rem), 100% - 5.5rem));
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--nol-row-radius);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
   white-space: nowrap;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+.row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 .row:hover {

@@ -14,7 +14,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitRemote, GitRepositoryScan, RemoteTransport, ScanEnd, StatusUpstream } from "@noldova/git.protocol";
-import { DefaultTheme } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -242,16 +242,18 @@ describe("GitWorkspaceComponent", () => {
     expect([...screen.folders("git.status")].sort()).toEqual(["/work/desktop", "/work/git", "/work/site"]);
   });
 
-  it("lays the page out to the design at its 1440px width, the whole width with the workspaces in their own view: a 2.25rem toolbar, 2rem rows and the columns' widths", async () => {
+  it("lays the page out to the design at its 1440px width, the whole width with the workspaces in their own view: a 2rem toolbar, rows of the kit's height and the columns' widths", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
     const workspace: GitWorkspace = fresh("/work/git");
     const screen: Screen = Screen.render(workspace.id);
     screen.element.style.width = "90rem";
     await screen.untilAsync(() => screen.texts(".sync")[0] === "Up to date");
     const row: Element = screen.find(".tr:not(.th)");
 
-    expect(rem(screen.find(".toolbar")).height).toBeCloseTo(2.25, 2);
-    expect(rem(row).height).toBeCloseTo(2, 2);
-    expect(rem(screen.find(".th")).height).toBeCloseTo(1.75, 2);
+    expect(rem(screen.find(".toolbar")).height).toBeCloseTo(2, 2);
+    expect(rem(row).height).toBeCloseTo(1.5, 2);
+    expect(rem(screen.find(".th")).height).toBeCloseTo(1.5, 2);
     expect(rem(row.children[0] ?? row).width).toBeCloseTo(1.375, 2);
     expect(rem(row.children[1] ?? row).width).toBeCloseTo(8.75, 2);
     expect(rem(row.children[5] ?? row).width).toBeCloseTo(8.5, 2);
@@ -260,7 +262,7 @@ describe("GitWorkspaceComponent", () => {
     expect(rem(row.children[8] ?? row).width).toBeCloseTo(5.5, 2);
     expect(screen.all(".th [role=columnheader]").map(t => t.querySelector(".sort")?.firstChild?.textContent ?? Screen.textOf(t)))
       .toEqual(["Select", "Repository", "Branch", "Sync", "Changes", "Pull request", "Checks", "Open", "Fetched"]);
-    expect(rem(screen.find(".side .row")).height).toBeCloseTo(1.625, 2);
+    expect(rem(screen.find(".side .row")).height).toBeCloseTo(1.5, 2);
     expect(rem(screen.find(".filter")).width).toBeCloseTo(14, 2);
     expect([screen.element.querySelectorAll(".across, aside").length, rem(screen.find("main")).width]).toEqual([0, 90]);
   });

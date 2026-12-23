@@ -199,6 +199,7 @@ describe("GitFileGroupComponent's row of the diff in the active tab", () => {
   });
 
   it("scrolls a run of hundreds of rows to one it hadn't drawn", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const view: GitViewFixture = await new GitLongChanges(600).renderAsync();
     const path: string = "f00400.ts";
 

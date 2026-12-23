@@ -26,6 +26,7 @@ import { GitHostCard } from "../../../../src/app/models/git-host-card.ts";
 import { GitCloneFolders } from "../../../../src/app/services/git-clone-folders.ts";
 import { GitHostAccounts } from "../../../../src/app/services/git-host-accounts.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitCloneDialogComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
@@ -117,10 +118,11 @@ describe("GitCloneDialogComponent in the kit's look", () => {
       rem(path.left - label.right), rem(path.top + path.height / 2 - (label.top + label.height / 2)), rem(choose.top + choose.height / 2 - (path.top + path.height / 2))])
       .toEqual([0, 0.5, 0, 0.5, 0.5, 0, 0]);
     expect([rem(list.top - filter.bottom), rem(list.height), rem(row.height), rem(rowName.left - row.left), rem(row.right - privateText.right),
-      rem(rowName.right - privateText.left) <= -0.5]).toEqual([0.5, 14.125, 1.75, 0.5, 0.5, true]);
+      rem(rowName.right - privateText.left) <= -0.5]).toEqual([0.5, 13.5, 1.5, 0.5, 0.5, true]);
+    expect([RowLook.of(rows.slice(1, 3)), RowLook.lostClicksOf(rows.slice(1, 3))]).toEqual([RowLook.kit, 0]);
     expect([owners.map(t => (t.textContent ?? "").trim()), owners.map(t => rem(ownerText(t).left - box(t).left)),
       rem(box(owners[0] ?? null).height), rem(firstRow.top - box(owners[0] ?? null).bottom), getComputedStyle(owners[0] ?? element).fontWeight])
-      .toEqual([["example-user", "example-org"], [0.5, 0.5], 1.75, 0, "600"]);
+      .toEqual([["example-user", "example-org"], [0.5, 0.5], 1.5, 0.125, "600"]);
     expect([rem(fork.left - forkName.right) >= 0.5, rem(forkPrivate.left - fork.right), rem(forkRow.right - forkPrivate.right)]).toEqual([true, 0.5, 0.5]);
     expect([getComputedStyle(rows[2] ?? element).backgroundColor, rows[2]?.getAttribute("aria-selected"), getComputedStyle(rows[1]?.querySelector(".name") ?? element).textOverflow])
       .toEqual([resolve("var(--nol-selected)"), "true", "ellipsis"]);
