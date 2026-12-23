@@ -249,16 +249,15 @@ export class ChangeMonitor {
       this.openWatch(watched, folder, false, name => {
         if (!Object.isUndefined(cookie) && name === cookie.name)
           cookie.markSeen();
-        else if (Object.isNull(name) || accepts(name)) {
-          watched.noticed += 1;
-          this.schedule(watched);
-        }
+        else if (Object.isNull(name)) {
+          this.ignored.forgetIndex(watched.folders.top);
+          this.noteAny(watched);
+        } else if (accepts(name))
+          this.noteAny(watched);
       }, isLate => {
-        // A folder with a cookie shows by it that the watch hears; for one without, what changed before the watch ran is read now.
-        if (isLate && Object.isUndefined(cookie)) {
-          watched.noticed += 1;
-          this.schedule(watched);
-        }
+        // What changed before the watch ran is read now, also in a folder with a cookie, which may be gone by then.
+        if (isLate)
+          this.noteAny(watched);
       }, () => this.pollAlways(watched));
       return cookie;
     } catch (error) {
@@ -266,6 +265,11 @@ export class ChangeMonitor {
       this.pollAlways(watched);
       return undefined;
     }
+  }
+
+  private noteAny(watched: WatchedWorktree): void {
+    watched.noticed += 1;
+    this.schedule(watched);
   }
 
   private acceptsGitFile(watched: WatchedWorktree, name: string): boolean {
@@ -342,6 +346,9 @@ export class ChangeMonitor {
     }
     if (name === gitFolder)
       return;
+    // An event without a name may be of an ignore file, so what git ignores is asked again.
+    if (Object.isNull(name))
+      this.ignored.forgetIndex(watched.folders.top);
     watched.noticed += 1;
     if (Object.isNull(watched.poll))
       return;

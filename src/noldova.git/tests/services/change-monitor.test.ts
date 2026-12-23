@@ -570,7 +570,7 @@ describe("ChangeMonitor", () => {
     assert.deepEqual([lines, await cookiesAsync()], [[`Didn't hear the watch of ${repository.gitFolder} start within a few seconds, so the module counts it as started and checks the worktree every few seconds while it is shown.`], [[], []]]);
   });
 
-  test("hears a cookie whose first event the file system lost, as macOS's shared event stream does while it restarts, by writing the cookie again", async () => {
+  test("hears a cookie whose first event the file system lost, or that was written before the watch ran, as on macOS, by writing the cookie again", async () => {
     await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     const { watch: realWatch } = await vi.importActual<typeof import("node:fs")>("node:fs");
     const earlier = vi.mocked(watch).mock.calls.length;
@@ -1112,6 +1112,44 @@ describe("ChangeMonitor", () => {
       assert.deepEqual(answers.map(t => t === status || t === quick), [true, false, false, true, false, false]);
     });
 
+    test("hears a commit, vouches for a status and stops at a change on macOS without one of Node's watches", async context => {
+      context.skip(process.platform !== "darwin", "Noldova Desktop's own folder watch is for macOS.");
+      // Reads what is still to be read, such as after a watch that started late, so what comes next is heard and not found.
+      const settledAsync = async (): Promise<void> => {
+        await quietAsync();
+        for (const waiting of waits.filter(t => t.milliseconds === DEBOUNCE && !t.isTaken && !t.isCleared)) {
+          waiting.isTaken = true;
+          waiting.fire();
+        }
+        await quietAsync();
+      };
+      const earlier = vi.mocked(watch).mock.calls.length;
+      watches = new MacFolderWatches();
+      monitor = monitorOf(TreeWatch.Whole);
+      cleanUps.add(() => monitor.disposeAsync());
+      monitor.watch(KEY, repository.folder, folders());
+      const start = await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      await settledAsync();
+      const before = [changes.length, waits.filter(t => t.milliseconds === DEBOUNCE && !t.isTaken && !t.isCleared).length];
+
+      await repository.writeAsync("a.txt", "changed\n");
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Changed"]);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
+      await settledAsync();
+      const status = await rememberAsync();
+      const vouched = await monitor.vouchAsync(KEY, status.fingerprint);
+      const noticed = monitor.markOf(KEY).noticed;
+      await repository.writeAsync("a.txt", "changed again\n");
+      await noticedAsync(noticed);
+
+      assert.deepEqual([start, before, vouched === status, await monitor.vouchAsync(KEY, status.fingerprint)], [WatchStart.Seen, [1, 0], true, null]);
+      assert.deepEqual([vi.mocked(watch).mock.calls.length - earlier, lines], [0, []]);
+    });
+
     test("vouches for nothing when the write is cancelled while it waits at the click, and for the status while its signal stays unaborted", async () => {
       await shownAsync();
       const status = await rememberAsync();
@@ -1387,7 +1425,7 @@ describe("ChangeMonitor", () => {
       assert.deepEqual([before, noticed, changes.length], [[2, 0], 1, 2]);
     });
 
-    test("reads once when the watch of the packed refs runs, and not for the watches a cookie proves", async () => {
+    test("reads once for the watches of the git folder that start late together, and again for one that starts after that read", async () => {
       const late = new LateFolderWatches();
       watches = late;
       monitor = monitorOf(TreeWatch.None);
@@ -1395,15 +1433,51 @@ describe("ChangeMonitor", () => {
       monitor.watch(KEY, repository.folder, folders());
       const [own, branches, packed] = late.listeners;
       assert.ok(!Object.isUndefined(own) && !Object.isUndefined(branches) && !Object.isUndefined(packed));
+      const debounces = (): number => waits.filter(t => t.milliseconds === DEBOUNCE).length;
 
-      own.onStarted();
       branches.onStarted();
-      const proved = waits.filter(t => t.milliseconds === DEBOUNCE).length;
       packed.onStarted();
       await fireNextAsync(DEBOUNCE);
       await untilChangesAsync(1);
+      const together = debounces();
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Before the watch ran"]);
+      own.onStarted();
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
 
-      assert.deepEqual([proved, monitor.markOf(KEY).noticed, changes.length], [0, 1, 1]);
+      assert.deepEqual([together, debounces(), monitor.markOf(KEY).noticed, changes.length], [1, 2, 3, 2]);
+    });
+
+    test("asks git again what it ignores after an event without a name, in the git folder and in the tree", async () => {
+      const late = new LateFolderWatches();
+      watches = late;
+      monitor = monitorOf(TreeWatch.Whole);
+      cleanUps.add(() => monitor.disposeAsync());
+      await repository.writeAsync(".gitignore", "bin/\n");
+      await mkdir(path.join(repository.folder, "bin"));
+      await repository.writeAsync("bin/x.js", "x\n");
+      monitor.watch(KEY, repository.folder, folders());
+      monitor.setVisible(KEY, true);
+      const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync");
+      const isShownAsync = async (): Promise<unknown> => {
+        const checks = checking.mock.results.length;
+        late.last(repository.folder).onChanged(path.join("bin", "x.js"));
+        await vi.waitUntil(() => checking.mock.results.length > checks, { timeout: DELIVERY_MARGIN });
+        return await checking.mock.results[checks]?.value;
+      };
+
+      const shown = [await isShownAsync()];
+      for (const folder of [repository.folder, repository.gitFolder]) {
+        await repository.writeAsync(".gitignore", "");
+        shown.push(await isShownAsync());
+        late.last(folder).onChanged(null);
+        shown.push(await isShownAsync());
+        await repository.writeAsync(".gitignore", "bin/\n");
+        late.last(folder).onChanged(null);
+        shown.push(await isShownAsync());
+      }
+
+      assert.deepEqual(shown, [false, false, true, false, false, true, false]);
     });
 
     test("says that a watch never started, closes it and checks the worktree every few seconds instead", async () => {
@@ -1433,26 +1507,6 @@ describe("ChangeMonitor", () => {
       await monitor.disposeAsync();
 
       assert.deepEqual([closed, late.closed.length, late.listeners.length], [4, 4, 4]);
-    });
-
-    test("hears a commit and vouches for a status on macOS without one of Node's watches", async context => {
-      context.skip(process.platform !== "darwin", "Noldova Desktop's own folder watch is for macOS.");
-      const earlier = vi.mocked(watch).mock.calls.length;
-      watches = new MacFolderWatches();
-      monitor = monitorOf(TreeWatch.Whole);
-      cleanUps.add(() => monitor.disposeAsync());
-      monitor.watch(KEY, repository.folder, folders());
-      const start = await startedAsync();
-      monitor.setVisible(KEY, true);
-      await fireNextAsync(DEBOUNCE);
-      await untilChangesAsync(1);
-
-      await repository.writeAsync("a.txt", "changed\n");
-      await repository.runGitAsync(["commit", "--quiet", "-am", "Changed"]);
-      await fireNextAsync(DEBOUNCE);
-      await untilChangesAsync(2);
-
-      assert.deepEqual([start, vi.mocked(watch).mock.calls.length - earlier, lines], [WatchStart.Seen, 0, []]);
     });
   });
 });
