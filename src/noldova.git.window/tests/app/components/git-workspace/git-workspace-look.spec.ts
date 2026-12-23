@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FileState, GitRemote, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
-import { DefaultTheme } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
@@ -29,6 +29,7 @@ import { GitAgents } from "../../../../src/app/services/git-agents.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRecentRepositories } from "../../../../src/app/services/git-recent-repositories.ts";
 import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
+import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
@@ -458,5 +459,28 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect(rows.map((t, i) => rem((before[i] ?? 0) - box(t.children[2] ?? t).left))).toEqual(rows.map(() => rem(table.scrollLeft)));
     expect(rows.map(t => getComputedStyle(t.children[1] ?? t).backgroundColor)).not.toContain("rgba(0, 0, 0, 0)");
     await page.screenshot({ element, path: `${screenshots}/git-workspace-narrow-scrolled-${mode}.png` });
+  });
+
+  it.each([true, false])("keeps a focused link's ring whole in a repository's pull request cell, as a chip: %s", async asChip => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    if (asChip)
+      onTestFinished(FocusRing.provideChips());
+    const element: HTMLElement = await renderAsync();
+    const links: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".pull-request a")];
+    const found: string[] = [];
+    for (const link of links)
+      found.push(await FocusRing.measureAsync(link));
+
+    expect([links.map(t => t.matches("[nol-link-reference-chip]")), found]).toEqual([Array.from({ length: 4 }, () => asChip), Array.from({ length: 4 }, () => FocusRing.whole)]);
+  });
+
+  it("shortens a pull request's text too long for its cell inside the cell", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+    const element: HTMLElement = await renderAsync();
+    const cell: HTMLElement = element.querySelector<HTMLElement>(".pull-request:has(a)") ?? element;
+    cell.style.width = "2.5rem";
+    const text: HTMLElement = cell.querySelector<HTMLElement>(".link") ?? element;
+
+    expect([text.scrollWidth > text.clientWidth, box(text).right <= box(cell).right, rem(box(cell).width)]).toEqual([true, true, 2.5]);
   });
 });

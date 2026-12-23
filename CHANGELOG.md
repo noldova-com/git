@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.62
+
+- The diff document has a Wrap lines button after Next change. With it on, a line wider than its side takes several rows instead of scrolling sideways, and the two sides stay level. It's off at first. The choice applies to every open diff, also in the app's other windows, and is kept after a restart (#726, #383).
+- A save no longer fails when the system's `cp` can't copy the file with everything it keeps, such as an access control list on a disk that can't store one. The file is then written in place, as a file with several hard links already is. A save is still refused when the disk is full, and the message names a full disk only when that's the reason (#718, #617).
+- The focus ring of a link or a reference chip is drawn whole in the one-line texts of a commit's pull request, the history, the rebase steps, a repository's pull request and a review request. It used to be cut at the text's edge (#727, #721).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.66 instead of 0.0.64, and the three modules need Noldova Desktop 0.0.66 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.66 instead of 0.0.64 and on the UI kit, `@noldova/ui.components.angular`, 0.0.107 instead of 0.0.103, and `@noldova/git.window` takes the code editor's packages from 0.0.13 instead of 0.0.12 (#715, #726, #727).
+
 ## 0.0.61
 
 - The pull request row of the Git view follows its pull request on `github.com` by GitHub's events, where the account has access to GitHub Event Streams. A finished check, a push, a review or a merge shows moments after it happens, also when no check ran before. The timer stays as it was, since GitHub sends no event for a check that starts, and without access nothing changes (#711, #658).

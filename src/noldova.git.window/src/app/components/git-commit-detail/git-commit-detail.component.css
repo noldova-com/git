@@ -362,9 +362,12 @@ button.link:hover {
   min-width: 0;
 }
 
+/* What is drawn may leave the box by the room a focused link's ring takes, which stands outside its letters. */
 .pull-request-title {
   flex: 1 1 auto;
-  overflow: hidden;
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: padding-box var(--nol-space-1);
   color: var(--nol-text-strong);
   font-weight: 500;
   white-space: nowrap;
