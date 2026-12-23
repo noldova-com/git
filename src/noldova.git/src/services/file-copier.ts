@@ -11,18 +11,20 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 
 import "@noldova/context.core";
-import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
+import { ProcessRequest } from "@noldova/desktop.runtime";
 
 import { SaveFailedException } from "../exceptions/save-failed.exception.ts";
+import type { IProgramStarter } from "../interfaces/i-program-starter.ts";
+import type { IRunningProgram } from "../interfaces/i-running-program.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 
 // Copies a file with the system's own program, since Node's copy leaves out a file's extended attributes and access control list.
 export class FileCopier {
-  private readonly context: Pick<IRuntimePartContext, "startProcessAsync">;
+  private readonly context: IProgramStarter;
   private readonly platform: NodeJS.Platform;
 
-  public constructor(context: Pick<IRuntimePartContext, "startProcessAsync">, platform: NodeJS.Platform) {
+  public constructor(context: IProgramStarter, platform: NodeJS.Platform) {
     this.context = context;
     this.platform = platform;
   }
@@ -83,7 +85,7 @@ export class FileCopier {
   }
 
   // Null when the program couldn't be started.
-  private async startAsync(program: string, programArguments: readonly string[]): Promise<OwnedProcess | null> {
+  private async startAsync(program: string, programArguments: readonly string[]): Promise<IRunningProgram | null> {
     const folder = path.dirname(programArguments.slice(-1).join(""));
     const request = new ProcessRequest(program, programArguments, folder, Resources.programEnvironment, [], AbortSignal.timeout(Resources.copyMilliseconds));
     try {
@@ -94,7 +96,7 @@ export class FileCopier {
   }
 
   // False when the copy failed for another reason than a full disk.
-  private static async isCopiedAsync(copying: OwnedProcess): Promise<boolean> {
+  private static async isCopiedAsync(copying: IRunningProgram): Promise<boolean> {
     const errors = text(copying.errors);
     copying.input.destroy();
     copying.output.resume();
@@ -111,7 +113,7 @@ export class FileCopier {
   }
 
   // What a program wrote, or null when it failed.
-  private static async outputAsync(process: OwnedProcess): Promise<string | null> {
+  private static async outputAsync(process: IRunningProgram): Promise<string | null> {
     try {
       process.input.destroy();
       process.errors.resume();
