@@ -270,6 +270,17 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(headers).toEqual([[2, []], [3, []]]);
   });
 
+  it("gives each half of the gap between a folder's row, its files' rows and the row naming the rest to the row beside it, so no click between them is lost", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["a", "b", "c", "d"].map(t => GitFixtures.entry(`docs/${t}.md`, FileState.Unmodified, FileState.Modified))).toJson()
+    });
+    const runs: readonly (readonly Element[])[] = RowLook.runsOf(view.all("nol-git-file-group :is(.folder, .name, .more)"));
+
+    expect(runs.map(t => [t.map(u => u.className), RowLook.lostClicksOf(t)])).toEqual([[["folder", "name", "name", "more"], 0]]);
+  });
+
   it("draws its folder and file rows with the kit's row height, gap and corners, and as high as a host sets that height", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     const view: GitViewFixture = await GitViewFixture.renderAsync({

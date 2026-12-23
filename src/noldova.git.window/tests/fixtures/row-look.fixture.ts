@@ -31,16 +31,33 @@ export class RowLook {
     }))];
   }
 
-  // How many of the gaps between the rows a click would be lost in.
-  public static lostClicksOf(rows: Iterable<Element>): number {
+  // How many of the gaps between the rows a click would be lost in, in either half of the gap, or null when there is no gap.
+  public static lostClicksOf(rows: Iterable<Element>): number | null {
     const list: readonly Element[] = [...rows];
-    return list.slice(1).filter((t, i) => {
+    return list.length < 2 ? null : list.slice(1).filter((t, i) => {
       // A point outside the window has no element.
       t.scrollIntoView({ block: "center" });
       const above: DOMRect = list[i]?.getBoundingClientRect() ?? new DOMRect();
-      const hit: Element | null = document.elementFromPoint(above.left + above.width / 2, (above.bottom + t.getBoundingClientRect().top) / 2);
-      return !list.some(u => u.contains(hit));
+      const gap: number = t.getBoundingClientRect().top - above.bottom;
+      return [0.25, 0.75].some(part => {
+        const hit: Element | null = document.elementFromPoint(above.left + above.width / 2, above.bottom + gap * part);
+        return !list.some(u => u.contains(hit));
+      });
     }).length;
+  }
+
+  // The rows in the runs they stand in, each row the kit's gap from the one before it.
+  public static runsOf(rows: Iterable<Element>): readonly (readonly Element[])[] {
+    const runs: Element[][] = [];
+    for (const row of rows) {
+      const run: Element[] | undefined = runs.at(-1);
+      const above: number = run?.at(-1)?.getBoundingClientRect().bottom ?? Infinity;
+      if (Object.isUndefined(run) || Math.abs(RowLook.rem(row.getBoundingClientRect().top - above) - 0.125) > 0.01)
+        runs.push([row]);
+      else
+        run.push(row);
+    }
+    return runs;
   }
 
   // How far from its row's middle the farthest of the elements stands, in rem, or null when there are none.

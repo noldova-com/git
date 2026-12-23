@@ -116,6 +116,8 @@ nol-section-header:not(:last-child) {
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   min-height: var(--nol-row-height);
   margin-inline: calc(-1 * var(--nol-space-2));
   padding: 0 var(--nol-space-2);
@@ -134,6 +136,14 @@ nol-section-header:not(:last-child) {
 
 button.row {
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+button.row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 button.row:hover {

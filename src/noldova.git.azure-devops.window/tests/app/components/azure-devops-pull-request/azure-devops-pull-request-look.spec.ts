@@ -52,12 +52,12 @@ const item: HostItem = new HostItem(new HostReference("git-azure-devops", "fabri
   "Export notes as Markdown from the shared notes list, with a title long enough to run past the header's width so the header cuts it short", URL,
   new HostPerson("monalisa@fabrikam.test", null, null), 1_800_000_000_000, null, 0,
   HostChanges.uncounted("users/monalisa/7521-export-notes", "main", "0123456789abcdef0123456789abcdef01234567"));
-const pullRequestWith = (reviewers: readonly HostReviewer[]): HostPullRequest => new HostPullRequest(item, reviewers,
+const pullRequestWith = (reviewers: readonly HostReviewer[], workItems: number = 1): HostPullRequest => new HostPullRequest(item, reviewers,
   [new HostPolicy("Minimum number of reviewers", PolicyState.Approved, true, null), new HostPolicy("Comment requirements", PolicyState.Rejected, true, null)],
   [new HostBuild("site-ci", CheckState.Succeeded, "https://dev.azure.com/fabrikam/web/_build/results?buildId=7", 1_800_000_000_000, 1_800_000_372_000)],
   true, "Readers see **due dates** before they pass.", 5,
-  [new HostWorkItemLink(7521, "Export notes as Markdown files", new HostWorkItemType("User Story", "009CCC", "icon_book"), "Active",
-    WorkItemCategory.InProgress, "https://dev.azure.com/fabrikam/web/_workitems/edit/7521")]);
+  Array.from({ length: workItems }, (_, i) => new HostWorkItemLink(7521 + i, "Export notes as Markdown files", new HostWorkItemType("User Story", "009CCC", "icon_book"), "Active",
+    WorkItemCategory.InProgress, `https://dev.azure.com/fabrikam/web/_workitems/edit/${7521 + i}`)));
 const pullRequest: HostPullRequest = pullRequestWith([new HostReviewer(new HostPerson("octocat@fabrikam.test", null, null), 1, "Approved", true)]);
 
 const picture: string = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -525,12 +525,21 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-pictures-${mode}.png` });
   });
 
+  it("sets a pull request's work items the kit's gap apart and loses no click between them", async () => {
+    const fixture = await openAsync(ThemeMode.Light, 60, pullRequestWith([], 3));
+    const root: HTMLElement = fixture.nativeElement;
+    await untilAsync(() => root.querySelectorAll("button.row:has(.work-state)").length === 3);
+    const items = root.querySelectorAll("button.row:has(.work-state)");
+
+    expect([RowLook.of(items), RowLook.lostClicksOf(items)]).toEqual([RowLook.kit, 0]);
+  });
+
   it.each(AppearanceFixture.modes)("puts a 0.5rem dot before each work item's state, a quarter rem from its text and centred on its line, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     await untilAsync(() => !Object.isNull(root.querySelector(".description strong")));
     const items = root.querySelectorAll("button.row:has(.work-state)");
-    expect(RowLook.of(items)).toEqual(items.length > 1 ? RowLook.kit : [1.5, 0.25]);
+    expect(RowLook.of(items)).toEqual([1.5, 0.25]);
     const state = find(root, ".work-state");
     const dot = boxOf(root, ".work-state .dot");
     const text = state.lastChild;

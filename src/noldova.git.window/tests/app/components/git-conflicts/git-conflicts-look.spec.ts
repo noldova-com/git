@@ -98,6 +98,30 @@ describe("GitConflictsComponent in the kit's look", () => {
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
     });
 
+  it("gives each half of the gap between two conflicted files to the file beside it, so no click between them is lost", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(["src/a.ts", "src/b.ts", "src/c.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem)), null,
+        { operation: new GitOperation(OperationKind.Merge, "feature", "Merge branch 'feature'"), fingerprint: "f1" }).toJson(),
+      "git.conflict": new GitConflict("src/a.ts", ConflictKind.DeletedByThem, OperationKind.Merge, "b\n", "ours\n", null, null, "main", "feature", null, null, false, false).toJson()
+    });
+    GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }]);
+    onTestFinished(() => GitResolving.opened.set(new Map()));
+    GitResolving.open(GitFixtures.folder, "src/a.ts");
+    const fixture: ComponentFixture<GitConflictsComponent> = TestBed.createComponent(GitConflictsComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "60rem";
+    element.style.height = "30rem";
+    await Wait.until(() => element.querySelectorAll(".file.conflicted").length === 3);
+    await fixture.whenStable();
+
+    expect([RowLook.of(element.querySelectorAll(".file.conflicted")), RowLook.lostClicksOf(element.querySelectorAll(".file.conflicted"))]).toEqual([RowLook.kit, 0]);
+  });
+
   it.each(AppearanceFixture.modes)("lays the merge editor's Ours and Theirs side by side over the result as the frame's cards, a quarter rem apart, each under its 2rem head, in %s mode",
     async mode => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);

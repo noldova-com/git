@@ -181,6 +181,7 @@ describe("GitWorkspaceAcrossComponent", () => {
     expect(panel.rem(row).height).toBeCloseTo(1.5, 2);
     expect(panel.rem(panel.find(".needs")).y - (panel.rem(card).y + panel.rem(card).height)).toBeCloseTo(0.75, 2);
     expect([".needs .row", ".working .row"].map(t => RowLook.of(panel.element.querySelectorAll(t)))).toEqual([RowLook.kit, RowLook.kit]);
+    expect(RowLook.lostClicksOf(panel.element.querySelectorAll(".working .row"))).toBe(0);
   });
 
   it("ends a waiting agent's Review, each Needs you action and a run's own worktree on the content edge, each row's fill 0.5rem past it on both sides, a run's with the pointer", async () => {
@@ -301,6 +302,7 @@ describe("GitWorkspaceAcrossComponent", () => {
       panel.fixture.componentRef.setInput("reviews", new GitWorkspaceReviews(reviews, true));
       await panel.fixture.whenStable();
 
+      const lost: number | null = RowLook.lostClicksOf(panel.element.querySelectorAll(".row.review"));
       panel.click(".review button", 1);
       panel.click(".review a", 0);
       panel.click(".review", 0);
@@ -310,6 +312,7 @@ describe("GitWorkspaceAcrossComponent", () => {
       expect([panel.find(".review").title, [...panel.find(".review").querySelectorAll(".grow [title]")].map(t => [t.textContent, t.getAttribute("title")])])
         .toEqual(["", [["Change 533", "Change 533"]]]);
       expect(panel.rem(panel.find(".review")).height).toBeCloseTo(1.5, 2);
+      expect(lost).toBe(0);
       expect([opened, panel.find(".review a").getAttribute("href"), getComputedStyle(panel.find(".review")).cursor])
         .toEqual([[reviews[1], reviews[0], reviews[0]], "https://github.com/example-owner/desktop/pull/533", "pointer"]);
     });

@@ -61,7 +61,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
   });
 
-  it("draws its folder and file rows with the kit's row height, gap and corners, and as high as a host sets that height", async () => {
+  it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     const context = new FakeWindowPartContext();
@@ -75,13 +75,13 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     await Wait.until(() => element.querySelectorAll(".file-row").length === 2);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const heights = (): readonly number[] => [...element.querySelectorAll(".file-row")].map(t => t.getBoundingClientRect().height / rem);
-    const look: readonly number[] = RowLook.of(element.querySelectorAll(".file-row"));
+    const look: readonly unknown[] = [RowLook.of(element.querySelectorAll(".file-row")), RowLook.lostClicksOf(element.querySelectorAll(".file-row"))];
     const kit: readonly number[] = heights();
     const under: readonly number[] = RowLook.underHeadersOf(element);
 
     element.style.setProperty("--nol-row-height", "2rem");
 
-    expect([look, kit, under, heights()]).toEqual([RowLook.kit, [1.5, 1.5], [0.125], [2, 2]]);
+    expect([look, kit, under, heights()]).toEqual([[RowLook.kit, 0], [1.5, 1.5], [0.125], [2, 2]]);
   });
 
   it("keeps a deep file's counts and letter in its row at the narrowest dock, and indents it by its whole depth in a wide page", async () => {
