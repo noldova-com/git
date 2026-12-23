@@ -32,6 +32,18 @@ describe("GitHistoryComponent's rows", () => {
   const rowsOf = (element: HTMLElement): readonly HTMLElement[] => [...element.querySelectorAll<HTMLElement>("[role=option]")];
   const listOf = (element: HTMLElement): HTMLElement => element.querySelector<HTMLElement>(".list") ?? element;
 
+  const press = (element: HTMLElement, key: string, times: number): void => {
+    for (let step = 0; step < times; step++)
+      listOf(element).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  };
+  // How far inside the list's top and bottom edges the chosen commit's row stands, in pixels.
+  const placeOf = async (element: HTMLElement, commit: number): Promise<readonly number[]> => {
+    const chosen = (): HTMLElement | null => element.querySelector<HTMLElement>("[aria-selected=true]");
+    await Wait.until(() => chosen()?.getAttribute("aria-posinset") === String(commit) && Geometry.box(chosen()).height > 0);
+    const [row, list] = [Geometry.box(chosen()), Geometry.box(listOf(element))];
+    return [row.top - list.top, list.bottom - row.bottom];
+  };
+
   const openAsync = async (commits: readonly GitGraphCommit[]): Promise<HTMLElement> => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": new GitGraph(commits, false).toJson(), "git.status": GitFixtures.status().toJson() });
@@ -43,6 +55,16 @@ describe("GitHistoryComponent's rows", () => {
     element.style.width = "60rem";
     element.style.height = "24rem";
     await Wait.until(() => rowsOf(element).length >= 11);
+    return element;
+  };
+
+  const openTallAsync = async (height: string): Promise<HTMLElement> => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => void document.documentElement.style.removeProperty("--nol-row-height"));
+    const element: HTMLElement = await openAsync(straight);
+    document.documentElement.style.setProperty("--nol-row-height", height);
+    const stride: number = parseFloat(height) + 0.125;
+    await Wait.until(() => Math.abs(Geometry.rem(Geometry.box(element.querySelector(".cdk-virtual-scroll-spacer")).height) - 200 * stride) < 1);
     return element;
   };
 
@@ -88,29 +110,51 @@ describe("GitHistoryComponent's rows", () => {
   });
 
   it.each(["1.5rem", "1.53rem", "2.2rem"])("scrolls to the row the arrow keys choose, whole and no further than it needs, with the kit's rows %s high, and again once they change", async height => {
-    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
-    onTestFinished(() => void document.documentElement.style.removeProperty("--nol-row-height"));
-    const element: HTMLElement = await openAsync(straight);
-    document.documentElement.style.setProperty("--nol-row-height", height);
-    const stride: number = parseFloat(height) + 0.125;
-    await Wait.until(() => Math.abs(Geometry.rem(Geometry.box(element.querySelector(".cdk-virtual-scroll-spacer")).height) - 200 * stride) < 1);
-    const press = (key: string, times: number): void => {
-      for (let step = 0; step < times; step++)
-        listOf(element).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    };
-    const placeOf = async (commit: number): Promise<readonly number[]> => {
-      const chosen = (): HTMLElement | null => element.querySelector<HTMLElement>("[aria-selected=true]");
-      await Wait.until(() => chosen()?.getAttribute("aria-posinset") === String(commit) && Geometry.box(chosen()).height > 0);
-      const [row, list] = [Geometry.box(chosen()), Geometry.box(listOf(element))];
-      return [row.top - list.top, list.bottom - row.bottom];
-    };
+    const element: HTMLElement = await openTallAsync(height);
 
-    press("ArrowDown", 60);
-    const [, below = -10] = await placeOf(61);
+    press(element, "ArrowDown", 60);
+    const [, below = -10] = await placeOf(element, 61);
     const offset: number = listOf(element).scrollTop;
-    press("ArrowUp", 3);
-    const [above = -10] = await placeOf(58);
+    press(element, "ArrowUp", 3);
+    const [above = -10] = await placeOf(element, 58);
 
-    expect([below > -1, Geometry.rem(below) < stride, above > -1, listOf(element).scrollTop]).toEqual([true, true, true, offset]);
+    expect([below > -1, below < 1, above > -1, listOf(element).scrollTop]).toEqual([true, true, true, offset]);
+  });
+
+  it.each(["1.5rem", "1.53rem", "2.2rem"])("keeps the row an arrow key chooses whole in sight after a scroll that ended inside a row, with the kit's rows %s high", async height => {
+    const element: HTMLElement = await openTallAsync(height);
+    const cut: string[] = [];
+    // Presses the key 13 times, each after a scroll that hides 2 to 26 pixels more of the rows on the side the key moves to.
+    const passAsync = async (key: string, step: number, from: number): Promise<void> => {
+      for (let turn = 1; turn <= 13; turn++) {
+        listOf(element).scrollTop -= step * turn * 2;
+        press(element, key, 1);
+        const place: readonly number[] = await placeOf(element, from + step * turn);
+        if (Math.min(...place) <= -1)
+          cut.push(`${key} ${turn}: ${place.join(", ")}`);
+      }
+    };
+
+    press(element, "ArrowDown", 40);
+    await placeOf(element, 41);
+    await passAsync("ArrowDown", 1, 41);
+    press(element, "ArrowUp", 30);
+    await placeOf(element, 24);
+    await passAsync("ArrowUp", -1, 24);
+
+    expect(cut).toEqual([]);
+  });
+
+  it("keeps the chosen row whole in sight in a pane that got lower, and fills one that got higher, while the window's size stays", async () => {
+    const element: HTMLElement = await openTallAsync("1.5rem");
+    element.style.height = "14rem";
+    press(element, "ArrowDown", 40);
+    const low: readonly number[] = await placeOf(element, 41);
+    element.style.height = "120rem";
+    const lastRow = (): number => Math.max(...rowsOf(element).map(t => Geometry.box(t).bottom));
+
+    await Wait.until(() => lastRow() >= Geometry.box(listOf(element)).bottom);
+
+    expect(low.every(t => t > -1)).toBe(true);
   });
 });

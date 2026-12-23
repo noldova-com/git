@@ -96,6 +96,8 @@
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -116,6 +118,14 @@
 button.row,
 .row.review {
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+:is(button.row, .row.review)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 .row > [nol-toolbar-button]:last-child {

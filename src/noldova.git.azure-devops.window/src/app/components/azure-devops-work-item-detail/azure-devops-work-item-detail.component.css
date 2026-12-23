@@ -198,6 +198,8 @@ nol-section-header:not(:last-child) {
 }
 
 .commit {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
@@ -213,6 +215,14 @@ nol-section-header:not(:last-child) {
 
 button.commit {
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+button.commit::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(0.375rem / -2) 0;
 }
 
 button.commit:hover {

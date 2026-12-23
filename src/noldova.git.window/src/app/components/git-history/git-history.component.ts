@@ -227,12 +227,17 @@ export class GitHistoryComponent {
       destroyed.onDestroy(() => observer.disconnect());
     });
     effect(onCleanup => {
-      const list: HTMLElement | undefined = this.scroller()?.elementRef.nativeElement;
-      if (Object.isUndefined(list)) {
+      const viewport: CdkVirtualScrollViewport | undefined = this.scroller();
+      if (Object.isUndefined(viewport)) {
         this.scrollbar.set(0);
         return;
       }
-      const observer: ResizeObserver = new ResizeObserver(() => this.scrollbar.set(list.offsetWidth - list.clientWidth));
+      const list: HTMLElement = viewport.elementRef.nativeElement;
+      const observer: ResizeObserver = new ResizeObserver(() => {
+        this.scrollbar.set(list.offsetWidth - list.clientWidth);
+        // The viewport measures itself again only when the window's size changes, not when the pane's does.
+        viewport.checkViewportSize();
+      });
       observer.observe(list);
       onCleanup(() => observer.disconnect());
     });
@@ -292,13 +297,15 @@ export class GitHistoryComponent {
 
   private keepInView(index: number): void {
     const viewport: CdkVirtualScrollViewport = this.viewport();
-    const shown: number = Math.max(1, Math.floor(viewport.getViewportSize() / this.rowPixels()));
-    // The browser rounds the offset, so a row less than a pixel past the edge is still whole.
-    const first: number = Math.ceil((viewport.measureScrollOffset() - 1) / this.rowPixels());
-    if (index < first)
-      viewport.scrollToIndex(index);
-    else if (index >= first + shown)
-      viewport.scrollToIndex(index - shown + 1);
+    const top: number = index * this.rowPixels();
+    const bottom: number = top + this.rowPixels();
+    const offset: number = viewport.measureScrollOffset();
+    const size: number = viewport.elementRef.nativeElement.clientHeight;
+    // The browser rounds an offset, so each one is whole and on the side that keeps the row's edge in sight.
+    if (top < offset)
+      viewport.scrollToOffset(Math.floor(top));
+    else if (bottom > offset + size)
+      viewport.scrollToOffset(Math.min(Math.floor(top), Math.ceil(bottom - size)));
     this.scrolled(index);
   }
 

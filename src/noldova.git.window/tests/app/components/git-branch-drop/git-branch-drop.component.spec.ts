@@ -133,11 +133,11 @@ describe("GitBranchDropComponent", () => {
     await fixture.whenStable();
     const local: readonly unknown[] = [text(element, ".merge"), option(element, "merge").title, option(element, "merge").disabled,
       document.activeElement === option(element, "merge")];
-    const look: readonly number[] = RowLook.of(element.querySelectorAll(".option"));
+    const look: readonly unknown[] = [RowLook.of(element.querySelectorAll(".option")), RowLook.lostClicksOf(element.querySelectorAll(".option"))];
     const remote = render(new GitBranchDrop("feature", b, "origin/topic", a, "main", false), null);
 
     expect(local).toEqual(["merge Switch to topic and merge feature", "Switch to topic and merge feature", false, true]);
-    expect(look).toEqual(RowLook.kit);
+    expect(look).toEqual([RowLook.kit, 0]);
     expect([text(remote.element, ".merge"), option(remote.element, "merge").title, option(remote.element, "merge").disabled])
       .toEqual(["merge Merge feature into origin/topic", "Switch to origin/topic to merge into it", true]);
     option(element, "merge").click();

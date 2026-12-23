@@ -297,6 +297,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(sha.left, line.left);
       AppearanceFixture.expectPixels(byline.width, line.width);
       expect(subject.scrollWidth).toBeGreaterThan(subject.clientWidth);
+      expect(RowLook.lostClicksOf(root.querySelectorAll(".history button.commit"))).toBe(0);
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/work-items-history-${mode}.png` });
     });
 

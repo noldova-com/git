@@ -51,6 +51,7 @@ describe("GitWorkspacesComponent in the kit's look", () => {
       GitRecentRepositories.restore();
     });
     const workspace: GitWorkspace = GitWorkspaces.create("Notes");
+    GitWorkspaces.create("Site");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.allow("openDocument");
     GitFixtures.setUp(context);
@@ -80,5 +81,6 @@ describe("GitWorkspacesComponent in the kit's look", () => {
     expect(headers.map(t => [(t.querySelector("[role=heading]") ?? t).textContent?.trim(), Math.round(t.getBoundingClientRect().height / rem * 1000) / 1000, Math.round((textLeft(t) - icon) / rem * 1000) / 1000]))
       .toEqual([["Workspaces", 1.5, 0], ["Views", 1.5, 0], ["Hosts", 1.5, 0]]);
     expect([RowLook.of(element.querySelectorAll(".row.view")), RowLook.underHeadersOf(element)]).toEqual([RowLook.kit, [0.125]]);
+    expect([".row.workspace", ".row.view"].map(t => RowLook.lostClicksOf(element.querySelectorAll(t)))).toEqual([0, 0]);
   });
 });

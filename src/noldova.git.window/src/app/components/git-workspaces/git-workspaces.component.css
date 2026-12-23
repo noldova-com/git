@@ -42,6 +42,8 @@ nol-section-header:not(:last-child) {
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   display: flex;
   flex: none;
@@ -61,6 +63,14 @@ nol-section-header:not(:last-child) {
 
 button.row {
   cursor: pointer;
+}
+
+/* The row also takes the pointer in the gaps beside it, half of each, so no click between two rows is lost. */
+button.row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / -2) 0;
 }
 
 button.row:hover {

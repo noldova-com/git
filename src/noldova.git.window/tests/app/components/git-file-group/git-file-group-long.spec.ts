@@ -19,6 +19,7 @@ import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLongChanges } from "../../../fixtures/git-long-changes.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { RowOutline } from "../../../fixtures/row-outline.fixture.ts";
 
 describe("GitFileGroupComponent with tens of thousands of changes", () => {
@@ -58,6 +59,13 @@ describe("GitFileGroupComponent with tens of thousands of changes", () => {
     await view.untilAsync(() => view.requested("git.stage").length > 0);
 
     expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: [last], basedOn: "f1", progress: expect.any(String) }]);
+  });
+
+  it("loses no click between two of a run's rows", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: GitViewFixture = await changes.renderAsync();
+
+    expect(RowLook.lostClicksOf(view.all(".run .name").slice(0, 8))).toBe(0);
   });
 
   it("draws rows as high as a host sets the kit's row height, a row and 0.125rem apart, and sizes the run by that step", async () => {
