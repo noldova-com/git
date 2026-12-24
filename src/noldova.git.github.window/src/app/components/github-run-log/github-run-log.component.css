@@ -23,7 +23,7 @@
 }
 
 .note.above {
-  padding-bottom: 0;
+  padding-bottom: var(--nol-space-1);
 }
 
 .note-text {

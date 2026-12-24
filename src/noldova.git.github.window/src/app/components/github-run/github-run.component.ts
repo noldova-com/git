@@ -11,7 +11,7 @@ import { Component, computed, effect, inject, input, type InputSignal, PendingTa
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, type HostAccountList, type HostActivityReference, type HostReference, type HostRun, HostRunDetail, type HostRunJob,
+import { CheckState, type HostAccountEntry, type HostAccountList, type HostActivityReference, type HostReference, type HostRun, HostRunDetail, type HostRunJob,
   type HostRunStep, SignInState } from "@noldova/git.hosting.protocol";
 import { CheckPoll } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, SpinnerComponent, TooltipDirective } from "@noldova/ui.components.angular";
@@ -57,16 +57,6 @@ export class GitHubRunComponent {
     const place: string | null | undefined = this.reference()?.place;
     return !Object.isNull(accounts) && !Object.isUndefined(place) && !accounts.accounts.some(t => t.place === place && t.signIn.state === SignInState.SignedIn);
   });
-  protected readonly notShown: Signal<string> = computed(() => {
-    const place: string | null = this.reference()?.place ?? null;
-    const signedIn = this.accounts()?.accounts.filter(t => t.place === place && t.signIn.state === SignInState.SignedIn) ?? [];
-    return Resources.formatRunNotShown(signedIn.length === 1 ? signedIn[0]?.signIn.account?.login ?? null : null);
-  });
-  protected readonly job: Signal<HostRunJob | null> = computed(() => {
-    const jobs: readonly HostRunJob[] = this.detail()?.jobs ?? [];
-    const picked: string | null = this.picked();
-    return jobs.find(t => t.id === picked) ?? GitHubRunComponent.firstOf(jobs);
-  });
 
   public readonly instance: InputSignal<string> = input.required<string>();
 
@@ -100,6 +90,17 @@ export class GitHubRunComponent {
       const timer = setInterval(() => this.now.set(Date.now()), Object.isNull(run.finishedAt) ? Resources.secondMilliseconds : Resources.minuteTick);
       onCleanup(() => clearInterval(timer));
     });
+  }
+
+  protected jobOf(detail: HostRunDetail): HostRunJob | null {
+    const picked: string | null = this.picked();
+    return detail.jobs.find(t => t.id === picked) ?? GitHubRunComponent.firstOf(detail.jobs);
+  }
+
+  protected notShownTo(reference: HostActivityReference): string {
+    const accounts: readonly HostAccountEntry[] = this.accounts()?.accounts ?? [];
+    const [login, other] = accounts.filter(t => t.place === reference.place).map(t => t.signIn.account).filter(t => !Object.isNull(t)).map(t => t.login);
+    return Resources.formatRunNotShown(Object.isUndefined(other) ? login : undefined);
   }
 
   protected retry(): void {

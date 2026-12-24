@@ -33,18 +33,7 @@ export class GitHubRunLogComponent {
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
   protected readonly answer: WritableSignal<HostStepLog | null> = signal<HostStepLog | null>(null);
   protected readonly hasFailed: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly log: Signal<ShownLog | null> = computed(() => {
-    const answer: HostStepLog | null = this.answer();
-    return Object.isNull(answer) || Object.isNull(answer.text) ? null : new ShownLog(answer);
-  });
-  protected readonly note: Signal<string | null> = computed(() => {
-    const outcome: StepLogOutcome | undefined = this.answer()?.outcome;
-    return Object.isUndefined(outcome) ? null : Resources.logNotes[outcome];
-  });
-  protected readonly opens: Signal<boolean> = computed(() => {
-    const outcome: StepLogOutcome | undefined = this.answer()?.outcome;
-    return outcome === StepLogOutcome.End || outcome === StepLogOutcome.TooLarge || outcome === StepLogOutcome.Elsewhere;
-  });
+  protected readonly log: Signal<ShownLog | null> = computed(() => ShownLog.of(this.answer()));
 
   public readonly run: InputSignal<HostActivityReference> = input.required<HostActivityReference>();
   public readonly job: InputSignal<string> = input.required<string>();
@@ -66,6 +55,10 @@ export class GitHubRunLogComponent {
         void this.readAsync(query, () => isCurrent);
       });
     });
+  }
+
+  protected opensAt(outcome: StepLogOutcome): boolean {
+    return outcome === StepLogOutcome.End || outcome === StepLogOutcome.TooLarge || outcome === StepLogOutcome.Elsewhere;
   }
 
   protected retry(): void {

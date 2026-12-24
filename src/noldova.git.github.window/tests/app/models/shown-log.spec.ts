@@ -17,23 +17,29 @@ function linesOf(count: number): string {
 
 describe("ShownLog", () => {
   it("numbers a whole log's lines and marks its errors", () => {
-    const log: ShownLog = new ShownLog(new HostStepLog(StepLogOutcome.Read, "one\n\nthree", [3]));
+    const log: ShownLog = new ShownLog("one\n\nthree", [3], false);
 
     expect([log.isEnd, log.source, log.blocks.flatMap(t => t.lines.map(u => [u.number, u.text, u.isError]))])
       .toEqual([false, null, [[1, "one", false], [2, "", false], [3, "three", true]]]);
   });
 
   it("gives the end of a log no numbers, since the real ones aren't known", () => {
-    const log: ShownLog = new ShownLog(new HostStepLog(StepLogOutcome.End, "one\ntwo", [2]));
+    const log: ShownLog = new ShownLog("one\ntwo", [2], true);
 
     expect([log.isEnd, log.blocks.flatMap(t => t.lines.map(u => [u.number, u.isError]))]).toEqual([true, [[null, false], [null, true]]]);
   });
 
   it("draws up to 400 lines whole and only the ones in view of a longer log, in blocks of 100", () => {
-    const whole: ShownLog = new ShownLog(new HostStepLog(StepLogOutcome.Read, linesOf(400)));
-    const long: ShownLog = new ShownLog(new HostStepLog(StepLogOutcome.Read, linesOf(401), [401]));
+    const whole: ShownLog = new ShownLog(linesOf(400), [], false);
+    const long: ShownLog = new ShownLog(linesOf(401), [401], false);
 
     expect([whole.source, whole.blocks.length, long.source === null, long.blocks.map(t => t.lines.length), long.blocks.at(-1)?.lines.map(t => [t.number, t.isError])])
       .toEqual([null, 4, false, [100, 100, 100, 100, 1], [[401, true]]]);
+  });
+
+  it("is made of a log's text, and knows the end of one", () => {
+    const logs = [null, new HostStepLog(StepLogOutcome.Missing), new HostStepLog(StepLogOutcome.Read, "one"), new HostStepLog(StepLogOutcome.End, "one")];
+
+    expect(logs.map(t => ShownLog.of(t)?.isEnd)).toEqual([undefined, undefined, false, true]);
   });
 });

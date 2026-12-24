@@ -247,10 +247,13 @@ describe("GitHubRunComponent", () => {
     const one: string[] = page.texts(".notice-text");
     page.signIn("monalisa", "hubot");
     await page.settleAsync();
+    const two: string[] = page.texts(".notice-text");
+    GitHubAccountList.show(page.context, null);
+    await page.settleAsync();
     await page.clickAsync(".notice button", "Open on GitHub");
 
-    expect([one, page.texts(".notice-text"), page.links]).toEqual([["GitHub doesn't show this run to monalisa. It may be deleted, or private."],
-      ["GitHub doesn't show this run to your account. It may be deleted, or private."], [RunSamples.page]]);
+    expect([one, two, page.texts(".notice-text"), page.links]).toEqual([["GitHub doesn't show this run to monalisa. It may be deleted, or private."],
+      ["GitHub doesn't show this run to your account. It may be deleted, or private."], ["GitHub doesn't show this run to your account. It may be deleted, or private."], [RunSamples.page]]);
   });
 
   it("asks a signed-out person to sign in, and reads the run once they have", async () => {

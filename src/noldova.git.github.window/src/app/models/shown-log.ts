@@ -19,16 +19,20 @@ export class ShownLog {
   public readonly blocks: readonly LogBlock[];
   public readonly source: ArrayVirtualListSource<LogBlock> | null;
 
-  public constructor(log: HostStepLog) {
-    this.isEnd = log.outcome === StepLogOutcome.End;
-    const texts: readonly string[] = log.text?.split(Resources.logLineSeparator) ?? [];
-    const errors: ReadonlySet<number> = new Set(log.errorLines);
+  public constructor(text: string, errorLines: readonly number[], isEnd: boolean) {
+    this.isEnd = isEnd;
+    const texts: readonly string[] = text.split(Resources.logLineSeparator);
+    const errors: ReadonlySet<number> = new Set(errorLines);
     const blocks: LogBlock[] = [];
     for (let start: number = 0; start < texts.length; start += Resources.logBlockLines)
       blocks.push(new LogBlock(String(start), texts.slice(start, start + Resources.logBlockLines)
-        .map((text, index) => new LogLine(this.isEnd ? null : start + index + 1, text, errors.has(start + index + 1)))));
+        .map((line, index) => new LogLine(isEnd ? null : start + index + 1, line, errors.has(start + index + 1)))));
     this.blocks = blocks;
     this.source = blocks.length > Resources.logWholeBlocks
       ? new ArrayVirtualListSource(blocks, t => t.key, Resources.logBlockLines * Resources.logLineHeight) : null;
+  }
+
+  public static of(log: HostStepLog | null): ShownLog | null {
+    return Object.isNull(log) || Object.isNull(log.text) ? null : new ShownLog(log.text, log.errorLines, log.outcome === StepLogOutcome.End);
   }
 }

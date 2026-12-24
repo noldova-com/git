@@ -284,7 +284,7 @@ export class Resources {
     return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
   }
 
-  public static formatRunNotShown(login: string | null): string {
+  public static formatRunNotShown(login: string | undefined): string {
     return `GitHub doesn't show this run to ${login ?? "your account"}. It may be deleted, or private.`;
   }
 

@@ -11,11 +11,11 @@ LICENSE file in the root directory of this source tree.
     <span class="note-text">{{ resources.logUnread }}</span>
     <button type="button" nol-button [variant]="secondary" (click)="retry()">{{ resources.tryAgain }}</button>
   </div>
-} @else if (answer()) {
-  @if (note(); as note) {
+} @else if (answer(); as answer) {
+  @if (resources.logNotes[answer.outcome]; as note) {
     <div class="note" [class.above]="log() !== null">
       <span class="note-text">{{ note }}</span>
-      @if (opens()) {
+      @if (opensAt(answer.outcome)) {
         <button type="button" nol-button [variant]="secondary" (click)="opened.emit()">{{ resources.openOnGitHub }}</button>
       }
     </div>

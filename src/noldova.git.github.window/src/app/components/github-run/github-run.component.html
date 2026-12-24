@@ -14,6 +14,7 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-button [variant]="secondary" (click)="signIn()">{{ resources.signInAction }}</button>
     </div>
   } @else if (detail(); as detail) {
+    @let job = jobOf(detail);
     <article class="page" [attr.aria-label]="resources.formatRunTitle(detail.run.name, detail.number)">
       <header class="head">
         <div class="title-line">
@@ -53,7 +54,7 @@ LICENSE file in the root directory of this source tree.
           <ul class="list">
             @for (each of detail.jobs; track each.id) {
               <li>
-                <button type="button" class="row job" [class.on]="each.id === job()?.id" [attr.aria-current]="each.id === job()?.id ? 'true' : null" (click)="pick(each)">
+                <button type="button" class="row job" [class.on]="each.id === job?.id" [attr.aria-current]="each.id === job?.id ? 'true' : null" (click)="pick(each)">
                   @if (each.state === states.Running) {
                     <nol-spinner class="mark running" />
                   } @else {
@@ -68,7 +69,7 @@ LICENSE file in the root directory of this source tree.
             }
           </ul>
         </section>
-        @if (job(); as job) {
+        @if (job) {
           <section class="steps" [attr.aria-label]="job.name">
             <h2 class="caption">
               @if (job.state === states.Running) {
@@ -133,7 +134,7 @@ LICENSE file in the root directory of this source tree.
   } @else if (isMissing()) {
     <div class="notice" role="status">
       <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.notShownIcon }}</span>
-      <span class="notice-text">{{ notShown() }}</span>
+      <span class="notice-text">{{ notShownTo(reference) }}</span>
       <button type="button" nol-button [variant]="secondary" (click)="openAsync(pageOf(reference))">{{ resources.openOnGitHub }}</button>
     </div>
   } @else {
