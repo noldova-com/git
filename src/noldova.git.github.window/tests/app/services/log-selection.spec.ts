@@ -107,6 +107,7 @@ class SelectedLog {
 
   public async dragAsync(from: Node, fromOffset: number, to: Node, toOffset: number, init: PointerEventInit = {}): Promise<void> {
     this.press(init);
+    from.dispatchEvent(new Event("selectstart", { bubbles: true }));
     await this.selectAsync(from, fromOffset, to, toOffset);
     this.release();
   }
@@ -115,6 +116,17 @@ class SelectedLog {
     const ended: Promise<void> = this.nextAsync("scrollend");
     this.list.scrollTop = top;
     await ended;
+    await this.settleAsync();
+  }
+
+  public async scrollUntilAsync(top: () => number, done: () => boolean): Promise<void> {
+    await vi.waitFor(() => {
+      if (done())
+        return;
+      this.list.dispatchEvent(new WheelEvent("wheel"));
+      this.list.scrollTop = top();
+      throw new Error("The log isn't scrolled there yet.");
+    }, { timeout: 5_000 });
     await this.settleAsync();
   }
 
@@ -306,6 +318,42 @@ describe("LogSelection", () => {
     }
 
     expect(copied.map(t => t === long.join("\n"))).toEqual([true, true]);
+  });
+
+  it("copies every line after Select All in the middle of a long log when a press on its scrollbar scrolls only some of the drawn lines away", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    await log.scrollUntilAsync(() => log.list.scrollHeight / 2, () => (log.drawn[0] ?? 0) > 0 && (log.drawn.at(-1) ?? 2_999) < 2_999);
+    log.pressKey({ key: "a", ctrlKey: true });
+    const first: number | undefined = log.drawn[0];
+    const last: number = log.drawn.at(-1) ?? 0;
+    log.press();
+    await log.scrollUntilAsync(() => log.list.scrollTop + 200, () => log.drawn[0] !== first);
+    const isPartlyGone: boolean = log.drawn[0] !== first && log.drawn.includes(last) && last < 2_999;
+    log.release();
+    const copied: (string | null)[] = [log.copy()];
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    copied.push(log.copy());
+
+    expect([isPartlyGone, ...copied.map(t => t === long.join("\n"))]).toEqual([true, true, true]);
+  });
+
+  it("copies from a real click to a click with Shift, though the button to the log's end took the clicked line away between them", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    log.element.scrollIntoView({ block: "center" });
+    await log.scrollUntilAsync(() => 0, () => log.list.scrollTop === 0 && log.drawn.includes(12));
+    await mouse.clickAsync(log.find("[data-line=\"12\"] .text"), 20, 8);
+    await mouse.clickAsync(log.find(".nol-virtual-list-jump"), 8, 8);
+    await vi.waitFor(() => {
+      expect(log.list.scrollTop + log.list.clientHeight).toBeGreaterThan(log.list.scrollHeight - 2);
+      expect(log.drawn).not.toContain(12);
+    });
+    await mouse.clickAsync(log.find("[data-line=\"2997\"] .text"), 20, 8, true);
+    await vi.waitFor(() => expect(log.copy()).not.toBeNull());
+    const copied: string[] = (log.copy() ?? "").split("\n");
+
+    expect([copied.length, long[12]?.endsWith(copied[0] ?? "?"), long[2_997]?.startsWith(copied.at(-1) ?? "?")]).toEqual([2_986, true, true]);
+    expect(copied.slice(1, -1)).toEqual(long.slice(13, 2_997));
   });
 
   it("forgets the selection after a real click on a line of it, and on the page beside the log", async () => {

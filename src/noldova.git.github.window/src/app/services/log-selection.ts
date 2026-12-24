@@ -19,10 +19,12 @@ export class LogSelection {
   private log: ShownLog | null = null;
   private from: LogPoint | null = null;
   private to: LogPoint | null = null;
+  private pressedAt: LogPoint | null = null;
   private placedFrom: PagePoint | null = null;
   private placedTo: PagePoint | null = null;
   private isPressed: boolean = false;
   private isExtending: boolean = false;
+  private isSelecting: boolean = false;
 
   public constructor() {
     const listening: AbortController = new AbortController();
@@ -51,6 +53,7 @@ export class LogSelection {
   private clear(): void {
     this.from = null;
     this.to = null;
+    this.pressedAt = null;
     this.placedFrom = null;
     this.placedTo = null;
   }
@@ -60,18 +63,24 @@ export class LogSelection {
       return;
     this.isPressed = true;
     this.isExtending = event.shiftKey;
+    this.isSelecting = event.shiftKey;
   }
 
   private begin(): void {
     if (!this.isPressed || this.isExtending)
       return;
+    this.isSelecting = true;
+    this.pressedAt = null;
     this.placedFrom = null;
     this.placedTo = null;
   }
 
   private release(): void {
     this.isPressed = false;
-    this.read();
+    if (this.isSelecting)
+      this.read();
+    this.isSelecting = false;
+    this.isExtending = false;
     this.restore();
   }
 
@@ -86,6 +95,7 @@ export class LogSelection {
   private selectAll(selection: Selection, log: ShownLog): void {
     this.from = log.start;
     this.to = log.end;
+    this.pressedAt = null;
     this.place(selection, log.start, log.end);
   }
 
@@ -110,9 +120,10 @@ export class LogSelection {
     const isAnchorPlaced: boolean = this.placedFrom?.isAt(anchor) === true;
     if (isAnchorPlaced && this.placedTo?.isAt(focus) === true)
       return;
-    const began: LogPoint | null = this.pointOf(anchor);
+    const began: LogPoint | null = (this.isExtending ? this.pressedAt : null) ?? this.pointOf(anchor);
     if (!this.host.contains(anchor.node) || range.collapsed && !this.isPressed && !Object.isNull(began)) {
       this.clear();
+      this.pressedAt = began;
       return;
     }
     if (range.collapsed && !this.isPressed)

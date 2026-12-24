@@ -14,6 +14,7 @@ export class RealMouse {
   private x: number = 0;
   private y: number = 0;
   private buttons: number = 0;
+  private modifiers: number = 0;
 
   public async moveAsync(element: Element, right: number, down: number): Promise<void> {
     const place: DOMRect = element.getBoundingClientRect();
@@ -23,6 +24,14 @@ export class RealMouse {
     this.x = outer.left + (place.left + right) * scale;
     this.y = outer.top + (place.top + down) * scale;
     await this.sendAsync("mouseMoved");
+  }
+
+  public async clickAsync(element: Element, right: number, down: number, isWithShift: boolean = false): Promise<void> {
+    this.modifiers = isWithShift ? 8 : 0;
+    await this.moveAsync(element, right, down);
+    await this.pressAsync();
+    await this.releaseAsync();
+    this.modifiers = 0;
   }
 
   public async pressAsync(): Promise<void> {
@@ -41,6 +50,7 @@ export class RealMouse {
 
   private async sendAsync(type: "mouseMoved" | "mousePressed" | "mouseReleased"): Promise<void> {
     const isButton: boolean = type !== "mouseMoved" || this.buttons === 1;
-    await cdp().send("Input.dispatchMouseEvent", { type, x: this.x, y: this.y, button: isButton ? "left" : "none", buttons: this.buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+    await cdp().send("Input.dispatchMouseEvent", { type, x: this.x, y: this.y, button: isButton ? "left" : "none", buttons: this.buttons,
+      modifiers: this.modifiers, clickCount: type === "mouseMoved" ? 0 : 1 });
   }
 }
