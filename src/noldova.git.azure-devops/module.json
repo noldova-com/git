@@ -8,6 +8,7 @@
   "noldovaDesktop": ">=0.0.72 <0.1.0",
   "contributes": {
     "methods": ["git-azure-devops.readSignIn", "git-azure-devops.startSignIn", "git-azure-devops.cancelSignIn", "git-azure-devops.signInWithToken", "git-azure-devops.signOut", "git-azure-devops.readReference",
+      "git-azure-devops.readReferences",
       "git-azure-devops.readBranchPullRequest", "git-azure-devops.readPullRequest", "git-azure-devops.readWorkItem",
       "git-azure-devops.readWorkItems", "git-azure-devops.updateWorkItem",
       "git-azure-devops.readAuthorAvatar", "git-azure-devops.readPersonAvatar", "git-azure-devops.readPullRequests", "git-azure-devops.readPullRequestHeads",

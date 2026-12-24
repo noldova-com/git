@@ -954,8 +954,8 @@ export declare class HostingNames {
   public static readonly readPullRequestBatchMethod: string;
 
   /**
-   * The method that takes a `HostReferenceList` as JSON and answers those issues and pull requests as `HostItemList` JSON, from few requests for all of them,
-   * leaving out each one it can't read. GitHub's module has it, and Azure DevOps's doesn't.
+   * The method that takes a `HostReferenceList` as JSON and answers those issues and pull requests as `HostItemList` JSON, leaving out each one
+   * it can't read. GitHub's module reads them with few requests, and Azure DevOps's with one for each, without line and file counts.
    */
   public static readonly readReferencesMethod: string;
 

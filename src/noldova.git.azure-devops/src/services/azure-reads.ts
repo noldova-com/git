@@ -12,9 +12,9 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments,
-  HostItem, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
+  HostItem, HostItemList, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
   HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates,
-  HostReference, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
+  HostReference, type HostReferenceList, HostRepository, HostRepositoryList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList,
   HostWorkItemType, PolicyState, type PullRequestHeadsQuery, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus, WorkItemCategory, type WorkItemQuery,
   WorkItemScope, type WorkItemsQuery } from "@noldova/git.hosting.protocol";
 
@@ -68,6 +68,58 @@ export class AzureReads {
       return AzureApi.read(() => AzureReads.itemOf(reference.owner, pull, counts));
     });
     return this.signIn.holds(token) ? item : null;
+  }
+
+  public async readReferencesAsync(list: HostReferenceList, signal: AbortSignal): Promise<HostItemList> {
+    const groups: Map<AzureCredential, HostReference[]> = new Map();
+    for (const reference of list.references) {
+      const token: AzureCredential | null = this.tokenOf(reference);
+      if (!Object.isNull(token))
+        groups.set(token, [...groups.get(token) ?? [], reference]);
+    }
+    const items: Map<HostReference, HostItem> = new Map();
+    const failures: readonly (MethodFailureException | null)[] = await Promise.all([...groups].map(([token, own]) => this.readItemsAsync(own, items, token, signal)));
+    signal.throwIfAborted();
+    const [failure] = failures;
+    if (failure instanceof MethodFailureException && failures.every(t => !Object.isNull(t)))
+      throw failure;
+    return new HostItemList(list.references.map(t => items.get(t)).filter(t => !Object.isUndefined(t)));
+  }
+
+  private async readItemsAsync(references: readonly HostReference[], items: Map<HostReference, HostItem>, token: AzureCredential,
+    signal: AbortSignal): Promise<MethodFailureException | null> {
+    let failure: MethodFailureException | null = null;
+    try {
+      await this.askAsync(token, async () => {
+        for (let start: number = 0; start < references.length; start += Resources.referenceBatch)
+          await this.readItemBatchAsync(references.slice(start, start + Resources.referenceBatch), items, token, signal);
+      });
+    }
+    catch (error) {
+      if (!(error instanceof MethodFailureException))
+        throw error;
+      failure = error;
+    }
+    if (!this.signIn.holds(token)) {
+      for (const reference of references)
+        items.delete(reference);
+    }
+    return references.some(t => items.has(t)) ? null : failure;
+  }
+
+  private async readItemBatchAsync(references: readonly HostReference[], items: Map<HostReference, HostItem>, token: AzureCredential,
+    signal: AbortSignal): Promise<void> {
+    this.api.holdIfLimited(token);
+    const settled: readonly PromiseSettledResult<void>[] = await Promise.allSettled(references.map(async reference => {
+      const pull: JsonReader | null = await this.api.getAsync(Resources.formatPullRequestUrl(reference.owner, reference.repository, reference.number),
+        token, signal);
+      if (!Object.isNull(pull))
+        items.set(reference, AzureApi.read(() => AzureReads.itemOf(reference.owner, pull)));
+    }));
+    const failures: readonly unknown[] = settled.flatMap((t): unknown[] => t.status === "rejected" ? [t.reason] : []);
+    const ending: readonly unknown[] = failures.filter(t => !(t instanceof MethodFailureException) || AzureApi.isUnauthorized(t));
+    if (ending.length > 0 || failures.length === references.length)
+      throw ending[0] ?? failures[0];
   }
 
   public async readPullRequestAsync(reference: HostReference, signal: AbortSignal): Promise<HostPullRequest | null> {

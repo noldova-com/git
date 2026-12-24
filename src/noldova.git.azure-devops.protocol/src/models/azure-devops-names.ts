@@ -16,6 +16,7 @@ export class AzureDevOpsNames {
   public static readonly signInWithTokenMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.signInWithTokenMethod);
   public static readonly signOutMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.signOutMethod);
   public static readonly readReferenceMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readReferenceMethod);
+  public static readonly readReferencesMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readReferencesMethod);
   public static readonly readBranchPullRequestMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readBranchPullRequestMethod);
   public static readonly readCommitPullRequestMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readCommitPullRequestMethod);
   public static readonly readPullRequestMethod: string = HostingNames.nameOf(AzureDevOpsNames.moduleId, HostingNames.readPullRequestMethod);

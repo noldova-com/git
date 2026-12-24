@@ -146,6 +146,14 @@ export declare class AzureDevOpsNames {
   public static readonly readReferenceMethod: string;
 
   /**
+   * The method that takes a `HostReferenceList` as JSON, each reference as the reference read takes it, and answers those pull requests as `HostItemList`
+   * JSON, in the list's order, from one request for each. It leaves out each one it can't read, such as one Azure DevOps doesn't show, and those of an
+   * organization no account is signed in to. The changes are `HostChanges.uncounted`, with the branches and the head commit, and an author comes without a
+   * picture. Nothing is kept, so every call asks Azure DevOps. The call fails only when it could read nothing with any account it asked with.
+   */
+  public static readonly readReferencesMethod: string;
+
+  /**
    * The method that takes a `BranchQuery` as JSON, with a `dev.azure.com` or `*.visualstudio.com` remote's host and path, and answers
    * `BranchPullRequest` JSON: the branch's newest pull request in any state, with its builds and policies as checks, its reviewers' votes as the
    * review decision and the votes above zero as its approvals; it answers no pull request when signed out or when the branch has none.

@@ -14,9 +14,9 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, FileChangeKind, HostBuild, HostChanges, HostCheck, HostComment, HostCommitComments, HostItem,
-  HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile, HostPullRequestFiles,
-  HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates, HostReference,
-  HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList, HostWorkItemType,
+  type HostItemList, HostPerson, HostPolicy, HostPullRequest, HostPullRequestCommit, HostPullRequestCommits, HostPullRequestConflicts, HostPullRequestFile,
+  HostPullRequestFiles, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostPullRequestUpdate, HostPullRequestUpdates, HostReference,
+  HostReferenceList, HostReviewer, HostReviewRequest, HostReviewRequestList, HostThread, HostWorkItem, HostWorkItemDetail, HostWorkItemLink, HostWorkItemList, HostWorkItemType,
   PolicyState, PullRequestHeadsQuery, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision, ThreadStatus, WorkItemCategory, WorkItemQuery, WorkItemScope,
   WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { describe, it, vi } from "vitest";
@@ -244,6 +244,22 @@ class Expected {
   }
 }
 
+class Several {
+  public static referenceOf(number: number, organization: string = "fabrikam"): HostReference {
+    return new HostReference("git-azure-devops", organization, repositoryId, number);
+  }
+}
+
+class OrganizationAccounts extends SeveralAccounts {
+  public constructor() {
+    super([new SignedInAccount(1, "monalisa", "fabrikam", monalisaToken), new SignedInAccount(2, "octocat", "contoso", octocatToken)]);
+  }
+
+  public override tokenFor(organization: string = ""): AzureCredential | null {
+    return this.signedIn.find(t => t.organization === organization)?.token ?? null;
+  }
+}
+
 class Failures {
   public static codeOf(error: unknown): string | null {
     return error instanceof MethodFailureException ? error.failure.code : null;
@@ -387,6 +403,94 @@ describe("AzureReads", () => {
     ];
 
     assert.deepEqual([read, azure.requests.length], [[null, null, null, null, null, null, null], 2]);
+  });
+
+  it("reads several pull requests with one request for each, four at a time, uncounted and in the list's order, leaving out one Azure DevOps doesn't show, one it "
+    + "can't read, another host's and one of an organization with no account", async () => {
+    const azure = new FakeAzure();
+    const release: (response: Response) => void = azure.hold();
+    azure.answer(new Response(null, { status: 404 }), FakeAzure.json({ status: "active" }), FakeAzure.json(Payloads.pull({ pullRequestId: 4 })),
+      FakeAzure.json(Payloads.pull({ pullRequestId: 5, status: "completed", closedDate: "2027-01-16T10:00:00Z" })));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+
+    const reading: Promise<HostItemList> = reads.readReferencesAsync(new HostReferenceList([Several.referenceOf(1), new HostReference("git-github", "octocat", "hello-world", 7),
+      Several.referenceOf(2), Several.referenceOf(3), new HostReference("git-azure-devops", "contoso", repositoryId, 8), Several.referenceOf(4), Several.referenceOf(5)]), signal);
+    await azure.askedAsync(4);
+    const together: number = azure.requests.length;
+    release(FakeAzure.json(Payloads.pull({ pullRequestId: 1 })));
+    const list: HostItemList = await reading;
+
+    assert.deepEqual([together, azure.urls()], [4, [1, 2, 3, 4, 5].map(t => pullUrl.replace("/12?", `/${String(t)}?`))]);
+    assert.deepEqual(list.items.map(t => [t.reference.number, t.state, t.changes]), [[1, ReferenceState.Open, item.changes], [4, ReferenceState.Open, item.changes],
+      [5, ReferenceState.Merged, item.changes]]);
+  });
+
+  it("reads several pull requests with each account of their organizations, keeping what one read when the other fails, and failing when both did", async () => {
+    const reads = (azure: FakeAzure): AzureReads => new AzureReads(new AzureApi(azure.fetch), new OrganizationAccounts(), new FakeModuleLog());
+    const both = new HostReferenceList([Several.referenceOf(1), Several.referenceOf(2, "contoso")]);
+    const half = new FakeAzure();
+    half.answer(FakeAzure.json(Payloads.pull({ pullRequestId: 1 })), new Response(null, { status: 500 }));
+    const none = new FakeAzure();
+    none.answer(new Response(null, { status: 500 }), new Response(null, { status: 503 }));
+
+    const read: HostItemList = await reads(half).readReferencesAsync(both, signal);
+    const failed: unknown = await reads(none).readReferencesAsync(both, signal).then(() => null, (t: unknown) => t);
+
+    assert.deepEqual([read.items.map(t => t.reference.number), half.requests.map(t => t.header("authorization")), Failures.codeOf(failed)],
+      [[1], [monalisaToken.authorization, octocatToken.authorization], FailureCode.Unavailable]);
+  });
+
+  it("asks an account for no more pull requests once four at a time failed or Azure DevOps told it to wait, keeping what it read before", async () => {
+    const list = new HostReferenceList([1, 2, 3, 4, 5].map(t => Several.referenceOf(t)));
+    const failing = new FakeAzure();
+    failing.answer(...[500, 500, 500, 500].map(status => new Response(null, { status })));
+    const limited = new FakeAzure();
+    limited.answer(...[1, 2, 3, 4].map(t => FakeAzure.json(Payloads.pull({ pullRequestId: t }), 200, { "Retry-After": "60" })));
+
+    const failed: unknown = await new AzureReads(new AzureApi(failing.fetch), new FakeToken(), new FakeModuleLog()).readReferencesAsync(list, signal)
+      .then(() => null, (t: unknown) => t);
+    const kept: HostItemList = await new AzureReads(new AzureApi(limited.fetch), new FakeToken(), new FakeModuleLog()).readReferencesAsync(list, signal);
+
+    assert.deepEqual([Failures.codeOf(failed), failing.requests.length, kept.items.map(t => t.reference.number), limited.requests.length],
+      [FailureCode.Unavailable, 4, [1, 2, 3, 4], 4]);
+  });
+
+  it("signs an account out when Azure DevOps refuses its token for several pull requests, answers nothing of an account signed out meanwhile, "
+    + "and fails with an unexpected error or the caller's stop", async () => {
+    const list = new HostReferenceList([Several.referenceOf(1), Several.referenceOf(2)]);
+    const refusing = new FakeAzure();
+    refusing.answer(FakeAzure.json(Payloads.pull({ pullRequestId: 1 })), new Response(null, { status: 401 }));
+    const refused = new FakeToken();
+    refused.answer("refusedAsync", () => {
+      refused.answer("token", null);
+      return Promise.resolve();
+    });
+    const leaving = new FakeAzure();
+    const release: (response: Response) => void = leaving.hold();
+    leaving.answer(FakeAzure.json(Payloads.pull({ pullRequestId: 2 })));
+    const left = new FakeToken();
+    const broken = new FakeAzure();
+    broken.fail(new RangeError("Unexpected."));
+    broken.answer(FakeAzure.json(Payloads.pull({ pullRequestId: 2 })));
+    const held = new FakeAzure();
+    held.hold();
+    held.hold();
+    const stop = new AbortController();
+    const readsOf = (azure: FakeAzure, token: FakeToken): AzureReads => new AzureReads(new AzureApi(azure.fetch), token, new FakeModuleLog());
+
+    const failure: unknown = await readsOf(refusing, refused).readReferencesAsync(list, signal).then(() => null, (t: unknown) => t);
+    const reading: Promise<HostItemList> = readsOf(leaving, left).readReferencesAsync(list, signal);
+    await leaving.askedAsync(2);
+    left.answer("token", null);
+    release(FakeAzure.json(Payloads.pull({ pullRequestId: 1 })));
+    const nothing: HostItemList = await reading;
+    const unexpected: unknown = await readsOf(broken, new FakeToken()).readReferencesAsync(list, signal).then(() => null, (t: unknown) => t);
+    const stopping: Promise<unknown> = readsOf(held, new FakeToken()).readReferencesAsync(list, stop.signal).then(() => null, (t: unknown) => t);
+    await held.askedAsync(2);
+    stop.abort(new RangeError("Stopped."));
+
+    assert.deepEqual([Failures.codeOf(failure), refused.refused, nothing.items], [FailureCode.Unauthorized, ["azure-token"], []]);
+    assert.deepEqual([String(unexpected), String(await stopping)], ["RangeError: Unexpected.", "RangeError: Stopped."]);
   });
 
   it("reads a pull request with its reviewers' votes, its policies, its builds, its work items' state categories, a state its type doesn't list as proposed, and"

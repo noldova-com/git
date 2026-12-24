@@ -24,7 +24,7 @@ describe("AzureDevOpsNames", () => {
     assert.equal(AzureDevOpsNames.moduleId, declaration.readString("id"));
     assert.deepEqual(contributes.readStringArray("methods"),
       [AzureDevOpsNames.readSignInMethod, AzureDevOpsNames.startSignInMethod, AzureDevOpsNames.cancelSignInMethod, AzureDevOpsNames.signInWithTokenMethod,
-        AzureDevOpsNames.signOutMethod, AzureDevOpsNames.readReferenceMethod, AzureDevOpsNames.readBranchPullRequestMethod, AzureDevOpsNames.readPullRequestMethod, AzureDevOpsNames.readWorkItemMethod,
+        AzureDevOpsNames.signOutMethod, AzureDevOpsNames.readReferenceMethod, AzureDevOpsNames.readReferencesMethod, AzureDevOpsNames.readBranchPullRequestMethod, AzureDevOpsNames.readPullRequestMethod, AzureDevOpsNames.readWorkItemMethod,
         AzureDevOpsNames.readWorkItemsMethod,
         AzureDevOpsNames.updateWorkItemMethod, AzureDevOpsNames.readAuthorAvatarMethod, AzureDevOpsNames.readPersonAvatarMethod, AzureDevOpsNames.readPullRequestsMethod,
         AzureDevOpsNames.readPullRequestHeadsMethod, AzureDevOpsNames.readPullRequestThreadsMethod, AzureDevOpsNames.linkBranchMethod,
@@ -51,7 +51,7 @@ describe("AzureDevOpsNames", () => {
       AzureDevOpsNames.readPullRequestConflictsMethod], ["git-azure-devops.readPullRequestCommits", "git-azure-devops.readPullRequestUpdates",
       "git-azure-devops.readPullRequestChanges", "git-azure-devops.readPullRequestConflicts"]);
     assert.deepEqual([AzureDevOpsNames.replyToThreadMethod, AzureDevOpsNames.changeThreadMethod], ["git-azure-devops.replyToThread", "git-azure-devops.changeThread"]);
-    assert.equal(AzureDevOpsNames.voteMethod, "git-azure-devops.vote");
+    assert.deepEqual([AzureDevOpsNames.readReferencesMethod, AzureDevOpsNames.voteMethod], ["git-azure-devops.readReferences", "git-azure-devops.vote"]);
     assert.deepEqual([AzureDevOpsNames.readMergeTypesMethod, AzureDevOpsNames.completePullRequestMethod, AzureDevOpsNames.setAutoCompleteMethod,
       AzureDevOpsNames.cancelAutoCompleteMethod, AzureDevOpsNames.abandonPullRequestMethod], ["git-azure-devops.readMergeTypes", "git-azure-devops.completePullRequest",
       "git-azure-devops.setAutoComplete", "git-azure-devops.cancelAutoComplete", "git-azure-devops.abandonPullRequest"]);

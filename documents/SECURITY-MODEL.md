@@ -241,6 +241,7 @@ The workspace page reads, once for each Azure DevOps remote it shows, the heads 
 
 | Read | What it sends and keeps |
 |---|---|
+| `git-azure-devops.readReferences` | Only for pull requests in an organization an account is signed in to, up to 500 the window names: one request for each, four at a time for each account, with the token of the account chosen for its organization or repository. A pull request's number, title, page, state, times, creator's name, branches and head commit reach the window; the token doesn't. It keeps nothing of the answer. A token Azure DevOps refuses signs its account out, as for the other reads. |
 | `git-azure-devops.readPullRequestHeads` | Only for a repository in the organization of the sign-in: one request for one page of the repository's active pull request list, like `readPullRequests` but for up to 101 of them, with the sign-in, and no request for each pull request. The window keeps the answer for the page's life, apart from the panel's list, and keeps nothing after a failed read. |
 
 ## What reaches the hosts for a pull request's tabs

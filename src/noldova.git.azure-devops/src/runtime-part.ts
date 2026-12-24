@@ -12,7 +12,7 @@ import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, HostAvatar, HostingProtocolException, HostPullRequestThreads, HostReference,
-  type HostSignIn, PersonQuery, PullRequestHeadsQuery, RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch, WorkItemQuery, WorkItemsQuery,
+  HostReferenceList, type HostSignIn, PersonQuery, PullRequestHeadsQuery, RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch, WorkItemQuery, WorkItemsQuery,
   WorkItemUpdate } from "@noldova/git.hosting.protocol";
 
 import { BranchLink } from "./models/branch-link.ts";
@@ -106,6 +106,9 @@ export class RuntimePart implements IRuntimePart {
     });
     context.registerMethod(AzureDevOpsNames.readReferenceMethod, {
       handleAsync: async request => (await reads.readReferenceAsync(RuntimePart.read(request, HostReference.fromJson), request.signal))?.toJson() ?? null
+    });
+    context.registerMethod(AzureDevOpsNames.readReferencesMethod, {
+      handleAsync: async request => (await reads.readReferencesAsync(RuntimePart.read(request, HostReferenceList.fromJson), request.signal)).toJson()
     });
     context.registerMethod(AzureDevOpsNames.readPullRequestMethod, {
       handleAsync: async request => (await reads.readPullRequestAsync(RuntimePart.read(request, HostReference.fromJson), request.signal))?.toJson() ?? null

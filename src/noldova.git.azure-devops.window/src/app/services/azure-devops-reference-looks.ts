@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type HostChanges, type HostItem, type HostWorkItem, ReferenceState, WorkItemQuery } from "@noldova/git.hosting.protocol";
+import { type HostChanges, type HostItem, HostWorkItem, ReferenceState, WorkItemQuery } from "@noldova/git.hosting.protocol";
 import { LinkReference, LinkReferenceAction, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState, LinkReferenceStatus, LinkReferenceTone,
   LinkReferenceWorkItemState } from "@noldova/ui.components.angular";
 
@@ -21,6 +21,10 @@ export class AzureDevOpsReferenceLooks {
         AzureDevOpsReferenceLooks.imageOf(Resources.descriptionSymbol))
       : new LinkReference(Resources.formatPullRequestReference(query.number), Resources.pullRequestLabel,
         AzureDevOpsReferenceLooks.imageOf(Resources.pullRequestSymbols[ReferenceState.Open]));
+  }
+
+  public static of(item: HostWorkItem | HostItem, avatar: string | null, hasAction: boolean): LinkReference {
+    return item instanceof HostWorkItem ? AzureDevOpsReferenceLooks.workItemOf(item, avatar, hasAction) : AzureDevOpsReferenceLooks.pullRequestOf(item, avatar);
   }
 
   public static workItemOf(item: HostWorkItem, avatar: string | null, hasAction: boolean = true): LinkReference {
