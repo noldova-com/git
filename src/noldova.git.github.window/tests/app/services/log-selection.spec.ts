@@ -61,17 +61,17 @@ class SelectedLog {
     return this;
   }
 
-  public async addNextAsync(): Promise<HTMLElement> {
+  public async addAboveAsync(): Promise<HTMLElement> {
     this.element.removeAttribute("id");
     const next: ComponentFixture<GitHubRunLogComponent> = SelectedLog.create(2);
-    const end: HTMLElement = document.createElement("p");
-    end.className = "beside";
-    end.textContent = "The page's end";
-    this.after.after(SelectedLog.elementOf(next), end);
+    const top: HTMLElement = document.createElement("p");
+    top.className = "beside";
+    top.textContent = "Page's top";
+    this.before.before(top, SelectedLog.elementOf(next));
     next.autoDetectChanges();
     await next.whenStable();
     await this.settleAsync();
-    return end;
+    return top;
   }
 
   public async showStepAsync(step: number): Promise<void> {
@@ -506,13 +506,13 @@ describe("LogSelection", () => {
     expect(lines.slice(1, -1)).toEqual(long.slice(first + 1));
   });
 
-  it("copies the page's text and every line of each log a selection runs through, both ways, and leaves the selection as it was", async () => {
+  it("copies the page's text and every line of each log a selection runs through, in the page's order and both ways, and leaves the selection as it was", async () => {
     const log: SelectedLog = await new SelectedLog(long.join("\n"), "one\ntwo").settleAsync();
-    const last: HTMLElement = await log.addNextAsync();
+    const top: HTMLElement = await log.addAboveAsync();
     const copied: (string | null)[] = [];
     const kept: (boolean | undefined)[] = [];
-    const [above] = log.before.childNodes;
-    const [below] = last.childNodes;
+    const [above] = top.childNodes;
+    const [below] = log.after.childNodes;
     if (Object.isUndefined(above) || Object.isUndefined(below))
       throw new Error("The page has no text.");
     for (const from of [above, below]) {
@@ -522,11 +522,11 @@ describe("LogSelection", () => {
       const selection: Selection | null = document.getSelection();
       kept.push(selection?.anchorNode === from && selection.focusNode === to && selection.anchorOffset === 3);
     }
-    await log.selectAsync(log.after, 0, log.after, 1);
+    await log.selectAsync(log.before, 0, log.before, 1);
     copied.push(log.browserCopy());
 
     expect(kept).toEqual([true, true]);
-    const whole: string = ["ore the log", ...long, "After the log", "one", "two", "The"].join("\n");
+    const whole: string = ["e's top", "one", "two", "Before the log", ...long, "Aft"].join("\n");
     expect(copied).toEqual([whole, whole, null]);
   });
 
@@ -555,7 +555,7 @@ describe("LogSelection", () => {
     copied.push(log.copy());
     await log.selectAsync(log.before, 0, log.after, 1);
     copied.push(log.copy());
-    await log.dragAsync(log.text(1), 1, log.text(1), 4);
+    await log.selectAsync(log.text(1), 1, log.text(1), 4);
     copied.push(log.copy());
 
     expect(copied).toEqual(["Before the log", "Before the log\nfirst\nsecond", "Before the log\nfirst\nsecond\nthird\nAfter the log", "eco"]);

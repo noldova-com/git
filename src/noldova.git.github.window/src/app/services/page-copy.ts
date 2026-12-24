@@ -40,7 +40,7 @@ export class PageCopy {
     const ends: SelectedEnds = new SelectedEnds(selection, selection.getRangeAt(0));
     const pieces: string[] = [];
     let from: PagePoint = ends.start;
-    for (const log of [...logs].sort((one, other) => one.isAfter(other) ? 1 : -1)) {
+    for (const log of [...logs].sort((one, other) => one.orderTo(other))) {
       const around: Range = document.createRange();
       around.selectNode(log.box);
       pieces.push(PageCopy.shownBetween(selection, from, new PagePoint(around.startContainer, around.startOffset)), log.text);

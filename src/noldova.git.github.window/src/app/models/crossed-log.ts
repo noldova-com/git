@@ -15,7 +15,8 @@ export class CrossedLog {
     this.text = text;
   }
 
-  public isAfter(other: CrossedLog): boolean {
-    return (other.box.compareDocumentPosition(this.box) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  public orderTo(other: CrossedLog): number {
+    const position: number = this.box.compareDocumentPosition(other.box);
+    return (position & Node.DOCUMENT_POSITION_PRECEDING) - (position & Node.DOCUMENT_POSITION_FOLLOWING);
   }
 }
