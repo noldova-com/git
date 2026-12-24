@@ -22,6 +22,7 @@ export class LogSelection {
   private placedFrom: PagePoint | null = null;
   private placedTo: PagePoint | null = null;
   private isPressed: boolean = false;
+  private isExtending: boolean = false;
 
   public constructor() {
     const listening: AbortController = new AbortController();
@@ -30,6 +31,7 @@ export class LogSelection {
     document.addEventListener("pointerdown", t => this.press(t), everywhere);
     document.addEventListener("pointerup", () => this.release(), everywhere);
     document.addEventListener("pointercancel", () => this.release(), everywhere);
+    document.addEventListener("selectstart", () => this.begin(), everywhere);
     document.addEventListener("selectionchange", () => this.read(), inside);
     this.host.addEventListener("scrollend", () => this.restore(), everywhere);
     this.host.addEventListener("keydown", t => this.pressKey(t), inside);
@@ -53,12 +55,20 @@ export class LogSelection {
     if (event.button !== 0)
       return;
     this.isPressed = true;
-    if (!event.shiftKey)
-      this.clear();
+    this.isExtending = event.shiftKey;
+  }
+
+  private begin(): void {
+    if (!this.isPressed || this.isExtending)
+      return;
+    this.placedFrom = null;
+    this.placedTo = null;
   }
 
   private release(): void {
     this.isPressed = false;
+    this.read();
+    this.restore();
   }
 
   private pressKey(event: KeyboardEvent): void {
@@ -77,8 +87,12 @@ export class LogSelection {
 
   private read(): void {
     const selection: Selection | null = document.getSelection();
-    if (Object.isNull(selection) || Object.isNull(this.log) || selection.rangeCount === 0)
+    if (Object.isNull(selection) || Object.isNull(this.log))
       return;
+    if (selection.rangeCount === 0) {
+      this.clear();
+      return;
+    }
     const range: Range = selection.getRangeAt(0);
     if (!this.isPressed && this.isAround(range)) {
       this.selectAll(selection, this.log);
@@ -90,12 +104,23 @@ export class LogSelection {
     const anchor: PagePoint = isBackward ? end : start;
     const focus: PagePoint = isBackward ? start : end;
     const isAnchorPlaced: boolean = this.placedFrom?.isAt(anchor) === true;
-    if (range.collapsed && !this.isPressed || isAnchorPlaced && this.placedTo?.isAt(focus) === true)
+    if (isAnchorPlaced && this.placedTo?.isAt(focus) === true)
       return;
-    if (!isAnchorPlaced)
-      this.from = this.pointOf(anchor) ?? this.from;
+    const began: LogPoint | null = this.pointOf(anchor);
+    if (!this.host.contains(anchor.node) || range.collapsed && !this.isPressed && !Object.isNull(began)) {
+      this.clear();
+      return;
+    }
+    if (range.collapsed && !this.isPressed)
+      return;
+    if (!isAnchorPlaced && !Object.isNull(began)) {
+      this.from = began;
+      this.to = null;
+    }
     if (!Object.isNull(this.from))
       this.to = this.pointOf(focus) ?? this.edgeBeside(this.log, focus) ?? this.to;
+    if (!this.host.contains(focus.node))
+      this.restore();
   }
 
   private restore(): void {

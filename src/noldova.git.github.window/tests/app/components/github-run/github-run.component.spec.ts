@@ -137,7 +137,7 @@ describe("GitHubRunComponent", () => {
   it("shows the job whose check was clicked, also when another one is clicked while the page is open, and not a job of another run", async () => {
     const page: RunPage = new RunPage();
     RunPages.open(page.context, `${RunSamples.page}/job/2`, null, "Linux x64");
-    await page.openAsync(RunSamples.failedRun());
+    await page.openAsync(RunSamples.failedRun(), RunSamples.failedRun());
     const chosen: string[][] = [page.texts("[aria-current=true] .name")];
     RunPages.open(page.context, `${RunSamples.page}/job/1`, null, "Build");
     await page.settleAsync();
@@ -147,6 +147,39 @@ describe("GitHubRunComponent", () => {
     chosen.push(page.texts("[aria-current=true] .name"));
 
     expect(chosen).toEqual([["Linux x64"], ["Build"], ["Build"]]);
+  });
+
+  it("reads an ended run again when one of its checks is clicked, and follows the attempt that runs now", async () => {
+    setTime(6);
+    const again: HostRunDetail = RunSamples.detail(CheckState.Running, [RunSamples.job("1", "Build", CheckState.Succeeded, 160), RunSamples.job("6", "Windows x64", CheckState.Running)]);
+    const page: RunPage = await new RunPage().openAsync(RunSamples.failedRun(), again, again, again);
+    RunPages.open(page.context, `${RunSamples.page}/job/6`, null, "Windows x64");
+    await page.settleAsync();
+    const shown: string[][] = [page.texts(".state"), page.texts("[aria-current=true] .name"), page.texts(".job .name")];
+    RunPages.open(page.context, `${RunSamples.page}/job/1`, null, "Build");
+    await page.settleAsync();
+    const reads: number[] = [page.requests.methods.length];
+    RunPages.open(page.context, `${RunSamples.page}/job/9`, null, "Lint");
+    await page.settleAsync();
+    reads.push(page.requests.methods.length);
+    await page.passAsync(20_000);
+    reads.push(page.requests.methods.length);
+
+    expect([shown, reads]).toEqual([[["Running"], ["Windows x64"], ["Build", "Windows x64"]], [2, 3, 4]]);
+  });
+
+  it("asks again for a run GitHub didn't show or answer when one of its checks is clicked, and once while it is being read", async () => {
+    const page: RunPage = await new RunPage().openAsync(null);
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    RunPages.open(page.context, `${RunSamples.page}/job/1`, null, "Build");
+    page.fixture?.detectChanges();
+    const reading: string[] = page.texts(".notice-text");
+    RunPages.open(page.context, `${RunSamples.page}/job/2`, null, "Linux x64");
+    page.fixture?.detectChanges();
+    release(RunSamples.failedRun().toJson());
+    await page.settleAsync();
+
+    expect([reading, page.texts("[aria-current=true] .name"), page.requests.methods.length]).toEqual([["Reading the run…"], ["Linux x64"], 2]);
   });
 
   it("shows another job on a click, and opens and closes its steps", async () => {
@@ -243,7 +276,7 @@ describe("GitHubRunComponent", () => {
   });
 
   it("says that GitHub doesn't show the run, to whom when one account is signed in, and opens it on GitHub", async () => {
-    const page: RunPage = await new RunPage().openAsync(null);
+    const page: RunPage = await new RunPage().openAsync(null, null);
     const one: string[] = page.texts(".notice-text");
     page.signIn("monalisa", "hubot");
     await page.settleAsync();
@@ -252,8 +285,23 @@ describe("GitHubRunComponent", () => {
     await page.settleAsync();
     await page.clickAsync(".notice button", "Open on GitHub");
 
+    expect(page.requests.methods.length).toBe(2);
     expect([one, two, page.texts(".notice-text"), page.links]).toEqual([["GitHub doesn't show this run to monalisa. It may be deleted, or private."],
       ["GitHub doesn't show this run to your account. It may be deleted, or private."], ["GitHub doesn't show this run to your account. It may be deleted, or private."], [RunSamples.page]]);
+  });
+
+  it("asks again for a run GitHub doesn't show once another account of its server is signed in, and not for one that still waits", async () => {
+    const page: RunPage = await new RunPage().openAsync(null, RunSamples.failedRun());
+    const monalisa: HostAccountEntry = new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])));
+    GitHubAccountList.show(page.context, new HostAccountList([monalisa, new HostAccountEntry(2, HostSignIn.signedOut()),
+      new HostAccountEntry(3, HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])), "ghe.example.com")]));
+    await page.settleAsync();
+    const before: unknown[] = [page.requests.methods.length, page.texts(".notice-text")];
+    page.signIn("monalisa", "hubot");
+    await page.settleAsync();
+
+    expect([before, page.requests.methods.length, page.texts(".title")]).toEqual([[1, ["GitHub doesn't show this run to monalisa. It may be deleted, or private."]], 2,
+      ["Greet by name"]]);
   });
 
   it("asks a signed-out person to sign in, and reads the run once they have", async () => {

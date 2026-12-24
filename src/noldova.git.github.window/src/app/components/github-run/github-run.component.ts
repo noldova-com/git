@@ -42,7 +42,14 @@ export class GitHubRunComponent {
   private readonly link: Signal<RunJobLink | null> = RunPages.chosenIn(this.context);
   private readonly picked: WritableSignal<string | null> = signal<string | null>(null);
   private readonly now: WritableSignal<number> = signal<number>(Date.now());
+  private readonly signedIn: Signal<string | null> = computed(() => {
+    const place: string | null | undefined = this.reference()?.place;
+    return this.accounts()?.accounts.filter(t => t.place === place && t.signIn.state === SignInState.SignedIn).map(t => t.signIn.account?.login).join() ?? null;
+  });
   private endedReads: number = 0;
+  private askedAs: string | null = null;
+  private read: (() => Promise<WindowException | null>) | null = null;
+  private hasStopped: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -63,8 +70,15 @@ export class GitHubRunComponent {
   public constructor() {
     effect(() => {
       const link: RunJobLink | null = this.link();
-      if (!Object.isNull(link) && RunDocument.instanceOf(link.run) === this.instance())
-        this.picked.set(link.job);
+      if (Object.isNull(link) || RunDocument.instanceOf(link.run) !== this.instance())
+        return;
+      this.picked.set(link.job);
+      untracked(() => this.readFor(link.job));
+    });
+    effect(() => {
+      const signedIn: string | null = this.signedIn();
+      if (this.isMissing() && !Object.isNull(signedIn) && signedIn !== this.askedAs)
+        untracked(() => this.retry());
     });
     effect(onCleanup => {
       this.attempt();
@@ -78,9 +92,9 @@ export class GitHubRunComponent {
         this.detail.set(null);
         this.isMissing.set(false);
         this.hasFailed.set(false);
-        this.endedReads = 0;
-        if (!Object.isNull(reference))
-          this.poll.followWhile(() => this.readAsync(reference, () => isCurrent), () => true);
+        this.askedAs = this.signedIn();
+        this.read = Object.isNull(reference) ? null : () => this.readAsync(reference, () => isCurrent);
+        this.follow();
       });
     });
     effect(onCleanup => {
@@ -165,6 +179,30 @@ export class GitHubRunComponent {
     }
   }
 
+  private follow(): void {
+    this.endedReads = 0;
+    this.hasStopped = false;
+    if (!Object.isNull(this.read))
+      this.poll.followWhile(this.read, () => true);
+  }
+
+  private stop(): void {
+    this.hasStopped = true;
+    this.poll.stop();
+  }
+
+  private readFor(job: string): void {
+    const detail: HostRunDetail | null = this.detail();
+    if (Object.isNull(detail)) {
+      if (this.hasStopped)
+        this.retry();
+    }
+    else if (this.hasStopped)
+      this.follow();
+    else if (!detail.jobs.some(t => t.id === job))
+      this.poll.refresh();
+  }
+
   private async readAsync(reference: HostActivityReference, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
     try {
@@ -180,7 +218,7 @@ export class GitHubRunComponent {
       this.context.log(Resources.formatRequestFailed(GitHubNames.readRunDetailMethod, String(error)));
       if (isCurrent() && Object.isNull(this.detail())) {
         this.hasFailed.set(true);
-        this.poll.stop();
+        this.stop();
       }
       return error;
     }
@@ -192,7 +230,7 @@ export class GitHubRunComponent {
   private show(detail: HostRunDetail | null): void {
     if (Object.isNull(detail)) {
       this.isMissing.set(Object.isNull(this.detail()));
-      this.poll.stop();
+      this.stop();
       return;
     }
     this.now.set(Date.now());
@@ -201,7 +239,7 @@ export class GitHubRunComponent {
       return;
     this.endedReads++;
     if (this.endedReads > 1 || detail.jobs.every(t => !GitHubRunComponent.isPending(t.state)))
-      this.poll.stop();
+      this.stop();
   }
 
   private static firstOf(jobs: readonly HostRunJob[]): HostRunJob | null {

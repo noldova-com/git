@@ -129,6 +129,16 @@ class SelectedLog {
     return isLeft ? null : data.getData("text/plain");
   }
 
+  public browserCopy(): string | null {
+    let copied: string | null = null;
+    window.addEventListener("copy", t => {
+      copied = t.defaultPrevented ? t.clipboardData?.getData("text/plain") ?? null : null;
+    }, { once: true });
+    if (!document.execCommand("copy"))
+      throw new Error("The browser refused to copy.");
+    return copied;
+  }
+
   private async nextAsync(type: string): Promise<void> {
     await new Promise(resolve => document.addEventListener(type, resolve, { capture: true, once: true }));
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -271,7 +281,75 @@ describe("LogSelection", () => {
     await log.dragAsync(log.text(1), 2, log.text(1), 2);
     copied.push(log.copy());
 
-    expect(copied).toEqual(["irst\nsecond\nth", "irst\nsecond\nth", null, null]);
+    expect(copied).toEqual([...Array.from({ length: 3 }, () => "irst\nsecond\nth"), null]);
+  });
+
+  it("keeps the selection through a real press on the log's scrollbar and on a button beside the log, as a menu's Copy is", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    const button: HTMLButtonElement = document.createElement("button");
+    button.textContent = "Copy";
+    log.before.replaceChildren(button);
+    log.element.scrollIntoView({ block: "center" });
+    log.pressKey({ key: "a", ctrlKey: true });
+    const top: number = log.list.scrollTop;
+    await mouse.moveAsync(log.list, log.list.offsetWidth - 3, 40);
+    await mouse.pressAsync();
+    await vi.waitFor(() => expect(log.list.scrollTop).toBeLessThan(top));
+    await mouse.releaseAsync();
+    const copied: (string | null)[] = [log.browserCopy()];
+    button.scrollIntoView({ block: "center" });
+    await mouse.moveAsync(button, 4, 4);
+    await mouse.pressAsync();
+    await mouse.releaseAsync();
+    copied.push(log.browserCopy());
+
+    expect(copied.map(t => t === long.join("\n"))).toEqual([true, true]);
+  });
+
+  it("forgets the selection after a real click on a line of it, and on the page beside the log", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    const copied: (string | null)[] = [];
+    for (const place of [log.line(1), log.before]) {
+      log.pressKey({ key: "a", ctrlKey: true });
+      copied.push(log.copy());
+      await mouse.moveAsync(place, 20, 8);
+      await mouse.pressAsync();
+      await mouse.releaseAsync();
+      await vi.waitFor(() => expect(log.copy()).toBeNull());
+    }
+
+    expect(copied).toEqual(["first\nsecond\nthird", "first\nsecond\nthird"]);
+  });
+
+  it("shows and copies a real drag that leaves the log at its top or its end up to that edge", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    const copied: (string | null)[] = [];
+    for (const place of [log.before, log.after]) {
+      await mouse.moveAsync(log.find("[data-line=\"1\"] .text"), 20, 8);
+      await mouse.pressAsync();
+      await mouse.moveAsync(log.find("[data-line=\"1\"] .text"), 21, 9);
+      await mouse.moveAsync(place, 4, 8);
+      await mouse.releaseAsync();
+      await vi.waitFor(() => expect(document.getSelection()?.toString()).not.toMatch(/Before|After/));
+      copied.push(log.browserCopy());
+    }
+    const [up, down] = copied.map(t => t?.split("\n") ?? []);
+
+    expect([up?.[0], up?.length, down?.[1], down?.length]).toEqual(["first", 2, "third", 2]);
+    expect(`${up?.[1]}${down?.[0]}`).toBe("second");
+  });
+
+  it("forgets the selection once the page has none", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond").settleAsync();
+    log.pressKey({ key: "a", ctrlKey: true });
+    const before: string | null = log.copy();
+    document.getSelection()?.removeAllRanges();
+    await vi.waitFor(() => expect(log.copy()).toBeNull());
+
+    expect(before).toBe("first\nsecond");
   });
 
   it("shows a selection up to the last line that is drawn, and copies all of it even with none", async () => {

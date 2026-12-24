@@ -483,15 +483,17 @@ The GitHub window takes `@noldova/git.window` from the root's install, where the
 ## The run's page
 
 The window part registers the document `git-github.run`, declared in `module.json`'s `contributes.documents`, with `GitHubRunComponent` and no padding.
-Its instance names the server, the owner, the repository and the run, never the job, so a run has one tab: `RunPages.open` opens it and says which job was chosen, and the page follows that choice while it is open too.
+Its instance names the server, the owner, the repository and the run, never the job, so a run has one tab: `RunPages.open` opens it and says which job was chosen, and the page follows that choice while it is open too: it reads a run whose reading has stopped again, since the check may be a later attempt's, and one that still goes at once when it doesn't show that job yet.
 It reads `git-github.readRunDetail` through `CheckPoll.followWhile`, again while the run goes, and stops once it has ended; an ended run whose jobs GitHub still shows as running is read once more.
-A read that fails later keeps what is shown; the first one's failure, a run GitHub doesn't show to the account, and a signed-out account each have a notice with the button that helps.
+A read that fails later keeps what is shown; the first one's failure, a run GitHub doesn't show to the account, and a signed-out account each have a notice with the button that helps; a run that isn't shown is asked for again when the accounts signed in to its server change.
 Without a chosen job it shows the first that failed, else the first that runs, else the first; of its steps the failed one is open, until the person opens or closes one.
 A step's log, `GitHubRunLogComponent`, is read through `git-github.readStepLog` when the step is opened and only once the step has ended; it is drawn as text only and kept only while it is open.
 
 A log of up to 400 lines is drawn whole. A longer one scrolls in an area of its own, half as high as the page, in the kit's virtual list, which holds only the blocks of 100 lines in view and opens at the log's end.
 The browser would copy only the lines that are drawn, so `LogSelection` keeps a selection's two ends as places in the log, whichever lines are drawn, and answers a copy with the log's own text between them; Select All with the focus in the log selects every line.
-A selection that begins outside the log stays the browser's, and one that begins in it ends at its edge.
+It keeps both ends while the browser's selection stays, through a press on the scrollbar or on a button, such as a menu's Copy, and takes new ones once a selection begins anew.
+A selection that begins outside the log stays the browser's, and one that begins in it and is dragged out ends at the log's edge, where it is shown once the button is released.
+Desktop's Copy as Markdown takes only the lines that are drawn, since it reads the page's own selection and raises no copy event.
 
 ## Reading GitHub
 
