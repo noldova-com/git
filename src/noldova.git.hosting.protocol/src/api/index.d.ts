@@ -347,6 +347,48 @@ export type PullRequestReadFailure = (typeof PullRequestReadFailure)[keyof typeo
 
 
 /**
+ * What came of reading a step's log.
+ *
+ * @example
+ * ```ts
+ * import { StepLogOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(StepLogOutcome.Missing);
+ * ```
+ */
+export declare const StepLogOutcome: {
+  /**
+   * The log was read.
+   */
+  readonly Read: "Read";
+
+  /**
+   * The log is longer than the module reads, so only its end was read: its last lines, whose numbers in the whole log aren't known.
+   */
+  readonly End: "End";
+
+  /**
+   * The host has no log for the step: the step hasn't ended or was skipped, or the host no longer keeps its log.
+   */
+  readonly Missing: "Missing";
+
+  /**
+   * The log is longer than the module reads, and the host gives no part of it; it opens on the host.
+   */
+  readonly TooLarge: "TooLarge";
+
+  /**
+   * The host keeps the log on a server the module doesn't read; it opens on the host.
+   */
+  readonly Elsewhere: "Elsewhere";
+};
+
+/**
+ * What came of reading a step's log.
+ */
+export type StepLogOutcome = (typeof StepLogOutcome)[keyof typeof StepLogOutcome];
+
+/**
  * The base of the hosting protocol's own exceptions; catch it to catch them all.
  * A model's `fromJson` also throws context's `JsonException`, which isn't under this base.
  * It is abstract: a model's constructor throws {@link HostingArgumentException}, and its `fromJson` {@link HostingFieldException}.
@@ -881,6 +923,12 @@ export declare class HostingNames {
    * null when the module can't show it.
    */
   public static readonly readRunDetailMethod: string;
+
+  /**
+   * The method that takes a `StepLogQuery` as JSON and answers the step's log, or why there is none, as `HostStepLog` JSON, or null when the module
+   * can't show the run.
+   */
+  public static readonly readStepLogMethod: string;
 
   /**
    * The method that takes a `HostActivityReference` to a commit as JSON and answers the commit as `HostCommit` JSON, or null when the module can't
@@ -7348,6 +7396,161 @@ export declare class HostRunDetail {
    *
    * declare const detail: HostRunDetail;
    * console.log(detail.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks for the log of one step of a CI run's job.
+ *
+ * @example
+ * ```ts
+ * import { HostActivityReference, ReferenceKind, StepLogQuery } from "@noldova/git.hosting.protocol";
+ *
+ * const query = new StepLogQuery(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), "8", 4);
+ * ```
+ */
+export declare class StepLogQuery {
+  /**
+   * The run the job belongs to, of the kind `ReferenceKind.Run`.
+   */
+  public readonly run: HostActivityReference;
+
+  /**
+   * The job's id, as `HostRunJob.id` gives it.
+   */
+  public readonly job: string;
+
+  /**
+   * The step's number, as `HostRunStep.number` gives it.
+   */
+  public readonly step: number;
+
+  /**
+   * Makes a query from its parts.
+   *
+   * @param run The run, of the kind `ReferenceKind.Run`.
+   * @param job The job's id, at most 64 letters, digits and `-`.
+   * @param step The step's number, a whole number above zero.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostActivityReference, ReferenceKind, StepLogQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = new StepLogQuery(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), "8", 4);
+   * ```
+   */
+  public constructor(run: HostActivityReference, job: string, step: number, reader?: JsonReader);
+
+  /**
+   * Reads a query from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The query.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { StepLogQuery } from "@noldova/git.hosting.protocol";
+   *
+   * const query = StepLogQuery.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): StepLogQuery;
+
+  /**
+   * Writes the query as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { StepLogQuery } from "@noldova/git.hosting.protocol";
+   *
+   * declare const query: StepLogQuery;
+   * console.log(query.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The log of one step of a CI run's job, or why there is none.
+ *
+ * A log is text a stranger may have written: show it as text only.
+ *
+ * @example
+ * ```ts
+ * import { HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * const log = new HostStepLog(StepLogOutcome.Read, "npm test\nProcess completed with exit code 1.", [2]);
+ * ```
+ */
+export declare class HostStepLog {
+  /**
+   * What came of reading the log.
+   */
+  public readonly outcome: StepLogOutcome;
+
+  /**
+   * The log, or its end when the outcome is `End`, its lines separated by a line feed, without the host's times and marks, escape sequences and other control characters but tabs,
+   * or null when it wasn't read.
+   */
+  public readonly text: string | null;
+
+  /**
+   * The numbers of the lines the host marks as errors, in order, 1 for the text's first line.
+   */
+  public readonly errorLines: readonly number[];
+
+  /**
+   * Makes a log from its parts.
+   *
+   * @param outcome What came of reading the log.
+   * @param text The log, exactly when the outcome is `Read` or `End`; null by default.
+   * @param errorLines The numbers of the text's lines the host marks as errors, each once and in order; none by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
+   *
+   * const log = new HostStepLog(StepLogOutcome.Read, "npm test\nProcess completed with exit code 1.", [2]);
+   * ```
+   */
+  public constructor(outcome: StepLogOutcome, text?: string | null, errorLines?: readonly number[], reader?: JsonReader);
+
+  /**
+   * Reads a log from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The log.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostStepLog } from "@noldova/git.hosting.protocol";
+   *
+   * const log = HostStepLog.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostStepLog;
+
+  /**
+   * Writes the log as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostStepLog } from "@noldova/git.hosting.protocol";
+   *
+   * declare const log: HostStepLog;
+   * console.log(log.toJson());
    * ```
    */
   public toJson(): JsonObject;

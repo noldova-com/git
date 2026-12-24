@@ -78,6 +78,25 @@ export class GitHubApi {
     return GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
   }
 
+  public async redirectOfAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<string | null> {
+    let url: string = Resources.formatApiUrl(host) + path;
+    for (let hop: number = 0; hop <= Resources.apiRedirects; hop++) {
+      const response: Response = await this.fetchAsync(url, { headers: GitHubApi.headersOf(token) }, signal);
+      GitHubApi.noteLimit(this.limits, token, response);
+      await GitHubApi.dropBodyAsync(response);
+      if (Resources.missingLogStatuses.includes(response.status))
+        return null;
+      const address: string | null = response.headers.get(Resources.locationHeader);
+      if (!Resources.redirectStatuses.includes(response.status) || Object.isNull(address))
+        throw GitHubApi.refusalOf(response) ?? GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
+      const next: URL | null = GitHubApi.apiUrlOf(address, url);
+      if (Object.isNull(next))
+        return address;
+      url = next.href;
+    }
+    throw GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage);
+  }
+
   public outdate(host: string, path: string): void {
     this.outdated.set((Resources.formatApiUrl(host) + path).toLowerCase(), Date.now());
   }
@@ -218,17 +237,10 @@ export class GitHubApi {
   }
 
   private static async bodyOf(response: Response, signal: AbortSignal): Promise<string> {
-    if (GitHubApi.isRateLimited(response)) {
+    const refusal: MethodFailureException | null = GitHubApi.refusalOf(response);
+    if (!Object.isNull(refusal)) {
       await GitHubApi.dropBodyAsync(response);
-      throw GitHubApi.rateLimited(GitHubApi.limitedUntilOf(response));
-    }
-    if (Resources.redirectStatuses.includes(response.status)) {
-      await GitHubApi.dropBodyAsync(response);
-      throw GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage);
-    }
-    if (!response.ok) {
-      await GitHubApi.dropBodyAsync(response);
-      throw GitHubApi.failure(FailureCode.Unavailable, Resources.formatRefusedRequest(response.status));
+      throw refusal;
     }
     let body: string | null;
     try {
@@ -243,11 +255,19 @@ export class GitHubApi {
     return body;
   }
 
+  private static refusalOf(response: Response): MethodFailureException | null {
+    if (GitHubApi.isRateLimited(response))
+      return GitHubApi.rateLimited(GitHubApi.limitedUntilOf(response));
+    if (Resources.redirectStatuses.includes(response.status))
+      return GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage);
+    return response.ok ? null : GitHubApi.failure(FailureCode.Unavailable, Resources.formatRefusedRequest(response.status));
+  }
+
   private static async dropBodyAsync(response: Response): Promise<void> {
     await response.body?.cancel();
   }
 
-  private static unreachable(error: unknown, signal: AbortSignal): unknown {
+  public static unreachable(error: unknown, signal: AbortSignal): unknown {
     if (signal.aborted)
       return signal.reason;
     if (error instanceof DOMException && error.name === Resources.timeoutErrorName)
