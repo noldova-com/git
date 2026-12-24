@@ -67,8 +67,13 @@ describe("GitHubReferenceRenewal", () => {
     return remember(issueUrl(number), itemOf(number));
   };
   const settleAsync = async (): Promise<void> => {
-    for (let frame = 0; frame < 3; frame++)
-      await GitChipsInView.readAsync();
+    await GitChipsInView.readAsync();
+    const { port1, port2 } = new MessageChannel();
+    const done = new Promise<unknown>(resolve => port1.addEventListener("message", resolve, { once: true }));
+    port1.start();
+    port2.postMessage(null);
+    await done;
+    port1.close();
   };
   const focusAsync = async (): Promise<void> => {
     window.dispatchEvent(new Event("focus"));
@@ -248,6 +253,7 @@ describe("GitHubReferenceRenewal", () => {
     window.dispatchEvent(new Event("focus"));
     context.answerModule(itemsMethod, closed);
     response.resolve(new HostItemList([]).toJson());
+    await settleAsync();
     await settleAsync();
 
     expect([joined, asked()]).toEqual([[[1, 2]], [[1, 2], [1], [2]]]);
