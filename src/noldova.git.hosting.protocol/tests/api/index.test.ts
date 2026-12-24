@@ -70,6 +70,7 @@ describe("The hosting protocol package's API", () => {
       "HostRunJob",
       "HostRunStep",
       "HostSignIn",
+      "HostStepLog",
       "HostThread",
       "HostWorkItem",
       "HostWorkItemDetail",
@@ -98,6 +99,8 @@ describe("The hosting protocol package's API", () => {
       "ReviewDecision",
       "SignInFailure",
       "SignInState",
+      "StepLogOutcome",
+      "StepLogQuery",
       "ThreadStatus",
       "WorkItemCategory",
       "WorkItemQuery",
@@ -125,6 +128,7 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.WorkItemCategory, { Proposed: "Proposed", InProgress: "InProgress", Resolved: "Resolved", Completed: "Completed", Removed: "Removed" });
     assert.deepEqual(api.ThreadStatus, { Active: "Active", Pending: "Pending", Resolved: "Resolved", WontFix: "WontFix", ByDesign: "ByDesign", Closed: "Closed",
       None: "None" });
+    assert.deepEqual(api.StepLogOutcome, { Read: "Read", End: "End", Missing: "Missing", TooLarge: "TooLarge", Elsewhere: "Elsewhere" });
     assert.deepEqual(api.WorkItemScope, { Mine: "Mine", Ids: "Ids" });
   });
 });

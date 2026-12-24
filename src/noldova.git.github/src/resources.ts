@@ -35,6 +35,23 @@ export class Resources {
   public static readonly userAgent: string = "Noldova-Git";
   public static readonly scopesHeader: string = "x-oauth-scopes";
   public static readonly scopeSeparator: string = ",";
+  public static readonly maximumLogBytes: number = 4 * 1_024 * 1_024;
+  public static readonly logHostPattern: RegExp = /^(?:results-receiver\.actions\.githubusercontent\.com|[a-z0-9]{3,24}\.blob\.core\.windows\.net)$/;
+  public static readonly logLineBreakPattern: RegExp = /\r\n|\r|\n/;
+  public static readonly logTimePattern: RegExp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ?/;
+  public static readonly logMarkPattern: RegExp = /^##\[(group|endgroup|error|warning|notice|debug|command|section)\]/;
+  public static readonly logGroupEndMark: string = "endgroup";
+  public static readonly logErrorMark: string = "error";
+  public static readonly logLineSeparator: string = "\n";
+  public static readonly escapeSequencePattern: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[ -/]*[0-~])/g;
+  public static readonly controlCharacterPattern: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+  public static readonly missingLogStatuses: readonly number[] = [404, 410];
+  public static readonly contentLengthHeader: string = "content-length";
+  public static readonly contentLengthPattern: RegExp = /^\d{1,15}$/;
+  public static readonly contentEncodingHeader: string = "content-encoding";
+  public static readonly contentRangeHeader: string = "content-range";
+  public static readonly rangeHeader: string = "Range";
+  public static readonly partStatus: number = 206;
   public static readonly requestTimeout: number = 30_000;
   public static readonly avatarHost: string = "avatars.githubusercontent.com";
   public static readonly avatarSubdomain: string = "avatars.";
@@ -499,6 +516,18 @@ export class Resources {
 
   public static formatRunPath(id: string): string {
     return `actions/runs/${id}`;
+  }
+
+  public static formatRange(first: number, last: number): string {
+    return `bytes=${first}-${last}`;
+  }
+
+  public static formatContentRange(first: number, last: number, length: number): string {
+    return `bytes ${first}-${last}/${length}`;
+  }
+
+  public static formatStepLogPath(job: string, step: number): string {
+    return `actions/jobs/${encodeURIComponent(job)}/steps/${step}/logs`;
   }
 
   public static formatStepName(number: number): string {

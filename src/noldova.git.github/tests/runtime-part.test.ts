@@ -17,8 +17,8 @@ import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
   HostAccountList, HostActivityReference, HostComment, HostCommit, HostCommitComments, HostItem, HostItemList, HostPerson, HostPullRequestBatch, HostPullRequestBatchEntry,
   HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList,
-  HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
-  RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, ThreadStatus } from "@noldova/git.hosting.protocol";
+  HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostStepLog, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
+  RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, StepLogQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -152,7 +152,7 @@ describe("RuntimePart", () => {
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
-      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readCommit", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
+      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
       "git-github.readPullRequestBatch", "git-github.readReferences", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
@@ -464,6 +464,7 @@ describe("RuntimePart", () => {
     const answers = [await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
       await Calls.callAsync(context, "git-github.readRun", runReference.toJson()),
       await Calls.callAsync(context, "git-github.readRunDetail", runReference.toJson()),
+      await Calls.callAsync(context, "git-github.readStepLog", new StepLogQuery(runReference, "8", 4).toJson()),
       await Calls.callAsync(context, "git-github.readCommit", commitReference.toJson()),
       await Calls.callAsync(context, "git-github.readBranchPullRequest", new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null).toJson()),
       await Calls.callAsync(context, "git-github.readAuthorAvatar", new AuthorQuery("github.com", "octocat/hello-world", "kim@example.com", "6dcb09b5b57875f334f61aebed695e2e4193db5e").toJson()),
@@ -484,6 +485,7 @@ describe("RuntimePart", () => {
     const refusals = [await Calls.callAsync(context, "git-github.readReference", null).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readRun", { host: "git-github" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readRunDetail", { host: "git-github" }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readStepLog", { run: runReference.toJson(), job: "8/9", step: 4 }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readCommit", new HostReference("git-github", "octocat", "hello-world", 1).toJson())
         .then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readBranchPullRequest", { host: "github.com" }).then(() => null, Calls.failureOf),
@@ -505,11 +507,11 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     const signedOutEntry = HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut);
-    assert.deepEqual([answers, github.requests.length], [[null, null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
+    assert.deepEqual([answers, github.requests.length], [[null, null, null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
       HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostPullRequestCommitIds.unknown().toJson(),
       new HostPullRequestBatch([signedOutEntry], [signedOutEntry]).toJson(), new HostItemList([]).toJson(),
       HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 19 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 20 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {
@@ -630,6 +632,25 @@ describe("RuntimePart", () => {
 
     const detail: HostRunDetail = HostRunDetail.fromJson(answer);
     assert.deepEqual([detail.toJson(), detail.title, detail.jobs[0]?.id, detail.jobs[0]?.steps[0]?.name], [answer, "Greet by name", "8", "Test"]);
+  });
+
+  it("answers a step's log as JSON that reads back the same, and writes neither the log nor its address to the module's log", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      new Response(null, { status: 302, headers: { Location: "https://abc.blob.core.windows.net/log?sig=secret" } }), new Response("Exit code 1.\n"));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+
+    await part.activateAsync(context.fake);
+    await vi.advanceTimersByTimeAsync(0);
+    const answer = await Calls.callAsync(context, "git-github.readStepLog", new StepLogQuery(runReference, "8", 4).toJson());
+    await part.deactivateAsync();
+
+    assert.deepEqual([answer, HostStepLog.fromJson(answer).text], [{ outcome: "Read", text: "Exit code 1.", errorLines: [] }, "Exit code 1."]);
+    assert.ok(!linesOf(context.fake.log).some(t => t.includes("Exit code 1.") || t.includes("blob.core.windows.net")));
   });
 
   it("answers a pull request's comment threads as JSON that reads back the same", async () => {

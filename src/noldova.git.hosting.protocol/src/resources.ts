@@ -49,6 +49,13 @@ export class Resources {
   public static readonly failureExpected: string = "null, since only a sign-out has a failure";
   public static readonly eachOnceExpected: string = "each capability at most once";
   public static readonly voteExpected: string = "a number from -1 to 1";
+  public static readonly jobField: string = "job";
+  public static readonly stepField: string = "step";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly errorLinesField: string = "errorLines";
+  public static readonly logLineSeparator: string = "\n";
+  public static readonly logTextExpected: string = "a text exactly for a log that was read";
+  public static readonly errorLinesExpected: string = "numbers of the text's lines, each once and in order";
   public static readonly jobIdPattern: RegExp = /^[A-Za-z0-9-]{1,64}$/;
   public static readonly jobIdExpected: string = "a job id, at most 64 letters, digits and '-'";
   public static readonly ranFinishedAtExpected: string = "a finish time only once it has finished, no earlier than its start";

@@ -133,6 +133,7 @@ A change to any of these is risky in review:
 - how the GitHub module chooses the account for a repository, what that check sends, or how the picks and the other accounts' secrets are kept;
 - how the Azure DevOps module chooses the account for a repository or a reference's read or write, or how its picks and the other accounts' secrets are kept;
 - which hosts the GitHub or GitHub Enterprise tokens go to, who may give the module an Enterprise token, whether GitHub's sign-in and API follow a redirect, how much of an answer they read, or what the avatar read sends, follows or takes;
+- which servers a step's log is read from, what that request sends, how much it takes, what is taken out of a log, or whether a log or its address is kept or logged;
 - who may give the Azure DevOps module a token, which hosts the token goes to, whether a request follows a redirect with it, or how it is kept;
 - the sign-in with Microsoft: its client, authority or scopes, what the loopback listener binds to, accepts or answers, how its state and PKCE verifier are made, or how its refresh token is kept and renewed;
 - what `git-azure-devops.readAuthorAvatar` or `git-azure-devops.readPersonAvatar` sends to Azure DevOps or takes, or which work item icons the module takes;
@@ -158,6 +159,19 @@ The sign-in follows no redirect: a redirect is refused like any other answer tha
 A read on the API follows one redirect by hand, only when its target stays on `https://api.github.com`, the same host and scheme, without a user or password, as GitHub's 301 for a renamed or transferred repository; a post follows none, so its body goes nowhere else.
 Any other redirect fails as `Unavailable`, saying the repository moved and to update the remote, so the token never goes on to another host.
 An answer is read a chunk at a time, at most 64 KiB for the sign-in's and 8 MiB for the API's; a longer one is refused, as `SignInAnswerTooLargeException` or `Unavailable`, and the rest of it let go of.
+
+## What reading a step's log sends, follows and takes
+
+GitHub answers `git-github.readStepLog`'s request with a redirect to a storage server, on an address that works for a minute for whoever has it.
+
+- **Only for a log:** no other read leaves the API's host. The module asks `api.github.com` with the token, following at most one redirect that stays there, and takes only the address it is sent to.
+- **Only to GitHub's log servers:** over https on its standard port, without a user or password, to `results-receiver.actions.githubusercontent.com` or one storage account under `blob.core.windows.net`, the ones GitHub documents. Any other address isn't asked and answers `Elsewhere`; a redirect from the log server isn't followed.
+- **Never with the token:** the log's request carries only the module's `User-Agent`, and the range it asks for when it asks for a log's end. A log server that refuses it doesn't sign the account out.
+- **Never kept or logged:** the module holds the log and its address only while it answers, not in the cache its other reads use; no failure and no log line carries either.
+- **At most 4 MiB,** counted on what arrives after it's unpacked, whatever length the answer names, within 30 seconds; the rest is let go of. When the answer names a longer length, the module asks the same address once more, for the last 4 MiB only, and takes them only from an answer that names exactly that range. That keeps the answer within the 16 Mi characters one message to a window can hold, also when each character needs an escape.
+- **Text from a stranger:** whoever can change the repository's workflow or its tests chooses what a log says. The module takes out escape sequences, control characters and the ones that reorder text, and a window must show the rest as text only, never as HTML, a link or a command.
+- **The job and the step** come from a window: a job's id is at most 64 letters, digits and `-` and a step's a whole number, so neither can change the address asked for.
+- A GitHub Enterprise server can keep logs on a storage server of its own, which the module can't tell from any other, so its logs answer `Elsewhere` without a request.
 
 ## Which GitHub account reads a repository
 

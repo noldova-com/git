@@ -183,6 +183,16 @@ export declare class GitHubNames {
   public static readonly readRunDetailMethod: string;
 
   /**
+   * `git-github.readStepLog`: takes a `StepLogQuery` as JSON and answers the log of a GitHub Actions step as `HostStepLog` JSON. GitHub gives a
+   * step's log only once the step has ended, so a running step's is `Missing`, as is one GitHub no longer keeps. Of a log over 4 MiB the last 4 MiB
+   * are read, as `End`, or it is `TooLarge` when the server doesn't give a log's end. GitHub sends a log on to a storage server: the module goes
+   * there only over https, only to the ones GitHub documents, and without the account's token; any other, and every log of a GitHub Enterprise
+   * server, is `Elsewhere`. The module keeps no log and writes neither it nor its address to a log file. Signed out, or for another host, `null`; it
+   * fails as `readRun` does.
+   */
+  public static readonly readStepLogMethod: string;
+
+  /**
    * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,
    * its message's first line, its page, its author with their avatar, or the name its commit carries when GitHub knows no account for them, when
    * it was authored, and its added and deleted lines and changed files, the files left uncounted when GitHub's list of them is full, at 300.
