@@ -18,6 +18,7 @@ import { GitHubHostRowComponent } from "../components/github-host-row/github-hos
 import { GitHubAccountsComponent } from "../components/github-accounts/github-accounts.component.ts";
 import { GitHubEnterpriseComponent } from "../components/github-enterprise/github-enterprise.component.ts";
 import type { EnterpriseEntry } from "../models/enterprise-entry.ts";
+import { SignInWait } from "../models/sign-in-wait.ts";
 import { Resources } from "../../resources.ts";
 import { AccountEvents } from "./account-events.ts";
 import { FollowedPullRequest } from "./followed-pull-request.ts";
@@ -154,7 +155,8 @@ export class GitHubWindowPart implements IWindowPart {
   }
 
   private static restoringCard(title: string, id: number | null): GitHostCard {
-    return new GitHostCard(title, Resources.keyringNote, GitHostCardState.Waiting, Resources.keyringWaiting, Object.isNull(id) ? null : String(id));
+    const wait: SignInWait = SignInWait.now();
+    return new GitHostCard(title, wait.detail, GitHostCardState.Waiting, wait.label, Object.isNull(id) ? null : String(id));
   }
 
   private static unreadCards(): GitHostCard[] {

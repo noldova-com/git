@@ -426,6 +426,8 @@ The window part's cards are one for each account in the list, in its order: the 
 The window part also keeps the list for the window's other GitHub parts, `GitHubAccountList`, while it is active.
 A section reads its account's sign-in when it opens and follows `git-github.signInChanged` for the first account, or its entry in `git-github.accountsChanged` for another, until it closes.
 While the kept sign-in isn't read, it says that it waits for the system's keyring, and offers nothing; the GitHub Enterprise dialog, the Git view's host row and, for Azure DevOps, the pull request and My work items pages say so too, and a pull request list keeps saying that it reads.
+`SignInWait` words that wait for the window's system: the keyring on Linux, the Keychain on macOS, and only that the sign-in is read on Windows, whose protection asks for no password.
+It shows only once it has lasted 300 ms, the kit's delay for brief work, so a keyring that answers at once shows nothing; the cards under Accounts and hosts show it at once.
 Signed out, it says what signing in brings, or why the last sign-in ended, and offers the sign-in.
 While a sign-in waits, it shows the code, copies it and opens GitHub's page for it, offers to copy the code and to copy it and open the page again, and counts down to the code's expiry each second.
 GitHub's page for the code, and its page for the app's access, open in the person's own browser whatever the Links setting says, with `LinkPlace.System`, since both need the person's GitHub session, which the app's Browser doesn't have; the code is on the clipboard to paste there, and the note says so only when the clipboard took it.

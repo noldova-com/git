@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { GitHubEnterpriseComponent } from "../../../../src/app/components/github-enterprise/github-enterprise.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -141,6 +142,7 @@ describe("GitHubEnterpriseComponent", () => {
   });
 
   it("says it waits for the system's keyring, asking for no server or token, and shows the form by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const page = new Page();
     page.requests.answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]).toJson());
     await page.openAsync();
@@ -149,7 +151,7 @@ describe("GitHubEnterpriseComponent", () => {
     await page.settleAsync();
 
     expect(waiting).toEqual(["GitHub Enterprise account",
-      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.",
+      "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
       "Waiting for the system's keyring", 0]);
     expect([page.texts("[role=status]"), page.element.querySelectorAll("input").length]).toEqual([[], 2]);
   });

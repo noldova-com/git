@@ -29,6 +29,7 @@ import { AzureDevOpsWorkItemComponent } from "../../../../src/app/components/azu
 import { AzureDevOpsWorkItemDetailComponent } from "../../../../src/app/components/azure-devops-work-item-detail/azure-devops-work-item-detail.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
 @Component({
   selector: "nol-git-azure-devops-document",
@@ -140,6 +141,8 @@ function px(rem: number): number {
   return AppearanceFixture.toPixels(rem);
 }
 
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
+
 describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
   afterEach(() => {
     AppearanceFixture.reset();
@@ -188,7 +191,8 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     await page.screenshot({ element: find(root, ".window"), path: `${screenshots}/work-items-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("says it waits for the system's keyring in a notice at the page's inset, its spinner inside the padding, in %s mode", async mode => {
+  it.each(waits)("says it waits for the sign-in in a notice at the page's inset, its spinner on the first line, once it lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const context = new FakeWindowPartContext();
     AzureDevOpsAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
@@ -210,9 +214,10 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
 
     AppearanceFixture.expectPixels(notice.left - frame.left, notice.top - frame.top);
     AppearanceFixture.expectPixels(frame.right - notice.right, notice.left - frame.left);
-    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + text.height / 2);
+    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + Number.parseFloat(getComputedStyle(root.querySelector(".notice-text") ?? root).lineHeight) / 2);
+    expect(await SystemFixture.revealAsync(root, ".notice")).toBe(true);
     expect([notice.left > frame.left, spinner.left > notice.left, text.left > spinner.right, root.querySelectorAll("button").length]).toEqual([true, true, true, 0]);
-    await page.screenshot({ element: root, path: `${screenshots}/work-items-keyring-${mode}.png` });
+    await page.screenshot({ element: root, path: `${screenshots}/work-items-wait-${system}-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("says the person signed out in a notice at the page's inset, its key and words inside its padding before Sign in, on one centre line, in %s mode",

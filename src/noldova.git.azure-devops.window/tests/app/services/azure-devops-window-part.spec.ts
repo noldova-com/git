@@ -40,6 +40,7 @@ import { AzureDevOpsWindowPart } from "../../../src/app/services/azure-devops-wi
 import { PullRequestSelection } from "../../../src/app/services/pull-request-selection.ts";
 import { WorkItemSelection } from "../../../src/app/services/work-item-selection.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../fixtures/window-failure.fixture.ts";
@@ -609,6 +610,7 @@ describe("AzureDevOpsWindowPart", () => {
   });
 
   it("says on a card that it waits for the system's keyring, offering no sign-in, until the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: RequestAnswers = new RequestAnswers(context);
@@ -622,7 +624,7 @@ describe("AzureDevOpsWindowPart", () => {
     await part.deactivateAsync();
 
     expect([waitingForKeyring, answered]).toEqual([[new GitHostCard("Azure DevOps",
-      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.",
+      "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
       GitHostCardState.Waiting, "Waiting for the system's keyring", "1")], signedInCards]);
   });
 

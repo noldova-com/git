@@ -28,6 +28,7 @@ import { GitHubPullRequests } from "../../../src/app/services/github-pull-reques
 import { GitHubWindowPart } from "../../../src/app/services/github-window-part.ts";
 import { FollowedRow } from "../../fixtures/followed-row.fixture.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../fixtures/window-failure.fixture.ts";
@@ -298,10 +299,11 @@ describe("GitHubWindowPart", () => {
   });
 
   it("says on each card that it waits for the system's keyring, offering no sign-in, until the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: RequestAnswers = new RequestAnswers(context);
-    const note: string = "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.";
+    const note: string = "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.";
     const status: string = "Waiting for the system's keyring";
     requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.restoring()));
 

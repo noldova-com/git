@@ -24,6 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -325,6 +326,7 @@ describe("GitHubHostRowComponent", () => {
   });
 
   it("says it waits for the system's keyring, offering no sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const page = new Page();
     page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson());
     await page.openAsync(HostSignIn.restoring());

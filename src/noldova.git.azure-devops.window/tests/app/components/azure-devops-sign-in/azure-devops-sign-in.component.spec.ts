@@ -19,6 +19,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { AzureDevOpsSignInComponent } from "../../../../src/app/components/azure-devops-sign-in/azure-devops-sign-in.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -164,13 +165,14 @@ describe("AzureDevOpsSignInComponent", () => {
   });
 
   it("says it waits for the system's keyring, offering no sign-in, and offers one by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const page = await new Page().openAsync(HostSignIn.restoring());
     const waiting = [...page.texts("h3, p, [role=status]"), page.element.querySelectorAll("input, button").length];
     page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
     await page.settleAsync();
 
     expect(waiting).toEqual(["Account",
-      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring", 0]);
+      "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring", 0]);
     expect([page.texts("[role=status]"), page.labels(), page.requests.methods]).toEqual([[], ["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"],
       [AzureDevOpsNames.readSignInMethod]]);
   });

@@ -23,6 +23,7 @@ import { AzureDevOpsHostRowComponent } from "../components/azure-devops-host-row
 import { AzureDevOpsAccountsComponent } from "../components/azure-devops-accounts/azure-devops-accounts.component.ts";
 import { AzureDevOpsRemote } from "../models/azure-devops-remote.ts";
 import { BranchRequest } from "../models/branch-request.ts";
+import { SignInWait } from "../models/sign-in-wait.ts";
 import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { Resources } from "../../resources.ts";
 import { AccountEvents } from "./account-events.ts";
@@ -158,8 +159,10 @@ export class AzureDevOpsWindowPart implements IWindowPart {
         Resources.signedInChip, id);
     if (!Object.isNullOrUndefined(entry.signIn.address))
       return new GitHostCard(Resources.hostName, Resources.browserNote, GitHostCardState.Waiting, Resources.waiting, id);
-    if (entry.signIn.state === SignInState.Restoring)
-      return new GitHostCard(Resources.hostName, Resources.keyringNote, GitHostCardState.Waiting, Resources.keyringWaiting, id);
+    if (entry.signIn.state === SignInState.Restoring) {
+      const wait: SignInWait = SignInWait.now();
+      return new GitHostCard(Resources.hostName, wait.detail, GitHostCardState.Waiting, wait.label, id);
+    }
     return new GitHostCard(Resources.hostName, Resources.signedOutNote, GitHostCardState.SignedOut, Resources.signInAction, id);
   }
 

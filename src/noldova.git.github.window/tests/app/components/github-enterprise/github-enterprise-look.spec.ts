@@ -22,6 +22,7 @@ import { page } from "vitest/browser";
 
 import { GitHubEnterpriseComponent } from "../../../../src/app/components/github-enterprise/github-enterprise.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
 @Component({
   selector: "nol-git-github-enterprise-body",
@@ -61,6 +62,8 @@ function all(root: HTMLElement, selector: string): DOMRect[] {
   return [...root.querySelectorAll(selector)].filter(t => t instanceof HTMLElement).map(t => t.getBoundingClientRect());
 }
 
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
+
 describe("GitHubEnterpriseComponent in the kit's look", () => {
   afterEach(() => {
     AppearanceFixture.reset();
@@ -91,15 +94,17 @@ describe("GitHubEnterpriseComponent in the kit's look", () => {
       await page.screenshot({ path: `${screenshots}/enterprise-${mode}.png`, element: root.querySelector(".body") ?? root });
     });
 
-  it.each(AppearanceFixture.modes)("sets the keyring's wait under its note, on the title's start edge, in %s mode", async mode => {
+  it.each(waits)("sets the sign-in's wait on the title's start edge, under its note where the system may ask, once it lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
     const fixture = await openAsync(mode, null, null, new HostAccountEntry(1, HostSignIn.restoring()));
     const root: HTMLElement = fixture.nativeElement;
     const start: number = one(root, ".nol-git-github-setting-title").left;
 
-    AppearanceFixture.expectPixels(one(root, ".nol-git-github-setting-note").left, start);
+    expect(await SystemFixture.revealAsync(root, ".nol-git-github-wait")).toBe(true);
     AppearanceFixture.expectPixels(one(root, "nol-spinner").left, start);
-    expect(one(root, "[role=status]").top).toBeGreaterThan(one(root, ".nol-git-github-setting-note").bottom);
-    await page.screenshot({ path: `${screenshots}/enterprise-keyring-${mode}.png`, element: root.querySelector(".body") ?? root });
+    const notes: readonly DOMRect[] = [...root.querySelectorAll(".nol-git-github-setting-note")].map(t => t.getBoundingClientRect());
+    expect(notes.map(t => [Math.round(t.left - start), t.bottom < one(root, "[role=status]").top])).toEqual(system === "Windows" ? [] : [[0, true]]);
+    await page.screenshot({ path: `${screenshots}/enterprise-wait-${system}-${mode}.png`, element: root.querySelector(".body") ?? root });
   });
 
   it.each(AppearanceFixture.modes)("shows a connected account with its server under its name, and both actions on the name's start edge, in %s mode", async mode => {

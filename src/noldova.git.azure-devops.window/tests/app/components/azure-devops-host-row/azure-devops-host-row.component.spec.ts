@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -329,6 +330,7 @@ describe("AzureDevOpsHostRowComponent", () => {
   });
 
   it("says it waits for the system's keyring, without pointing at a sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const page = new Page();
     page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
     await page.openAsync(HostSignIn.restoring());
@@ -341,6 +343,7 @@ describe("AzureDevOpsHostRowComponent", () => {
   });
 
   it("waits for the keyring too while only an added account is still read from it, and says to sign in once that one has none", async () => {
+    SystemFixture.show("Linux");
     const page = new Page();
     AzureDevOpsAccountList.show(page.context, accountsOf([kim, "contoso"], [HostSignIn.restoring(), "fabrikam"]));
     await page.openAsync(kim);

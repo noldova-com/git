@@ -34,6 +34,7 @@ import { PullRequestPages } from "../../../../src/app/services/pull-request-page
 import { PullRequestSelection } from "../../../../src/app/services/pull-request-selection.ts";
 import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -1035,6 +1036,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
   });
 
   it("says it waits for the system's keyring, offering no sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
     const page = new Page();
     AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());

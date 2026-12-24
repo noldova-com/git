@@ -45,6 +45,11 @@
   color: var(--nol-text-muted);
 }
 
+.nol-git-azure-devops-wait:has(.nol-reveal-pending),
+.nol-git-azure-devops-heading:has(+ .nol-git-azure-devops-wait .nol-reveal-pending) {
+  visibility: hidden;
+}
+
 .nol-git-azure-devops-row {
   display: flex;
   gap: var(--nol-space-2);

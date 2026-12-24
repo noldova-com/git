@@ -16,6 +16,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { WorkItemsPages } from "../../../../src/app/services/work-items-pages.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -363,6 +364,7 @@ describe("AzureDevOpsWorkItemComponent", () => {
 
   it.each([["fabrikam/Sample%20Project"], [""]])("says it waits for the system's keyring, offering no sign-in, and shows what it reads by itself once the keyring answers, for the instance '%s'",
     async instance => {
+      SystemFixture.show("Linux");
       const page = new Page().answerMine();
       AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
       await page.openAsync(instance);

@@ -22,6 +22,7 @@ import { AccountReader } from "../../models/account-reader.ts";
 import { FailedLink } from "../../models/failed-link.ts";
 import type { GitHubLook } from "../../models/github-look.ts";
 import { ShownPullRequest } from "../../models/shown-pull-request.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { Resources } from "../../../resources.ts";
 import { FollowedPullRequest } from "../../services/followed-pull-request.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
@@ -58,6 +59,7 @@ export class GitHubHostRowComponent implements OnInit {
     { equal: (a, b) => a?.text === b?.text });
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly states: typeof CheckState = CheckState;
   protected readonly mark: string = Resources.formatCssUrl(GitHubLooks.mark);

@@ -16,6 +16,7 @@ import { AvatarComponent, ButtonComponent, ButtonVariant, SpinnerComponent, Text
 
 import type { EnterpriseEntry } from "../../models/enterprise-entry.ts";
 import { SignInNotice } from "../../models/sign-in-notice.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { SignedInEnterprise } from "../../models/signed-in-enterprise.ts";
 import { Resources } from "../../../resources.ts";
 import { AccountEvents } from "../../services/account-events.ts";
@@ -40,6 +41,7 @@ export class GitHubEnterpriseComponent implements OnInit {
   private isRead: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly hasToken: WritableSignal<boolean> = signal<boolean>(false);

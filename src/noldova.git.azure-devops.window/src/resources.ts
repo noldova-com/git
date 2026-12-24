@@ -103,8 +103,15 @@ export class Resources {
   public static readonly accountNotSwitched: string = "Azure DevOps didn't switch the account. Try again.";
   public static readonly accountIcon: IconName = "account_circle";
   public static readonly keyringWaiting: string = "Waiting for the system's keyring";
-  public static readonly keyringNote: string = "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.";
-  public static readonly hostRowRestoring: string = "Waiting for the system's keyring, where your Azure DevOps sign-in is kept.";
+  public static readonly keyringNote: string = "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.";
+  public static readonly keychainWaiting: string = "Waiting for the macOS Keychain";
+  public static readonly keychainNote: string = "Your sign-in is kept in the macOS Keychain, and it hasn't answered yet. It may be asking for your password.";
+  public static readonly signInReading: string = "Reading your sign-in…";
+  public static readonly windowsPlatform: string = "Windows";
+  public static readonly macPlatform: string = "Macintosh";
+  public static readonly hostRowKeyring: string = "Waiting for the system's keyring, where your Azure DevOps sign-in is kept.";
+  public static readonly hostRowKeychain: string = "Waiting for the macOS Keychain, where your Azure DevOps sign-in is kept.";
+  public static readonly hostRowReading: string = "Reading your Azure DevOps sign-in…";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
   public static readonly signIn: string = "Sign in";
   public static readonly signInIcon: IconName = "login";
