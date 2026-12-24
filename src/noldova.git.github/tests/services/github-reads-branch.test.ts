@@ -82,11 +82,12 @@ describe("GitHubReads, branches", () => {
     const fork = { ...pull, number: 9, head: { ...pull.head, repo: { full_name: "octocat/hello-fork" } } };
     const deleted = { ...pull, number: 8, head: { ...pull.head, repo: null } };
     const older = { ...pull, number: 6 };
-    rig.github.answer(FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted, pull, older]),
-      FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted]));
+    rig.github.answer(FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted, pull, older]));
+    const forked = new Rig();
+    forked.github.answer(FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted]));
 
     const own: HostBranch | null = await rig.reads.readBranchAsync(referenceOf("feature/greeting"), signal);
-    const none: HostBranch | null = await rig.reads.readBranchAsync(referenceOf("feature/greeting"), signal);
+    const none: HostBranch | null = await forked.reads.readBranchAsync(referenceOf("feature/greeting"), signal);
 
     assert.deepEqual([own?.pullRequest?.reference.number, own?.pullRequest?.headBranch, none?.commit, none?.pullRequest], [7, "feature/greeting", sha, null]);
   });
