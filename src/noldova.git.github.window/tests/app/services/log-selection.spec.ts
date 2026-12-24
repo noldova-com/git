@@ -554,6 +554,7 @@ describe("LogSelection", () => {
     await log.selectAsync(log.before, 0, log.list, 0);
     copied.push(log.copy());
     await log.selectAsync(log.before, 0, log.after, 1);
+    log.release();
     copied.push(log.copy());
     await log.selectAsync(log.text(1), 1, log.text(1), 4);
     copied.push(log.copy());
