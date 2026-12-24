@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { CheckState, HostActivityReference, HostChanges, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { GitHubReferenceLink } from "../../../src/app/models/github-reference-link.ts";
 import { GitHubLooks } from "../../../src/app/services/github-looks.ts";
@@ -62,6 +62,17 @@ describe("GitHubReferenceLooks", () => {
     expect(new Set(chips.map(t => t.icon.url)).size).toBe(7);
     expect(chips.filter(t => t.state?.light.color === "#8250DF").map(t => [t.kind, t.state?.label, t.state?.dark.color]))
       .toEqual([["Pull request", "Merged", "#A371F7"], ["Issue", "Closed", "#A371F7"]]);
+  });
+
+  it("draws an item in its kind's and state's look, and gives none for one without a look", () => {
+    const item = itemOf(ReferenceKind.Issue, ReferenceState.Open);
+
+    const drawn = GitHubReferenceLooks.referenceOf(item);
+    const missing = vi.spyOn(GitHubLooks, "of").mockReturnValueOnce(null);
+    const plain = GitHubReferenceLooks.referenceOf(item);
+    missing.mockRestore();
+
+    expect([drawn, plain]).toEqual([lookOf(item), null]);
   });
 
   it("gives a pull request's card its lines and files and no comment count, and an issue's card its comments and no lines", () => {
