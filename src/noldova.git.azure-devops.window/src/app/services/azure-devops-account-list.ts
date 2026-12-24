@@ -20,6 +20,11 @@ export class AzureDevOpsAccountList {
     return AzureDevOpsAccountList.listOf(context).asReadonly();
   }
 
+  public static isRestoring(context: IWindowPartContext): boolean {
+    const list: HostAccountList | null = AzureDevOpsAccountList.listOf(context)();
+    return !Object.isNull(list) && list.accounts.some(t => t.signIn.state === SignInState.Restoring);
+  }
+
   public static show(context: IWindowPartContext, list: HostAccountList | null): void {
     AzureDevOpsAccountList.listOf(context).set(list);
   }

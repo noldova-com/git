@@ -20,6 +20,11 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-button [variant]="secondary" (click)="copyAsync(code.userCode)">{{ resources.copyCode }}</button>
         <button type="button" nol-button [variant]="secondary" [disabled]="isBusy()" (click)="cancelAsync()">{{ resources.cancel }}</button>
       </div>
+    } @else if (isRestoring()) {
+      <div class="notice" role="status">
+        <nol-spinner />
+        <span class="notice-text">{{ resources.hostRowRestoring }}</span>
+      </div>
     } @else {
       <div class="notice">
         <span class="notice-mark" aria-hidden="true" [style.--nol-git-github-icon]="mark"></span>

@@ -38,6 +38,15 @@ LICENSE file in the root directory of this source tree.
           </button>
         </span>
       </div>
+    } @else if (current.state === states.Restoring) {
+      <div class="nol-git-azure-devops-heading">
+        <h3 class="nol-git-azure-devops-setting-title">{{ title() }}</h3>
+        <p class="nol-git-azure-devops-setting-note">{{ resources.keyringNote }}</p>
+      </div>
+      <div class="nol-git-azure-devops-row nol-git-azure-devops-muted" role="status">
+        <nol-spinner />
+        <span>{{ resources.keyringWaiting }}</span>
+      </div>
     } @else {
       <div class="nol-git-azure-devops-heading">
         <h3 class="nol-git-azure-devops-setting-title">{{ title() }}</h3>

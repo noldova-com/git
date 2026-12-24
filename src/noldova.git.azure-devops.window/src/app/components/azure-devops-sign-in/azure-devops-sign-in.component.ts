@@ -49,6 +49,7 @@ export class AzureDevOpsSignInComponent implements OnInit {
   public readonly closed: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly states: typeof SignInState = SignInState;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly signIn: WritableSignal<HostSignIn | null> = signal<HostSignIn | null>(null);
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);

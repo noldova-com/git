@@ -13,7 +13,12 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button [variant]="secondary" (click)="retry()">{{ resources.tryAgain }}</button>
   </div>
 } @else if (signIn() !== null) {
-  @if (!isSignedIn()) {
+  @if (!isSignedIn() && isRestoring()) {
+    <div class="notice" role="status">
+      <nol-spinner />
+      <span class="notice-text">{{ resources.hostRowRestoring }}</span>
+    </div>
+  } @else if (!isSignedIn()) {
     <div class="notice">
       <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.signedOutIcon }}</span>
       <span class="notice-text">{{ signedOutText() }}</span>

@@ -14,7 +14,7 @@ import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/
 import { CommandContribution, ContentPadding, DockSide, DocumentContribution, type IWindowPart, type IWindowPartContext, ViewContribution, WindowException }
   from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { type HostAccountEntry, HostAccountList } from "@noldova/git.hosting.protocol";
+import { type HostAccountEntry, HostAccountList, SignInState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, type GitRemote, GitStatus } from "@noldova/git.protocol";
 import { GitAvatars, GitFolder, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests,
   GitRepositoryLinks } from "@noldova/git.window";
@@ -158,6 +158,8 @@ export class AzureDevOpsWindowPart implements IWindowPart {
         Resources.signedInChip, id);
     if (!Object.isNullOrUndefined(entry.signIn.address))
       return new GitHostCard(Resources.hostName, Resources.browserNote, GitHostCardState.Waiting, Resources.waiting, id);
+    if (entry.signIn.state === SignInState.Restoring)
+      return new GitHostCard(Resources.hostName, Resources.keyringNote, GitHostCardState.Waiting, Resources.keyringWaiting, id);
     return new GitHostCard(Resources.hostName, Resources.signedOutNote, GitHostCardState.SignedOut, Resources.signInAction, id);
   }
 

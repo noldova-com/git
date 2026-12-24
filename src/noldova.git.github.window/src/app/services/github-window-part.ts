@@ -10,7 +10,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { ContentPadding, type IWindowPart, type IWindowPartContext, WindowException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostAccountList, type HostSignIn } from "@noldova/git.hosting.protocol";
+import { HostAccountList, type HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { GitAvatars, GitHostAccounts, GitHostCard, GitHostCardState, GitHostFeature, GitHostRows, GitLinkReferences, GitPullRequests } from "@noldova/git.window";
 
@@ -33,7 +33,7 @@ export class GitHubWindowPart implements IWindowPart {
   private withdrawAccount: (() => void) | null = null;
   private withdrawEnterprise: (() => void) | null = null;
   private readonly cards: WritableSignal<readonly GitHostCard[]> = signal(GitHubWindowPart.firstCards());
-  private readonly enterpriseCards: WritableSignal<readonly GitHostCard[]> = signal(GitHubWindowPart.enterpriseCardsOf([]));
+  private readonly enterpriseCards: WritableSignal<readonly GitHostCard[]> = signal(GitHubWindowPart.enterpriseCardsOf([], false));
   private unfollow: (() => void) | null = null;
   private withdrawLinks: (() => void) | null = null;
   private changes: number = 0;
@@ -123,11 +123,15 @@ export class GitHubWindowPart implements IWindowPart {
     return list.accounts.map(t => GitHubWindowPart.cardOf(t.id, t.signIn));
   }
 
-  private static enterpriseCardsOf(entries: readonly EnterpriseEntry[]): GitHostCard[] {
+  private static enterpriseCardsOf(entries: readonly EnterpriseEntry[], isRestoring: boolean): GitHostCard[] {
+    if (entries.length === 0 && isRestoring)
+      return [GitHubWindowPart.restoringCard(Resources.enterpriseHostName, null)];
     if (entries.length === 0)
       return [new GitHostCard(Resources.enterpriseHostName, Resources.enterpriseCardNote, GitHostCardState.SignedOut, Resources.connectAction)];
     return entries.map(t => {
       const account = t.signIn.account;
+      if (t.signIn.state === SignInState.Restoring)
+        return GitHubWindowPart.restoringCard(t.host, t.id);
       return Object.isNull(account)
         ? new GitHostCard(t.host, Resources.enterpriseCardNote, GitHostCardState.SignedOut, Resources.connectAction, String(t.id))
         : new GitHostCard(account.name ?? account.login, Resources.formatServerDetail(account.login, t.host), GitHostCardState.SignedIn, Resources.signedIn,
@@ -142,7 +146,13 @@ export class GitHubWindowPart implements IWindowPart {
     const code = signIn?.deviceCode ?? null;
     if (!Object.isNull(code))
       return new GitHostCard(Resources.hostName, Resources.formatCodeNote(code.verificationUri, code.userCode, false), GitHostCardState.Waiting, Resources.waiting, String(id));
+    if (signIn?.state === SignInState.Restoring)
+      return GitHubWindowPart.restoringCard(Resources.hostName, id);
     return new GitHostCard(Resources.hostName, Resources.signedOutNote, GitHostCardState.SignedOut, Resources.signInAction, String(id));
+  }
+
+  private static restoringCard(title: string, id: number | null): GitHostCard {
+    return new GitHostCard(title, Resources.keyringNote, GitHostCardState.Waiting, Resources.keyringWaiting, Object.isNull(id) ? null : String(id));
   }
 
   private static unreadCards(): GitHostCard[] {
@@ -173,7 +183,7 @@ export class GitHubWindowPart implements IWindowPart {
     GitHubAccountList.show(context, list);
     GitHubReferenceSource.of(context)?.followAccounts(list);
     this.cards.set(GitHubWindowPart.cardsOf(GitHubAccountList.gitHubOf(list)));
-    this.enterpriseCards.set(GitHubWindowPart.enterpriseCardsOf(GitHubAccountList.enterpriseOf(list)));
+    this.enterpriseCards.set(GitHubWindowPart.enterpriseCardsOf(GitHubAccountList.enterpriseOf(list), GitHubAccountList.isRestoring(context)));
   }
 
   private showCards(context: IWindowPartContext, cards: GitHostCard[]): void {

@@ -12,7 +12,7 @@ import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowExce
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { AccountQuery, type HostAccount, HostAccountEntry, HostAccountList, SignInState } from "@noldova/git.hosting.protocol";
 import { GitHostAccounts } from "@noldova/git.window";
-import { AvatarComponent, ButtonComponent, ButtonVariant, TextFieldComponent } from "@noldova/ui.components.angular";
+import { AvatarComponent, ButtonComponent, ButtonVariant, SpinnerComponent, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import type { EnterpriseEntry } from "../../models/enterprise-entry.ts";
 import { SignInNotice } from "../../models/sign-in-notice.ts";
@@ -25,7 +25,7 @@ import { GitHubAccountList } from "../../services/github-account-list.ts";
   selector: "nol-git-github-enterprise",
   templateUrl: "./github-enterprise.component.html",
   styleUrls: ["../github-sign-in/github-sign-in.component.css", "./github-enterprise.component.css"],
-  imports: [AvatarComponent, ButtonComponent, TextFieldComponent]
+  imports: [AvatarComponent, ButtonComponent, SpinnerComponent, TextFieldComponent]
 })
 export class GitHubEnterpriseComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -44,6 +44,7 @@ export class GitHubEnterpriseComponent implements OnInit {
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly hasToken: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly failure: WritableSignal<SignInNotice | null> = signal<SignInNotice | null>(null);
+  protected readonly isRestoring: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly notKept: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly serverText: WritableSignal<string> = signal<string>("");
   protected readonly server: Signal<string> = computed(() => this.serverText().trim().toLowerCase());
@@ -197,6 +198,7 @@ export class GitHubEnterpriseComponent implements OnInit {
     this.isRead = true;
     this.list.set(GitHubAccountList.enterpriseOf(list));
     this.notKept.set(list.notKept);
+    this.isRestoring.set(list.accounts.some(t => t.signIn.state === SignInState.Restoring));
     const entry: EnterpriseEntry | null = this.entry();
     if (isFirst && !Object.isNull(entry))
       this.serverText.set(entry.host);

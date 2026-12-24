@@ -72,6 +72,8 @@ export class AzureDevOpsWorkItemComponent {
     return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
+  protected readonly isRestoring: Signal<boolean> = computed(() => AzureDevOpsAccountList.isRestoring(this.context)
+    && (this.isSignedOut() || Object.isNull(WorkItemsPlace.ofInstance(this.instance()))));
 
   public readonly instance: InputSignal<string> = input.required<string>();
 

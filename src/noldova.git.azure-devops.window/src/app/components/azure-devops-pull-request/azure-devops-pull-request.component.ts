@@ -85,6 +85,7 @@ export class AzureDevOpsPullRequestComponent {
     return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
+  protected readonly isRestoring: Signal<boolean> = computed(() => this.isSignedOut() && AzureDevOpsAccountList.isRestoring(this.context));
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
   protected readonly overviewTab: PullRequestTab = PullRequestTab.Overview;
