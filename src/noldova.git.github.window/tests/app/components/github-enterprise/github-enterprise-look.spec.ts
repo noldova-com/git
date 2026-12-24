@@ -38,10 +38,10 @@ class DialogBodyComponent {
 const mona: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("monalisa", "Mona", null, ["repo"])), "ghe.example.com");
 const screenshots: string = "../../../../../../_build/github-window/screenshots";
 
-async function openAsync(mode: ThemeMode, chosen: string | null, hint: string | null = null): Promise<ComponentFixture<DialogBodyComponent>> {
+async function openAsync(mode: ThemeMode, chosen: string | null, hint: string | null = null, entry: HostAccountEntry = mona): Promise<ComponentFixture<DialogBodyComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
-  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([mona], undefined, hint).toJson());
+  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([entry], undefined, hint).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: GitHostAccounts.chosenAccount, useValue: chosen }] });
   const fixture = TestBed.createComponent(DialogBodyComponent);
   await fixture.whenStable();
@@ -90,6 +90,17 @@ describe("GitHubEnterpriseComponent in the kit's look", () => {
       }
       await page.screenshot({ path: `${screenshots}/enterprise-${mode}.png`, element: root.querySelector(".body") ?? root });
     });
+
+  it.each(AppearanceFixture.modes)("sets the keyring's wait under its note, on the title's start edge, in %s mode", async mode => {
+    const fixture = await openAsync(mode, null, null, new HostAccountEntry(1, HostSignIn.restoring()));
+    const root: HTMLElement = fixture.nativeElement;
+    const start: number = one(root, ".nol-git-github-setting-title").left;
+
+    AppearanceFixture.expectPixels(one(root, ".nol-git-github-setting-note").left, start);
+    AppearanceFixture.expectPixels(one(root, "nol-spinner").left, start);
+    expect(one(root, "[role=status]").top).toBeGreaterThan(one(root, ".nol-git-github-setting-note").bottom);
+    await page.screenshot({ path: `${screenshots}/enterprise-keyring-${mode}.png`, element: root.querySelector(".body") ?? root });
+  });
 
   it.each(AppearanceFixture.modes)("shows a connected account with its server under its name, and both actions on the name's start edge, in %s mode", async mode => {
     const fixture = await openAsync(mode, "2");

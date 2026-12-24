@@ -109,12 +109,13 @@ describe("GitHubAccounts", () => {
     const readFailure: unknown = await refused.accounts.restoreAsync().then(() => null, (t: unknown) => t);
     const broken = new Rig();
     broken.keep(["octocat", "hubot"]);
+    broken.store.values.delete("git-github.signIn");
     vi.spyOn(JsonReader, "parseValue").mockImplementationOnce(() => {
       throw unexpected;
     });
     const parseFailure: unknown = await broken.accounts.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([readFailure, parseFailure, refused.changes, broken.changes, linesOf(refused.log)], [unexpected, unexpected, [], [], []]);
+    assert.deepEqual([readFailure, parseFailure, refused.changes, broken.changes, linesOf(refused.log)], [unexpected, unexpected, ["1 SignedOut"], ["1 SignedOut"], []]);
   });
 
   it("shows the kept sign-in as being restored while the keyring is silent, starts none over it, and goes on by itself once it answers", async () => {
@@ -258,7 +259,7 @@ describe("GitHubAccounts", () => {
     waiting.appWindows.raiseChanged();
     await waiting.changedAsync(4);
 
-    assert.deepEqual(linesOf(refused.log)[0], "The GitHub accounts kept on this computer couldn't be read: The secret call failed.");
+    assert.deepEqual(linesOf(refused.log).at(-1), "The GitHub accounts kept on this computer couldn't be read: The secret call failed.");
     assert.deepEqual([before, waiting.logins(), waiting.appWindows.activeCallsOf("onChanged").length], [[[null], 2], ["octocat", "hubot"], 0]);
   });
 
@@ -273,7 +274,7 @@ describe("GitHubAccounts", () => {
     await rig.savedAsync();
 
     assert.deepEqual([added.id, added.signIn.state, whileWaiting], [2, SignInState.Waiting, [[1, SignInState.SignedOut], [2, SignInState.Waiting]]]);
-    assert.deepEqual([rig.accounts.list.accounts.map(t => t.id), rig.changes, rig.index()], [[1], ["2 Waiting", "2 SignedOut"], undefined]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.id), rig.changes, rig.index()], [[1], ["1 SignedOut", "2 Waiting", "2 SignedOut"], undefined]);
   });
 
   it("keeps an account added while a restore waits, its sign-in still running once the restore ends", async () => {
@@ -969,7 +970,7 @@ describe("GitHubAccounts", () => {
       [FailureCode.Unauthorized, `${SERVER} didn't accept the token. Check that it was copied whole, hasn't expired and has the repo scope.`],
       [FailureCode.Unauthorized, `The token for ${SERVER} doesn't have the repo scope, which reading and opening pull requests needs. Create one with repo ticked.`],
       [FailureCode.Unavailable, `${SERVER} couldn't be reached. Check the server's name and the network, then connect again.`]]);
-    assert.deepEqual([rig.accounts.list.accounts.length, rig.index(), rig.changes], [1, undefined, []]);
+    assert.deepEqual([rig.accounts.list.accounts.length, rig.index(), rig.changes], [1, undefined, ["1 SignedOut"]]);
   });
 
   it("passes on a failure to read the token's user that isn't GitHub's", async () => {

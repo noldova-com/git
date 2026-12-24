@@ -44,6 +44,7 @@ class SettingsColumnComponent {
 const account: HostAccount = new HostAccount("monalisa@example.com", "Mona Lisa", null, []);
 const states: readonly ISignInState[] = [
   { name: "signed-out", signIn: HostSignIn.signedOut() },
+  { name: "keyring", signIn: HostSignIn.restoring() },
   { name: "signed-in", signIn: HostSignIn.signedIn(account) },
   { name: "waiting", signIn: HostSignIn.waitingInBrowser("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?client_id=contoso") },
   { name: "refused", signIn: HostSignIn.signedOut(SignInFailure.Refused) },

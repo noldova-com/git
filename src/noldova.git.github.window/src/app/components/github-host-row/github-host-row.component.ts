@@ -77,7 +77,7 @@ export class GitHubHostRowComponent implements OnInit {
     return this.readers().length < 2 || Object.isNull(remote.host) || Object.isNull(remote.path) ? null : new RepositoryQuery(remote.host, remote.path);
   }, { equal: (a, b) => a?.host === b?.host && a?.path === b?.path });
   protected readonly shownReader: Signal<AccountReader | null> = computed(() => this.readers().find(t => t.id === this.reader()?.account) ?? null);
-  protected readonly isRestoring: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.Restoring);
+  protected readonly isRestoring: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.Restoring || GitHubAccountList.isRestoring(this.context));
   protected readonly isSignedIn: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.SignedIn || this.readers().length > 0);
   protected readonly shown: Signal<ShownPullRequest | null> = computed(() => {
     const answer: BranchPullRequest | null = this.answer();

@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostAvatar, HostChanges, HostItem, HostPerson, HostPolicy, HostPullRequest, HostReference, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemList, HostWorkItemType, PolicyState,
+import { HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPerson, HostPolicy, HostPullRequest, HostReference, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemList, HostWorkItemType, PolicyState,
   ReferenceKind, ReferenceState, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { GitCommit, GitGraph, GitGraphCommit, GitMessageReferences, GitNames, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
@@ -27,6 +27,7 @@ import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/righ
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsWorkItemComponent } from "../../../../src/app/components/azure-devops-work-item/azure-devops-work-item.component.ts";
 import { AzureDevOpsWorkItemDetailComponent } from "../../../../src/app/components/azure-devops-work-item-detail/azure-devops-work-item-detail.component.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 
 @Component({
@@ -185,6 +186,33 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(detail.top, dock.top);
     AppearanceFixture.expectPixels(detail.height, px(40));
     await page.screenshot({ element: find(root, ".window"), path: `${screenshots}/work-items-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("says it waits for the system's keyring in a notice at the page's inset, its spinner inside the padding, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const context = new FakeWindowPartContext();
+    AzureDevOpsAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+    new RequestAnswers(context);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.activeDocument, useValue: signal(false) }] });
+    const fixture = TestBed.createComponent(AzureDevOpsWorkItemComponent);
+    fixture.componentRef.setInput("instance", "fabrikam/Sample%20Project/7521");
+    fixture.autoDetectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.display = "block";
+    root.style.width = "40rem";
+    await untilAsync(() => !Object.isNull(root.querySelector(".notice nol-spinner")));
+    await fixture.whenStable();
+    const frame: DOMRect = root.getBoundingClientRect();
+    const notice: DOMRect = boxOf(root, ".notice");
+    const spinner: DOMRect = boxOf(root, ".notice nol-spinner");
+    const text: DOMRect = boxOf(root, ".notice-text");
+
+    AppearanceFixture.expectPixels(notice.left - frame.left, notice.top - frame.top);
+    AppearanceFixture.expectPixels(frame.right - notice.right, notice.left - frame.left);
+    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + text.height / 2);
+    expect([notice.left > frame.left, spinner.left > notice.left, text.left > spinner.right, root.querySelectorAll("button").length]).toEqual([true, true, true, 0]);
+    await page.screenshot({ element: root, path: `${screenshots}/work-items-keyring-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("says the person signed out in a notice at the page's inset, its key and words inside its padding before Sign in, on one centre line, in %s mode",

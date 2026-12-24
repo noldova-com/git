@@ -110,7 +110,7 @@ describe("The hosting protocol package's API", () => {
       "WorkItemsQuery"
     ]);
     assert.equal("ArgumentException" in api, false);
-    assert.deepEqual(api.SignInState, { SignedOut: "SignedOut", Waiting: "Waiting", SignedIn: "SignedIn" });
+    assert.deepEqual(api.SignInState, { SignedOut: "SignedOut", Restoring: "Restoring", Waiting: "Waiting", SignedIn: "SignedIn" });
     assert.deepEqual(api.SignInFailure, { Expired: "Expired", Denied: "Denied", Revoked: "Revoked", Unreachable: "Unreachable", Refused: "Refused", Unkept: "Unkept",
       Unforgotten: "Unforgotten", AlreadyKept: "AlreadyKept" });
     assert.deepEqual(api.ReferenceKind, { PullRequest: "PullRequest", Issue: "Issue", Run: "Run", Commit: "Commit", Branch: "Branch" });

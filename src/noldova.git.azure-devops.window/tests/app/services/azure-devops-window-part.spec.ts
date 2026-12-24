@@ -608,6 +608,23 @@ describe("AzureDevOpsWindowPart", () => {
       [Cards.signedOutCard(1), Cards.signedInCard("octocat@example.com", 2)]]);
   });
 
+  it("says on a card that it waits for the system's keyring, offering no sign-in, until the keyring answers", async () => {
+    const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: RequestAnswers = new RequestAnswers(context);
+    requests.answer(AzureDevOpsNames.readAccountsMethod, Accounts.listOf(HostSignIn.restoring()).toJson());
+
+    await part.activateAsync(context);
+    await Promise.allSettled(requests.answered);
+    const waitingForKeyring = Accounts.cardsOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
+    const answered = Accounts.cardsOf();
+    await part.deactivateAsync();
+
+    expect([waitingForKeyring, answered]).toEqual([[new GitHostCard("Azure DevOps",
+      "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", GitHostCardState.Waiting, "Waiting for the system's keyring", "1")], signedInCards]);
+  });
+
   it("gives the host rows the account list it reads and each change of it while it is active, and none once it deactivates", async () => {
     const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();

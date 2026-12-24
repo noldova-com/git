@@ -347,6 +347,20 @@ describe("GitHubHostRowComponent in the kit's look", () => {
     }
   });
 
+  it.each(AppearanceFixture.modes)("sets the keyring notice's spinner and its wrapping text on the card's insets, in %s mode", async mode => {
+    const fixture = await openAsync(mode, HostSignIn.restoring(), null);
+    const root: HTMLElement = fixture.nativeElement;
+    const card = find(root, ".notice").getBoundingClientRect();
+    const border = Number.parseFloat(getComputedStyle(find(root, ".notice")).borderLeftWidth);
+    const spinner = find(root, "nol-spinner").getBoundingClientRect();
+    const text = find(root, ".notice-text").getBoundingClientRect();
+
+    AppearanceFixture.expectPixels(spinner.left - card.left, px(0.625) + border);
+    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + text.height / 2);
+    expect(text.right).toBeLessThanOrEqual(card.right - px(0.625));
+    await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-keyring-${mode}.png` });
+  });
+
   it.each(AppearanceFixture.modes)("sets the unanswered notice's error mark, its wrapping text and Try again on the card's insets, in %s mode", async mode => {
     const fixture = await openAsync(mode, HostSignIn.signedIn(account), null,
       (_, requests) => requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer.")));

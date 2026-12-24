@@ -163,6 +163,17 @@ describe("AzureDevOpsSignInComponent", () => {
     expect([page.button("Sign in").disabled, page.button("Make a token").disabled, page.element.querySelector("[role=alert]")]).toEqual([true, true, null]);
   });
 
+  it("says it waits for the system's keyring, offering no sign-in, and offers one by itself once the keyring answers", async () => {
+    const page = await new Page().openAsync(HostSignIn.restoring());
+    const waiting = [...page.texts("h3, p, [role=status]"), page.element.querySelectorAll("input, button").length];
+    page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["Account", "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring", 0]);
+    expect([page.texts("[role=status]"), page.labels(), page.requests.methods]).toEqual([[], ["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"],
+      [AzureDevOpsNames.readSignInMethod]]);
+  });
+
   it("lists the scopes a token needs under its note, in the note's colour and size, starting at its edge and indented past the bullets", async () => {
     const page = await new Page().openAsync(HostSignIn.signedOut());
     const note = [...page.element.querySelectorAll("p")].find(t => t.textContent.startsWith("Make the token"));

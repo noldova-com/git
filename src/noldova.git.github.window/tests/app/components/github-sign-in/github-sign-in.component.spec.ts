@@ -121,6 +121,16 @@ describe("GitHubSignInComponent", () => {
     expect(page.element.querySelector("[role=alert]")).toBeNull();
   });
 
+  it("says it waits for the system's keyring, offering no sign-in, and shows the account by itself once the keyring answers", async () => {
+    const page = await new Page().openAsync(HostSignIn.restoring());
+    const waiting = [...page.texts("h3, p, [role=status]"), ...page.labels()];
+    page.context.raiseEvent(GitHubNames.signInChangedEvent, HostSignIn.signedIn(account).toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["Account", "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring"]);
+    expect([page.texts(".nol-git-github-strong"), page.texts("[role=status]"), page.requests.methods]).toEqual([["example-user"], [], [GitHubNames.readSignInMethod]]);
+  });
+
   it("says the sign-in can't be read, logs why, and reads it again on Try again", async () => {
     const page = new Page();
     page.requests.fail(GitHubNames.readSignInMethod, new WindowFailure("Not connected."));

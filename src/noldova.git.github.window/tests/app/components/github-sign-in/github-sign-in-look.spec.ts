@@ -48,6 +48,7 @@ const account: HostAccount = new HostAccount("example-user", null, picture, ["re
 const states: readonly ISignInState[] = [
   { name: "signed-out", signIn: HostSignIn.signedOut() },
   { name: "code", signIn: HostSignIn.waiting(code) },
+  { name: "keyring", signIn: HostSignIn.restoring() },
   { name: "signed-in", signIn: HostSignIn.signedIn(account) },
   { name: "expired", signIn: HostSignIn.signedOut(SignInFailure.Expired) },
   { name: "unforgotten", signIn: HostSignIn.signedOut(SignInFailure.Unforgotten) },

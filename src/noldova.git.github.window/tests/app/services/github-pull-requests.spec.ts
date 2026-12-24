@@ -177,6 +177,27 @@ describe("GitHubPullRequests", () => {
     expect(list()).toEqual(GitPullRequestList.signedOut());
   });
 
+  it("keeps the lists reading, saying nobody is signed out, while the system's keyring is silent, and says it once the keyring answers", async () => {
+    const host = new Host();
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+    host.requests.always(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson());
+    host.requests.always(GitHubNames.readReviewRequestsMethod, HostReviewRequestList.signedOut().toJson());
+
+    const list = host.pullRequests.listFor(FOLDER, remote);
+    const reviews = host.pullRequests.reviewsFor(remote);
+    host.pullRequests.refresh(FOLDER, remote);
+    host.pullRequests.refreshReviews(remote);
+    await host.readsAsync(2);
+    await Promise.allSettled(host.requests.answered);
+    const waiting = [list(), reviews()];
+    GitHubAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]));
+    host.context.raiseEvent(GitHubNames.signInChangedEvent, HostSignIn.signedOut().toJson());
+    await Host.untilAsync(list, GitPullRequestsState.SignedOut);
+    await Host.untilAsync(reviews, GitPullRequestsState.SignedOut);
+
+    expect(waiting).toEqual([GitPullRequestList.reading([]), GitPullRequestList.reading([])]);
+  });
+
   it("reads every list, review list, commit pull request and comment count again when someone signs in or out, but not while a sign-in waits or once it stops", async () => {
     const host = new Host();
     host.requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson(), new HostPullRequestList([row], false).toJson(),

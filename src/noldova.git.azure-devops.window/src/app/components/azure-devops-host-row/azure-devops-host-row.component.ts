@@ -72,7 +72,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     return this.readers().length < 2 || Object.isNull(remote.host) || Object.isNull(path) ? null : new RepositoryQuery(remote.host, path);
   }, { equal: (a, b) => a?.host === b?.host && a?.path === b?.path });
   protected readonly shownReader: Signal<AccountReader | null> = computed(() => this.readers().find(t => t.id === this.reader()?.account) ?? null);
-  protected readonly isRestoring: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.Restoring);
+  protected readonly isRestoring: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.Restoring || AzureDevOpsAccountList.isRestoring(this.context));
   protected readonly isSignedIn: Signal<boolean> = computed(() => Object.isNull(this.accounts()) ? this.signIn()?.state === SignInState.SignedIn
     : this.readers().length > 0);
   protected readonly signedOutText: Signal<string> = computed(() => {

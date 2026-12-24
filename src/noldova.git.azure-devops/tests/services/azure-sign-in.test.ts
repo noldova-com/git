@@ -389,7 +389,7 @@ describe("AzureSignIn", () => {
     await unreadable.signIn.restoreAsync();
 
     assert.deepEqual([empty.changes, unreadable.changes, FakeAzure.linesOf(unreadable.log), unreadable.store.values.size],
-      [[], [], ["The Azure DevOps sign-in ended signed out: Unkept."], 1]);
+      [[HostSignIn.signedOut()], [HostSignIn.signedOut()], ["The Azure DevOps sign-in ended signed out: Unkept."], 1]);
   });
 
   it("rethrows an error other than malformed JSON while it reads the kept sign-in", async () => {
@@ -402,7 +402,7 @@ describe("AzureSignIn", () => {
 
     const error: unknown = await rig.signIn.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([error, rig.changes], [unexpected, []]);
+    assert.deepEqual([error, rig.changes], [unexpected, [HostSignIn.signedOut()]]);
   });
 
   it("reads the kept sign-in again once the app's main process connects, and only once", async () => {
@@ -433,10 +433,10 @@ describe("AzureSignIn", () => {
 
     assert.deepEqual([logged.signIn.current, logged.appWindows.activeCallsOf("onChanged").length, FakeAzure.linesOf(logged.log)],
       [HostSignIn.signedOut(), 0, ["The kept Azure DevOps sign-in couldn't be read from this computer's secrets: The secret call failed."]]);
-    assert.deepEqual([error, thrown.changes], [unexpected, []]);
+    assert.deepEqual([error, thrown.changes], [unexpected, [HostSignIn.signedOut()]]);
   });
 
-  it("does nothing with a kept sign-in whose read ends after it was disposed, or after a sign-in", async () => {
+  it("does nothing with a kept sign-in whose read ends after it was disposed, and takes no other sign-in while it reads", async () => {
     const kept = new Rig();
     kept.keep();
     const releaseKept = kept.store.holdRead();
@@ -455,12 +455,12 @@ describe("AzureSignIn", () => {
     releaseWaiting();
     await Promise.all(restoring);
     const restoringSignedIn = signedIn.signIn.restoreAsync();
-    await signedIn.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
+    const whileReading = await signedIn.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal);
     releaseSignedIn();
     await restoringSignedIn;
 
     assert.deepEqual([kept.changes, kept.azure.requests.length, waiting.appWindows.activeCallsOf("onChanged").length, FakeAzure.linesOf(waiting.log)], [[], 0, 0, []]);
-    assert.deepEqual([signedIn.states(), signedIn.signIn.token?.authorization ?? null], [["SignedIn"], Expected.basic("azure-token")]);
+    assert.deepEqual([whileReading, signedIn.states(), signedIn.signIn.token?.authorization ?? null], [HostSignIn.restoring(), ["SignedIn"], Expected.basic("kept-token")]);
   });
 
   it("forgets the token on sign-out, and still signs out when the secrets can't remove it, saying so", async () => {

@@ -310,6 +310,18 @@ describe("GitHubHostRowComponent", () => {
     expect(page.text).toContain("Sign in to GitHub to see this branch's pull request and its checks.");
   });
 
+  it("says it waits for the system's keyring, offering no sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(HostSignIn.restoring());
+    const waiting = [page.text, page.element.querySelectorAll("button").length, page.requests.methods];
+    page.context.raiseEvent(GitHubNames.signInChangedEvent, signedIn.toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your GitHub sign-in is kept.", 0, [GitHubNames.readSignInMethod]]);
+    expect(page.texts(".title")).toEqual(["#7 Sample pull request title"]);
+  });
+
   it("reads again when the branch or HEAD changes, and drops an answer for a branch it has left", async () => {
     const page = new Page();
     const release = page.requests.hold(GitHubNames.readBranchPullRequestMethod);

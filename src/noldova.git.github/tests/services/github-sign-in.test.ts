@@ -571,7 +571,7 @@ describe("GitHubSignIn", () => {
     await none.signIn.restoreAsync();
 
     assert.deepEqual([unreadable.signIn.current, blank.signIn.current, none.signIn.current, unreadable.changes, blank.changes, none.changes],
-      [HostSignIn.signedOut(), HostSignIn.signedOut(), HostSignIn.signedOut(), [], [], []]);
+      [HostSignIn.signedOut(), HostSignIn.signedOut(), HostSignIn.signedOut(), [HostSignIn.signedOut()], [HostSignIn.signedOut()], [HostSignIn.signedOut()]]);
     assert.deepEqual([unreadable.signIn.keptUnreadable, blank.signIn.keptUnreadable, none.signIn.keptUnreadable], [true, true, false]);
     assert.deepEqual([linesOf(unreadable.log), linesOf(none.log)], [["The GitHub sign-in ended signed out: Unkept."], []]);
     assert.deepEqual([unreadable.kept(), unreadable.github.requests.length], [{ token: "gho_token" }, 0]);
@@ -587,7 +587,7 @@ describe("GitHubSignIn", () => {
 
     const error: unknown = await rig.signIn.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([error, rig.signIn.keptUnreadable, rig.changes], [unexpected, false, []]);
+    assert.deepEqual([error, rig.signIn.keptUnreadable, rig.changes], [unexpected, false, [HostSignIn.signedOut()]]);
   });
 
   it("reads the kept sign-in again once the app's main process connects, and only once", async () => {
@@ -623,7 +623,7 @@ describe("GitHubSignIn", () => {
 
     const error: unknown = await rig.signIn.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([error, rig.signIn.current, rig.signIn.keptUnreadable, rig.changes, linesOf(rig.log)], [unexpected, HostSignIn.signedOut(), false, [], []]);
+    assert.deepEqual([error, rig.signIn.current, rig.signIn.keptUnreadable, rig.changes, linesOf(rig.log)], [unexpected, HostSignIn.signedOut(), false, [HostSignIn.signedOut()], []]);
   });
 
   it("does nothing with a kept sign-in whose read ends after it was disposed", async () => {
@@ -641,7 +641,7 @@ describe("GitHubSignIn", () => {
     releaseWaiting();
     await Promise.all(restoring);
 
-    assert.deepEqual([kept.signIn.current, kept.changes, kept.github.requests.length], [HostSignIn.signedOut(), [], 0]);
+    assert.deepEqual([kept.signIn.current, kept.changes, kept.github.requests.length], [HostSignIn.restoring(), [], 0]);
     assert.deepEqual([waiting.appWindows.activeCallsOf("onChanged").length, linesOf(waiting.log)], [0, []]);
   });
 

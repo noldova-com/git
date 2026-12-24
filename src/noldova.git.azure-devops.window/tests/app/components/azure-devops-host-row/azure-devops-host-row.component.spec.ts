@@ -328,6 +328,29 @@ describe("AzureDevOpsHostRowComponent", () => {
     expect(page.text).toBe(signedOutText);
   });
 
+  it("says it waits for the system's keyring, without pointing at a sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    const page = new Page();
+    page.requests.answer(AzureDevOpsNames.readBranchPullRequestMethod, answer.toJson());
+    await page.openAsync(HostSignIn.restoring());
+    const waiting = [page.text, page.requests.methods];
+    page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn.toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept." + boardsText, [AzureDevOpsNames.readSignInMethod]]);
+    expect(page.texts(".title")).toEqual(["!7 Sample pull request title"]);
+  });
+
+  it("waits for the keyring too while only an added account is still read from it, and says to sign in once that one has none", async () => {
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, accountsOf([kim, "contoso"], [HostSignIn.restoring(), "fabrikam"]));
+    await page.openAsync(kim);
+    const waiting = page.text;
+    AzureDevOpsAccountList.show(page.context, accountsOf([kim, "contoso"], [HostSignIn.signedOut(), "fabrikam"]));
+    await page.settleAsync();
+
+    expect([waiting, page.text]).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept." + boardsText, fabrikamSignedOutText]);
+  });
+
   it("reads again when the branch or HEAD changes, and drops an answer for a branch it has left", async () => {
     const page = new Page();
     const release = page.requests.hold(AzureDevOpsNames.readBranchPullRequestMethod);

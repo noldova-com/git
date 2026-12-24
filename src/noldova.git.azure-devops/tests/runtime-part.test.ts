@@ -145,7 +145,7 @@ describe("RuntimePart", () => {
       "git-azure-devops.addReviewer"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), HostSignIn.signedIn(account).toJson(), HostSignIn.signedOut().toJson()]);
     assert.deepEqual([context.events.get("git-azure-devops.signInChanged"), context.secrets.values.size],
-      [[HostSignIn.signedIn(account).toJson(), HostSignIn.signedOut().toJson()], 0]);
+      [[HostSignIn.signedOut().toJson(), HostSignIn.signedIn(account).toJson(), HostSignIn.signedOut().toJson()], 0]);
     assert.ok(!FakeAzure.linesOf(context.fake.log).some(t => t.includes("azure-token")));
   });
 
@@ -231,10 +231,10 @@ describe("RuntimePart", () => {
         { id: 2, signIn: HostSignIn.signedIn(hubot).toJson(), place: "dev.azure.com/contoso" }]
     }]);
     assert.deepEqual(answers.slice(1), [{ account: 2 }, { account: 2 }, HostSignIn.signedIn(hubot).toJson(), HostSignIn.signedOut().toJson(), { account: null }]);
-    assert.deepEqual([lists, context.events.get("git-azure-devops.signInChanged")], [[[[1, "SignedIn", "dev.azure.com/fabrikam"]],
+    assert.deepEqual([lists, context.events.get("git-azure-devops.signInChanged")], [[[[1, "SignedOut", null]], [[1, "SignedIn", "dev.azure.com/fabrikam"]],
       [[1, "SignedIn", "dev.azure.com/fabrikam"], [2, "SignedIn", "dev.azure.com/contoso"]], [[1, "SignedIn", "dev.azure.com/fabrikam"], [2, "SignedIn", "dev.azure.com/contoso"]],
       [[1, "SignedIn", "dev.azure.com/fabrikam"]]],
-    [HostSignIn.signedIn(account).toJson()]]);
+    [HostSignIn.signedOut().toJson(), HostSignIn.signedIn(account).toJson()]]);
   });
 
   it("adds an account only from the app's main process acting for a window, with a sign-in's payload, and refuses an account it doesn't keep or can't read", async () => {

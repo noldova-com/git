@@ -181,7 +181,8 @@ describe("RuntimePart", () => {
       "git-github.createPullRequest", "git-github.followPullRequests", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
     assert.deepEqual(answers, [HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson()]);
-    assert.deepEqual([context.events.get("git-github.signInChanged"), github.urls()], [[waiting, HostSignIn.signedOut().toJson()], ["https://github.com/login/device/code"]]);
+    assert.deepEqual([context.events.get("git-github.signInChanged"), github.urls()], [[HostSignIn.signedOut().toJson(), waiting, HostSignIn.signedOut().toJson()],
+      ["https://github.com/login/device/code"]]);
   });
 
   it("serves every account: lists them, acts on one by its id, adds one, and picks the one a repository is read with, publishing each change", async () => {

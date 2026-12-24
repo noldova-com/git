@@ -278,7 +278,7 @@ describe("AzureAccounts", () => {
     waiting.appWindows.raiseChanged();
     await waiting.changedAsync(4);
 
-    assert.deepEqual(FakeAzure.linesOf(refusing.log)[0], "The Azure DevOps accounts kept on this computer couldn't be read: The secret call failed.");
+    assert.deepEqual(FakeAzure.linesOf(refusing.log).at(-1), "The Azure DevOps accounts kept on this computer couldn't be read: The secret call failed.");
     assert.deepEqual([before, waiting.entries(), waiting.appWindows.activeCallsOf("onChanged").length], [[[[1, null, null]], 2],
       [[1, mona.login, "dev.azure.com/fabrikam"], [2, hubot.login, "dev.azure.com/contoso"]], 0]);
   });
@@ -761,12 +761,13 @@ describe("AzureAccounts", () => {
     const readFailure: unknown = await refusing.accounts.restoreAsync().then(() => null, (t: unknown) => t);
     const broken = new Rig();
     broken.keep([mona, hubot]);
+    broken.store.values.delete("git-azure-devops.signIn");
     vi.spyOn(JsonReader, "parseValue").mockImplementationOnce(() => {
       throw unexpected;
     });
     const parseFailure: unknown = await broken.accounts.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([readFailure, parseFailure, refusing.changes, broken.changes, FakeAzure.linesOf(refusing.log)], [unexpected, unexpected, [], [], []]);
+    assert.deepEqual([readFailure, parseFailure, refusing.changes, broken.changes, FakeAzure.linesOf(refusing.log)], [unexpected, unexpected, ["1 SignedOut"], ["1 SignedOut"], []]);
   });
 
   it("logs a restore that fails unexpectedly once a window connects", async () => {

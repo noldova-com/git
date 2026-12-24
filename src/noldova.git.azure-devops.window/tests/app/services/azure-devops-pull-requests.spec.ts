@@ -295,6 +295,34 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     expect(await Reads.branchAsync(host, "export-notes", GitPullRequestsState.SignedOut)).toEqual(GitBranchPullRequest.signedOut());
   });
 
+  it("keeps the lists and a branch's answer reading, saying nobody is signed out, while the system's keyring is silent, and says it once the keyring answers", async () => {
+    const host = new Host();
+    AzureDevOpsAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+    host.requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.restoring().toJson(), HostSignIn.signedOut().toJson());
+    host.requests.otherwise(AzureDevOpsNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson())
+      .otherwise(AzureDevOpsNames.readReviewRequestsMethod, HostReviewRequestList.signedOut().toJson())
+      .otherwise(AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson())
+      .otherwise(AzureDevOpsNames.readPullRequestHeadsMethod, HostPullRequestHeads.signedOut().toJson());
+    const list = host.pullRequests.listFor(FOLDER, remote);
+    const reviews = host.pullRequests.reviewsFor(remote);
+    const branch = host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD);
+    host.pullRequests.refresh(FOLDER, remote);
+    host.pullRequests.refreshReviews(remote);
+    host.pullRequests.refreshBranch(FOLDER, remote, "export-notes", HEAD);
+    const stacks = host.pullRequests.stackListFor(FOLDER, remote);
+    await host.requests.askedAsync(5);
+    await Promise.allSettled(host.requests.answered);
+    const waiting = [list(), reviews(), branch(), stacks()];
+
+    AzureDevOpsAccountList.show(host.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]));
+    host.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
+    for (const answer of [list, reviews, stacks])
+      await Host.untilAsync(answer, GitPullRequestsState.SignedOut);
+    await Reads.untilAsync(branch, GitPullRequestsState.SignedOut);
+
+    expect(waiting).toEqual([GitPullRequestList.reading([]), GitPullRequestList.reading([]), GitBranchPullRequest.reading(null), GitPullRequestList.reading([])]);
+  });
+
   it("reads a fabrikam branch's pull request only while an account is signed in to fabrikam, though the first is signed in to contoso", async () => {
     const contoso: HostAccountEntry = new HostAccountEntry(1, HostSignIn.fromJson(signedIn), "dev.azure.com/contoso");
     const lee: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("lee@example.com", null, null, [])), "dev.azure.com/fabrikam");

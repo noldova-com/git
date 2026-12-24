@@ -361,6 +361,20 @@ describe("AzureDevOpsWorkItemComponent", () => {
     expect([before, page.ids.length]).toEqual([[[], false], 6]);
   });
 
+  it.each([["fabrikam/Sample%20Project"], [""]])("says it waits for the system's keyring, offering no sign-in, and shows what it reads by itself once the keyring answers, for the instance '%s'",
+    async instance => {
+      const page = new Page().answerMine();
+      AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+      await page.openAsync(instance);
+      const waiting: readonly unknown[] = [page.text, page.texts("nol-git-azure-devops-work-item button")];
+
+      AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1,
+        HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, [])), "dev.azure.com/fabrikam")]));
+      await Wait.until(() => expect(page.text).not.toContain("keyring"));
+
+      expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept.", []]);
+    });
+
   it("reads the work items again when an added account signs in or out, but not when only the first account's entry changes", async () => {
     const page = new Page().answerMine();
     await page.openAsync();
