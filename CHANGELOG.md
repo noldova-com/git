@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.66
+
+- A link to a branch on GitHub shows as a link reference with a card: the branch's name, its latest commit, and its newest open pull request in the same repository. The hosting protocol has `ReferenceKind.Branch`, `HostBranch` and `git-github.readBranch`; a `Record` over `ReferenceKind` must cover the new kind (#788).
+- The chips in view of issues, pull requests, work items and runs are read again when the window takes the focus, and on GitHub also when an event names the pull request, so a merged pull request no longer stays "Open". Each chip is read at most once a minute, through the new `git-github.readReferences` and `git-azure-devops.readReferences` (#781, #782).
+- A branch shows only its own pull request, never one from a fork's branch of the same name, on GitHub and on Azure DevOps (#793, #794).
+- Switch to branch is off for a pull request from a fork. `headBranch` of `HostPullRequestRow` and `GitPullRequestRow` names a fork's branch with its fork, such as `octocat/hello-world:fix-bug` (#799).
+- On a GitHub Enterprise server, every link of a card opens on that server, never on github.com (#798).
+- Git's dialogs show Cancel on the left and the main button on the right (#778).
+- `git-github.readRunDetail` reads a GitHub Actions run with its jobs and their steps, as `HostRunDetail`, `HostRunJob` and `HostRunStep` (#801).
+- `HostPullRequestHeads.defaultBranch` names the repository's default branch when the host gives it with the list (#787).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.74 instead of 0.0.71, and the three modules need Noldova Desktop 0.0.74 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.74 instead of 0.0.71 and on the UI kit, `@noldova/ui.components.angular`, 0.0.118 instead of 0.0.115 (#777, #785, #780, #797).
+
 ## 0.0.65
 
 - `@noldova/git` takes `@noldova/checkpoints.protocol` 0.0.22 instead of 0.0.21, so an app can use it together with Checkpoints 0.0.22 (#771).
