@@ -1,0 +1,77 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--nol-radius-medium);
+  background-color: var(--nol-code);
+}
+
+.note {
+  display: flex;
+  gap: var(--nol-space-2);
+  align-items: center;
+  padding: var(--nol-space-2) var(--nol-space-3);
+  color: var(--nol-text-muted);
+}
+
+.note.above {
+  padding-bottom: 0;
+}
+
+.note-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.whole {
+  padding-block: 0.375rem;
+}
+
+.long {
+  height: 30rem;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--nol-space-3);
+  min-height: 1.125rem;
+  padding-inline-end: var(--nol-space-3);
+  font-family: var(--nol-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.line.unnumbered {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-start: var(--nol-space-3);
+}
+
+.line.error {
+  background-color: var(--nol-error-background);
+}
+
+.line.error .text {
+  color: var(--nol-error);
+}
+
+.number {
+  color: var(--nol-text-faint);
+  text-align: end;
+  user-select: none;
+}
+
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
