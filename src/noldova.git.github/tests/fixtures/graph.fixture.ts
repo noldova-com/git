@@ -61,8 +61,8 @@ export class Graph {
     return HostPullRequestBatchEntry.failed(failure, until);
   }
 
-  public static from(number: number, login: string | null): Fields {
-    return { number, headRepositoryOwner: login === null ? null : { login } };
+  public static from(number: number, repository: string | null): Fields {
+    return { number, headRepository: repository === null ? null : { nameWithOwner: repository } };
   }
 
   public static numbers(...nodes: readonly Fields[]): Fields {
@@ -70,7 +70,7 @@ export class Graph {
   }
 
   public static page(cursor: string | null, ...nodes: readonly Fields[]): Fields {
-    return { owner: { login: "Octocat" }, pullRequests: { pageInfo: { hasNextPage: cursor !== null, endCursor: cursor }, nodes } };
+    return { nameWithOwner: "octocat/hello-world", pullRequests: { pageInfo: { hasNextPage: cursor !== null, endCursor: cursor }, nodes } };
   }
 
   public static answer(...places: readonly (Fields | null)[]): Response {

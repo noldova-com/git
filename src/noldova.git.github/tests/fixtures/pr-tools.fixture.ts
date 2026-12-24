@@ -27,8 +27,8 @@ import { ServedTools } from "./served-tools.fixture.ts";
 export const folder = "/home/monalisa/hello-world";
 export const user = { login: "octocat", avatar_url: "https://avatars.githubusercontent.com/u/583231" };
 export const pull = { number: 2, title: "Fix the bug", state: "open", draft: false, merged_at: null, html_url: "https://github.com/octocat/hello-world/pull/2",
-  user, created_at: "2026-11-01T10:00:00Z", comments: 1, additions: 10, deletions: 3, changed_files: 2, head: { ref: "fix-bug", sha: HEAD },
-  base: { ref: "main" } };
+  user, created_at: "2026-11-01T10:00:00Z", comments: 1, additions: 10, deletions: 3, changed_files: 2,
+  head: { ref: "fix-bug", sha: HEAD, repo: { full_name: "octocat/hello-world" } }, base: { ref: "main", repo: { full_name: "octocat/hello-world" } } };
 export const draft: JsonObject = { title: "Fix the bug", base: "main", body: "Fixes #1.", draft: true };
 
 export class PrToolsRig {

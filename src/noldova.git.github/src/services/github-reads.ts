@@ -93,10 +93,11 @@ export class GitHubReads {
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
       const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal, query.isFresh);
-      const first: JsonReader | undefined = Object.isNull(list) ? undefined : GitHubApi.read(() => list.readObjectArray(Resources.itemsField))[0];
-      if (Object.isUndefined(first))
+      const own: JsonReader | undefined = GitHubApi.read(() => list?.readObjectArray(Resources.itemsField)
+        .find(t => GitHubReads.headBranchOf(t.readObject(Resources.headField), t.readObject(Resources.baseField)) === query.branch));
+      if (Object.isUndefined(own))
         return none;
-      return await this.readPullAnswerAsync(repository, GitHubApi.read(() => first.readInteger(Resources.numberField)), query.headCommit, token, signal,
+      return await this.readPullAnswerAsync(repository, GitHubApi.read(() => own.readInteger(Resources.numberField)), query.headCommit, token, signal,
         query.isFresh);
     });
     return this.tokens.holds(token) ? answer : none;
