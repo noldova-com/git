@@ -15,7 +15,8 @@
       "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken", "git-github.readRepositories",
-      "git-github.searchRepositories", "git-github.readRun", "git-github.readRunDetail", "git-github.readCommit", "git-github.followPullRequests"],
+      "git-github.searchRepositories", "git-github.readRun", "git-github.readRunDetail", "git-github.readCommit", "git-github.readBranch",
+      "git-github.followPullRequests"],
     "events": ["git-github.signInChanged", "git-github.accountsChanged", "git-github.pullRequestsChanged", "git-github.livePullRequestsChanged"],
     "tools": ["git_github_read", "git_github_pr_checks", "git_github_pr_create"]
   }

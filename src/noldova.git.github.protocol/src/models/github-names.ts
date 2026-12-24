@@ -33,6 +33,7 @@ export class GitHubNames {
   public static readonly readRunMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readRunMethod);
   public static readonly readRunDetailMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readRunDetailMethod);
   public static readonly readCommitMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readCommitMethod);
+  public static readonly readBranchMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readBranchMethod);
   public static readonly readPullRequestMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestMethod);
   public static readonly readPullRequestThreadsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestThreadsMethod);
   public static readonly readCommitPullRequestMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readCommitPullRequestMethod);

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { HostActivityReference, type HostReference, type ReferenceKind } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, type HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources.ts";
 
@@ -21,7 +21,13 @@ export class GitHubReferenceLink {
   }
 
   public get key(): string {
-    return GitHubReferenceLink.keyOf(this.reference).toLowerCase();
+    return GitHubReferenceLink.readKeyOf(this.reference);
+  }
+
+  public static readKeyOf(reference: HostReference | HostActivityReference): string {
+    if (!(reference instanceof HostActivityReference) || reference.kind !== ReferenceKind.Branch)
+      return GitHubReferenceLink.keyOf(reference).toLowerCase();
+    return `${GitHubReferenceLink.keyOf(reference).slice(0, -reference.id.length).toLowerCase()}${reference.id}`;
   }
 
   public static keyOf(reference: HostReference | HostActivityReference): string {

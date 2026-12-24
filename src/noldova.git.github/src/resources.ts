@@ -278,9 +278,9 @@ export class Resources {
   public static readonly runJobsPageSize: number = 100;
   public static readonly commitFilesPageSize: number = 300;
   public static readonly reviewsPageSize: number = 100;
+  public static readonly branchPullsPageSize: number = 100;
   public static readonly commentsPageSize: number = 100;
   public static readonly commitPullsPageSize: number = 100;
-  public static readonly branchPullsPageSize: number = 100;
   public static readonly newestCommentsCount: number = 100;
   public static readonly approvedReview: string = "APPROVED";
   public static readonly changesRequestedReview: string = "CHANGES_REQUESTED";
@@ -495,6 +495,18 @@ export class Resources {
 
   public static formatCommitPath(commit: string): string {
     return `commits/${commit}`;
+  }
+
+  public static formatBranchPath(branch: string): string {
+    return `branches/${branch}`;
+  }
+
+  public static formatOpenBranchPullsPath(head: string): string {
+    return `${Resources.pullsPath}?head=${head}&state=open&per_page=${Resources.branchPullsPageSize}`;
+  }
+
+  public static formatBranchPage(host: string, repository: string, branch: string): string {
+    return `https://${host}/${repository}/tree/${branch}`;
   }
 
   public static formatRunPath(id: string): string {

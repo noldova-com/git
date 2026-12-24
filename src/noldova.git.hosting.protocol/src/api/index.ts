@@ -38,6 +38,7 @@ export { HostAccountEntry } from "../models/host-account-entry.ts";
 export { HostAccountList } from "../models/host-account-list.ts";
 export { HostActivityReference } from "../models/host-activity-reference.ts";
 export { HostAvatar } from "../models/host-avatar.ts";
+export { HostBranch } from "../models/host-branch.ts";
 export { HostBuild } from "../models/host-build.ts";
 export { HostCapabilities } from "../models/host-capabilities.ts";
 export { HostChanges } from "../models/host-changes.ts";

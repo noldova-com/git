@@ -4,7 +4,7 @@ The GitHub module's window part ships these files from other projects, unchanged
 
 ## Primer Octicons 19.42.0
 
-The icons in `src/resources.ts`, its `*Octicon` members, are the 16px `git-pull-request`, `git-pull-request-draft`, `git-merge`, `git-pull-request-closed`, `issue-opened`, `issue-closed`, `skip`, `check-circle-fill`, `x-circle-fill`, `dot-fill`, `clock` and `mark-github` icons of `@primer/octicons` 19.42.0, from https://github.com/primer/octicons.
+The icons in `src/resources.ts`, its `*Octicon` members, are the 16px `git-pull-request`, `git-pull-request-draft`, `git-merge`, `git-pull-request-closed`, `issue-opened`, `issue-closed`, `skip`, `check-circle-fill`, `x-circle-fill`, `dot-fill`, `clock`, `git-commit`, `git-branch` and `mark-github` icons of `@primer/octicons` 19.42.0, from https://github.com/primer/octicons.
 The `mark-github` icon is GitHub's logo, which GitHub's logo policy at https://github.com/logos also governs.
 
 ```

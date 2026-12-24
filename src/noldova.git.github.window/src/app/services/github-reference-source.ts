@@ -11,7 +11,7 @@ import { computed, type Signal, type WritableSignal, signal } from "@angular/cor
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, type HostAccountList, HostActivityReference, HostCommit, HostItem, type HostReference, HostRun, HostSignIn, ReferenceKind,
+import { CheckState, type HostAccountList, HostActivityReference, HostBranch, HostCommit, HostItem, type HostReference, HostRun, HostSignIn, ReferenceKind,
   ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkReference, LinkReferenceMatch } from "@noldova/ui.components.angular";
@@ -20,6 +20,7 @@ import { Resources } from "../../resources.ts";
 import type { IGitHubHome } from "../interfaces/i-github-home.ts";
 import type { GitHubHome } from "../models/github-home.ts";
 import type { GitHubLook } from "../models/github-look.ts";
+import type { GitHubReferenceLink } from "../models/github-reference-link.ts";
 import { GitHubReferenceRead } from "../models/github-reference-read.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubHomeReferences } from "./github-home-references.ts";
@@ -83,8 +84,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
 
   public find(url: string): Signal<LinkReference | null> | null {
     const link = GitHubReferenceLinks.ofAnyServer(url);
-    const look = Object.isNull(link) ? null : GitHubReferenceSource.pendingLookOf(link.kind);
-    if (Object.isNull(link) || Object.isNull(look))
+    if (Object.isNull(link))
       return null;
     const known = this.reads.get(link.key);
     if (!Object.isUndefined(known)) {
@@ -93,7 +93,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
       return known.item;
     }
     const isSignedIn: boolean = this.isSignedIn(link.reference.place);
-    const read = new GitHubReferenceRead(link.reference, GitHubReferenceLooks.pendingOf(link, look), isSignedIn);
+    const read = new GitHubReferenceRead(link.reference, GitHubReferenceSource.pendingOf(link), isSignedIn);
     this.reads.set(link.key, read);
     this.forgetOldest();
     if (isSignedIn)
@@ -148,6 +148,11 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
         this.followPlace(place, this.isSignedIn(place));
     if (before.size !== names.size || [...names].some(t => !before.has(t)))
       this.readHomesAgain();
+  }
+
+  private static pendingOf(link: GitHubReferenceLink): LinkReference | null {
+    const look = GitHubReferenceSource.pendingLookOf(link.kind);
+    return Object.isNull(look) ? null : GitHubReferenceLooks.pendingOf(link, look);
   }
 
   private static pendingLookOf(kind: ReferenceKind): GitHubLook | null {
@@ -265,7 +270,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     }
   }
 
-  private async readAnswerAsync(reference: HostReference | HostActivityReference): Promise<HostItem | HostRun | HostCommit | null> {
+  private async readAnswerAsync(reference: HostReference | HostActivityReference): Promise<HostItem | HostRun | HostCommit | HostBranch | null> {
     if (!(reference instanceof HostActivityReference)) {
       const item = await this.context.requestAsync(GitHubNames.readReferenceMethod, reference.toJson());
       return Object.isNull(item) ? null : HostItem.fromJson(item);
@@ -273,6 +278,10 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     if (reference.kind === ReferenceKind.Commit) {
       const commit = await this.context.requestAsync(GitHubNames.readCommitMethod, reference.toJson());
       return Object.isNull(commit) ? null : HostCommit.fromJson(commit);
+    }
+    if (reference.kind === ReferenceKind.Branch) {
+      const branch = await this.context.requestAsync(GitHubNames.readBranchMethod, reference.toJson());
+      return Object.isNull(branch) ? null : HostBranch.fromJson(branch);
     }
     const run = await this.context.requestAsync(GitHubNames.readRunMethod, reference.toJson());
     return Object.isNull(run) ? null : HostRun.fromJson(run);

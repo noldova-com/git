@@ -56,10 +56,26 @@ describe("HostActivityReference", () => {
         { name: "HostingArgumentException", parameterName: "id", message: "The argument id is invalid: expected a commit hash of 7 to 40 lowercase hexadecimal digits." }, id);
   });
 
+  it("names a branch by its name, slashes, case and signs kept, and writes it after the repository and a colon", () => {
+    const names: readonly string[] = ["main", "feature/greeting", "Feature/Greeting", "fix/#7", "50%", "a.b", "a-", "@a", "lock", "a.lockb", "über/ß"];
+
+    for (const name of names) {
+      const branch: HostActivityReference = new HostActivityReference("git-github", "team", "repo", ReferenceKind.Branch, name);
+      assert.deepEqual([branch.id, branch.text, HostActivityReference.fromJson(branch.toJson())], [name, `team/repo:${name}`, branch], name);
+    }
+  });
+
+  it("refuses a branch's name Git doesn't allow, above all one that leaves its place in an address, naming the parameter", () => {
+    for (const id of ["", "..", "a/../b", "a..b", ".", ".a", "a/.b", "/a", "a/", "a//b", "a.", "-a", "@", "a@{1}", "a.lock", "a.lock/b", "a b", "a\tb", "a\nb",
+      "a\u007f", "a~", "a^", "a:b", "a?", "a*", "a[", "a\\b", "a\ud800"])
+      assert.throws(() => new HostActivityReference("git-github", "team", "repo", ReferenceKind.Branch, id),
+        { name: "HostingArgumentException", parameterName: "id", message: "The argument id is invalid: expected a branch's name as Git allows it." }, id);
+  });
+
   it("refuses an issue's or a pull request's kind, naming the parameter", () => {
     for (const kind of [ReferenceKind.Issue, ReferenceKind.PullRequest])
       assert.throws(() => new HostActivityReference("git-github", "team", "repo", kind, "7"),
-        { name: "HostingArgumentException", parameterName: "kind", message: "The argument kind is invalid: expected Run or Commit, the kinds of a run or commit reference." }, kind);
+        { name: "HostingArgumentException", parameterName: "kind", message: "The argument kind is invalid: expected Run, Commit or Branch, the kinds of a run, commit or branch reference." }, kind);
   });
 
   it("refuses a blank host, an owner or repository outside a host's names and a place with a scheme, naming the parameter", () => {

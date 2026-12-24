@@ -92,6 +92,27 @@ describe("GitHubReferenceLinks", () => {
     expect(GitHubReferenceLinks.of("https://github.com/octocat/hello-world/actions/runs/7")?.reference).toBeInstanceOf(HostActivityReference);
   });
 
+  it("reads the whole address after tree as a branch's name, slashes, case and signs kept, on github.com or a server's place", () => {
+    expect([
+      read("https://github.com/Octocat/hello-world/tree/main"),
+      read("https://github.com/octocat/hello-world/tree/Feature/greeting/?tab=readme-ov-file#usage"),
+      read("https://github.com/octocat/hello-world/tree/fix/%237%2Fa"),
+      placed("https://ghe.example.com/example-owner/example-repository/tree/main/src")
+    ]).toEqual([
+      ["git-github", "Octocat", "hello-world", "main", ReferenceKind.Branch, "Octocat/hello-world:main", "octocat/hello-world branch main"],
+      ["git-github", "octocat", "hello-world", "Feature/greeting", ReferenceKind.Branch, "octocat/hello-world:Feature/greeting",
+        "octocat/hello-world branch Feature/greeting"],
+      ["git-github", "octocat", "hello-world", "fix/#7/a", ReferenceKind.Branch, "octocat/hello-world:fix/#7/a", "octocat/hello-world branch fix/#7/a"],
+      ["ghe.example.com", "example-owner", "example-repository", "main/src", ReferenceKind.Branch,
+        "ghe.example.com/example-owner/example-repository branch main/src"]
+    ]);
+  });
+
+  it("leaves a tree's address without a name, with one Git doesn't allow or with a broken escape, and a file's address a plain link", () => {
+    expect(["tree", "tree/", "tree//main", "tree/main//", "tree/a%20b", "tree/a..b", "tree/%2e%2e%2fissues", "tree/%", "tree/%ff", "blob/main/README.md", "trees/main"]
+      .map(t => read(`https://github.com/octocat/hello-world/${t}`))).toEqual(new Array(11).fill(null));
+  });
+
   it("leaves a run's or a commit's address that isn't one a plain link: no id, a bad id, a job without its id, another page or a short or long hash", () => {
     expect([
       "https://github.com/octocat/hello-world/actions",
