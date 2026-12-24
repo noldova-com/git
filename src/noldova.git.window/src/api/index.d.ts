@@ -448,7 +448,8 @@ export declare class GitPullRequestRow {
   public readonly failing: number;
   /** Its checks that still run or wait. */
   public readonly pending: number;
-  /** The branch it merges from, without refs/heads/, such as "feature/sign-in"; the workspace page shows the pull request of a repository's current branch. */
+  /** The branch it merges from, without refs/heads/, such as "feature/sign-in"; the workspace page shows the pull request of a repository's current branch.
+   * A fork's branch is named with the fork, as "octocat/hello-world:feature/sign-in", so it never counts as the repository's own and can't be switched to. */
   public readonly headBranch: string;
   /**
    * The branch it merges into, without refs/heads/, such as "main", or `null` when the host didn't say; the workspace page shows a pull request

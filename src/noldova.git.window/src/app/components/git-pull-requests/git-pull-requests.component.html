@@ -33,7 +33,7 @@ LICENSE file in the root directory of this source tree.
           </button>
           <ng-template #pullRequestMenu>
             <nol-menu>
-              <button nol-menu-item data-action="switch" [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="!canSwitch() || row.headBranch === current()"
+              <button nol-menu-item data-action="switch" [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="!canSwitchTo(row)"
                 (triggered)="switchTo.emit(row.headBranch)"></button>
               <nol-menu-separator />
               <button nol-menu-item data-action="open" [label]="resources.openInBrowserLabel" [icon]="resources.openLinkIcon" (triggered)="openInBrowser(row)"></button>

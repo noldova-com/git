@@ -415,7 +415,7 @@ export class AzureReads {
         const item: HostItem = this.noted(query.host, query.path, AzureApi.read(() => AzureReads.itemOf(repository.organization, pull)));
         const checks: readonly HostCheck[] = await this.readChecksAsync(item, pull, token, signal);
         return HostPullRequestRow.of(item.reference, item.title, item.url, item.state === ReferenceState.Draft,
-          AzureReads.votesOf(pull).filter(t => t > 0).length, checks, AzureApi.read(() => AzureReads.branchOf(pull.readString(Resources.sourceRefNameField))),
+          AzureReads.votesOf(pull).filter(t => t > 0).length, checks, AzureApi.read(() => AzureReads.headBranchOf(pull)),
           AzureApi.read(() => AzureReads.branchOf(pull.readString(Resources.targetRefNameField))));
       }));
       return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);

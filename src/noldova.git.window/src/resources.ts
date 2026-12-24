@@ -697,6 +697,7 @@ export class Resources {
   };
   public static readonly pullRequestsLabel: string = "Pull requests";
   public static readonly shownPullRequests: number = 20;
+  public static readonly forkBranchMark: string = ":";
   public static readonly pullRequestsReading: string = "Reading pull requests…";
   public static readonly goToLine: string = "Go to line";
   public static readonly commentsTitle: string = "Comments";
