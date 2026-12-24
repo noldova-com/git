@@ -61,7 +61,7 @@ describe("GitBulkPushDialogComponent", () => {
 
     expect([dialog.texts(".nol-dialog-title"), dialog.texts("li"), dialog.texts("button[nolDialogAction]")]).toEqual([["Push feature/kit?"],
       ["ui: feature/kit to origin/feature/kit on github.com/example-owner/ui", "notes: feature/kit to nas/feature/kit", "local: feature/kit to origin/feature/kit"],
-      ["Push", "Cancel"]]);
+      ["Cancel", "Push"]]);
     expect(dialog.texts(".text")[0]).toMatch(/^Each push sends the branch to its upstream/u);
   });
 

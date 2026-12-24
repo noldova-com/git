@@ -57,7 +57,7 @@ describe("GitSwitchMergeDialogComponent", () => {
     const dialog: Dialog = new Dialog(drop);
 
     expect([dialog.texts(".nol-dialog-title"), dialog.texts(".text"), dialog.texts("button[nolDialogAction]")]).toEqual([["Switch and merge?"],
-      ["Git first switches to release, then merges feature/kit into it. You stay on release afterwards."], ["Switch and merge", "Cancel"]]);
+      ["Git first switches to release, then merges feature/kit into it. You stay on release afterwards."], ["Cancel", "Switch and merge"]]);
   });
 
   it("answers true for Switch and merge, and false for Cancel and for Close", () => {

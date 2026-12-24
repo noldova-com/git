@@ -14,6 +14,6 @@ LICENSE file in the root directory of this source tree.
   } @else {
     <p class="text">{{ untracked() ? resources.formatDiscardUntracked(path(), undoable()) : resources.formatDiscardTracked(path(), undoable()) }}</p>
   }
-  <button nol-button nolDialogAction type="button" class="discard" (click)="answered.emit(true)">{{ resources.discardLabel }}</button>
-  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="discard" (click)="answered.emit(true)">{{ resources.discardLabel }}</button>
 </nol-dialog>

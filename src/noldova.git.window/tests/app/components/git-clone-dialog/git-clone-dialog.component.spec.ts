@@ -340,15 +340,16 @@ describe("GitCloneDialogComponent", () => {
     expect([context.callsOf("postNotificationAsync"), dialog.has("nol-progress"), dialog.answers]).toEqual([[], false, []]);
   });
 
-  it("answers nothing on Cancel or on closing while no clone runs, sending no cancel", () => {
+  it("shows Cancel before Clone, and answers nothing on Cancel or on closing while no clone runs, sending no cancel", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     new Requests(context, {});
     const first: Opened = open(context);
+    const actions: readonly string[] = first.texts(".nol-dialog-actions > button");
     first.click(".cancel");
     const second: Opened = open(context);
     second.click(".nol-dialog-close");
 
-    expect([first.answers, second.answers, context.callsOf("requestAsync")]).toEqual([[null], [null], []]);
+    expect([actions, first.answers, second.answers, context.callsOf("requestAsync")]).toEqual([["Cancel", "Clone"], [null], [null], []]);
   });
 
   it("cancels a running clone when closed and answers nothing, not the folder it then finishes, logging a cancel that fails", async () => {

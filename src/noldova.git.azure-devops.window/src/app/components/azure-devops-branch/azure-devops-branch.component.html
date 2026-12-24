@@ -52,11 +52,9 @@ LICENSE file in the root directory of this source tree.
       <p class="nol-git-azure-devops-branch-failure" role="alert">{{ message }}</p>
     }
   </div>
-  <ng-container ngProjectAs="[nolDialogAction]">
-    <button nol-button nolDialogAction type="button" class="nol-git-azure-devops-branch-cancel" [variant]="secondary" [disabled]="isBusy()" (click)="close()">
-      {{ resources.cancel }}
-    </button>
-    <button nol-button nolDialogAction type="button" class="nol-git-azure-devops-branch-create" [disabled]="isBusy() || !hasName() || !isRead()"
-      (click)="createAsync()">{{ resources.createBranch }}</button>
-  </ng-container>
+  <button nol-button nolDialogAction="cancel" type="button" class="nol-git-azure-devops-branch-cancel" [variant]="secondary" [disabled]="isBusy()" (click)="close()">
+    {{ resources.cancel }}
+  </button>
+  <button nol-button nolDialogAction="main" type="button" class="nol-git-azure-devops-branch-create" [disabled]="isBusy() || !hasName() || !isRead()"
+    (click)="createAsync()">{{ resources.createBranch }}</button>
 </nol-dialog>

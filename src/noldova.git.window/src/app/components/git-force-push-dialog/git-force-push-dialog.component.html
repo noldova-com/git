@@ -8,6 +8,6 @@ LICENSE file in the root directory of this source tree.
 
 <nol-dialog [title]="resources.forcePushTitle" (dismissed)="answered.emit(false)">
   <p class="text">{{ text() }}</p>
-  <button nol-button nolDialogAction type="button" class="force" (click)="answered.emit(true)">{{ resources.forcePushLabel }}</button>
-  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="force" (click)="answered.emit(true)">{{ resources.forcePushLabel }}</button>
 </nol-dialog>

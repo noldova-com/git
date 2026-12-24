@@ -56,7 +56,7 @@ describe("GitForcePushDialogComponent", () => {
 
     expect([dialog.texts(".nol-dialog-title"), dialog.texts(".text"), dialog.texts("button[nolDialogAction]")]).toEqual([["Force push with lease?"],
       ["This replaces the commits origin/feature/kit has that feature/kit doesn't with feature/kit's, only while origin/feature/kit still points at 0123456, "
-        + "as the last fetch saw it. If anyone pushed since, the remote refuses it and nothing changes."], ["Force push", "Cancel"]]);
+        + "as the last fetch saw it. If anyone pushed since, the remote refuses it and nothing changes."], ["Cancel", "Force push"]]);
   });
 
   it("answers true for Force push and false for Cancel", () => {
