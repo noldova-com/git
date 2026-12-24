@@ -269,7 +269,7 @@ describe("GitHubAccountsComponent", () => {
     page.context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(kim).toJson());
     await page.settleAsync();
 
-    const banner = ["Added and chosen accounts last only until the app closes.", "Unlock the system's keyring, then restart the app."];
+    const banner = ["The app can't save changes to your accounts. They last only until it closes.", "Unlock the system's keyring, then restart the app."];
     expect([shown, page.texts("[role=alert]")]).toEqual([[banner, banner], []]);
   });
 });

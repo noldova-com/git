@@ -125,7 +125,7 @@ export class Resources {
   public static readonly signOut: string = "Sign out";
   public static readonly signOutIcon: IconName = "logout";
   public static readonly failureIcon: IconName = "error";
-  public static readonly accountsNotKept: string = "Added and chosen accounts last only until the app closes.";
+  public static readonly accountsNotKept: string = "The app can't save changes to your accounts. They last only until it closes.";
   public static readonly signedIn: string = "Signed in on this computer";
   public static readonly signInUnanswered: string = "Azure DevOps' sign-in didn't answer.";
   public static readonly linkNotOpened: string = "The page couldn't be opened.";

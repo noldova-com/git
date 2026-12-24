@@ -55,7 +55,7 @@ export class Resources {
   public static readonly signOutIcon: IconName = "logout";
   public static readonly manageAccess: string = "Manage access on GitHub";
   public static readonly failureIcon: IconName = "error";
-  public static readonly accountsNotKept: string = "Added and chosen accounts last only until the app closes.";
+  public static readonly accountsNotKept: string = "The app can't save changes to your accounts. They last only until it closes.";
   public static readonly repositoryScope: string = "repo";
   public static readonly withRepositories: string = "Signed in on this computer · access to your repositories";
   public static readonly withoutRepositories: string = "Signed in on this computer · no access to your repositories";

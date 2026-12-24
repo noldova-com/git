@@ -109,7 +109,7 @@ describe("GitHubEnterpriseComponent in the kit's look", () => {
     const root: HTMLElement = fixture.nativeElement;
     const banner = one(root, ".nol-git-github-banner");
 
-    expect([...root.querySelectorAll(".nol-git-github-banner-text > span")].map(t => t.textContent?.trim())).toEqual(["Added and chosen accounts last only until the app closes.",
+    expect([...root.querySelectorAll(".nol-git-github-banner-text > span")].map(t => t.textContent?.trim())).toEqual(["The app can't save changes to your accounts. They last only until it closes.",
       "Unlock the system's keyring, then restart the app."]);
     AppearanceFixture.expectPixels(banner.left, one(root, ".nol-git-github-account").left);
     expect(banner.top).toBeGreaterThan(all(root, "button").at(-1)?.bottom ?? Number.NaN);

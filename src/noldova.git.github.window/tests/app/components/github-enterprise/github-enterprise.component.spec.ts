@@ -349,6 +349,6 @@ describe("GitHubEnterpriseComponent", () => {
     shown.push(page.alerts);
 
     const unkept = "This computer couldn't keep the sign-in. Unlock the system's keyring, then restart the app.";
-    expect(shown).toEqual([[unkept], [unkept, "Added and chosen accounts last only until the app closes. Restart the app, then try again."], [unkept]]);
+    expect(shown).toEqual([[unkept], [unkept, "The app can't save changes to your accounts. They last only until it closes. Restart the app, then try again."], [unkept]]);
   });
 });

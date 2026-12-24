@@ -109,7 +109,7 @@ describe("AzureDevOpsAccountsComponent in the kit's look", () => {
     const sections = all(root, ".nol-git-azure-devops-setting").map(t => t.getBoundingClientRect());
     const buttons = all(root, "button").map(t => t.getBoundingClientRect());
 
-    expect(all(root, ".nol-git-azure-devops-banner-text > span").map(t => t.textContent?.trim())).toEqual(["Added and chosen accounts last only until the app closes.", notKept]);
+    expect(all(root, ".nol-git-azure-devops-banner-text > span").map(t => t.textContent?.trim())).toEqual(["The app can't save changes to your accounts. They last only until it closes.", notKept]);
     AppearanceFixture.expectPixels(banner.left, buttons[0]?.left ?? Number.NaN);
     AppearanceFixture.expectPixels(banner.right - banner.left, RightEdge.contentOf(all(root, ".nol-git-azure-devops-setting")[0] ?? root) - banner.left);
     AppearanceFixture.expectPixels(sections.at(-2)?.bottom ?? Number.NaN, sections.at(-1)?.top ?? Number.NaN);
