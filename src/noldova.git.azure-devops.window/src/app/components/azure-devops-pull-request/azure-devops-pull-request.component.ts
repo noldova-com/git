@@ -28,6 +28,7 @@ import { PullOutcome } from "../../models/pull-outcome.ts";
 import { PullRequestChoice } from "../../models/pull-request-choice.ts";
 import { PullRequestClone } from "../../models/pull-request-clone.ts";
 import { PullRequestDocument } from "../../models/pull-request-document.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { TabSize } from "../../models/tab-size.ts";
 import { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { AccountEvents } from "../../services/account-events.ts";
@@ -69,6 +70,7 @@ export class AzureDevOpsPullRequestComponent {
   private readonly readAt: WritableSignal<number> = signal<number>(0);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly reference: Signal<HostReference | null> = computed(() => PullRequestDocument.referenceOf(this.instance()));
@@ -85,6 +87,7 @@ export class AzureDevOpsPullRequestComponent {
     return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
+  protected readonly isRestoring: Signal<boolean> = computed(() => this.isSignedOut() && AzureDevOpsAccountList.isRestoring(this.context));
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
   protected readonly overviewTab: PullRequestTab = PullRequestTab.Overview;

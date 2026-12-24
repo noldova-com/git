@@ -28,6 +28,17 @@ LICENSE file in the root directory of this source tree.
         </button>
       </span>
     </div>
+  } @else if (isRestoring()) {
+    <div class="nol-git-github-heading">
+      <h3 class="nol-git-github-setting-title">{{ resources.enterpriseTitle }}</h3>
+      @if (wait.note; as note) {
+        <p class="nol-git-github-setting-note">{{ note }}</p>
+      }
+    </div>
+    <div class="nol-git-github-row nol-git-github-muted nol-git-github-wait" role="status">
+      <nol-spinner [isDelayed]="true" />
+      <span>{{ wait.label }}</span>
+    </div>
   } @else {
     <div class="nol-git-github-heading">
       <h3 class="nol-git-github-setting-title">{{ resources.enterpriseTitle }}</h3>

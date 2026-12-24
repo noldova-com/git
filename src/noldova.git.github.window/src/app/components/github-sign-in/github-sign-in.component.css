@@ -39,6 +39,11 @@
   color: var(--nol-text-muted);
 }
 
+.nol-git-github-wait:has(.nol-reveal-pending),
+.nol-git-github-heading:has(+ .nol-git-github-wait .nol-reveal-pending) {
+  visibility: hidden;
+}
+
 .nol-git-github-row {
   display: flex;
   gap: var(--nol-space-2);

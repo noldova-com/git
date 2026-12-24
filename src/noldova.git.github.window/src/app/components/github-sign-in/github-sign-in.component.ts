@@ -18,6 +18,7 @@ import { FocusKeeper } from "@noldova/git.window";
 import { AvatarComponent, ButtonComponent, ButtonVariant, ClipboardWriter, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { SignInNotice } from "../../models/sign-in-notice.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { Resources } from "../../../resources.ts";
 import { AccountEvents } from "../../services/account-events.ts";
 import { SignInEvents } from "../../services/sign-in-events.ts";
@@ -38,6 +39,8 @@ export class GitHubSignInComponent implements OnInit {
   private hasOpenedCode: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
+  protected readonly states: typeof SignInState = SignInState;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly signIn: WritableSignal<HostSignIn | null> = signal<HostSignIn | null>(null);
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);

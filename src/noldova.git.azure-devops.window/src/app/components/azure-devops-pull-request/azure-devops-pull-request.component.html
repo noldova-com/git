@@ -6,7 +6,12 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (isSignedOut()) {
+@if (isRestoring()) {
+  <div class="notice wait" role="status">
+    <nol-spinner [isDelayed]="true" />
+    <span class="notice-text">{{ wait.row }}</span>
+  </div>
+} @else if (isSignedOut()) {
   <div class="notice signed-out" role="status">
     <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.signedOutIcon }}</span>
     <span class="notice-text">{{ resources.pullRequestSignedOut }}</span>

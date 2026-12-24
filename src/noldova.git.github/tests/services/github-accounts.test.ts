@@ -43,9 +43,10 @@ class Rig {
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: string[] = [];
   public readonly keptChanges: (string | null)[] = [];
+  public readonly listed: (readonly string[])[] = [];
   public readonly accounts: GitHubAccounts = new GitHubAccounts(new GitHubDeviceFlow(this.github.fetch, new GitHubAvatars(this.github.fetch, new FakeModuleLog())),
     this.secrets, this.appWindows, this.log, new GitHubApi(this.github.fetch), (id, t) => this.change(id, t),
-    () => this.keptChanges.push(this.accounts.list.notKept));
+    () => this.tell());
   private readonly waiters: { readonly count: number; readonly resolve: () => void }[] = [];
 
   public keep(logins: readonly string[], picks: readonly AccountPick[] = []): void {
@@ -87,6 +88,13 @@ class Rig {
     return this.accounts.list.accounts.map(t => t.signIn.account?.login ?? null);
   }
 
+  private tell(): void {
+    const { notKept, accounts } = this.accounts.list;
+    this.listed.push(accounts.map(t => t.signIn.state));
+    if (notKept !== (this.keptChanges.at(-1) ?? null))
+      this.keptChanges.push(notKept);
+  }
+
   private change(id: number, signIn: HostSignIn): void {
     this.changes.push(`${id} ${signIn.state}`);
     for (const waiter of this.waiters.filter(t => t.count <= this.changes.length)) {
@@ -109,12 +117,128 @@ describe("GitHubAccounts", () => {
     const readFailure: unknown = await refused.accounts.restoreAsync().then(() => null, (t: unknown) => t);
     const broken = new Rig();
     broken.keep(["octocat", "hubot"]);
+    broken.store.values.delete("git-github.signIn");
     vi.spyOn(JsonReader, "parseValue").mockImplementationOnce(() => {
       throw unexpected;
     });
     const parseFailure: unknown = await broken.accounts.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([readFailure, parseFailure, refused.changes, broken.changes, linesOf(refused.log)], [unexpected, unexpected, [], [], []]);
+    assert.deepEqual([readFailure, parseFailure, refused.changes, broken.changes, linesOf(refused.log)], [unexpected, unexpected, ["1 SignedOut"], ["1 SignedOut"], []]);
+  });
+
+  it("shows the kept sign-in as being restored while the keyring is silent, starts none over it, and goes on by itself once it answers", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const index = rig.index();
+    const release = rig.store.holdRead();
+
+    rig.accounts.restore();
+    const started = await rig.accounts.first.startAsync();
+    const whileSilent = [started.state, rig.accounts.isRestoring, rig.accounts.signedIn.length, rig.accounts.list.accounts.length, rig.github.requests.length, rig.changes.length];
+    rig.github.answer(userOf("octocat"), userOf("hubot"));
+    release();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+
+    assert.deepEqual(whileSilent, [SignInState.Restoring, true, 0, 1, 0, 0]);
+    assert.deepEqual([rig.logins(), rig.accounts.isRestoring, rig.index()], [["octocat", "hubot"], false, index]);
+  });
+
+  it.each([["another account", null], ["a GitHub Enterprise server", SERVER]])("waits for the keyring when only %s is kept, and shows it before its own sign-in is read",
+    async (_kept, server) => {
+      const rig = new Rig();
+      rig.keep(["octocat", "hubot"]);
+      rig.store.values.delete("git-github.signIn");
+      rig.store.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: server ?? "github.com", login: "hubot" }], picks: [] }));
+      const index = rig.index();
+      const states = (): unknown => [rig.accounts.isRestoring, rig.accounts.list.accounts.map(t => [t.id, t.place, t.signIn.state])];
+      const release = rig.store.holdKeptReads();
+
+      rig.accounts.restore();
+      await rig.savedAsync();
+      const started = await rig.accounts.first.startAsync();
+      const whileSilent = [started.state, states(), rig.changes.length, rig.listed.length];
+      rig.github.answer(userOf("hubot"));
+      release();
+      await rig.accounts.restored;
+      await rig.savedAsync();
+
+      assert.deepEqual(whileSilent, [SignInState.Restoring, [true, [[1, null, SignInState.Restoring]]], 0, 0]);
+      assert.deepEqual(rig.listed[0], [SignInState.Restoring, SignInState.Restoring]);
+      assert.deepEqual([states(), rig.logins(), rig.index()],
+        [[false, [[1, null, SignInState.SignedOut], [2, server, SignInState.SignedIn]]], [null, "hubot"], index]);
+    });
+
+  it("waits with the first account, which isn't kept, until the app connects and the index is read", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    rig.store.values.delete("git-github.signIn");
+    let isConnected: boolean = false;
+    rig.secrets.answer("readAsync", name => name === "git-github.accounts" && !isConnected ? Promise.reject(KeptSecrets.failure(SecretFailureReason.NotConnected))
+      : Promise.resolve(rig.store.values.get(name) ?? null));
+
+    rig.accounts.restore();
+    await rig.savedAsync();
+    const unconnected = [rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.length];
+    isConnected = true;
+    rig.github.answer(userOf("hubot"));
+    rig.appWindows.raiseChanged();
+    await rig.changedAsync(3);
+    await rig.savedAsync();
+
+    assert.deepEqual(unconnected, [[SignInState.Restoring], 0]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.filter(t => t.startsWith("1 "))],
+      [[SignInState.SignedOut, SignInState.SignedIn], ["1 SignedOut"]]);
+  });
+
+  it("keeps an added account in the list and the index when its read fails in a way nothing expects", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const index = rig.index();
+    const unexpected = new RangeError("Unexpected.");
+    rig.secrets.answer("readAsync", name => name === "git-github.account2" ? Promise.reject(unexpected) : Promise.resolve(rig.store.values.get(name) ?? null));
+    rig.github.answer(userOf("octocat"));
+
+    rig.accounts.restore();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+    await rig.accounts.pickAsync(new AccountPick("github.com", REPOSITORY, 1), new AbortController().signal);
+    await rig.savedAsync();
+
+    assert.deepEqual([rig.accounts.list.accounts.map(t => [t.id, t.signIn.state]), rig.accounts.signInOf(2).keptUnreadable],
+      [[[1, SignInState.SignedIn], [2, SignInState.SignedOut]], true]);
+    assert.deepEqual([index, rig.index()], [{ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] },
+      { accounts: [{ id: 2, host: "github.com", login: null }], picks: [{ host: "github.com", path: REPOSITORY, account: 1 }] }]);
+  });
+
+  it("writes no index while an account it names is still being read, and all of it once that is read", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const kept = rig.index();
+    const pick = new AccountPick("github.com", REPOSITORY, 1);
+    let release: () => void = () => undefined;
+    const second = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    rig.secrets.answer("readAsync", async name => {
+      if (name === "git-github.account2")
+        await second;
+      return rig.store.values.get(name) ?? null;
+    });
+    rig.github.answer(userOf("octocat"), userOf("hubot"));
+
+    rig.accounts.restore();
+    await rig.untilAsync("1 SignedIn");
+    await rig.savedAsync();
+    await rig.accounts.pickAsync(pick, new AbortController().signal);
+    await rig.savedAsync();
+    const whileRead = [rig.accounts.list.accounts.map(t => t.signIn.state), rig.index()];
+    release();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+
+    assert.deepEqual(whileRead, [[SignInState.SignedIn, SignInState.Restoring], kept]);
+    assert.deepEqual([rig.logins(), rig.index()], [["octocat", "hubot"], { accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [pick.toJson()] }]);
   });
 
   it("restores the first account once and each other account once, whatever the index repeats", async () => {
@@ -210,7 +334,7 @@ describe("GitHubAccounts", () => {
     waiting.appWindows.raiseChanged();
     await waiting.changedAsync(4);
 
-    assert.deepEqual(linesOf(refused.log)[0], "The GitHub accounts kept on this computer couldn't be read: The secret call failed.");
+    assert.deepEqual(linesOf(refused.log).at(-1), "The GitHub accounts kept on this computer couldn't be read: The secret call failed.");
     assert.deepEqual([before, waiting.logins(), waiting.appWindows.activeCallsOf("onChanged").length], [[[null], 2], ["octocat", "hubot"], 0]);
   });
 
@@ -225,7 +349,7 @@ describe("GitHubAccounts", () => {
     await rig.savedAsync();
 
     assert.deepEqual([added.id, added.signIn.state, whileWaiting], [2, SignInState.Waiting, [[1, SignInState.SignedOut], [2, SignInState.Waiting]]]);
-    assert.deepEqual([rig.accounts.list.accounts.map(t => t.id), rig.changes, rig.index()], [[1], ["2 Waiting", "2 SignedOut"], undefined]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.id), rig.changes, rig.index()], [[1], ["1 SignedOut", "2 Waiting", "2 SignedOut"], undefined]);
   });
 
   it("keeps an account added while a restore waits, its sign-in still running once the restore ends", async () => {
@@ -921,7 +1045,7 @@ describe("GitHubAccounts", () => {
       [FailureCode.Unauthorized, `${SERVER} didn't accept the token. Check that it was copied whole, hasn't expired and has the repo scope.`],
       [FailureCode.Unauthorized, `The token for ${SERVER} doesn't have the repo scope, which reading and opening pull requests needs. Create one with repo ticked.`],
       [FailureCode.Unavailable, `${SERVER} couldn't be reached. Check the server's name and the network, then connect again.`]]);
-    assert.deepEqual([rig.accounts.list.accounts.length, rig.index(), rig.changes], [1, undefined, []]);
+    assert.deepEqual([rig.accounts.list.accounts.length, rig.index(), rig.changes], [1, undefined, ["1 SignedOut"]]);
   });
 
   it("passes on a failure to read the token's user that isn't GitHub's", async () => {

@@ -22,6 +22,7 @@ import { page } from "vitest/browser";
 
 import { GitHubEnterpriseComponent } from "../../../../src/app/components/github-enterprise/github-enterprise.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
 @Component({
   selector: "nol-git-github-enterprise-body",
@@ -38,10 +39,10 @@ class DialogBodyComponent {
 const mona: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("monalisa", "Mona", null, ["repo"])), "ghe.example.com");
 const screenshots: string = "../../../../../../_build/github-window/screenshots";
 
-async function openAsync(mode: ThemeMode, chosen: string | null, hint: string | null = null): Promise<ComponentFixture<DialogBodyComponent>> {
+async function openAsync(mode: ThemeMode, chosen: string | null, hint: string | null = null, entry: HostAccountEntry = mona): Promise<ComponentFixture<DialogBodyComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
-  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([mona], undefined, hint).toJson());
+  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([entry], undefined, hint).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: GitHostAccounts.chosenAccount, useValue: chosen }] });
   const fixture = TestBed.createComponent(DialogBodyComponent);
   await fixture.whenStable();
@@ -60,6 +61,8 @@ function one(root: HTMLElement, selector: string): DOMRect {
 function all(root: HTMLElement, selector: string): DOMRect[] {
   return [...root.querySelectorAll(selector)].filter(t => t instanceof HTMLElement).map(t => t.getBoundingClientRect());
 }
+
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
 
 describe("GitHubEnterpriseComponent in the kit's look", () => {
   afterEach(() => {
@@ -90,6 +93,19 @@ describe("GitHubEnterpriseComponent in the kit's look", () => {
       }
       await page.screenshot({ path: `${screenshots}/enterprise-${mode}.png`, element: root.querySelector(".body") ?? root });
     });
+
+  it.each(waits)("sets the sign-in's wait on the title's start edge, under its note where the system may ask, once it lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
+    const fixture = await openAsync(mode, null, null, new HostAccountEntry(1, HostSignIn.restoring()));
+    const root: HTMLElement = fixture.nativeElement;
+    const start: number = one(root, ".nol-git-github-setting-title").left;
+
+    expect(await SystemFixture.revealAsync(root, ".nol-git-github-wait")).toBe(true);
+    AppearanceFixture.expectPixels(one(root, "nol-spinner").left, start);
+    const notes: readonly DOMRect[] = [...root.querySelectorAll(".nol-git-github-setting-note")].map(t => t.getBoundingClientRect());
+    expect(notes.map(t => [Math.round(t.left - start), t.bottom < one(root, "[role=status]").top])).toEqual(system === "Windows" ? [] : [[0, true]]);
+    await page.screenshot({ path: `${screenshots}/enterprise-wait-${system}-${mode}.png`, element: root.querySelector(".body") ?? root });
+  });
 
   it.each(AppearanceFixture.modes)("shows a connected account with its server under its name, and both actions on the name's start edge, in %s mode", async mode => {
     const fixture = await openAsync(mode, "2");

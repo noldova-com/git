@@ -26,6 +26,7 @@ import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-lo
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
 interface IStateColour {
@@ -140,6 +141,8 @@ function px(rem: number): number {
 function emulateForcedColorsAsync(value: string): Promise<unknown> {
   return cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value }] });
 }
+
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
 
 describe("AzureDevOpsHostRowComponent in the kit's look", () => {
   afterEach(async () => {
@@ -265,6 +268,24 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
       fixture.destroy();
       TestBed.resetTestingModule();
     }
+  });
+
+  it.each(waits)("sets the sign-in's wait on the card's insets, its spinner on the first line, once it lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
+    const fixture = await openAsync(mode, HostSignIn.restoring(), null);
+    const root: HTMLElement = fixture.nativeElement;
+    const card = find(root, ".notice").getBoundingClientRect();
+    const border = Number.parseFloat(getComputedStyle(find(root, ".notice")).borderLeftWidth);
+    const spinner = find(root, "nol-spinner").getBoundingClientRect();
+    const text = find(root, ".notice-text").getBoundingClientRect();
+    const line = Number.parseFloat(getComputedStyle(find(root, ".notice-text")).lineHeight);
+
+    expect(await SystemFixture.revealAsync(root, ".notice")).toBe(true);
+    expect(SystemFixture.linesOf(root, ".notice-text", "sign-\u2060in")).toBe(1);
+    AppearanceFixture.expectPixels(spinner.left - card.left, px(0.625) + border);
+    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + line / 2);
+    AppearanceFixture.expectPixels(card.right - text.right, px(0.625) + border);
+    await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-wait-${system}-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("sets the unanswered notice's error mark, its wrapping text and Try again on the card's insets, in %s mode", async mode => {

@@ -7,6 +7,7 @@
  */
 
 export const SignInState = {
+  Restoring: "Restoring",
   SignedOut: "SignedOut",
   Waiting: "Waiting",
   SignedIn: "SignedIn"

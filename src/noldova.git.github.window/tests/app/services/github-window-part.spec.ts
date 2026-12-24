@@ -28,6 +28,7 @@ import { GitHubPullRequests } from "../../../src/app/services/github-pull-reques
 import { GitHubWindowPart } from "../../../src/app/services/github-window-part.ts";
 import { FollowedRow } from "../../fixtures/followed-row.fixture.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../fixtures/window-failure.fixture.ts";
@@ -295,6 +296,30 @@ describe("GitHubWindowPart", () => {
     expect([context.callsOf("onEvent").map(t => t[0]), context.activeCallsOf("onEvent")]).toEqual([
       [GitHubNames.signInChangedEvent, GitHubNames.accountsChangedEvent, GitHubNames.accountsChangedEvent], []]);
     expect([whileWaiting, afterSignIn, account?.account.cards()]).toEqual([waitingCards, signedInCards, signedInCards]);
+  });
+
+  it("says on each card that it waits for the system's keyring, offering no sign-in, until the keyring answers", async () => {
+    SystemFixture.show("Linux");
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: RequestAnswers = new RequestAnswers(context);
+    const note: string = "Your sign-\u2060in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.";
+    const status: string = "Waiting for the system's keyring";
+    requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.restoring()));
+
+    await part.activateAsync(context);
+    await Wait.until(() => expect(cardsOf()).toEqual([new GitHostCard("GitHub", note, GitHostCardState.Waiting, status, "1")]));
+    const alone = enterpriseOf()?.account.cards();
+    context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, signedIn),
+      new HostAccountEntry(2, HostSignIn.restoring(), "ghe.example.com")]).toJson());
+    const added = [cardsOf(), enterpriseOf()?.account.cards()];
+    context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(signedIn));
+    const answered = enterpriseOf()?.account.cards();
+    await part.deactivateAsync();
+
+    expect(alone).toEqual([new GitHostCard("GitHub Enterprise", note, GitHostCardState.Waiting, status, null)]);
+    expect(added).toEqual([signedInCards, [new GitHostCard("ghe.example.com", note, GitHostCardState.Waiting, status, "2")]]);
+    expect(answered).toEqual([new GitHostCard("GitHub Enterprise", enterpriseNote, GitHostCardState.SignedOut, "Connect")]);
   });
 
   it("updates the repository panel's pull requests and the account's card together at once when someone signs in or out anywhere", async () => {

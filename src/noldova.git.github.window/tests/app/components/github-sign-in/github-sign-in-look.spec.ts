@@ -21,6 +21,7 @@ import { cdp, page } from "vitest/browser";
 
 import { GitHubSignInComponent } from "../../../../src/app/components/github-sign-in/github-sign-in.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
 interface ISignInState {
@@ -48,6 +49,7 @@ const account: HostAccount = new HostAccount("example-user", null, picture, ["re
 const states: readonly ISignInState[] = [
   { name: "signed-out", signIn: HostSignIn.signedOut() },
   { name: "code", signIn: HostSignIn.waiting(code) },
+  { name: "keyring", signIn: HostSignIn.restoring() },
   { name: "signed-in", signIn: HostSignIn.signedIn(account) },
   { name: "expired", signIn: HostSignIn.signedOut(SignInFailure.Expired) },
   { name: "unforgotten", signIn: HostSignIn.signedOut(SignInFailure.Unforgotten) },
@@ -131,6 +133,8 @@ function px(rem: number): number {
   return AppearanceFixture.toPixels(rem);
 }
 
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
+
 describe("GitHubSignInComponent in the kit's look", () => {
   afterEach(async () => {
     try {
@@ -161,6 +165,16 @@ describe("GitHubSignInComponent in the kit's look", () => {
 
     AppearanceFixture.expectPixels(after.left, before.left - px(0.875));
     AppearanceFixture.expectPixels(after.right, before.right + px(0.875));
+  });
+
+  it.each(waits)("says it waits for the sign-in in the system's words, once the wait lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
+    const fixture = await openAsync(mode, HostSignIn.restoring());
+    const root: HTMLElement = fixture.nativeElement;
+
+    expect(await SystemFixture.revealAsync(root, ".nol-git-github-wait")).toBe(true);
+    expect(root.querySelectorAll(".nol-git-github-setting-note").length).toBe(system === "Windows" ? 0 : 1);
+    await page.screenshot({ element: find(root, ".column"), path: `${screenshots}/sign-in-wait-${system}-${mode}.png` });
   });
 
   it.each(cases)("sets its section inside the settings column as the design does, in %s mode, %s", async (mode, name, signIn) => {

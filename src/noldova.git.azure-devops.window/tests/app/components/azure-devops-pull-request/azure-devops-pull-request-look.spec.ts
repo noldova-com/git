@@ -13,9 +13,9 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { CheckState, FileChangeKind, HostAccount, HostAvatar, HostBuild, HostChanges, HostComment, HostItem, HostPerson, HostPolicy, HostPullRequest,
+import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostBuild, HostChanges, HostComment, HostItem, HostPerson, HostPolicy, HostPullRequest,
   HostPullRequestFile, HostPullRequestFiles, HostPullRequestThreads, HostPullRequestUpdate, HostPullRequestUpdates, HostReference, HostReviewer, HostSignIn, HostThread,
-  HostWorkItemLink, HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
+  HostWorkItemLink, HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, RepositoryAccount, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -27,7 +27,9 @@ import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/righ
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent } from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
 const screenshots: string = "../../../../../../_build/azure-devops-window/screenshots";
 
@@ -118,6 +120,8 @@ function untilAsync(done: () => boolean): Promise<void> {
 function px(rem: number): number {
   return AppearanceFixture.toPixels(rem);
 }
+
+const waits = AppearanceFixture.modes.flatMap(mode => SystemFixture.names.map(system => [mode, system] as const));
 
 describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
   afterEach(() => {
@@ -332,6 +336,35 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     expect(RightEdge.missesOf(detail, RightEdge.contentOf(detail), [".section-head .add-reviewer", ".reviewer .required", ".row > [nol-icon-button]", ".row .work-state"])).toEqual([]);
     expect(RightEdge.missesOf(card, RightEdge.contentOf(card), [".card-head [nolSectionHeaderDetail]", ".policy > .small"])).toEqual([]);
     await browser.screenshot({ element: find(root, ".view"), path: `${screenshots}/pull-request-view-${mode}.png` });
+  });
+
+  it.each(waits)("says it waits for the sign-in in a notice at the page's inset, its spinner on the first line, once it lasts, in %s mode on %s", async (mode, system) => {
+    SystemFixture.show(system);
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const context = new FakeWindowPartContext();
+    AzureDevOpsAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+    new RequestAnswers(context).otherwise(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(null).toJson());
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
+      { provide: WindowPartTokens.activeDocument, useValue: signal(false) }, provideMarkdown()] });
+    const fixture = TestBed.createComponent(AzureDevOpsPullRequestComponent);
+    fixture.componentRef.setInput("instance", "fabrikam/site/752");
+    fixture.autoDetectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.display = "block";
+    root.style.width = "40rem";
+    await untilAsync(() => !Object.isNull(root.querySelector(".notice nol-spinner")));
+    await fixture.whenStable();
+    const frame: DOMRect = root.getBoundingClientRect();
+    const notice: DOMRect = boxOf(root, ".notice");
+    const spinner: DOMRect = boxOf(root, ".notice nol-spinner");
+    const text: DOMRect = boxOf(root, ".notice-text");
+
+    AppearanceFixture.expectPixels(notice.left - frame.left, notice.top - frame.top);
+    AppearanceFixture.expectPixels(frame.right - notice.right, notice.left - frame.left);
+    AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + Number.parseFloat(getComputedStyle(root.querySelector(".notice-text") ?? root).lineHeight) / 2);
+    expect(await SystemFixture.revealAsync(root, ".notice")).toBe(true);
+    expect([notice.left > frame.left, spinner.left > notice.left, text.left > spinner.right, root.querySelectorAll("button").length]).toEqual([true, true, true, 0]);
+    await browser.screenshot({ element: root, path: `${screenshots}/pull-request-wait-${system}-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("says the person signed out in a notice at the page's inset, its key and words inside its padding before Sign in, on one centre line, in %s mode",

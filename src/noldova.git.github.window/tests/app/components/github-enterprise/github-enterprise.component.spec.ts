@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { GitHubEnterpriseComponent } from "../../../../src/app/components/github-enterprise/github-enterprise.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -138,6 +139,21 @@ describe("GitHubEnterpriseComponent", () => {
     expect([before, page.button("Create a token on the server").disabled, page.button("Connect").disabled]).toEqual([[true, true], false, false]);
     expect(page.links).toEqual([["https://ghe.example.com/settings/tokens/new?scopes=repo&description=Example%20Product", { place: LinkPlace.System }]]);
     expect([page.server.placeholder, page.token.type, page.token.autocomplete]).toEqual(["github.example.com", "password", "off"]);
+  });
+
+  it("says it waits for the system's keyring, asking for no server or token, and shows the form by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
+    const page = new Page();
+    page.requests.answer(GitHubNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]).toJson());
+    await page.openAsync();
+    const waiting = [...page.texts("h3, p, [role=status]"), page.element.querySelectorAll("input, button").length];
+    page.context.raiseEvent(GitHubNames.accountsChangedEvent, listOf().toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["GitHub Enterprise account",
+      "Your sign-\u2060in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
+      "Waiting for the system's keyring", 0]);
+    expect([page.texts("[role=status]"), page.element.querySelectorAll("input").length]).toEqual([[], 2]);
   });
 
   it("connects with the server's name in lowercase and the token, clears the token, shows the account with its server, and manages its tokens there", async () => {

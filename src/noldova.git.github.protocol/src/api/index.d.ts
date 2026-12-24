@@ -539,6 +539,7 @@ export declare class GitHubAccessRefusal {
 export interface IGitHubAccess {
   /**
    * Answers the first account's token and login as a `GitHubAccessGrant`, or why there is none as a `GitHubAccessRefusal`.
+   * While the system's keyring hasn't answered yet, it waits for it, at most three seconds, and then says so in the refusal.
    *
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    */
@@ -547,7 +548,8 @@ export interface IGitHubAccess {
   /**
    * Answers the token and login of the account the module reads the repository with, as a `GitHubAccessGrant`: the signed-in account whose login
    * is the user name in the repository's remote address, else the one the person chose for it, else the only one, else the first signed-in account
-   * that can read it, else the first signed-in account. With none signed in, it answers why, as `accessAsync` does for the first account.
+   * that can read it, else the first signed-in account. With none signed in, it answers why, as `accessAsync` does for the first account,
+   * having waited for the system's keyring as it does.
    * Given the folder of a checkout, it first reads the user name in that folder's remote, so the name counts on the first call, for that call only,
    * and never replaces the name the module's window read; without one, the name counts only once the module's window reads that repository's
    * remote.

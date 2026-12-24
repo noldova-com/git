@@ -45,7 +45,7 @@ export class RuntimePart implements IRuntimePart {
     return !Object.isNull(this.context);
   }
 
-  public async activateAsync(context: IRuntimePartContext): Promise<void> {
+  public activateAsync(context: IRuntimePartContext): Promise<void> {
     const changed: EventChannel = context.declareEvent(GitHubNames.signInChangedEvent);
     const accountsChanged: EventChannel = context.declareEvent(GitHubNames.accountsChangedEvent);
     const pullRequestsChanged: EventChannel = context.declareEvent(GitHubNames.pullRequestsChangedEvent);
@@ -196,8 +196,9 @@ export class RuntimePart implements IRuntimePart {
     this.accounts = accounts;
     this.live = live;
     this.tools = tools;
-    await accounts.restoreAsync();
+    accounts.restore();
     tools.publish(context.tools);
+    return Promise.resolve();
   }
 
   public async deactivateAsync(): Promise<void> {

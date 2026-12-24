@@ -10,6 +10,7 @@ import type { RemoteUser } from "../models/remote-user.ts";
 import type { SignedInAccount } from "../models/signed-in-account.ts";
 
 export interface IGitHubTokens {
+  readonly isRestoring: boolean;
   readonly signedIn: readonly SignedInAccount[];
   signedInOn(host: string): readonly SignedInAccount[];
   hostOf(account: number): string | null;

@@ -34,6 +34,7 @@ import { PullRequestPages } from "../../../../src/app/services/pull-request-page
 import { PullRequestSelection } from "../../../../src/app/services/pull-request-selection.ts";
 import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -1032,6 +1033,23 @@ describe("AzureDevOpsPullRequestComponent", () => {
 
     expect([before, page.query(".signed-out"), page.texts(".vote-note")]).toEqual([[true, 0], null,
       ["Your vote: Approved with suggestions. Votes and comments go to Azure DevOps as you."]]);
+  });
+
+  it("says it waits for the system's keyring, offering no sign-in, and reads the pull request by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
+    const page = new Page();
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(null).toJson(), new RepositoryAccount(1).toJson());
+    await page.openAsync();
+    const waiting: readonly unknown[] = [page.text, page.queryAll("button").length, page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length];
+
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([new HostAccountEntry(1,
+      HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]));
+    await page.untilAsync(() => !Object.isNull(page.query("article")));
+
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-\u2060in is kept.", 0, 0]);
+    expect(page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length).toBe(1);
   });
 
   it("names no vote of its own for an account the list shows signed out, and drops an account read the accounts' change overtook", async () => {

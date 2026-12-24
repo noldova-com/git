@@ -40,6 +40,11 @@ export class GitHubAccountList {
     return !Object.isNull(place) && !Object.isNull(list) && list.accounts.some(t => t.place === place && t.signIn.state === SignInState.SignedIn);
   }
 
+  public static isRestoring(context: IWindowPartContext): boolean {
+    const list: HostAccountList | null = GitHubAccountList.listOf(context)();
+    return !Object.isNull(list) && list.accounts.some(t => t.signIn.state === SignInState.Restoring);
+  }
+
   public static show(context: IWindowPartContext, list: HostAccountList | null): void {
     GitHubAccountList.listOf(context).set(list);
   }

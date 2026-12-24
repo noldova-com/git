@@ -21,6 +21,7 @@ import { ButtonComponent, ButtonVariant, IconButtonComponent, MenuComponent, Men
 import { AccountReader } from "../../models/account-reader.ts";
 import { AzureDevOpsRemote } from "../../models/azure-devops-remote.ts";
 import { ShownPullRequest } from "../../models/shown-pull-request.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { WorkItemsPlace } from "../../models/work-items-place.ts";
 import { Resources } from "../../../resources.ts";
 import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
@@ -50,6 +51,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     { equal: AzureDevOpsHostRowComponent.isSameQuery });
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly states: typeof CheckState = CheckState;
   protected readonly signIn: WritableSignal<HostSignIn | null> = signal<HostSignIn | null>(null);
@@ -72,6 +74,7 @@ export class AzureDevOpsHostRowComponent implements OnInit {
     return this.readers().length < 2 || Object.isNull(remote.host) || Object.isNull(path) ? null : new RepositoryQuery(remote.host, path);
   }, { equal: (a, b) => a?.host === b?.host && a?.path === b?.path });
   protected readonly shownReader: Signal<AccountReader | null> = computed(() => this.readers().find(t => t.id === this.reader()?.account) ?? null);
+  protected readonly isRestoring: Signal<boolean> = computed(() => this.signIn()?.state === SignInState.Restoring || AzureDevOpsAccountList.isRestoring(this.context));
   protected readonly isSignedIn: Signal<boolean> = computed(() => Object.isNull(this.accounts()) ? this.signIn()?.state === SignInState.SignedIn
     : this.readers().length > 0);
   protected readonly signedOutText: Signal<string> = computed(() => {

@@ -34,7 +34,7 @@ export class AzureAccounts implements IAzureTokens {
   private readonly appWindows: IAppWindows;
   private readonly log: IModuleLog;
   private readonly changed: (id: number, signIn: HostSignIn) => void;
-  private readonly keptChanged: () => void;
+  private readonly listChanged: () => void;
   private readonly entries: Map<number, AzureSignIn> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
@@ -44,19 +44,20 @@ export class AzureAccounts implements IAzureTokens {
   private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
+  private readonly indexAnswered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
 
   public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog,
-    changed: (id: number, signIn: HostSignIn) => void, keptChanged: () => void) {
+    changed: (id: number, signIn: HostSignIn) => void, listChanged: () => void) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.changed = changed;
-    this.keptChanged = keptChanged;
+    this.listChanged = listChanged;
     this.entries.set(AzureAccounts.firstId, this.make(AzureAccounts.firstId));
   }
 
@@ -75,26 +76,14 @@ export class AzureAccounts implements IAzureTokens {
     });
   }
 
+  public restore(): void {
+    this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+  }
+
   public async restoreAsync(): Promise<void> {
     if (this.stopped)
       return;
-    this.reading = this.readKeptAsync();
-    const kept: KeptAccounts | null = await this.reading;
-    if (this.stopped)
-      return;
-    const named: readonly number[] = (kept?.accounts ?? []).map(t => t.id);
-    for (const id of named) {
-      if (!this.entries.has(id))
-        this.entries.set(id, this.make(id));
-    }
-    this.picks = kept?.picks ?? [];
-    const restoring: readonly AzureSignIn[] = [...this.entries.keys()].filter(id => id === AzureAccounts.firstId || named.includes(id)).map(id => this.signInOf(id));
-    await Promise.all(restoring.map(t => t.restoreAsync()));
-    for (const [id, signIn] of this.entries) {
-      if (id !== AzureAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && Object.isNull(signIn.current.failure)
-        && !signIn.keptUnreadable)
-        this.leave(id);
-    }
+    await Promise.all([this.signInOf(AzureAccounts.firstId).restoreAsync(), this.restoreAddedAsync()]);
     this.save();
   }
 
@@ -196,7 +185,8 @@ export class AzureAccounts implements IAzureTokens {
   private make(id: number): AzureSignIn {
     const first: boolean = id === AzureAccounts.firstId;
     return new AzureSignIn(this.api, this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t),
-      first ? Resources.signInSecret : Resources.formatAccountSecret(id), first ? Resources.microsoftSignInSecret : Resources.formatMicrosoftAccountSecret(id));
+      first ? Resources.signInSecret : Resources.formatAccountSecret(id), first ? Resources.microsoftSignInSecret : Resources.formatMicrosoftAccountSecret(id),
+      first ? this.indexAnswered.promise : null);
   }
 
   private onChanged(id: number, signIn: HostSignIn): void {
@@ -206,7 +196,8 @@ export class AzureAccounts implements IAzureTokens {
       if (twin === id)
         return;
     }
-    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && (Object.isNull(signIn.failure) || signIn.failure === SignInFailure.AlreadyKept))
+    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && !this.signInOf(id).keptUnreadable
+      && (Object.isNull(signIn.failure) || signIn.failure === SignInFailure.AlreadyKept))
       this.leave(id);
     this.publish(id, signIn);
   }
@@ -237,6 +228,33 @@ export class AzureAccounts implements IAzureTokens {
     this.signInOf(id).dispose();
     this.entries.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
+  }
+
+  private async restoreAddedAsync(): Promise<void> {
+    let restored: Promise<void> = Promise.resolve();
+    this.reading = this.readKeptAsync();
+    try {
+      restored = this.restoreKeptAsync(await this.reading);
+    }
+    finally {
+      if (Object.isNull(this.unfollowWindows))
+        this.indexAnswered.resolve();
+    }
+    await restored;
+  }
+
+  private async restoreKeptAsync(kept: KeptAccounts | null): Promise<void> {
+    if (Object.isNull(kept) || this.stopped)
+      return;
+    for (const account of kept.accounts) {
+      if (!this.entries.has(account.id))
+        this.entries.set(account.id, this.make(account.id));
+    }
+    this.picks = kept.picks;
+    const restored: Promise<void[]> = Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+    if (kept.accounts.length > 0)
+      this.listChanged();
+    await restored;
   }
 
   private async readKeptAsync(): Promise<KeptAccounts | null> {
@@ -275,7 +293,7 @@ export class AzureAccounts implements IAzureTokens {
   private restoreOnceConnected(): void {
     this.unfollowWindows?.();
     this.unfollowWindows = null;
-    this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+    this.restore();
   }
 
   private save(): void {
@@ -286,7 +304,7 @@ export class AzureAccounts implements IAzureTokens {
         accounts.push(new KeptAccount(id, signIn.organization, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead)
+    if (this.stopped || !this.isIndexRead || [...this.entries.values()].some(t => t.current.state === SignInState.Restoring))
       return;
     if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
       if (this.kept === this.saved)
@@ -319,7 +337,7 @@ export class AzureAccounts implements IAzureTokens {
     if (this.stopped || this.notKept === notKept)
       return;
     this.notKept = notKept;
-    this.keptChanged();
+    this.listChanged();
   }
 
   private static keyOfAccount(signIn: HostSignIn, place: string | null): string | null {

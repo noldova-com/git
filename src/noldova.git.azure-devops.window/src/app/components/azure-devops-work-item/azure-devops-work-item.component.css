@@ -28,6 +28,18 @@
   color: var(--nol-text-muted);
 }
 
+.notice.wait {
+  align-items: flex-start;
+}
+
+.notice.wait:has(.nol-reveal-pending) {
+  visibility: hidden;
+}
+
+.notice.wait nol-spinner {
+  height: 1lh;
+}
+
 .notice-text {
   flex: 1;
   min-width: 0;

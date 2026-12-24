@@ -11,6 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { EventChannel, type IMethodHandler, ServiceMissingException, ServiceTypeMismatchException } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
+import type { RuntimePart } from "../../src/api/index.ts";
 import { KeptSecrets } from "./fake-github.fixture.ts";
 import { SentEvent } from "./sent-event.fixture.ts";
 import { ServedTools } from "./served-tools.fixture.ts";
@@ -46,6 +47,12 @@ export class RuntimeContext {
     this.fake.allow("publishService", "onClientClosed");
     this.fake.log.allow("write");
     this.fake.appWindows.allow("onChanged");
+  }
+
+  public async activateAsync(part: RuntimePart): Promise<void> {
+    await part.activateAsync(this.fake);
+    for (let turn: number = 0; turn < 50; turn++)
+      await Promise.resolve();
   }
 
   public published(name: string): unknown {

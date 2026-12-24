@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubSignInComponent } from "../../../../src/app/components/github-sign-in/github-sign-in.component.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
@@ -119,6 +120,18 @@ describe("GitHubSignInComponent", () => {
     expect([...page.texts("h3, p"), ...page.labels()]).toEqual(["Account",
       "Sign in to see pull requests, their checks, and issue and pull request links in replies. Git works without it.", "Sign in to GitHub"]);
     expect(page.element.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("says it waits for the system's keyring, offering no sign-in, and shows the account by itself once the keyring answers", async () => {
+    SystemFixture.show("Linux");
+    const page = await new Page().openAsync(HostSignIn.restoring());
+    const waiting = [...page.texts("h3, p, [role=status]"), ...page.labels()];
+    page.context.raiseEvent(GitHubNames.signInChangedEvent, HostSignIn.signedIn(account).toJson());
+    await page.settleAsync();
+
+    expect(waiting).toEqual(["Account",
+      "Your sign-\u2060in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring"]);
+    expect([page.texts(".nol-git-github-strong"), page.texts("[role=status]"), page.requests.methods]).toEqual([["example-user"], [], [GitHubNames.readSignInMethod]]);
   });
 
   it("says the sign-in can't be read, logs why, and reads it again on Try again", async () => {

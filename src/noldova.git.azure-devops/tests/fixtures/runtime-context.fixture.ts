@@ -10,6 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { EventChannel, type IMethodHandler } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
+import type { RuntimePart } from "../../src/api/index.ts";
 import { KeptSecrets } from "./fake-azure.fixture.ts";
 
 export class RuntimeContext {
@@ -28,5 +29,11 @@ export class RuntimeContext {
     this.fake.beStrict();
     this.fake.log.allow("write");
     this.fake.appWindows.allow("onChanged");
+  }
+
+  public async activateAsync(part: RuntimePart): Promise<void> {
+    await part.activateAsync(this.fake);
+    for (let turn: number = 0; turn < 50; turn++)
+      await Promise.resolve();
   }
 }

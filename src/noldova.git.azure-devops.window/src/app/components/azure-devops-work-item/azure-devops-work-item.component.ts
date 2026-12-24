@@ -18,6 +18,7 @@ import { ButtonComponent, ButtonVariant, MenuComponent, MenuItemComponent, MenuT
 
 import { AzureDevOpsWorkItemTableComponent } from "../azure-devops-work-item-table/azure-devops-work-item-table.component.ts";
 import { WorkItemFacet } from "../../enums/work-item-facet.ts";
+import { SignInWait } from "../../models/sign-in-wait.ts";
 import { WorkItemChoice } from "../../models/work-item-choice.ts";
 import { WorkItemFilter } from "../../models/work-item-filter.ts";
 import { WorkItemRow } from "../../models/work-item-row.ts";
@@ -43,6 +44,7 @@ export class AzureDevOpsWorkItemComponent {
   private readonly selection: GitDetailView<WorkItemChoice> = WorkItemSelection.of(this.context);
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly wait: SignInWait = SignInWait.now();
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
   protected readonly place: WritableSignal<WorkItemsPlace | null> = signal<WorkItemsPlace | null>(null);
@@ -72,6 +74,8 @@ export class AzureDevOpsWorkItemComponent {
     return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
+  protected readonly isRestoring: Signal<boolean> = computed(() => AzureDevOpsAccountList.isRestoring(this.context)
+    && (this.isSignedOut() || Object.isNull(WorkItemsPlace.ofInstance(this.instance()))));
 
   public readonly instance: InputSignal<string> = input.required<string>();
 

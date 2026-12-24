@@ -34,7 +34,8 @@ describe("HostSignIn", () => {
       failure: null
     });
     assert.deepEqual(signedIn.toJson()["account"], { login: "octocat", name: "The Octocat", avatar, scopes: ["repo"] });
-    assert.deepEqual([roundTrip(waiting), roundTrip(signedIn), roundTrip(failed), roundTrip(HostSignIn.signedOut())], [waiting, signedIn, failed, HostSignIn.signedOut()]);
+    assert.deepEqual([roundTrip(waiting), roundTrip(signedIn), roundTrip(failed), roundTrip(HostSignIn.signedOut()), roundTrip(HostSignIn.restoring())],
+      [waiting, signedIn, failed, HostSignIn.signedOut(), HostSignIn.restoring()]);
     assert.deepEqual([failed.state, failed.failure, HostSignIn.signedOut().failure], [SignInState.SignedOut, SignInFailure.Expired, null]);
   });
 

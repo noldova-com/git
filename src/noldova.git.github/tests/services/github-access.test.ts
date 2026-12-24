@@ -24,6 +24,7 @@ import { GitHubFolderUsers } from "../../src/services/github-folder-users.ts";
 import { GitHubSignIn } from "../../src/services/github-sign-in.ts";
 import { FakeGitHub, KeptSecrets } from "../fixtures/fake-github.fixture.ts";
 import { FakeRepositories } from "../fixtures/fake-tools.fixture.ts";
+import { MockClock } from "../fixtures/mock-clock.fixture.ts";
 
 const grant = { device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 };
 const signal: AbortSignal = new AbortController().signal;
@@ -60,8 +61,12 @@ class FakeAccounts {
   private readonly others: ReadonlyMap<number, IAccessSignIn>;
   private readonly chosen: number | null;
   private readonly steps: string[];
+  public readonly restored: Promise<void>;
+  public isRestoring: boolean = false;
 
-  public constructor(first: IAccessSignIn, others: ReadonlyMap<number, IAccessSignIn>, chosen: number | null, steps: string[]) {
+  public constructor(first: IAccessSignIn, others: ReadonlyMap<number, IAccessSignIn>, chosen: number | null, steps: string[],
+    restored: Promise<void> = Promise.resolve()) {
+    this.restored = restored;
     this.first = first;
     this.others = others;
     this.chosen = chosen;
@@ -108,6 +113,7 @@ describe("GitHubAccess", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -155,7 +161,7 @@ describe("GitHubAccess", () => {
     assert.deepEqual(answer, new GitHubAccessRefusal("The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub."));
   });
 
-  it("answers signed out, not unreadable, while Noldova Desktop isn't connected yet, and once connected with nothing kept or the kept token", async () => {
+  it("answers that the kept sign-in isn't read yet while Noldova Desktop isn't connected yet, and once connected with nothing kept or the kept token", async () => {
     const emptySecrets = new FakeModuleSecrets();
     const empty = new KeptSecrets(emptySecrets);
     empty.readFailure = KeptSecrets.failure(SecretFailureReason.NotConnected);
@@ -181,8 +187,63 @@ describe("GitHubAccess", () => {
     restored.dispose();
 
     const signedOut = new GitHubAccessRefusal("Sign in to GitHub in Settings, GitHub.");
-    assert.deepEqual(unconnected, [signedOut, signedOut]);
+    const unread = new GitHubAccessRefusal("The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.");
+    assert.deepEqual(unconnected, [unread, unread]);
     assert.deepEqual(connected, [signedOut, new GitHubAccessGrant("gho_kept", "octocat")]);
+  });
+
+  it("waits for the system's keyring at most three seconds, answering at once when it answers and why there is no token when it doesn't", async () => {
+    MockClock.use(1_800_000_000_000);
+    const github = new FakeGitHub();
+    const secrets = new FakeModuleSecrets();
+    const store = new KeptSecrets(secrets);
+    store.values.set("git-github.signIn", JSON.stringify({ token: "gho_kept", account: account.toJson() }));
+    const release = store.holdRead();
+    const signIn = Access.signInOf(github, secrets);
+    const access = new GitHubAccess(new FakeAccounts(signIn, new Map(), null, [], signIn.restoreAsync()), new FakeFolders([]));
+    const answers: unknown[] = [];
+    const ask = async (asked: Promise<unknown>): Promise<void> => {
+      answers.push(await asked);
+    };
+
+    const asked = [ask(access.accessAsync(signal)), ask(access.accessForAsync(REPOSITORY, signal))];
+    await vi.advanceTimersByTimeAsync(2_999);
+    const early: number = answers.length;
+    await vi.advanceTimersByTimeAsync(1);
+    await Promise.all(asked);
+    const late = [access.accessAsync(signal), access.accessForAsync(REPOSITORY, signal)];
+    release();
+    const kept = await Promise.all(late);
+    signIn.dispose();
+
+    const unread = new GitHubAccessRefusal("The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.");
+    assert.deepEqual([early, answers], [0, [unread, unread]]);
+    assert.deepEqual([kept, vi.getTimerCount()], [Array.from({ length: 2 }, () => new GitHubAccessGrant("gho_kept", "octocat")), 0]);
+  });
+
+  it("stops waiting for the keyring once the call is aborted, with the signal's own reason", async () => {
+    const stop = new AbortController();
+    const reason = new RangeError("The call took too long.");
+    const signIn = new FakeSignIn(HostSignIn.restoring(), null);
+    const asked = new GitHubAccess(new FakeAccounts(signIn, new Map(), null, [], new Promise<void>(() => undefined)), new FakeFolders([])).accessAsync(stop.signal);
+
+    stop.abort(reason);
+
+    await assert.rejects(asked, t => t === reason);
+  });
+
+  it("says that the keyring hasn't answered, not that nobody is signed in, while an account a repository may be read with is still being read", async () => {
+    const accounts = new FakeAccounts(new FakeSignIn(HostSignIn.signedOut(), null), new Map(), null, []);
+    const access = new GitHubAccess(accounts, new FakeFolders([]));
+
+    accounts.isRestoring = true;
+    const whileRead = await access.accessForAsync(REPOSITORY, signal);
+    accounts.isRestoring = false;
+    const afterwards = await access.accessForAsync(REPOSITORY, signal);
+
+    assert.deepEqual([whileRead, afterwards], [
+      new GitHubAccessRefusal("The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has."),
+      new GitHubAccessRefusal("Sign in to GitHub in Settings, GitHub.")]);
   });
 
   it("answers no token once the sign-in stops", async () => {

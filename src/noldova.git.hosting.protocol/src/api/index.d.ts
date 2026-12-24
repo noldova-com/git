@@ -23,6 +23,12 @@ export type { JsonObject, JsonValue } from "@noldova/context.json";
  */
 export declare const SignInState: {
   /**
+   * The sign-in kept on this computer isn't read yet, because the system's keyring hasn't answered. The state changes by itself once it does;
+   * until then no sign-in can start.
+   */
+  readonly Restoring: "Restoring";
+
+  /**
    * No account is signed in.
    */
   readonly SignedOut: "SignedOut";
@@ -740,6 +746,19 @@ export declare class HostSignIn {
    */
   public constructor(state: SignInState, deviceCode: DeviceCode | null, account: HostAccount | null, failure: SignInFailure | null, reader?: JsonReader,
     address?: string | null, failureDetail?: string | null);
+
+  /**
+   * The state while the kept sign-in isn't read yet.
+   *
+   * @returns The sign-in.
+   * @example
+   * ```ts
+   * import { HostSignIn } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(HostSignIn.restoring().state);
+   * ```
+   */
+  public static restoring(): HostSignIn;
 
   /**
    * A sign-out, with why the last sign-in ended or null.

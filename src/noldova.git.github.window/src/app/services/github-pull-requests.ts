@@ -165,7 +165,7 @@ export class GitHubPullRequests implements IGitPullRequests {
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(GitHubNames.readReviewRequestsMethod, query.toJson()));
       if (this.reviewReads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(GitHubPullRequests.reviewRowOf), answer.hasMore) : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(GitHubPullRequests.reviewRowOf), answer.hasMore) : this.signedOutList());
     }
     catch (error) {
       if (!(error instanceof WindowException))
@@ -221,6 +221,10 @@ export class GitHubPullRequests implements IGitPullRequests {
     return read;
   }
 
+  private signedOutList(): GitPullRequestList {
+    return GitHubAccountList.isRestoring(this.context) ? GitPullRequestList.reading([]) : GitPullRequestList.signedOut();
+  }
+
   private static listIn(lists: Map<string, WritableSignal<GitPullRequestList | null>>, key: string): WritableSignal<GitPullRequestList | null> {
     let list = lists.get(key);
     if (Object.isUndefined(list)) {
@@ -257,7 +261,7 @@ export class GitHubPullRequests implements IGitPullRequests {
       await GitHubFolders.useAsync(this.context, folder, remote);
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestsMethod, query.toJson()));
       if (this.reads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(GitHubPullRequests.rowOf)) : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(GitHubPullRequests.rowOf)) : this.signedOutList());
     }
     catch (error) {
       if (!(error instanceof WindowException))

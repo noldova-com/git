@@ -97,6 +97,7 @@ export function linesOf(log: FakeModuleLog): readonly string[] {
 
 export class KeptSecrets {
   private readGate: Promise<void> | null = null;
+  private keptGate: Promise<void> | null = null;
   private saveGate: Promise<void> | null = null;
   private removeGate: Promise<void> | null = null;
   private readonly saving: (() => void)[] = [];
@@ -120,6 +121,12 @@ export class KeptSecrets {
   public holdRead(): () => void {
     return KeptSecrets.gate(gate => {
       this.readGate = gate;
+    });
+  }
+
+  public holdKeptReads(): () => void {
+    return KeptSecrets.gate(gate => {
+      this.keptGate = gate;
     });
   }
 
@@ -158,7 +165,7 @@ export class KeptSecrets {
   }
 
   private async readAsync(name: string): Promise<string | null> {
-    await this.readGate;
+    await (this.values.has(name) ? this.keptGate ?? this.readGate : this.readGate);
     if (!Object.isNull(this.readFailure))
       throw this.readFailure;
     return this.values.get(name) ?? null;
@@ -200,6 +207,7 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
 
   public readonly asked: string[] = [];
   public readonly users: string[] = [];
+  public isRestoring: boolean = false;
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;

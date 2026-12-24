@@ -50,17 +50,17 @@ export class GitHubReadTool implements IToolHandler {
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const reference: HostReference = GitHubReadTool.referenceOf(call);
     if (this.tokens.signedIn.length === 0)
-      throw GitHubToolFailures.signedOut();
+      throw GitHubToolFailures.signedOut(this.tokens);
     let item: HostItem | null;
     try {
       item = await this.reads.readReferenceAsync(reference, call.signal);
     }
     catch (error) {
-      throw GitHubToolFailures.fromGitHub(error);
+      throw GitHubToolFailures.fromGitHub(error, this.tokens);
     }
     if (Object.isNull(item))
       throw this.tokens.signedIn.length === 0
-        ? GitHubToolFailures.signedOut()
+        ? GitHubToolFailures.signedOut(this.tokens)
         : GitHubToolFailures.fail(ToolFailureCode.Unavailable, Resources.itemNotFoundMessage, Resources.notFoundToolCode);
     return new ToolResult([ToolContent.fromText(JSON.stringify(item.toJson()), Resources.gitHubOrigin)]);
   }

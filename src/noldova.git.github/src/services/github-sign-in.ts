@@ -33,6 +33,7 @@ export class GitHubSignIn {
   private readonly log: IModuleLog;
   private readonly changed: (signIn: HostSignIn) => void;
   private readonly secret: string;
+  private readonly others: Promise<void> | null;
   private readonly stopped: AbortController = new AbortController();
   private signIn: HostSignIn = HostSignIn.signedOut();
   private waiting: AbortController | null = null;
@@ -45,7 +46,7 @@ export class GitHubSignIn {
   public readonly host: string;
 
   public constructor(flow: GitHubDeviceFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void,
-    secret: string = Resources.signInSecret, host: string = Resources.host) {
+    secret: string = Resources.signInSecret, host: string = Resources.host, others: Promise<void> | null = null) {
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
@@ -53,6 +54,7 @@ export class GitHubSignIn {
     this.changed = changed;
     this.secret = secret;
     this.host = host;
+    this.others = others;
   }
 
   public get current(): HostSignIn {
@@ -70,42 +72,17 @@ export class GitHubSignIn {
   public async restoreAsync(): Promise<void> {
     if (this.stopped.signal.aborted)
       return;
-    let kept: string | null;
+    if (this.signIn.state === SignInState.SignedOut)
+      this.signIn = HostSignIn.restoring();
     try {
-      kept = await this.secrets.readAsync(this.secret);
+      await this.readKeptAsync();
     }
-    catch (error) {
-      if (this.stopped.signal.aborted)
-        return;
-      if (!(error instanceof MethodFailureException))
-        throw error;
-      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
-        this.unreadable = true;
-        this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
-      }
-      else if (Object.isNull(this.unfollowWindows))
-        this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
-      return;
+    finally {
+      if (this.isNoneKept)
+        await this.others;
+      if (this.isNoneKept)
+        this.set(HostSignIn.signedOut());
     }
-    this.unreadable = false;
-    if (Object.isNull(kept))
-      return;
-    let restored: KeptSignIn;
-    try {
-      restored = KeptSignIn.fromJson(JsonReader.parseValue(kept));
-    }
-    catch (error) {
-      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
-        throw error;
-      this.unreadable = true;
-      this.log.write(Resources.formatSignInFailed(SignInFailure.Unkept));
-      return;
-    }
-    if (this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted)
-      return;
-    this.heldToken = restored.token;
-    this.set(HostSignIn.signedIn(restored.account));
-    this.background(this.checkAsync(restored.token, this.generation));
   }
 
   public async startAsync(): Promise<HostSignIn> {
@@ -168,6 +145,51 @@ export class GitHubSignIn {
     this.heldToken = null;
     this.unfollowWindows?.();
     this.unfollowWindows = null;
+  }
+
+  private get isNoneKept(): boolean {
+    return this.signIn.state === SignInState.Restoring && Object.isNull(this.unfollowWindows);
+  }
+
+  private async readKeptAsync(): Promise<void> {
+    let kept: string | null;
+    try {
+      kept = await this.secrets.readAsync(this.secret);
+    }
+    catch (error) {
+      if (this.stopped.signal.aborted)
+        return;
+      if (!(error instanceof MethodFailureException)) {
+        this.unreadable = true;
+        throw error;
+      }
+      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
+        this.unreadable = true;
+        this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
+      }
+      else if (Object.isNull(this.unfollowWindows))
+        this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
+      return;
+    }
+    this.unreadable = false;
+    if (Object.isNull(kept))
+      return;
+    let restored: KeptSignIn;
+    try {
+      restored = KeptSignIn.fromJson(JsonReader.parseValue(kept));
+    }
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
+        throw error;
+      this.unreadable = true;
+      this.log.write(Resources.formatSignInFailed(SignInFailure.Unkept));
+      return;
+    }
+    if (this.signIn.state !== SignInState.Restoring || this.stopped.signal.aborted)
+      return;
+    this.heldToken = restored.token;
+    this.set(HostSignIn.signedIn(restored.account));
+    this.background(this.checkAsync(restored.token, this.generation));
   }
 
   private restoreOnceConnected(): void {

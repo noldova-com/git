@@ -33,6 +33,7 @@ export class AzureSignIn {
   private readonly changed: (signIn: HostSignIn) => void;
   private readonly tokenSecret: string;
   private readonly microsoftSecret: string;
+  private readonly others: Promise<void> | null;
   private readonly stopped: AbortController = new AbortController();
   private signIn: HostSignIn = HostSignIn.signedOut();
   private unfollowWindows: (() => void) | null = null;
@@ -47,7 +48,8 @@ export class AzureSignIn {
   private unreadable: boolean = false;
 
   public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void,
-    tokenSecret: string = Resources.signInSecret, microsoftSecret: string = Resources.microsoftSignInSecret) {
+    tokenSecret: string = Resources.signInSecret, microsoftSecret: string = Resources.microsoftSignInSecret,
+    others: Promise<void> | null = null) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
@@ -56,6 +58,7 @@ export class AzureSignIn {
     this.changed = changed;
     this.tokenSecret = tokenSecret;
     this.microsoftSecret = microsoftSecret;
+    this.others = others;
   }
 
   public get current(): HostSignIn {
@@ -85,45 +88,17 @@ export class AzureSignIn {
   public async restoreAsync(): Promise<void> {
     if (this.stopped.signal.aborted)
       return;
-    let kept: string | null;
+    if (this.signIn.state === SignInState.SignedOut)
+      this.signIn = HostSignIn.restoring();
     try {
-      kept = await this.secrets.readAsync(this.tokenSecret) ?? await this.secrets.readAsync(this.microsoftSecret);
+      await this.readKeptAsync();
     }
-    catch (error) {
-      if (this.stopped.signal.aborted)
-        return;
-      if (!(error instanceof MethodFailureException))
-        throw error;
-      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
-        this.unreadable = true;
-        this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
-      }
-      else if (Object.isNull(this.unfollowWindows))
-        this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
-      return;
+    finally {
+      if (this.isNoneKept)
+        await this.others;
+      if (this.isNoneKept)
+        this.set(HostSignIn.signedOut());
     }
-    this.unreadable = false;
-    if (Object.isNull(kept))
-      return;
-    let restored: KeptSignIn;
-    try {
-      restored = KeptSignIn.fromJson(JsonReader.parseValue(kept));
-    }
-    catch (error) {
-      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
-        throw error;
-      this.log.write(Resources.formatSignInFailed(SignInFailure.Unkept));
-      return;
-    }
-    if (this.signIn.state !== SignInState.SignedOut || this.stopped.signal.aborted)
-      return;
-    const credential = restored.kind === SignInKind.Microsoft ? AzureCredential.ofAccess(Resources.emptyText) : AzureCredential.ofToken(restored.token);
-    this.held = new HeldSignIn(credential, restored.organization, restored.account.login);
-    this.kept = restored;
-    this.target = restored.organization;
-    this.set(HostSignIn.signedIn(restored.account));
-    this.background(restored.kind === SignInKind.Microsoft ? this.recheckOnceAsync(credential, restored.organization, restored)
-      : this.checkAsync(credential, restored.organization, this.generation));
   }
 
   public async startSignInAsync(organization: string): Promise<HostSignIn> {
@@ -338,6 +313,54 @@ export class AzureSignIn {
     if (kept.kind === SignInKind.Microsoft && !await this.renewAsync(token, kept, generation))
       return;
     await this.checkAsync(token, organization, generation);
+  }
+
+  private get isNoneKept(): boolean {
+    return this.signIn.state === SignInState.Restoring && Object.isNull(this.unfollowWindows);
+  }
+
+  private async readKeptAsync(): Promise<void> {
+    let kept: string | null;
+    try {
+      kept = await this.secrets.readAsync(this.tokenSecret) ?? await this.secrets.readAsync(this.microsoftSecret);
+    }
+    catch (error) {
+      if (this.stopped.signal.aborted)
+        return;
+      if (!(error instanceof MethodFailureException)) {
+        this.unreadable = true;
+        throw error;
+      }
+      if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
+        this.unreadable = true;
+        this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
+      }
+      else if (Object.isNull(this.unfollowWindows))
+        this.unfollowWindows = this.appWindows.onChanged(() => this.restoreOnceConnected());
+      return;
+    }
+    this.unreadable = false;
+    if (Object.isNull(kept))
+      return;
+    let restored: KeptSignIn;
+    try {
+      restored = KeptSignIn.fromJson(JsonReader.parseValue(kept));
+    }
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
+        throw error;
+      this.log.write(Resources.formatSignInFailed(SignInFailure.Unkept));
+      return;
+    }
+    if (this.signIn.state !== SignInState.Restoring || this.stopped.signal.aborted)
+      return;
+    const credential = restored.kind === SignInKind.Microsoft ? AzureCredential.ofAccess(Resources.emptyText) : AzureCredential.ofToken(restored.token);
+    this.held = new HeldSignIn(credential, restored.organization, restored.account.login);
+    this.kept = restored;
+    this.target = restored.organization;
+    this.set(HostSignIn.signedIn(restored.account));
+    this.background(restored.kind === SignInKind.Microsoft ? this.recheckOnceAsync(credential, restored.organization, restored)
+      : this.checkAsync(credential, restored.organization, this.generation));
   }
 
   private restoreOnceConnected(): void {

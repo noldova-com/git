@@ -211,7 +211,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReviewRequestsMethod, query.toJson()));
       const isNamed: boolean = new Set(answer.rows.map(t => t.account)).size > 1;
       if (this.reviewReads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t, isNamed)), answer.hasMore) : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.reviewRowOf(t, isNamed)), answer.hasMore) : this.signedOutList());
     }
     catch (error) {
       if (!(error instanceof WindowException))
@@ -220,6 +220,10 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       if (this.reviewReads.get(key) === read)
         list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, shown));
     }
+  }
+
+  private signedOutList(): GitPullRequestList {
+    return AzureDevOpsAccountList.isRestoring(this.context) ? GitPullRequestList.reading([]) : GitPullRequestList.signedOut();
   }
 
   private static listIn(lists: Map<string, WritableSignal<GitPullRequestList | null>>, key: string): WritableSignal<GitPullRequestList | null> {
@@ -248,7 +252,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     try {
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readPullRequestsMethod, query.toJson()));
       if (this.reads.get(key) === read)
-        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.rowOf(t))) : GitPullRequestList.signedOut());
+        list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(t => this.rowOf(t))) : this.signedOutList());
     }
     catch (error) {
       if (!(error instanceof WindowException))
@@ -270,7 +274,8 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       const [signIn, found] = await Promise.all([this.context.requestAsync(AzureDevOpsNames.readSignInMethod, null),
         this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson())]);
       const shown: GitBranchPullRequest = this.isSignedIn(query, HostSignIn.fromJson(signIn))
-        ? this.branchAnswerOf(BranchPullRequest.fromJson(found), query.branch) : GitBranchPullRequest.signedOut();
+        ? this.branchAnswerOf(BranchPullRequest.fromJson(found), query.branch)
+        : AzureDevOpsAccountList.isRestoring(this.context) ? GitBranchPullRequest.reading(null) : GitBranchPullRequest.signedOut();
       if (this.reads.get(key) === read)
         answer.set(shown);
     }
@@ -316,7 +321,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     try {
       const found = HostPullRequestHeads.fromJson(await this.context.requestAsync(AzureDevOpsNames.readPullRequestHeadsMethod, query.toJson()));
       if (this.stackReads.get(key) === read)
-        answer.set(found.isSignedIn ? GitPullRequestList.ready(found.rows.map(t => this.headRowOf(t)), found.hasMore) : GitPullRequestList.signedOut());
+        answer.set(found.isSignedIn ? GitPullRequestList.ready(found.rows.map(t => this.headRowOf(t)), found.hasMore) : this.signedOutList());
     }
     catch (error) {
       if (!(error instanceof WindowException))

@@ -40,6 +40,7 @@ import { AzureDevOpsWindowPart } from "../../../src/app/services/azure-devops-wi
 import { PullRequestSelection } from "../../../src/app/services/pull-request-selection.ts";
 import { WorkItemSelection } from "../../../src/app/services/work-item-selection.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
+import { SystemFixture } from "../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../fixtures/window-failure.fixture.ts";
@@ -606,6 +607,25 @@ describe("AzureDevOpsWindowPart", () => {
     expect([whileWaiting, afterSignIn, afterRevoke, account?.account.cards()]).toEqual([[Cards.signedInCard("monalisa@example.com", 1), Cards.waitingCard(2)],
       [Cards.signedInCard("monalisa@example.com", 1), Cards.signedInCard("octocat@example.com", 2)], [Cards.signedOutCard(1), Cards.signedInCard("octocat@example.com", 2)],
       [Cards.signedOutCard(1), Cards.signedInCard("octocat@example.com", 2)]]);
+  });
+
+  it("says on a card that it waits for the system's keyring, offering no sign-in, until the keyring answers", async () => {
+    SystemFixture.show("Linux");
+    const part: AzureDevOpsWindowPart = new AzureDevOpsWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const requests: RequestAnswers = new RequestAnswers(context);
+    requests.answer(AzureDevOpsNames.readAccountsMethod, Accounts.listOf(HostSignIn.restoring()).toJson());
+
+    await part.activateAsync(context);
+    await Promise.allSettled(requests.answered);
+    const waitingForKeyring = Accounts.cardsOf();
+    context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, Accounts.listOf(signedIn).toJson());
+    const answered = Accounts.cardsOf();
+    await part.deactivateAsync();
+
+    expect([waitingForKeyring, answered]).toEqual([[new GitHostCard("Azure DevOps",
+      "Your sign-\u2060in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
+      GitHostCardState.Waiting, "Waiting for the system's keyring", "1")], signedInCards]);
   });
 
   it("gives the host rows the account list it reads and each change of it while it is active, and none once it deactivates", async () => {
