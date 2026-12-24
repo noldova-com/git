@@ -48,6 +48,8 @@
 }
 
 .long {
+  --nol-space-1: 0rem;
+
   height: clamp(6rem, 50cqh, 30rem);
 }
 

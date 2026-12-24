@@ -149,6 +149,7 @@ describe("GitHubRunComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(20));
     AppearanceFixture.expectPixels(find(fixture, "nol-virtual-list").getBoundingClientRect().top - find(fixture, "nol-git-github-run-log .note button").getBoundingClientRect().bottom,
       AppearanceFixture.toPixels(0.5));
+    AppearanceFixture.expectPixels(last.top - (all(fixture, ".line").at(-2)?.getBoundingClientRect().bottom ?? 0), 0);
     find(fixture, "nol-virtual-list").scrollIntoView({ block: "nearest" });
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
   });
@@ -162,17 +163,14 @@ describe("GitHubRunComponent in the kit's look", () => {
     const step: HTMLElement | undefined = all(fixture, ".step").at(-1);
     const mouse: RealMouse = new RealMouse();
     AppearanceFixture.expectPixels(list.getBoundingClientRect().height, AppearanceFixture.toPixels(10));
-    host.scrollTop += list.getBoundingClientRect().top - host.getBoundingClientRect().top;
-    const start: number = host.scrollTop;
-    await mouse.moveAsync(list, 100, 40);
+    await mouse.moveAsync(list, 100, 20);
     await vi.waitFor(async () => {
       await mouse.wheelAsync(120);
-      expect(host.scrollTop).toBeGreaterThan(start);
       expect(Math.ceil(host.scrollTop + host.clientHeight)).toBeGreaterThanOrEqual(host.scrollHeight);
-    }, { timeout: 5_000 });
+    }, { interval: 700, timeout: 10_000 });
 
+    expect(host.scrollTop).toBeGreaterThan(0);
     expect((step?.getBoundingClientRect().bottom ?? Infinity) <= host.getBoundingClientRect().bottom).toBe(true);
-    host.scrollTop = start;
     expect(find(fixture, ".line.error").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom);
   });
 

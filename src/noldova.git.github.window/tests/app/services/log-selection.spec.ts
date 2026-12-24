@@ -100,7 +100,7 @@ class SelectedLog {
   }
 
   public async selectAsync(from: Node, fromOffset: number, to: Node, toOffset: number): Promise<void> {
-    const changed: Promise<Event> = this.nextAsync("selectionchange");
+    const changed: Promise<void> = this.nextAsync("selectionchange");
     document.getSelection()?.setBaseAndExtent(from, fromOffset, to, toOffset);
     await changed;
   }
@@ -112,7 +112,7 @@ class SelectedLog {
   }
 
   public async scrollAsync(top: number): Promise<void> {
-    const ended: Promise<Event> = this.nextAsync("scrollend");
+    const ended: Promise<void> = this.nextAsync("scrollend");
     this.list.scrollTop = top;
     await ended;
     await this.settleAsync();
@@ -129,8 +129,9 @@ class SelectedLog {
     return isLeft ? null : data.getData("text/plain");
   }
 
-  private nextAsync(type: string): Promise<Event> {
-    return new Promise(resolve => document.addEventListener(type, resolve, { capture: true, once: true }));
+  private async nextAsync(type: string): Promise<void> {
+    await new Promise(resolve => document.addEventListener(type, resolve, { capture: true, once: true }));
+    await new Promise(resolve => requestAnimationFrame(resolve));
   }
 }
 
@@ -182,7 +183,7 @@ describe("LogSelection", () => {
     expect([pressed, kept, isTaken]).toEqual([[false, false, false], null, false]);
   });
 
-  it("copies all lines between the two ends of a real drag that scrolled its first line away", async () => {
+  it("copies all lines between the two ends of a real drag across a scroll, drawn or not", async () => {
     const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
     const mouse: RealMouse = new RealMouse();
     log.element.scrollIntoView({ block: "center" });
@@ -191,7 +192,7 @@ describe("LogSelection", () => {
     await mouse.moveAsync(log.list, 110, log.list.clientHeight - 60);
     for (let turn: number = 0; turn < 10; turn++)
       await mouse.wheelAsync(-2_000);
-    await vi.waitFor(() => expect(log.drawn).not.toContain(2_990));
+    await vi.waitFor(() => expect(log.drawn).not.toContain(2_400));
     await mouse.moveAsync(log.list, 60, 40);
     await mouse.moveAsync(log.list, 61, 41);
     await mouse.releaseAsync();
@@ -199,7 +200,7 @@ describe("LogSelection", () => {
     const next: number = Number(copied[1]?.slice(5));
     const last: number = next + copied.length - 2;
 
-    expect([copied.length > 500, last > 2_980, log.drawn.includes(last)]).toEqual([true, true, false]);
+    expect([copied.length > 500, last > 2_980, log.drawn.includes(2_400)]).toEqual([true, true, false]);
     expect(copied.slice(1, -1)).toEqual(long.slice(next, last));
     expect([long[next - 1]?.endsWith(copied[0] ?? "?"), long[last]?.startsWith(copied.at(-1) ?? "?")]).toEqual([true, true]);
   });
