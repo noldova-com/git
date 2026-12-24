@@ -183,7 +183,7 @@ describe("LogSelection", () => {
     vi.spyOn(document, "getSelection").mockReturnValue(null);
     pressed.push(log.pressKey({ key: "a", ctrlKey: true }));
     document.dispatchEvent(new Event("selectionchange"));
-    log.list.dispatchEvent(new Event("scrollend"));
+    log.release();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const waiting: SelectedLog = new SelectedLog();
@@ -356,12 +356,12 @@ describe("LogSelection", () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
     log.pressKey({ key: "a", ctrlKey: true });
     log.line(2).remove();
-    log.list.dispatchEvent(new Event("scrollend"));
+    await new Promise(resolve => requestAnimationFrame(resolve));
     const shown: string | undefined = document.getSelection()?.toString();
     const copied: (string | null)[] = [log.copy()];
     log.line(1).remove();
     log.line(0).remove();
-    log.list.dispatchEvent(new Event("scrollend"));
+    await new Promise(resolve => requestAnimationFrame(resolve));
     copied.push(log.copy());
 
     expect([shown?.includes("second"), shown?.includes("third"), copied]).toEqual([true, false, ["first\nsecond\nthird", "first\nsecond\nthird"]]);

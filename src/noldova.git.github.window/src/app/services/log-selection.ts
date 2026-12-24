@@ -33,10 +33,14 @@ export class LogSelection {
     document.addEventListener("pointercancel", () => this.release(), everywhere);
     document.addEventListener("selectstart", () => this.begin(), everywhere);
     document.addEventListener("selectionchange", () => this.read(), inside);
-    this.host.addEventListener("scrollend", () => this.restore(), everywhere);
     this.host.addEventListener("keydown", t => this.pressKey(t), inside);
     this.host.addEventListener("copy", t => this.copy(t), inside);
-    inject(DestroyRef).onDestroy(() => listening.abort());
+    const drawing: MutationObserver = new MutationObserver(() => this.restore());
+    drawing.observe(this.host, { childList: true, subtree: true });
+    inject(DestroyRef).onDestroy(() => {
+      listening.abort();
+      drawing.disconnect();
+    });
   }
 
   public show(log: ShownLog | null): void {
@@ -111,10 +115,8 @@ export class LogSelection {
       this.clear();
       return;
     }
-    if (range.collapsed && !this.isPressed) {
-      this.restore();
+    if (range.collapsed && !this.isPressed)
       return;
-    }
     if (!isAnchorPlaced && !Object.isNull(began)) {
       this.from = began;
       this.to = null;

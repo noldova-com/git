@@ -491,7 +491,7 @@ A step's log, `GitHubRunLogComponent`, is read through `git-github.readStepLog` 
 
 A log of up to 400 lines is drawn whole. A longer one scrolls in an area of its own, half as high as the page, in the kit's virtual list, which holds only the blocks of 100 lines in view and opens at the log's end.
 The browser would copy only the lines that are drawn, so `LogSelection` keeps a selection's two ends as places in the log, whichever lines are drawn, and answers a copy with the log's own text between them; Select All with the focus in the log selects every line.
-It keeps both ends while the browser's selection stays, through a press on the scrollbar or on a button, such as a menu's Copy, and takes new ones once a selection begins anew.
+It keeps both ends while the browser's selection stays, through a press on the scrollbar or on a button, such as a menu's Copy, and takes new ones once a selection begins anew; whenever other lines are drawn, it places the browser's selection on them again.
 A selection that begins outside the log stays the browser's, and one that begins in it and is dragged out ends at the log's edge, where it is shown once the button is released.
 Desktop's Copy as Markdown takes only the lines that are drawn, since it reads the page's own selection and raises no copy event.
 
