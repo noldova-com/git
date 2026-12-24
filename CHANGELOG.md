@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.68
+
+- A check of a pull request that is a GitHub Actions job opens in the app, on a page with the run's jobs, the chosen job's steps and each step's log. The failed step is open, and its log stands at the error. While the run goes, the page is read again every 20 seconds. A log is only ever shown as text. Any other check still opens in the browser (#809, #4).
+- When the computer can't keep a sign-in, or the list of added and chosen accounts, the app says so and says what helps. A list that couldn't be saved is tried again the next time the same change is made. `HostSignIn` has the new `failureDetail` and `HostAccountList` the new `notKept`, so an app that reads these models itself takes the new `@noldova/git.hosting.protocol` together with the modules (#814, #800).
+- Git requires Noldova Desktop 0.0.76 or later in the range `>=0.0.76 <0.1.0` (#813).
+
 ## 0.0.67
 
 - A link to a branch on GitHub shows as a link reference in an app that draws it in a template. In 0.0.66 it stayed a plain link there, with an `NG0600` error in the log. Starting a link's read writes no signal any more, for every kind of link, on GitHub and on Azure DevOps (#808).
