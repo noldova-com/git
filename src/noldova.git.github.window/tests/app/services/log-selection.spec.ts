@@ -12,7 +12,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubRunLogComponent } from "../../../src/app/components/github-run-log/github-run-log.component.ts";
 import { RealMouse } from "../../fixtures/real-mouse.fixture.ts";
@@ -62,8 +62,10 @@ class SelectedLog {
   }
 
   public async addAboveAsync(): Promise<HTMLElement> {
+    const id: string = this.element.id;
     this.element.removeAttribute("id");
     const next: ComponentFixture<GitHubRunLogComponent> = SelectedLog.create(2);
+    this.element.id = id;
     const top: HTMLElement = document.createElement("p");
     top.className = "beside";
     top.textContent = "Page's top";
@@ -188,6 +190,8 @@ describe("LogSelection", () => {
     for (const beside of document.querySelectorAll(".beside"))
       beside.remove();
   });
+
+  afterAll(() => expect(document.querySelectorAll("[data-line]")).toHaveLength(0));
 
   it.each([{ ctrlKey: true, key: "a" }, { metaKey: true, key: "A" }])("copies every line of a long log after Select All by its keys, drawn or not", async init => {
     const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
