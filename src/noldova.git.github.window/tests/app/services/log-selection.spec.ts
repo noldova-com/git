@@ -342,6 +342,20 @@ describe("LogSelection", () => {
     expect(`${up?.[1]}${down?.[0]}`).toBe("second");
   });
 
+  it("keeps the selection when the browser's caret falls between the lines, and copies nothing while a press has selected nothing", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond").settleAsync();
+    log.pressKey({ key: "a", ctrlKey: true });
+    await log.selectAsync(log.list, 0, log.list, 0);
+    const copied: (string | null)[] = [log.copy()];
+    log.press();
+    await log.selectAsync(log.text(1), 2, log.text(1), 2);
+    copied.push(log.copy());
+    log.release();
+    copied.push(log.copy());
+
+    expect(copied).toEqual(["first\nsecond", null, null]);
+  });
+
   it("forgets the selection once the page has none", async () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond").settleAsync();
     log.pressKey({ key: "a", ctrlKey: true });
