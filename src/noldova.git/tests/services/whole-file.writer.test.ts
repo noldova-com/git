@@ -132,6 +132,12 @@ describe("WholeFileWriter", () => {
     }
   });
 
+  test("refuses a file that is gone by the time it would be replaced", async () => {
+    await assert.rejects(writeAsync(true, () => rm(target)), t => t instanceof FileChangedException);
+
+    assert.deepEqual(await leftAsync(), []);
+  });
+
   test("puts the old content back when a write in place stops midway, and says the save failed", async () => {
     failWrites(1);
 

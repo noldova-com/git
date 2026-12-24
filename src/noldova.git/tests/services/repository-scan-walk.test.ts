@@ -50,11 +50,16 @@ describe("RepositoryScanWalk", () => {
     await cleanUps.runAsync();
   });
 
-  test("lists a folder's entries by name", async () => {
+  test("lists a folder's entries by name, whatever order the system reads them in", async () => {
     await makeAsync("b", "C", "a");
     await writeFile(path.join(work, "aa.txt"), "");
+    const entries = await readdir(work, { withFileTypes: true });
+    const names = ["C", "a", "aa.txt", "b"];
 
-    assert.deepEqual((await RepositoryScanWalk.readFolderAsync(work)).map(t => t.name), ["C", "a", "aa.txt", "b"]);
+    for (const order of [names, names.toReversed()]) {
+      vi.mocked(readdir).mockImplementationOnce(() => Promise.resolve(order.flatMap(t => entries.filter(entry => entry.name === t))) as never);
+      assert.deepEqual((await RepositoryScanWalk.readFolderAsync(work)).map(t => t.name), names);
+    }
   });
 
   test("finds each repository before the ones inside it, down to the depth it's given", async () => {
