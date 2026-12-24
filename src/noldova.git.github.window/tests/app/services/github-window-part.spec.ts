@@ -523,6 +523,6 @@ describe("GitHubWindowPart", () => {
     const [document] = context.callsOf("registerDocument").map(t => t[0]);
     await part.deactivateAsync();
 
-    expect([document?.id, document?.padding, await document?.load()]).toEqual(["git-github.run", ContentPadding.None, GitHubRunComponent]);
+    expect([document?.name, document?.padding, await document?.loadComponent()]).toEqual(["git-github.run", ContentPadding.None, GitHubRunComponent]);
   });
 });
