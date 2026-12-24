@@ -116,6 +116,7 @@ export class Resources {
   public static readonly gitHubRunsSegment: string = "runs";
   public static readonly gitHubJobSegment: string = "job";
   public static readonly gitHubAppsSegment: string = "apps";
+  public static readonly gitHubServerAppsSegment: string = "github-apps";
   public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
@@ -303,16 +304,16 @@ export class Resources {
     return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextCommitMark, `/${Resources.gitHubCommitSegment}/`)}`;
   }
 
-  public static formatGitHubRepositoryAddress(owner: string, repository: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${owner}/${repository}`;
+  public static formatGitHubRepositoryAddress(host: string, owner: string, repository: string): string {
+    return `${Resources.gitHubReferenceProtocol}//${host}/${owner}/${repository}`;
   }
 
   public static formatGitHubTextAddress(reference: string, host: string = Resources.gitHubHost): string {
     return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
   }
 
-  public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
-    return `${Resources.formatGitHubRepositoryAddress(owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
+  public static formatGitHubPullFilesAddress(host: string, owner: string, repository: string, number: number): string {
+    return `${Resources.formatGitHubRepositoryAddress(host, owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
   }
 
   public static formatGitHubNewPullRequestAddress(host: string, path: string, source: string, target: string): string {
@@ -320,12 +321,13 @@ export class Resources {
     return `${Resources.gitHubReferenceProtocol}//${host}/${path}/${Resources.gitHubCompareSegment}/${branch(target)}...${branch(source)}?expand=1`;
   }
 
-  public static formatGitHubPersonAddress(login: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${encodeURIComponent(login)}`;
+  public static formatGitHubPersonAddress(host: string, login: string): string {
+    return `${Resources.gitHubReferenceProtocol}//${host}/${encodeURIComponent(login)}`;
   }
 
-  public static formatGitHubAppAddress(name: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${Resources.gitHubAppsSegment}/${encodeURIComponent(name)}`;
+  public static formatGitHubAppAddress(host: string, name: string): string {
+    const segment = host === Resources.gitHubHost ? Resources.gitHubAppsSegment : Resources.gitHubServerAppsSegment;
+    return `${Resources.gitHubReferenceProtocol}//${host}/${segment}/${encodeURIComponent(name)}`;
   }
 
   public static formatGitHubReferenceRenewalFailed(error: string): string {

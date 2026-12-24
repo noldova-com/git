@@ -152,6 +152,43 @@ describe("GitHubReferenceLooks", () => {
     expect([pending.itemHref, pending.locationHref, pending.authorHref, pending.diffHref, pending.commentsHref]).toEqual([null, null, null, null, null]);
   });
 
+  describe("on a GitHub Enterprise server", () => {
+    const place = "ghe.example.com";
+    const home = `https://${place}/octocat/hello-world`;
+    const sha = "1a23b654c9f0d17e2b8a4f6c3d5e7f9a0b1c2d3e";
+    const person = new HostPerson("monalisa", null, null);
+    const app = new HostPerson("greeting-helper[bot]", null, null);
+    const activityOf = (kind: ReferenceKind, id: string): HostActivityReference =>
+      new HostActivityReference("git-github", "octocat", "hello-world", kind, id, undefined, place);
+    const itemThere = (kind: ReferenceKind, path: string, author: HostPerson): HostItem =>
+      new HostItem(new HostReference("git-github", "octocat", "hello-world", 42, undefined, place), kind, ReferenceState.Open, "Fix the greeting",
+        `${home}/${path}/42`, author, openedAt, null, 3, kind === ReferenceKind.Issue ? null : changes);
+    const runThere = (author: HostPerson): HostRun =>
+      new HostRun(activityOf(ReferenceKind.Run, "30433642"), "CI", CheckState.Queued, `${home}/actions/runs/30433642`, author, "main", sha, openedAt, null, 0, 0);
+
+    it("keeps every page of a pull request's, an issue's and a run's card on the server, its own page for an app included", () => {
+      const cardsOf = (author: HostPerson): readonly (readonly (string | null)[])[] =>
+        [itemThere(ReferenceKind.PullRequest, "pull", author), itemThere(ReferenceKind.Issue, "issues", author), runThere(author)]
+          .map(t => GitHubReferenceLooks.referenceOf(t))
+          .map(t => [t?.itemHref ?? null, t?.locationHref ?? null, t?.authorHref ?? null, t?.diffHref ?? null, t?.commentsHref ?? null]);
+      const pagesOf = (authorPage: string): readonly (readonly (string | null)[])[] => [
+        [`${home}/pull/42`, home, authorPage, `${home}/pull/42/files`, null],
+        [`${home}/issues/42`, home, authorPage, null, `${home}/issues/42`],
+        [`${home}/actions/runs/30433642`, home, authorPage, null, null]
+      ];
+
+      expect(cardsOf(person)).toEqual(pagesOf("https://ghe.example.com/monalisa"));
+      expect(cardsOf(app)).toEqual(pagesOf("https://ghe.example.com/github-apps/greeting-helper"));
+    });
+
+    it("keeps a commit's repository on the server", () => {
+      const commit = new HostCommit(activityOf(ReferenceKind.Commit, sha), sha, "Greet by name", `${home}/commit/${sha}`, null, openedAt, 3, 2, 1);
+      const shownCommit = GitHubReferenceLooks.referenceOf(commit);
+
+      expect([shownCommit?.itemHref, shownCommit?.locationHref]).toEqual([`${home}/commit/${sha}`, home]);
+    });
+  });
+
   describe("for a CI run or a commit", () => {
     const sha = "1a23b654c9f0d17e2b8a4f6c3d5e7f9a0b1c2d3e";
     const runReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "30433642");
