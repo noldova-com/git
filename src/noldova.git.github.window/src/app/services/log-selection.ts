@@ -10,13 +10,18 @@ import { DestroyRef, ElementRef, inject } from "@angular/core";
 import "@noldova/context.core";
 
 import { Resources } from "../../resources.ts";
+import { CrossedLog } from "../models/crossed-log.ts";
 import { LogPoint } from "../models/log-point.ts";
 import { PagePoint } from "../models/page-point.ts";
+import { SelectedEnds } from "../models/selected-ends.ts";
 import type { ShownLog } from "../models/shown-log.ts";
+import { PageCopy } from "./page-copy.ts";
 
 export class LogSelection {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private log: ShownLog | null = null;
+  private box: HTMLElement | null = null;
+  private outside: PagePoint | null = null;
   private from: LogPoint | null = null;
   private to: LogPoint | null = null;
   private pressedAt: LogPoint | null = null;
@@ -37,20 +42,31 @@ export class LogSelection {
     document.addEventListener("selectionchange", () => this.read(), inside);
     this.host.addEventListener("keydown", t => this.pressKey(t), inside);
     this.host.addEventListener("copy", t => this.copy(t), inside);
+    document.addEventListener("copy", t => PageCopy.answer(t), inside);
+    PageCopy.add(this);
     const drawing: MutationObserver = new MutationObserver(() => this.restore());
     drawing.observe(this.host, { childList: true, subtree: true });
     inject(DestroyRef).onDestroy(() => {
+      PageCopy.remove(this);
       listening.abort();
       drawing.disconnect();
     });
   }
 
-  public show(log: ShownLog | null): void {
+  public get crossed(): CrossedLog | null {
+    if (Object.isNull(this.log) || Object.isNull(this.box) || Object.isNull(this.outside) || Object.isNull(this.from) || Object.isNull(this.to))
+      return null;
+    return new CrossedLog(this.box, this.log.textBetween(this.from, this.to));
+  }
+
+  public show(log: ShownLog | null, box: HTMLElement | null): void {
     this.log = log;
+    this.box = box;
     this.clear();
   }
 
   private clear(): void {
+    this.outside = null;
     this.from = null;
     this.to = null;
     this.pressedAt = null;
@@ -69,6 +85,8 @@ export class LogSelection {
   private begin(): void {
     if (!this.isPressed || this.isExtending)
       return;
+    if (!Object.isNull(this.outside))
+      this.clear();
     this.isSelecting = true;
     this.pressedAt = null;
     this.placedFrom = null;
@@ -93,15 +111,15 @@ export class LogSelection {
   }
 
   private selectAll(selection: Selection, log: ShownLog): void {
+    this.clear();
     this.from = log.start;
     this.to = log.end;
-    this.pressedAt = null;
     this.place(selection, log.start, log.end);
   }
 
   private read(): void {
     const selection: Selection | null = document.getSelection();
-    if (Object.isNull(selection) || Object.isNull(this.log))
+    if (Object.isNull(selection) || Object.isNull(this.log) || Object.isNull(this.box))
       return;
     if (selection.rangeCount === 0) {
       this.clear();
@@ -112,16 +130,23 @@ export class LogSelection {
       this.selectAll(selection, this.log);
       return;
     }
-    const start: PagePoint = new PagePoint(range.startContainer, range.startOffset);
-    const end: PagePoint = new PagePoint(range.endContainer, range.endOffset);
-    const isBackward: boolean = selection.anchorNode !== start.node || selection.anchorOffset !== start.offset;
-    const anchor: PagePoint = isBackward ? end : start;
-    const focus: PagePoint = isBackward ? start : end;
+    const ends: SelectedEnds = new SelectedEnds(selection, range);
+    const anchor: PagePoint = ends.anchor;
+    const focus: PagePoint = ends.focus;
+    if (!this.box.contains(anchor.node)) {
+      if (range.intersectsNode(this.box))
+        this.cross(this.log, this.box, ends);
+      else
+        this.clear();
+      return;
+    }
+    if (!Object.isNull(this.outside))
+      this.clear();
     const isAnchorPlaced: boolean = this.placedFrom?.isAt(anchor) === true;
     if (isAnchorPlaced && this.placedTo?.isAt(focus) === true)
       return;
     const began: LogPoint | null = (this.isExtending ? this.pressedAt : null) ?? this.pointOf(anchor);
-    if (!this.host.contains(anchor.node) || range.collapsed && !this.isPressed && !Object.isNull(began)) {
+    if (range.collapsed && !this.isPressed && !Object.isNull(began)) {
       this.clear();
       this.pressedAt = began;
       return;
@@ -133,14 +158,33 @@ export class LogSelection {
       this.to = null;
     }
     if (!Object.isNull(this.from))
-      this.to = this.pointOf(focus) ?? this.edgeBeside(this.log, focus) ?? this.to;
-    if (!this.host.contains(focus.node))
+      this.to = this.pointOf(focus) ?? this.edgeBeside(this.log, this.box, focus) ?? this.to;
+    this.placedTo = null;
+    if (!this.box.contains(focus.node))
       this.restore();
+  }
+
+  private cross(log: ShownLog, box: HTMLElement, ends: SelectedEnds): void {
+    const edge: LogPoint = ends.isBackward ? log.end : log.start;
+    if (this.outside?.isAt(ends.anchor) !== true) {
+      this.clear();
+      this.outside = ends.anchor;
+      this.from = edge;
+    }
+    if (this.placedTo?.isAt(ends.focus) === true)
+      return;
+    this.placedTo = null;
+    if (box.contains(ends.focus.node))
+      this.to = this.pointOf(ends.focus) ?? this.to ?? edge;
+    else
+      this.to = ends.isBackward ? log.start : log.end;
   }
 
   private restore(): void {
     const selection: Selection | null = document.getSelection();
-    if (!Object.isNull(selection) && !Object.isNull(this.from) && !Object.isNull(this.to) && !this.isPressed && this.host.contains(selection.anchorNode))
+    if (Object.isNull(selection) || Object.isNull(this.box) || Object.isNull(this.from) || Object.isNull(this.to) || this.isPressed)
+      return;
+    if (this.box.contains(Object.isNull(this.outside) ? selection.anchorNode : selection.focusNode))
       this.place(selection, this.from, this.to);
   }
 
@@ -152,11 +196,12 @@ export class LogSelection {
       return;
     this.placedFrom = placedFrom;
     this.placedTo = placedTo;
-    selection.setBaseAndExtent(placedFrom.node, placedFrom.offset, placedTo.node, placedTo.offset);
+    const base: PagePoint = this.outside ?? placedFrom;
+    selection.setBaseAndExtent(base.node, base.offset, placedTo.node, placedTo.offset);
   }
 
   private copy(event: ClipboardEvent): void {
-    if (Object.isNull(event.clipboardData) || Object.isNull(this.log) || Object.isNull(this.from) || Object.isNull(this.to))
+    if (!Object.isNull(this.outside) || Object.isNull(event.clipboardData) || Object.isNull(this.log) || Object.isNull(this.from) || Object.isNull(this.to))
       return;
     const text: string = this.log.textBetween(this.from, this.to);
     if (text.length === 0)
@@ -166,13 +211,13 @@ export class LogSelection {
   }
 
   private isAround(range: Range): boolean {
-    const own: Range = this.hostRange();
+    const own: Range = LogSelection.rangeOf(this.host);
     return this.host.contains(document.activeElement) && range.compareBoundaryPoints(Range.START_TO_START, own) <= 0
       && range.compareBoundaryPoints(Range.END_TO_END, own) >= 0;
   }
 
-  private edgeBeside(log: ShownLog, point: PagePoint): LogPoint | null {
-    const side: number = this.hostRange().comparePoint(point.node, point.offset);
+  private edgeBeside(log: ShownLog, box: HTMLElement, point: PagePoint): LogPoint | null {
+    const side: number = LogSelection.rangeOf(box).comparePoint(point.node, point.offset);
     if (side === 0)
       return null;
     return side < 0 ? log.start : log.end;
@@ -192,18 +237,18 @@ export class LogSelection {
     return [...this.host.querySelectorAll<HTMLElement>(Resources.logLineSelector)];
   }
 
-  private hostRange(): Range {
-    const range: Range = document.createRange();
-    range.selectNode(this.host);
-    return range;
-  }
-
   private static placeOf(point: LogPoint, lines: readonly HTMLElement[]): PagePoint | null {
     const next: HTMLElement | undefined = lines.find(t => LogSelection.numberOf(t) >= point.line);
     if (!Object.isUndefined(next))
       return new PagePoint(LogSelection.textOf(next), LogSelection.numberOf(next) === point.line ? point.offset : 0);
     const last: HTMLElement | undefined = lines.at(-1);
     return Object.isUndefined(last) ? null : new PagePoint(last, last.childNodes.length);
+  }
+
+  private static rangeOf(element: HTMLElement): Range {
+    const range: Range = document.createRange();
+    range.selectNode(element);
+    return range;
   }
 
   private static numberOf(line: HTMLElement): number {
