@@ -53,6 +53,10 @@ export class Resources {
   public static readonly failureExpected: string = "null, since only a sign-out has a failure";
   public static readonly eachOnceExpected: string = "each capability at most once";
   public static readonly voteExpected: string = "a number from -1 to 1";
+  public static readonly jobIdPattern: RegExp = /^[A-Za-z0-9-]{1,64}$/;
+  public static readonly jobIdExpected: string = "a job id, at most 64 letters, digits and '-'";
+  public static readonly ranFinishedAtExpected: string = "a finish time only once it has finished, no earlier than its start";
+  public static readonly isCancelledExpected: string = "false, since only what ended without a verdict can be cancelled";
   public static readonly finishedAtExpected: string = "a finish time exactly when the build has finished, no earlier than its start";
   public static readonly colorExpected: string = "a color of six hexadecimal digits";
   public static readonly colorPattern: RegExp = /^[0-9A-Fa-f]{6}$/;
@@ -192,6 +196,12 @@ export class Resources {
   public static readonly workItemsField: string = "workItems";
   public static readonly autoCompleteMergeTypeField: string = "autoCompleteMergeType";
   public static readonly hasConflictsField: string = "hasConflicts";
+  public static readonly runField: string = "run";
+  public static readonly jobsField: string = "jobs";
+  public static readonly stepsField: string = "steps";
+  public static readonly attemptField: string = "attempt";
+  public static readonly eventField: string = "event";
+  public static readonly isCancelledField: string = "isCancelled";
   public static readonly colorField: string = "color";
   public static readonly iconField: string = "icon";
   public static readonly imageField: string = "image";

@@ -877,6 +877,12 @@ export declare class HostingNames {
   public static readonly readRunMethod: string;
 
   /**
+   * The method that takes a `HostActivityReference` to a run as JSON and answers the run with its jobs and their steps as `HostRunDetail` JSON, or
+   * null when the module can't show it.
+   */
+  public static readonly readRunDetailMethod: string;
+
+  /**
    * The method that takes a `HostActivityReference` to a commit as JSON and answers the commit as `HostCommit` JSON, or null when the module can't
    * show it.
    */
@@ -7031,6 +7037,317 @@ export declare class HostRun {
    *
    * declare const run: HostRun;
    * console.log(run.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One step of a job of a CI run.
+ *
+ * @example
+ * ```ts
+ * import { CheckState, HostRunStep } from "@noldova/git.hosting.protocol";
+ *
+ * const step = new HostRunStep(4, "Test", CheckState.Failed, false, 1_700_000_000_000, 1_700_000_060_000);
+ * ```
+ */
+export declare class HostRunStep {
+  /**
+   * The step's number in its job, by which the host names it, such as in its log's address; numbers rise in the order the steps run and may leave gaps.
+   */
+  public readonly number: number;
+
+  /**
+   * The step's name.
+   */
+  public readonly name: string;
+
+  /**
+   * The step's state; `Neutral` when it ended with no verdict, such as one skipped or cancelled.
+   */
+  public readonly state: CheckState;
+
+  /**
+   * Whether the step was cancelled, which only a `Neutral` one can be; a `Neutral` step that wasn't cancelled was skipped.
+   */
+  public readonly isCancelled: boolean;
+
+  /**
+   * When the step started, in milliseconds since 1970, or null when it hasn't started or the host gives none.
+   */
+  public readonly startedAt: number | null;
+
+  /**
+   * When the step finished, in milliseconds since 1970, no earlier than its start, or null when it hasn't finished or the host gives none.
+   */
+  public readonly finishedAt: number | null;
+
+  /**
+   * Makes a step from its parts.
+   *
+   * @param number The step's number in its job, a whole number above zero.
+   * @param name The step's name, which isn't blank.
+   * @param state The step's state.
+   * @param isCancelled Whether the step was cancelled, true only when the state is `Neutral`.
+   * @param startedAt When the step started, a whole number above zero, or null.
+   * @param finishedAt When the step finished, given only when the state is `Succeeded`, `Failed` or `Neutral`, and no earlier than `startedAt`, or null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { CheckState, HostRunStep } from "@noldova/git.hosting.protocol";
+   *
+   * const step = new HostRunStep(4, "Test", CheckState.Failed, false, 1_700_000_000_000, 1_700_000_060_000);
+   * ```
+   */
+  public constructor(number: number, name: string, state: CheckState, isCancelled: boolean, startedAt: number | null, finishedAt: number | null, reader?: JsonReader);
+
+  /**
+   * Reads a step from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The step.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRunStep } from "@noldova/git.hosting.protocol";
+   *
+   * const step = HostRunStep.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRunStep;
+
+  /**
+   * Writes the step as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostRunStep } from "@noldova/git.hosting.protocol";
+   *
+   * declare const step: HostRunStep;
+   * console.log(step.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One job of a CI run, with its steps.
+ *
+ * @example
+ * ```ts
+ * import { CheckState, HostRunJob } from "@noldova/git.hosting.protocol";
+ *
+ * const job = new HostRunJob("7", "Windows x64", CheckState.Running, false, "https://github.com/team/repo/actions/runs/7/job/7", 1_700_000_000_000, null, []);
+ * ```
+ */
+export declare class HostRunJob {
+  /**
+   * The job's id on the host, at most 64 letters, digits and `-`.
+   */
+  public readonly id: string;
+
+  /**
+   * The job's name.
+   */
+  public readonly name: string;
+
+  /**
+   * The job's state; `Neutral` when it ended with no verdict, such as one skipped or cancelled.
+   */
+  public readonly state: CheckState;
+
+  /**
+   * Whether the job was cancelled, which only a `Neutral` one can be; a `Neutral` job that wasn't cancelled was skipped.
+   */
+  public readonly isCancelled: boolean;
+
+  /**
+   * The job's page on the host, or null when the host gives none.
+   */
+  public readonly url: string | null;
+
+  /**
+   * When the job started, in milliseconds since 1970, or null when it hasn't started or the host gives none.
+   */
+  public readonly startedAt: number | null;
+
+  /**
+   * When the job finished, in milliseconds since 1970, no earlier than its start, or null when it hasn't finished or the host gives none.
+   */
+  public readonly finishedAt: number | null;
+
+  /**
+   * The job's steps in the host's order, none when the host names none, such as for a skipped job.
+   */
+  public readonly steps: readonly HostRunStep[];
+
+  /**
+   * Makes a job from its parts.
+   *
+   * @param id The job's id on the host, at most 64 letters, digits and `-`.
+   * @param name The job's name, which isn't blank.
+   * @param state The job's state.
+   * @param isCancelled Whether the job was cancelled, true only when the state is `Neutral`.
+   * @param url The job's page, an https address with no user name or password, or null.
+   * @param startedAt When the job started, a whole number above zero, or null.
+   * @param finishedAt When the job finished, given only when the state is `Succeeded`, `Failed` or `Neutral`, and no earlier than `startedAt`, or null.
+   * @param steps The job's steps, which the job copies.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { CheckState, HostRunJob } from "@noldova/git.hosting.protocol";
+   *
+   * const job = new HostRunJob("7", "Windows x64", CheckState.Running, false, "https://github.com/team/repo/actions/runs/7/job/7", 1_700_000_000_000, null, []);
+   * ```
+   */
+  public constructor(id: string, name: string, state: CheckState, isCancelled: boolean, url: string | null, startedAt: number | null,
+    finishedAt: number | null, steps: readonly HostRunStep[], reader?: JsonReader);
+
+  /**
+   * Reads a job from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The job.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRunJob } from "@noldova/git.hosting.protocol";
+   *
+   * const job = HostRunJob.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRunJob;
+
+  /**
+   * Writes the job as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostRunJob } from "@noldova/git.hosting.protocol";
+   *
+   * declare const job: HostRunJob;
+   * console.log(job.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A CI run with its jobs and their steps, as a page about the run shows it.
+ *
+ * @example
+ * ```ts
+ * import { HostRunDetail, type HostRun } from "@noldova/git.hosting.protocol";
+ *
+ * declare const run: HostRun;
+ * const detail = new HostRunDetail(run, "Greet by name", 128, 1, "push", false, null, []);
+ * ```
+ */
+export declare class HostRunDetail {
+  /**
+   * The run as a link to it shows it, with its workflow's name, state, page, starter, branch, commit and times.
+   */
+  public readonly run: HostRun;
+
+  /**
+   * The run's own title, such as its commit's or pull request's, or its workflow's name when it has none.
+   */
+  public readonly title: string;
+
+  /**
+   * The run's number among its workflow's runs.
+   */
+  public readonly number: number;
+
+  /**
+   * Which attempt of the run this is, 1 for the first; the jobs are the ones of the newest attempt.
+   */
+  public readonly attempt: number;
+
+  /**
+   * What started the run, as the host names it, such as GitHub's `push` or `pull_request`.
+   */
+  public readonly event: string;
+
+  /**
+   * Whether the run was cancelled, which only a `Neutral` one can be.
+   */
+  public readonly isCancelled: boolean;
+
+  /**
+   * The pull request of the run's own repository that the host names for the run, or null when it names none, or more than one.
+   * GitHub names none for a pull request from a fork.
+   */
+  public readonly pullRequest: HostReference | null;
+
+  /**
+   * The run's jobs in the host's order.
+   */
+  public readonly jobs: readonly HostRunJob[];
+
+  /**
+   * Makes a run's detail from its parts.
+   *
+   * @param run The run.
+   * @param title The run's title, which isn't blank.
+   * @param number The run's number, a whole number above zero.
+   * @param attempt The attempt, a whole number above zero.
+   * @param event What started the run, which isn't blank.
+   * @param isCancelled Whether the run was cancelled, true only when the run's state is `Neutral`.
+   * @param pullRequest The run's pull request, or null.
+   * @param jobs The run's jobs, which the detail copies.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostRunDetail, type HostRun } from "@noldova/git.hosting.protocol";
+   *
+   * declare const run: HostRun;
+   * const detail = new HostRunDetail(run, "Greet by name", 128, 1, "push", false, null, []);
+   * ```
+   */
+  public constructor(run: HostRun, title: string, number: number, attempt: number, event: string, isCancelled: boolean, pullRequest: HostReference | null,
+    jobs: readonly HostRunJob[], reader?: JsonReader);
+
+  /**
+   * Reads a run's detail from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The detail.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRunDetail } from "@noldova/git.hosting.protocol";
+   *
+   * const detail = HostRunDetail.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRunDetail;
+
+  /**
+   * Writes the detail as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostRunDetail } from "@noldova/git.hosting.protocol";
+   *
+   * declare const detail: HostRunDetail;
+   * console.log(detail.toJson());
    * ```
    */
   public toJson(): JsonObject;

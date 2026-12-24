@@ -9,11 +9,14 @@
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
 
+import { CheckState } from "../enums/check-state.ts";
 import { HostingArgumentException } from "../exceptions/hosting-argument.exception.ts";
 import { HostingFieldException } from "../exceptions/hosting-field.exception.ts";
 import { Resources } from "../resources.ts";
 
 export class FieldCheck {
+  private static readonly FINISHED: readonly CheckState[] = [CheckState.Succeeded, CheckState.Failed, CheckState.Neutral];
+
   public static fail(field: string, expectation: string, reader?: JsonReader): never {
     if (Object.isUndefined(reader))
       throw new HostingArgumentException(field, expectation);
@@ -55,6 +58,26 @@ export class FieldCheck {
   public static requireCount(value: number, field: string, reader?: JsonReader): void {
     if (!Number.isSafeInteger(value) || value < 0)
       FieldCheck.fail(field, Resources.countExpected, reader);
+  }
+
+  public static requireTimes(state: CheckState, startedAt: number | null, finishedAt: number | null, reader?: JsonReader): void {
+    if (!Object.isNull(startedAt))
+      FieldCheck.requirePositive(startedAt, Resources.startedAtField, reader);
+    if (Object.isNull(finishedAt))
+      return;
+    FieldCheck.requirePositive(finishedAt, Resources.finishedAtField, reader);
+    if (!FieldCheck.FINISHED.includes(state) || finishedAt < (startedAt ?? 0))
+      FieldCheck.fail(Resources.finishedAtField, Resources.ranFinishedAtExpected, reader);
+  }
+
+  public static requireJobId(value: string, field: string, reader?: JsonReader): void {
+    if (!Resources.jobIdPattern.test(value))
+      FieldCheck.fail(field, Resources.jobIdExpected, reader);
+  }
+
+  public static requireCancelled(isCancelled: boolean, state: CheckState, reader?: JsonReader): void {
+    if (isCancelled && state !== CheckState.Neutral)
+      FieldCheck.fail(Resources.isCancelledField, Resources.isCancelledExpected, reader);
   }
 
   public static requireName(value: string, field: string, reader?: JsonReader): void {
