@@ -21,6 +21,6 @@ LICENSE file in the root directory of this source tree.
       </li>
     }
   </ul>
-  <button nol-button nolDialogAction type="button" class="open" [disabled]="ticked().length === 0" (click)="answered.emit(ticked())">{{ resources.openLabel }}</button>
-  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="answered.emit(null)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(null)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="open" [disabled]="ticked().length === 0" (click)="answered.emit(ticked())">{{ resources.openLabel }}</button>
 </nol-dialog>

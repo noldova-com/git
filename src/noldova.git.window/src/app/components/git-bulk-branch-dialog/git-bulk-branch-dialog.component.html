@@ -18,6 +18,6 @@ LICENSE file in the root directory of this source tree.
       <li>{{ repository }}</li>
     }
   </ul>
-  <button nol-button nolDialogAction type="button" class="create" [disabled]="!isName()" (click)="create()">{{ resources.createLabel }}</button>
-  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="answered.emit(null)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(null)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="create" [disabled]="!isName()" (click)="create()">{{ resources.createLabel }}</button>
 </nol-dialog>

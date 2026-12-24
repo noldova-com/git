@@ -90,7 +90,7 @@ describe("GitRepositoryScanDialogComponent", () => {
     expect([one.texts(".nol-dialog-title"), three.texts(".nol-dialog-title"), three.texts(".repositories .name"), three.texts(".repositories .place"), three.ticks(),
       three.texts(".text"), three.texts(".all"), three.allTicked(), three.texts("button[nolDialogAction]"), [...three.host.querySelectorAll("li")].map(t => t.getAttribute("title"))])
       .toEqual([["One repository in work"], ["Three repositories in work"], ["api", "site", "kit"], ["site\\packages"], [true, true, true], ["The ticked ones open:"], ["All"], true,
-        ["Open", "Cancel"], ["C:\\work\\api", "C:\\work\\site", "C:\\work\\site\\packages\\kit"]]);
+        ["Cancel", "Open"], ["C:\\work\\api", "C:\\work\\site", "C:\\work\\site\\packages\\kit"]]);
   });
 
   it("answers the repositories still ticked for Open, ticks and unticks them all from All, and keeps Open unavailable once none is ticked", () => {
