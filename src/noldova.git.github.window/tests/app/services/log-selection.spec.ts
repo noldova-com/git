@@ -252,9 +252,11 @@ describe("LogSelection", () => {
     expect(copied).toEqual(["st\nsecond\nth", "eco", "eco", "first\n"]);
   });
 
-  it("ends at the log's edge when a drag leaves it, and leaves one that began outside to the page", async () => {
+  it("ends at the log's edge when a drag leaves it, and leaves one that began outside or between the lines to the page", async () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
     const copied: (string | null)[] = [];
+    await log.dragAsync(log.list, 0, log.text(1), 2);
+    copied.push(log.copy());
     await log.dragAsync(log.text(1), 2, log.after, 1);
     copied.push(log.copy());
     await log.dragAsync(log.text(1), 2, log.before, 0);
@@ -264,7 +266,7 @@ describe("LogSelection", () => {
     await log.dragAsync(log.text(1), 2, log.list, 0);
     copied.push(log.copy());
 
-    expect(copied).toEqual(["cond\nthird", "first\nse", null, null]);
+    expect(copied).toEqual([null, "cond\nthird", "first\nse", null, null]);
   });
 
   it("goes on from where it began with Shift, starts anew without, and isn't touched by another button", async () => {
