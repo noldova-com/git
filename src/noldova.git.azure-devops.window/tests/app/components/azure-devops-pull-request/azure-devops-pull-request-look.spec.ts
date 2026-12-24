@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostBuild, HostChanges, HostComment, HostItem, HostPerson, HostPolicy, HostPullRequest,
   HostPullRequestFile, HostPullRequestFiles, HostPullRequestThreads, HostPullRequestUpdate, HostPullRequestUpdates, HostReference, HostReviewer, HostSignIn, HostThread,
-  HostWorkItemLink, HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
+  HostWorkItemLink, HostWorkItemType, PolicyState, ReferenceKind, ReferenceState, RepositoryAccount, ThreadStatus, WorkItemCategory } from "@noldova/git.hosting.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -339,7 +339,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const context = new FakeWindowPartContext();
     AzureDevOpsAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.restoring())]));
-    new RequestAnswers(context).otherwise(AzureDevOpsNames.readSignInMethod, HostSignIn.restoring().toJson());
+    new RequestAnswers(context).otherwise(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(null).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.activeDocument, useValue: signal(false) }, provideMarkdown()] });
     const fixture = TestBed.createComponent(AzureDevOpsPullRequestComponent);
