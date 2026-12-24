@@ -360,10 +360,11 @@ export class AzureReads {
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
       if (query.isFresh)
         this.api.holdIfLimited(token);
-      const list: JsonReader | null = await this.api.getAsync(Resources.formatBranchPullRequestsUrl(repository.organization, repository.project,
-        repository.name, query.branch), token, signal);
-      const pull: JsonReader | undefined = Object.isNull(list) ? undefined : AzureApi.read(() => list.readObjectArray(Resources.valueField))[0];
-      return Object.isUndefined(pull) ? none : await this.answerOfAsync(query, repository.organization, pull, token, signal);
+      let pulls: readonly JsonReader[] = await this.readBranchPullsAsync(repository, query.branch, 1, token, signal);
+      if (pulls.length > 0 && Object.isUndefined(AzureReads.ownOf(pulls)))
+        pulls = await this.readBranchPullsAsync(repository, query.branch, Resources.branchPullRequestsPageSize, token, signal);
+      const own: JsonReader | undefined = AzureReads.ownOf(pulls);
+      return Object.isUndefined(own) ? none : await this.answerOfAsync(query, repository.organization, own, token, signal);
     });
     return this.signIn.holds(token) ? answer : none;
   }
@@ -438,12 +439,19 @@ export class AzureReads {
         return HostPullRequestHeads.unseen();
       return new HostPullRequestHeads(AzureApi.read(() => read.slice(0, HostPullRequestHeads.maximumRows).map(pull => {
         const item: HostItem = this.noted(query.host, query.path, AzureReads.itemOf(repository.organization, pull));
-        return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.branchOf(pull.readString(Resources.sourceRefNameField)),
+        return new HostPullRequestHead(item.reference, item.title, item.url, AzureReads.headBranchOf(pull),
           AzureReads.branchOf(pull.readString(Resources.targetRefNameField)), undefined,
           AzureReads.settledHeadOf(pull));
       })), read.length > HostPullRequestHeads.maximumRows);
     });
     return this.signIn.holds(token) ? heads : HostPullRequestHeads.signedOut();
+  }
+
+  private async readBranchPullsAsync(repository: AzureRepository, branch: string, top: number, token: AzureCredential,
+    signal: AbortSignal): Promise<readonly JsonReader[]> {
+    const list: JsonReader | null = await this.api.getAsync(Resources.formatBranchPullRequestsUrl(repository.organization, repository.project,
+      repository.name, branch, top), token, signal);
+    return Object.isNull(list) ? [] : AzureApi.read(() => list.readObjectArray(Resources.valueField));
   }
 
   private async readActiveAsync(repository: AzureRepository, limit: number, skip: number, token: AzureCredential,
@@ -1111,6 +1119,22 @@ export class AzureReads {
   private static settledHeadOf(pull: JsonReader): string | null {
     return pull.hasField(Resources.mergeStatusField) && pull.readString(Resources.mergeStatusField) === Resources.mergeSucceededStatus
       ? pull.readObject(Resources.lastMergeSourceCommitField).readString(Resources.commitIdField) : null;
+  }
+
+  private static ownOf(pulls: readonly JsonReader[]): JsonReader | undefined {
+    return AzureApi.read(() => pulls.find(t => Object.isNull(AzureReads.forkOf(t))));
+  }
+
+  private static headBranchOf(pull: JsonReader): string {
+    const branch: string = AzureReads.branchOf(pull.readString(Resources.sourceRefNameField));
+    const fork: JsonReader | null = AzureReads.forkOf(pull);
+    return Object.isNull(fork) ? branch
+      : Resources.formatForkBranch(fork.readObject(Resources.projectField).readString(Resources.nameField), fork.readString(Resources.nameField), branch);
+  }
+
+  private static forkOf(pull: JsonReader): JsonReader | null {
+    const source: JsonReader | null = pull.hasField(Resources.forkSourceField) ? pull.readNullableObject(Resources.forkSourceField) : null;
+    return Object.isNull(source) ? null : source.readObject(Resources.repositoryField);
   }
 
   private static branchOf(ref: string): string {

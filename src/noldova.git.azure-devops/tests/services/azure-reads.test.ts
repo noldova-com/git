@@ -168,6 +168,11 @@ class Payloads {
     };
   }
 
+  public static forked(changes: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+    return Payloads.pull({ forkSource: { name: "refs/heads/feature/sign-in", repository: { id: "0d3c5b7a-0000-0000-0000-000000000001", name: "site",
+      project: { id: "0d3c5b7a-0000-0000-0000-000000000002", name: "Forks" } } }, ...changes });
+  }
+
   public static evaluation(status: string, name: string, isBlocking: boolean, type: string = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd"): Record<string, unknown> {
     return { status, configuration: { isBlocking, type: { id: type, displayName: name } } };
   }
@@ -1030,6 +1035,31 @@ describe("AzureReads", () => {
     assert.deepEqual(read, new BranchPullRequest(item, [new HostCheck("site-ci", CheckState.Running, "https://dev.azure.com/fabrikam/web/_build/results?buildId=7"),
       new HostCheck("Comment requirements", CheckState.Failed, null)], ReviewDecision.Approved, 1));
     assert.deepEqual(azure.urls(), [listUrl, policiesUrl, buildsUrl]);
+  });
+
+  it("takes a branch's newest pull request from the repository itself, past newer ones from a fork, and none when only forks have one", async () => {
+    const azure = new FakeAzure();
+    const forks = [Payloads.forked({ pullRequestId: 15 }), Payloads.forked({ pullRequestId: 14 })];
+    azure.answer(FakeAzure.json({ value: forks.slice(0, 1) }), FakeAzure.json({ value: [...forks, Payloads.pull({ forkSource: null }), Payloads.pull({ pullRequestId: 11 })] }),
+      FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] }), FakeAzure.json({ value: forks.slice(0, 1) }), FakeAzure.json({ value: forks }));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+    const query = new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "feature/sign-in", null);
+
+    const read = [await reads.readBranchPullRequestAsync(query, signal), await reads.readBranchPullRequestAsync(query, signal)];
+
+    assert.deepEqual(read.map(t => t.pullRequest?.reference.number ?? null), [12, null]);
+    const lists = [listUrl, listUrl.replace("$top=1&", () => "$top=100&")];
+    assert.deepEqual(azure.urls(), [...lists, policiesUrl, buildsUrl, ...lists]);
+  });
+
+  it("names a fork's branch in the heads with the fork's project and repository, so it never matches the repository's own branch", async () => {
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({ value: [Payloads.forked({ pullRequestId: 15 }), Payloads.pull()] }));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+
+    const heads = await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site"), signal);
+
+    assert.deepEqual(heads.rows.map(t => t.headBranch), ["Forks/site:feature/sign-in", "feature/sign-in"]);
   });
 
   it("notes the repository a pull request was read from, for a branch's, a commit's and a review request's, so its reference goes as that repository's account", async () => {

@@ -279,6 +279,7 @@ export class Resources {
   public static readonly activeStatus: string = "active";
   public static readonly mergeSucceededStatus: string = "succeeded";
   public static readonly sourceRefNameField: string = "sourceRefName";
+  public static readonly forkSourceField: string = "forkSource";
   public static readonly targetRefNameField: string = "targetRefName";
   public static readonly lastMergeSourceCommitField: string = "lastMergeSourceCommit";
   public static readonly commitIdField: string = "commitId";
@@ -290,6 +291,7 @@ export class Resources {
   public static readonly autoCompleteSetByField: string = "autoCompleteSetBy";
   public static readonly descriptionField: string = "description";
   public static readonly commitsPageSize: number = 100;
+  public static readonly branchPullRequestsPageSize: number = 100;
   public static readonly commentField: string = "comment";
   public static readonly dateField: string = "date";
   public static readonly createdDateField: string = "createdDate";
@@ -502,9 +504,13 @@ export class Resources {
       + `?searchCriteria.reviewerId=${encodeURIComponent(reviewer)}&searchCriteria.status=active&$top=${HostReviewRequestList.maximumRows + 1}&api-version=7.1`;
   }
 
-  public static formatBranchPullRequestsUrl(organization: string, project: string, repository: string, branch: string): string {
+  public static formatBranchPullRequestsUrl(organization: string, project: string, repository: string, branch: string, top: number): string {
     return `https://dev.azure.com/${organization}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests`
-      + `?searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${branch}`)}&searchCriteria.status=all&$top=1&api-version=7.1`;
+      + `?searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${branch}`)}&searchCriteria.status=all&$top=${top}&api-version=7.1`;
+  }
+
+  public static formatForkBranch(project: string, repository: string, branch: string): string {
+    return `${project}${Resources.pathSeparator}${repository}:${branch}`;
   }
 
   public static formatPullRequestQueryUrl(organization: string, project: string, repository: string): string {
