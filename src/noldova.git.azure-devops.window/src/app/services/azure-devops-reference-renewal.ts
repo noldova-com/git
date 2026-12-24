@@ -74,7 +74,8 @@ export class AzureDevOpsReferenceRenewal {
     const pulls: readonly AzureDevOpsReferenceRead[] = due.filter(t => t.link.query instanceof HostReference);
     const keys: ReadonlySet<string> = new Set([...new Set(pulls.map(t => t.link.itemKey))].slice(0, Resources.pullRequestRenewalLimit));
     await Promise.all([
-      ...[...Map.groupBy(items, t => t.organization)].map(([organization, own]) => this.attemptAsync(() => this.readWorkItemsAsync(organization, own, due))),
+      ...[...new Set(items.map(t => t.organization))].map(organization => this.attemptAsync(() => this.readWorkItemsAsync(organization,
+        items.filter(t => t.organization === organization), due))),
       ...keys.size > 0 ? [this.attemptAsync(() => this.readPullRequestsAsync(pulls.filter(t => keys.has(t.link.itemKey))))] : []
     ]);
   }
