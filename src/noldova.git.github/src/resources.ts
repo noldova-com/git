@@ -312,7 +312,8 @@ export class Resources {
   public static readonly graphNotPlannedReason: string = "NOT_PLANNED";
   public static readonly graphPullRequestField: string = "pullRequest";
   public static readonly graphPullRequestsField: string = "pullRequests";
-  public static readonly graphHeadOwnerField: string = "headRepositoryOwner";
+  public static readonly graphHeadRepositoryField: string = "headRepository";
+  public static readonly graphFullNameField: string = "nameWithOwner";
   public static readonly graphHeadCommitField: string = "headRefOid";
   public static readonly graphHeadBranchField: string = "headRefName";
   public static readonly graphBaseBranchField: string = "baseRefName";
@@ -345,8 +346,8 @@ export class Resources {
     [Resources.graphAfterVariable, "String!"]]);
   public static readonly graphContextsSelection: string =
     "pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion permalink } }";
-  public static readonly graphBranchSelection: string = "owner { login } pullRequests(headRefName: $branch#, first: 100, after: $after#, "
-    + "orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { number headRepositoryOwner { login } } }";
+  public static readonly graphBranchSelection: string = "nameWithOwner pullRequests(headRefName: $branch#, first: 100, after: $after#, "
+    + "orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { number headRepository { nameWithOwner } } }";
   public static readonly graphNumberSelection: string = "pullRequest(number: $number#) { ...Read }";
   public static readonly graphChecksSelection: string = "object(oid: $commit#) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after#) { "
     + `${Resources.graphContextsSelection} } } } }`;
@@ -549,8 +550,8 @@ export class Resources {
     return `${Resources.pullsPath}/${number}`;
   }
 
-  public static formatBranchPullsPath(head: string): string {
-    return `${Resources.pullsPath}?head=${head}&state=all&per_page=1`;
+  public static formatBranchPullsPath(head: string, count: number): string {
+    return `${Resources.pullsPath}?head=${head}&state=all&per_page=${count}`;
   }
 
   public static formatReviewsPath(number: number, page: number): string {
