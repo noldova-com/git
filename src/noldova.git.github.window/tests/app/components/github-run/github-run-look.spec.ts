@@ -142,6 +142,8 @@ describe("GitHubRunComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("shows the end of a long log in an area of its own, with a line above it, in %s mode", async mode => {
     const fixture = await openAsync(mode, RunSamples.failedRun(), longLog);
+    await vi.waitFor(() => AppearanceFixture.expectPixels(find(fixture, "[data-line='19999']").getBoundingClientRect().bottom,
+      find(fixture, "[data-line='20000']").getBoundingClientRect().top));
     const list: DOMRect = find(fixture, "nol-virtual-list").getBoundingClientRect();
     const last: DOMRect = find(fixture, ".line.error").getBoundingClientRect();
 
@@ -149,7 +151,6 @@ describe("GitHubRunComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(20));
     AppearanceFixture.expectPixels(find(fixture, "nol-virtual-list").getBoundingClientRect().top - find(fixture, "nol-git-github-run-log .note button").getBoundingClientRect().bottom,
       AppearanceFixture.toPixels(0.5));
-    AppearanceFixture.expectPixels(last.top - (all(fixture, ".line").at(-2)?.getBoundingClientRect().bottom ?? 0), 0);
     find(fixture, "nol-virtual-list").scrollIntoView({ block: "nearest" });
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
   });
