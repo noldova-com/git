@@ -174,9 +174,11 @@ export class GitHubReads {
         token, signal);
       if (Object.isNull(pulls))
         return HostPullRequestHeads.unseen();
-      const rows: readonly HostPullRequestHead[] = GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField)
-        .map(t => GitHubReads.headOf(repository, t)));
-      return new HostPullRequestHeads(rows, rows.length === HostPullRequestHeads.maximumRows);
+      return GitHubApi.read(() => {
+        const items: readonly JsonReader[] = pulls.readObjectArray(Resources.itemsField);
+        return new HostPullRequestHeads(items.map(t => GitHubReads.headOf(repository, t)), items.length === HostPullRequestHeads.maximumRows, true, undefined,
+          true, GitHubReads.defaultBranchOf(items));
+      });
     });
     return this.tokens.holds(token) ? heads : HostPullRequestHeads.signedOut();
   }
@@ -513,6 +515,11 @@ export class GitHubReads {
   private static commitIdsOf(commits: readonly JsonReader[]): HostPullRequestCommitIds {
     return commits.length < HostPullRequestCommitIds.maximumCount ? new HostPullRequestCommitIds(commits.map(t => t.readString(Resources.shaField)))
       : HostPullRequestCommitIds.unknown();
+  }
+
+  private static defaultBranchOf(pulls: readonly JsonReader[]): string | null {
+    const repository: JsonReader | undefined = pulls[0]?.readObject(Resources.baseField).readObject(Resources.repoField);
+    return repository?.hasField(Resources.defaultBranchField) === true ? repository.readString(Resources.defaultBranchField) : null;
   }
 
   private static headOf(repository: GitHubRepository, pull: JsonReader): HostPullRequestHead {
