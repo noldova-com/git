@@ -149,6 +149,7 @@ describe("GitHubRunComponent in the kit's look", () => {
 
     expect([last.bottom <= list.bottom + 1, last.top >= list.top, all(fixture, ".line").length < 2_000, all(fixture, ".number").length]).toEqual([true, true, true, 0]);
     AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(20));
+    AppearanceFixture.expectPixels(list.bottom - last.bottom, AppearanceFixture.toPixels(0.375));
     AppearanceFixture.expectPixels(find(fixture, "nol-virtual-list").getBoundingClientRect().top - find(fixture, "nol-git-github-run-log .note button").getBoundingClientRect().bottom,
       AppearanceFixture.toPixels(0.5));
     find(fixture, "nol-virtual-list").scrollIntoView({ block: "nearest" });
