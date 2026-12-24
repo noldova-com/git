@@ -14,6 +14,7 @@ import type { LinkReference } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
 import { GitHubReferenceLooks } from "../services/github-reference-looks.ts";
+import { GitHubReferenceLink } from "./github-reference-link.ts";
 
 export class GitHubReferenceRead {
   private readonly shown: WritableSignal<LinkReference | null>;
@@ -29,6 +30,10 @@ export class GitHubReferenceRead {
     this.reference = reference;
     this.pending = pending;
     this.shown = signal(isShown ? pending : null);
+  }
+
+  public get key(): string {
+    return GitHubReferenceLink.keyOf(this.reference).toLowerCase();
   }
 
   public get item(): Signal<LinkReference | null> {
