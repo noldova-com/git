@@ -51,10 +51,10 @@ export class BatchRead {
   }
 
   public takeNumber(repository: JsonReader): void {
-    const owner: string = BatchRead.loginOf(repository.readObject(Resources.ownerField));
+    const name: string = repository.readString(Resources.graphFullNameField);
     const listed: JsonReader = repository.readObject(Resources.graphPullRequestsField);
     const own: JsonReader | undefined = listed.readObjectArray(Resources.graphNodesField)
-      .find(t => BatchRead.isOwnedBy(t.readNullableObject(Resources.graphHeadOwnerField), owner));
+      .find(t => t.readNullableObject(Resources.graphHeadRepositoryField)?.readString(Resources.graphFullNameField) === name);
     this.cursor = Object.isUndefined(own) ? BatchRead.nextOf(listed) : null;
     if (!Object.isUndefined(own))
       this.number = own.readInteger(Resources.numberField);
@@ -93,14 +93,6 @@ export class BatchRead {
   private static nextOf(list: JsonReader): string | null {
     const page: JsonReader = list.readObject(Resources.graphPageField);
     return page.readBoolean(Resources.graphHasNextField) ? page.readString(Resources.graphCursorField) : null;
-  }
-
-  private static isOwnedBy(headOwner: JsonReader | null, owner: string): boolean {
-    return !Object.isNull(headOwner) && BatchRead.loginOf(headOwner) === owner;
-  }
-
-  private static loginOf(owner: JsonReader): string {
-    return owner.readString(Resources.loginField).toLowerCase();
   }
 
   private static decisionOf(pull: JsonReader): ReviewDecision {
