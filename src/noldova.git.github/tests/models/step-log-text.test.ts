@@ -29,6 +29,18 @@ describe("StepLogText", () => {
     assert.deepEqual(StepLogText.of(lines.join("\n")), new HostStepLog(StepLogOutcome.Read, lines.join("\n")));
   });
 
+  it("shows the name of each step inside a composite action, as it was written, and leaves out GitHub's own line for its end", () => {
+    const raw = ["##[start-action display=Clone the revision onto D:;id=__noldova-com__github.__run_3]", "cloning",
+      "##[end-action id=__noldova-com__github.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]", "##[start-action display=100%25%3B a%5D%0Ab %41;id=x]",
+      "##[start-action display= ;id=x]", "##[start-action id=x]"].join("\n");
+
+    assert.equal(StepLogText.of(raw).text, "Clone the revision onto D:\ncloning\n100%; a]b %41");
+  });
+
+  it("keeps the text after a mark that GitHub writes alone, so a program can't hide a line behind it", () => {
+    assert.equal(StepLogText.of("##[endgroup]kept\n##[endgroup]\n##[end-action id=x]kept too").text, "kept\n##[end-action id=x]kept too");
+  });
+
   it("starts a new line at each kind of line break, so a carriage return hides nothing, and drops only the last, empty one", () => {
     assert.equal(StepLogText.of("a\r\nb\rc\n\nd\n").text, "a\nb\nc\n\nd");
     assert.deepEqual([StepLogText.of("").text, StepLogText.of("\n").text, StepLogText.of("a").text], ["", "", "a"]);

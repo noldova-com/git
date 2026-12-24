@@ -18,8 +18,15 @@ export class StepLogText {
     const lines: string[] = [];
     const errors: number[] = [];
     for (const line of read.map(t => t.replace(Resources.logTimePattern, ""))) {
+      const action: RegExpExecArray | null = Resources.logActionPattern.exec(line);
       const [mark, kind] = Resources.logMarkPattern.exec(line) ?? ["", null];
-      if (kind === Resources.logGroupEndMark)
+      if (!Object.isNull(action)) {
+        const name: string = StepLogText.clean((action[1] ?? "").replace(Resources.logEscapePattern, t => decodeURIComponent(t)));
+        if (name.trim().length > 0)
+          lines.push(name);
+        continue;
+      }
+      if (kind === Resources.logGroupEndMark && line === mark)
         continue;
       lines.push(StepLogText.clean(line.slice(mark.length)));
       if (kind === Resources.logErrorMark)

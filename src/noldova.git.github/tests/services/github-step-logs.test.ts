@@ -25,9 +25,23 @@ const query: StepLogQuery = new StepLogQuery(new HostActivityReference("git-gith
 const limit = 4 * 1_024 * 1_024;
 const range = `bytes 10-${limit + 9}/${limit + 10}`;
 
-interface IBody {
-  readonly response: Response;
-  readonly isCancelled: () => boolean;
+class StoredBody {
+  public readonly response: Response;
+  private cancelled = false;
+
+  public constructor(status: number, chunk: Uint8Array, headers: Readonly<Record<string, string>> = { "Content-Length": "1" }) {
+    const body = new ReadableStream<Uint8Array>({
+      pull: controller => controller.enqueue(chunk),
+      cancel: () => {
+        this.cancelled = true;
+      }
+    });
+    this.response = new Response(body, { status, headers });
+  }
+
+  public get isCancelled(): boolean {
+    return this.cancelled;
+  }
 }
 
 class Rig {
@@ -54,17 +68,6 @@ class Rig {
 
   public static to(address: string | null, status: number = 302): Response {
     return new Response(null, { status, headers: Object.isNull(address) ? {} : { Location: address } });
-  }
-
-  public static bodyOf(status: number, chunk: Uint8Array, headers: Readonly<Record<string, string>> = { "Content-Length": "1" }): IBody {
-    let isCancelled = false;
-    const body = new ReadableStream<Uint8Array>({
-      pull: controller => controller.enqueue(chunk),
-      cancel: () => {
-        isCancelled = true;
-      }
-    });
-    return { response: new Response(body, { status, headers }), isCancelled: () => isCancelled };
   }
 }
 
@@ -132,21 +135,21 @@ describe("GitHubStepLogs", () => {
     const full = new Rig();
     full.github.answer(Rig.to(stored), new Response("a".repeat(limit)));
     const endless = new Rig();
-    const body: IBody = Rig.bodyOf(200, new Uint8Array(1_024 * 1_024).fill(97));
+    const body: StoredBody = new StoredBody(200, new Uint8Array(1_024 * 1_024).fill(97));
     endless.github.answer(Rig.to(stored), body.response);
 
     assert.equal((await full.readAsync())?.text?.length, limit);
-    assert.deepEqual([await endless.readAsync(), body.isCancelled()], [new HostStepLog(StepLogOutcome.TooLarge), true]);
+    assert.deepEqual([await endless.readAsync(), body.isCancelled], [new HostStepLog(StepLogOutcome.TooLarge), true]);
   });
 
   it("reads the end of a log whose answer names a length past the limit, from its first whole line, without the token", async () => {
     const rig = new Rig();
-    const whole: IBody = Rig.bodyOf(200, new Uint8Array(1), { "Content-Length": String(limit + 10) });
+    const whole: StoredBody = new StoredBody(200, new Uint8Array(1), { "Content-Length": String(limit + 10) });
     const end = new Response("lf a line\n2026-12-24T16:05:00Z npm test\n##[error]Exit code 1.\n", { status: 206, headers: { "Content-Range": range } });
     rig.github.answer(Rig.to(stored), whole.response, end);
 
     assert.deepEqual(await rig.readAsync(), new HostStepLog(StepLogOutcome.End, "npm test\nExit code 1.", [2]));
-    assert.deepEqual([rig.github.urls(), whole.isCancelled()], [[asked, stored, stored], true]);
+    assert.deepEqual([rig.github.urls(), whole.isCancelled], [[asked, stored, stored], true]);
     assert.deepEqual([rig.github.requests[2]?.init.headers, rig.github.requests[2]?.init.redirect],
       [{ "User-Agent": rig.github.requests[1]?.header("User-Agent"), Range: `bytes=10-${limit + 9}` }, "manual"]);
   });
@@ -155,7 +158,7 @@ describe("GitHubStepLogs", () => {
     const texts: (string | null | undefined)[] = [];
     for (const text of ["b".repeat(20), `${"b".repeat(20)}\n`]) {
       const rig = new Rig();
-      rig.github.answer(Rig.to(stored), Rig.bodyOf(200, new Uint8Array(1), { "Content-Length": String(limit + 10) }).response,
+      rig.github.answer(Rig.to(stored), new StoredBody(200, new Uint8Array(1), { "Content-Length": String(limit + 10) }).response,
         new Response(text, { status: 206, headers: { "Content-Range": range } }));
       texts.push((await rig.readAsync())?.text);
     }
@@ -165,14 +168,14 @@ describe("GitHubStepLogs", () => {
 
   it("answers that a log is too large when the storage server gives another part, all of it, a packed one, a refusal or more than was asked for", async () => {
     const chunk: Uint8Array = new Uint8Array(1_024 * 1_024).fill(97);
-    const ends: readonly IBody[] = [Rig.bodyOf(200, chunk), Rig.bodyOf(206, chunk), Rig.bodyOf(206, chunk, { "Content-Range": `bytes 0-${limit - 1}/${limit + 10}` }),
-      Rig.bodyOf(206, chunk, { "Content-Range": range, "Content-Encoding": "gzip" }), Rig.bodyOf(302, chunk, { Location: stored }), Rig.bodyOf(416, chunk),
-      Rig.bodyOf(206, chunk, { "Content-Range": range })];
+    const ends: readonly StoredBody[] = [new StoredBody(200, chunk), new StoredBody(206, chunk), new StoredBody(206, chunk, { "Content-Range": `bytes 0-${limit - 1}/${limit + 10}` }),
+      new StoredBody(206, chunk, { "Content-Range": range, "Content-Encoding": "gzip" }), new StoredBody(302, chunk, { Location: stored }), new StoredBody(416, chunk),
+      new StoredBody(206, chunk, { "Content-Range": range })];
     const answers: unknown[] = [];
     for (const end of ends) {
       const rig = new Rig();
-      rig.github.answer(Rig.to(stored), Rig.bodyOf(200, chunk, { "Content-Length": String(limit + 10) }).response, end.response);
-      answers.push([(await rig.readAsync())?.outcome, end.isCancelled(), rig.github.requests.length]);
+      rig.github.answer(Rig.to(stored), new StoredBody(200, chunk, { "Content-Length": String(limit + 10) }).response, end.response);
+      answers.push([(await rig.readAsync())?.outcome, end.isCancelled, rig.github.requests.length]);
     }
 
     assert.deepEqual(answers, ends.map(() => [StepLogOutcome.TooLarge, true, 3]));
@@ -203,9 +206,9 @@ describe("GitHubStepLogs", () => {
     const signedOut: unknown[] = [refused.signIn.refused];
     for (const status of [401, 403, 500]) {
       const rig = new Rig();
-      const body: IBody = Rig.bodyOf(status, new Uint8Array(1));
+      const body: StoredBody = new StoredBody(status, new Uint8Array(1));
       rig.github.answer(Rig.to(stored), body.response);
-      failures.push(await rig.failAsync(), body.isCancelled());
+      failures.push(await rig.failAsync(), body.isCancelled);
       signedOut.push(rig.signIn.refused);
     }
 
