@@ -201,6 +201,15 @@ export declare class GitHubNames {
   public static readonly readCommitMethod: string;
 
   /**
+   * `git-github.readBranch`: takes a `HostActivityReference` of kind `Branch` as JSON and answers the branch as `HostBranch` JSON: its page, its
+   * latest commit's full hash, message's first line, author with their avatar, or the name the commit carries when GitHub knows no account for
+   * them, and time, and its newest open pull request in the same repository, or none. Signed out, for another host, or when GitHub has no branch
+   * of that very name, as for a deleted or renamed one, a tag or a branch's folder, `null`; a 401 signs out with `Revoked` and fails with
+   * `Unauthorized`.
+   */
+  public static readonly readBranchMethod: string;
+
+  /**
    * `git-github.readPullRequest`: takes a `HostReference` as JSON and answers its pull request as `HostPullRequest` JSON: the pull request, its
    * description, its commit count, its reviewers by their latest review, the check runs on its head as builds, and whether it conflicts with its base;
    * no policies or work items, which GitHub doesn't have. Signed out, for another host, or for a pull request GitHub can't show, `null`.

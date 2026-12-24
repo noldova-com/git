@@ -26,6 +26,7 @@ export class HostingNames {
   public static readonly readRunDetailMethod: string = "readRunDetail";
   public static readonly readStepLogMethod: string = "readStepLog";
   public static readonly readCommitMethod: string = "readCommit";
+  public static readonly readBranchMethod: string = "readBranch";
   public static readonly readBranchPullRequestMethod: string = "readBranchPullRequest";
   public static readonly readCommitPullRequestMethod: string = "readCommitPullRequest";
   public static readonly readPullRequestMethod: string = "readPullRequest";

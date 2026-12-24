@@ -32,6 +32,8 @@ export class GitHubLooks {
 
   public static readonly commit: GitHubLook = new GitHubLook(Resources.commitLabel, Resources.commitLabel, GitHubLooks.imageOf(Resources.commitOcticon),
     GitHubLooks.muted, GitHubLooks.muted);
+  public static readonly branch: GitHubLook = new GitHubLook(Resources.branchLabel, Resources.branchLabel, GitHubLooks.imageOf(Resources.branchOcticon),
+    GitHubLooks.muted, GitHubLooks.muted);
 
   public static of(kind: ReferenceKind, state: ReferenceState): GitHubLook | null {
     return GitHubLooks.looks.get(GitHubLooks.keyOf(kind, state)) ?? null;

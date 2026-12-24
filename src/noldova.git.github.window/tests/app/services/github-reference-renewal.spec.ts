@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { CheckState, HostItem, HostItemList, HostReferenceList, HostRun, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { CheckState, HostBranch, HostItem, HostItemList, HostReferenceList, HostRun, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChipsInView } from "@noldova/git.window";
 import { LinkReference, LinkReferenceImage } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ import { ReferenceContext } from "../../fixtures/reference-context.fixture.ts";
 describe("GitHubReferenceRenewal", () => {
   const itemsMethod = "git-github.readReferences";
   const runMethod = "git-github.readRun";
+  const branchMethod = "git-github.readBranch";
   const changedEvent = "git-github.pullRequestsChanged";
   const start = 1_793_000_000_000;
   const minute = 60_000;
@@ -39,6 +40,11 @@ describe("GitHubReferenceRenewal", () => {
     state: finishedAt === null ? CheckState.Running : CheckState.Succeeded, url: runUrl(id), author: null, branch: "main",
     commit: "6dcb09b5b57875f334f61aebed695e2e4193db5e", startedAt: start, finishedAt, failed: 0, passed: 1
   });
+  const branchUrl = (name: string): string => `https://github.com/octocat/hello-world/tree/${name}`;
+  const branchOf = (name: string, title: string): HostBranch => HostBranch.fromJson({
+    reference: { host: "git-github", owner: "octocat", repository: "hello-world", kind: ReferenceKind.Branch, id: name }, url: branchUrl(name),
+    commit: "6dcb09b5b57875f334f61aebed695e2e4193db5e", title, author: null, authoredAt: start, pullRequest: null
+  });
   const closed = (parameters: JsonValue): JsonValue => new HostItemList(HostReferenceList.fromJson(parameters).references
     .map(t => itemOf(t.number, ReferenceState.ClosedDone))).toJson();
   let context: ReferenceContext;
@@ -46,7 +52,7 @@ describe("GitHubReferenceRenewal", () => {
   let renewal: GitHubReferenceRenewal;
   let place: HTMLElement;
 
-  const remember = (url: string, answer: HostItem | HostRun): GitHubReferenceRead => {
+  const remember = (url: string, answer: HostItem | HostRun | HostBranch): GitHubReferenceRead => {
     const link = GitHubReferenceLinks.ofAnyServer(url);
     if (link === null)
       throw new PartReadError(`${url} isn't a GitHub item.`);
@@ -174,6 +180,44 @@ describe("GitHubReferenceRenewal", () => {
 
     expect([first, context.requests.map(t => Number(Object(t.parameters).id)), runs.map(t => t.canChange)])
       .toEqual([5, [1, 2, 3, 4, 5, 6], [true, false, false, false, false, false]]);
+  });
+
+  it("reads the chips read longest ago first, so five branches never keep a run after them from being read again", async () => {
+    const names = ["a", "b", "c", "d", "e"];
+    for (const name of names) {
+      draw(branchUrl(name));
+      remember(branchUrl(name), branchOf(name, "Fix the greeting"));
+    }
+    draw(runUrl(1));
+    const run = remember(runUrl(1), runOf(1));
+    context.answerModule(branchMethod, t => branchOf(String(Object(t).id), "Fix the greeting").toJson()).answerModule(runMethod, () => runOf(1, start).toJson());
+
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+    const first = context.requests.map(t => Object(t.parameters).id);
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+
+    expect([first, context.requests.slice(5).map(t => Object(t.parameters).id), run.canChange]).toEqual([names, ["1", "a", "b", "c", "d"], false]);
+  });
+
+  it("reads the branches in view again, shows a newer commit, turns a branch that's gone plain and keeps one whose read fails", async () => {
+    const branches = ["main", "fix/greeting", "Main"].map(t => {
+      draw(branchUrl(t));
+      return remember(branchUrl(t), branchOf(t, "Fix the greeting"));
+    });
+    context.answerModule(branchMethod, t => {
+      const name = String(Object(t).id);
+      if (name === "Main")
+        throw new RuntimeRequestException(FailureCode.Unavailable, "GitHub answered 502.");
+      return name === "main" ? branchOf(name, "Greet by name").toJson() : null;
+    });
+
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+
+    expect(branches.map(t => t.item()?.details[0]?.value ?? null)).toEqual(["6dcb09b Greet by name", null, "6dcb09b Fix the greeting"]);
+    expect([context.requests.map(t => Object(t.parameters).id), context.lines.length]).toEqual([["main", "fix/greeting", "Main"], 1]);
   });
 
   it("reads a chip again when it's told of a change, at once when its last read is a minute old and else once it is, joining the changes", async () => {

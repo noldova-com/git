@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostCommit, HostItem, HostPerson, HostReference,
+import { CheckState, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostBranch, HostCommit, HostItem, HostPerson, HostReference,
   HostRun, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
@@ -176,6 +176,45 @@ describe("GitHubReferenceSource", () => {
 
       await Wait.until(() => expect(items.map(t => t())).toEqual([null, null, null, null]));
       expect(context.lines.map(t => /^Reading a GitHub reference failed, so it shows as a plain link: \w+$/.test(t))).toEqual([true, true]);
+    });
+  });
+
+  describe("for a branch", () => {
+    const branchMethod = "git-github.readBranch";
+    const branchUrl = "https://github.com/octocat/hello-world/tree/feature/greeting";
+    const reference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Branch, "feature/greeting");
+    const branch = new HostBranch(reference, branchUrl, "6dcb09b5b57875f334f61aebed695e2e4193db5e", "Greet by name", null,
+      Date.parse("2026-11-01T09:30:00.000Z"), null);
+    const asked = (): readonly JsonValue[] => context.requests.filter(t => t.method === branchMethod).map(t => t.parameters);
+
+    it("keeps the link plain while GitHub reads the branch, then shows its card, reading it once however its repository is written", async () => {
+      const response = new DeferredResponse();
+      context.answerModule(branchMethod, () => response.promise);
+
+      const item = find(branchUrl);
+      const again = find("https://github.com/Octocat/Hello-World/tree/feature/greeting/");
+      await Wait.until(() => expect(asked()).toEqual([reference.toJson()]));
+      const during = item();
+      response.resolve(branch.toJson());
+
+      await Wait.until(() => expect(shown(item)).toEqual(["octocat/hello-world", "Branch", "feature/greeting"]));
+      expect([again === item, during]).toEqual([true, null]);
+    });
+
+    it("keeps a folder's, a deleted branch's and a failed read's link plain, the failed one with a log line, and asks nothing while signed out", async () => {
+      context.answerModule(branchMethod, t => {
+        if (HostActivityReference.fromJson(t).id === "main")
+          throw new Error("GitHub answered 502.");
+        return null;
+      });
+
+      const items = [find("https://github.com/octocat/hello-world/tree/main/src"), find("https://github.com/octocat/hello-world/tree/main")];
+      await Wait.until(() => expect([asked().length, context.lines.length]).toEqual([2, 1]));
+      context.emitModule(signInEvent, signedOut);
+      const later = find(branchUrl);
+
+      expect([...items, later].map(t => t())).toEqual([null, null, null]);
+      expect(asked()).toHaveLength(2);
     });
   });
 

@@ -65,11 +65,14 @@ export class Resources {
   public static readonly issueLabel: string = "Issue";
   public static readonly runLabel: string = "CI run";
   public static readonly commitLabel: string = "Commit";
+  public static readonly branchLabel: string = "Branch";
+  public static readonly latestCommitLabel: string = "Latest commit";
   public static readonly kindLabels: Readonly<Record<ReferenceKind, string>> = {
     [ReferenceKind.PullRequest]: Resources.pullRequestLabel,
     [ReferenceKind.Issue]: Resources.issueLabel,
     [ReferenceKind.Run]: Resources.runLabel,
-    [ReferenceKind.Commit]: Resources.commitLabel
+    [ReferenceKind.Commit]: Resources.commitLabel,
+    [ReferenceKind.Branch]: Resources.branchLabel
   };
   public static readonly openLabel: string = "Open";
   public static readonly draftLabel: string = "Draft";
@@ -100,6 +103,10 @@ export class Resources {
   public static readonly checkRunningOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>';
   public static readonly checkQueuedOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm7-3.25v2.992l2.028.812a.75.75 0 0 1-.557 1.392l-2.5-1A.751.751 0 0 1 7 8.25v-3.5a.75.75 0 0 1 1.5 0Z"/></svg>';
   public static readonly markOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>';
+  public static readonly branchOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
+    + '<path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836'
+    + 'A2.493 2.493 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5'
+    + '.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg>';
   public static readonly commitOcticon: string = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
     + '<path d="M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Z'
     + 'm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/>'
@@ -112,6 +119,7 @@ export class Resources {
   public static readonly gitHubCompareSegment: string = "compare";
   public static readonly gitHubFilesSegment: string = "files";
   public static readonly gitHubCommitSegment: string = "commit";
+  public static readonly gitHubTreeSegment: string = "tree";
   public static readonly gitHubActionsSegment: string = "actions";
   public static readonly gitHubRunsSegment: string = "runs";
   public static readonly gitHubJobSegment: string = "job";
@@ -137,7 +145,7 @@ export class Resources {
   public static readonly gitHubReferenceReadLimit: number = 4;
   public static readonly gitHubReferenceMemoryLimit: number = 500;
   public static readonly gitHubReferenceRenewalInterval: number = 60_000;
-  public static readonly gitHubRunRenewalLimit: number = 5;
+  public static readonly gitHubActivityRenewalLimit: number = 5;
   public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly slash: string = "/";
   public static readonly hostRowSignedOut: string = "Sign in to GitHub to see this branch's pull request and its checks.";
@@ -302,6 +310,22 @@ export class Resources {
 
   public static formatGitHubTextCommitAddress(reference: string, host: string): string {
     return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextCommitMark, `/${Resources.gitHubCommitSegment}/`)}`;
+  }
+
+  public static formatGitHubRepository(owner: string, repository: string): string {
+    return `${owner}/${repository}`;
+  }
+
+  public static formatGitHubLatestCommit(commit: string, title: string): string {
+    return `${commit.slice(0, Resources.shortCommitLength)} ${title}`.trimEnd();
+  }
+
+  public static formatGitHubBranchPullRequest(number: number, title: string): string {
+    return `#${number} ${title}`;
+  }
+
+  public static formatGitHubOpenPullRequest(number: number): string {
+    return `Open pull request #${number}`;
   }
 
   public static formatGitHubRepositoryAddress(host: string, owner: string, repository: string): string {
