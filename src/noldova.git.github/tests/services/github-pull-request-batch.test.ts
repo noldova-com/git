@@ -60,8 +60,9 @@ class Rig {
 describe("GitHubPullRequestBatch", () => {
   it("reads pull requests by number and by branch in two requests to GitHub's GraphQL API, with every name as a variable, in the query's order", async () => {
     const rig = new Rig();
-    rig.github.answer(Graph.answer(Graph.numbers(Graph.from(9, "hubot"), Graph.from(8, null), Graph.from(7, "octocat"), Graph.from(6, "octocat")),
-      Graph.numbers(Graph.from(5, "hubot"))), Graph.answer(Graph.pull(1),
+    rig.github.answer(Graph.answer(Graph.numbers(Graph.from(9, "octocat/hello-world-fork"), Graph.from(8, null), Graph.from(7, "octocat/hello-world"),
+      Graph.from(6, "octocat/hello-world")),
+      Graph.numbers(Graph.from(5, "hubot/hello-world"))), Graph.answer(Graph.pull(1),
       Graph.pull(2), Graph.pull(7)));
 
     const batch = await rig.batch.readAsync(new PullRequestBatchQuery([Graph.reference(1), Graph.reference(2)], [Graph.branch("fix-bug"),
@@ -77,7 +78,7 @@ describe("GitHubPullRequestBatch", () => {
         number2: 7 }]);
     assert.ok(rig.query(0).startsWith("query($owner0: String!, $name0: String!, $branch0: String!, $after0: String, "
       + "$owner1: String!, $name1: String!, $branch1: String!, $after1: String) { "
-      + "e0: repository(owner: $owner0, name: $name0) { owner { login } pullRequests(headRefName: $branch0, first: 100, after: $after0, "));
+      + "e0: repository(owner: $owner0, name: $name0) { nameWithOwner pullRequests(headRefName: $branch0, first: 100, after: $after0, "));
     assert.ok(rig.query(1).includes(" e2: repository(owner: $owner2, name: $name2) { pullRequest(number: $number2) { ...Read } } } fragment Read on PullRequest { "));
     assert.ok(!rig.github.requests.some((_, index) => /octocat|fix-bug|gho_/u.test(rig.query(index))));
   });
@@ -223,8 +224,8 @@ describe("GitHubPullRequestBatch", () => {
   it("looks past 100 newer pull requests of forks for the branch's own, and after ten such pages says it couldn't read it rather than that there is none",
     async () => {
     const rig = new Rig();
-    const forks = Graph.page("more", Graph.from(9, "hubot"));
-    rig.github.answer(Graph.answer(forks, forks, Graph.page("more", Graph.from(8, "octocat"))), Graph.answer(Graph.numbers(Graph.from(7, "octocat")), forks),
+    const forks = Graph.page("more", Graph.from(9, "hubot/hello-world"));
+    rig.github.answer(Graph.answer(forks, forks, Graph.page("more", Graph.from(8, "octocat/hello-world"))), Graph.answer(Graph.numbers(Graph.from(7, "octocat/hello-world")), forks),
       ...Array.from({ length: 8 }, () => Graph.answer(forks)), Graph.answer(Graph.pull(7), Graph.pull(8)));
 
     const batch = await rig.batch.readAsync(new PullRequestBatchQuery([], ["fix-bug", "main", "next"].map(t => Graph.branch(t))), signal);
@@ -236,7 +237,7 @@ describe("GitHubPullRequestBatch", () => {
 
   it("asks no further when no branch has a pull request of its own", async () => {
     const rig = new Rig();
-    rig.github.answer(Graph.answer(Graph.numbers(Graph.from(9, "hubot")), Graph.numbers()));
+    rig.github.answer(Graph.answer(Graph.numbers(Graph.from(9, "hubot/hello-world")), Graph.numbers()));
 
     const batch = await rig.batch.readAsync(new PullRequestBatchQuery([], [Graph.branch("fix-bug"), Graph.branch("gone")]), signal);
 

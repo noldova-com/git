@@ -33,7 +33,8 @@ const merged = "2026-11-03T08:15:00Z";
 const issue = { number: 1, title: "Found a bug", state: "open", state_reason: null, html_url: "https://github.com/octocat/hello-world/issues/1", user,
   created_at: created, closed_at: null, comments: 2 };
 const pull = { number: 2, title: "Fix the bug", state: "open", draft: false, merged_at: null, html_url: "https://github.com/octocat/hello-world/pull/2",
-  user, created_at: created, closed_at: null, comments: 1, additions: 10, deletions: 3, changed_files: 2, head: { ref: "fix-bug", sha: head }, base: { ref: "main" } };
+  user, created_at: created, closed_at: null, comments: 1, additions: 10, deletions: 3, changed_files: 2,
+  head: { ref: "fix-bug", sha: head, repo: { full_name: "octocat/hello-world" } }, base: { ref: "main", repo: { full_name: "octocat/hello-world" } } };
 const issueReference: HostReference = new HostReference("git-github", "octocat", "hello-world", 1);
 const pullReference: HostReference = new HostReference("git-github", "octocat", "hello-world", 2);
 const changes: HostChanges = new HostChanges(10, 3, 2, "fix-bug", "main", head);
@@ -336,6 +337,21 @@ describe("GitHubReads", () => {
     ]);
   });
 
+  it("takes the newest pull request from the repository's own branch, past newer ones a fork of the same owner has, and none when only forks have one", async () => {
+    const rig = new Rig();
+    const from = (number: number, repo: object | null): object => ({ ...pull, number, head: { ...pull.head, repo } });
+    const forks = [from(9, { full_name: "octocat/hello-world-fork" }), from(8, null)];
+    rig.github.answer(FakeGitHub.json(forks.slice(0, 1)), FakeGitHub.json([...forks, pull, from(1, pull.head.repo)]), FakeGitHub.json(pull),
+      FakeGitHub.json({ total_count: 0, check_runs: [] }), FakeGitHub.json([]), FakeGitHub.json(forks.slice(0, 1)), FakeGitHub.json(forks));
+
+    const own = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null), signal);
+    const none = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null, true), signal);
+
+    assert.deepEqual([own, none], [new BranchPullRequest(pullRequest(ReferenceState.Open), []), new BranchPullRequest(null, [])]);
+    const lists = [1, 100].map(t => `https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=${String(t)}`);
+    assert.deepEqual([rig.github.urls().slice(0, 2), rig.github.urls().slice(5)], [lists, lists]);
+  });
+
   it("asks GitHub again within the minute for a fresh branch query, with each kept answer's tag, so a check that finished shows without a new commit", async () => {
     const rig = new Rig();
     const running = { name: "build", status: "in_progress", conclusion: null, html_url: null };
@@ -445,7 +461,7 @@ describe("GitHubReads", () => {
     const none = new BranchPullRequest(null, []);
     const signedOut = new Rig(null);
     const rig = new Rig();
-    rig.github.answer(FakeGitHub.json([]), FakeGitHub.json({}, 404), FakeGitHub.json([{ number: 9 }]), FakeGitHub.json({}, 404));
+    rig.github.answer(FakeGitHub.json([]), FakeGitHub.json({}, 404), FakeGitHub.json([{ ...pull, number: 9, head: { ...pull.head, ref: "gone" } }]), FakeGitHub.json({}, 404));
     const query = (host: string, path: string, branch: string = "fix-bug"): BranchQuery => new BranchQuery(host, path, branch, null);
 
     const answers = [await signedOut.reads.readBranchPullRequestAsync(query("github.com", "octocat/hello-world"), signal)];
