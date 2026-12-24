@@ -91,10 +91,10 @@ export class GitHubReads {
     if (!this.tokens.serves(query.host) || Object.isNull(token) || Object.isNull(repository))
       return none;
     const answer: BranchPullRequest = await this.askAsync(token, async () => {
-      const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
-      const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head)), token, signal, query.isFresh);
-      const own: JsonReader | undefined = GitHubApi.read(() => list?.readObjectArray(Resources.itemsField)
-        .find(t => GitHubReads.headBranchOf(t.readObject(Resources.headField), t.readObject(Resources.baseField)) === query.branch));
+      let pulls: readonly JsonReader[] = await this.readBranchPullsAsync(repository, query, 1, token, signal);
+      if (pulls.length > 0 && Object.isUndefined(GitHubReads.ownOf(pulls, query.branch)))
+        pulls = await this.readBranchPullsAsync(repository, query, Resources.branchPullsPageSize, token, signal);
+      const own: JsonReader | undefined = GitHubReads.ownOf(pulls, query.branch);
       if (Object.isUndefined(own))
         return none;
       return await this.readPullAnswerAsync(repository, GitHubApi.read(() => own.readInteger(Resources.numberField)), query.headCommit, token, signal,
@@ -320,6 +320,14 @@ export class GitHubReads {
     return this.tokens.holds(token) ? item : null;
   }
 
+  private async readBranchPullsAsync(repository: GitHubRepository, query: BranchQuery, count: number, token: string,
+    signal: AbortSignal): Promise<readonly JsonReader[]> {
+    const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
+    const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head, count)), token, signal,
+      query.isFresh);
+    return Object.isNull(list) ? [] : GitHubApi.read(() => list.readObjectArray(Resources.itemsField));
+  }
+
   private async readPullAnswerAsync(repository: GitHubRepository, number: number, headCommit: string | null, token: string,
     signal: AbortSignal, isFresh: boolean = false): Promise<BranchPullRequest> {
     const pull: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatPullPath(number)), token, signal, isFresh);
@@ -501,6 +509,10 @@ export class GitHubReads {
     return new HostPullRequestHead(repository.referenceOf(pull.readInteger(Resources.numberField)), pull.readString(Resources.titleField),
       pull.readString(Resources.htmlUrlField), GitHubReads.headBranchOf(head, base), base.readString(Resources.refField), undefined,
       head.readString(Resources.shaField));
+  }
+
+  private static ownOf(pulls: readonly JsonReader[], branch: string): JsonReader | undefined {
+    return GitHubApi.read(() => pulls.find(t => GitHubReads.headBranchOf(t.readObject(Resources.headField), t.readObject(Resources.baseField)) === branch));
   }
 
   private static headBranchOf(head: JsonReader, base: JsonReader): string {

@@ -538,8 +538,8 @@ export class Resources {
     return `${Resources.pullsPath}/${number}`;
   }
 
-  public static formatBranchPullsPath(head: string): string {
-    return `${Resources.pullsPath}?head=${head}&state=all&per_page=${Resources.branchPullsPageSize}`;
+  public static formatBranchPullsPath(head: string, count: number): string {
+    return `${Resources.pullsPath}?head=${head}&state=all&per_page=${count}`;
   }
 
   public static formatReviewsPath(number: number, page: number): string {

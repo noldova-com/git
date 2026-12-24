@@ -42,7 +42,7 @@ describe("BoundRepository", () => {
     const none = { pullRequest: null, checks: [], reviewDecision: null, approvals: null };
     assert.deepEqual(outcomes.map(t => textOf(t).toJson()), [none, none]);
     assert.deepEqual(rigs.map(t => [t.github.urls(), t.repositories.remoteReads]), [true, false].map(() => [
-      ["https://api.github.com/repos/monalisa/hello-world/pulls?head=monalisa%3Afix-bug&state=all&per_page=100"], [[folder, "origin"]]]));
+      ["https://api.github.com/repos/monalisa/hello-world/pulls?head=monalisa%3Afix-bug&state=all&per_page=1"], [[folder, "origin"]]]));
   });
 
   it("refuses a session without a usable folder, outside a repository, with no branch or with no remote on github.com, without asking GitHub", async () => {

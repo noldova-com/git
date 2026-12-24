@@ -329,7 +329,7 @@ describe("GitHubReads", () => {
       t.html_url))));
     assert.deepEqual(ahead, new BranchPullRequest(pullRequest(ReferenceState.Open), []));
     assert.deepEqual(rig.github.urls(), [
-      "https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=100",
+      "https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=1",
       "https://api.github.com/repos/octocat/hello-world/pulls/2",
       `https://api.github.com/repos/octocat/hello-world/commits/${head}/check-runs?per_page=100`,
       "https://api.github.com/repos/octocat/hello-world/pulls/2/reviews?per_page=100",
@@ -341,14 +341,15 @@ describe("GitHubReads", () => {
     const rig = new Rig();
     const from = (number: number, repo: object | null): object => ({ ...pull, number, head: { ...pull.head, repo } });
     const forks = [from(9, { full_name: "octocat/hello-world-fork" }), from(8, null)];
-    rig.github.answer(FakeGitHub.json([...forks, pull, from(1, pull.head.repo)]), FakeGitHub.json(pull), FakeGitHub.json({ total_count: 0, check_runs: [] }),
-      FakeGitHub.json([]), FakeGitHub.json(forks));
+    rig.github.answer(FakeGitHub.json(forks.slice(0, 1)), FakeGitHub.json([...forks, pull, from(1, pull.head.repo)]), FakeGitHub.json(pull),
+      FakeGitHub.json({ total_count: 0, check_runs: [] }), FakeGitHub.json([]), FakeGitHub.json(forks.slice(0, 1)), FakeGitHub.json(forks));
 
     const own = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null), signal);
     const none = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "fix-bug", null, true), signal);
 
     assert.deepEqual([own, none], [new BranchPullRequest(pullRequest(ReferenceState.Open), []), new BranchPullRequest(null, [])]);
-    assert.equal(rig.github.requests.length, 5);
+    const lists = [1, 100].map(t => `https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=${String(t)}`);
+    assert.deepEqual([rig.github.urls().slice(0, 2), rig.github.urls().slice(5)], [lists, lists]);
   });
 
   it("asks GitHub again within the minute for a fresh branch query, with each kept answer's tag, so a check that finished shows without a new commit", async () => {
@@ -472,7 +473,7 @@ describe("GitHubReads", () => {
 
     assert.deepEqual(answers, Array.from({ length: 9 }, () => none));
     assert.deepEqual([signedOut.github.requests.length, rig.github.urls().slice(2)], [0, [
-      "https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Agone&state=all&per_page=100", "https://api.github.com/repos/octocat/hello-world/pulls/9"]]);
+      "https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Agone&state=all&per_page=1", "https://api.github.com/repos/octocat/hello-world/pulls/9"]]);
   });
 
   it("reads a commit author's picture from the account a no-reply email names without a token, else from the account GitHub links to the commit", async () => {
