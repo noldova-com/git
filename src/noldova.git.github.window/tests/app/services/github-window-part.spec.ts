@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ContentPadding } from "@noldova/desktop.window";
+import { ContentPadding, DocumentContribution } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPullRequestList, HostPullRequestRow,
@@ -520,7 +520,7 @@ describe("GitHubWindowPart", () => {
     new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
 
     await part.activateAsync(context);
-    const [document] = context.callsOf("registerDocument").map(t => t[0]);
+    const document: DocumentContribution | undefined = context.callsOf("registerDocument").map(t => t[0]).find(t => t instanceof DocumentContribution);
     await part.deactivateAsync();
 
     expect([document?.name, document?.padding, await document?.loadComponent()]).toEqual(["git-github.run", ContentPadding.None, GitHubRunComponent]);
