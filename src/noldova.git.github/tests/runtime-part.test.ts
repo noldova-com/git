@@ -508,11 +508,11 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     const signedOutEntry = HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut);
-    assert.deepEqual([answers, github.requests.length], [[null, null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
+    assert.deepEqual([answers, github.requests.length], [[null, null, null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
       HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostPullRequestCommitIds.unknown().toJson(),
       new HostPullRequestBatch([signedOutEntry], [signedOutEntry]).toJson(), new HostItemList([]).toJson(),
       HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 19 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 20 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {
