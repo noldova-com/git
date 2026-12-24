@@ -86,6 +86,10 @@ export class GitPullRequestsComponent {
     return !Object.isNull(host) && this.attempt(() => host.isShown?.(this.folder(), row) === true, false);
   }
 
+  protected canSwitchTo(row: GitPullRequestRow): boolean {
+    return this.canSwitch() && row.headBranch !== this.current() && !row.headBranch.includes(Resources.forkBranchMark);
+  }
+
   protected open(row: GitPullRequestRow): void {
     const host: IGitPullRequests | null = this.host();
     if (!Object.isNull(host) && this.attempt(() => host.open?.(this.folder(), row) === true, false))
