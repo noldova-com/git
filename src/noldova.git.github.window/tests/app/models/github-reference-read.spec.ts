@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed } from "@angular/core";
 import { CheckState, HostActivityReference, HostBranch, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import { LinkReference, LinkReferenceImage } from "@noldova/ui.components.angular";
@@ -46,15 +47,23 @@ describe("GitHubReferenceRead", () => {
     expect([visible.reference, visible.pending, visible.item(), hidden.item()]).toEqual([reference, pending, pending, null]);
   });
 
-  it("shows the pending look when a read starts while nothing shows, and keeps what shows when one starts again", () => {
+  it("shows the pending look when asked to while nothing shows, and keeps what shows when asked again", () => {
     const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, false);
 
-    const first: number = item.start();
-    const started: LinkReference | null = item.item();
-    item.show(first, itemOf());
-    const second: number = item.start();
+    item.showPending();
+    const asked: LinkReference | null = item.item();
+    item.show(item.start(), itemOf());
+    item.showPending();
 
-    expect([first, started, second, shown(item)]).toEqual([1, pending, 2, ["Fix the greeting", "Open"]]);
+    expect([asked, shown(item)]).toEqual([pending, ["Fix the greeting", "Open"]]);
+  });
+
+  it("starts a read while a message is drawn, for a link with a pending look, a hidden one and one without, and changes nothing that shows", () => {
+    const items: readonly GitHubReferenceRead[] = [new GitHubReferenceRead(reference, pending, true), new GitHubReferenceRead(reference, pending, false),
+      new GitHubReferenceRead(reference, null, true)];
+    const drawn = computed(() => items.map(t => t.start()));
+
+    expect([drawn(), items.map(t => t.item())]).toEqual([[1, 1, 1], [pending, null, null]]);
   });
 
   it("shows the newest read's answer, a missing one too, and drops an older read's", () => {
