@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.65
+
+- `@noldova/git` takes `@noldova/checkpoints.protocol` 0.0.22 instead of 0.0.21, so an app can use it together with Checkpoints 0.0.22 (#771).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.71 instead of 0.0.69, and the three modules need Noldova Desktop 0.0.71 or later. The window packages depend on `@noldova/desktop.window` and `@noldova/desktop.protocol` 0.0.71 instead of 0.0.69 and on the UI kit, `@noldova/ui.components.angular`, 0.0.115 instead of 0.0.110 (#760, #766, #762, #764, #768, #773).
+
 ## 0.0.64
 
 - One-line rows in the Git, pull request, issue and board views are 1.5rem high with 0.125rem between them and corners of 0.25rem, like every row of the UI kit, and follow a theme that changes these sizes. A click between two rows reaches a row. The toolbars of the history and of the repositories table are 2rem high instead of 2.25rem, and the repositories table has no lines between its rows (#750, #736).
