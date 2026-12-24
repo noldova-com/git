@@ -66,7 +66,8 @@ describe("GitDiscardDialogComponent", () => {
   ])("asks before discarding %s, saying what is lost and whether it can be undone", async (_, path, untracked, undoable, text) => {
     const dialog: Dialog = await Dialog.openAsync(path, untracked, undoable);
 
-    expect([dialog.text(".nol-dialog-title"), dialog.text(".text"), dialog.text(".discard"), dialog.text(".cancel")]).toEqual(["Discard changes?", text, "Discard", "Cancel"]);
+    expect([dialog.text(".nol-dialog-title"), dialog.text(".text"), dialog.text(".cancel"), dialog.text(".discard"), dialog.text(".cancel + .discard")])
+      .toEqual(["Discard changes?", text, "Cancel", "Discard", "Discard"]);
   });
 
   it("starts on Cancel, and answers true for Discard", async () => {

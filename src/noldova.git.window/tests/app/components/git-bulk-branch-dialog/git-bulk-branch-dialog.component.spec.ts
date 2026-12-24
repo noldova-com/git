@@ -73,7 +73,7 @@ describe("GitBulkBranchDialogComponent", () => {
 
     expect([one.texts(".nol-dialog-title"), three.texts(".nol-dialog-title"), three.texts(".targets li"), three.texts(".text"), three.texts("button[nolDialogAction]")])
       .toEqual([["New branch in one repository"], ["New branch in three repositories"], ["ui", "git", "terminal"],
-        ["Each repository gets the branch at its current commit and switches to it:"], ["Create", "Cancel"]]);
+        ["Each repository gets the branch at its current commit and switches to it:"], ["Cancel", "Create"]]);
   });
 
   it("keeps Create unavailable, saying nothing, until a name is typed", () => {

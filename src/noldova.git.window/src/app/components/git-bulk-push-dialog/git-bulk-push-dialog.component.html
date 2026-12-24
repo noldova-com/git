@@ -13,6 +13,6 @@ LICENSE file in the root directory of this source tree.
       <li>{{ line }}</li>
     }
   </ul>
-  <button nol-button nolDialogAction type="button" class="push" (click)="answered.emit(true)">{{ resources.pushLabel }}</button>
-  <button nol-button nolDialogAction type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="push" (click)="answered.emit(true)">{{ resources.pushLabel }}</button>
 </nol-dialog>
