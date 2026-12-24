@@ -121,7 +121,7 @@ describe("GitHubRunComponent", () => {
       "check_circle macOS arm64 Passed 5m 51s", "block End-to-end test Skipped"]);
     expect([page.texts("[aria-current=true] .name"), page.texts(".steps .caption")]).toEqual([["Windows x64"], ["cancel Windows x64 4m 18s"]]);
     expect(page.texts(".step")).toEqual(["chevron_right check_circle Set up job Passed 2s", "chevron_right check_circle Check out the revision Passed 6s",
-      "chevron_right check_circle Install the packages Passed 1m 4s", "expand_more cancel Test Failed 2m 58s", "block Upload the coverage Skipped",
+      "chevron_right check_circle Install the packages Passed 1m 4s", "keyboard_arrow_down cancel Test Failed 2m 58s", "block Upload the coverage Skipped",
       "chevron_right check_circle Complete job Passed 0s"]);
     expect([page.texts("nol-git-github-run-log .text"), page.logReads]).toEqual([["one", "two"], 1]);
   });

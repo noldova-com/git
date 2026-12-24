@@ -130,7 +130,6 @@ export class Resources {
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
   public static readonly gitHubRunIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
   public static readonly runDocument: string = "git-github.run";
-  public static readonly accountsPage: string = "git.accounts";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly logLineSeparator: string = "\n";
@@ -154,7 +153,7 @@ export class Resources {
   public static readonly signedOutIcon: IconName = "account_circle";
   public static readonly notShownIcon: IconName = "search_off";
   public static readonly jobsTitle: string = "Jobs";
-  public static readonly expandedIcon: IconName = "expand_more";
+  public static readonly expandedIcon: IconName = "keyboard_arrow_down";
   public static readonly collapsedIcon: IconName = "chevron_right";
   public static readonly cancelledLabel: string = "Cancelled";
   public static readonly minuteTick: number = 60_000;
