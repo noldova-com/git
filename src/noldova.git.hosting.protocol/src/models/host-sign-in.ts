@@ -18,7 +18,7 @@ import { HostAccount } from "./host-account.ts";
 
 export class HostSignIn {
   private static readonly FIELDS: readonly string[] = [Resources.stateField, Resources.deviceCodeField, Resources.addressField, Resources.accountField,
-    Resources.failureField];
+    Resources.failureField, Resources.failureDetailField];
   private static readonly STATES: readonly SignInState[] = Object.values(SignInState);
   private static readonly FAILURES: readonly SignInFailure[] = Object.values(SignInFailure);
 
@@ -27,9 +27,10 @@ export class HostSignIn {
   public readonly address: string | null;
   public readonly account: HostAccount | null;
   public readonly failure: SignInFailure | null;
+  public readonly failureDetail: string | null;
 
   public constructor(state: SignInState, deviceCode: DeviceCode | null, account: HostAccount | null, failure: SignInFailure | null, reader?: JsonReader,
-    address: string | null = null) {
+    address: string | null = null, failureDetail: string | null = null) {
     if ((state === SignInState.Waiting) !== (!Object.isNull(deviceCode) || !Object.isNull(address)))
       FieldCheck.fail(Object.isNull(deviceCode) && !Object.isNull(address) ? Resources.addressField : Resources.deviceCodeField, Resources.deviceCodeExpected, reader);
     if (!Object.isNull(deviceCode) && !Object.isNull(address))
@@ -40,16 +41,19 @@ export class HostSignIn {
       FieldCheck.fail(Resources.accountField, Resources.accountExpected, reader);
     if (state !== SignInState.SignedOut && !Object.isNull(failure))
       FieldCheck.fail(Resources.failureField, Resources.failureExpected, reader);
+    if (Object.isNull(failure) && !Object.isNull(failureDetail))
+      FieldCheck.fail(Resources.failureDetailField, Resources.failureDetailExpected, reader);
 
     this.state = state;
     this.deviceCode = deviceCode;
     this.address = address;
     this.account = account;
     this.failure = failure;
+    this.failureDetail = failureDetail;
   }
 
-  public static signedOut(failure?: SignInFailure): HostSignIn {
-    return new HostSignIn(SignInState.SignedOut, null, null, failure ?? null);
+  public static signedOut(failure?: SignInFailure, failureDetail?: string): HostSignIn {
+    return new HostSignIn(SignInState.SignedOut, null, null, failure ?? null, undefined, null, failureDetail ?? null);
   }
 
   public static waiting(deviceCode: DeviceCode): HostSignIn {
@@ -73,7 +77,8 @@ export class HostSignIn {
       FieldCheck.readNullableModel(reader, Resources.accountField, HostAccount.fromJson),
       FieldCheck.readNullableMember(reader, Resources.failureField, HostSignIn.FAILURES),
       reader,
-      reader.hasField(Resources.addressField) ? reader.readNullableString(Resources.addressField) : null);
+      reader.hasField(Resources.addressField) ? reader.readNullableString(Resources.addressField) : null,
+      reader.hasField(Resources.failureDetailField) ? reader.readNullableString(Resources.failureDetailField) : null);
   }
 
   public toJson(): JsonObject {
@@ -82,7 +87,8 @@ export class HostSignIn {
       [Resources.deviceCodeField]: this.deviceCode?.toJson() ?? null,
       [Resources.accountField]: this.account?.toJson() ?? null,
       [Resources.failureField]: this.failure,
-      ...Object.isNull(this.address) ? {} : { [Resources.addressField]: this.address }
+      ...Object.isNull(this.address) ? {} : { [Resources.addressField]: this.address },
+      ...Object.isNull(this.failureDetail) ? {} : { [Resources.failureDetailField]: this.failureDetail }
     };
   }
 }

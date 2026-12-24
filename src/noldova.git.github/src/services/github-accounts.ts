@@ -18,6 +18,7 @@ import type { AccountRead } from "../models/account-read.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { KeptAccount } from "../models/kept-account.ts";
 import { KeptAccounts } from "../models/kept-accounts.ts";
+import { NotKept } from "../models/not-kept.ts";
 import type { RemoteUser } from "../models/remote-user.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
 import type { TokenConnect } from "../models/token-connect.ts";
@@ -35,12 +36,16 @@ export class GitHubAccounts implements IGitHubTokens {
   private readonly log: IModuleLog;
   private readonly api: GitHubApi;
   private readonly changed: (id: number, signIn: HostSignIn) => void;
+  private readonly keptChanged: () => void;
   private readonly entries: Map<number, GitHubSignIn> = new Map();
   private readonly found: Map<string, Promise<number>> = new Map();
   private readonly users: Map<string, string> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
   private kept: string | null = null;
+  private saved: string | null = null;
+  private notKept: string | null = null;
+  private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private saving: Promise<void> = Promise.resolve();
@@ -48,13 +53,14 @@ export class GitHubAccounts implements IGitHubTokens {
   private stopped: boolean = false;
 
   public constructor(flow: GitHubDeviceFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, api: GitHubApi,
-    changed: (id: number, signIn: HostSignIn) => void) {
+    changed: (id: number, signIn: HostSignIn) => void, keptChanged: () => void) {
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.api = api;
     this.changed = changed;
+    this.keptChanged = keptChanged;
     this.entries.set(GitHubAccounts.firstId, this.make(GitHubAccounts.firstId));
   }
 
@@ -64,7 +70,7 @@ export class GitHubAccounts implements IGitHubTokens {
 
   public get list(): HostAccountList {
     return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current,
-      signIn.host === Resources.host ? null : signIn.host)));
+      signIn.host === Resources.host ? null : signIn.host)), undefined, this.notKept);
   }
 
   public get signedIn(): readonly SignedInAccount[] {
@@ -346,6 +352,7 @@ export class GitHubAccounts implements IGitHubTokens {
       return null;
     }
     this.kept = kept;
+    this.saved = kept;
     if (Object.isNull(kept)) {
       this.isIndexRead = true;
       return null;
@@ -377,11 +384,40 @@ export class GitHubAccounts implements IGitHubTokens {
         accounts.push(new KeptAccount(id, signIn.host, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead || value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0))
+    if (this.stopped || !this.isIndexRead)
       return;
+    if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
+      if (this.kept === this.saved)
+        this.tellNotKept(null);
+      return;
+    }
     this.kept = value;
-    this.saving = this.saving.then(() => this.secrets.saveAsync(Resources.accountsSecret, value)).catch((error: unknown) =>
-      this.log.write(error instanceof MethodFailureException ? Resources.accountsNotKept : Resources.formatSignInBroken(String(error))));
+    const save: number = ++this.saves;
+    this.saving = this.saving.then(() => this.saveAsync(value, save)).catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+  }
+
+  private async saveAsync(value: string, save: number): Promise<void> {
+    try {
+      await this.secrets.saveAsync(Resources.accountsSecret, value);
+    }
+    catch (error) {
+      if (save === this.saves)
+        this.kept = this.saved;
+      if (!(error instanceof MethodFailureException))
+        throw error;
+      this.log.write(Resources.accountsNotKept);
+      this.tellNotKept(NotKept.hintOf(error));
+      return;
+    }
+    this.saved = value;
+    this.tellNotKept(null);
+  }
+
+  private tellNotKept(notKept: string | null): void {
+    if (this.stopped || this.notKept === notKept)
+      return;
+    this.notKept = notKept;
+    this.keptChanged();
   }
 
   private static loginOf(signIn: HostSignIn): string | null {

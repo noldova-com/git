@@ -63,7 +63,19 @@ LICENSE file in the root directory of this source tree.
     <div class="nol-git-github-banner" role="alert">
       <span class="material-symbols-rounded nol-git-github-banner-icon" aria-hidden="true">{{ resources.failureIcon }}</span>
       <span class="nol-git-github-banner-text">
-        <span class="nol-git-github-strong">{{ shown }}</span>
+        <span class="nol-git-github-strong">{{ shown.title }}</span>
+        @if (shown.hint; as hint) {
+          <span class="nol-git-github-muted">{{ hint }}</span>
+        }
+      </span>
+    </div>
+  }
+  @if (notKept(); as hint) {
+    <div class="nol-git-github-banner" role="alert">
+      <span class="material-symbols-rounded nol-git-github-banner-icon" aria-hidden="true">{{ resources.failureIcon }}</span>
+      <span class="nol-git-github-banner-text">
+        <span class="nol-git-github-strong">{{ resources.accountsNotKept }}</span>
+        <span class="nol-git-github-muted">{{ hint }}</span>
       </span>
     </div>
   }

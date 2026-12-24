@@ -106,6 +106,7 @@ export class KeptSecrets {
   public readFailure: Error | null = null;
   public readFailureName: string | null = null;
   public saveFailure: Error | null = null;
+  public saveFailureName: string | null = null;
   public removeFailure: Error | null = null;
   public removeFailureName: string | null = null;
 
@@ -146,13 +147,17 @@ export class KeptSecrets {
   private async saveAsync(name: string, value: string): Promise<void> {
     const gate: Promise<void> | null = this.saveGate;
     this.saveGate = null;
-    if (Object.isNull(this.saveFailure))
+    if (!this.failsSave(name))
       this.values.set(name, value);
     for (const saved of this.saving.splice(0))
       saved();
     await gate;
-    if (!Object.isNull(this.saveFailure))
+    if (!Object.isNull(this.saveFailure) && this.failsSave(name))
       throw this.saveFailure;
+  }
+
+  private failsSave(name: string): boolean {
+    return !Object.isNull(this.saveFailure) && (Object.isNull(this.saveFailureName) || this.saveFailureName === name);
   }
 
   private async readAsync(name: string): Promise<string | null> {

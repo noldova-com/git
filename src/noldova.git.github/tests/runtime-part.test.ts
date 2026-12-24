@@ -199,6 +199,25 @@ describe("RuntimePart", () => {
     assert.equal(context.events.get("git-github.signInChanged")?.every(t => HostSignIn.fromJson(t).account?.login !== "hubot"), true);
   });
 
+  it("publishes the accounts with why they aren't kept once their index can't be", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify(new KeptSignIn("gho_token", new HostAccount("octocat", null, null, ["repo"])).toJson()));
+    await part.activateAsync(context.fake);
+    await github.askedAsync(1);
+    context.secrets.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+
+    await Calls.callAsync(context, "git-github.pickAccount", { host: "github.com", path: "octocat/hello-world", account: 1 });
+    await vi.waitFor(() => assert.equal(HostAccountList.fromJson(context.events.get("git-github.accountsChanged")?.at(-1)).notKept, "The secret call failed."));
+    const read = HostAccountList.fromJson(await Calls.callAsync(context, "git-github.readAccounts")).notKept;
+    await part.deactivateAsync();
+
+    assert.equal(read, "The secret call failed.");
+  });
+
   it("reads a window's folder's remote, choosing the account its user name names and saying so, and answers no account for a remote off a host and path", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),

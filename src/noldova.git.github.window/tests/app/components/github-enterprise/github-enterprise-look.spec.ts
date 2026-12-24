@@ -38,10 +38,10 @@ class DialogBodyComponent {
 const mona: HostAccountEntry = new HostAccountEntry(2, HostSignIn.signedIn(new HostAccount("monalisa", "Mona", null, ["repo"])), "ghe.example.com");
 const screenshots: string = "../../../../../../_build/github-window/screenshots";
 
-async function openAsync(mode: ThemeMode, chosen: string | null): Promise<ComponentFixture<DialogBodyComponent>> {
+async function openAsync(mode: ThemeMode, chosen: string | null, hint: string | null = null): Promise<ComponentFixture<DialogBodyComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
-  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([mona]).toJson());
+  new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, new HostAccountList([mona], undefined, hint).toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: GitHostAccounts.chosenAccount, useValue: chosen }] });
   const fixture = TestBed.createComponent(DialogBodyComponent);
   await fixture.whenStable();
@@ -102,5 +102,17 @@ describe("GitHubEnterpriseComponent in the kit's look", () => {
     expect(actions.map(t => t.top - (actions[0]?.top ?? 0))).toEqual([0, 0]);
     expect(name.left).toBeGreaterThan(one(root, ".nol-git-github-account").left);
     await page.screenshot({ path: `${screenshots}/enterprise-account-${mode}.png`, element: root.querySelector(".body") ?? root });
+  });
+
+  it.each(AppearanceFixture.modes)("says that the accounts aren't kept in the banner a failed connect has, under the account and on its start edge, in %s mode", async mode => {
+    const fixture = await openAsync(mode, "2", "Unlock the system's keyring, then restart the app.");
+    const root: HTMLElement = fixture.nativeElement;
+    const banner = one(root, ".nol-git-github-banner");
+
+    expect([...root.querySelectorAll(".nol-git-github-banner-text > span")].map(t => t.textContent?.trim())).toEqual(["The app can't save changes to your accounts. They last only until it closes.",
+      "Unlock the system's keyring, then restart the app."]);
+    AppearanceFixture.expectPixels(banner.left, one(root, ".nol-git-github-account").left);
+    expect(banner.top).toBeGreaterThan(all(root, "button").at(-1)?.bottom ?? Number.NaN);
+    await page.screenshot({ path: `${screenshots}/enterprise-not-kept-${mode}.png`, element: root.querySelector(".body") ?? root });
   });
 });

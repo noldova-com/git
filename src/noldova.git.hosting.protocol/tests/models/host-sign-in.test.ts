@@ -73,4 +73,17 @@ describe("HostSignIn", () => {
     assert.throws(() => HostSignIn.fromJson({ ...json, deviceCode: { ...code.toJson(), interval: 5 } }), { name: "HostingFieldException", field: "$.deviceCode.interval" });
     assert.throws(() => HostSignIn.fromJson({ ...HostSignIn.signedIn(account).toJson(), account: { ...account.toJson(), token: "x" } }), { name: "HostingFieldException", field: "$.account.token" });
   });
+
+  it("carries what to do about a failure only with that failure, and reads it back", () => {
+    const detailed: HostSignIn = HostSignIn.signedOut(SignInFailure.Unkept, "Unlock the system's keyring, then restart the app.");
+
+    assert.deepEqual(detailed.toJson(), { state: "SignedOut", deviceCode: null, account: null, failure: "Unkept",
+      failureDetail: "Unlock the system's keyring, then restart the app." });
+    assert.deepEqual([roundTrip(detailed), HostSignIn.signedOut(SignInFailure.Unkept).failureDetail, "failureDetail" in HostSignIn.signedOut(SignInFailure.Unkept).toJson()],
+      [detailed, null, false]);
+    assert.throws(() => new HostSignIn(SignInState.SignedOut, null, null, null, undefined, null, "Restart the app."),
+      { name: "HostingArgumentException", parameterName: "failureDetail" });
+    assert.throws(() => HostSignIn.fromJson({ state: "SignedOut", deviceCode: null, account: null, failure: null, failureDetail: "Restart the app." }),
+      { name: "HostingFieldException", field: "$.failureDetail" });
+  });
 });

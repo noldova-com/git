@@ -307,7 +307,7 @@ export class GitHubSignIn {
     }
     const failure: SignInFailure = GitHubSignIn.failureOf(error);
     this.log.write(Resources.formatSignInFailed(failure));
-    this.set(HostSignIn.signedOut(failure));
+    this.set(HostSignIn.signedOut(failure, error instanceof SignInNotKeptException ? error.hint : undefined));
   }
 
   private set(signIn: HostSignIn): void {

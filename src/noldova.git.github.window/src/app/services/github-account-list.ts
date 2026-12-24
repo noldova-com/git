@@ -22,7 +22,7 @@ export class GitHubAccountList {
   }
 
   public static gitHubOf(list: HostAccountList): HostAccountList {
-    return new HostAccountList(list.accounts.filter(t => Object.isNull(t.place)));
+    return new HostAccountList(list.accounts.filter(t => Object.isNull(t.place)), undefined, list.notKept);
   }
 
   public static enterpriseOf(list: HostAccountList): readonly EnterpriseEntry[] {

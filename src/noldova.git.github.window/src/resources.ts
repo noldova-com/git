@@ -55,6 +55,7 @@ export class Resources {
   public static readonly signOutIcon: IconName = "logout";
   public static readonly manageAccess: string = "Manage access on GitHub";
   public static readonly failureIcon: IconName = "error";
+  public static readonly accountsNotKept: string = "The app can't save changes to your accounts. They last only until it closes.";
   public static readonly repositoryScope: string = "repo";
   public static readonly withRepositories: string = "Signed in on this computer · access to your repositories";
   public static readonly withoutRepositories: string = "Signed in on this computer · no access to your repositories";
@@ -195,7 +196,7 @@ export class Resources {
     [SignInFailure.Revoked]: "Sign in again to restore it.",
     [SignInFailure.Unreachable]: "Check the connection, then sign in again.",
     [SignInFailure.Refused]: "Sign in again; the app's log has the details.",
-    [SignInFailure.Unkept]: "Sign in again; the app's log has the details.",
+    [SignInFailure.Unkept]: "Restart the app, then try again.",
     [SignInFailure.Unforgotten]: "The app may sign in with it when it next starts; the app's log has the details.",
     [SignInFailure.AlreadyKept]: "Sign this entry out, or sign in again as another account."
   };

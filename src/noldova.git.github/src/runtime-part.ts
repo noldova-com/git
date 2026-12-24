@@ -59,7 +59,7 @@ export class RuntimePart implements IRuntimePart {
         changed.publish(t.toJson());
       accountsChanged.publish(accounts.list.toJson());
       live.signInsChanged();
-    });
+    }, () => accountsChanged.publish(accounts.list.toJson()));
     const live: LivePullRequests = new LivePullRequests(new GitHubEvents(fetcher), api, accounts, context.log,
       (connection, window, t) => pullRequestsChanged.publishTo(connection, window, t.toJson()),
       (connection, window, t) => livePullRequestsChanged.publishTo(connection, window, t.toJson()));

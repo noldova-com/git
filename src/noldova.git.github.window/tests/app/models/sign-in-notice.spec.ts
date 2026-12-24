@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { HostSignIn, SignInFailure } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
 import { SignInNotice } from "../../../src/app/models/sign-in-notice.ts";
@@ -15,5 +16,14 @@ describe("SignInNotice", () => {
     const notice = new SignInNotice("The code expired before it was entered.", "Sign in again for a new code.");
 
     expect([notice.title, notice.hint]).toEqual(["The code expired before it was entered.", "Sign in again for a new code."]);
+  });
+
+  it("says a failure's title with the sign-in's own word on what to do, or the failure's usual hint without one, and nothing without a failure", () => {
+    const notices = [HostSignIn.signedOut(SignInFailure.Unkept, "Unlock the system's keyring, then restart the app."), HostSignIn.signedOut(SignInFailure.Unkept), HostSignIn.signedOut()]
+      .map(t => SignInNotice.of(t));
+
+    expect(notices).toEqual([new SignInNotice("This computer couldn't keep the sign-in.", "Unlock the system's keyring, then restart the app."),
+      new SignInNotice("This computer couldn't keep the sign-in.", "Restart the app, then try again."), null]);
+    expect(new SignInNotice("This computer couldn't keep the sign-in.").hint).toBeNull();
   });
 });

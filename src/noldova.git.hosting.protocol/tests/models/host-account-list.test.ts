@@ -45,4 +45,13 @@ describe("HostAccountList", () => {
     assert.throws(() => HostAccountList.fromJson({ accounts: [{ id: 0, signIn: HostSignIn.signedOut().toJson() }] }, "$.list"),
       { name: "HostingFieldException", field: "$.list.accounts.0.id" });
   });
+
+  it("carries why its accounts and picks aren't kept only while they aren't, and reads it back", () => {
+    const list: HostAccountList = new HostAccountList(entries, undefined, "Unlock the system's keyring, then restart the app.");
+
+    assert.deepEqual([new HostAccountList(entries).notKept, "notKept" in new HostAccountList(entries).toJson()], [null, false]);
+    assert.deepEqual(list.toJson(), { accounts: entries.map(t => t.toJson()), notKept: "Unlock the system's keyring, then restart the app." });
+    assert.deepEqual(HostAccountList.fromJson(JSON.parse(JSON.stringify(list.toJson()))), list);
+    assert.throws(() => HostAccountList.fromJson({ accounts: [], notKept: 1 }, "$.list"), { name: "JsonException", path: "$.list.notKept" });
+  });
 });
