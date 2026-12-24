@@ -52,6 +52,6 @@ describe("HostAccountList", () => {
     assert.deepEqual([new HostAccountList(entries).notKept, "notKept" in new HostAccountList(entries).toJson()], [null, false]);
     assert.deepEqual(list.toJson(), { accounts: entries.map(t => t.toJson()), notKept: "Unlock the system's keyring, then restart the app." });
     assert.deepEqual(HostAccountList.fromJson(JSON.parse(JSON.stringify(list.toJson()))), list);
-    assert.throws(() => HostAccountList.fromJson({ accounts: [], notKept: 1 }, "$.list"), { name: "HostingFieldException", field: "$.list.notKept" });
+    assert.throws(() => HostAccountList.fromJson({ accounts: [], notKept: 1 }, "$.list"), { name: "JsonException", path: "$.list.notKept" });
   });
 });
