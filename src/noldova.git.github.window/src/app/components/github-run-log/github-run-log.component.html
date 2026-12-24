@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (log(); as log) {
     @if (log.source; as source) {
-      <nol-virtual-list class="long" [label]="label()" [kind]="feed" [source]="source">
+      <nol-virtual-list #lines class="long" [label]="label()" [kind]="feed" [source]="source">
         <ng-template [nolVirtualRow]="source" let-block>
           @if (block === log.blocks.at(0)) {
             <div class="edge"></div>
@@ -40,7 +40,7 @@ LICENSE file in the root directory of this source tree.
         </ng-template>
       </nol-virtual-list>
     } @else {
-      <div class="whole" role="group" tabindex="0" [attr.aria-label]="label()">
+      <div #lines class="whole" role="group" tabindex="0" [attr.aria-label]="label()">
         @for (block of log.blocks; track block.key) {
           @for (line of block.lines; track $index) {
             <div class="line" [attr.data-line]="line.index" [class.error]="line.isError" [class.unnumbered]="log.isEnd">

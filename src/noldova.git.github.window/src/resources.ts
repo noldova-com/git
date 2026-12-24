@@ -152,6 +152,7 @@ export class Resources {
   public static readonly logLineData: string = "line";
   public static readonly selectAllKey: string = "a";
   public static readonly plainTextType: string = "text/plain";
+  public static readonly outerLineBreaks: RegExp = /^\n+|\n+$/g;
   public static readonly logReading: string = "Reading the log…";
   public static readonly logUnread: string = "GitHub's log couldn't be read.";
   public static readonly logRunning: string = "GitHub gives a step's log once the step has ended.";
