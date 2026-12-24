@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { CheckState, type HostChanges, type HostCommit, type HostItem, type HostPerson, type HostRun } from "@noldova/git.hosting.protocol";
+import { CheckState, type HostChanges, HostCommit, type HostItem, type HostPerson, HostRun } from "@noldova/git.hosting.protocol";
 import { LinkReference, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState, LinkReferenceStatus,
   LinkReferenceTone } from "@noldova/ui.components.angular";
 
@@ -24,6 +24,15 @@ export class GitHubReferenceLooks {
 
   public static pendingOf(link: GitHubReferenceLink, look: GitHubLook): LinkReference {
     return new LinkReference(link.reference.text, look.kindLabel, new LinkReferenceImage(look.icon), { mark: GitHubReferenceLooks.mark });
+  }
+
+  public static referenceOf(answer: HostItem | HostRun | HostCommit): LinkReference | null {
+    if (answer instanceof HostCommit)
+      return GitHubReferenceLooks.ofCommit(answer, GitHubLooks.commit);
+    if (answer instanceof HostRun)
+      return GitHubReferenceLooks.ofRun(answer, GitHubLooks.ofRun(answer.state));
+    const look = GitHubLooks.of(answer.kind, answer.state);
+    return Object.isNull(look) ? null : GitHubReferenceLooks.of(answer, look);
   }
 
   public static of(item: HostItem, look: GitHubLook): LinkReference {

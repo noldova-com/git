@@ -126,6 +126,14 @@ export declare class GitHubNames {
   public static readonly readPullRequestBatchMethod: string;
 
   /**
+   * `git-github.readReferences`: takes a `HostReferenceList` as JSON and answers those issues and pull requests as `HostItemList` JSON, in the list's order,
+   * from one request to GitHub's GraphQL API for each account and each 50 of them, on `github.com` or a GitHub Enterprise server. It leaves out each one it
+   * can't read, such as one GitHub doesn't show, and asks nothing for an account whose limit is nearly used up. An author comes without a picture. Nothing is kept,
+   * so every call asks GitHub. The call fails only when every account it asked with failed.
+   */
+  public static readonly readReferencesMethod: string;
+
+  /**
    * `git-github.readReviewRequests`: takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in
    * person for a review, their own or one of their teams', as `HostReviewRequestList` JSON, the newest first. It reads one search of the account's
    * review requests at most once a minute and shares it out by repository, so `hasMore` says the account's search was cut; signed out, the signed-out

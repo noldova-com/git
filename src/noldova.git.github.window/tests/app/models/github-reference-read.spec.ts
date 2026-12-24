@@ -6,22 +6,41 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { HostReference } from "@noldova/git.hosting.protocol";
+import { CheckState, HostActivityReference, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import { LinkReference, LinkReferenceImage } from "@noldova/ui.components.angular";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubReferenceRead } from "../../../src/app/models/github-reference-read.ts";
 
 describe("GitHubReferenceRead", () => {
+  const url: string = "https://github.com/octocat/hello-world/issues/42";
+  const commitId: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
   const reference: HostReference = new HostReference("git-github", "octocat", "hello-world", 42);
   const pending: LinkReference = new LinkReference("octocat/hello-world#42", "Pull request", new LinkReferenceImage("data:,"));
-  const read: LinkReference = new LinkReference("octocat/hello-world#42", "Pull request", new LinkReferenceImage("data:,"), { title: "Fix the greeting" });
+  const author: HostPerson = new HostPerson("monalisa", "data:image/png;base64,AA==", null);
+  const itemOf = (state: ReferenceState = ReferenceState.Open, title: string = "Fix the greeting", by: HostPerson | null = author): HostItem =>
+    new HostItem(reference, ReferenceKind.Issue, state, title, url, by, 1_793_000_000_000, state === ReferenceState.Open ? null : 1_793_000_060_000, 0, null);
+  const runOf = (finishedAt: number | null): HostRun =>
+    new HostRun(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "7"), "CI",
+      finishedAt === null ? CheckState.Running : CheckState.Succeeded, "https://github.com/octocat/hello-world/actions/runs/7", null, "main", commitId,
+      1_793_000_000_000, finishedAt, 0, 0);
+  const shown = (item: GitHubReferenceRead): readonly (string | null | undefined)[] => [item.item()?.title, item.item()?.state?.label];
+  const answered = (answer: HostItem | HostRun | HostCommit): GitHubReferenceRead => {
+    const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
+    item.show(item.start(), answer);
+    return item;
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it("holds the reference and its pending look, and shows the pending look at first only when asked to", () => {
-    const shown: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
+    const visible: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
     const hidden: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, false);
 
-    expect([shown.reference, shown.pending, shown.item(), hidden.item()]).toEqual([reference, pending, pending, null]);
+    expect([visible.reference, visible.pending, visible.item(), hidden.item()]).toEqual([reference, pending, pending, null]);
   });
 
   it("shows the pending look when a read starts while nothing shows, and keeps what shows when one starts again", () => {
@@ -29,10 +48,10 @@ describe("GitHubReferenceRead", () => {
 
     const first: number = item.start();
     const started: LinkReference | null = item.item();
-    item.show(first, read);
+    item.show(first, itemOf());
     const second: number = item.start();
 
-    expect([first, started, second, item.item()]).toEqual([1, pending, 2, read]);
+    expect([first, started, second, shown(item)]).toEqual([1, pending, 2, ["Fix the greeting", "Open"]]);
   });
 
   it("shows the newest read's answer, a missing one too, and drops an older read's", () => {
@@ -40,11 +59,11 @@ describe("GitHubReferenceRead", () => {
 
     const older: number = item.start();
     const newer: number = item.start();
-    const late: boolean = item.show(older, read);
+    const late: boolean = item.show(older, itemOf());
     const afterLate: LinkReference | null = item.item();
-    const answered: boolean = item.show(newer, null);
+    const wasAnswered: boolean = item.show(newer, null);
 
-    expect([late, afterLate, answered, item.item()]).toEqual([false, pending, true, null]);
+    expect([late, afterLate, wasAnswered, item.item()]).toEqual([false, pending, true, null]);
   });
 
   it("hides the item when it stops, and drops the answer of a read that ran before", () => {
@@ -53,8 +72,66 @@ describe("GitHubReferenceRead", () => {
     const attempt: number = item.start();
     item.stop();
     const stopped: LinkReference | null = item.item();
-    const late: boolean = item.show(attempt, read);
+    const late: boolean = item.show(attempt, itemOf());
 
     expect([stopped, late, item.item()]).toEqual([null, false, null]);
+  });
+
+  it("can change once read, except a merged pull request, a finished run and a commit", () => {
+    const merged: HostItem = HostItem.fromJson({ ...itemOf(ReferenceState.ClosedDone).toJson(), kind: "PullRequest", state: "Merged",
+      changes: { additions: 1, deletions: 1, changedFiles: 1, headBranch: "fix", baseBranch: "main", headCommit: commitId } });
+    const commit: HostCommit = new HostCommit(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, commitId),
+      commitId, "Fix", "https://github.com/octocat/hello-world/commit/6dcb09b", null, 1_793_000_000_000, 1, 1, 1);
+
+    expect([itemOf(), itemOf(ReferenceState.ClosedDone), runOf(null), merged, runOf(1_793_000_060_000), commit].map(t => answered(t).canChange))
+      .toEqual([true, true, true, false, false, false]);
+    expect(new GitHubReferenceRead(reference, pending, true).canChange).toBe(false);
+  });
+
+  it("is due a minute after its last read or renewal started", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const item: GitHubReferenceRead = answered(itemOf());
+
+    const read: number = item.dueAt;
+    now.mockReturnValue(90_000);
+    item.startRenewal();
+
+    expect([read, item.dueAt]).toEqual([61_000, 150_000]);
+  });
+
+  it("shows a renewal's new state and title with the author it had, and keeps the very same look when nothing changed", () => {
+    const item: GitHubReferenceRead = answered(itemOf());
+    const before: LinkReference | null = item.item();
+
+    item.startRenewal();
+    item.renew(itemOf(ReferenceState.Open, "Fix the greeting", new HostPerson("monalisa", null, null)));
+    const same: LinkReference | null = item.item();
+    item.renew(itemOf(ReferenceState.ClosedDone, "Fix the greeting", null));
+
+    expect(same).toBe(before);
+    expect([shown(item), item.item()?.author?.image]).toEqual([["Fix the greeting", "Closed"], author.avatar]);
+  });
+
+  it("shows a run's progress", () => {
+    const item: GitHubReferenceRead = answered(runOf(null));
+
+    item.startRenewal();
+    item.renew(runOf(1_793_000_060_000));
+
+    expect([shown(item)[0], item.canChange]).toEqual(["CI", false]);
+  });
+
+  it("drops a renewal once another read started, the item stopped, or a read found nothing", () => {
+    const items: readonly GitHubReferenceRead[] = [answered(itemOf()), answered(itemOf()), answered(itemOf())];
+    for (const item of items)
+      item.startRenewal();
+
+    items[0]?.start();
+    items[1]?.stop();
+    items[2]?.show(1, null);
+    for (const item of items)
+      item.renew(itemOf(ReferenceState.ClosedDone));
+
+    expect(items.map(shown)).toEqual([["Fix the greeting", "Open"], [undefined, undefined], [undefined, undefined]]);
   });
 });

@@ -295,15 +295,20 @@ export class Resources {
   public static readonly dataField: string = "data";
   public static readonly errorsField: string = "errors";
   public static readonly typeField: string = "type";
-  public static readonly graphUrl: string = `${Resources.apiUrl}/graphql`;
   public static readonly graphAlias: string = "e";
   public static readonly graphIndexMark: string = "#";
   public static readonly graphRateLimitedTypes: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
+  public static readonly graphReferenceBatch: number = 50;
   public static readonly graphNotFoundTypes: readonly string[] = ["NOT_FOUND", "FORBIDDEN"];
   public static readonly graphNodesField: string = "nodes";
   public static readonly graphTypeField: string = "__typename";
   public static readonly graphCheckRunType: string = "CheckRun";
   public static readonly graphBotType: string = "Bot";
+  public static readonly graphIssueType: string = "Issue";
+  public static readonly graphItemField: string = "issueOrPullRequest";
+  public static readonly graphIssueStateField: string = "issueState";
+  public static readonly graphStateReasonField: string = "stateReason";
+  public static readonly graphNotPlannedReason: string = "NOT_PLANNED";
   public static readonly graphPullRequestField: string = "pullRequest";
   public static readonly graphPullRequestsField: string = "pullRequests";
   public static readonly graphHeadOwnerField: string = "headRepositoryOwner";
@@ -344,8 +349,12 @@ export class Resources {
   public static readonly graphNumberSelection: string = "pullRequest(number: $number#) { ...Read }";
   public static readonly graphChecksSelection: string = "object(oid: $commit#) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after#) { "
     + `${Resources.graphContextsSelection} } } } }`;
-  public static readonly graphPullRequestFragment: string = "fragment Read on PullRequest { number title url state isDraft createdAt closedAt mergedAt "
-    + "additions deletions changedFiles baseRefName headRefName headRefOid author { __typename login url } comments { totalCount } "
+  public static readonly graphItemSelection: string = `${Resources.graphItemField}(number: $number#) { __typename ...ReadIssue ...ReadPull }`;
+  public static readonly graphPullRequestFields: string = "title url state isDraft createdAt closedAt mergedAt additions deletions changedFiles baseRefName "
+    + "headRefName headRefOid author { __typename login url } comments { totalCount }";
+  public static readonly graphItemFragments: string = `fragment ReadIssue on Issue { title url ${Resources.graphIssueStateField}: state stateReason createdAt closedAt `
+    + `author { __typename login url } comments { totalCount } } fragment ReadPull on PullRequest { ${Resources.graphPullRequestFields} }`;
+  public static readonly graphPullRequestFragment: string = `fragment Read on PullRequest { number ${Resources.graphPullRequestFields} `
     + "latestOpinionatedReviews(first: 100) { nodes { state authorAssociation author { login } } } "
     + `commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${Resources.graphContextsSelection} } } } } } }`;
   public static readonly objectType: string = "object";
@@ -627,6 +636,10 @@ export class Resources {
 
   public static formatLiveBroken(error: string): string {
     return `Following a pull request's events stopped on an unexpected failure: ${error}`;
+  }
+
+  public static formatGraphUrl(host: string): string {
+    return host === Resources.host ? `${Resources.apiUrl}/graphql` : `https://${host}/api/graphql`;
   }
 
   public static formatApiUrl(host: string): string {

@@ -954,6 +954,12 @@ export declare class HostingNames {
   public static readonly readPullRequestBatchMethod: string;
 
   /**
+   * The method that takes a `HostReferenceList` as JSON and answers those issues and pull requests as `HostItemList` JSON, from few requests for all of them,
+   * leaving out each one it can't read. GitHub's module has it, and Azure DevOps's doesn't.
+   */
+  public static readonly readReferencesMethod: string;
+
+  /**
    * The method that takes a `RepositoryQuery` as JSON and answers the open pull requests on that repository that ask the signed-in person for a
    * review as `HostReviewRequestList` JSON, the newest first; signed out, `HostReviewRequestList.signedOut()`, having asked the host nothing.
    */
@@ -1196,6 +1202,69 @@ export declare class HostReferenceList {
    * import { HostReference, HostReferenceList } from "@noldova/git.hosting.protocol";
    *
    * console.log(new HostReferenceList([new HostReference("git-github", "team", "repo", 7)]).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a host answers for issues and pull requests asked for together, at most 500.
+ *
+ * @example
+ * ```ts
+ * import { HostItemList } from "@noldova/git.hosting.protocol";
+ *
+ * const list = new HostItemList([]);
+ * ```
+ */
+export declare class HostItemList {
+  /**
+   * The issues and pull requests, in the order they were asked for, without those the host couldn't read.
+   */
+  public readonly items: readonly HostItem[];
+
+  /**
+   * Makes a list from its parts.
+   *
+   * @param items The issues and pull requests, at most 500.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `items`.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.items`.
+   * @example
+   * ```ts
+   * import { HostItemList } from "@noldova/git.hosting.protocol";
+   *
+   * const list = new HostItemList([]);
+   * ```
+   */
+  public constructor(items: readonly HostItem[], reader?: JsonReader);
+
+  /**
+   * Reads a list from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns What the JSON holds.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostItemList } from "@noldova/git.hosting.protocol";
+   *
+   * const list = HostItemList.fromJson({ items: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostItemList;
+
+  /**
+   * Writes a list as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostItemList } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostItemList([]).toJson());
    * ```
    */
   public toJson(): JsonObject;
