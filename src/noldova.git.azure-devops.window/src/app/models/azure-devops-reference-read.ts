@@ -22,6 +22,7 @@ export class AzureDevOpsReferenceRead {
   private read: AzureDevOpsReferenceAnswer | null = null;
   private readAt: number = 0;
   private renewed: number = 0;
+  private hasOldCounts: boolean = false;
 
   public readonly link: AzureDevOpsReferenceLink;
   public readonly pending: LinkReference;
@@ -41,7 +42,7 @@ export class AzureDevOpsReferenceRead {
   }
 
   public get canChange(): boolean {
-    return this.read?.canChange ?? false;
+    return !Object.isNull(this.read) && (this.hasOldCounts || this.read.canChange);
   }
 
   public get dueAt(): number {
@@ -52,6 +53,7 @@ export class AzureDevOpsReferenceRead {
     if (Object.isNull(this.shown()))
       this.shown.set(this.pending);
     this.readAt = Date.now();
+    this.hasOldCounts = false;
     return ++this.attempt;
   }
 
@@ -74,8 +76,11 @@ export class AzureDevOpsReferenceRead {
     this.renewed = this.attempt;
   }
 
-  public renew(answer: AzureDevOpsReferenceAnswer): void {
-    if (this.renewed === this.attempt && this.read?.equals(answer) === false)
+  public renew(answer: AzureDevOpsReferenceAnswer, hasOldCounts: boolean = false): void {
+    if (this.renewed !== this.attempt)
+      return;
+    this.hasOldCounts = hasOldCounts;
+    if (this.read?.equals(answer) === false)
       this.show(this.attempt, answer);
   }
 }

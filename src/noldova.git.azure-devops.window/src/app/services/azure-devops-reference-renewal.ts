@@ -17,6 +17,7 @@ import { Resources } from "../../resources.ts";
 import type { AzureDevOpsReferenceAnswer } from "../models/azure-devops-reference-answer.ts";
 import type { AzureDevOpsReferenceLink } from "../models/azure-devops-reference-link.ts";
 import type { AzureDevOpsReferenceRead } from "../models/azure-devops-reference-read.ts";
+import { ReadQueue } from "../models/read-queue.ts";
 import type { AzureDevOpsReferenceAnswers } from "./azure-devops-reference-answers.ts";
 
 export class AzureDevOpsReferenceRenewal {
@@ -25,6 +26,7 @@ export class AzureDevOpsReferenceRenewal {
   private readonly answers: AzureDevOpsReferenceAnswers;
   private readonly linkOf: (url: string) => AzureDevOpsReferenceLink | null;
   private readonly focused: () => void;
+  private readonly followUps: ReadQueue = new ReadQueue(Resources.referenceReadLimit);
   private isFocusWaiting: boolean = false;
   private isRunning: boolean = false;
   private isStopped: boolean = false;
@@ -95,13 +97,20 @@ export class AzureDevOpsReferenceRenewal {
   }
 
   private async renewWorkItemAsync(item: HostWorkItem, reads: readonly AzureDevOpsReferenceRead[]): Promise<void> {
-    const before: readonly (AzureDevOpsReferenceAnswer | null)[] = reads.map(t => t.answer);
-    const isReassigned: boolean = before.some(t => t?.hasSameAssignee(item) === false);
-    const avatar: string | null = isReassigned ? await this.answers.avatarOfAsync(item.organization, item.assignee) : null;
+    if (reads.some(t => t.answer?.hasSameAssignee(item) === false))
+      await this.followUpAsync(async () => {
+        const avatar: string | null = await this.answers.avatarOfAsync(item.organization, item.assignee);
+        this.renewAnswers(reads, t => t.with(item, avatar));
+      });
+    else
+      this.renewAnswers(reads, t => t.with(item));
+  }
+
+  private renewAnswers(reads: readonly AzureDevOpsReferenceRead[], change: (answer: AzureDevOpsReferenceAnswer) => AzureDevOpsReferenceAnswer): void {
     for (const read of reads) {
       const { answer } = read;
       if (!Object.isNull(answer))
-        read.renew(isReassigned ? answer.with(item, avatar) : answer.with(item));
+        read.renew(change(answer));
     }
   }
 
@@ -123,15 +132,23 @@ export class AzureDevOpsReferenceRenewal {
     const { answer } = read;
     if (Object.isNull(answer) || !(answer.item instanceof HostItem))
       return;
+    const hasSameCommit: boolean = answer.hasSameCommit(item);
     read.renew(answer.with(new HostItem(item.reference, item.kind, item.state, item.title, item.url, item.author, item.createdAt, item.closedAt, item.comments,
-      answer.item.changes)));
-    if (answer.hasSameCommit(item))
+      answer.item.changes)), !hasSameCommit);
+    if (hasSameCommit)
       return;
-    await this.attemptAsync(async () => {
+    await this.followUpAsync(async () => {
       const counted: AzureDevOpsReferenceAnswer | null = await this.answers.readAsync(read.link);
       if (!Object.isNull(counted))
         read.renew(counted);
     });
+  }
+
+  private followUpAsync(read: () => Promise<void>): Promise<void> {
+    return new Promise(resolve => this.followUps.add(() => this.attemptAsync(async () => {
+      if (!this.isStopped)
+        await read();
+    }).then(resolve)));
   }
 
   private async attemptAsync(read: () => Promise<void>): Promise<void> {

@@ -232,6 +232,59 @@ describe("AzureDevOpsReferenceRenewal", () => {
     expect(context.lines).toEqual(["Reading Azure DevOps references again failed, so they show as before: RangeError"]);
   });
 
+  it("reads a completed pull request again until its new commit's counts were read, and then no more", async () => {
+    const chip = show(pullOf(7));
+    const lines = (): readonly unknown[] => [stateOf(chip), chip.item()?.diff?.added ?? null, pullsAsked().length];
+    context.answerModule(pullRequestsMethod, () => new HostItemList([pullOf(7, ReferenceState.Merged, HostChanges.uncounted("feature/greeting", "main", pushed))]).toJson());
+    context.answerModule(pullRequestMethod, () => Promise.reject(new RangeError("Unexpected.")));
+
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+    const failed = lines();
+    context.answerModule(pullRequestMethod, () => pullOf(7, ReferenceState.Merged, new HostChanges(40, 5, 6, "feature/greeting", "main", pushed)).toJson());
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+    await settleAsync();
+    const counted = lines();
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+
+    expect([failed, counted, lines()]).toEqual([["Completed", 12, 1], ["Completed", 40, 2], ["Completed", 40, 2]]);
+  });
+
+  it("reads new commits' counts and new assignees' pictures four at a time together, and starts none of those waiting once it's stopped", async () => {
+    const numbers = [1, 2, 3, 4, 5, 6];
+    const responses: DeferredResponse[] = [];
+    const holdNext = (): Promise<JsonValue> => {
+      const response = new DeferredResponse();
+      responses.push(response);
+      return response.promise;
+    };
+    const followUps = (): number => context.methods.filter(t => t === pullRequestMethod || t === avatarMethod).length;
+    context.answerModule(pullRequestsMethod, () => new HostItemList(numbers.map(t => pullOf(t, ReferenceState.Open,
+      HostChanges.uncounted("feature/greeting", "main", pushed)))).toJson());
+    context.answerModule(workItemsMethod, () => listOf(...numbers.map(t => itemOf(t, "Active", `person${String(t)}@example.com`))));
+    context.answerModule(pullRequestMethod, holdNext).answerModule(avatarMethod, holdNext);
+    for (const number of numbers) {
+      show(pullOf(number));
+      show(itemOf(number));
+    }
+
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+    const started = [followUps()];
+    responses[0]?.reject(new RangeError("Unexpected."));
+    await settleAsync();
+    started.push(followUps());
+    renewal.stop();
+    for (const response of responses)
+      response.reject(new RangeError("Unexpected."));
+    await settleAsync();
+    started.push(followUps());
+
+    expect(started).toEqual([4, 5, 5]);
+  });
+
   it("keeps an assignee's picture, and reads the new one's once a work item is assigned to another person", async () => {
     const other = "data:image/png;base64,R0lGODlhAQABAAAAACw=";
     const chip = show(itemOf(1));
