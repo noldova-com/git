@@ -603,6 +603,20 @@ describe("GitHubReads", () => {
     assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
   });
 
+  it("names the repository's default branch from the same list, also a later page's, and none when the list is empty or GitHub leaves it out", async () => {
+    const rig = new Rig();
+    const own = { full_name: "octocat/hello-world" };
+    const into = (repo: Readonly<Record<string, string>>): object => ({ ...pull, head: { ...pull.head, repo: own }, base: { ref: "release", repo } });
+    rig.github.answer(FakeGitHub.json([into({ ...own, default_branch: "trunk" }), into({ ...own, default_branch: "trunk" })]),
+      FakeGitHub.json([into({ ...own, default_branch: "trunk" })]), FakeGitHub.json([]), FakeGitHub.json([into(own)]));
+
+    const lists: HostPullRequestHeads[] = [];
+    for (const page of [1, 2, 3, 4])
+      lists.push(await rig.reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("github.com", "octocat/hello-world", page), signal));
+
+    assert.deepEqual([lists.map(t => t.defaultBranch), rig.github.requests.length], [["trunk", "trunk", null, null], 4]);
+  });
+
   it("reads the open pull requests' branches from the list read alone, naming a fork's branch with its repository, or as a ghost's once the fork is gone", async () => {
     const rig = new Rig();
     const base = { ref: "main", repo: { full_name: "octocat/hello-world" } };

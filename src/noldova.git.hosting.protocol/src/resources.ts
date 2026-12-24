@@ -68,6 +68,7 @@ export class Resources {
   public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out or without the repository";
   public static readonly visibleWhileSignedOutExpected: string = "true while signed out";
   public static readonly pullRequestHeadsMoreExpected: string = "more only after 100 pull requests";
+  public static readonly defaultBranchExpected: string = "a default branch only with pull requests";
   public static readonly maximumPullRequestBatch: number = 50;
   public static readonly pullRequestBatchExpected: string = "at most 50 pull requests and branches together";
   public static readonly batchFailureExpected: string = "a failure exactly without an answer";
@@ -219,6 +220,7 @@ export class Resources {
   public static readonly failedField: string = "failed";
   public static readonly failingField: string = "failing";
   public static readonly pendingField: string = "pending";
+  public static readonly defaultBranchField: string = "defaultBranch";
   public static readonly rowsField: string = "rows";
   public static readonly hasMoreField: string = "hasMore";
   public static readonly threadsField: string = "threads";
