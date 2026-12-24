@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { HostItem, HostReference, HostWorkItem, HostWorkItemType, ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
+import { HostChanges, HostItem, HostReference, HostWorkItem, HostWorkItemType, ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -119,7 +119,8 @@ describe("AzureDevOpsReferenceRead", () => {
     const read = new AzureDevOpsReferenceRead(link, pending);
     const pullRequestOf = (state: ReferenceState): AzureDevOpsReferenceAnswer => new AzureDevOpsReferenceAnswer(new HostItem(new HostReference("git-azure-devops",
       "fabrikam", "site", 7), ReferenceKind.PullRequest, state, "Fix the greeting", "https://dev.azure.com/fabrikam/web/_git/site/pullrequest/7", null,
-      1_793_000_000_000, null, 0, null), null);
+      1_793_000_000_000, state === ReferenceState.Open ? null : 1_793_000_000_000, 0, HostChanges.uncounted("feature/greeting", "main",
+        "6dcb09b5b57875f334f61aebed695e2e4193db5e")), null);
     const can: boolean[] = [read.canChange];
 
     const attempt: number = read.start();

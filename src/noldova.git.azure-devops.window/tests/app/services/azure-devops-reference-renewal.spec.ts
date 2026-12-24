@@ -43,7 +43,7 @@ describe("AzureDevOpsReferenceRenewal", () => {
       WorkItemCategory.InProgress, itemUrl(id, organization), new HostPerson(login, null, null), null, null, null);
   const pullOf = (number: number, state: ReferenceState = ReferenceState.Open, changes: HostChanges | null = new HostChanges(12, 3, 2, "feature/greeting", "main", commit)): HostItem =>
     new HostItem(new HostReference("git-azure-devops", "fabrikam", repository, number), ReferenceKind.PullRequest, state, "Fix the greeting", pullUrl(number),
-      new HostPerson("octocat@example.com", null, null), start, state === ReferenceState.Open ? null : start, 0, changes);
+      new HostPerson("octocat@example.com", null, null), start, state === ReferenceState.Open || state === ReferenceState.Draft ? null : start, 0, changes);
   const listOf = (...items: readonly HostWorkItem[]): JsonValue =>
     new HostWorkItemList(items.map(t => new HostWorkItemDetail(t, null, null, null, null, null, [], [], 0, [])), false).toJson();
   const closed = (parameters: JsonValue): JsonValue => {
