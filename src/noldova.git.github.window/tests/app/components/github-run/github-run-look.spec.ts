@@ -23,6 +23,7 @@ import { GitHubRunComponent } from "../../../../src/app/components/github-run/gi
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RunSamples } from "../../../fixtures/run-samples.fixture.ts";
+import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
 @Component({
   selector: "nol-git-github-run-tab",
@@ -45,14 +46,16 @@ const testLog: HostStepLog = new HostStepLog(StepLogOutcome.Read, ["Run npm test
 const longLog: HostStepLog = new HostStepLog(StepLogOutcome.End, [...Array.from({ length: 20_000 }, (_, index) => `✓ sample-${index}.test.ts (3 tests) 12ms`),
   "Process completed with exit code 1."].join("\n"), [20_001]);
 
-async function openAsync(mode: ThemeMode, detail: HostRunDetail, log: HostStepLog = testLog, width: number = 60): Promise<ComponentFixture<TabComponent>> {
+async function openAsync(mode: ThemeMode, detail: HostRunDetail | null, log: HostStepLog = testLog, width: number = 60,
+  prepare: (context: FakeWindowPartContext, requests: RequestAnswers) => void = () => undefined): Promise<ComponentFixture<TabComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   vi.spyOn(Date, "now").mockReturnValue(RunSamples.start + 840_000);
   const context: FakeWindowPartContext = new FakeWindowPartContext();
   const requests: RequestAnswers = new RequestAnswers(context);
-  requests.answer(GitHubNames.readRunDetailMethod, detail.toJson());
   requests.setAside(GitHubNames.readStepLogMethod, log.toJson());
   GitHubAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])))]));
+  prepare(context, requests);
+  requests.answer(GitHubNames.readRunDetailMethod, detail?.toJson() ?? null);
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
   const fixture: ComponentFixture<TabComponent> = TestBed.createComponent(TabComponent);
   fixture.componentRef.setInput("width", width);
@@ -140,5 +143,36 @@ describe("GitHubRunComponent in the kit's look", () => {
     expect([last.bottom <= list.bottom + 1, last.top >= list.top, all(fixture, ".line").length < 2_000, all(fixture, ".number").length]).toEqual([true, true, true, 0]);
     AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(30));
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("says in one notice why a run isn't shown, in %s mode", async mode => {
+    const signOut = (context: FakeWindowPartContext): void => GitHubAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]));
+    const fail = (context: FakeWindowPartContext, requests: RequestAnswers): void => {
+      context.answer("log", () => undefined);
+      requests.fail(GitHubNames.readRunDetailMethod, new WindowFailure("No connection."));
+    };
+    const texts: (string | null)[] = [];
+    for (const [index, prepare] of [signOut, fail, undefined].entries()) {
+      const fixture = await openAsync(mode, null, testLog, 48, prepare);
+      const notice: HTMLElement = find(fixture, ".notice");
+      const button: DOMRect = find(fixture, ".notice button").getBoundingClientRect();
+      texts.push(find(fixture, ".notice-text").textContent);
+      expect([getComputedStyle(notice).borderTopWidth, button.right <= notice.getBoundingClientRect().right]).toEqual(["0px", true]);
+      await page.elementLocator(notice).screenshot({ path: `${screenshots}/run-message-${index + 1}-${mode}.png` });
+      TestBed.resetTestingModule();
+    }
+
+    expect(texts).toEqual(["You're signed out of GitHub, so this run can't be read.", "GitHub didn't answer. Try again to read this run.",
+      "GitHub doesn't show this run to monalisa. It may be deleted, or private."]);
+  });
+
+  it.each(AppearanceFixture.modes)("says under the step why its log isn't shown, in %s mode", async mode => {
+    for (const outcome of [StepLogOutcome.Missing, StepLogOutcome.TooLarge]) {
+      const fixture = await openAsync(mode, RunSamples.failedRun(), new HostStepLog(outcome));
+
+      expect([all(fixture, ".line").length, all(fixture, "nol-git-github-run-log .note").length]).toEqual([0, 1]);
+      await page.elementLocator(find(fixture, ".steps")).screenshot({ path: `${screenshots}/run-log-${outcome}-${mode}.png` });
+      TestBed.resetTestingModule();
+    }
   });
 });
