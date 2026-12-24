@@ -27,6 +27,7 @@ import { FollowedPullRequest } from "../../services/followed-pull-request.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
 import { GitHubFolders } from "../../services/github-folders.ts";
 import { GitHubLooks } from "../../services/github-looks.ts";
+import { RunPages } from "../../services/run-pages.ts";
 import { SignInEvents } from "../../services/sign-in-events.ts";
 
 @Component({
@@ -191,6 +192,11 @@ export class GitHubHostRowComponent implements OnInit {
     finally {
       done();
     }
+  }
+
+  protected async openCheckAsync(check: HostCheck, url: string): Promise<void> {
+    if (!RunPages.open(this.context, url, GitHubAccountList.placeOf(this.remote()), check.name))
+      await this.openAsync(url);
   }
 
   protected async openAsync(url: string, place: LinkPlace | null = null): Promise<void> {

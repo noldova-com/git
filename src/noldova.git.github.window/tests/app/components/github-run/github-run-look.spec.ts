@@ -1,0 +1,144 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type {} from "@vitest/browser-playwright";
+import { Component, input, type InputSignal, signal } from "@angular/core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { GitHubNames } from "@noldova/git.github.protocol";
+import { HostAccount, HostAccountEntry, HostAccountList, type HostRunDetail, HostSignIn, HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
+import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
+
+import { GitHubRunComponent } from "../../../../src/app/components/github-run/github-run.component.ts";
+import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
+import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
+import { RunSamples } from "../../../fixtures/run-samples.fixture.ts";
+
+@Component({
+  selector: "nol-git-github-run-tab",
+  imports: [GitHubRunComponent],
+  template: "<div class=\"tab\" [style.width.rem]=\"width()\"><nol-git-github-run [instance]=\"instance\" /></div>",
+  styles: [
+    ".tab { height: 40rem; background: var(--nol-panel); color: var(--nol-text); font-family: var(--nol-font-sans); font-size: var(--nol-text-panel);"
+    + " line-height: var(--nol-line-panel); }"
+  ]
+})
+class TabComponent {
+  protected readonly instance: string = RunSamples.instance;
+
+  public readonly width: InputSignal<number> = input<number>(60);
+}
+
+const screenshots: string = "../../../../../../_build/github-window/screenshots";
+const testLog: HostStepLog = new HostStepLog(StepLogOutcome.Read, ["Run npm test", "", "✓ greeting.test.ts (14 tests) 210ms", "✗ greeting-form.test.ts > greets by name",
+  "  AssertionError: expected 'Hello, ' to equal 'Hello, Mona'", "    at greeting-form.test.ts:41:23", "", "Process completed with exit code 1."].join("\n"), [8]);
+const longLog: HostStepLog = new HostStepLog(StepLogOutcome.End, [...Array.from({ length: 20_000 }, (_, index) => `✓ sample-${index}.test.ts (3 tests) 12ms`),
+  "Process completed with exit code 1."].join("\n"), [20_001]);
+
+async function openAsync(mode: ThemeMode, detail: HostRunDetail, log: HostStepLog = testLog, width: number = 60): Promise<ComponentFixture<TabComponent>> {
+  AppearanceFixture.apply(DefaultTheme.theme, mode);
+  vi.spyOn(Date, "now").mockReturnValue(RunSamples.start + 840_000);
+  const context: FakeWindowPartContext = new FakeWindowPartContext();
+  const requests: RequestAnswers = new RequestAnswers(context);
+  requests.answer(GitHubNames.readRunDetailMethod, detail.toJson());
+  requests.setAside(GitHubNames.readStepLogMethod, log.toJson());
+  GitHubAccountList.show(context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])))]));
+  TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
+  const fixture: ComponentFixture<TabComponent> = TestBed.createComponent(TabComponent);
+  fixture.componentRef.setInput("width", width);
+  fixture.autoDetectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  return fixture;
+}
+
+function all(fixture: ComponentFixture<TabComponent>, selector: string): HTMLElement[] {
+  return [...fixture.nativeElement.querySelectorAll(selector)].filter((t: unknown) => t instanceof HTMLElement);
+}
+
+function find(fixture: ComponentFixture<TabComponent>, selector: string): HTMLElement {
+  const [found] = all(fixture, selector);
+  if (Object.isUndefined(found))
+    throw new Error(`Nothing matches ${selector}.`);
+  return found;
+}
+
+function resolve(color: string): string {
+  const probe: HTMLElement = document.createElement("span");
+  probe.style.color = color;
+  document.body.append(probe);
+  const resolved: string = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}
+
+function expectGaps(rows: readonly HTMLElement[]): void {
+  for (const [index, row] of rows.entries()) {
+    const next: HTMLElement | undefined = rows[index + 1];
+    AppearanceFixture.expectPixels(row.getBoundingClientRect().height, AppearanceFixture.toPixels(1.5));
+    if (!Object.isUndefined(next))
+      AppearanceFixture.expectPixels(next.getBoundingClientRect().top - row.getBoundingClientRect().bottom, AppearanceFixture.toPixels(0.125));
+  }
+}
+
+describe("GitHubRunComponent in the kit's look", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    AppearanceFixture.reset();
+  });
+
+  it.each(AppearanceFixture.modes)("draws a failed run in rows of 1.5rem without lines, the code font only for the commit and the log, in %s mode", async mode => {
+    const fixture = await openAsync(mode, RunSamples.failedRun());
+    const steps: HTMLElement[] = all(fixture, ".step");
+
+    expectGaps(all(fixture, ".job"));
+    expectGaps(steps.slice(0, 4));
+    expect(all(fixture, ".head, .body, .jobs, .steps, .row, .log, .line").filter(t => getComputedStyle(t).borderTopWidth !== "0px")).toEqual([]);
+    expect([find(fixture, ".run-number"), find(fixture, ".branch")].map(t => getComputedStyle(t).fontFamily === getComputedStyle(find(fixture, ".title")).fontFamily)).toEqual([true, true]);
+    expect(getComputedStyle(find(fixture, ".commit")).fontFamily).toBe(getComputedStyle(find(fixture, ".line")).fontFamily);
+    expect([getComputedStyle(find(fixture, ".state .failed")).color, getComputedStyle(find(fixture, ".job .ok")).color, getComputedStyle(find(fixture, ".error .text")).color])
+      .toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-error)")]);
+    expect(find(fixture, ".steps").getBoundingClientRect().left).toBeGreaterThan(find(fixture, ".jobs").getBoundingClientRect().right);
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-failed-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("draws a running run, in %s mode", async mode => {
+    const fixture = await openAsync(mode, RunSamples.runningRun());
+    find(fixture, ".steps button.step:has(.running)").click();
+    await fixture.whenStable();
+
+    expect([all(fixture, ".state nol-spinner").length, find(fixture, "p.note").textContent]).toEqual([1, "GitHub gives a step's log once the step has ended."]);
+    expect(getComputedStyle(find(fixture, ".state .running")).color).toBe(resolve("var(--nol-warning)"));
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-running-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("puts the jobs above the steps on a narrow page, with nothing past its edge, in %s mode", async mode => {
+    const fixture = await openAsync(mode, RunSamples.failedRun(), testLog, 26);
+    const host: HTMLElement = find(fixture, "nol-git-github-run");
+
+    expect(find(fixture, ".steps").getBoundingClientRect().top).toBeGreaterThanOrEqual(find(fixture, ".jobs").getBoundingClientRect().bottom);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-narrow-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("shows the end of a long log in an area of its own, with a line above it, in %s mode", async mode => {
+    const fixture = await openAsync(mode, RunSamples.failedRun(), longLog);
+    const list: DOMRect = find(fixture, "nol-virtual-list").getBoundingClientRect();
+    const last: DOMRect = find(fixture, ".line.error").getBoundingClientRect();
+
+    expect([last.bottom <= list.bottom + 1, last.top >= list.top, all(fixture, ".line").length < 2_000, all(fixture, ".number").length]).toEqual([true, true, true, 0]);
+    AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(30));
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
+  });
+});

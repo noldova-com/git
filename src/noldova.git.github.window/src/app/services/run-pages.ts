@@ -21,9 +21,9 @@ export class RunPages {
     return RunPages.choiceOf(context).asReadonly();
   }
 
-  public static open(context: IWindowPartContext, url: string, title: string): boolean {
+  public static open(context: IWindowPartContext, url: string, place: string | null, title: string): boolean {
     const link: RunJobLink | null = RunJobLink.of(url);
-    if (Object.isNull(link))
+    if (Object.isNull(link) || link.run.place !== place)
       return false;
     RunPages.choiceOf(context).set(link);
     context.openDocument(Resources.runDocument, RunDocument.instanceOf(link.run), title);

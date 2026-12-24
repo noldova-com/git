@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
+import { ContentPadding } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPullRequestList, HostPullRequestRow,
@@ -20,6 +21,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { GitHubHostRowComponent } from "../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountsComponent } from "../../../src/app/components/github-accounts/github-accounts.component.ts";
 import { GitHubEnterpriseComponent } from "../../../src/app/components/github-enterprise/github-enterprise.component.ts";
+import { GitHubRunComponent } from "../../../src/app/components/github-run/github-run.component.ts";
 import { GitHubFolders } from "../../../src/app/services/github-folders.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
 import { GitHubWindowPart } from "../../../src/app/services/github-window-part.ts";
@@ -510,5 +512,17 @@ describe("GitHubWindowPart", () => {
       new GitHostCard("hubot", "hubot · ghe.example.com", GitHostCardState.SignedIn, "Signed in", "3", new HostAccount("hubot", null, null, ["repo"])),
       new GitHostCard("github.example.org", enterpriseNote, GitHostCardState.SignedOut, "Connect", "4")]);
     expect(gitHub).toEqual(signedInCards);
+  });
+
+  it("registers the page of a run, without space around it", async () => {
+    const part: GitHubWindowPart = new GitHubWindowPart();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    new RequestAnswers(context).answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.signedOut()));
+
+    await part.activateAsync(context);
+    const [document] = context.callsOf("registerDocument").map(t => t[0]);
+    await part.deactivateAsync();
+
+    expect([document?.id, document?.padding, await document?.load()]).toEqual(["git-github.run", ContentPadding.None, GitHubRunComponent]);
   });
 });
