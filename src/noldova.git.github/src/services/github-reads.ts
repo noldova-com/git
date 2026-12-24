@@ -101,11 +101,12 @@ export class GitHubReads {
         this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(commit, Resources.authorField)), signal)]);
       signal.throwIfAborted();
       return GitHubApi.read(() => {
-        const pull: JsonReader | undefined = pulls?.readObjectArray(Resources.itemsField)[0];
+        const pull: HostPullRequestHead | undefined = pulls?.readObjectArray(Resources.itemsField).map(t => GitHubReads.headOf(repository, t))
+          .find(t => t.headBranch === reference.id);
         const written: JsonReader = commit.readObject(Resources.commitField);
         return new HostBranch(reference, Resources.formatBranchPage(repository.host, repository.repositoryPath, name), commit.readString(Resources.shaField),
           GitHubReads.titleOf(written), GitHubReads.writerOf(commit, avatar), GitHubReads.writtenAt(written),
-          Object.isUndefined(pull) ? null : GitHubReads.headOf(repository, pull));
+          pull ?? null);
       });
     });
     return this.tokens.holds(token) ? branch : null;

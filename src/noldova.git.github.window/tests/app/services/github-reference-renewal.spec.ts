@@ -182,6 +182,25 @@ describe("GitHubReferenceRenewal", () => {
       .toEqual([5, [1, 2, 3, 4, 5, 6], [true, false, false, false, false, false]]);
   });
 
+  it("reads the chips read longest ago first, so five branches never keep a run after them from being read again", async () => {
+    const names = ["a", "b", "c", "d", "e"];
+    for (const name of names) {
+      draw(branchUrl(name));
+      remember(branchUrl(name), branchOf(name, "Fix the greeting"));
+    }
+    draw(runUrl(1));
+    const run = remember(runUrl(1), runOf(1));
+    context.answerModule(branchMethod, t => branchOf(String(Object(t).id), "Fix the greeting").toJson()).answerModule(runMethod, () => runOf(1, start).toJson());
+
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+    const first = context.requests.map(t => Object(t.parameters).id);
+    vi.advanceTimersByTime(minute);
+    await focusAsync();
+
+    expect([first, context.requests.slice(5).map(t => Object(t.parameters).id), run.canChange]).toEqual([names, ["1", "a", "b", "c", "d"], false]);
+  });
+
   it("reads the branches in view again, shows a newer commit, turns a branch that's gone plain and keeps one whose read fails", async () => {
     const branches = ["main", "fix/greeting", "Main"].map(t => {
       draw(branchUrl(t));
