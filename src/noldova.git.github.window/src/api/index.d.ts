@@ -59,7 +59,7 @@ export declare class GitHubLookColor {
 }
 
 /**
- * How GitHub shows an issue, a pull request, a CI run or a commit in one state: the kind's and the state's labels in GitHub's words,
+ * How GitHub shows an issue, a pull request, a CI run, a commit or a branch in one state: the kind's and the state's labels in GitHub's words,
  * the state's Octicon and its colors in light and dark.
  *
  * @example
@@ -73,14 +73,14 @@ export declare class GitHubLookColor {
  */
 export declare class GitHubLook {
   /**
-   * The kind's label, `Pull request`, `Issue`, `CI run` or `Commit`.
+   * The kind's label, `Pull request`, `Issue`, `CI run`, `Commit` or `Branch`.
    */
   public readonly kindLabel: string;
 
   /**
    * The state's label, as GitHub's state badge reads: `Open`, `Draft`, `Merged` or `Closed`; an issue closed as done and one closed as not
    * planned both read `Closed`, and their icons and colors tell them apart. A CI run's reads as its checks do, `Queued`, `Running`, `Passed`,
-   * `Failed` or `Skipped`, and a commit's, which has no state, reads `Commit`.
+   * `Failed` or `Skipped`, and a commit's and a branch's, which have no state, read `Commit` and `Branch`.
    */
   public readonly stateLabel: string;
 
@@ -142,6 +142,11 @@ export declare class GitHubLooks {
    * A commit's look: the `git-commit` Octicon, muted, since a commit has no state for a color to tell.
    */
   public static readonly commit: GitHubLook;
+
+  /**
+   * A branch's look: the `git-branch` Octicon, muted, since a branch has no state for a color to tell.
+   */
+  public static readonly branch: GitHubLook;
 
   /**
    * Answers GitHub's look for a kind in a state.

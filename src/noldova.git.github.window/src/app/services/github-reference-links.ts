@@ -40,6 +40,8 @@ export class GitHubReferenceLinks {
       return GitHubReferenceLinks.commitOf(owner, repository, rest, place);
     if (segment === Resources.gitHubActionsSegment)
       return GitHubReferenceLinks.runOf(owner, repository, rest, place);
+    if (segment === Resources.gitHubTreeSegment)
+      return GitHubReferenceLinks.branchOf(owner, repository, rest, place);
     const [number = String.empty, ...after] = rest;
     const kind = GitHubReferenceLinks.kinds.get(segment);
     if (Object.isUndefined(kind) || after.length > 0 || !Resources.gitHubNumberPattern.test(number))
@@ -76,6 +78,17 @@ export class GitHubReferenceLinks {
       return null;
     const reference = new HostActivityReference(GitHubNames.moduleId, owner, repository, ReferenceKind.Commit, commit.toLowerCase(), undefined, place);
     return new GitHubReferenceLink(reference, ReferenceKind.Commit);
+  }
+
+  private static branchOf(owner: string, repository: string, rest: readonly string[], place: string | null): GitHubReferenceLink | null {
+    try {
+      const name: string = decodeURIComponent(rest.join(Resources.slash));
+      return new GitHubReferenceLink(new HostActivityReference(GitHubNames.moduleId, owner, repository, ReferenceKind.Branch, name, undefined, place),
+        ReferenceKind.Branch);
+    }
+    catch {
+      return null;
+    }
   }
 
   private static runOf(owner: string, repository: string, rest: readonly string[], place: string | null): GitHubReferenceLink | null {

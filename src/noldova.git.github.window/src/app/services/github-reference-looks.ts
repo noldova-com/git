@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { CheckState, type HostChanges, HostCommit, type HostItem, type HostPerson, HostRun } from "@noldova/git.hosting.protocol";
-import { LinkReference, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState, LinkReferenceStatus,
+import { CheckState, HostBranch, type HostChanges, HostCommit, type HostItem, type HostPerson, HostRun } from "@noldova/git.hosting.protocol";
+import { LinkReference, LinkReferenceAction, LinkReferenceAuthor, LinkReferenceColor, LinkReferenceDetail, LinkReferenceDiff, LinkReferenceImage, LinkReferenceState, LinkReferenceStatus,
   LinkReferenceTone } from "@noldova/ui.components.angular";
 
 import type { GitHubLook } from "../models/github-look.ts";
@@ -26,7 +26,9 @@ export class GitHubReferenceLooks {
     return new LinkReference(link.reference.text, look.kindLabel, new LinkReferenceImage(look.icon), { mark: GitHubReferenceLooks.mark });
   }
 
-  public static referenceOf(answer: HostItem | HostRun | HostCommit): LinkReference | null {
+  public static referenceOf(answer: HostItem | HostRun | HostCommit | HostBranch): LinkReference | null {
+    if (answer instanceof HostBranch)
+      return GitHubReferenceLooks.ofBranch(answer, GitHubLooks.branch);
     if (answer instanceof HostCommit)
       return GitHubReferenceLooks.ofCommit(answer, GitHubLooks.commit);
     if (answer instanceof HostRun)
@@ -88,6 +90,28 @@ export class GitHubReferenceLooks {
       itemHref: commit.url,
       locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
       authorHref: Object.isNull(author) || Object.isNull(author.url) ? null : author.url
+    });
+  }
+
+  public static ofBranch(branch: HostBranch, look: GitHubLook): LinkReference {
+    const { reference, author, pullRequest } = branch;
+    const repository: string = Resources.formatGitHubRepository(reference.owner, reference.repository);
+    return new LinkReference(repository, look.kindLabel, new LinkReferenceImage(look.icon), {
+      mark: GitHubReferenceLooks.mark,
+      state: GitHubReferenceLooks.stateOf(look),
+      title: reference.id,
+      location: repository,
+      author: Object.isNull(author) ? null : new LinkReferenceAuthor(author.login, author.avatar),
+      time: new Date(branch.authoredAt),
+      details: [
+        new LinkReferenceDetail(Resources.latestCommitLabel, Resources.formatGitHubLatestCommit(branch.commit, branch.title)),
+        ...Object.isNull(pullRequest) ? []
+          : [new LinkReferenceDetail(Resources.pullRequestLabel, Resources.formatGitHubBranchPullRequest(pullRequest.reference.number, pullRequest.title))]
+      ],
+      action: Object.isNull(pullRequest) ? null : new LinkReferenceAction(Resources.formatGitHubOpenPullRequest(pullRequest.reference.number), pullRequest.url),
+      itemHref: branch.url,
+      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository, reference.place ?? Resources.gitHubHost),
+      authorHref: author?.url ?? null
     });
   }
 

@@ -487,6 +487,18 @@ export class Resources {
     return `commits/${commit}`;
   }
 
+  public static formatBranchPath(branch: string): string {
+    return `branches/${branch}`;
+  }
+
+  public static formatOpenBranchPullsPath(head: string): string {
+    return `${Resources.pullsPath}?head=${head}&state=open&per_page=1`;
+  }
+
+  public static formatBranchPage(host: string, repository: string, branch: string): string {
+    return `https://${host}/${repository}/tree/${branch}`;
+  }
+
   public static formatRunPath(id: string): string {
     return `actions/runs/${id}`;
   }

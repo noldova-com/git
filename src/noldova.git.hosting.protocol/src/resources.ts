@@ -32,13 +32,17 @@ export class Resources {
   public static readonly otherBranchExpected: string = "a branch other than the head branch";
   public static readonly commitPattern: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   public static readonly itemKindExpected: string = "PullRequest or Issue, the kinds of an item";
-  public static readonly activityKindExpected: string = "Run or Commit, the kinds of a run or commit reference";
+  public static readonly activityKindExpected: string = "Run, Commit or Branch, the kinds of a run, commit or branch reference";
   public static readonly runIdExpected: string = "a run id, a whole number above zero of at most 20 digits";
   public static readonly runIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
   public static readonly commitIdExpected: string = "a commit hash of 7 to 40 lowercase hexadecimal digits";
   public static readonly commitIdPattern: RegExp = /^[0-9a-f]{7,40}$/;
+  public static readonly branchIdExpected: string = "a branch's name as Git allows it";
+  public static readonly branchIdPattern: RegExp =
+    /^(?![-/])(?!@$)(?!.*(?:\.\.|\/\/|@\{))(?!(?:.*\/)?\.)(?!.*\.lock(?:\/|$))[^\p{Cc}\p{Cs} ~^:?*[\\]*[^\p{Cc}\p{Cs} ~^:?*[\\./]$/u;
   public static readonly runReferenceExpected: string = "a reference to a run";
   public static readonly commitReferenceExpected: string = "a reference to a commit";
+  public static readonly branchReferenceExpected: string = "a reference to a branch";
   public static readonly shortCommitLength: number = 7;
   public static readonly avatarExpected: string = "a PNG, JPEG, GIF or WebP image of at most 64 KiB as a base64 data address";
   public static readonly avatarPattern: RegExp = /^data:image\/(?:png|jpeg|gif|webp);base64,((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/;
@@ -265,5 +269,9 @@ export class Resources {
 
   public static formatCommitReference(owner: string, repository: string, commit: string): string {
     return `${owner}/${repository}@${commit}`;
+  }
+
+  public static formatBranchReference(owner: string, repository: string, branch: string): string {
+    return `${owner}/${repository}:${branch}`;
   }
 }

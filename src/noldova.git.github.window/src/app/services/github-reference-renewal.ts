@@ -10,7 +10,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostActivityReference, HostItemList, type HostReference, HostReferenceList, HostRun } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, HostBranch, HostItemList, type HostReference, HostReferenceList, HostRun,
+  ReferenceKind } from "@noldova/git.hosting.protocol";
 import { GitChipsInView } from "@noldova/git.window";
 
 import { GitHubReferenceLink } from "../models/github-reference-link.ts";
@@ -49,7 +50,7 @@ export class GitHubReferenceRenewal {
 
   private hear(payload: JsonValue): void {
     for (const reference of HostReferenceList.fromJson(payload).references) {
-      const key: string = GitHubReferenceLink.keyOf(reference).toLowerCase();
+      const key: string = GitHubReferenceLink.readKeyOf(reference);
       if (this.reads.get(key)?.canChange === true)
         this.changed.add(key);
     }
@@ -104,18 +105,18 @@ export class GitHubReferenceRenewal {
   private async readAsync(due: readonly GitHubReferenceRead[]): Promise<void> {
     const items: Map<string, GitHubReferenceRead> = new Map();
     const references: HostReference[] = [];
-    const runs: Promise<void>[] = [];
+    const activities: Promise<void>[] = [];
     for (const read of due) {
       const { reference } = read;
       if (reference instanceof HostActivityReference) {
-        if (runs.length < Resources.gitHubRunRenewalLimit)
-          runs.push(this.attemptAsync(() => this.readRunAsync(reference, read)));
+        if (activities.length < Resources.gitHubActivityRenewalLimit)
+          activities.push(this.attemptAsync(() => this.readActivityAsync(reference, read)));
         continue;
       }
       items.set(read.key, read);
       references.push(reference);
     }
-    await Promise.all([...runs, ...references.length > 0 ? [this.attemptAsync(() => this.readItemsAsync(references, items))] : []]);
+    await Promise.all([...activities, ...references.length > 0 ? [this.attemptAsync(() => this.readItemsAsync(references, items))] : []]);
   }
 
   private async readItemsAsync(references: readonly HostReference[], reads: ReadonlyMap<string, GitHubReferenceRead>): Promise<void> {
@@ -123,11 +124,19 @@ export class GitHubReferenceRenewal {
       read.startRenewal();
     const answer: JsonValue = await this.context.requestAsync(GitHubNames.readReferencesMethod, new HostReferenceList(references).toJson());
     for (const item of HostItemList.fromJson(answer).items)
-      reads.get(GitHubReferenceLink.keyOf(item.reference).toLowerCase())?.renew(item);
+      reads.get(GitHubReferenceLink.readKeyOf(item.reference))?.renew(item);
   }
 
-  private async readRunAsync(reference: HostActivityReference, read: GitHubReferenceRead): Promise<void> {
+  private async readActivityAsync(reference: HostActivityReference, read: GitHubReferenceRead): Promise<void> {
     read.startRenewal();
+    if (reference.kind === ReferenceKind.Branch) {
+      const branch: JsonValue = await this.context.requestAsync(GitHubNames.readBranchMethod, reference.toJson());
+      if (Object.isNull(branch))
+        read.renewAsGone();
+      else
+        read.renew(HostBranch.fromJson(branch));
+      return;
+    }
     const answer: JsonValue = await this.context.requestAsync(GitHubNames.readRunMethod, reference.toJson());
     if (!Object.isNull(answer))
       read.renew(HostRun.fromJson(answer));

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CheckState, HostActivityReference, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
+import { CheckState, HostActivityReference, HostBranch, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import { LinkReference, LinkReferenceImage } from "@noldova/ui.components.angular";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,8 +25,11 @@ describe("GitHubReferenceRead", () => {
     new HostRun(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "7"), "CI",
       finishedAt === null ? CheckState.Running : CheckState.Succeeded, "https://github.com/octocat/hello-world/actions/runs/7", null, "main", commitId,
       1_793_000_000_000, finishedAt, 0, 0);
+  const branchOf = (title: string): HostBranch =>
+    new HostBranch(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Branch, "main"),
+      "https://github.com/octocat/hello-world/tree/main", commitId, title, null, 1_793_000_000_000, null);
   const shown = (item: GitHubReferenceRead): readonly (string | null | undefined)[] => [item.item()?.title, item.item()?.state?.label];
-  const answered = (answer: HostItem | HostRun | HostCommit): GitHubReferenceRead => {
+  const answered = (answer: HostItem | HostRun | HostCommit | HostBranch): GitHubReferenceRead => {
     const item: GitHubReferenceRead = new GitHubReferenceRead(reference, pending, true);
     item.show(item.start(), answer);
     return item;
@@ -83,8 +86,8 @@ describe("GitHubReferenceRead", () => {
     const commit: HostCommit = new HostCommit(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, commitId),
       commitId, "Fix", "https://github.com/octocat/hello-world/commit/6dcb09b", null, 1_793_000_000_000, 1, 1, 1);
 
-    expect([itemOf(), itemOf(ReferenceState.ClosedDone), runOf(null), merged, runOf(1_793_000_060_000), commit].map(t => answered(t).canChange))
-      .toEqual([true, true, true, false, false, false]);
+    expect([itemOf(), itemOf(ReferenceState.ClosedDone), runOf(null), merged, runOf(1_793_000_060_000), commit, branchOf("Fix")].map(t => answered(t).canChange))
+      .toEqual([true, true, true, false, false, false, true]);
     expect(new GitHubReferenceRead(reference, pending, true).canChange).toBe(false);
   });
 
@@ -119,6 +122,32 @@ describe("GitHubReferenceRead", () => {
     item.renew(runOf(1_793_000_060_000));
 
     expect([shown(item)[0], item.canChange]).toEqual(["CI", false]);
+  });
+
+  it("shows nothing while a read without a pending look runs", () => {
+    const item: GitHubReferenceRead = new GitHubReferenceRead(reference, null, true);
+
+    const before: LinkReference | null = item.item();
+    const attempt: number = item.start();
+    const during: LinkReference | null = item.item();
+    item.show(attempt, branchOf("Fix the greeting"));
+
+    expect([before, during, shown(item)]).toEqual([null, null, ["main", "Branch"]]);
+  });
+
+  it("shows a branch's newer commit, turns plain once it's gone, and keeps a branch another read started for meanwhile", () => {
+    const item: GitHubReferenceRead = answered(branchOf("Fix the greeting"));
+    const other: GitHubReferenceRead = answered(branchOf("Fix the greeting"));
+
+    item.startRenewal();
+    item.renew(branchOf("Greet by name"));
+    const newer: string | undefined = item.item()?.details[0]?.value;
+    item.renewAsGone();
+    other.startRenewal();
+    other.start();
+    other.renewAsGone();
+
+    expect([newer, item.item(), item.canChange, shown(other)]).toEqual(["6dcb09b Greet by name", null, false, ["main", "Branch"]]);
   });
 
   it("drops a renewal once another read started, the item stopped, or a read found nothing", () => {
