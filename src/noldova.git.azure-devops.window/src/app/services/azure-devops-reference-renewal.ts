@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { HostItem, HostItemList, HostReference, HostReferenceList, HostWorkItem, HostWorkItemList, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
+import { HostItem, HostItemList, HostReference, HostReferenceList, HostWorkItem, HostWorkItemList, WorkItemScope, WorkItemsQuery }
+  from "@noldova/git.hosting.protocol";
 import { GitChipsInView } from "@noldova/git.window";
 
 import { Resources } from "../../resources.ts";
@@ -106,11 +107,10 @@ export class AzureDevOpsReferenceRenewal {
 
   private async readPullRequestsAsync(reads: readonly AzureDevOpsReferenceRead[]): Promise<void> {
     const references: Map<string, HostReference> = new Map();
-    for (const read of reads) {
+    for (const read of reads)
       read.startRenewal();
-      if (read.link.query instanceof HostReference)
-        references.set(read.link.itemKey, read.link.query);
-    }
+    for (const reference of reads.map(t => t.link.query).filter(t => t instanceof HostReference))
+      references.set(Resources.formatPullRequestKey(reference.owner, reference.repository, reference.number), reference);
     const list: HostItemList = HostItemList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReferencesMethod,
       new HostReferenceList([...references.values()]).toJson()));
     await Promise.all(list.items.flatMap(item => {
