@@ -41,7 +41,7 @@ export class Resources {
   public static readonly logTimePattern: RegExp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ?/;
   public static readonly logMarkPattern: RegExp = /^##\[(group|endgroup|error|warning|notice|debug|command|section)\]/;
   public static readonly logGroupEndMark: string = "endgroup";
-  public static readonly logActionPattern: RegExp = /^##\[(?:start|end)-action(?: display=([^;\]]*))?[^\]]*\]$/;
+  public static readonly logActionPattern: RegExp = /^##\[(?:start-action display=([^;\]]*);id=[^\]]*|end-action id=[^\]]*)\]$/;
   public static readonly logEscapePattern: RegExp = /%(?:3B|5D|0D|0A|25)/g;
   public static readonly logErrorMark: string = "error";
   public static readonly logLineSeparator: string = "\n";
