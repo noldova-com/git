@@ -17,7 +17,7 @@
     "test:timing-root": "node scripts/timing/test-timing.ts --root"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.22",
+    "@noldova/checkpoints.protocol": "0.0.23",
     "@noldova/diff": "0.0.4"
   },
   "devDependencies": {
