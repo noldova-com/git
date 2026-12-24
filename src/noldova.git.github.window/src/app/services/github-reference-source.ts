@@ -26,6 +26,7 @@ import { GitHubHomeReferences } from "./github-home-references.ts";
 import { GitHubLooks } from "./github-looks.ts";
 import { GitHubReferenceLinks } from "./github-reference-links.ts";
 import { GitHubReferenceLooks } from "./github-reference-looks.ts";
+import { GitHubReferenceRenewal } from "./github-reference-renewal.ts";
 
 export class GitHubReferenceSource implements ILinkReferenceSource {
   private static readonly sources: WeakMap<IWindowPartContext, GitHubReferenceSource> = new WeakMap();
@@ -38,6 +39,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
   private readonly homeReaders: Map<string, GitHubHomeReferences> = new Map();
   private readonly homeReads: Map<string, number> = new Map();
   private readonly stopListening: readonly (() => void)[];
+  private readonly renewal: GitHubReferenceRenewal;
   private places: ReadonlyMap<string, boolean> = new Map();
   private running: number = 0;
   private signedIn: boolean = false;
@@ -59,6 +61,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
           this.follow(SignInState.SignedOut);
       })
     ];
+    this.renewal = new GitHubReferenceRenewal(context, this.reads);
     void this.readSignInAsync();
     this.followAccounts(GitHubAccountList.of(context)());
   }
@@ -228,6 +231,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
   private stop(): void {
     for (const unfollow of this.stopListening)
       unfollow();
+    this.renewal.stop();
     this.follow(SignInState.SignedOut);
     this.reads.clear();
   }
@@ -249,8 +253,7 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
   private async readAsync(read: GitHubReferenceRead, attempt: number): Promise<void> {
     this.running++;
     try {
-      const { reference } = read;
-      read.show(attempt, reference instanceof HostActivityReference ? await this.readActivityAsync(reference) : await this.readItemAsync(reference));
+      read.show(attempt, await this.readAnswerAsync(read.reference));
     }
     catch (error) {
       if (read.show(attempt, null))
@@ -262,23 +265,17 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     }
   }
 
-  private async readItemAsync(reference: HostReference): Promise<LinkReference | null> {
-    const answer = await this.context.requestAsync(GitHubNames.readReferenceMethod, reference.toJson());
-    const item = Object.isNull(answer) ? null : HostItem.fromJson(answer);
-    const look = Object.isNull(item) ? null : GitHubLooks.of(item.kind, item.state);
-    return Object.isNull(item) || Object.isNull(look) ? null : GitHubReferenceLooks.of(item, look);
-  }
-
-  private async readActivityAsync(reference: HostActivityReference): Promise<LinkReference | null> {
-    if (reference.kind === ReferenceKind.Commit) {
-      const answer = await this.context.requestAsync(GitHubNames.readCommitMethod, reference.toJson());
-      return Object.isNull(answer) ? null : GitHubReferenceLooks.ofCommit(HostCommit.fromJson(answer), GitHubLooks.commit);
+  private async readAnswerAsync(reference: HostReference | HostActivityReference): Promise<HostItem | HostRun | HostCommit | null> {
+    if (!(reference instanceof HostActivityReference)) {
+      const item = await this.context.requestAsync(GitHubNames.readReferenceMethod, reference.toJson());
+      return Object.isNull(item) ? null : HostItem.fromJson(item);
     }
-    const answer = await this.context.requestAsync(GitHubNames.readRunMethod, reference.toJson());
-    if (Object.isNull(answer))
-      return null;
-    const run = HostRun.fromJson(answer);
-    return GitHubReferenceLooks.ofRun(run, GitHubLooks.ofRun(run.state));
+    if (reference.kind === ReferenceKind.Commit) {
+      const commit = await this.context.requestAsync(GitHubNames.readCommitMethod, reference.toJson());
+      return Object.isNull(commit) ? null : HostCommit.fromJson(commit);
+    }
+    const run = await this.context.requestAsync(GitHubNames.readRunMethod, reference.toJson());
+    return Object.isNull(run) ? null : HostRun.fromJson(run);
   }
 
   private next(): void {

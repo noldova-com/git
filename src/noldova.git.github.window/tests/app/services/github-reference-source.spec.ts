@@ -521,7 +521,7 @@ describe("GitHubReferenceSource", () => {
   it("stops following GitHub and turns its chips plain when released, and has no source for a context it doesn't know", async () => {
     const item = find(urlOf(1));
     await Wait.until(() => expect(reads()).toEqual([1]));
-    expect([context.heardEvents, context.dependencyListeners]).toEqual([[signInEvent], 1]);
+    expect([context.heardEvents, context.dependencyListeners]).toEqual([[signInEvent, "git-github.pullRequestsChanged"], 1]);
 
     GitHubReferenceSource.release(context);
 

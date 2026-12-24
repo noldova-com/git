@@ -24,6 +24,7 @@ export class GitHubApi {
   private readonly fetcher: Fetcher;
   private readonly answers: Map<string, Map<string, CachedAnswer>> = new Map();
   private readonly limits: Map<string, RateLimitWindow> = new Map();
+  private readonly graphLimits: Map<string, RateLimitWindow> = new Map();
   private readonly outdated: Map<string, number> = new Map();
 
   public constructor(fetcher: Fetcher) {
@@ -47,7 +48,7 @@ export class GitHubApi {
     if (!Object.isNull(tag))
       headers[Resources.ifNoneMatchHeader] = tag;
     const response: Response = await this.followAsync(url, { headers }, signal);
-    this.noteLimit(token, response);
+    GitHubApi.noteLimit(this.limits, token, response);
     if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
       return this.reuse(url, cached, now, token);
     if (response.status === Resources.notFoundStatus) {
@@ -81,12 +82,17 @@ export class GitHubApi {
     this.outdated.set((Resources.formatApiUrl(host) + path).toLowerCase(), Date.now());
   }
 
-  public async queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal): Promise<JsonReader> {
-    const response: Response = await this.fetchAsync(Resources.graphUrl, {
+  public isGraphNearLimit(token: string): boolean {
+    return this.graphLimits.get(token)?.isNearAt(Date.now(), Resources.nearLimitFloor) ?? false;
+  }
+
+  public async queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal, host: string = Resources.host): Promise<JsonReader> {
+    const response: Response = await this.fetchAsync(Resources.formatGraphUrl(host), {
       method: Resources.postMethod,
       headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
       body: JSON.stringify({ query, variables })
     }, signal);
+    GitHubApi.noteLimit(this.graphLimits, token, response);
     const until: number | null = GitHubApi.limitedUntilOf(response);
     const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
     const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
@@ -100,9 +106,11 @@ export class GitHubApi {
       if (!isHeld(token))
         this.answers.delete(token);
     }
-    for (const token of [...this.limits.keys()]) {
-      if (!isHeld(token))
-        this.limits.delete(token);
+    for (const limits of [this.limits, this.graphLimits]) {
+      for (const token of [...limits.keys()]) {
+        if (!isHeld(token))
+          limits.delete(token);
+      }
     }
   }
 
@@ -139,11 +147,11 @@ export class GitHubApi {
     return latest;
   }
 
-  private noteLimit(token: string, response: Response): void {
+  private static noteLimit(limits: Map<string, RateLimitWindow>, token: string, response: Response): void {
     const remaining: number = Number(response.headers.get(Resources.rateLimitRemainingHeader) ?? "");
     const reset: number = Number(response.headers.get(Resources.rateLimitResetHeader) ?? "");
     if (Number.isSafeInteger(remaining) && remaining >= 0 && Number.isSafeInteger(reset) && reset > 0)
-      this.limits.set(token, new RateLimitWindow(remaining, reset * Resources.millisecondsPerSecond));
+      limits.set(token, new RateLimitWindow(remaining, reset * Resources.millisecondsPerSecond));
   }
 
   private reuse(url: string, cached: CachedAnswer, readAt: number, token: string): JsonReader {

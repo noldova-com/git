@@ -14,6 +14,7 @@ export class GraphQuery {
   public static readonly branches: GraphQuery = new GraphQuery(Resources.graphBranchVariables, Resources.graphBranchSelection, "");
   public static readonly pullRequests: GraphQuery = new GraphQuery(Resources.graphNumberVariables, Resources.graphNumberSelection,
     Resources.graphPullRequestFragment);
+  public static readonly items: GraphQuery = new GraphQuery(Resources.graphNumberVariables, Resources.graphItemSelection, Resources.graphItemFragments);
   public static readonly checks: GraphQuery = new GraphQuery(Resources.graphChecksVariables, Resources.graphChecksSelection, "");
 
   private readonly variables: ReadonlyMap<string, string>;

@@ -11,7 +11,7 @@ import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
 import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostCommit,
-  HostingProtocolException, HostReference, type HostRun, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery,
+  HostingProtocolException, HostReference, HostReferenceList, type HostRun, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery,
   RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { GitNames, type GitRemote, GitRepositories } from "@noldova/git.protocol";
@@ -28,6 +28,7 @@ import { GitHubEvents } from "./services/github-events.ts";
 import { GitHubFolderUsers } from "./services/github-folder-users.ts";
 import { GitHubPullRequestBatch } from "./services/github-pull-request-batch.ts";
 import { GitHubReads } from "./services/github-reads.ts";
+import { GitHubReferences } from "./services/github-references.ts";
 import { LivePullRequests } from "./services/live-pull-requests.ts";
 import { GitHubTools } from "./tools/github-tools.ts";
 
@@ -63,6 +64,7 @@ export class RuntimePart implements IRuntimePart {
       (connection, window, t) => livePullRequestsChanged.publishTo(connection, window, t.toJson()));
     const reads = new GitHubReads(api, accounts, avatars);
     const batch = new GitHubPullRequestBatch(api, accounts);
+    const references = new GitHubReferences(api, accounts);
     const methods: readonly SignInMethod[] = [
       new SignInMethod(GitHubNames.readSignInMethod, t => accounts.signInOf(t).current),
       new SignInMethod(GitHubNames.startSignInMethod, t => accounts.signInOf(t).startAsync()),
@@ -106,6 +108,9 @@ export class RuntimePart implements IRuntimePart {
     });
     context.registerMethod(GitHubNames.readPullRequestBatchMethod, {
       handleAsync: async request => (await batch.readAsync(RuntimePart.read(request, PullRequestBatchQuery.fromJson), request.signal)).toJson()
+    });
+    context.registerMethod(GitHubNames.readReferencesMethod, {
+      handleAsync: async request => (await references.readAsync(RuntimePart.read(request, HostReferenceList.fromJson), request.signal)).toJson()
     });
     context.registerMethod(GitHubNames.readRepositoriesMethod, {
       handleAsync: async request => (await reads.readRepositoriesAsync(RuntimePart.read(request, RepositoryListQuery.fromJson), request.signal)).toJson()

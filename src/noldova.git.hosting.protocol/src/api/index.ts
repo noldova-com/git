@@ -46,6 +46,7 @@ export { HostCommit } from "../models/host-commit.ts";
 export { HostCommitComments } from "../models/host-commit-comments.ts";
 export { HostCheck } from "../models/host-check.ts";
 export { HostItem } from "../models/host-item.ts";
+export { HostItemList } from "../models/host-item-list.ts";
 export { HostPerson } from "../models/host-person.ts";
 export { HostPolicy } from "../models/host-policy.ts";
 export { HostPullRequest } from "../models/host-pull-request.ts";

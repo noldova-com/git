@@ -1257,6 +1257,26 @@ export declare class CheckPoll {
 }
 
 /**
+ * The reference chips the person can see in this window, so a host module reads only those again.
+ */
+export declare class GitChipsInView {
+  /**
+   * Finds the kit's reference chips, `a[nol-link-reference-chip]`, of which any part is in view, not scrolled away or in a hidden part of the window.
+   * It answers once the window has drawn its next frame, so in a hidden or minimized window it waits until the window shows again.
+   * @returns The chips' addresses, as their `href` holds them, each once.
+   * @example
+   * ```ts
+   * import { GitChipsInView } from "@noldova/git.window";
+   *
+   * export async function readShownAsync(readAgainAsync: (urls: readonly string[]) => Promise<void>): Promise<void> {
+   *   await readAgainAsync(await GitChipsInView.readAsync());
+   * }
+   * ```
+   */
+  public static readAsync(): Promise<readonly string[]>;
+}
+
+/**
  * The link sources host modules give the Git view, for the chips in a commit's message.
  */
 export declare class GitLinkReferences {

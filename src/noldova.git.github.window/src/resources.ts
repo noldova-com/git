@@ -135,6 +135,8 @@ export class Resources {
   public static readonly gitHubTextNumberMark: string = "#";
   public static readonly gitHubReferenceReadLimit: number = 4;
   public static readonly gitHubReferenceMemoryLimit: number = 500;
+  public static readonly gitHubReferenceRenewalInterval: number = 60_000;
+  public static readonly gitHubRunRenewalLimit: number = 5;
   public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly slash: string = "/";
   public static readonly hostRowSignedOut: string = "Sign in to GitHub to see this branch's pull request and its checks.";
@@ -324,6 +326,10 @@ export class Resources {
 
   public static formatGitHubAppAddress(name: string): string {
     return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubHost}/${Resources.gitHubAppsSegment}/${encodeURIComponent(name)}`;
+  }
+
+  public static formatGitHubReferenceRenewalFailed(error: string): string {
+    return `Reading GitHub references again failed, so they show as before: ${error}`;
   }
 
   public static formatGitHubReferenceReadFailed(error: string): string {
