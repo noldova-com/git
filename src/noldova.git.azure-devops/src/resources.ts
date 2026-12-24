@@ -280,6 +280,7 @@ export class Resources {
   public static readonly mergeSucceededStatus: string = "succeeded";
   public static readonly sourceRefNameField: string = "sourceRefName";
   public static readonly forkSourceField: string = "forkSource";
+  public static readonly ghostFork: string = "ghost";
   public static readonly targetRefNameField: string = "targetRefName";
   public static readonly lastMergeSourceCommitField: string = "lastMergeSourceCommit";
   public static readonly commitIdField: string = "commitId";
@@ -509,8 +510,12 @@ export class Resources {
       + `?searchCriteria.sourceRefName=${encodeURIComponent(`refs/heads/${branch}`)}&searchCriteria.status=all&$top=${top}&api-version=7.1`;
   }
 
-  public static formatForkBranch(project: string, repository: string, branch: string): string {
-    return `${project}${Resources.pathSeparator}${repository}:${branch}`;
+  public static formatForkBranch(fork: string, branch: string): string {
+    return `${fork}:${branch}`;
+  }
+
+  public static formatFork(project: string, repository: string): string {
+    return `${project}${Resources.pathSeparator}${repository}`;
   }
 
   public static formatPullRequestQueryUrl(organization: string, project: string, repository: string): string {

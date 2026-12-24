@@ -1122,19 +1122,29 @@ export class AzureReads {
   }
 
   private static ownOf(pulls: readonly JsonReader[]): JsonReader | undefined {
-    return AzureApi.read(() => pulls.find(t => Object.isNull(AzureReads.forkOf(t))));
+    return AzureApi.read(() => pulls.find(t => Object.isNull(AzureReads.partOf(t, Resources.forkSourceField))));
   }
 
   private static headBranchOf(pull: JsonReader): string {
     const branch: string = AzureReads.branchOf(pull.readString(Resources.sourceRefNameField));
-    const fork: JsonReader | null = AzureReads.forkOf(pull);
-    return Object.isNull(fork) ? branch
-      : Resources.formatForkBranch(fork.readObject(Resources.projectField).readString(Resources.nameField), fork.readString(Resources.nameField), branch);
+    const source: JsonReader | null = AzureReads.partOf(pull, Resources.forkSourceField);
+    return Object.isNull(source) ? branch : Resources.formatForkBranch(AzureReads.forkOf(source), branch);
   }
 
-  private static forkOf(pull: JsonReader): JsonReader | null {
-    const source: JsonReader | null = pull.hasField(Resources.forkSourceField) ? pull.readNullableObject(Resources.forkSourceField) : null;
-    return Object.isNull(source) ? null : source.readObject(Resources.repositoryField);
+  private static forkOf(source: JsonReader): string {
+    const repository: JsonReader | null = AzureReads.partOf(source, Resources.repositoryField);
+    const project: JsonReader | null = Object.isNull(repository) ? null : AzureReads.partOf(repository, Resources.projectField);
+    const projectName: string | null = AzureReads.nameOf(project);
+    const name: string | null = AzureReads.nameOf(repository);
+    return Object.isNull(projectName) || Object.isNull(name) ? Resources.ghostFork : Resources.formatFork(projectName, name);
+  }
+
+  private static nameOf(part: JsonReader | null): string | null {
+    return Object.isNull(part) || !part.hasField(Resources.nameField) ? null : part.readNullableString(Resources.nameField);
+  }
+
+  private static partOf(reader: JsonReader, field: string): JsonReader | null {
+    return reader.hasField(field) ? reader.readNullableObject(field) : null;
   }
 
   private static branchOf(ref: string): string {

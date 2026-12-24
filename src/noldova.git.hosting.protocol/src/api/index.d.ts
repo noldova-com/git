@@ -4674,7 +4674,8 @@ export declare class HostPullRequestHead {
 
   /**
    * The branch it merges from, without refs/heads/, such as "feature/sign-in". A fork's branch is named with the fork, which isn't
-   * a branch to fetch: "owner/repository:branch" on GitHub, or "ghost:branch" once the fork is gone, and "project/repository:branch" on Azure DevOps.
+   * a branch to fetch: "owner/repository:branch" on GitHub and "project/repository:branch" on Azure DevOps, or "ghost:branch" when the host doesn't name the
+   * fork, as once it is gone.
    * A branch name can't hold a colon, so it never equals the name of a branch of the repository itself. A Git module up to 0.0.65 gives an Azure DevOps
    * fork's branch by its plain name.
    */

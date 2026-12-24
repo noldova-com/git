@@ -1062,6 +1062,22 @@ describe("AzureReads", () => {
     assert.deepEqual(heads.rows.map(t => t.headBranch), ["Forks/site:feature/sign-in", "feature/sign-in"]);
   });
 
+  it("keeps a pull request whose fork Azure DevOps doesn't name, missing or null, in the heads as a fork's, and never takes it for the branch's own", async () => {
+    const unnamed: readonly Readonly<Record<string, unknown>>[] = [{}, { repository: null }, { repository: { name: "site" } }, { repository: { name: "site", project: null } },
+      { repository: { name: "site", project: {} } }, { repository: { name: null, project: { name: "Forks" } } }];
+    const forks = unnamed.map((forkSource, index) => Payloads.pull({ pullRequestId: index + 20, forkSource }));
+    const azure = new FakeAzure();
+    azure.answer(FakeAzure.json({ value: [...forks, Payloads.pull()] }), FakeAzure.json({ value: forks.slice(0, 1) }), FakeAzure.json({ value: [...forks, Payloads.pull()] }),
+      FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] }));
+    const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
+
+    const heads = await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site"), signal);
+    const own = await reads.readBranchPullRequestAsync(new BranchQuery("dev.azure.com", "fabrikam/web/_git/site", "feature/sign-in", null), signal);
+
+    assert.deepEqual(heads.rows.map(t => [t.reference.number, t.headBranch]), [...forks.map((_t, index) => [index + 20, "ghost:feature/sign-in"]), [12, "feature/sign-in"]]);
+    assert.equal(own.pullRequest?.reference.number, 12);
+  });
+
   it("notes the repository a pull request was read from, for a branch's, a commit's and a review request's, so its reference goes as that repository's account", async () => {
     const azure = new FakeAzure();
     const checks = (): Response[] => [FakeAzure.json({ value: [] }), FakeAzure.json({ value: [] })];
