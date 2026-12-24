@@ -75,26 +75,14 @@ export class AzureAccounts implements IAzureTokens {
     });
   }
 
+  public restore(): void {
+    this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+  }
+
   public async restoreAsync(): Promise<void> {
     if (this.stopped)
       return;
-    this.reading = this.readKeptAsync();
-    const kept: KeptAccounts | null = await this.reading;
-    if (this.stopped)
-      return;
-    const named: readonly number[] = (kept?.accounts ?? []).map(t => t.id);
-    for (const id of named) {
-      if (!this.entries.has(id))
-        this.entries.set(id, this.make(id));
-    }
-    this.picks = kept?.picks ?? [];
-    const restoring: readonly AzureSignIn[] = [...this.entries.keys()].filter(id => id === AzureAccounts.firstId || named.includes(id)).map(id => this.signInOf(id));
-    await Promise.all(restoring.map(t => t.restoreAsync()));
-    for (const [id, signIn] of this.entries) {
-      if (id !== AzureAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && Object.isNull(signIn.current.failure)
-        && !signIn.keptUnreadable)
-        this.leave(id);
-    }
+    await Promise.all([this.signInOf(AzureAccounts.firstId).restoreAsync(), this.restoreAddedAsync()]);
     this.save();
   }
 
@@ -206,7 +194,8 @@ export class AzureAccounts implements IAzureTokens {
       if (twin === id)
         return;
     }
-    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && (Object.isNull(signIn.failure) || signIn.failure === SignInFailure.AlreadyKept))
+    if (id !== AzureAccounts.firstId && signIn.state === SignInState.SignedOut && !this.signInOf(id).keptUnreadable
+      && (Object.isNull(signIn.failure) || signIn.failure === SignInFailure.AlreadyKept))
       this.leave(id);
     this.publish(id, signIn);
   }
@@ -237,6 +226,19 @@ export class AzureAccounts implements IAzureTokens {
     this.signInOf(id).dispose();
     this.entries.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
+  }
+
+  private async restoreAddedAsync(): Promise<void> {
+    this.reading = this.readKeptAsync();
+    const kept: KeptAccounts | null = await this.reading;
+    if (Object.isNull(kept) || this.stopped)
+      return;
+    for (const account of kept.accounts) {
+      if (!this.entries.has(account.id))
+        this.entries.set(account.id, this.make(account.id));
+    }
+    this.picks = kept.picks;
+    await Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
   }
 
   private async readKeptAsync(): Promise<KeptAccounts | null> {
@@ -275,7 +277,7 @@ export class AzureAccounts implements IAzureTokens {
   private restoreOnceConnected(): void {
     this.unfollowWindows?.();
     this.unfollowWindows = null;
-    this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+    this.restore();
   }
 
   private save(): void {
@@ -286,7 +288,7 @@ export class AzureAccounts implements IAzureTokens {
         accounts.push(new KeptAccount(id, signIn.organization, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead)
+    if (this.stopped || !this.isIndexRead || [...this.entries.values()].some(t => t.current.state === SignInState.Restoring))
       return;
     if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
       if (this.kept === this.saved)

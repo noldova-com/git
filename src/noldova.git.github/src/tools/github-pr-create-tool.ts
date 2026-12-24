@@ -63,7 +63,7 @@ export class GitHubPrCreateTool implements IToolHandler {
     const token: string | null = await this.tokens.tokenForAsync(draft.host, draft.path, call.signal, repository.user);
     const account: SignedInAccount | undefined = this.tokens.signedIn.find(t => t.token === token);
     if (Object.isUndefined(account))
-      throw GitHubToolFailures.signedOut();
+      throw GitHubToolFailures.signedOut(this.tokens);
     const request: IPermissionRequest = {
       action: GitHubNames.createPullRequestMethod,
       subject: Resources.formatDraftSubject(draft.host, draft.path),
@@ -76,13 +76,13 @@ export class GitHubPrCreateTool implements IToolHandler {
     if (!outcome.isAllowed)
       throw GitHubToolFailures.notGranted(outcome.decision);
     if (!this.tokens.holds(account.token))
-      throw GitHubToolFailures.signedOut();
+      throw GitHubToolFailures.signedOut(this.tokens);
     call.markSending();
     let created: HostItem;
     try {
       created = await this.reads.createPullRequestAsync(draft, call.signal, account.token);
     } catch (error) {
-      throw GitHubToolFailures.fromGitHub(error);
+      throw GitHubToolFailures.fromGitHub(error, this.tokens);
     }
     return new ToolResult([ToolContent.fromText(JSON.stringify(created.toJson()), Resources.gitHubOrigin)]);
   }

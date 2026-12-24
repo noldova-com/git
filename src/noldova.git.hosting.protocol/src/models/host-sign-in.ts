@@ -52,6 +52,10 @@ export class HostSignIn {
     this.failureDetail = failureDetail;
   }
 
+  public static restoring(): HostSignIn {
+    return new HostSignIn(SignInState.Restoring, null, null, null);
+  }
+
   public static signedOut(failure?: SignInFailure, failureDetail?: string): HostSignIn {
     return new HostSignIn(SignInState.SignedOut, null, null, failure ?? null, undefined, null, failureDetail ?? null);
   }

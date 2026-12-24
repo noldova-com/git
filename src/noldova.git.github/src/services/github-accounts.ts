@@ -48,6 +48,7 @@ export class GitHubAccounts implements IGitHubTokens {
   private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
+  private restoring: Promise<void> = Promise.resolve();
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
@@ -71,6 +72,10 @@ export class GitHubAccounts implements IGitHubTokens {
   public get list(): HostAccountList {
     return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current,
       signIn.host === Resources.host ? null : signIn.host)), undefined, this.notKept);
+  }
+
+  public get isRestoring(): boolean {
+    return this.first.current.state === SignInState.Restoring;
   }
 
   public get signedIn(): readonly SignedInAccount[] {
@@ -98,26 +103,18 @@ export class GitHubAccounts implements IGitHubTokens {
     return server === Resources.host || [...this.entries.values()].some(t => t.host === server);
   }
 
+  public get restored(): Promise<void> {
+    return this.restoring;
+  }
+
+  public restore(): void {
+    this.restoring = this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+  }
+
   public async restoreAsync(): Promise<void> {
     if (this.stopped)
       return;
-    this.reading = this.readKeptAsync();
-    const kept: KeptAccounts | null = await this.reading;
-    if (this.stopped)
-      return;
-    const named: readonly number[] = (kept?.accounts ?? []).map(t => t.id);
-    for (const account of kept?.accounts ?? []) {
-      if (!this.entries.has(account.id))
-        this.entries.set(account.id, this.make(account.id, account.host));
-    }
-    this.picks = kept?.picks ?? [];
-    const restoring: readonly GitHubSignIn[] = [...this.entries.keys()].filter(id => id === GitHubAccounts.firstId || named.includes(id)).map(id => this.signInOf(id));
-    await Promise.all(restoring.map(t => t.restoreAsync()));
-    for (const [id, signIn] of this.entries) {
-      if (id !== GitHubAccounts.firstId && named.includes(id) && signIn.current.state === SignInState.SignedOut && Object.isNull(signIn.current.failure)
-        && !signIn.keptUnreadable)
-        this.leave(id);
-    }
+    await Promise.all([this.signInOf(GitHubAccounts.firstId).restoreAsync(), this.restoreAddedAsync()]);
     this.save();
   }
 
@@ -277,7 +274,7 @@ export class GitHubAccounts implements IGitHubTokens {
       if (twin === id)
         return;
     }
-    if (id !== GitHubAccounts.firstId && signIn.state === SignInState.SignedOut && Object.isNull(signIn.failure))
+    if (id !== GitHubAccounts.firstId && signIn.state === SignInState.SignedOut && Object.isNull(signIn.failure) && !this.signInOf(id).keptUnreadable)
       this.leave(id);
     this.publish(id, signIn);
   }
@@ -337,6 +334,19 @@ export class GitHubAccounts implements IGitHubTokens {
     return first;
   }
 
+  private async restoreAddedAsync(): Promise<void> {
+    this.reading = this.readKeptAsync();
+    const kept: KeptAccounts | null = await this.reading;
+    if (Object.isNull(kept) || this.stopped)
+      return;
+    for (const account of kept.accounts) {
+      if (!this.entries.has(account.id))
+        this.entries.set(account.id, this.make(account.id, account.host));
+    }
+    this.picks = kept.picks;
+    await Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+  }
+
   private async readKeptAsync(): Promise<KeptAccounts | null> {
     let kept: string | null;
     try {
@@ -373,7 +383,7 @@ export class GitHubAccounts implements IGitHubTokens {
   private restoreOnceConnected(): void {
     this.unfollowWindows?.();
     this.unfollowWindows = null;
-    this.restoreAsync().catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+    this.restore();
   }
 
   private save(): void {
@@ -384,7 +394,7 @@ export class GitHubAccounts implements IGitHubTokens {
         accounts.push(new KeptAccount(id, signIn.host, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead)
+    if (this.stopped || !this.isIndexRead || [...this.entries.values()].some(t => t.current.state === SignInState.Restoring))
       return;
     if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
       if (this.kept === this.saved)

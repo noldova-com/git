@@ -9,6 +9,7 @@
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, PermissionDecision, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 
+import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { Resources } from "../resources.ts";
 
 export class GitHubToolFailures {
@@ -21,7 +22,9 @@ export class GitHubToolFailures {
     return new ToolFailureException(new ToolFailure(code, message, moduleCode));
   }
 
-  public static signedOut(): ToolFailureException {
+  public static signedOut(tokens: IGitHubTokens): ToolFailureException {
+    if (tokens.isRestoring)
+      return GitHubToolFailures.fail(ToolFailureCode.Unavailable, Resources.restoringToolMessage, Resources.restoringToolCode);
     return GitHubToolFailures.fail(ToolFailureCode.Unavailable, Resources.signedOutToolMessage, Resources.signedOutToolCode);
   }
 
@@ -29,12 +32,12 @@ export class GitHubToolFailures {
     return GitHubToolFailures.fail(GitHubToolFailures.DECISIONS.get(decision) ?? ToolFailureCode.Denied, Resources.formatNotGranted(decision), null);
   }
 
-  public static fromGitHub(error: unknown): unknown {
+  public static fromGitHub(error: unknown, tokens: IGitHubTokens): unknown {
     if (!(error instanceof MethodFailureException))
       return error;
     switch (error.failure.code) {
       case FailureCode.Unauthorized:
-        return GitHubToolFailures.signedOut();
+        return GitHubToolFailures.signedOut(tokens);
       case FailureCode.DeadlineExceeded:
         return GitHubToolFailures.fail(ToolFailureCode.TimedOut, error.failure.message, null);
       case FailureCode.Conflict:

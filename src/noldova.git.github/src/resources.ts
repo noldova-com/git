@@ -29,6 +29,8 @@ export class Resources {
   public static readonly accessOtherHostReason: string = "The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet.";
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
+  public static readonly accessRestoringReason: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
+  public static readonly keyringPatience: number = 3_000;
   public static readonly accessWaitingReason: string = "The sign-in to GitHub isn't finished yet: enter its code at GitHub, or sign in again in Settings, GitHub.";
   public static readonly jsonType: string = "application/json";
   public static readonly gitHubJsonType: string = "application/vnd.github+json";
@@ -218,6 +220,9 @@ export class Resources {
   public static readonly signedOutToolCode: string = "git-github.signedOut";
   public static readonly notFoundToolCode: string = "git-github.notFound";
   public static readonly unavailableToolCode: string = "git-github.unavailable";
+  public static readonly restoringToolCode: string = "git-github.restoring";
+  public static readonly restoringToolMessage: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. "
+    + "It may be asking the person for its password; try again once they have answered.";
   public static readonly signedOutToolMessage: string = "The person isn't signed in to GitHub; they sign in from the app's settings.";
   public static readonly prChecksToolTitle: string = "Read the branch's GitHub pull request and checks";
   public static readonly prChecksToolDescription: string = "Reads the newest pull request on github.com for the branch checked out in the session's repository, and the "

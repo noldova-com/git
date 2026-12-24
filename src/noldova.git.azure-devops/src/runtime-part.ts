@@ -45,7 +45,7 @@ export class RuntimePart implements IRuntimePart {
     return !Object.isNull(this.context);
   }
 
-  public async activateAsync(context: IRuntimePartContext): Promise<void> {
+  public activateAsync(context: IRuntimePartContext): Promise<void> {
     const changed: EventChannel = context.declareEvent(AzureDevOpsNames.signInChangedEvent);
     const accountsChanged: EventChannel = context.declareEvent(AzureDevOpsNames.accountsChangedEvent);
     const fetcher = (url: string, init: RequestInit): Promise<Response> => fetch(url, init);
@@ -231,7 +231,8 @@ export class RuntimePart implements IRuntimePart {
     });
     this.context = context;
     this.accounts = accounts;
-    await accounts.restoreAsync();
+    accounts.restore();
+    return Promise.resolve();
   }
 
   public async deactivateAsync(): Promise<void> {
