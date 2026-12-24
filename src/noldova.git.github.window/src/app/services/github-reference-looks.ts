@@ -39,6 +39,7 @@ export class GitHubReferenceLooks {
 
   public static of(item: HostItem, look: GitHubLook): LinkReference {
     const { reference, author, changes } = item;
+    const host: string = reference.place ?? Resources.gitHubHost;
     return new LinkReference(reference.text, look.kindLabel, new LinkReferenceImage(look.icon), {
       mark: GitHubReferenceLooks.mark,
       state: GitHubReferenceLooks.stateOf(look),
@@ -49,15 +50,16 @@ export class GitHubReferenceLooks {
       diff: Object.isNull(changes) ? null : GitHubReferenceLooks.diffOf(changes),
       comments: Object.isNull(changes) ? item.comments : null,
       itemHref: item.url,
-      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
-      authorHref: Object.isNull(author) ? null : GitHubReferenceLooks.addressOf(author),
-      diffHref: Object.isNull(changes) ? null : Resources.formatGitHubPullFilesAddress(reference.owner, reference.repository, reference.number),
+      locationHref: Resources.formatGitHubRepositoryAddress(host, reference.owner, reference.repository),
+      authorHref: Object.isNull(author) ? null : GitHubReferenceLooks.addressOf(host, author),
+      diffHref: Object.isNull(changes) ? null : Resources.formatGitHubPullFilesAddress(host, reference.owner, reference.repository, reference.number),
       commentsHref: Object.isNull(changes) ? item.url : null
     });
   }
 
   public static ofRun(run: HostRun, look: GitHubLook): LinkReference {
     const { reference, author, finishedAt } = run;
+    const host: string = reference.place ?? Resources.gitHubHost;
     const statuses: readonly LinkReferenceStatus[] = [
       ...run.failed > 0 ? [GitHubReferenceLooks.statusOf(Resources.formatFailedJobs(run.failed), GitHubReferenceLooks.failedJobs)] : [],
       ...run.passed > 0 ? [GitHubReferenceLooks.statusOf(Resources.formatPassedJobs(run.passed), GitHubReferenceLooks.passedJobs)] : []
@@ -72,13 +74,14 @@ export class GitHubReferenceLooks {
       duration: Object.isNull(finishedAt) ? null : Math.round((finishedAt - run.startedAt) / Resources.millisecondsPerSecond),
       statuses,
       itemHref: run.url,
-      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
-      authorHref: Object.isNull(author) ? null : GitHubReferenceLooks.addressOf(author)
+      locationHref: Resources.formatGitHubRepositoryAddress(host, reference.owner, reference.repository),
+      authorHref: Object.isNull(author) ? null : GitHubReferenceLooks.addressOf(host, author)
     });
   }
 
   public static ofCommit(commit: HostCommit, look: GitHubLook): LinkReference {
     const { reference, author } = commit;
+    const host: string = reference.place ?? Resources.gitHubHost;
     return new LinkReference(reference.text, look.kindLabel, new LinkReferenceImage(look.icon), {
       mark: GitHubReferenceLooks.mark,
       state: GitHubReferenceLooks.stateOf(look),
@@ -88,13 +91,14 @@ export class GitHubReferenceLooks {
       time: new Date(commit.authoredAt),
       diff: Object.isNull(commit.changedFiles) ? null : new LinkReferenceDiff(commit.additions, commit.deletions, commit.changedFiles),
       itemHref: commit.url,
-      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository),
+      locationHref: Resources.formatGitHubRepositoryAddress(host, reference.owner, reference.repository),
       authorHref: Object.isNull(author) || Object.isNull(author.url) ? null : author.url
     });
   }
 
   public static ofBranch(branch: HostBranch, look: GitHubLook): LinkReference {
     const { reference, author, pullRequest } = branch;
+    const host: string = reference.place ?? Resources.gitHubHost;
     const repository: string = Resources.formatGitHubRepository(reference.owner, reference.repository);
     return new LinkReference(repository, look.kindLabel, new LinkReferenceImage(look.icon), {
       mark: GitHubReferenceLooks.mark,
@@ -110,7 +114,7 @@ export class GitHubReferenceLooks {
       ],
       action: Object.isNull(pullRequest) ? null : new LinkReferenceAction(Resources.formatGitHubOpenPullRequest(pullRequest.reference.number), pullRequest.url),
       itemHref: branch.url,
-      locationHref: Resources.formatGitHubRepositoryAddress(reference.owner, reference.repository, reference.place ?? Resources.gitHubHost),
+      locationHref: Resources.formatGitHubRepositoryAddress(host, reference.owner, reference.repository),
       authorHref: author?.url ?? null
     });
   }
@@ -127,10 +131,10 @@ export class GitHubReferenceLooks {
     return changes.isCounted ? new LinkReferenceDiff(changes.additions, changes.deletions, changes.changedFiles) : null;
   }
 
-  private static addressOf(person: HostPerson): string {
+  private static addressOf(host: string, person: HostPerson): string {
     return person.url ?? (person.login.endsWith(Resources.gitHubBotSuffix)
-      ? Resources.formatGitHubAppAddress(person.login.slice(0, -Resources.gitHubBotSuffix.length))
-      : Resources.formatGitHubPersonAddress(person.login));
+      ? Resources.formatGitHubAppAddress(host, person.login.slice(0, -Resources.gitHubBotSuffix.length))
+      : Resources.formatGitHubPersonAddress(host, person.login));
   }
 
   private static colorOf(color: GitHubLookColor): LinkReferenceColor {
