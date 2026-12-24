@@ -274,6 +274,21 @@ describe("LogSelection", () => {
     expect(copied).toEqual(["irst\nsecond\nth", "irst\nsecond\nth", null, null]);
   });
 
+  it("shows a selection up to the last line that is drawn, and copies all of it even with none", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
+    log.pressKey({ key: "a", ctrlKey: true });
+    log.line(2).remove();
+    log.list.dispatchEvent(new Event("scrollend"));
+    const shown: string | undefined = document.getSelection()?.toString();
+    const copied: (string | null)[] = [log.copy()];
+    log.line(1).remove();
+    log.line(0).remove();
+    log.list.dispatchEvent(new Event("scrollend"));
+    copied.push(log.copy());
+
+    expect([shown?.includes("second"), shown?.includes("third"), copied]).toEqual([true, false, ["first\nsecond\nthird", "first\nsecond\nthird"]]);
+  });
+
   it("forgets the selection when another log is shown, and leaves a copy without a clipboard alone", async () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond", "other").settleAsync();
     log.pressKey({ key: "a", ctrlKey: true });
