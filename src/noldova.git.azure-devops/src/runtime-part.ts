@@ -54,7 +54,7 @@ export class RuntimePart implements IRuntimePart {
       if (id === RuntimePart.firstAccount)
         changed.publish(t.toJson());
       accountsChanged.publish(accounts.list.toJson());
-    });
+    }, () => accountsChanged.publish(accounts.list.toJson()));
     const reads = new AzureReads(api, accounts, context.log);
     reads.followNames((reference, host, path) => {
       if (accounts.accountIn(reference.owner) !== accounts.accountIn(reference.owner, host, path))

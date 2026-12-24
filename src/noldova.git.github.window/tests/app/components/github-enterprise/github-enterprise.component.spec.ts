@@ -330,4 +330,25 @@ describe("GitHubEnterpriseComponent", () => {
     expect(rejections).toEqual([unexpected, unexpected, unexpected, unexpected]);
     expect(page.logs).toEqual([]);
   });
+
+  it("says what to do under a connect the computer couldn't keep, and that the accounts last only until the app closes while the module can't keep them", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readAccountsMethod, listOf().toJson());
+    page.requests.answer(GitHubNames.signInWithTokenMethod, new HostAccountEntry(2, HostSignIn.signedOut(SignInFailure.Unkept, "Unlock the system's keyring, then restart the app."), SERVER).toJson());
+    await page.openAsync();
+    await page.typeAsync(page.server, SERVER);
+    await page.typeAsync(page.token, "ghp_x");
+
+    await page.clickAsync("Connect");
+    const shown = [page.alerts];
+    page.context.raiseEvent(GitHubNames.accountsChangedEvent, new HostAccountList(listOf(monaEntry).accounts, undefined, "Restart the app, then try again.").toJson());
+    await page.settleAsync();
+    shown.push(page.alerts);
+    page.context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(monaEntry).toJson());
+    await page.settleAsync();
+    shown.push(page.alerts);
+
+    const unkept = "This computer couldn't keep the sign-in. Unlock the system's keyring, then restart the app.";
+    expect(shown).toEqual([[unkept], [unkept, "The app can't save changes to your accounts. They last only until it closes. Restart the app, then try again."], [unkept]]);
+  });
 });

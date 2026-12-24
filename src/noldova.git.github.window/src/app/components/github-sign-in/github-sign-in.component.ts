@@ -80,7 +80,7 @@ export class GitHubSignInComponent implements OnInit {
   }
 
   protected failureOf(signIn: HostSignIn): SignInNotice | null {
-    return Object.isNull(signIn.failure) ? null : new SignInNotice(Resources.failureTitles[signIn.failure], Resources.failureHints[signIn.failure]);
+    return SignInNotice.of(signIn);
   }
 
   protected initialOf(account: HostAccount): string {

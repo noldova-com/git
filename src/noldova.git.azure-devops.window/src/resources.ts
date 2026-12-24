@@ -125,6 +125,7 @@ export class Resources {
   public static readonly signOut: string = "Sign out";
   public static readonly signOutIcon: IconName = "logout";
   public static readonly failureIcon: IconName = "error";
+  public static readonly accountsNotKept: string = "The app can't save changes to your accounts. They last only until it closes.";
   public static readonly signedIn: string = "Signed in on this computer";
   public static readonly signInUnanswered: string = "Azure DevOps' sign-in didn't answer.";
   public static readonly linkNotOpened: string = "The page couldn't be opened.";
@@ -299,7 +300,7 @@ export class Resources {
     [SignInFailure.Revoked]: "The sign-in or its token expired or was revoked; sign in again.",
     [SignInFailure.Unreachable]: "Check the connection, then sign in again.",
     [SignInFailure.Refused]: "Check that the account belongs to this organization, or that the token was copied whole and hasn't expired, then sign in again.",
-    [SignInFailure.Unkept]: "Sign in again; the app's log has the details.",
+    [SignInFailure.Unkept]: "Restart the app, then try again.",
     [SignInFailure.Unforgotten]: "The app may sign in with it when it next starts; the app's log has the details.",
     [SignInFailure.AlreadyKept]: "Sign this entry out, or sign in again as another account."
   };

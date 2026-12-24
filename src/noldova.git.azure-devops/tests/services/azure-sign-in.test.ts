@@ -249,8 +249,8 @@ describe("AzureSignIn", () => {
     rig.store.saveFailure = unexpected;
     const error: unknown = await rig.signIn.signInWithTokenAsync("azure-token", "fabrikam", signal).then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([unkept, error, rig.signIn.token?.authorization ?? null, rig.signIn.current], [HostSignIn.signedOut(SignInFailure.Unkept), unexpected, null,
-      HostSignIn.signedOut(SignInFailure.Unkept)]);
+    assert.deepEqual([unkept, error, rig.signIn.token?.authorization ?? null, rig.signIn.current], [HostSignIn.signedOut(SignInFailure.Unkept, "The secret call failed."), unexpected, null,
+      HostSignIn.signedOut(SignInFailure.Unkept, "The secret call failed.")]);
   });
 
   it("passes on a profile read that fails in a way it doesn't know, a profile it can't read, and the caller's cancel, staying as it was", async () => {
@@ -714,6 +714,7 @@ describe("AzureSignIn with Microsoft", () => {
     assert.deepEqual(rigs.map(t => t.states()[1]), ["SignedOut Refused", "SignedOut Refused", "SignedOut Refused", "SignedOut Unreachable", "SignedOut Unreachable",
       "SignedOut Unreachable", "SignedOut Unreachable", "SignedOut Unkept", "SignedOut Unreachable", "SignedOut Unreachable"]);
     assert.deepEqual(rigs.map(t => [t.kept(), t.signIn.token]), rigs.map(() => [undefined, null]));
+    assert.deepEqual([unkept.signIn.current.failureDetail, offline.signIn.current.failureDetail], ["The secret call failed.", null]);
     assert.deepEqual(FakeAzure.linesOf(broken.log), ["The Azure DevOps sign-in ended signed out: Unreachable.",
       "The Azure DevOps sign-in stopped on an unexpected failure: RangeError: Unexpected."]);
   });

@@ -255,4 +255,21 @@ describe("GitHubAccountsComponent", () => {
 
     expect([shown, page.context.activeCallsOf("onEvent").filter(t => t[0] === GitHubNames.accountsChangedEvent)]).toEqual([["kim", "lee"], []]);
   });
+
+  it("says the accounts last only until the app closes, and what to do, while the module can't keep them, an account added meanwhile too", async () => {
+    const page = new Page();
+    page.requests.answer(GitHubNames.readAccountsMethod, new HostAccountList(listOf(kim).accounts, undefined, "Unlock the system's keyring, then restart the app.").toJson());
+    page.requests.always(GitHubNames.readSignInMethod, kim.toJson());
+    page.requests.answer(GitHubNames.addAccountMethod, new HostAccountEntry(2, HostSignIn.signedOut()).toJson());
+    await page.openAsync();
+    const shown = [page.texts("[role=alert] span span")];
+    page.button("Add another GitHub account").click();
+    await page.settleAsync();
+    shown.push(page.texts("[role=alert] span span"));
+    page.context.raiseEvent(GitHubNames.accountsChangedEvent, listOf(kim).toJson());
+    await page.settleAsync();
+
+    const banner = ["The app can't save changes to your accounts. They last only until it closes.", "Unlock the system's keyring, then restart the app."];
+    expect([shown, page.texts("[role=alert]")]).toEqual([[banner, banner], []]);
+  });
 });

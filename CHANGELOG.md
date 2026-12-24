@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.67
+
+- A link to a branch on GitHub shows as a link reference in an app that draws it in a template. In 0.0.66 it stayed a plain link there, with an `NG0600` error in the log. Starting a link's read writes no signal any more, for every kind of link, on GitHub and on Azure DevOps (#808).
+- `git-github.readStepLog` reads the log of one step of a GitHub Actions job, as `HostStepLog`: its text with the numbers of its error lines, at most its last 4 MiB, or why there is none (#804).
+
 ## 0.0.66
 
 - A link to a branch on GitHub shows as a link reference with a card: the branch's name, its latest commit, and its newest open pull request in the same repository. The hosting protocol has `ReferenceKind.Branch`, `HostBranch` and `git-github.readBranch`; a `Record` over `ReferenceKind` must cover the new kind (#788).

@@ -18,6 +18,7 @@ import type { EntraGrant } from "../models/entra-grant.ts";
 import { HeldSignIn } from "../models/held-sign-in.ts";
 import { KeptSignIn } from "../models/kept-sign-in.ts";
 import type { RedirectAnswer } from "../models/redirect-answer.ts";
+import { NotKept } from "../models/not-kept.ts";
 import { Resources } from "../resources.ts";
 import { AzureApi } from "./azure-api.ts";
 import { EntraFlow } from "./entra-flow.ts";
@@ -208,10 +209,10 @@ export class AzureSignIn {
 
   private async trySignInAsync(token: string, organization: string, signal: AbortSignal): Promise<HostSignIn> {
     const generation: number = ++this.generation;
-    const ended = (failure: SignInFailure): HostSignIn => {
+    const ended = (failure: SignInFailure, detail?: string): HostSignIn => {
       this.log.write(Resources.formatSignInFailed(failure));
       if (generation === this.generation)
-        this.set(HostSignIn.signedOut(failure));
+        this.set(HostSignIn.signedOut(failure, detail));
       return this.signIn;
     };
     const credential = AzureCredential.ofToken(token);
@@ -227,8 +228,9 @@ export class AzureSignIn {
     if (Object.isNull(account))
       return ended(SignInFailure.Refused);
     const kept = new KeptSignIn(SignInKind.Token, token, organization, account);
-    if (!await this.saveAsync(kept))
-      return ended(SignInFailure.Unkept);
+    const notKept: string | null = await this.saveAsync(kept);
+    if (!Object.isNull(notKept))
+      return ended(SignInFailure.Unkept, notKept);
     if (this.stopped.signal.aborted)
       return this.signIn;
     if (generation !== this.generation) {
@@ -240,12 +242,12 @@ export class AzureSignIn {
   }
 
   private async finishAsync(redirect: LoopbackRedirect, verifier: string, organization: string, generation: number, signal: AbortSignal): Promise<void> {
-    const ended = (failure: SignInFailure): void => {
+    const ended = (failure: SignInFailure, detail?: string): void => {
       this.log.write(Resources.formatSignInFailed(failure));
       if (generation !== this.generation)
         return;
       this.waiting = null;
-      this.set(HostSignIn.signedOut(failure));
+      this.set(HostSignIn.signedOut(failure, detail));
     };
     try {
       const answer: RedirectAnswer = await Promise.race([redirect.answered, AzureSignIn.abortedAsync(signal)]);
@@ -259,8 +261,9 @@ export class AzureSignIn {
       if (Object.isNull(account))
         return ended(SignInFailure.Refused);
       const kept = new KeptSignIn(SignInKind.Microsoft, grant.refreshToken, organization, account);
-      if (!await this.saveAsync(kept))
-        return ended(SignInFailure.Unkept);
+      const notKept: string | null = await this.saveAsync(kept);
+      if (!Object.isNull(notKept))
+        return ended(SignInFailure.Unkept, notKept);
       if (this.stopped.signal.aborted)
         return;
       if (generation !== this.generation) {
@@ -319,7 +322,7 @@ export class AzureSignIn {
     const renewed = new KeptSignIn(SignInKind.Microsoft, grant.refreshToken, kept.organization, kept.account);
     this.kept = renewed;
     this.renewLater(credential, renewed, grant.expiresIn);
-    if (!await this.saveAsync(renewed))
+    if (!Object.isNull(await this.saveAsync(renewed)))
       this.log.write(Resources.renewalNotKept);
     return true;
   }
@@ -383,7 +386,7 @@ export class AzureSignIn {
       this.set(HostSignIn.signedIn(account));
   }
 
-  private async saveAsync(kept: KeptSignIn): Promise<boolean> {
+  private async saveAsync(kept: KeptSignIn): Promise<string | null> {
     const isMicrosoft: boolean = kept.kind === SignInKind.Microsoft;
     const name: string = isMicrosoft ? this.microsoftSecret : this.tokenSecret;
     const other: string = isMicrosoft ? this.tokenSecret : this.microsoftSecret;
@@ -393,10 +396,10 @@ export class AzureSignIn {
     catch (error) {
       if (!(error instanceof MethodFailureException))
         throw error;
-      return false;
+      return NotKept.hintOf(error);
     }
     await this.removeSecretsAsync(other);
-    return true;
+    return null;
   }
 
   private async forgetAsync(failure: SignInFailure | null): Promise<void> {

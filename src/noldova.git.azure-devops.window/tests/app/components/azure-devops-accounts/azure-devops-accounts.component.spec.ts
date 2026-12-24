@@ -249,4 +249,30 @@ describe("AzureDevOpsAccountsComponent", () => {
     expect([shown, page.context.activeCallsOf("onEvent").filter(t => t[0] === AzureDevOpsNames.accountsChangedEvent)])
       .toEqual([["kim@example.com", "lee@example.com"], []]);
   });
+
+  it("says the accounts last only until the app closes, and what to do, while the module can't keep them, an account added meanwhile too", async () => {
+    const page = new Page();
+    page.requests.answer(AzureDevOpsNames.readAccountsMethod, new HostAccountList(listOf(kim).accounts, undefined, "Unlock the system's keyring, then restart the app.").toJson());
+    page.requests.answer(AzureDevOpsNames.readSignInMethod, kim.toJson(), waiting.toJson());
+    page.requests.answer(AzureDevOpsNames.addAccountMethod, new HostAccountEntry(2, waiting, "dev.azure.com/contoso").toJson());
+    page.context.answer("openLinkAsync", async () => undefined);
+    await page.openAsync();
+    const shown = [page.texts("[role=alert] span span")];
+    await page.clickAsync(ADD);
+    shown.push(page.texts("[role=alert] span span"));
+    const field = page.element.querySelector("input[type=text]");
+    if (!(field instanceof HTMLInputElement))
+      throw new Error("The form has no organization field.");
+    field.value = "contoso";
+    field.dispatchEvent(new Event("input"));
+    await page.settleAsync();
+    await page.clickAsync("Sign in with Microsoft");
+    await page.settleAsync();
+    shown.push(page.texts("[role=alert] span span"));
+    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, listOf(kim).toJson());
+    await page.settleAsync();
+
+    const banner = ["The app can't save changes to your accounts. They last only until it closes.", "Unlock the system's keyring, then restart the app."];
+    expect([shown, page.texts("[role=alert]")]).toEqual([[banner, banner, banner], []]);
+  });
 });

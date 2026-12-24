@@ -175,8 +175,10 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private readAgain(): void {
     this.waiting.length = 0;
     for (const read of this.reads.values()) {
-      if (this.isSignedInTo(read.link.organization))
+      if (this.isSignedInTo(read.link.organization)) {
+        read.showPending();
         this.queue(read);
+      }
       else
         read.stop();
     }
