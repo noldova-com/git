@@ -45,6 +45,7 @@ export class GitHubAccounts implements IGitHubTokens {
   private kept: string | null = null;
   private saved: string | null = null;
   private notKept: string | null = null;
+  private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private saving: Promise<void> = Promise.resolve();
@@ -391,15 +392,16 @@ export class GitHubAccounts implements IGitHubTokens {
       return;
     }
     this.kept = value;
-    this.saving = this.saving.then(() => this.saveAsync(value)).catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+    const save: number = ++this.saves;
+    this.saving = this.saving.then(() => this.saveAsync(value, save)).catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
   }
 
-  private async saveAsync(value: string): Promise<void> {
+  private async saveAsync(value: string, save: number): Promise<void> {
     try {
       await this.secrets.saveAsync(Resources.accountsSecret, value);
     }
     catch (error) {
-      if (this.kept === value)
+      if (save === this.saves)
         this.kept = this.saved;
       if (!(error instanceof MethodFailureException))
         throw error;

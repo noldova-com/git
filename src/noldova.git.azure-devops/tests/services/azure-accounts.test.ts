@@ -635,6 +635,34 @@ describe("AzureAccounts", () => {
     assert.deepEqual([added.signIn.state, told, rig.keptChanges, rig.index()], [SignInState.SignedIn, ["The secret call failed."], ["The secret call failed.", null], undefined]);
   });
 
+  it("saves a change made again after its first save failed while the same change waited to be saved", async () => {
+    const rig = new Rig();
+    rig.keep([mona, octo], [new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 1)]);
+    await rig.restoreAsync([mona, octo]);
+    const saves: string[] = [];
+    let fail: () => void = () => undefined;
+    rig.secrets.answer("saveAsync", (_name, value) => {
+      saves.push(value);
+      return saves.length > 1 ? Promise.resolve() : new Promise<void>((_resolve, reject) => {
+        fail = () => reject(KeptSecrets.failure(SecretFailureReason.Unprotected));
+      });
+    });
+    const pickAsync = async (account: number): Promise<void> => {
+      rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), account));
+      await rig.savedAsync();
+    };
+
+    await pickAsync(2);
+    await pickAsync(1);
+    await pickAsync(2);
+    fail();
+    await rig.savedAsync();
+    await pickAsync(1);
+
+    assert.deepEqual([saves.length, saves[2] === saves[0], saves[3] === saves[1], saves[3] === saves[2]], [4, true, true, false]);
+    assert.deepEqual(rig.keptChanges, ["The secret call failed.", null]);
+  });
+
   it("keeps the newest change when an earlier one's save fails after it, saves it once, and tells nothing once disposed", async () => {
     const rig = new Rig();
     const disposed = new Rig();
