@@ -195,7 +195,7 @@ describe("GitHubSignIn", () => {
     await unkept.signIn.startAsync();
     await passAsync(5_000);
 
-    assert.deepEqual([refused.signIn.current, unkept.signIn.current], [HostSignIn.signedOut(SignInFailure.Refused), HostSignIn.signedOut(SignInFailure.Unkept)]);
+    assert.deepEqual([refused.signIn.current, unkept.signIn.current], [HostSignIn.signedOut(SignInFailure.Refused), HostSignIn.signedOut(SignInFailure.Unkept, "The secret call failed.")]);
     assert.deepEqual([refused.kept(), unkept.kept()], [undefined, undefined]);
   });
 
@@ -410,7 +410,8 @@ describe("GitHubSignIn", () => {
     await rig.signIn.startAsync();
     await passAsync(5_000);
 
-    assert.deepEqual([rig.kept(), rig.signIn.current, rig.signIn.token], [{ token: "gho_old", account: account.toJson() }, HostSignIn.signedOut(SignInFailure.Unkept), null]);
+    assert.deepEqual([rig.kept(), rig.signIn.current, rig.signIn.token], [{ token: "gho_old", account: account.toJson() },
+      HostSignIn.signedOut(SignInFailure.Unkept, "The secret call failed."), null]);
   });
 
   it("stops at once, with no wait or poll left, when the sign-in is cancelled as its code arrives", async () => {

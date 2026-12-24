@@ -92,7 +92,7 @@ export class AzureDevOpsSignInComponent implements OnInit {
   }
 
   protected failureOf(signIn: HostSignIn): SignInNotice | null {
-    return Object.isNull(signIn.failure) ? null : new SignInNotice(Resources.failureTitles[signIn.failure], Resources.failureHints[signIn.failure]);
+    return SignInNotice.of(signIn);
   }
 
   protected nameOf(account: HostAccount): string {

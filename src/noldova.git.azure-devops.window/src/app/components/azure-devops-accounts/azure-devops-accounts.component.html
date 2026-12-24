@@ -9,6 +9,17 @@ LICENSE file in the root directory of this source tree.
 @for (account of shown(); track account) {
   <nol-git-azure-devops-sign-in [account]="account" [place]="placeOf(account)" [opensBrowser]="account === added()" />
 }
+@if (list()?.notKept; as hint) {
+  <div class="nol-git-azure-devops-setting">
+    <div class="nol-git-azure-devops-banner" role="alert">
+      <span class="material-symbols-rounded nol-git-azure-devops-banner-icon" aria-hidden="true">{{ resources.failureIcon }}</span>
+      <span class="nol-git-azure-devops-banner-text">
+        <span class="nol-git-azure-devops-strong">{{ resources.accountsNotKept }}</span>
+        <span class="nol-git-azure-devops-muted">{{ hint }}</span>
+      </span>
+    </div>
+  </div>
+}
 @if (isAdding()) {
   <nol-git-azure-devops-sign-in [adds]="true" (added)="noteAdded($event)" (closed)="isAdding.set(false)" />
 } @else if (canAdd()) {

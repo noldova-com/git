@@ -714,6 +714,11 @@ export declare class HostSignIn {
   public readonly failure: SignInFailure | null;
 
   /**
+   * What helps against the failure, in a sentence for the person, or null when the failure alone says enough.
+   */
+  public readonly failureDetail: string | null;
+
+  /**
    * Makes a sign-in from its parts.
    *
    * @param state Where it stands.
@@ -722,6 +727,7 @@ export declare class HostSignIn {
    * @param failure The failure, only while signed out.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param address The https address, while it waits for the person in the browser; null by default, as for a sign-in made before 0.0.7, which had none.
+   * @param failureDetail What helps against the failure, only with one; null by default.
    * @throws {HostingArgumentException} Without a reader, when the parts don't fit the state, naming the field as the parameter, such as `account`.
    * @throws {HostingFieldException} With a reader, when the parts don't fit the state, naming the field by its path, such as `$.account`.
    * @example
@@ -733,13 +739,15 @@ export declare class HostSignIn {
    * ```
    */
   public constructor(state: SignInState, deviceCode: DeviceCode | null, account: HostAccount | null, failure: SignInFailure | null, reader?: JsonReader,
-    address?: string | null);
+    address?: string | null, failureDetail?: string | null);
 
   /**
    * A sign-out, with why the last sign-in ended or null.
    *
    * @param failure Why it ended; left out when nothing failed.
+   * @param failureDetail What helps against it, in a sentence for the person; left out when the failure alone says enough.
    * @returns The sign-in.
+   * @throws {HostingArgumentException} When there is a detail without a failure.
    * @example
    * ```ts
    * import { HostSignIn, SignInFailure } from "@noldova/git.hosting.protocol";
@@ -747,7 +755,7 @@ export declare class HostSignIn {
    * console.log(HostSignIn.signedOut().failure, HostSignIn.signedOut(SignInFailure.Revoked).failure);
    * ```
    */
-  public static signedOut(failure?: SignInFailure): HostSignIn;
+  public static signedOut(failure?: SignInFailure, failureDetail?: string): HostSignIn;
 
   /**
    * A sign-in that waits for the person to enter its code.
@@ -6591,10 +6599,16 @@ export declare class HostAccountList {
   public readonly accounts: readonly HostAccountEntry[];
 
   /**
+   * What helps, in a sentence for the person, while this list can't be kept on this computer and so lasts only until the app closes, or null.
+   */
+  public readonly notKept: string | null;
+
+  /**
    * Makes the list from its parts.
    *
    * @param accounts The accounts, each id once.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param notKept What helps while the list can't be kept; null by default, for a list that is kept.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `account`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.account`.
    * @example
@@ -6604,7 +6618,7 @@ export declare class HostAccountList {
    * const list = new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]);
    * ```
    */
-  public constructor(accounts: readonly HostAccountEntry[], reader?: JsonReader);
+  public constructor(accounts: readonly HostAccountEntry[], reader?: JsonReader, notKept?: string | null);
 
   /**
    * Reads it from its JSON.
@@ -6624,7 +6638,7 @@ export declare class HostAccountList {
   public static fromJson(value: unknown, path?: string): HostAccountList;
 
   /**
-   * Writes it as JSON: `accounts`.
+   * Writes it as JSON: `accounts`, and `notKept` when it isn't null.
    *
    * @returns The JSON.
    * @example

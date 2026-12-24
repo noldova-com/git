@@ -18,6 +18,7 @@ import { AzureRepository } from "../models/azure-repository.ts";
 import type { HeldSignIn } from "../models/held-sign-in.ts";
 import { KeptAccount } from "../models/kept-account.ts";
 import { KeptAccounts } from "../models/kept-accounts.ts";
+import { NotKept } from "../models/not-kept.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
 import { Resources } from "../resources.ts";
 import { AzureApi } from "./azure-api.ts";
@@ -33,10 +34,13 @@ export class AzureAccounts implements IAzureTokens {
   private readonly appWindows: IAppWindows;
   private readonly log: IModuleLog;
   private readonly changed: (id: number, signIn: HostSignIn) => void;
+  private readonly keptChanged: () => void;
   private readonly entries: Map<number, AzureSignIn> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
   private kept: string | null = null;
+  private saved: string | null = null;
+  private notKept: string | null = null;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private saving: Promise<void> = Promise.resolve();
@@ -44,18 +48,19 @@ export class AzureAccounts implements IAzureTokens {
   private stopped: boolean = false;
 
   public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog,
-    changed: (id: number, signIn: HostSignIn) => void) {
+    changed: (id: number, signIn: HostSignIn) => void, keptChanged: () => void) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.changed = changed;
+    this.keptChanged = keptChanged;
     this.entries.set(AzureAccounts.firstId, this.make(AzureAccounts.firstId));
   }
 
   public get list(): HostAccountList {
-    return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current, signIn.place)));
+    return new HostAccountList([...this.entries].map(([id, signIn]) => new HostAccountEntry(id, signIn.current, signIn.place)), undefined, this.notKept);
   }
 
   public get isSignedIn(): boolean {
@@ -248,6 +253,7 @@ export class AzureAccounts implements IAzureTokens {
       return null;
     }
     this.kept = kept;
+    this.saved = kept;
     if (Object.isNull(kept)) {
       this.isIndexRead = true;
       return null;
@@ -279,11 +285,39 @@ export class AzureAccounts implements IAzureTokens {
         accounts.push(new KeptAccount(id, signIn.organization, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead || value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0))
+    if (this.stopped || !this.isIndexRead)
       return;
+    if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
+      if (this.kept === this.saved)
+        this.tellNotKept(null);
+      return;
+    }
     this.kept = value;
-    this.saving = this.saving.then(() => this.secrets.saveAsync(Resources.accountsSecret, value)).catch((error: unknown) =>
-      this.log.write(error instanceof MethodFailureException ? Resources.accountsNotKept : Resources.formatSignInBroken(String(error))));
+    this.saving = this.saving.then(() => this.saveAsync(value)).catch((error: unknown) => this.log.write(Resources.formatSignInBroken(String(error))));
+  }
+
+  private async saveAsync(value: string): Promise<void> {
+    try {
+      await this.secrets.saveAsync(Resources.accountsSecret, value);
+    }
+    catch (error) {
+      if (this.kept === value)
+        this.kept = this.saved;
+      if (!(error instanceof MethodFailureException))
+        throw error;
+      this.log.write(Resources.accountsNotKept);
+      this.tellNotKept(NotKept.hintOf(error));
+      return;
+    }
+    this.saved = value;
+    this.tellNotKept(null);
+  }
+
+  private tellNotKept(notKept: string | null): void {
+    if (this.stopped || this.notKept === notKept)
+      return;
+    this.notKept = notKept;
+    this.keptChanged();
   }
 
   private static keyOfAccount(signIn: HostSignIn, place: string | null): string | null {

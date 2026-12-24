@@ -7,12 +7,17 @@
  */
 
 import { ExceptionOptions } from "@noldova/context.exceptions";
+import type { MethodFailureException } from "@noldova/desktop.runtime";
 
+import { NotKept } from "../models/not-kept.ts";
 import { Resources } from "../resources.ts";
 import { GitHubException } from "./github.exception.ts";
 
 export class SignInNotKeptException extends GitHubException {
-  public constructor(cause: unknown) {
+  public readonly hint: string;
+
+  public constructor(cause: MethodFailureException) {
     super(Resources.signInNotKeptMessage, new ExceptionOptions(cause));
+    this.hint = NotKept.hintOf(cause);
   }
 }

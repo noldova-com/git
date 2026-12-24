@@ -53,8 +53,9 @@ class Rig {
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: string[] = [];
+  public readonly keptChanges: (string | null)[] = [];
   public readonly accounts: AzureAccounts = new AzureAccounts(new AzureApi(this.azure.fetch), new EntraFlow(this.azure.fetch), this.secrets, this.appWindows,
-    this.log, (id, t) => this.change(id, t));
+    this.log, (id, t) => this.change(id, t), () => this.keptChanges.push(this.accounts.list.notKept));
   private readonly waiters: CountWaiter[] = [];
 
   public keep(kept: readonly Kept[], picks: readonly AccountPick[] = []): void {
@@ -596,6 +597,80 @@ describe("AzureAccounts", () => {
     assert.deepEqual([picked, FakeAzure.linesOf(refusing.log).at(-1)], [2,
       "The Azure DevOps accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes."]);
     assert.match(FakeAzure.linesOf(broken.log).at(-1) ?? "", /RangeError: Unexpected\./);
+    assert.deepEqual([refusing.keptChanges, broken.keptChanges], [["The secret call failed."], []]);
+  });
+
+  it("tells once why the index can't be kept, tries the same change again when it comes again, and takes it back once it is kept", async () => {
+    const rig = new Rig();
+    rig.keep([mona, octo]);
+    await rig.restoreAsync([mona, octo]);
+    const pick = new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2);
+    const told: (string | null)[][] = [];
+    for (const failure of [KeptSecrets.failure(SecretFailureReason.Unprotected), KeptSecrets.failure(SecretFailureReason.Unprotected),
+      KeptSecrets.failure(SecretFailureReason.NotConnected), null]) {
+      rig.store.saveFailure = failure;
+      rig.accounts.pick(pick);
+      await rig.savedAsync();
+      told.push([...rig.keptChanges]);
+    }
+
+    const hints = ["The secret call failed.", "Restart the app, then try again."];
+    assert.deepEqual([told, rig.accounts.list.notKept], [[hints.slice(0, 1), hints.slice(0, 1), hints, [...hints, null]], null]);
+    assert.deepEqual(rig.index(), { accounts: [{ id: 2, organization: octo.organization, login: octo.login }], picks: [pick.toJson()] });
+  });
+
+  it("takes back that the index isn't kept once the accounts and picks are what was kept last", async () => {
+    const rig = new Rig();
+    await rig.accounts.restoreAsync();
+    rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    rig.store.saveFailureName = "git-azure-devops.accounts";
+    rig.azure.answer(Answers.profileOf(hubot.login));
+
+    const added = await rig.accounts.addAsync(t => t.signInWithTokenAsync("pat-hubot", "contoso", signal));
+    await rig.savedAsync();
+    const told = [...rig.keptChanges];
+    await rig.accounts.signOutAsync(added.id);
+    await rig.savedAsync();
+
+    assert.deepEqual([added.signIn.state, told, rig.keptChanges, rig.index()], [SignInState.SignedIn, ["The secret call failed."], ["The secret call failed.", null], undefined]);
+  });
+
+  it("keeps the newest change when an earlier one's save fails after it, saves it once, and tells nothing once disposed", async () => {
+    const rig = new Rig();
+    const disposed = new Rig();
+    for (const each of [rig, disposed]) {
+      each.keep([mona, octo]);
+      await each.restoreAsync([mona, octo]);
+    }
+    const saves: string[] = [];
+    let fail: () => void = () => undefined;
+    rig.secrets.answer("saveAsync", (_name, value) => {
+      saves.push(value);
+      return saves.length > 1 ? Promise.resolve() : new Promise<void>((_resolve, reject) => {
+        fail = () => reject(KeptSecrets.failure(SecretFailureReason.Unprotected));
+      });
+    });
+    disposed.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const release = disposed.store.holdSave();
+    const newest = new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam", "docs"), 2);
+
+    rig.accounts.pick(new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 2));
+    await rig.savedAsync();
+    rig.accounts.pick(newest);
+    rig.accounts.pick(newest);
+    const whilePending = [...rig.keptChanges];
+    fail();
+    await rig.savedAsync();
+    rig.accounts.pick(newest);
+    await rig.savedAsync();
+    disposed.accounts.pick(newest);
+    await disposed.savedAsync();
+    disposed.accounts.dispose();
+    release();
+    await disposed.savedAsync();
+
+    assert.deepEqual([whilePending, rig.keptChanges, saves.length, saves.at(-1)?.includes("docs")], [[], ["The secret call failed.", null], 2, true]);
+    assert.deepEqual(disposed.keptChanges, []);
   });
 
   it("lets an added account leave and passes on a sign-in that fails unexpectedly", async () => {

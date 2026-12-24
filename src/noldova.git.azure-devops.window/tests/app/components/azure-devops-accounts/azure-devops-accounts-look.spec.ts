@@ -37,6 +37,7 @@ class DialogBodyComponent {
 
 const kim: HostSignIn = HostSignIn.signedIn(new HostAccount("kim@example.com", null, null, []));
 const lee: HostSignIn = HostSignIn.signedIn(new HostAccount("lee@example.com", "Lee", null, []));
+const notKept: string = "Unlock the system's keyring, then restart the app.";
 const screenshots: string = "../../../../../../_build/azure-devops-window/screenshots";
 const cases = AppearanceFixture.modes.flatMap(mode => [[mode, false], [mode, true]] as const);
 
@@ -46,12 +47,12 @@ async function settleAsync(fixture: ComponentFixture<DialogBodyComponent>): Prom
   await fixture.whenStable();
 }
 
-async function openAsync(mode: ThemeMode, isAdding: boolean): Promise<ComponentFixture<DialogBodyComponent>> {
+async function openAsync(mode: ThemeMode, isAdding: boolean, hint: string | null = null): Promise<ComponentFixture<DialogBodyComponent>> {
   AppearanceFixture.apply(DefaultTheme.theme, mode);
   const context = new FakeWindowPartContext();
   const requests = new RequestAnswers(context);
   requests.answer(AzureDevOpsNames.readAccountsMethod, new HostAccountList([new HostAccountEntry(1, kim, "dev.azure.com/fabrikam"),
-    new HostAccountEntry(2, lee, "dev.azure.com/contoso")]).toJson());
+    new HostAccountEntry(2, lee, "dev.azure.com/contoso")], undefined, hint).toJson());
   requests.answer(AzureDevOpsNames.readSignInMethod, kim.toJson(), lee.toJson());
   TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
   const fixture = TestBed.createComponent(DialogBodyComponent);
@@ -100,4 +101,19 @@ describe("AzureDevOpsAccountsComponent in the kit's look", () => {
         AppearanceFixture.expectPixels(RightEdge.contentOf(section), RightEdge.contentOf(body) - inset);
       await page.screenshot({ path: `${screenshots}/accounts-${isAdding ? "adding" : "list"}-${mode}.png`, element: root.querySelector(".body") ?? root });
     });
+
+  it.each(AppearanceFixture.modes)("says that the accounts aren't kept in the banner a failed sign-in has, on the sections' edges and above what adds one, in %s mode", async mode => {
+    const fixture = await openAsync(mode, false, notKept);
+    const root: HTMLElement = fixture.nativeElement;
+    const banner: DOMRect = all(root, ".nol-git-azure-devops-banner")[0]?.getBoundingClientRect() ?? new DOMRect();
+    const sections = all(root, ".nol-git-azure-devops-setting").map(t => t.getBoundingClientRect());
+    const buttons = all(root, "button").map(t => t.getBoundingClientRect());
+
+    expect(all(root, ".nol-git-azure-devops-banner-text > span").map(t => t.textContent?.trim())).toEqual(["Added and chosen accounts last only until the app closes.", notKept]);
+    AppearanceFixture.expectPixels(banner.left, buttons[0]?.left ?? Number.NaN);
+    AppearanceFixture.expectPixels(banner.right - banner.left, RightEdge.contentOf(all(root, ".nol-git-azure-devops-setting")[0] ?? root) - banner.left);
+    AppearanceFixture.expectPixels(sections.at(-2)?.bottom ?? Number.NaN, sections.at(-1)?.top ?? Number.NaN);
+    expect(banner.bottom).toBeLessThan(buttons.at(-1)?.top ?? 0);
+    await page.screenshot({ path: `${screenshots}/accounts-not-kept-${mode}.png`, element: root.querySelector(".body") ?? root });
+  });
 });

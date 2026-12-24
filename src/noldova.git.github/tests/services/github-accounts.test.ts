@@ -42,8 +42,10 @@ class Rig {
   public readonly appWindows: FakeAppWindows = new FakeAppWindows();
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: string[] = [];
+  public readonly keptChanges: (string | null)[] = [];
   public readonly accounts: GitHubAccounts = new GitHubAccounts(new GitHubDeviceFlow(this.github.fetch, new GitHubAvatars(this.github.fetch, new FakeModuleLog())),
-    this.secrets, this.appWindows, this.log, new GitHubApi(this.github.fetch), (id, t) => this.change(id, t));
+    this.secrets, this.appWindows, this.log, new GitHubApi(this.github.fetch), (id, t) => this.change(id, t),
+    () => this.keptChanges.push(this.accounts.list.notKept));
   private readonly waiters: { readonly count: number; readonly resolve: () => void }[] = [];
 
   public keep(logins: readonly string[], picks: readonly AccountPick[] = []): void {
@@ -680,6 +682,79 @@ describe("GitHubAccounts", () => {
 
     assert.deepEqual(linesOf(refused.log).at(-1), "The GitHub accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes.");
     assert.match(linesOf(broken.log).at(-1) ?? "", /RangeError: Unexpected\./);
+    assert.deepEqual([refused.keptChanges, broken.keptChanges], [["The secret call failed."], []]);
+  });
+
+  it("tells once why the index can't be kept, tries the same change again when it comes again, and takes it back once it is kept", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    await rig.restoreAsync(["octocat", "hubot"]);
+    const told: (string | null)[][] = [];
+    for (const failure of [KeptSecrets.failure(SecretFailureReason.Unprotected), KeptSecrets.failure(SecretFailureReason.Unprotected),
+      KeptSecrets.failure(SecretFailureReason.NotConnected), null]) {
+      rig.store.saveFailure = failure;
+      await rig.accounts.pickAsync(new AccountPick("github.com", REPOSITORY, 2), new AbortController().signal);
+      await rig.savedAsync();
+      told.push([...rig.keptChanges]);
+    }
+
+    const hints = ["The secret call failed.", "Restart the app, then try again."];
+    assert.deepEqual([told, rig.accounts.list.notKept], [[hints.slice(0, 1), hints.slice(0, 1), hints, [...hints, null]], null]);
+    assert.deepEqual(rig.index(), { accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [new AccountPick("github.com", REPOSITORY, 2).toJson()] });
+  });
+
+  it("takes back that the index isn't kept once the accounts and picks are what was kept last", async () => {
+    const rig = new Rig();
+    await rig.accounts.restoreAsync();
+    rig.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    rig.store.saveFailureName = "git-github.accounts";
+    rig.github.answer(FakeGitHub.json({ login: "monalisa", name: null, avatar_url: null }));
+
+    const added = await rig.accounts.connectAsync(new TokenConnect(SERVER, "ghp_one"), new AbortController().signal);
+    await rig.savedAsync();
+    const told = [...rig.keptChanges];
+    await rig.accounts.signOutAsync(added.id);
+    await rig.savedAsync();
+
+    assert.deepEqual([added.signIn.state, told, rig.keptChanges, rig.index()], [SignInState.SignedIn, ["The secret call failed."], ["The secret call failed.", null], undefined]);
+  });
+
+  it("keeps the newest change when an earlier one's save fails after it, saves it once, and tells nothing once disposed", async () => {
+    const rig = new Rig();
+    const disposed = new Rig();
+    for (const each of [rig, disposed]) {
+      each.keep(["octocat", "hubot"]);
+      await each.restoreAsync(["octocat", "hubot"]);
+    }
+    const pickAsync = (each: Rig, path: string): Promise<unknown> => each.accounts.pickAsync(new AccountPick("github.com", path, 2), new AbortController().signal);
+    const saves: string[] = [];
+    let fail: () => void = () => undefined;
+    rig.secrets.answer("saveAsync", (_name, value) => {
+      saves.push(value);
+      return saves.length > 1 ? Promise.resolve() : new Promise<void>((_resolve, reject) => {
+        fail = () => reject(KeptSecrets.failure(SecretFailureReason.Unprotected));
+      });
+    });
+    disposed.store.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const release = disposed.store.holdSave();
+
+    await pickAsync(rig, REPOSITORY);
+    await rig.savedAsync();
+    await pickAsync(rig, "octocat/spoon-knife");
+    await pickAsync(rig, "octocat/spoon-knife");
+    const whilePending = [...rig.keptChanges];
+    fail();
+    await rig.savedAsync();
+    await pickAsync(rig, "octocat/spoon-knife");
+    await rig.savedAsync();
+    await pickAsync(disposed, REPOSITORY);
+    await disposed.savedAsync();
+    disposed.accounts.dispose();
+    release();
+    await disposed.savedAsync();
+
+    assert.deepEqual([whilePending, rig.keptChanges, saves.length, saves.at(-1)?.includes("spoon-knife")], [[], ["The secret call failed.", null], 2, true]);
+    assert.deepEqual(disposed.keptChanges, []);
   });
 
   it("stops every account and its changes once disposed", async () => {
@@ -851,7 +926,7 @@ describe("GitHubAccounts", () => {
     assert.deepEqual(again.toJson(), { id: 4, signIn: HostSignIn.signedOut(SignInFailure.AlreadyKept).toJson(), place: SERVER });
     assert.deepEqual(kept, [[[1, null, SignInState.SignedOut, null], [2, SERVER, SignInState.SignedIn, null], [3, "github.example.org", SignInState.SignedIn, null]],
       false, false]);
-    assert.deepEqual([unkept.toJson(), rig.accounts.list.accounts.map(t => t.id)], [{ id: 4, signIn: HostSignIn.signedOut(SignInFailure.Unkept).toJson(),
+    assert.deepEqual([unkept.toJson(), rig.accounts.list.accounts.map(t => t.id)], [{ id: 4, signIn: HostSignIn.signedOut(SignInFailure.Unkept, "The secret call failed.").toJson(),
       place: "github.example.net" }, [1, 2, 3]]);
   });
 });

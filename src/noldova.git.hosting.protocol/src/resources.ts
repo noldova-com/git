@@ -51,6 +51,7 @@ export class Resources {
   public static readonly deviceCodeExpected: string = "either a device code or an address to open in the browser, exactly while the sign-in waits for the person";
   public static readonly accountExpected: string = "an account exactly while signed in";
   public static readonly failureExpected: string = "null, since only a sign-out has a failure";
+  public static readonly failureDetailExpected: string = "null, since only a failure has a detail";
   public static readonly eachOnceExpected: string = "each capability at most once";
   public static readonly voteExpected: string = "a number from -1 to 1";
   public static readonly jobField: string = "job";
@@ -135,6 +136,8 @@ export class Resources {
   public static readonly signInField: string = "signIn";
   public static readonly placeField: string = "place";
   public static readonly failureField: string = "failure";
+  public static readonly failureDetailField: string = "failureDetail";
+  public static readonly notKeptField: string = "notKept";
   public static readonly userCodeField: string = "userCode";
   public static readonly verificationUriField: string = "verificationUri";
   public static readonly expiresAtField: string = "expiresAt";

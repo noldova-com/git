@@ -43,7 +43,8 @@ export class GitHubEnterpriseComponent implements OnInit {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly isBusy: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly hasToken: WritableSignal<boolean> = signal<boolean>(false);
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly failure: WritableSignal<SignInNotice | null> = signal<SignInNotice | null>(null);
+  protected readonly notKept: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly serverText: WritableSignal<string> = signal<string>("");
   protected readonly server: Signal<string> = computed(() => this.serverText().trim().toLowerCase());
   protected readonly entry: Signal<EnterpriseEntry | null> = computed(() => {
@@ -56,8 +57,8 @@ export class GitHubEnterpriseComponent implements OnInit {
     return Object.isNull(entry) || Object.isNull(person) ? null : new SignedInEnterprise(entry, person);
   });
   protected readonly notice: Signal<SignInNotice | null> = computed(() => {
-    const failure = this.entry()?.signIn.failure ?? null;
-    return Object.isNull(failure) ? null : new SignInNotice(Resources.failureTitles[failure], Resources.failureHints[failure]);
+    const entry: EnterpriseEntry | null = this.entry();
+    return Object.isNull(entry) ? null : SignInNotice.of(entry.signIn);
   });
 
   public ngOnInit(): void {
@@ -101,7 +102,8 @@ export class GitHubEnterpriseComponent implements OnInit {
       const entry = HostAccountEntry.fromJson(await this.context.requestAsync(GitHubNames.signInWithTokenMethod, { host: this.server(), token }));
       this.list.update(t => [...t.filter(u => u.id !== entry.id), ...GitHubAccountList.enterpriseOf(new HostAccountList([entry]))]);
       if (entry.signIn.state !== SignInState.SignedIn) {
-        this.failure.set(Object.isNull(entry.signIn.failure) ? Resources.connectUnanswered : Resources.failureTitles[entry.signIn.failure]);
+        this.failure.set(Object.isNull(entry.signIn.failure) ? new SignInNotice(Resources.connectUnanswered)
+          : new SignInNotice(Resources.failureTitles[entry.signIn.failure], entry.signIn.failureDetail));
         return;
       }
       this.connected.set(entry.id);
@@ -112,7 +114,7 @@ export class GitHubEnterpriseComponent implements OnInit {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.signInWithTokenMethod, String(error)));
-      this.failure.set(error instanceof RuntimeRequestException ? error.message : Resources.connectUnanswered);
+      this.failure.set(new SignInNotice(error instanceof RuntimeRequestException ? error.message : Resources.connectUnanswered));
     }
     finally {
       field.value = "";
@@ -151,7 +153,7 @@ export class GitHubEnterpriseComponent implements OnInit {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatLinkFailed(url, String(error)));
-      this.failure.set(Resources.linkNotOpened);
+      this.failure.set(new SignInNotice(Resources.linkNotOpened));
     }
     finally {
       done();
@@ -167,7 +169,7 @@ export class GitHubEnterpriseComponent implements OnInit {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.signOutMethod, String(error)));
-      this.failure.set(Resources.signInUnanswered);
+      this.failure.set(new SignInNotice(Resources.signInUnanswered));
       return false;
     }
   }
@@ -194,6 +196,7 @@ export class GitHubEnterpriseComponent implements OnInit {
     const isFirst: boolean = !this.isRead;
     this.isRead = true;
     this.list.set(GitHubAccountList.enterpriseOf(list));
+    this.notKept.set(list.notKept);
     const entry: EnterpriseEntry | null = this.entry();
     if (isFirst && !Object.isNull(entry))
       this.serverText.set(entry.host);

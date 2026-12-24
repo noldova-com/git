@@ -683,4 +683,22 @@ describe("RuntimePart", () => {
       "https://vssps.dev.azure.com/fabrikam/_apis/graph/storagekeys/aad.TW9uYQ?api-version=7.1-preview.1",
       "https://dev.azure.com/fabrikam/_apis/git/repositories/3411ebc1-d5aa-464f-9615-0b527bc66719/pullRequests/12/reviewers?api-version=7.1"]);
   });
+
+  it("publishes the accounts with why they aren't kept once their index can't be", async () => {
+    const azure = new FakeAzure();
+    azure.answer(Answers.profile());
+    vi.stubGlobal("fetch", azure.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    await part.activateAsync(context.fake);
+    await Calls.callAsync(context, "git-azure-devops.signInWithToken", { token: "azure-token", organization: "fabrikam" }, ShellClients.mainProcess, 1);
+    context.secrets.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
+
+    await Calls.callAsync(context, "git-azure-devops.pickAccount", new AccountPick("dev.azure.com", "fabrikam/web/_git/docs", 1).toJson());
+    await vi.waitFor(() => assert.equal(HostAccountList.fromJson(context.events.get("git-azure-devops.accountsChanged")?.at(-1)).notKept, "The secret call failed."));
+    const read = HostAccountList.fromJson(await Calls.callAsync(context, "git-azure-devops.readAccounts")).notKept;
+    await part.deactivateAsync();
+
+    assert.equal(read, "The secret call failed.");
+  });
 });

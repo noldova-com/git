@@ -102,7 +102,7 @@ export class GitHubAccountsComponent implements OnInit {
   }
 
   private static withEntry(list: HostAccountList | null, entry: HostAccountEntry): HostAccountList | null {
-    return Object.isNull(list) || list.accounts.some(t => t.id === entry.id) ? list : new HostAccountList([...list.accounts, entry]);
+    return Object.isNull(list) || list.accounts.some(t => t.id === entry.id) ? list : new HostAccountList([...list.accounts, entry], undefined, list.notKept);
   }
 
   private static idOf(chosen: string | null): number | null {
