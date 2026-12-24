@@ -44,7 +44,7 @@ describe("GitHubLooks", () => {
     }
   });
 
-  it("gives each CI run state its check's words, Octicon and color, and a commit the muted commit look", () => {
+  it("gives each CI run state its check's words, Octicon and color, and a commit and a branch their muted looks", () => {
     const cases: readonly (readonly [CheckState, string, string, GitHubLookColor])[] = [
       [CheckState.Queued, "Queued", Resources.checkQueuedOcticon, muted],
       [CheckState.Running, "Running", Resources.checkRunningOcticon, running],
@@ -59,23 +59,25 @@ describe("GitHubLooks", () => {
     }
     expect([GitHubLooks.commit.kindLabel, GitHubLooks.commit.stateLabel, svgOf(GitHubLooks.commit.icon), GitHubLooks.commit.light, GitHubLooks.commit.dark])
       .toEqual(["Commit", "Commit", Resources.commitOcticon, muted, muted]);
+    expect([GitHubLooks.branch.kindLabel, GitHubLooks.branch.stateLabel, svgOf(GitHubLooks.branch.icon), GitHubLooks.branch.light, GitHubLooks.branch.dark])
+      .toEqual(["Branch", "Branch", Resources.branchOcticon, muted, muted]);
   });
 
-  it("has no look for a state the kind doesn't have, nor through of for a run or a commit", () => {
+  it("has no look for a state the kind doesn't have, nor through of for a run, a commit or a branch", () => {
     const missing = [[ReferenceKind.Issue, ReferenceState.Merged], [ReferenceKind.Issue, ReferenceState.Draft], [ReferenceKind.Issue, ReferenceState.Closed],
       [ReferenceKind.PullRequest, ReferenceState.ClosedDone], [ReferenceKind.PullRequest, ReferenceState.ClosedNotPlanned],
-      [ReferenceKind.Run, ReferenceState.Open], [ReferenceKind.Commit, ReferenceState.Open]] as const;
+      [ReferenceKind.Run, ReferenceState.Open], [ReferenceKind.Commit, ReferenceState.Open], [ReferenceKind.Branch, ReferenceState.Open]] as const;
 
-    expect(missing.map(([kind, state]) => GitHubLooks.of(kind, state))).toEqual([null, null, null, null, null, null, null]);
+    expect(missing.map(([kind, state]) => GitHubLooks.of(kind, state))).toEqual([null, null, null, null, null, null, null, null]);
   });
 
   it("gives GitHub's mark and the Octicons as 16px monochrome SVG images with nothing but paths", () => {
     const images: readonly string[] = [GitHubLooks.mark, ...Object.values(ReferenceKind).flatMap(kind => Object.values(ReferenceState)
       .map(state => GitHubLooks.of(kind, state)?.icon ?? "")).filter(t => t.length > 0), ...Object.values(CheckState).map(t => GitHubLooks.ofRun(t).icon),
-      GitHubLooks.commit.icon];
+      GitHubLooks.commit.icon, GitHubLooks.branch.icon];
 
     expect(svgOf(GitHubLooks.mark)).toBe(Resources.markOcticon);
-    expect(images).toHaveLength(14);
+    expect(images).toHaveLength(15);
     for (const image of images) {
       const svg: Document = new DOMParser().parseFromString(svgOf(image), "image/svg+xml");
       const root: Element = svg.documentElement;

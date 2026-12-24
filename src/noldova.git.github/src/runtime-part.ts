@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { type EventChannel, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type RequestContext, ServiceAccessException } from "@noldova/desktop.runtime";
-import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostCommit,
+import { AccountPick, AccountQuery, AuthorQuery, BranchQuery, CommitQuery, FolderQuery, HostActivityReference, HostAvatar, type HostBranch, type HostCommit,
   HostingProtocolException, HostReference, HostReferenceList, type HostRun, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery,
   RepositoryAccount, RepositoryListQuery, RepositoryQuery, RepositorySearch } from "@noldova/git.hosting.protocol";
 import { GitHubNames } from "@noldova/git.github.protocol";
@@ -89,6 +89,12 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => {
         const commit: HostCommit | null = await reads.readCommitAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal);
         return Object.isNull(commit) ? null : commit.toJson();
+      }
+    });
+    context.registerMethod(GitHubNames.readBranchMethod, {
+      handleAsync: async request => {
+        const branch: HostBranch | null = await reads.readBranchAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal);
+        return Object.isNull(branch) ? null : branch.toJson();
       }
     });
     context.registerMethod(GitHubNames.readBranchPullRequestMethod, {

@@ -15,7 +15,7 @@ import { FieldCheck } from "./field-check.ts";
 export class HostActivityReference {
   private static readonly FIELDS: readonly string[] = [Resources.hostField, Resources.ownerField, Resources.repositoryField, Resources.kindField, Resources.idField,
     Resources.placeField];
-  private static readonly KINDS: readonly ReferenceKind[] = [ReferenceKind.Run, ReferenceKind.Commit];
+  private static readonly KINDS: readonly ReferenceKind[] = [ReferenceKind.Run, ReferenceKind.Commit, ReferenceKind.Branch];
 
   public readonly host: string;
   public readonly owner: string;
@@ -30,9 +30,12 @@ export class HostActivityReference {
     FieldCheck.requireName(repository, Resources.repositoryField, reader);
     if (!HostActivityReference.KINDS.includes(kind))
       FieldCheck.fail(Resources.kindField, Resources.activityKindExpected, reader);
-    const isRun: boolean = kind === ReferenceKind.Run;
-    if (!(isRun ? Resources.runIdPattern : Resources.commitIdPattern).test(id))
-      FieldCheck.fail(Resources.idField, isRun ? Resources.runIdExpected : Resources.commitIdExpected, reader);
+    if (kind === ReferenceKind.Run && !Resources.runIdPattern.test(id))
+      FieldCheck.fail(Resources.idField, Resources.runIdExpected, reader);
+    if (kind === ReferenceKind.Commit && !Resources.commitIdPattern.test(id))
+      FieldCheck.fail(Resources.idField, Resources.commitIdExpected, reader);
+    if (kind === ReferenceKind.Branch && !Resources.branchIdPattern.test(id))
+      FieldCheck.fail(Resources.idField, Resources.branchIdExpected, reader);
     if (!Object.isNull(place))
       FieldCheck.requirePlace(place, Resources.placeField, reader);
 
@@ -45,6 +48,8 @@ export class HostActivityReference {
   }
 
   public get text(): string {
+    if (this.kind === ReferenceKind.Branch)
+      return Resources.formatBranchReference(this.owner, this.repository, this.id);
     return this.kind === ReferenceKind.Run ? Resources.formatRunReference(this.owner, this.repository, this.id)
       : Resources.formatCommitReference(this.owner, this.repository, this.id.slice(0, Resources.shortCommitLength));
   }

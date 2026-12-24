@@ -101,7 +101,7 @@ export declare const SignInFailure: {
 export type SignInFailure = (typeof SignInFailure)[keyof typeof SignInFailure];
 
 /**
- * Whether an item on a host is a pull request, an issue, a CI run or a commit.
+ * Whether an item on a host is a pull request, an issue, a CI run, a commit or a branch.
  *
  * @example
  * ```ts
@@ -130,6 +130,11 @@ export declare const ReferenceKind: {
    * A commit, which `HostActivityReference` names by its hash and `HostCommit` holds.
    */
   readonly Commit: "Commit";
+
+  /**
+   * A branch, which `HostActivityReference` names by its name and `HostBranch` holds.
+   */
+  readonly Branch: "Branch";
 };
 
 /**
@@ -876,6 +881,12 @@ export declare class HostingNames {
    * show it.
    */
   public static readonly readCommitMethod: string;
+
+  /**
+   * The method that takes a `HostActivityReference` to a branch as JSON and answers the branch as `HostBranch` JSON, or null when the module can't
+   * show it.
+   */
+  public static readonly readBranchMethod: string;
 
   /**
    * The method that takes a `BranchQuery` as JSON and answers the branch's pull request with its checks as `BranchPullRequest` JSON.
@@ -6790,7 +6801,7 @@ export declare class RepositoryAccount {
 }
 
 /**
- * A reference to a CI run or a commit on a host, the read a link to one asks for.
+ * A reference to a CI run, a commit or a branch on a host, the read a link to one asks for.
  *
  * @example
  * ```ts
@@ -6816,12 +6827,12 @@ export declare class HostActivityReference {
   public readonly repository: string;
 
   /**
-   * `ReferenceKind.Run` or `ReferenceKind.Commit`.
+   * `ReferenceKind.Run`, `ReferenceKind.Commit` or `ReferenceKind.Branch`.
    */
   public readonly kind: ReferenceKind;
 
   /**
-   * The run's id, digits, or the commit's hash, 7 to 40 lowercase hexadecimal digits.
+   * The run's id, digits, the commit's hash, 7 to 40 lowercase hexadecimal digits, or the branch's name, such as `feature/greeting`.
    */
   public readonly id: string;
 
@@ -6837,9 +6848,9 @@ export declare class HostActivityReference {
    * @param host The id of the host module that reads the reference, which isn't blank.
    * @param owner The owner of the repository on the host, checked as `HostReference`'s owner is.
    * @param repository The repository's name on the host, checked as `HostReference`'s repository is.
-   * @param kind `ReferenceKind.Run` or `ReferenceKind.Commit`.
+   * @param kind `ReferenceKind.Run`, `ReferenceKind.Commit` or `ReferenceKind.Branch`.
    * @param id For a run, its id: a whole number above zero of at most 20 digits, as text; for a commit, its hash, whole or shortened to at least 7
-   * of its lowercase hexadecimal digits.
+   * of its lowercase hexadecimal digits; for a branch, its name as Git allows it, with neither `..` nor a part that starts with a dot.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param place The server the repository is on, checked as `HostAccountEntry`'s place is, or null, the default, for a host with one place.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `id`.
@@ -6855,7 +6866,7 @@ export declare class HostActivityReference {
 
   /**
    * The reference as a person writes it: for a run, the owner, a slash, the repository, ` run ` and the id; for a commit, the owner, a slash, the
-   * repository, `@` and the hash's first 7 digits.
+   * repository, `@` and the hash's first 7 digits; for a branch, the owner, a slash, the repository, `:` and the branch's name.
    *
    * @example
    * ```ts
@@ -6872,8 +6883,8 @@ export declare class HostActivityReference {
    * @param value The JSON, with exactly the fields `toJson` writes.
    * @param path The JSON's path, `$` by default.
    * @returns The reference.
-   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type, or the kind isn't `Run` or `Commit`; it
-   * comes from `@noldova/context.json`.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type, or the kind isn't `Run`, `Commit` or
+   * `Branch`; it comes from `@noldova/context.json`.
    * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
    * @example
    * ```ts
@@ -7135,6 +7146,109 @@ export declare class HostCommit {
    *
    * declare const commit: HostCommit;
    * console.log(commit.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A branch on a host, as a link to it shows it.
+ *
+ * @example
+ * ```ts
+ * import { HostActivityReference, HostBranch, ReferenceKind } from "@noldova/git.hosting.protocol";
+ *
+ * const branch = new HostBranch(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Branch, "feature/greeting"),
+ *   "https://github.com/team/repo/tree/feature/greeting", "5f8d627".padEnd(40, "0"), "Use the production limit", null, 1_700_000_000_000, null);
+ * ```
+ */
+export declare class HostBranch {
+  /**
+   * The reference the branch was read for, of the kind `ReferenceKind.Branch`.
+   */
+  public readonly reference: HostActivityReference;
+
+  /**
+   * The branch's page on the host.
+   */
+  public readonly url: string;
+
+  /**
+   * The full hash of the branch's latest commit.
+   */
+  public readonly commit: string;
+
+  /**
+   * The first line of the latest commit's message, empty for a commit without a message.
+   */
+  public readonly title: string;
+
+  /**
+   * The latest commit's author: their account on the host, or only their name when the host links none.
+   */
+  public readonly author: HostPerson | null;
+
+  /**
+   * When the latest commit was authored, in milliseconds since 1970.
+   */
+  public readonly authoredAt: number;
+
+  /**
+   * The branch's open pull request in the reference's repository, or null when it has none.
+   */
+  public readonly pullRequest: HostPullRequestHead | null;
+
+  /**
+   * Makes a branch from its parts.
+   *
+   * @param reference The reference the branch was read for, of the kind `ReferenceKind.Branch`.
+   * @param url The branch's page, an https address with no user name or password.
+   * @param commit The full hash of the branch's latest commit, 40 or 64 lowercase hexadecimal digits.
+   * @param title The first line of the latest commit's message, empty for a commit without a message.
+   * @param author The latest commit's author, or null.
+   * @param authoredAt When the latest commit was authored, in milliseconds since 1970, a whole number above zero.
+   * @param pullRequest The branch's open pull request, or null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostActivityReference, HostBranch, ReferenceKind } from "@noldova/git.hosting.protocol";
+   *
+   * const branch = new HostBranch(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Branch, "feature/greeting"),
+   *   "https://github.com/team/repo/tree/feature/greeting", "5f8d627".padEnd(40, "0"), "Use the production limit", null, 1_700_000_000_000, null);
+   * ```
+   */
+  public constructor(reference: HostActivityReference, url: string, commit: string, title: string, author: HostPerson | null, authoredAt: number,
+    pullRequest: HostPullRequestHead | null, reader?: JsonReader);
+
+  /**
+   * Reads a branch from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The branch.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostBranch } from "@noldova/git.hosting.protocol";
+   *
+   * const branch = HostBranch.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostBranch;
+
+  /**
+   * Writes the branch as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostBranch } from "@noldova/git.hosting.protocol";
+   *
+   * declare const branch: HostBranch;
+   * console.log(branch.toJson());
    * ```
    */
   public toJson(): JsonObject;

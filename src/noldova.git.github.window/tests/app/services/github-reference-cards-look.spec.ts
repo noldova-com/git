@@ -10,7 +10,7 @@ import type {} from "@vitest/browser-playwright";
 import { Component, input, type InputSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { CheckState, HostActivityReference, HostCommit, HostPerson, HostRun, ReferenceKind } from "@noldova/git.hosting.protocol";
+import { CheckState, HostActivityReference, HostBranch, HostCommit, HostPerson, HostPullRequestHead, HostReference, HostRun, ReferenceKind } from "@noldova/git.hosting.protocol";
 import { DefaultTheme, type LinkReference, LinkReferenceCardComponent, LinkReferenceChipComponent, type ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,9 +46,17 @@ const run: HostRun = new HostRun(new HostActivityReference("git-github", "octoca
 const commit: HostCommit = new HostCommit(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Commit, sha), sha,
   "Use the production sign-in limit in the key helper spec", `https://github.com/octocat/hello-world/commit/${sha}`,
   new HostPerson("monalisa", null, "https://github.com/monalisa"), startedAt, 3, 2, 1);
+const branch: HostBranch = new HostBranch(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Branch, "feature/sign-in-limit"),
+  "https://github.com/octocat/hello-world/tree/feature/sign-in-limit", sha, commit.title, commit.author, startedAt, new HostPullRequestHead(
+    new HostReference("git-github", "octocat", "hello-world", 42), "Limit the sign-in to five tries a minute", "https://github.com/octocat/hello-world/pull/42",
+    "feature/sign-in-limit", "main"));
+const quietBranch: HostBranch = new HostBranch(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Branch, "main"),
+  "https://github.com/octocat/hello-world/tree/main", sha, commit.title, commit.author, startedAt, null);
 const cards: readonly (readonly [string, LinkReference, string])[] = [
   ["run", GitHubReferenceLooks.ofRun(run, GitHubLooks.ofRun(run.state)), run.url],
-  ["commit", GitHubReferenceLooks.ofCommit(commit, GitHubLooks.commit), commit.url]
+  ["commit", GitHubReferenceLooks.ofCommit(commit, GitHubLooks.commit), commit.url],
+  ["branch", GitHubReferenceLooks.ofBranch(branch, GitHubLooks.branch), branch.url],
+  ["branch-without-pull-request", GitHubReferenceLooks.ofBranch(quietBranch, GitHubLooks.branch), quietBranch.url]
 ];
 
 async function openAsync(mode: ThemeMode, reference: LinkReference, href: string, isOpen: boolean): Promise<ComponentFixture<CardsComponent>> {
@@ -70,7 +78,7 @@ function find(root: ParentNode, selector: string): HTMLElement {
   return found;
 }
 
-describe("GitHub's CI run and commit cards in the kit's look", () => {
+describe("GitHub's CI run, commit and branch cards in the kit's look", () => {
   afterEach(async () => {
     try {
       (await AppearanceFixture.parkPointerAsync()).remove();

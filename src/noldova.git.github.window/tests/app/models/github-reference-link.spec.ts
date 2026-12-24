@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
+import { HostActivityReference, HostReference, ReferenceKind } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitHubReferenceLink } from "../../../src/app/models/github-reference-link.ts";
@@ -25,5 +25,13 @@ describe("GitHubReferenceLink", () => {
 
     expect([GitHubReferenceLink.keyOf(github), GitHubReferenceLink.keyOf(enterprise), new GitHubReferenceLink(enterprise, ReferenceKind.PullRequest).key])
       .toEqual(["Octocat/site#3", "ghe.example.com/Octocat/site#3", "ghe.example.com/octocat/site#3"]);
+  });
+
+  it("keys a branch by its repository in lower case and its name as it's written, since Git tells names apart by case", () => {
+    const keyOf = (name: string, place: string | null = null): string => new GitHubReferenceLink(
+      new HostActivityReference("git-github", "Octocat", "Site", ReferenceKind.Branch, name, undefined, place), ReferenceKind.Branch).key;
+
+    expect([keyOf("Fix/Greeting"), keyOf("fix/greeting"), keyOf("Main", "ghe.example.com")])
+      .toEqual(["octocat/site branch Fix/Greeting", "octocat/site branch fix/greeting", "ghe.example.com/octocat/site branch Main"]);
   });
 });

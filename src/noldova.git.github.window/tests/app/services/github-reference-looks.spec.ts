@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { CheckState, HostActivityReference, HostChanges, HostCommit, HostItem, HostPerson, HostReference, HostRun, ReferenceKind,
+import { CheckState, HostActivityReference, HostBranch, HostChanges, HostCommit, HostItem, HostPerson,
+  HostPullRequestHead, HostReference, HostRun, ReferenceKind,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
 import { describe, expect, it, vi } from "vitest";
@@ -181,11 +182,42 @@ describe("GitHubReferenceLooks", () => {
       expect(cardsOf(app)).toEqual(pagesOf("https://ghe.example.com/github-apps/greeting-helper"));
     });
 
-    it("keeps a commit's repository on the server", () => {
+    it("keeps a commit's and a branch's repository on the server", () => {
       const commit = new HostCommit(activityOf(ReferenceKind.Commit, sha), sha, "Greet by name", `${home}/commit/${sha}`, null, openedAt, 3, 2, 1);
-      const shownCommit = GitHubReferenceLooks.referenceOf(commit);
+      const branch = new HostBranch(activityOf(ReferenceKind.Branch, "main"), `${home}/tree/main`, sha, "Greet by name", null, openedAt, null);
 
-      expect([shownCommit?.itemHref, shownCommit?.locationHref]).toEqual([`${home}/commit/${sha}`, home]);
+      expect([commit, branch].map(t => GitHubReferenceLooks.referenceOf(t)).map(t => [t?.itemHref, t?.locationHref]))
+        .toEqual([[`${home}/commit/${sha}`, home], [`${home}/tree/main`, home]]);
+    });
+  });
+
+  describe("for a branch", () => {
+    const sha = "1a23b654c9f0d17e2b8a4f6c3d5e7f9a0b1c2d3e";
+    const branchOf = (author: HostPerson | null, pullRequest: HostPullRequestHead | null, title: string = "Greet by name",
+      place: string | null = null): HostBranch => new HostBranch(new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Branch,
+      "feature/greeting", undefined, place), `https://${place ?? "github.com"}/octocat/hello-world/tree/feature/greeting`, sha, title, author, openedAt, pullRequest);
+    const pullUrl = "https://github.com/octocat/hello-world/pull/42";
+
+    it("draws a branch by its repository and name, with its latest commit, that commit's author and time, and its open pull request", () => {
+      const chip = GitHubReferenceLooks.ofBranch(branchOf(new HostPerson("monalisa", avatar, "https://github.com/monalisa"),
+        new HostPullRequestHead(reference, "Fix the greeting", pullUrl, "feature/greeting", "main")), GitHubLooks.branch);
+
+      expect(shown(chip)).toEqual(["octocat/hello-world", "Branch", "Branch", GitHubLooks.branch.icon, true, GitHubLooks.mark, "feature/greeting",
+        "octocat/hello-world"]);
+      expect([chip.time?.toISOString(), chip.author?.name, chip.author?.image, chip.details.map(t => [t.label, t.value]), chip.action?.label, chip.action?.href])
+        .toEqual(["2026-11-01T09:30:00.000Z", "monalisa", avatar, [["Latest commit", "1a23b65 Greet by name"], ["Pull request", "#42 Fix the greeting"]],
+          "Open pull request #42", pullUrl]);
+      expect([chip.itemHref, chip.locationHref, chip.authorHref, chip.diff, chip.comments]).toEqual([
+        "https://github.com/octocat/hello-world/tree/feature/greeting", "https://github.com/octocat/hello-world", "https://github.com/monalisa", null, null]);
+    });
+
+    it("leaves out a pull request, an author and a message the branch hasn't, and links a server's branch to its repository there", () => {
+      const named = GitHubReferenceLooks.referenceOf(branchOf(new HostPerson("Kim Lee", null, null), null));
+      const bare = GitHubReferenceLooks.referenceOf(branchOf(null, null, "", "ghe.example.com"));
+
+      expect([named?.author?.name, named?.authorHref, named?.details.length, named?.action]).toEqual(["Kim Lee", null, 1, null]);
+      expect([bare?.author, bare?.authorHref, bare?.details.map(t => t.value), bare?.locationHref])
+        .toEqual([null, null, ["1a23b65"], "https://ghe.example.com/octocat/hello-world"]);
     });
   });
 
