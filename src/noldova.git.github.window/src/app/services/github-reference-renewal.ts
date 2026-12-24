@@ -99,7 +99,7 @@ export class GitHubReferenceRenewal {
 
   private dueOf(urls: readonly string[], now: number): readonly GitHubReferenceRead[] {
     const keys: ReadonlySet<string> = new Set(urls.map(t => GitHubReferenceLinks.ofAnyServer(t)).filter(t => !Object.isNull(t)).map(t => t.key));
-    return [...this.reads.values()].filter(t => keys.has(t.key) && t.canChange && t.dueAt <= now);
+    return [...this.reads.values()].filter(t => keys.has(t.key) && t.canChange && t.dueAt <= now).toSorted((a, b) => a.dueAt - b.dueAt);
   }
 
   private async readAsync(due: readonly GitHubReferenceRead[]): Promise<void> {

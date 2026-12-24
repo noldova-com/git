@@ -59,7 +59,7 @@ describe("GitHubReads, branches", () => {
     assert.deepEqual(read, new HostBranch(referenceOf("feature/greeting"), "https://github.com/octocat/hello-world/tree/feature/greeting", sha, "Greet by name",
       new HostPerson("octocat", avatar, "https://github.com/octocat"), Date.parse(written), new HostPullRequestHead(
         new HostReference("git-github", "octocat", "hello-world", 7), "Greet by name", pull.html_url, "feature/greeting", "main", undefined, sha)));
-    assert.deepEqual(rig.github.urls(), [`${api}/branches/feature/greeting`, `${api}/pulls?head=octocat%3Afeature%2Fgreeting&state=open&per_page=1`,
+    assert.deepEqual(rig.github.urls(), [`${api}/branches/feature/greeting`, `${api}/pulls?head=octocat%3Afeature%2Fgreeting&state=open&per_page=100`,
       "https://avatars.githubusercontent.com/u/583231?s=64"]);
   });
 
@@ -73,8 +73,22 @@ describe("GitHubReads, branches", () => {
 
     assert.deepEqual([odd?.title, odd?.author, odd?.pullRequest, odd?.url, main?.pullRequest], ["", new HostPerson("The Octocat", null, null), null,
       "https://github.com/octocat/hello-world/tree/fix/%237%26%252e", null]);
-    assert.deepEqual(rig.github.urls(), [`${api}/branches/fix/%237%26%252e`, `${api}/pulls?head=octocat%3Afix%2F%237%26%252e&state=open&per_page=1`,
-      `${api}/branches/main`, `${api}/pulls?head=octocat%3Amain&state=open&per_page=1`]);
+    assert.deepEqual(rig.github.urls(), [`${api}/branches/fix/%237%26%252e`, `${api}/pulls?head=octocat%3Afix%2F%237%26%252e&state=open&per_page=100`,
+      `${api}/branches/main`, `${api}/pulls?head=octocat%3Amain&state=open&per_page=100`]);
+  });
+
+  it("names the branch's own newest pull request, not one from a branch of the same name in the organization's fork, a deleted one included", async () => {
+    const rig = new Rig();
+    const fork = { ...pull, number: 9, head: { ...pull.head, repo: { full_name: "octocat/hello-fork" } } };
+    const deleted = { ...pull, number: 8, head: { ...pull.head, repo: null } };
+    const older = { ...pull, number: 6 };
+    rig.github.answer(FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted, pull, older]),
+      FakeGitHub.json(branchOf("feature/greeting")), FakeGitHub.json([fork, deleted]));
+
+    const own: HostBranch | null = await rig.reads.readBranchAsync(referenceOf("feature/greeting"), signal);
+    const none: HostBranch | null = await rig.reads.readBranchAsync(referenceOf("feature/greeting"), signal);
+
+    assert.deepEqual([own?.pullRequest?.reference.number, own?.pullRequest?.headBranch, none?.commit, none?.pullRequest], [7, "feature/greeting", sha, null]);
   });
 
   it("answers null, with one request, for a name GitHub has no branch of and for a branch GitHub answers under a new or differently written name", async () => {

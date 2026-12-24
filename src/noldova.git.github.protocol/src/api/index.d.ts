@@ -99,11 +99,11 @@ export declare class GitHubNames {
   /**
    * `git-github.readPullRequestHeads`: takes a `PullRequestHeadsQuery` as JSON and answers that page of the repository's open pull requests as
    * `HostPullRequestHeads` JSON, the most recently updated first, at most 100 and whether there may be more, each with its title, web page, head and
-   * base branch, and head commit but no approvals or checks, from one request. A head in a fork is named `owner/repository:branch`, and `ghost:branch` when the fork
-   * is gone, so it never matches a branch of the repository itself. It reads with an account on the repository's host, `github.com` or a GitHub
-   * Enterprise server, which each row's reference then names as its place; without an account there it answers the signed-out list, for a path
-   * that isn't GitHub's, none, and for a repository the host doesn't show, the list with `isVisible` false. A pull request updated between the reads
-   * of two pages can be on both or on neither.
+   * base branch, and head commit but no approvals or checks, and the repository's default branch when there is one of them, from one request. A head
+   * in a fork is named `owner/repository:branch`, and `ghost:branch` when the fork is gone, so it never matches a branch of the repository itself.
+   * It reads with an account on the repository's host, `github.com` or a GitHub Enterprise server, which each row's reference then names as its
+   * place; without an account there it answers the signed-out list, for a path that isn't GitHub's, none, and for a repository the host doesn't
+   * show, the list with `isVisible` false. A pull request updated between the reads of two pages can be on both or on neither.
    */
   public static readonly readPullRequestHeadsMethod: string;
 
