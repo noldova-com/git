@@ -4789,6 +4789,12 @@ export declare class HostPullRequestHeads {
   public readonly isVisible: boolean;
 
   /**
+   * The repository's default branch, as the host's list names it, or null when the list has no rows or the host doesn't give it there, as Azure DevOps
+   * doesn't.
+   */
+  public readonly defaultBranch: string | null;
+
+  /**
    * Makes a list of heads from its parts.
    *
    * @param rows The rows, at most 100, and none while signed out or for a repository the host doesn't show.
@@ -4796,6 +4802,7 @@ export declare class HostPullRequestHeads {
    * @param isSignedIn Whether the host was signed in; true by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param isVisible Whether the host shows the repository to the account that read it; true by default, and always while signed out.
+   * @param defaultBranch The repository's default branch, which isn't blank and comes only with rows, or null, the default.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `hasMore`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.hasMore`.
    * @example
@@ -4805,7 +4812,8 @@ export declare class HostPullRequestHeads {
    * const empty = new HostPullRequestHeads([], false);
    * ```
    */
-  public constructor(rows: readonly HostPullRequestHead[], hasMore: boolean, isSignedIn?: boolean, reader?: JsonReader, isVisible?: boolean);
+  public constructor(rows: readonly HostPullRequestHead[], hasMore: boolean, isSignedIn?: boolean, reader?: JsonReader, isVisible?: boolean,
+    defaultBranch?: string | null);
 
   /**
    * The list a host answers while signed out: no rows, and not signed in.
@@ -4851,8 +4859,8 @@ export declare class HostPullRequestHeads {
   public static fromJson(value: unknown, path?: string): HostPullRequestHeads;
 
   /**
-   * Writes the list as JSON: `rows`, `hasMore` and `isSignedIn`, and `isVisible` only when it's false, so a reader from before that field still reads
-   * every other list.
+   * Writes the list as JSON: `rows`, `hasMore` and `isSignedIn`, `isVisible` only when it's false, and `defaultBranch` only when it isn't null. A
+   * reader from before a field refuses a list that has it, and still reads every other one.
    *
    * @returns The JSON.
    * @example
