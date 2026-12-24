@@ -284,25 +284,24 @@ describe("LogSelection", () => {
     expect(copied).toEqual([...Array.from({ length: 3 }, () => "irst\nsecond\nth"), null]);
   });
 
-  it("keeps the selection through a real press on the log's scrollbar and on a button beside the log, as a menu's Copy is", async () => {
+  it("keeps the selection through a real press on a button, as a menu's Copy is, also when the press scrolls the selected lines away", async () => {
     const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
     const mouse: RealMouse = new RealMouse();
     const button: HTMLButtonElement = document.createElement("button");
     button.textContent = "Copy";
     log.before.replaceChildren(button);
-    log.element.scrollIntoView({ block: "center" });
     log.pressKey({ key: "a", ctrlKey: true });
-    const top: number = log.list.scrollTop;
-    await mouse.moveAsync(log.list, log.list.offsetWidth - 3, 40);
-    await mouse.pressAsync();
-    await vi.waitFor(() => expect(log.list.scrollTop).toBeLessThan(top));
-    await mouse.releaseAsync();
-    const copied: (string | null)[] = [log.browserCopy()];
     button.scrollIntoView({ block: "center" });
-    await mouse.moveAsync(button, 4, 4);
-    await mouse.pressAsync();
-    await mouse.releaseAsync();
-    copied.push(log.browserCopy());
+    const copied: (string | null)[] = [];
+    for (const top of [null, 0]) {
+      button.onclick = () => log.list.scrollTo({ top: top ?? log.list.scrollTop });
+      await mouse.moveAsync(button, 4, 4);
+      await mouse.pressAsync();
+      await mouse.releaseAsync();
+      await vi.waitFor(() => expect(log.drawn.includes(0)).toBe(top === 0));
+      await vi.waitFor(() => expect(document.getSelection()?.isCollapsed).toBe(false));
+      copied.push(log.browserCopy());
+    }
 
     expect(copied.map(t => t === long.join("\n"))).toEqual([true, true]);
   });
@@ -311,7 +310,7 @@ describe("LogSelection", () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
     const mouse: RealMouse = new RealMouse();
     const copied: (string | null)[] = [];
-    for (const place of [log.line(1), log.before]) {
+    for (const place of [log.find("[data-line=\"1\"] .text"), log.before]) {
       log.pressKey({ key: "a", ctrlKey: true });
       copied.push(log.copy());
       await mouse.moveAsync(place, 20, 8);
@@ -328,6 +327,7 @@ describe("LogSelection", () => {
     const mouse: RealMouse = new RealMouse();
     const copied: (string | null)[] = [];
     for (const place of [log.before, log.after]) {
+      document.getSelection()?.removeAllRanges();
       await mouse.moveAsync(log.find("[data-line=\"1\"] .text"), 20, 8);
       await mouse.pressAsync();
       await mouse.moveAsync(log.find("[data-line=\"1\"] .text"), 21, 9);
