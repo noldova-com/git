@@ -37,7 +37,7 @@
 }
 
 .long {
-  height: 30rem;
+  height: min(30rem, 50vh);
 }
 
 .line {

@@ -132,6 +132,9 @@ describe("GitHubRunComponent in the kit's look", () => {
 
     expect(find(fixture, ".steps").getBoundingClientRect().top).toBeGreaterThanOrEqual(find(fixture, ".jobs").getBoundingClientRect().bottom);
     expect(host.scrollWidth).toBe(host.clientWidth);
+    expect(getComputedStyle(find(fixture, ".meta")).clipPath).toBe("inset(-4px -4px -4px 10px)");
+    for (const part of all(fixture, ".meta > *"))
+      expect(part.getBoundingClientRect().left + AppearanceFixture.toPixels(0.75)).toBeGreaterThanOrEqual(find(fixture, ".state").getBoundingClientRect().left - 0.5);
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-narrow-${mode}.png` });
   });
 
@@ -141,7 +144,8 @@ describe("GitHubRunComponent in the kit's look", () => {
     const last: DOMRect = find(fixture, ".line.error").getBoundingClientRect();
 
     expect([last.bottom <= list.bottom + 1, last.top >= list.top, all(fixture, ".line").length < 2_000, all(fixture, ".number").length]).toEqual([true, true, true, 0]);
-    AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(30));
+    AppearanceFixture.expectPixels(list.height, Math.min(AppearanceFixture.toPixels(30), window.innerHeight / 2));
+    find(fixture, ".line.error").scrollIntoView({ block: "nearest" });
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
   });
 

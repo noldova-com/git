@@ -116,10 +116,13 @@
 
 .meta {
   flex-wrap: wrap;
+  margin-inline-start: -0.75rem;
+  clip-path: inset(-0.25rem -0.25rem -0.25rem 0.625rem);
 }
 
-.meta > * + *::before {
-  margin-inline-end: var(--nol-space-2);
+.meta > *::before {
+  display: inline-block;
+  width: 0.75rem;
   color: var(--nol-text-muted);
   content: "·" / "";
 }

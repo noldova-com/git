@@ -35,7 +35,7 @@ LICENSE file in the root directory of this source tree.
         <div class="meta">
           <span>{{ detail.run.name }}</span>
           @if (detail.pullRequest; as pull) {
-            <button type="button" class="link" (click)="openAsync(pullRequestPageOf(pull))">{{ resources.formatRunPullRequest(pull.number) }}</button>
+            <span><button type="button" class="link" (click)="openAsync(pullRequestPageOf(pull))">{{ resources.formatRunPullRequest(pull.number) }}</button></span>
           }
           @if (detail.run.branch; as branch) {
             <span class="branch">{{ branch }}</span>
