@@ -87,7 +87,7 @@ class RunPage {
   }
 
   public texts(selector: string): string[] {
-    return [...this.element.querySelectorAll(selector)].map(t => (t.textContent ?? "").replace(/\s+/g, " ").trim());
+    return [...this.element.querySelectorAll(selector)].map(t => RunPage.wordsOf(t));
   }
 
   public async clickAsync(selector: string, label: string): Promise<void> {
@@ -96,6 +96,14 @@ class RunPage {
       throw new Error(`Nothing at ${selector} reads ${label}.`);
     found.click();
     await this.settleAsync();
+  }
+
+  private static wordsOf(node: Node): string {
+    const words: string[] = [];
+    const walker: TreeWalker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); !Object.isNull(text); text = walker.nextNode())
+      words.push((text.textContent ?? "").trim());
+    return words.filter(t => t.length > 0).join(" ");
   }
 }
 
