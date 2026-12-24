@@ -49,9 +49,12 @@ export class GitHubReferenceRead {
     return this.readAt + Resources.gitHubReferenceRenewalInterval;
   }
 
-  public start(): number {
+  public showPending(): void {
     if (Object.isNull(this.shown()))
       this.shown.set(this.pending);
+  }
+
+  public start(): number {
     this.readAt = Date.now();
     return ++this.attempt;
   }

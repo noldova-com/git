@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed } from "@angular/core";
 import "@noldova/context.core";
 import { HostChanges, HostItem, HostReference, HostWorkItem, HostWorkItemType, ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
 import type { LinkReference } from "@noldova/ui.components.angular";
@@ -42,13 +43,22 @@ describe("AzureDevOpsReferenceRead", () => {
     expect([read.show(first, answer), read.item(), read.show(second, null), read.item()]).toEqual([false, pending, true, null]);
   });
 
-  it("shows the pending look again when a new read starts after one found nothing", () => {
+  it("shows the pending look again when asked to after a read found nothing", () => {
     const read = new AzureDevOpsReferenceRead(link, pending);
     read.show(read.start(), null);
 
-    read.start();
+    read.showPending();
 
     expect(read.item()).toBe(pending);
+  });
+
+  it("starts a read while a message is drawn, also after one found nothing, and changes nothing that shows", () => {
+    const first = new AzureDevOpsReferenceRead(link, pending);
+    const again = new AzureDevOpsReferenceRead(link, pending);
+    again.show(again.start(), null);
+    const drawn = computed(() => [first.start(), again.start()]);
+
+    expect([drawn(), first.item(), again.item()]).toEqual([[1, 2], pending, null]);
   });
 
   it("keeps the item shown when a new read starts after one found it", () => {
@@ -56,6 +66,7 @@ describe("AzureDevOpsReferenceRead", () => {
     read.show(read.start(), answer);
     const before: LinkReference | null = read.item();
 
+    read.showPending();
     read.start();
 
     expect([read.item() === before, before]).toEqual([true, item]);

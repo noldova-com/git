@@ -173,8 +173,10 @@ export class GitHubReferenceSource implements ILinkReferenceSource {
     const others: readonly GitHubReferenceRead[] = this.waiting.filter(t => t.reference.place !== place);
     this.waiting.splice(0, this.waiting.length, ...others);
     for (const read of [...this.reads.values()].filter(t => t.reference.place === place)) {
-      if (isSignedIn)
+      if (isSignedIn) {
+        read.showPending();
         this.queue(read);
+      }
       else
         read.stop();
     }
