@@ -4452,7 +4452,8 @@ export declare class HostPullRequestRow {
   public readonly pending: number;
 
   /**
-   * The branch it merges from, without `refs/heads/`, such as `feature/sign-in`.
+   * The branch it merges from, without `refs/heads/`, such as `feature/sign-in`. A fork's branch is named with the fork, as
+   * {@link HostPullRequestHead.headBranch} names it, so it isn't a branch of the repository to switch to; a Git module up to 0.0.65 gives its plain name.
    */
   public readonly headBranch: string;
 

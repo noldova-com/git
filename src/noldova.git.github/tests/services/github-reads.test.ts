@@ -551,8 +551,8 @@ describe("GitHubReads", () => {
 
   it("reads the open pull requests, the most recently updated first, with each one's approvals, checks, head branch and base branch", async () => {
     const rig = new Rig();
-    const draft = { ...pull, number: 3, title: "Try the new layout", draft: true, html_url: "https://github.com/octocat/hello-world/pull/3", head: { ref: "layout", sha: local },
-      base: { ref: "fix-bug" } };
+    const draft = { ...pull, number: 3, title: "Try the new layout", draft: true, html_url: "https://github.com/octocat/hello-world/pull/3", head: { ref: "layout", sha: local, repo: pull.head.repo },
+      base: { ref: "fix-bug", repo: pull.base.repo } };
     const runs = [
       { name: "passed", status: "completed", conclusion: "success", html_url: null },
       { name: "failed", status: "completed", conclusion: "failure", html_url: null },
@@ -576,6 +576,16 @@ describe("GitHubReads", () => {
       `https://api.github.com/repos/octocat/hello-world/commits/${local}/check-runs?per_page=100`,
       "https://api.github.com/repos/octocat/hello-world/pulls/3/reviews?per_page=100"
     ]);
+  });
+
+  it("names a fork's branch in a row with the fork, or as ghost's once it is gone, so it never matches the repository's own branch", async () => {
+    const rig = new Rig();
+    const from = (number: number, repo: object | null): object => ({ ...pull, number, head: { ...pull.head, repo } });
+    rig.github.answer(FakeGitHub.json([from(9, { full_name: "hubot/hello-world" }), from(8, null), pull]), ...Array.from({ length: 6 }, () => FakeGitHub.json({}, 404)));
+
+    const list = await rig.reads.readPullRequestsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal);
+
+    assert.deepEqual(list.rows.map(t => t.headBranch), ["hubot/hello-world:fix-bug", "ghost:fix-bug", "fix-bug"]);
   });
 
   it("reads 20 pull requests and tells there are more past them, and none for a repository GitHub doesn't show", async () => {

@@ -1052,14 +1052,17 @@ describe("AzureReads", () => {
     assert.deepEqual(azure.urls(), [...lists, policiesUrl, buildsUrl, ...lists]);
   });
 
-  it("names a fork's branch in the heads with the fork's project and repository, so it never matches the repository's own branch", async () => {
+  it("names a fork's branch in the heads and the list's rows with the fork's project and repository, so it never matches the repository's own branch", async () => {
     const azure = new FakeAzure();
-    azure.answer(FakeAzure.json({ value: [Payloads.forked({ pullRequestId: 15 }), Payloads.pull()] }));
+    const pulls = { value: [Payloads.forked({ pullRequestId: 15 }), Payloads.pull({ pullRequestId: 14, forkSource: {} }), Payloads.pull()] };
+    azure.answer(FakeAzure.json(pulls), FakeAzure.json(pulls), ...Array.from({ length: 6 }, () => FakeAzure.json({ value: [] })));
     const reads = new AzureReads(new AzureApi(azure.fetch), new FakeToken(), new FakeModuleLog());
 
     const heads = await reads.readPullRequestHeadsAsync(new PullRequestHeadsQuery("dev.azure.com", "fabrikam/web/_git/site"), signal);
+    const list = await reads.readPullRequestsAsync(new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site"), signal);
 
-    assert.deepEqual(heads.rows.map(t => t.headBranch), ["Forks/site:feature/sign-in", "feature/sign-in"]);
+    const names = ["Forks/site:feature/sign-in", "ghost:feature/sign-in", "feature/sign-in"];
+    assert.deepEqual([heads.rows.map(t => t.headBranch), list.rows.map(t => t.headBranch)], [names, names]);
   });
 
   it("keeps a pull request whose fork Azure DevOps doesn't name, missing or null, in the heads as a fork's, and never takes it for the branch's own", async () => {

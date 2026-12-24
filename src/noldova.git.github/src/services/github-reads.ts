@@ -409,8 +409,8 @@ export class GitHubReads {
     const [checks, verdicts] = await Promise.all([this.readChecksAsync(repository, commit, token, signal), this.readVerdictsAsync(repository, number, token, signal)]);
     return GitHubApi.read(() => HostPullRequestRow.of(repository.referenceOf(number),
       pull.readString(Resources.titleField), pull.readString(Resources.htmlUrlField), pull.readBoolean(Resources.draftField),
-      verdicts.filter(t => t === Resources.approvedReview).length, checks, head.readString(Resources.refField),
-      pull.readObject(Resources.baseField).readString(Resources.refField)));
+      verdicts.filter(t => t === Resources.approvedReview).length, checks,
+      GitHubReads.headBranchOf(head, pull.readObject(Resources.baseField)), pull.readObject(Resources.baseField).readString(Resources.refField)));
   }
 
   private async readReviewDecisionAsync(repository: GitHubRepository, number: number, token: string, signal: AbortSignal,

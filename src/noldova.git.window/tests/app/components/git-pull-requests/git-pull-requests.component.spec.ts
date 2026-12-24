@@ -27,9 +27,10 @@ import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitPullRequestsComponent", () => {
   const remoteOf = (path: string = "example-owner/example-repository"): GitRemote => new GitRemote("origin", "github.com", path, RemoteTransport.Https);
-  const rowOf = (n: number, counts: Partial<Pick<GitPullRequestRow, "isDraft" | "approvals" | "passed" | "failing" | "pending">> = {}): GitPullRequestRow =>
+  const rowOf = (n: number, counts: Partial<Pick<GitPullRequestRow, "isDraft" | "approvals" | "passed" | "failing" | "pending">> = {},
+    branch: string = `change-${n}`): GitPullRequestRow =>
     new GitPullRequestRow(`pull-${n}`, `#${n}`, `Change ${n}`, `https://github.com/example-owner/example-repository/pull/${n}`, counts.isDraft ?? false, counts.approvals ?? 0,
-      counts.passed ?? 0, counts.failing ?? 0, counts.pending ?? 0, `change-${n}`);
+      counts.passed ?? 0, counts.failing ?? 0, counts.pending ?? 0, branch);
 
   interface IMounted {
     readonly fixture: ComponentFixture<GitPullRequestsComponent>;
@@ -231,6 +232,22 @@ describe("GitPullRequestsComponent", () => {
       expect(before).toEqual([["switch", true], ["open", false], ["copy", false]]);
       expect(beforeTexts.map(t => t.endsWith("Switch to branch") || t.endsWith("Open in browser") || t.endsWith("Copy link"))).toEqual([true, true, true]);
       expect([ownIsOff, switched]).toEqual([true, ["change-1"]]);
+    });
+
+    it("keeps the switch off for a fork's pull request, also when the branch has the name of the current one or of another here", async () => {
+      const mounted: IMounted = await mount();
+      const forks: readonly string[] = ["hubot/hello-world:main", "hubot/hello-world:change-2", "ghost:change-2"];
+      mounted.list.set(GitPullRequestList.ready([...forks.map((t, i) => rowOf(i + 3, {}, t)), rowOf(2)]));
+      mounted.fixture.componentRef.setInput("canSwitch", true);
+      mounted.fixture.componentRef.setInput("current", "main");
+      await mounted.fixture.whenStable();
+      const off: boolean[] = [];
+      for (const row of mounted.element.querySelectorAll(".pull-request")) {
+        off.push(isOff((await menuOf(row))[0] ?? document.createElement("button")));
+        await close();
+      }
+
+      expect(off).toEqual([true, true, true, false]);
     });
 
     it("opens the pull request's page in the browser even for a host with its own page, copies its link, and reports a copy the system refuses", async () => {
