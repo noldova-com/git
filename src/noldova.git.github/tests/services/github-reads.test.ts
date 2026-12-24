@@ -460,7 +460,7 @@ describe("GitHubReads", () => {
     const none = new BranchPullRequest(null, []);
     const signedOut = new Rig(null);
     const rig = new Rig();
-    rig.github.answer(FakeGitHub.json([]), FakeGitHub.json({}, 404), FakeGitHub.json([{ ...pull, number: 9 }]), FakeGitHub.json({}, 404));
+    rig.github.answer(FakeGitHub.json([]), FakeGitHub.json({}, 404), FakeGitHub.json([{ ...pull, number: 9, head: { ...pull.head, ref: "gone" } }]), FakeGitHub.json({}, 404));
     const query = (host: string, path: string, branch: string = "fix-bug"): BranchQuery => new BranchQuery(host, path, branch, null);
 
     const answers = [await signedOut.reads.readBranchPullRequestAsync(query("github.com", "octocat/hello-world"), signal)];
