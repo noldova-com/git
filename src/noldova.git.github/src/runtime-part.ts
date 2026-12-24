@@ -85,6 +85,9 @@ export class RuntimePart implements IRuntimePart {
         return Object.isNull(run) ? null : run.toJson();
       }
     });
+    context.registerMethod(GitHubNames.readRunDetailMethod, {
+      handleAsync: async request => (await reads.readRunDetailAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal))?.toJson() ?? null
+    });
     context.registerMethod(GitHubNames.readCommitMethod, {
       handleAsync: async request => {
         const commit: HostCommit | null = await reads.readCommitAsync(RuntimePart.read(request, HostActivityReference.fromJson), request.signal);

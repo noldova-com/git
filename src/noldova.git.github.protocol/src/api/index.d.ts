@@ -168,10 +168,19 @@ export declare class GitHubNames {
   /**
    * `git-github.readRun`: takes a `HostActivityReference` of kind `Run` as JSON and answers the GitHub Actions run as `HostRun` JSON: its workflow's
    * name, its state, its page, who started it with their avatar, its branch and commit, when it started and finished, and how many of its jobs
-   * failed and passed, from the first page of 100 jobs. Signed out, for another host, or for a run GitHub can't show, `null`; a 401 signs out
+   * failed and passed, from every page of its jobs. Signed out, for another host, or for a run GitHub can't show, `null`; a 401 signs out
    * with `Revoked` and fails with `Unauthorized`.
    */
   public static readonly readRunMethod: string;
+
+  /**
+   * `git-github.readRunDetail`: takes a `HostActivityReference` of kind `Run` as JSON and answers the GitHub Actions run as `HostRunDetail` JSON: the
+   * run as `readRun` answers it, its title, number and attempt, what started it, its pull request when GitHub names exactly one of the run's own
+   * repository, and every job of its newest attempt with its steps. Each call asks GitHub again, so a page can follow a run that goes on, and an
+   * answer GitHub says hasn't changed costs nothing of the account's limit. A job that has ended leaves no step running or waiting: one it was
+   * running counts as cancelled, one it never reached as skipped. It answers `null` and fails as `readRun` does.
+   */
+  public static readonly readRunDetailMethod: string;
 
   /**
    * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,

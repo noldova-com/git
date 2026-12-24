@@ -14,7 +14,7 @@ import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type
   HostComment, HostCommit, HostCommitComments, HostItem,
   HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
   HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
-  HostReviewRequest, HostReviewRequestList, HostRun, HostThread,
+  HostReviewRequest, HostReviewRequestList, HostRun, type HostRunDetail, HostThread,
   type PullRequestDraft, type PullRequestHeadsQuery, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
@@ -26,6 +26,7 @@ import type { RemoteUser } from "../models/remote-user.ts";
 import { ReviewSearchAnswer } from "../models/review-search-answer.ts";
 import { ReviewSearch } from "../models/review-search.ts";
 import { ReviewVerdict } from "../models/review-verdict.ts";
+import { RunAnswer } from "../models/run-answer.ts";
 import type { SignedInAccount } from "../models/signed-in-account.ts";
 import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
@@ -51,21 +52,12 @@ export class GitHubReads {
     return this.readItemAsync(reference, signal, true);
   }
 
-  public async readRunAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRun | null> {
-    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
-    const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
-    if (Object.isNull(repository) || Object.isNull(token))
-      return null;
-    const run: HostRun | null = await this.askAsync(token, async () => {
-      const [read, jobs] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(reference.id)), token, signal),
-        this.readRunJobsAsync(repository, reference.id, token, signal)]);
-      if (Object.isNull(read) || Object.isNull(jobs))
-        return null;
-      const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.actorField)), signal);
-      signal.throwIfAborted();
-      return GitHubApi.read(() => GitHubReads.runOf(reference, read, jobs, avatar));
-    });
-    return this.tokens.holds(token) ? run : null;
+  public readRunAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRun | null> {
+    return this.askRunAsync(reference, signal, false, t => t);
+  }
+
+  public readRunDetailAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRunDetail | null> {
+    return this.askRunAsync(reference, signal, true, (run, read, jobs, repository) => RunAnswer.detailOf(run, read, jobs, repository));
   }
 
   public async readCommitAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostCommit | null> {
@@ -299,6 +291,24 @@ export class GitHubReads {
     });
   }
 
+  private async askRunAsync<T>(reference: HostActivityReference, signal: AbortSignal, isFresh: boolean,
+    build: (run: HostRun, read: JsonReader, jobs: readonly JsonReader[], repository: GitHubRepository) => T): Promise<T | null> {
+    const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
+    const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (Object.isNull(repository) || Object.isNull(token))
+      return null;
+    const run: T | null = await this.askAsync(token, async () => {
+      const [read, jobs] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(reference.id)), token, signal, isFresh),
+        this.readRunJobsAsync(repository, reference.id, token, signal, isFresh)]);
+      if (Object.isNull(read) || Object.isNull(jobs))
+        return null;
+      const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.actorField)), signal);
+      signal.throwIfAborted();
+      return GitHubApi.read(() => build(GitHubReads.runOf(reference, read, jobs, avatar), read, jobs, repository));
+    });
+    return this.tokens.holds(token) ? run : null;
+  }
+
   private async readItemAsync(reference: HostReference, signal: AbortSignal, withAvatar: boolean): Promise<HostItem | null> {
     const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
     const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
@@ -360,10 +370,10 @@ export class GitHubReads {
     }
   }
 
-  private async readRunJobsAsync(repository: GitHubRepository, id: string, token: string, signal: AbortSignal): Promise<readonly JsonReader[] | null> {
+  private async readRunJobsAsync(repository: GitHubRepository, id: string, token: string, signal: AbortSignal, isFresh: boolean): Promise<readonly JsonReader[] | null> {
     const jobs: JsonReader[] = [];
     for (let page: number = 1; ; page++) {
-      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunJobsPath(id, page)), token, signal);
+      const answer: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunJobsPath(id, page)), token, signal, isFresh);
       if (Object.isNull(answer))
         return null;
       const total: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));

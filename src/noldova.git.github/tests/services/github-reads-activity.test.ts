@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { CheckState, HostActivityReference, HostCommit, HostPerson, HostRun, ReferenceKind } from "@noldova/git.hosting.protocol";
+import { CheckState, HostActivityReference, HostCommit, HostPerson, HostRun, type HostRunDetail, ReferenceKind } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { GitHubApi } from "../../src/services/github-api.ts";
@@ -37,6 +37,13 @@ const octocat: HostPerson = new HostPerson("octocat", avatar, "https://github.co
 
 function jobs(...states: readonly (readonly [string, string | null])[]): Response {
   return FakeGitHub.json({ total_count: states.length, jobs: states.map(([status, conclusion]) => ({ status, conclusion })) });
+}
+
+const detailed = { ...run, display_title: "Greet by name", run_number: 128, run_attempt: 1, event: "push", pull_requests: [] };
+
+function jobOf(id: number, conclusion: string | null): object {
+  const parts = { status: conclusion === null ? "in_progress" : "completed", conclusion, started_at: started, completed_at: conclusion === null ? null : updated };
+  return { ...parts, id, name: `Job ${id}`, html_url: `${runUrl}/job/${id}`, steps: [{ ...parts, number: 1, name: "Test" }] };
 }
 
 function image(): Response {
@@ -101,6 +108,35 @@ describe("GitHubReads, runs and commits", () => {
       [CheckState.Neutral, Date.parse(started), null, null], [CheckState.Failed, Date.parse(started), null, null]]);
   });
 
+  it("reads a run with its jobs and their steps, past the first hundred jobs too", async () => {
+    const rig = new Rig();
+    const first = Array.from({ length: 100 }, (_, t) => jobOf(t + 1, "success"));
+    rig.github.answer(FakeGitHub.json(detailed), FakeGitHub.json({ total_count: 101, jobs: first }), FakeGitHub.json({ total_count: 101, jobs: [jobOf(101, "failure")] }), image());
+
+    const read: HostRunDetail | null = await rig.reads.readRunDetailAsync(runReference, signal);
+
+    assert.deepEqual([read?.run.author, read?.run.failed, read?.run.passed, read?.title, read?.jobs.length, read?.jobs[100]?.id, read?.jobs[100]?.steps.map(t => t.name)],
+      [octocat, 1, 100, "Greet by name", 101, "101", ["Test"]]);
+    assert.deepEqual(rig.github.urls().slice(0, 3), ["https://api.github.com/repos/octocat/hello-world/actions/runs/30433642",
+      "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/jobs?per_page=100",
+      "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/jobs?per_page=100&page=2"]);
+  });
+
+  it("asks GitHub again for a run's jobs each time, naming the answers it has, while a link's read keeps its answer for a minute", async () => {
+    const rig = new Rig();
+    const running = { ...detailed, actor: null, status: "in_progress", conclusion: null };
+    rig.github.answer(FakeGitHub.json(running, 200, { ETag: "\"run\"" }), FakeGitHub.json({ total_count: 1, jobs: [jobOf(1, null)] }, 200, { ETag: "\"jobs\"" }),
+      new Response(null, { status: 304 }), FakeGitHub.json({ total_count: 1, jobs: [jobOf(1, "success")] }));
+
+    const states: (string | undefined)[] = [];
+    for (let index = 0; index < 2; index++)
+      states.push((await rig.reads.readRunDetailAsync(runReference, signal))?.jobs[0]?.state);
+    const link: HostRun | null = await rig.reads.readRunAsync(runReference, signal);
+
+    assert.deepEqual([states, link?.passed], [[CheckState.Running, CheckState.Succeeded], 1]);
+    assert.deepEqual(rig.github.requests.map(t => t.header("If-None-Match")), [null, null, "\"run\"", "\"jobs\""]);
+  });
+
   it("reads a commit with its message's first line, its author's account and avatar, and its counts", async () => {
     const rig = new Rig();
     rig.github.answer(FakeGitHub.json(commit), image());
@@ -147,6 +183,19 @@ describe("GitHubReads, runs and commits", () => {
       await rig.reads.readCommitAsync(commitReference, signal)];
 
     assert.deepEqual([answers, signedOut.github.requests.length, rig.github.requests.length], [[null, null, null, null, null, null, null], 0, 5]);
+  });
+
+  it("answers null for a run's detail when signed out, for another host and for a run GitHub can't show, and fails one it can't read as Unavailable", async () => {
+    const signedOut = new Rig(null);
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({}, 404), jobs(), FakeGitHub.json({ ...detailed, actor: null, run_number: null }), jobs());
+
+    const answers = [await signedOut.reads.readRunDetailAsync(runReference, signal),
+      await rig.reads.readRunDetailAsync(new HostActivityReference("git-gitlab", "octocat", "hello-world", ReferenceKind.Run, "1"), signal),
+      await rig.reads.readRunDetailAsync(runReference, signal)];
+    const failure: string | null = await rig.reads.readRunDetailAsync(runReference, signal).then(() => null, codeOf);
+
+    assert.deepEqual([answers, failure, signedOut.github.requests.length, rig.github.requests.length], [[null, null, null], FailureCode.Unavailable, 0, 4]);
   });
 
   it("answers null for a run or a commit read while the sign-in ends", async () => {

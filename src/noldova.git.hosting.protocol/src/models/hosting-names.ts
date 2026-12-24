@@ -23,6 +23,7 @@ export class HostingNames {
   public static readonly accountsChangedEvent: string = "accountsChanged";
   public static readonly readReferenceMethod: string = "readReference";
   public static readonly readRunMethod: string = "readRun";
+  public static readonly readRunDetailMethod: string = "readRunDetail";
   public static readonly readCommitMethod: string = "readCommit";
   public static readonly readBranchPullRequestMethod: string = "readBranchPullRequest";
   public static readonly readCommitPullRequestMethod: string = "readCommitPullRequest";

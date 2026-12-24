@@ -155,6 +155,14 @@ export class Resources {
   public static readonly runStartedAtField: string = "run_started_at";
   public static readonly updatedAtField: string = "updated_at";
   public static readonly jobsField: string = "jobs";
+  public static readonly stepsField: string = "steps";
+  public static readonly displayTitleField: string = "display_title";
+  public static readonly runNumberField: string = "run_number";
+  public static readonly runAttemptField: string = "run_attempt";
+  public static readonly eventField: string = "event";
+  public static readonly runPullRequestsField: string = "pull_requests";
+  public static readonly apiAddressField: string = "url";
+  public static readonly cancelledConclusion: string = "cancelled";
   public static readonly commitField: string = "commit";
   public static readonly messageField: string = "message";
   public static readonly dateField: string = "date";
@@ -491,6 +499,10 @@ export class Resources {
 
   public static formatRunPath(id: string): string {
     return `actions/runs/${id}`;
+  }
+
+  public static formatStepName(number: number): string {
+    return `Step ${number}`;
   }
 
   public static formatRunJobsPath(id: string, page: number): string {

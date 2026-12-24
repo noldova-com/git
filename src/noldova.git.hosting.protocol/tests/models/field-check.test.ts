@@ -70,6 +70,39 @@ describe("FieldCheck", () => {
       assert.throws(() => FieldCheck.requireCount(value, "comments"), argument("comments", "a whole number, zero or more"));
   });
 
+  it("takes a start and a finish time that are missing, or in order once finished, and refuses the rest", () => {
+    const refusal: string = "a finish time only once it has finished, no earlier than its start";
+    assert.doesNotThrow(() => FieldCheck.requireTimes(CheckState.Queued, null, null));
+    assert.doesNotThrow(() => FieldCheck.requireTimes(CheckState.Running, 1, null));
+    for (const state of [CheckState.Succeeded, CheckState.Failed, CheckState.Neutral]) {
+      assert.doesNotThrow(() => FieldCheck.requireTimes(state, 5, 5));
+      assert.doesNotThrow(() => FieldCheck.requireTimes(state, null, 1));
+      assert.doesNotThrow(() => FieldCheck.requireTimes(state, 1, null));
+      assert.throws(() => FieldCheck.requireTimes(state, 6, 5), argument("finishedAt", refusal));
+    }
+    for (const state of [CheckState.Queued, CheckState.Running])
+      assert.throws(() => FieldCheck.requireTimes(state, 1, 2), argument("finishedAt", refusal));
+    assert.throws(() => FieldCheck.requireTimes(CheckState.Running, 0, null), argument("startedAt", "a whole number above zero"));
+    assert.throws(() => FieldCheck.requireTimes(CheckState.Failed, null, 0), argument("finishedAt", "a whole number above zero"));
+  });
+
+  it("requires a job id that can stand in an address as it is", () => {
+    for (const value of ["159561235354", "0b1c2d3e-0000-4000-8000-123456789abc", "a".repeat(64)])
+      assert.doesNotThrow(() => FieldCheck.requireJobId(value, "id"));
+    for (const value of ["", "a".repeat(65), "1/2", "..", "1?x", "1 2", "1\n"])
+      assert.throws(() => FieldCheck.requireJobId(value, "id"), argument("id", "a job id, at most 64 letters, digits and '-'"));
+  });
+
+  it("takes what was cancelled only when it ended without a verdict", () => {
+    for (const state of Object.values(CheckState)) {
+      assert.doesNotThrow(() => FieldCheck.requireCancelled(false, state));
+      if (state === CheckState.Neutral)
+        assert.doesNotThrow(() => FieldCheck.requireCancelled(true, state));
+      else
+        assert.throws(() => FieldCheck.requireCancelled(true, state), argument("isCancelled", "false, since only what ended without a verdict can be cancelled"));
+    }
+  });
+
   it("requires a name and a path of a host's names, none of them '.' or '..'", () => {
     for (const value of ["hello-world", "a.b_c", "..."])
       assert.doesNotThrow(() => FieldCheck.requireName(value, "repository"));
