@@ -8,7 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import { ContentPadding, type IWindowPart, type IWindowPartContext, WindowException } from "@noldova/desktop.window";
+import { ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext, WindowException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostAccountList, type HostSignIn } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
@@ -46,6 +46,8 @@ export class GitHubWindowPart implements IWindowPart {
   }
 
   public async activateAsync(context: IWindowPartContext): Promise<void> {
+    context.registerDocument(new DocumentContribution(Resources.runDocument,
+      () => import("../components/github-run/github-run.component.ts").then(t => t.GitHubRunComponent), ContentPadding.None));
     const accounts = GitHubAccountList.of(context);
     const withdrawRows = GitHostRows.provide(context, { claims: (remote: GitRemote) => GitHubAccountList.claims(accounts(), remote), component: GitHubHostRowComponent });
     const pullRequests = new GitHubPullRequests(context);

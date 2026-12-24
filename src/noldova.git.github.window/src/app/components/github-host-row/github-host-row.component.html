@@ -47,7 +47,7 @@ LICENSE file in the root directory of this source tree.
                 <span class="material-symbols-rounded check-icon" aria-hidden="true">{{ checkIconOf(check) }}</span>
               }
               @if (check.url; as url) {
-                <button type="button" class="name" [nolTooltip]="check.name" [nolTooltipTruncated]="true" (click)="openAsync(url)">
+                <button type="button" class="name" [nolTooltip]="check.name" [nolTooltipTruncated]="true" (click)="openCheckAsync(check, url)">
                   <span class="text" data-truncates>{{ check.name }}</span>
                 </button>
               } @else {

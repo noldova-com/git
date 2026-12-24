@@ -220,4 +220,18 @@ describe("CheckPoll", () => {
 
     expect(reads).toEqual([0, 300_000, 320_000, 340_000, 360_000, 380_000]);
   });
+
+  it("follows a read for as long as its reader says so, and asks for a fresh one after the first", async () => {
+    let isPending = true;
+    poll.followWhile(async isFresh => {
+      reads.push(Date.now() - start);
+      fresh.push(isFresh);
+      return null;
+    }, () => isPending);
+    await vi.advanceTimersByTimeAsync(20_000);
+    isPending = false;
+    await vi.advanceTimersByTimeAsync(100_000);
+
+    expect([reads, fresh]).toEqual([[0, 20_000, 40_000], [false, true, true]]);
+  });
 });

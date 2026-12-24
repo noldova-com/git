@@ -18,6 +18,7 @@
       "git-github.searchRepositories", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit",
       "git-github.readBranch", "git-github.followPullRequests"],
     "events": ["git-github.signInChanged", "git-github.accountsChanged", "git-github.pullRequestsChanged", "git-github.livePullRequestsChanged"],
+    "documents": ["git-github.run"],
     "tools": ["git_github_read", "git_github_pr_checks", "git_github_pr_create"]
   }
 }

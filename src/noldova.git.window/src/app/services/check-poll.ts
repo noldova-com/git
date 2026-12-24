@@ -43,6 +43,13 @@ export class CheckPoll {
   }
 
   public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void {
+    this.followWhile(read, () => {
+      const answer: BranchPullRequest | null = shown();
+      return !Object.isNull(answer) && CheckPoll.isPending(answer);
+    });
+  }
+
+  public followWhile(read: (isFresh: boolean) => Promise<WindowException | null>, isPending: () => boolean): void {
     this.stop();
     const following = async (isFresh: boolean): Promise<void> => {
       this.readAt = Date.now();
@@ -61,8 +68,7 @@ export class CheckPoll {
       if (this.read !== following)
         return;
       this.limitedUntil = Object.isNull(failure) ? 0 : CheckPoll.limitedUntilOf(failure);
-      const answer: BranchPullRequest | null = shown();
-      if (!Object.isNull(answer) && CheckPoll.isPending(answer))
+      if (isPending())
         this.waitFor(Math.max(CheckPoll.delay(), this.limitedUntil - Date.now()));
       if (this.isMissed)
         this.refresh();

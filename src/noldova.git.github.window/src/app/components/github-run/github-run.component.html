@@ -1,0 +1,151 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (reference(); as reference) {
+  @if (isSignedOut()) {
+    <div class="notice" role="status">
+      <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.signedOutIcon }}</span>
+      <span class="notice-text">{{ resources.runSignedOut }}</span>
+      <button type="button" nol-button [variant]="secondary" (click)="signIn()">{{ resources.signInAction }}</button>
+    </div>
+  } @else if (detail(); as detail) {
+    @let job = jobOf(detail);
+    <article class="page" [attr.aria-label]="resources.formatRunTitle(detail.run.name, detail.number)">
+      <header class="head">
+        <div class="title-line">
+          <span class="state">
+            @if (detail.run.state === states.Running) {
+              <nol-spinner class="mark running" />
+            } @else {
+              <span class="material-symbols-rounded mark" aria-hidden="true" [class.failed]="detail.run.state === states.Failed"
+                [class.ok]="detail.run.state === states.Succeeded">{{ resources.checkIcons[detail.run.state] }}</span>
+            }
+            {{ labelOf(detail.run.state, detail.isCancelled) }}
+          </span>
+          <span class="run-number">{{ resources.formatRunNumber(detail.number) }}</span>
+          <h1 class="title" [nolTooltip]="detail.title" [nolTooltipTruncated]="true"><span class="cut" data-truncates>{{ detail.title }}</span></h1>
+          <button type="button" nol-button [variant]="secondary" class="open" (click)="openAsync(detail.run.url)">
+            <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.openIcon }}</span>{{ resources.openOnGitHub }}
+          </button>
+        </div>
+        <div class="meta">
+          <span>{{ detail.run.name }}</span>
+          @if (detail.pullRequest; as pull) {
+            <span><button type="button" class="link" (click)="openAsync(pullRequestPageOf(pull))">{{ resources.formatRunPullRequest(pull.number) }}</button></span>
+          }
+          @if (detail.run.branch; as branch) {
+            <span class="branch">{{ branch }}</span>
+          }
+          @if (detail.run.commit; as commit) {
+            <span class="commit muted">{{ commit.slice(0, resources.shortCommitLength) }}</span>
+          }
+          <span class="muted">{{ startedOf(detail) }}</span>
+          <span class="muted">{{ runElapsedOf(detail) }}</span>
+        </div>
+      </header>
+      <div class="body">
+        <section class="jobs" [attr.aria-label]="resources.jobsTitle">
+          <h2 class="caption">{{ resources.jobsTitle }}</h2>
+          <ul class="list">
+            @for (each of detail.jobs; track each.id) {
+              <li>
+                <button type="button" class="row job" [class.on]="each.id === job?.id" [attr.aria-current]="each.id === job?.id ? 'true' : null" (click)="pick(each)">
+                  @if (each.state === states.Running) {
+                    <nol-spinner class="mark running" />
+                  } @else {
+                    <span class="material-symbols-rounded mark" aria-hidden="true" [class.failed]="each.state === states.Failed"
+                      [class.ok]="each.state === states.Succeeded">{{ resources.checkIcons[each.state] }}</span>
+                  }
+                  <span class="name" [nolTooltip]="each.name" [nolTooltipTruncated]="true"><span class="cut" data-truncates>{{ each.name }}</span></span>
+                  <span class="hidden">{{ labelOf(each.state, each.isCancelled) }}</span>
+                  <span class="time">{{ elapsedOf(each) }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+        @if (job) {
+          <section class="steps" [attr.aria-label]="job.name">
+            <h2 class="caption">
+              @if (job.state === states.Running) {
+                <nol-spinner class="mark running" />
+              } @else {
+                <span class="material-symbols-rounded mark" aria-hidden="true" [class.failed]="job.state === states.Failed"
+                  [class.ok]="job.state === states.Succeeded">{{ resources.checkIcons[job.state] }}</span>
+              }
+              <span class="cut">{{ job.name }}</span>
+              <span class="time">{{ elapsedOf(job) }}</span>
+            </h2>
+            <ul class="list">
+              @for (step of job.steps; track step.number) {
+                <li>
+                  @if (canOpen(step)) {
+                    <button type="button" class="row step" [attr.aria-expanded]="steps().isOpen(job, step)" (click)="turn(job, step)">
+                      <span class="material-symbols-rounded fold" aria-hidden="true">{{ steps().isOpen(job, step) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+                      @if (step.state === states.Running) {
+                        <nol-spinner class="mark running" />
+                      } @else {
+                        <span class="material-symbols-rounded mark" aria-hidden="true" [class.failed]="step.state === states.Failed"
+                          [class.ok]="step.state === states.Succeeded">{{ resources.checkIcons[step.state] }}</span>
+                      }
+                      <span class="name" [nolTooltip]="step.name" [nolTooltipTruncated]="true"><span class="cut" data-truncates>{{ step.name }}</span></span>
+                      <span class="hidden">{{ labelOf(step.state, step.isCancelled) }}</span>
+                      <span class="time">{{ elapsedOf(step) }}</span>
+                    </button>
+                    @if (steps().isOpen(job, step)) {
+                      @if (step.state === states.Running) {
+                        <p class="note">{{ resources.logRunning }}</p>
+                      } @else {
+                        <nol-git-github-run-log class="log" [run]="reference" [job]="job.id" [step]="step.number" [label]="resources.formatLogLabel(step.name)"
+                          (opened)="openAsync(job.url ?? detail.run.url)" />
+                      }
+                    }
+                  } @else {
+                    <div class="row step">
+                      <span class="fold"></span>
+                      @if (step.state === states.Running) {
+                        <nol-spinner class="mark running" />
+                      } @else {
+                        <span class="material-symbols-rounded mark" aria-hidden="true" [class.failed]="step.state === states.Failed"
+                          [class.ok]="step.state === states.Succeeded">{{ resources.checkIcons[step.state] }}</span>
+                      }
+                      <span class="name" [nolTooltip]="step.name" [nolTooltipTruncated]="true"><span class="cut" data-truncates>{{ step.name }}</span></span>
+                      <span class="hidden">{{ labelOf(step.state, step.isCancelled) }}</span>
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    </article>
+  } @else if (hasFailed()) {
+    <div class="notice" role="alert">
+      <span class="material-symbols-rounded notice-mark failed" aria-hidden="true">{{ resources.failureIcon }}</span>
+      <span class="notice-text">{{ resources.runUnread }}</span>
+      <button type="button" nol-button [variant]="secondary" (click)="retry()">{{ resources.tryAgain }}</button>
+    </div>
+  } @else if (isMissing()) {
+    <div class="notice" role="status">
+      <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.notShownIcon }}</span>
+      <span class="notice-text">{{ notShownTo(reference) }}</span>
+      <button type="button" nol-button [variant]="secondary" (click)="openAsync(pageOf(reference))">{{ resources.openOnGitHub }}</button>
+    </div>
+  } @else {
+    <div class="notice" role="status">
+      <nol-spinner />
+      <span class="notice-text">{{ resources.runReading }}</span>
+    </div>
+  }
+} @else {
+  <div class="notice" role="status">
+    <span class="material-symbols-rounded notice-mark" aria-hidden="true">{{ resources.notShownIcon }}</span>
+    <span class="notice-text">{{ resources.runNotFound }}</span>
+  </div>
+}

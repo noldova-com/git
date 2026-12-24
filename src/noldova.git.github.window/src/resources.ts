@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CheckState, type HostAccount, ReferenceKind, type ReferenceState, SignInFailure } from "@noldova/git.hosting.protocol";
+import { CheckState, type HostAccount, ReferenceKind, type ReferenceState, SignInFailure, StepLogOutcome } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 export class Resources {
@@ -130,6 +130,42 @@ export class Resources {
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
   public static readonly gitHubRunIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
+  public static readonly runDocument: string = "git-github.run";
+  public static readonly openSettingsCommand: string = "desktop.openSettings";
+  public static readonly settingsPageArgument: string = "page";
+  public static readonly logLineSeparator: string = "\n";
+  public static readonly logBlockLines: number = 100;
+  public static readonly logWholeBlocks: number = 4;
+  public static readonly logLineHeight: number = 18;
+  public static readonly logLineSelector: string = ".line";
+  public static readonly logTextSelector: string = ".text";
+  public static readonly logLineData: string = "line";
+  public static readonly selectAllKey: string = "a";
+  public static readonly plainTextType: string = "text/plain";
+  public static readonly logReading: string = "Reading the log…";
+  public static readonly logUnread: string = "GitHub's log couldn't be read.";
+  public static readonly logRunning: string = "GitHub gives a step's log once the step has ended.";
+  public static readonly logNotes: Readonly<Record<StepLogOutcome, string | null>> = {
+    [StepLogOutcome.Read]: null,
+    [StepLogOutcome.End]: "The start of this log isn't shown.",
+    [StepLogOutcome.Missing]: "GitHub no longer has this step's log.",
+    [StepLogOutcome.TooLarge]: "This step wrote more than 4 MB. Its log opens on GitHub.",
+    [StepLogOutcome.Elsewhere]: "This step's log opens on GitHub."
+  };
+  public static readonly runReading: string = "Reading the run…";
+  public static readonly runSignedOut: string = "You're signed out of GitHub, so this run can't be read.";
+  public static readonly runUnread: string = "GitHub didn't answer.";
+  public static readonly runNotFound: string = "This tab names no run.";
+  public static readonly signedOutIcon: IconName = "account_circle";
+  public static readonly notShownIcon: IconName = "search_off";
+  public static readonly jobsTitle: string = "Jobs";
+  public static readonly expandedIcon: IconName = "keyboard_arrow_down";
+  public static readonly collapsedIcon: IconName = "chevron_right";
+  public static readonly cancelledLabel: string = "Cancelled";
+  public static readonly minuteTick: number = 60_000;
+  public static readonly hourMinutes: number = 60;
+  public static readonly dayHours: number = 24;
+  public static readonly runJobPattern: RegExp = /\/actions\/runs\/[1-9][0-9]*\/job\/([1-9][0-9]{0,19})\/?$/;
   public static readonly gitHubCommitPattern: RegExp = /^[0-9A-Fa-f]{7,40}$/;
   public static readonly gitHubTextCommitPattern: RegExp =
     /(?<![\w./@&-])[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}@)[A-Za-z0-9._-]{1,100}@[0-9A-Fa-f]{7,40}(?![\w-])/gu;
@@ -227,6 +263,61 @@ export class Resources {
 
   public static formatRemoteKey(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatRunNumber(number: number): string {
+    return `#${number}`;
+  }
+
+  public static formatRunTitle(name: string, number: number): string {
+    return `${name} #${number}`;
+  }
+
+  public static formatRunPullRequest(number: number): string {
+    return `Pull request #${number}`;
+  }
+
+  public static formatStarted(milliseconds: number, by: string | null): string {
+    const minutes: number = Math.floor(Math.max(0, milliseconds) / Resources.minuteTick);
+    const hours: number = Math.floor(minutes / Resources.hourMinutes);
+    const days: number = Math.floor(hours / Resources.dayHours);
+    const ago: string = days > 0 ? Resources.formatAgo(days, "day") : hours > 0 ? Resources.formatAgo(hours, "hour")
+      : minutes > 0 ? Resources.formatAgo(minutes, "minute") : "just now";
+    return Object.isNull(by) ? `started ${ago}` : `started ${ago} by ${by}`;
+  }
+
+  public static formatAgo(count: number, unit: string): string {
+    return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+  }
+
+  public static formatRunNotShown(login: string | undefined): string {
+    return `GitHub doesn't show this run to ${login ?? "your account"}. It may be deleted, or private.`;
+  }
+
+  public static formatElapsed(milliseconds: number): string {
+    const seconds: number = Math.floor(Math.max(0, milliseconds) / Resources.secondMilliseconds);
+    const minutes: number = Math.floor(seconds / Resources.minuteSeconds);
+    const hours: number = Math.floor(minutes / Resources.hourMinutes);
+    if (hours > 0)
+      return `${hours}h ${minutes % Resources.hourMinutes}m`;
+    return minutes > 0 ? `${minutes}m ${seconds % Resources.minuteSeconds}s` : `${seconds}s`;
+  }
+
+  public static formatRunElapsed(milliseconds: number, isOver: boolean): string {
+    const elapsed: string = Resources.formatElapsed(milliseconds);
+    return isOver ? `took ${elapsed}` : `${elapsed} so far`;
+  }
+
+  public static formatLogLabel(step: string): string {
+    return `Log of ${step}`;
+  }
+
+  public static formatRunInstance(host: string, owner: string, repository: string, id: string): string {
+    return `${host}/${owner}/${repository}/${id}`;
+  }
+
+  public static formatRunPage(host: string, owner: string, repository: string, id: string): string {
+    return `https://${host}/${owner}/${repository}/actions/runs/${id}`;
   }
 
   public static formatPullRequestTitle(number: number, title: string): string {
@@ -337,8 +428,12 @@ export class Resources {
     return `${Resources.gitHubReferenceProtocol}//${host}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
   }
 
+  public static formatGitHubPullAddress(host: string, owner: string, repository: string, number: number): string {
+    return `${Resources.formatGitHubRepositoryAddress(host, owner, repository)}/${Resources.gitHubPullSegment}/${number}`;
+  }
+
   public static formatGitHubPullFilesAddress(host: string, owner: string, repository: string, number: number): string {
-    return `${Resources.formatGitHubRepositoryAddress(host, owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
+    return `${Resources.formatGitHubPullAddress(host, owner, repository, number)}/${Resources.gitHubFilesSegment}`;
   }
 
   public static formatGitHubNewPullRequestAddress(host: string, path: string, source: string, target: string): string {

@@ -1246,6 +1246,33 @@ export declare class CheckPoll {
   public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
 
   /**
+   * Reads now as `follow` does, then again for as long as `isPending` says so after a read. A read that calls `stop` ends it, so the window's focus reads
+   * no more either.
+   * @param read Reads what the host shows, fresh when `isFresh` is true, and returns its failure, or null.
+   * @param isPending Returns whether what the host shows can still change.
+   * @example
+   * ```ts
+   * import { Component, signal } from "@angular/core";
+   * import { CheckState } from "@noldova/git.hosting.protocol";
+   * import { CheckPoll } from "@noldova/git.window";
+   *
+   * @Component({ selector: "nol-host-run", template: "" })
+   * export class HostRunComponent {
+   *   private readonly poll: CheckPoll = new CheckPoll();
+   *   private readonly state = signal<CheckState>(CheckState.Running);
+   *
+   *   public constructor() {
+   *     this.poll.followWhile(async isFresh => {
+   *       console.log(isFresh ? "read the run fresh" : "read the run");
+   *       return null;
+   *     }, () => this.state() === CheckState.Running);
+   *   }
+   * }
+   * ```
+   */
+  public followWhile(read: (isFresh: boolean) => Promise<WindowException | null>, isPending: () => boolean): void;
+
+  /**
    * Reads the pull request again, fresh, as when its host tells of a change: at once, or after a read that runs now, once the part is shown, and never before
    * a failure's `rateLimitedUntil`. Without a read to run it does nothing.
    */
