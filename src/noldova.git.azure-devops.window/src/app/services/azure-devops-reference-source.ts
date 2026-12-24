@@ -9,11 +9,10 @@
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, WindowException } from "@noldova/desktop.window";
+import type { IWindowPartContext } from "@noldova/desktop.window";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
-import { type HostAccountList, HostAvatar, HostChanges, type HostPerson, type HostReference, HostItem, HostPullRequestFiles, HostSignIn, HostWorkItem, PersonQuery, SignInState, WorkItemQuery }
-  from "@noldova/git.hosting.protocol";
-import { DiffScope, DiffScopeKind, DiffTotals, GitDiffParams, GitFolderParams, GitNames, type GitRemote, GitStatus } from "@noldova/git.protocol";
+import { type HostAccountList, type HostReference, HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
+import { GitFolderParams, GitNames, type GitRemote, GitStatus } from "@noldova/git.protocol";
 import type { ILinkReferenceSource, LinkReference, LinkReferenceMatch } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
@@ -22,16 +21,19 @@ import { AzureDevOpsReferenceRead } from "../models/azure-devops-reference-read.
 import { WorkItemsPlace } from "../models/work-items-place.ts";
 import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 import { AzureDevOpsHomeReferences } from "./azure-devops-home-references.ts";
-import { AzureDevOpsLocalFolder } from "./azure-devops-local-folder.ts";
 import { AzureDevOpsNoHomeReferences } from "./azure-devops-no-home-references.ts";
+import { AzureDevOpsReferenceAnswers } from "./azure-devops-reference-answers.ts";
 import { AzureDevOpsReferenceLinks } from "./azure-devops-reference-links.ts";
 import { AzureDevOpsReferenceLooks } from "./azure-devops-reference-looks.ts";
+import { AzureDevOpsReferenceRenewal } from "./azure-devops-reference-renewal.ts";
 
 export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private static readonly sources: WeakMap<IWindowPartContext, AzureDevOpsReferenceSource> = new WeakMap();
   private static readonly noHome: Signal<string | null> = signal(null).asReadonly();
 
   private readonly context: IWindowPartContext;
+  private readonly answers: AzureDevOpsReferenceAnswers;
+  private readonly renewal: AzureDevOpsReferenceRenewal;
   private readonly reads: Map<string, AzureDevOpsReferenceRead> = new Map();
   private readonly waiting: AzureDevOpsReferenceRead[] = [];
   private readonly homes: Map<string, WritableSignal<string | null>> = new Map();
@@ -50,6 +52,8 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
 
   private constructor(context: IWindowPartContext) {
     this.context = context;
+    this.answers = new AzureDevOpsReferenceAnswers(context);
+    this.renewal = new AzureDevOpsReferenceRenewal(context, this.reads, this.answers, t => this.linkOf(t));
     this.accounts = AzureDevOpsAccountList.of(context)();
     this.stopListening = [
       context.onEvent(AzureDevOpsNames.signInChangedEvent, t => this.follow(HostSignIn.fromJson(t).state)),
@@ -219,6 +223,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private stop(): void {
     for (const unfollow of this.stopListening)
       unfollow();
+    this.renewal.stop();
     this.isOff = true;
     this.follow(SignInState.SignedOut);
     this.reads.clear();
@@ -245,7 +250,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private async readAsync(read: AzureDevOpsReferenceRead, attempt: number): Promise<void> {
     this.running++;
     try {
-      read.show(attempt, await this.readItemAsync(read.link));
+      read.show(attempt, await this.answers.readAsync(read.link));
     }
     catch (error) {
       if (read.show(attempt, null))
@@ -255,54 +260,6 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
       this.running--;
       this.next();
     }
-  }
-
-  private async readItemAsync({ query, hasAction }: AzureDevOpsReferenceLink): Promise<LinkReference | null> {
-    if (query instanceof WorkItemQuery) {
-      const workItem = await this.context.requestAsync(AzureDevOpsNames.readWorkItemMethod, query.toJson());
-      if (Object.isNull(workItem))
-        return null;
-      const read = HostWorkItem.fromJson(workItem);
-      return AzureDevOpsReferenceLooks.workItemOf(read, await this.avatarOfAsync(read.organization, read.assignee), hasAction);
-    }
-    const item = await this.context.requestAsync(AzureDevOpsNames.readReferenceMethod, query.toJson());
-    if (Object.isNull(item))
-      return null;
-    const read = await this.countedLocallyAsync(HostItem.fromJson(item));
-    return AzureDevOpsReferenceLooks.pullRequestOf(read, await this.avatarOfAsync(read.reference.owner, read.author));
-  }
-
-  private async countedLocallyAsync(item: HostItem): Promise<HostItem> {
-    const { changes } = item;
-    if (Object.isNull(changes))
-      return item;
-    const folder: string | null = await AzureDevOpsLocalFolder.readAsync(this.context, item.url);
-    if (Object.isNull(folder))
-      return item;
-    let method: string = AzureDevOpsNames.readPullRequestChangesMethod;
-    try {
-      const files = HostPullRequestFiles.fromJson(await this.context.requestAsync(method, item.reference.toJson()));
-      if (Object.isNull(files.commonCommit) || Object.isNull(files.sourceCommit))
-        return item;
-      method = GitNames.diffTotalsMethod;
-      const totals = DiffTotals.fromJson(await this.context.requestAsync(method,
-        new GitDiffParams(folder, new DiffScope(DiffScopeKind.Range, files.commonCommit, files.sourceCommit)).toJson()));
-      return HostItem.fromJson({ ...item.toJson(),
-        [Resources.changesField]: new HostChanges(totals.added, totals.removed, totals.files, changes.headBranch, changes.baseBranch, changes.headCommit).toJson() });
-    }
-    catch (error) {
-      if (!(error instanceof WindowException))
-        throw error;
-      this.context.log(Resources.formatRequestFailed(method, String(error)));
-      return item;
-    }
-  }
-
-  private async avatarOfAsync(organization: string, person: HostPerson | null): Promise<string | null> {
-    if (Object.isNull(person) || !Object.isNull(person.avatar) || Resources.isGroupLogin(person.login))
-      return person?.avatar ?? null;
-    return this.context.requestAsync(AzureDevOpsNames.readPersonAvatarMethod, new PersonQuery(Resources.azureHost, organization, person.login).toJson())
-      .then(t => HostAvatar.fromJson(t).avatar, () => null);
   }
 
   private next(): void {

@@ -367,6 +367,7 @@ export class Resources {
   public static readonly relationsExpand: string = "Relations";
   public static readonly omitErrorPolicy: string = "Omit";
   public static readonly batchSize: number = 200;
+  public static readonly referenceBatch: number = 4;
   public static readonly pointsFields: readonly string[] = ["Microsoft.VSTS.Scheduling.StoryPoints", "Microsoft.VSTS.Scheduling.Effort",
     "Microsoft.VSTS.Scheduling.Size"];
   public static readonly remainingWorkField: string = "Microsoft.VSTS.Scheduling.RemainingWork";

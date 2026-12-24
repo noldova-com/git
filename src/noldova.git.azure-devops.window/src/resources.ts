@@ -200,6 +200,8 @@ export class Resources {
   public static readonly textNumberMark: string = "#";
   public static readonly iterationSeparator: string = "\\";
   public static readonly referenceReadLimit: number = 4;
+  public static readonly referenceRenewalInterval: number = 60_000;
+  public static readonly pullRequestRenewalLimit: number = 20;
   public static readonly referenceMemoryLimit: number = 500;
   public static readonly workItemLabel: string = "Work item";
   public static readonly pullRequestLabel: string = "Pull request";
@@ -695,6 +697,10 @@ export class Resources {
 
   public static formatCommitBase(head: string): string {
     return `From commit ${head.slice(0, Resources.shortCommitLength)}, and switches to it.`;
+  }
+
+  public static formatReferenceRenewalFailed(error: string): string {
+    return `Reading Azure DevOps references again failed, so they show as before: ${error}`;
   }
 
   public static formatReferenceReadFailed(error: string): string {
