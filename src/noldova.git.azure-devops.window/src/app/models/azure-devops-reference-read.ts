@@ -49,9 +49,12 @@ export class AzureDevOpsReferenceRead {
     return this.readAt + Resources.referenceRenewalInterval;
   }
 
-  public start(): number {
+  public showPending(): void {
     if (Object.isNull(this.shown()))
       this.shown.set(this.pending);
+  }
+
+  public start(): number {
     this.readAt = Date.now();
     this.hasOldCounts = false;
     return ++this.attempt;
