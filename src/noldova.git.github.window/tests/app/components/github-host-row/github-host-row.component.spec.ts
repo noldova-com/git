@@ -253,6 +253,20 @@ describe("GitHubHostRowComponent", () => {
     expect(page.logs).toEqual([`The GitHub module couldn't open ${pullRequest.url}: WindowFailure: The link was refused.`]);
   });
 
+  it("opens a job's check in the app, and one on another server on its own page", async () => {
+    const page = new Page();
+    const other: string = "https://ghe.example.com/example-owner/example-repository/actions/runs/7/job/8";
+    page.context.answer("openDocument", () => undefined);
+    page.context.answer("openLinkAsync", async () => undefined);
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, new BranchPullRequest(pullRequest,
+      [new HostCheck("Windows x64", CheckState.Failed, `${runs}4/job/5`), new HostCheck("Linux x64", CheckState.Succeeded, other)]).toJson());
+    await page.openAsync(signedIn);
+    await page.clickAsync("Windows x64");
+    await page.clickAsync("Linux x64");
+
+    expect([page.context.callsOf("openDocument"), page.links]).toEqual([[["git-github.run", "github.com/example-owner/example-repository/4", "Windows x64"]], [other]]);
+  });
+
   it("shows a pull request with no checks without a checks list", async () => {
     const page = new Page();
     page.requests.answer(GitHubNames.readBranchPullRequestMethod, new BranchPullRequest(pullRequest, []).toJson());

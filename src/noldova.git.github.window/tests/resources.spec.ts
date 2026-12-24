@@ -49,4 +49,15 @@ describe("The GitHub window part's Resources", () => {
       Resources.formatActivityKey(ReferenceKind.Run, "octocat", "hello-world", "30433642")])
       .toEqual(["1 failed", "2,186 passed", "https://github.com/octocat/hello-world/commit/6dcb09b", "octocat/hello-world Run 30433642"]);
   });
+
+  it("says how long ago a run started and who started it, and how long it took or runs", () => {
+    const minute: number = 60_000;
+
+    expect([0, minute, 59 * minute, 60 * minute, 47 * 60 * minute, -5].map(t => Resources.formatStarted(t, null)))
+      .toEqual(["started just now", "started 1 minute ago", "started 59 minutes ago", "started 1 hour ago", "started 1 day ago", "started just now"]);
+    expect([Resources.formatStarted(48 * 60 * minute, "monalisa"), Resources.formatStarted(120 * minute, "monalisa")])
+      .toEqual(["started 2 days ago by monalisa", "started 2 hours ago by monalisa"]);
+    expect([0, 59_999, minute, 552_000, 3_720_000, -5].map(t => Resources.formatElapsed(t))).toEqual(["0s", "59s", "1m 0s", "9m 12s", "1h 2m", "0s"]);
+    expect([Resources.formatRunElapsed(552_000, true), Resources.formatRunElapsed(363_000, false)]).toEqual(["took 9m 12s", "6m 3s so far"]);
+  });
 });

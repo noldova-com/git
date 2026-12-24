@@ -1,0 +1,61 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (hasFailed()) {
+  <div class="note" role="alert">
+    <span class="note-text">{{ resources.logUnread }}</span>
+    <button type="button" nol-button [variant]="secondary" (click)="retry()">{{ resources.tryAgain }}</button>
+  </div>
+} @else if (answer(); as answer) {
+  @if (resources.logNotes[answer.outcome]; as note) {
+    <div class="note" [class.above]="log() !== null">
+      <span class="note-text">{{ note }}</span>
+      @if (opensAt(answer.outcome)) {
+        <button type="button" nol-button [variant]="secondary" (click)="opened.emit()">{{ resources.openOnGitHub }}</button>
+      }
+    </div>
+  }
+  @if (log(); as log) {
+    @if (log.source; as source) {
+      <nol-virtual-list class="long" [label]="label()" [kind]="feed" [source]="source">
+        <ng-template [nolVirtualRow]="source" let-block>
+          @if (block === log.blocks.at(0)) {
+            <div class="edge"></div>
+          }
+          @for (line of block.lines; track $index) {
+            <div class="line" [attr.data-line]="line.index" [class.error]="line.isError" [class.unnumbered]="log.isEnd">
+              @if (line.number !== null) {
+                <span class="number" aria-hidden="true">{{ line.number }}</span>
+              }<span class="text">{{ line.text }}</span>
+            </div>
+          }
+          @if (block === log.blocks.at(-1)) {
+            <div class="edge"></div>
+          }
+        </ng-template>
+      </nol-virtual-list>
+    } @else {
+      <div class="whole" role="group" tabindex="0" [attr.aria-label]="label()">
+        @for (block of log.blocks; track block.key) {
+          @for (line of block.lines; track $index) {
+            <div class="line" [attr.data-line]="line.index" [class.error]="line.isError" [class.unnumbered]="log.isEnd">
+              @if (line.number !== null) {
+                <span class="number" aria-hidden="true">{{ line.number }}</span>
+              }<span class="text">{{ line.text }}</span>
+            </div>
+          }
+        }
+      </div>
+    }
+  }
+} @else {
+  <div class="note" role="status">
+    <nol-spinner />
+    <span class="note-text">{{ resources.logReading }}</span>
+  </div>
+}
