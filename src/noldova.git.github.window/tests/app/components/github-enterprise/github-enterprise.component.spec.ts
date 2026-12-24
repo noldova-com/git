@@ -151,7 +151,7 @@ describe("GitHubEnterpriseComponent", () => {
     await page.settleAsync();
 
     expect(waiting).toEqual(["GitHub Enterprise account",
-      "Your sign-in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
+      "Your sign-\u2060in is kept in the system's keyring, and it hasn't answered yet. It may be asking for your password.",
       "Waiting for the system's keyring", 0]);
     expect([page.texts("[role=status]"), page.element.querySelectorAll("input").length]).toEqual([[], 2]);
   });

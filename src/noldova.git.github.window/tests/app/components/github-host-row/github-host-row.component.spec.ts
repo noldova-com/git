@@ -334,7 +334,7 @@ describe("GitHubHostRowComponent", () => {
     page.context.raiseEvent(GitHubNames.signInChangedEvent, signedIn.toJson());
     await page.settleAsync();
 
-    expect(waiting).toEqual(["Waiting for the system's keyring, where your GitHub sign-in is kept.", 0, [GitHubNames.readSignInMethod]]);
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your GitHub sign-\u2060in is kept.", 0, [GitHubNames.readSignInMethod]]);
     expect(page.texts(".title")).toEqual(["#7 Sample pull request title"]);
   });
 

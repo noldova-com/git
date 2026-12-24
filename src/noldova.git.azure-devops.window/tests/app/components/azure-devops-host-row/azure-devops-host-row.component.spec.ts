@@ -338,7 +338,7 @@ describe("AzureDevOpsHostRowComponent", () => {
     page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, signedIn.toJson());
     await page.settleAsync();
 
-    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept." + boardsText, [AzureDevOpsNames.readSignInMethod]]);
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-\u2060in is kept." + boardsText, [AzureDevOpsNames.readSignInMethod]]);
     expect(page.texts(".title")).toEqual(["!7 Sample pull request title"]);
   });
 
@@ -351,7 +351,7 @@ describe("AzureDevOpsHostRowComponent", () => {
     AzureDevOpsAccountList.show(page.context, accountsOf([kim, "contoso"], [HostSignIn.signedOut(), "fabrikam"]));
     await page.settleAsync();
 
-    expect([waiting, page.text]).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept." + boardsText, fabrikamSignedOutText]);
+    expect([waiting, page.text]).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-\u2060in is kept." + boardsText, fabrikamSignedOutText]);
   });
 
   it("reads again when the branch or HEAD changes, and drops an answer for a branch it has left", async () => {

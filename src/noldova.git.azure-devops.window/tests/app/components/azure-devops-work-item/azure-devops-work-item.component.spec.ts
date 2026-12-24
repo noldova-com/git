@@ -374,7 +374,7 @@ describe("AzureDevOpsWorkItemComponent", () => {
         HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", "Mona Lisa", null, [])), "dev.azure.com/fabrikam")]));
       await Wait.until(() => expect(page.text).not.toContain("keyring"));
 
-      expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept.", []]);
+      expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-\u2060in is kept.", []]);
     });
 
   it("reads the work items again when an added account signs in or out, but not when only the first account's entry changes", async () => {

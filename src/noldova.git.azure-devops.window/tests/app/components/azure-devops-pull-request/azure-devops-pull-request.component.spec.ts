@@ -1048,7 +1048,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
       HostSignIn.signedIn(new HostAccount("monalisa@fabrikam.test", null, null, [])), "dev.azure.com/fabrikam")]));
     await page.untilAsync(() => !Object.isNull(page.query("article")));
 
-    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-in is kept.", 0, 0]);
+    expect(waiting).toEqual(["Waiting for the system's keyring, where your Azure DevOps sign-\u2060in is kept.", 0, 0]);
     expect(page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length).toBe(1);
   });
 

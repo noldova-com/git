@@ -39,6 +39,16 @@ export class SystemFixture {
     return shown === "visible" && pending === "hidden";
   }
 
+  public static linesOf(root: HTMLElement, selector: string, word: string): number {
+    const [text] = SystemFixture.find(root, selector).childNodes;
+    if (!(text instanceof Text))
+      throw new Error(`${selector} shows no text.`);
+    const range: Range = document.createRange();
+    range.setStart(text, text.data.indexOf(word));
+    range.setEnd(text, text.data.indexOf(word) + word.length);
+    return new Set([...range.getClientRects()].map(t => Math.round(t.top))).size;
+  }
+
   private static find(root: HTMLElement, selector: string): HTMLElement {
     const found: HTMLElement | null = root.querySelector<HTMLElement>(selector);
     if (Object.isNull(found))

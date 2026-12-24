@@ -361,6 +361,7 @@ describe("GitHubHostRowComponent in the kit's look", () => {
     const line = Number.parseFloat(getComputedStyle(find(root, ".notice-text")).lineHeight);
 
     expect(await SystemFixture.revealAsync(root, ".notice")).toBe(true);
+    expect(SystemFixture.linesOf(root, ".notice-text", "sign-\u2060in")).toBe(1);
     AppearanceFixture.expectPixels(spinner.left - card.left, px(0.625) + border);
     AppearanceFixture.expectPixels(spinner.top + spinner.height / 2, text.top + line / 2);
     expect(text.right).toBeLessThanOrEqual(card.right - px(0.625));
