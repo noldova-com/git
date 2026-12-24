@@ -54,8 +54,9 @@ class Rig {
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: string[] = [];
   public readonly keptChanges: (string | null)[] = [];
+  public readonly listed: (readonly string[])[] = [];
   public readonly accounts: AzureAccounts = new AzureAccounts(new AzureApi(this.azure.fetch), new EntraFlow(this.azure.fetch), this.secrets, this.appWindows,
-    this.log, (id, t) => this.change(id, t), () => this.keptChanges.push(this.accounts.list.notKept));
+    this.log, (id, t) => this.change(id, t), () => this.tell());
   private readonly waiters: CountWaiter[] = [];
 
   public keep(kept: readonly Kept[], picks: readonly AccountPick[] = []): void {
@@ -96,6 +97,13 @@ class Rig {
 
   public authorizationOf(organization: string, host: string | null = null, path: string | null = null): string | null {
     return this.accounts.tokenFor(organization, host, path)?.authorization ?? null;
+  }
+
+  private tell(): void {
+    const { notKept, accounts } = this.accounts.list;
+    this.listed.push(accounts.map(t => t.signIn.state));
+    if (notKept !== (this.keptChanges.at(-1) ?? null))
+      this.keptChanges.push(notKept);
   }
 
   private change(id: number, signIn: HostSignIn): void {
@@ -768,6 +776,69 @@ describe("AzureAccounts", () => {
     const parseFailure: unknown = await broken.accounts.restoreAsync().then(() => null, (t: unknown) => t);
 
     assert.deepEqual([readFailure, parseFailure, refusing.changes, broken.changes, FakeAzure.linesOf(refusing.log)], [unexpected, unexpected, ["1 SignedOut"], ["1 SignedOut"], []]);
+  });
+
+  it("waits for the keyring when only an added account is kept, and shows it before its own sign-in is read", async () => {
+    const rig = new Rig();
+    rig.keep([mona, hubot]);
+    rig.store.values.delete("git-azure-devops.signIn");
+    const index = rig.index();
+    const states = (): unknown => rig.accounts.list.accounts.map(t => [t.id, t.signIn.state]);
+    const release = rig.store.holdKeptReads();
+
+    rig.accounts.restore();
+    await rig.savedAsync();
+    const started = await rig.accounts.signInOf(1).signInWithTokenAsync("pat-octo", "northwind", signal);
+    const whileSilent = [started.state, states(), rig.changes.length, rig.listed.length];
+    rig.azure.answer(Answers.profileOf(hubot.login));
+    release();
+    await rig.changedAsync(3);
+    await rig.savedAsync();
+
+    assert.deepEqual(whileSilent, [SignInState.Restoring, [[1, SignInState.Restoring]], 0, 0]);
+    assert.deepEqual(rig.listed[0], [SignInState.Restoring, SignInState.Restoring]);
+    assert.deepEqual([states(), rig.entries(), rig.index()], [[[1, SignInState.SignedOut], [2, SignInState.SignedIn]],
+      [[1, null, null], [2, hubot.login, "dev.azure.com/contoso"]], index]);
+  });
+
+  it("waits with the first account, which isn't kept, until the app connects and the index is read", async () => {
+    const rig = new Rig();
+    rig.keep([mona, hubot]);
+    rig.store.values.delete("git-azure-devops.signIn");
+    let isConnected: boolean = false;
+    rig.secrets.answer("readAsync", name => name === "git-azure-devops.accounts" && !isConnected ? Promise.reject(KeptSecrets.failure(SecretFailureReason.NotConnected))
+      : Promise.resolve(rig.store.values.get(name) ?? null));
+
+    rig.accounts.restore();
+    await rig.savedAsync();
+    const unconnected = [rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.length];
+    isConnected = true;
+    rig.azure.answer(Answers.profileOf(hubot.login));
+    rig.appWindows.raiseChanged();
+    await rig.changedAsync(3);
+    await rig.savedAsync();
+
+    assert.deepEqual(unconnected, [[SignInState.Restoring], 0]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.filter(t => t.startsWith("1 "))],
+      [[SignInState.SignedOut, SignInState.SignedIn], ["1 SignedOut"]]);
+  });
+
+  it("keeps an added account in the list and the index when its read fails in a way nothing expects", async () => {
+    const rig = new Rig();
+    rig.keep([mona, hubot]);
+    rig.store.readFailure = new RangeError("Unexpected.");
+    rig.store.readFailureName = "git-azure-devops.account2";
+    rig.azure.answer(Answers.profileOf(mona.login));
+
+    rig.accounts.restore();
+    await rig.changedAsync(3);
+    await rig.savedAsync();
+    rig.accounts.pick(new AccountPick("dev.azure.com", "fabrikam/app/_git/app", 1));
+    await rig.savedAsync();
+
+    assert.deepEqual([rig.accounts.list.accounts.map(t => [t.id, t.signIn.state]), rig.accounts.signInOf(2).keptUnreadable],
+      [[[1, SignInState.SignedIn], [2, SignInState.SignedOut]], true]);
+    assert.deepEqual(rig.index(), { accounts: [{ id: 2, organization: null, login: null }], picks: [{ host: "dev.azure.com", path: "fabrikam/app/_git/app", account: 1 }] });
   });
 
   it("logs a restore that fails unexpectedly once a window connects", async () => {

@@ -88,6 +88,23 @@ describe("RuntimePart", () => {
     assert.deepEqual([part.isActive, github.requests.length, context.secrets.values.has("git-github.signIn")], [false, 0, true]);
   });
 
+  it("tells an agent that the keyring hasn't answered when only a second account is kept", async () => {
+    vi.stubGlobal("fetch", new FakeGitHub().fetch);
+    const part: RuntimePart = new RuntimePart();
+    const context: RuntimeContext = new RuntimeContext();
+    context.secrets.values.set("git-github.account2", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+    context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "octocat" }], picks: [] }));
+    context.secrets.holdKeptReads();
+
+    await context.activateAsync(part);
+    const outcome = await context.tools.openSession("chat-1", {}).callAsync("git_github_read", { owner: "octocat", repository: "hello-world", number: 1 });
+    const listed = await Calls.callAsync(context, "git-github.readAccounts");
+    await part.deactivateAsync();
+
+    assert.deepEqual(outcome instanceof ToolFailure ? [outcome.code, outcome.moduleCode] : null, [ToolFailureCode.Unavailable, "git-github.restoring"]);
+    assert.deepEqual(listed, { accounts: [{ id: 1, signIn: HostSignIn.restoring().toJson() }] });
+  });
+
   it("is active from its activation until its deactivation", async () => {
     const part: RuntimePart = new RuntimePart();
     const context: RuntimeContext = new RuntimeContext();

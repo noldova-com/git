@@ -28,6 +28,7 @@ interface IAccessFolders {
 interface IAccessAccounts {
   readonly first: IAccessSignIn;
   readonly restored: Promise<void>;
+  readonly isRestoring: boolean;
   accountForAsync(host: string, path: string, signal: AbortSignal, user?: RemoteUser | null): Promise<number | null>;
   signInOf(id: number): IAccessSignIn;
 }
@@ -57,17 +58,21 @@ export class GitHubAccess implements IGitHubAccess {
     const user: RemoteUser | null = Object.isNull(repository.folder) ? null
       : await this.folders.userOfAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
     const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal, user);
+    if (Object.isNull(id) && this.accounts.isRestoring)
+      return new GitHubAccessRefusal(Resources.accessRestoringReason);
     return GitHubAccess.answerOf(Object.isNull(id) ? this.accounts.first : this.accounts.signInOf(id));
   }
 
   private async waitForKeyringAsync(signal: AbortSignal): Promise<void> {
     const answered: AbortController = new AbortController();
     try {
-      await Promise.race([this.accounts.restored, timers.setTimeout(this.patience, undefined, { signal: AbortSignal.any([signal, answered.signal]) })]);
+      await Promise.race([this.accounts.restored,
+        timers.setTimeout(this.patience, undefined, { signal: AbortSignal.any([signal, answered.signal]) }).catch(() => undefined)]);
     }
     finally {
       answered.abort();
     }
+    signal.throwIfAborted();
   }
 
   private static answerOf(signIn: IAccessSignIn): GitHubAccessGrant | GitHubAccessRefusal {

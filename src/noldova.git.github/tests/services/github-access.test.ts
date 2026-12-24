@@ -62,6 +62,7 @@ class FakeAccounts {
   private readonly chosen: number | null;
   private readonly steps: string[];
   public readonly restored: Promise<void>;
+  public isRestoring: boolean = false;
 
   public constructor(first: IAccessSignIn, others: ReadonlyMap<number, IAccessSignIn>, chosen: number | null, steps: string[],
     restored: Promise<void> = Promise.resolve()) {
@@ -220,14 +221,29 @@ describe("GitHubAccess", () => {
     assert.deepEqual([kept, vi.getTimerCount()], [Array.from({ length: 2 }, () => new GitHubAccessGrant("gho_kept", "octocat")), 0]);
   });
 
-  it("stops waiting for the keyring once the call is aborted", async () => {
+  it("stops waiting for the keyring once the call is aborted, with the signal's own reason", async () => {
     const stop = new AbortController();
+    const reason = new RangeError("The call took too long.");
     const signIn = new FakeSignIn(HostSignIn.restoring(), null);
     const asked = new GitHubAccess(new FakeAccounts(signIn, new Map(), null, [], new Promise<void>(() => undefined)), new FakeFolders([])).accessAsync(stop.signal);
 
-    stop.abort();
+    stop.abort(reason);
 
-    await assert.rejects(asked, { name: "AbortError" });
+    await assert.rejects(asked, t => t === reason);
+  });
+
+  it("says that the keyring hasn't answered, not that nobody is signed in, while an account a repository may be read with is still being read", async () => {
+    const accounts = new FakeAccounts(new FakeSignIn(HostSignIn.signedOut(), null), new Map(), null, []);
+    const access = new GitHubAccess(accounts, new FakeFolders([]));
+
+    accounts.isRestoring = true;
+    const whileRead = await access.accessForAsync(REPOSITORY, signal);
+    accounts.isRestoring = false;
+    const afterwards = await access.accessForAsync(REPOSITORY, signal);
+
+    assert.deepEqual([whileRead, afterwards], [
+      new GitHubAccessRefusal("The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has."),
+      new GitHubAccessRefusal("Sign in to GitHub in Settings, GitHub.")]);
   });
 
   it("answers no token once the sign-in stops", async () => {

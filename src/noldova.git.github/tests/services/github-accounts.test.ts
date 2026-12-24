@@ -43,9 +43,10 @@ class Rig {
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly changes: string[] = [];
   public readonly keptChanges: (string | null)[] = [];
+  public readonly listed: (readonly string[])[] = [];
   public readonly accounts: GitHubAccounts = new GitHubAccounts(new GitHubDeviceFlow(this.github.fetch, new GitHubAvatars(this.github.fetch, new FakeModuleLog())),
     this.secrets, this.appWindows, this.log, new GitHubApi(this.github.fetch), (id, t) => this.change(id, t),
-    () => this.keptChanges.push(this.accounts.list.notKept));
+    () => this.tell());
   private readonly waiters: { readonly count: number; readonly resolve: () => void }[] = [];
 
   public keep(logins: readonly string[], picks: readonly AccountPick[] = []): void {
@@ -85,6 +86,13 @@ class Rig {
 
   public logins(): readonly (string | null)[] {
     return this.accounts.list.accounts.map(t => t.signIn.account?.login ?? null);
+  }
+
+  private tell(): void {
+    const { notKept, accounts } = this.accounts.list;
+    this.listed.push(accounts.map(t => t.signIn.state));
+    if (notKept !== (this.keptChanges.at(-1) ?? null))
+      this.keptChanges.push(notKept);
   }
 
   private change(id: number, signIn: HostSignIn): void {
@@ -134,6 +142,73 @@ describe("GitHubAccounts", () => {
 
     assert.deepEqual(whileSilent, [SignInState.Restoring, true, 0, 1, 0, 0]);
     assert.deepEqual([rig.logins(), rig.accounts.isRestoring, rig.index()], [["octocat", "hubot"], false, index]);
+  });
+
+  it.each([["another account", null], ["a GitHub Enterprise server", SERVER]])("waits for the keyring when only %s is kept, and shows it before its own sign-in is read",
+    async (_kept, server) => {
+      const rig = new Rig();
+      rig.keep(["octocat", "hubot"]);
+      rig.store.values.delete("git-github.signIn");
+      rig.store.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: server ?? "github.com", login: "hubot" }], picks: [] }));
+      const index = rig.index();
+      const states = (): unknown => [rig.accounts.isRestoring, rig.accounts.list.accounts.map(t => [t.id, t.place, t.signIn.state])];
+      const release = rig.store.holdKeptReads();
+
+      rig.accounts.restore();
+      await rig.savedAsync();
+      const started = await rig.accounts.first.startAsync();
+      const whileSilent = [started.state, states(), rig.changes.length, rig.listed.length];
+      rig.github.answer(userOf("hubot"));
+      release();
+      await rig.accounts.restored;
+      await rig.savedAsync();
+
+      assert.deepEqual(whileSilent, [SignInState.Restoring, [true, [[1, null, SignInState.Restoring]]], 0, 0]);
+      assert.deepEqual(rig.listed[0], [SignInState.Restoring, SignInState.Restoring]);
+      assert.deepEqual([states(), rig.logins(), rig.index()],
+        [[false, [[1, null, SignInState.SignedOut], [2, server, SignInState.SignedIn]]], [null, "hubot"], index]);
+    });
+
+  it("waits with the first account, which isn't kept, until the app connects and the index is read", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    rig.store.values.delete("git-github.signIn");
+    let isConnected: boolean = false;
+    rig.secrets.answer("readAsync", name => name === "git-github.accounts" && !isConnected ? Promise.reject(KeptSecrets.failure(SecretFailureReason.NotConnected))
+      : Promise.resolve(rig.store.values.get(name) ?? null));
+
+    rig.accounts.restore();
+    await rig.savedAsync();
+    const unconnected = [rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.length];
+    isConnected = true;
+    rig.github.answer(userOf("hubot"));
+    rig.appWindows.raiseChanged();
+    await rig.changedAsync(3);
+    await rig.savedAsync();
+
+    assert.deepEqual(unconnected, [[SignInState.Restoring], 0]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.signIn.state), rig.changes.filter(t => t.startsWith("1 "))],
+      [[SignInState.SignedOut, SignInState.SignedIn], ["1 SignedOut"]]);
+  });
+
+  it("keeps an added account in the list and the index when its read fails in a way nothing expects", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const index = rig.index();
+    const unexpected = new RangeError("Unexpected.");
+    rig.secrets.answer("readAsync", name => name === "git-github.account2" ? Promise.reject(unexpected) : Promise.resolve(rig.store.values.get(name) ?? null));
+    rig.github.answer(userOf("octocat"));
+
+    rig.accounts.restore();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+    await rig.accounts.pickAsync(new AccountPick("github.com", REPOSITORY, 1), new AbortController().signal);
+    await rig.savedAsync();
+
+    assert.deepEqual([rig.accounts.list.accounts.map(t => [t.id, t.signIn.state]), rig.accounts.signInOf(2).keptUnreadable],
+      [[[1, SignInState.SignedIn], [2, SignInState.SignedOut]], true]);
+    assert.deepEqual([index, rig.index()], [{ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] },
+      { accounts: [{ id: 2, host: "github.com", login: null }], picks: [{ host: "github.com", path: REPOSITORY, account: 1 }] }]);
   });
 
   it("writes no index while an account it names is still being read, and all of it once that is read", async () => {

@@ -616,14 +616,14 @@ describe("GitHubSignIn", () => {
       [HostSignIn.signedOut(), true, 0, ["The kept GitHub sign-in couldn't be read from this computer's secrets: The secret call failed."]]);
   });
 
-  it("passes on a read of the kept sign-in that fails other than as the secrets' failure, counting nothing as unreadable", async () => {
+  it("passes on a read of the kept sign-in that fails other than as the secrets' failure, counting the sign-in as unreadable", async () => {
     const rig = new Rig();
     const unexpected = new RangeError("Unexpected.");
     rig.store.readFailure = unexpected;
 
     const error: unknown = await rig.signIn.restoreAsync().then(() => null, (t: unknown) => t);
 
-    assert.deepEqual([error, rig.signIn.current, rig.signIn.keptUnreadable, rig.changes, linesOf(rig.log)], [unexpected, HostSignIn.signedOut(), false, [HostSignIn.signedOut()], []]);
+    assert.deepEqual([error, rig.signIn.current, rig.signIn.keptUnreadable, rig.changes, linesOf(rig.log)], [unexpected, HostSignIn.signedOut(), true, [HostSignIn.signedOut()], []]);
   });
 
   it("does nothing with a kept sign-in whose read ends after it was disposed", async () => {

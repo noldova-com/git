@@ -34,7 +34,7 @@ export class AzureAccounts implements IAzureTokens {
   private readonly appWindows: IAppWindows;
   private readonly log: IModuleLog;
   private readonly changed: (id: number, signIn: HostSignIn) => void;
-  private readonly keptChanged: () => void;
+  private readonly listChanged: () => void;
   private readonly entries: Map<number, AzureSignIn> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
@@ -44,19 +44,20 @@ export class AzureAccounts implements IAzureTokens {
   private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
+  private readonly indexAnswered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
 
   public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog,
-    changed: (id: number, signIn: HostSignIn) => void, keptChanged: () => void) {
+    changed: (id: number, signIn: HostSignIn) => void, listChanged: () => void) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.changed = changed;
-    this.keptChanged = keptChanged;
+    this.listChanged = listChanged;
     this.entries.set(AzureAccounts.firstId, this.make(AzureAccounts.firstId));
   }
 
@@ -184,7 +185,8 @@ export class AzureAccounts implements IAzureTokens {
   private make(id: number): AzureSignIn {
     const first: boolean = id === AzureAccounts.firstId;
     return new AzureSignIn(this.api, this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t),
-      first ? Resources.signInSecret : Resources.formatAccountSecret(id), first ? Resources.microsoftSignInSecret : Resources.formatMicrosoftAccountSecret(id));
+      first ? Resources.signInSecret : Resources.formatAccountSecret(id), first ? Resources.microsoftSignInSecret : Resources.formatMicrosoftAccountSecret(id),
+      first ? this.indexAnswered.promise : null);
   }
 
   private onChanged(id: number, signIn: HostSignIn): void {
@@ -229,8 +231,19 @@ export class AzureAccounts implements IAzureTokens {
   }
 
   private async restoreAddedAsync(): Promise<void> {
+    let restored: Promise<void> = Promise.resolve();
     this.reading = this.readKeptAsync();
-    const kept: KeptAccounts | null = await this.reading;
+    try {
+      restored = this.restoreKeptAsync(await this.reading);
+    }
+    finally {
+      if (Object.isNull(this.unfollowWindows))
+        this.indexAnswered.resolve();
+    }
+    await restored;
+  }
+
+  private async restoreKeptAsync(kept: KeptAccounts | null): Promise<void> {
     if (Object.isNull(kept) || this.stopped)
       return;
     for (const account of kept.accounts) {
@@ -238,7 +251,10 @@ export class AzureAccounts implements IAzureTokens {
         this.entries.set(account.id, this.make(account.id));
     }
     this.picks = kept.picks;
-    await Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+    const restored: Promise<void[]> = Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+    if (kept.accounts.length > 0)
+      this.listChanged();
+    await restored;
   }
 
   private async readKeptAsync(): Promise<KeptAccounts | null> {
@@ -321,7 +337,7 @@ export class AzureAccounts implements IAzureTokens {
     if (this.stopped || this.notKept === notKept)
       return;
     this.notKept = notKept;
-    this.keptChanged();
+    this.listChanged();
   }
 
   private static keyOfAccount(signIn: HostSignIn, place: string | null): string | null {

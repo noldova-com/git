@@ -36,7 +36,7 @@ export class GitHubAccounts implements IGitHubTokens {
   private readonly log: IModuleLog;
   private readonly api: GitHubApi;
   private readonly changed: (id: number, signIn: HostSignIn) => void;
-  private readonly keptChanged: () => void;
+  private readonly listChanged: () => void;
   private readonly entries: Map<number, GitHubSignIn> = new Map();
   private readonly found: Map<string, Promise<number>> = new Map();
   private readonly users: Map<string, string> = new Map();
@@ -48,20 +48,21 @@ export class GitHubAccounts implements IGitHubTokens {
   private saves: number = 0;
   private isIndexRead: boolean = false;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
+  private readonly indexAnswered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private restoring: Promise<void> = Promise.resolve();
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
 
   public constructor(flow: GitHubDeviceFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, api: GitHubApi,
-    changed: (id: number, signIn: HostSignIn) => void, keptChanged: () => void) {
+    changed: (id: number, signIn: HostSignIn) => void, listChanged: () => void) {
     this.flow = flow;
     this.secrets = secrets;
     this.appWindows = appWindows;
     this.log = log;
     this.api = api;
     this.changed = changed;
-    this.keptChanged = keptChanged;
+    this.listChanged = listChanged;
     this.entries.set(GitHubAccounts.firstId, this.make(GitHubAccounts.firstId));
   }
 
@@ -75,7 +76,7 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   public get isRestoring(): boolean {
-    return this.first.current.state === SignInState.Restoring;
+    return [...this.entries.values()].some(t => t.current.state === SignInState.Restoring);
   }
 
   public get signedIn(): readonly SignedInAccount[] {
@@ -248,8 +249,9 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   private make(id: number, host: string = Resources.host): GitHubSignIn {
-    const secret: string = id === GitHubAccounts.firstId ? Resources.signInSecret : Resources.formatAccountSecret(id);
-    return new GitHubSignIn(this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t), secret, host);
+    const first: boolean = id === GitHubAccounts.firstId;
+    return new GitHubSignIn(this.flow, this.secrets, this.appWindows, this.log, t => this.onChanged(id, t),
+      first ? Resources.signInSecret : Resources.formatAccountSecret(id), host, first ? this.indexAnswered.promise : null);
   }
 
   private async readTokenAsync(host: string, token: string, signal: AbortSignal): Promise<AccountRead> {
@@ -335,8 +337,19 @@ export class GitHubAccounts implements IGitHubTokens {
   }
 
   private async restoreAddedAsync(): Promise<void> {
+    let restored: Promise<void> = Promise.resolve();
     this.reading = this.readKeptAsync();
-    const kept: KeptAccounts | null = await this.reading;
+    try {
+      restored = this.restoreKeptAsync(await this.reading);
+    }
+    finally {
+      if (Object.isNull(this.unfollowWindows))
+        this.indexAnswered.resolve();
+    }
+    await restored;
+  }
+
+  private async restoreKeptAsync(kept: KeptAccounts | null): Promise<void> {
     if (Object.isNull(kept) || this.stopped)
       return;
     for (const account of kept.accounts) {
@@ -344,7 +357,10 @@ export class GitHubAccounts implements IGitHubTokens {
         this.entries.set(account.id, this.make(account.id, account.host));
     }
     this.picks = kept.picks;
-    await Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+    const restored: Promise<void[]> = Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
+    if (kept.accounts.length > 0)
+      this.listChanged();
+    await restored;
   }
 
   private async readKeptAsync(): Promise<KeptAccounts | null> {
@@ -394,7 +410,7 @@ export class GitHubAccounts implements IGitHubTokens {
         accounts.push(new KeptAccount(id, signIn.host, login));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
-    if (this.stopped || !this.isIndexRead || [...this.entries.values()].some(t => t.current.state === SignInState.Restoring))
+    if (this.stopped || !this.isIndexRead || this.isRestoring)
       return;
     if (value === this.kept || (Object.isNull(this.kept) && accounts.length === 0 && this.picks.length === 0)) {
       if (this.kept === this.saved)
@@ -427,7 +443,7 @@ export class GitHubAccounts implements IGitHubTokens {
     if (this.stopped || this.notKept === notKept)
       return;
     this.notKept = notKept;
-    this.keptChanged();
+    this.listChanged();
   }
 
   private static loginOf(signIn: HostSignIn): string | null {

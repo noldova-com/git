@@ -33,6 +33,7 @@ export class AzureSignIn {
   private readonly changed: (signIn: HostSignIn) => void;
   private readonly tokenSecret: string;
   private readonly microsoftSecret: string;
+  private readonly others: Promise<void> | null;
   private readonly stopped: AbortController = new AbortController();
   private signIn: HostSignIn = HostSignIn.signedOut();
   private unfollowWindows: (() => void) | null = null;
@@ -47,7 +48,8 @@ export class AzureSignIn {
   private unreadable: boolean = false;
 
   public constructor(api: AzureApi, flow: EntraFlow, secrets: IModuleSecrets, appWindows: IAppWindows, log: IModuleLog, changed: (signIn: HostSignIn) => void,
-    tokenSecret: string = Resources.signInSecret, microsoftSecret: string = Resources.microsoftSignInSecret) {
+    tokenSecret: string = Resources.signInSecret, microsoftSecret: string = Resources.microsoftSignInSecret,
+    others: Promise<void> | null = null) {
     this.api = api;
     this.flow = flow;
     this.secrets = secrets;
@@ -56,6 +58,7 @@ export class AzureSignIn {
     this.changed = changed;
     this.tokenSecret = tokenSecret;
     this.microsoftSecret = microsoftSecret;
+    this.others = others;
   }
 
   public get current(): HostSignIn {
@@ -91,7 +94,9 @@ export class AzureSignIn {
       await this.readKeptAsync();
     }
     finally {
-      if (this.signIn.state === SignInState.Restoring && Object.isNull(this.unfollowWindows))
+      if (this.isNoneKept)
+        await this.others;
+      if (this.isNoneKept)
         this.set(HostSignIn.signedOut());
     }
   }
@@ -310,6 +315,10 @@ export class AzureSignIn {
     await this.checkAsync(token, organization, generation);
   }
 
+  private get isNoneKept(): boolean {
+    return this.signIn.state === SignInState.Restoring && Object.isNull(this.unfollowWindows);
+  }
+
   private async readKeptAsync(): Promise<void> {
     let kept: string | null;
     try {
@@ -318,8 +327,10 @@ export class AzureSignIn {
     catch (error) {
       if (this.stopped.signal.aborted)
         return;
-      if (!(error instanceof MethodFailureException))
+      if (!(error instanceof MethodFailureException)) {
+        this.unreadable = true;
         throw error;
+      }
       if (SecretFailures.reasonOf(error.failure) !== SecretFailureReason.NotConnected) {
         this.unreadable = true;
         this.log.write(Resources.formatKeptSignInUnread(error.failure.message));
