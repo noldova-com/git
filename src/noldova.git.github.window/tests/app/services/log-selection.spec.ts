@@ -27,16 +27,12 @@ class SelectedLog {
   public readonly before: HTMLElement = document.createElement("p");
   public readonly after: HTMLElement = document.createElement("p");
 
-  public constructor(...texts: string[]) {
-    this.requests.answer(GitHubNames.readStepLogMethod, ...texts.map(t => new HostStepLog(StepLogOutcome.Read, t).toJson()));
+  public constructor(...texts: (string | HostStepLog)[]) {
+    this.requests.answer(GitHubNames.readStepLogMethod, ...texts.map(t => (t instanceof HostStepLog ? t : new HostStepLog(StepLogOutcome.Read, t)).toJson()));
     if (texts.length === 0)
       this.requests.hold(GitHubNames.readStepLogMethod);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }] });
-    this.fixture = TestBed.createComponent(GitHubRunLogComponent);
-    this.fixture.componentRef.setInput("run", RunSamples.reference);
-    this.fixture.componentRef.setInput("job", "3");
-    this.fixture.componentRef.setInput("step", 1);
-    this.fixture.componentRef.setInput("label", "Log of Test");
+    this.fixture = SelectedLog.create(1);
     this.before.className = "beside";
     this.after.className = "beside";
     this.before.textContent = "Before the log";
@@ -47,10 +43,7 @@ class SelectedLog {
   }
 
   public get element(): HTMLElement {
-    const element: unknown = this.fixture.nativeElement;
-    if (!(element instanceof HTMLElement))
-      throw new Error("The log has no element.");
-    return element;
+    return SelectedLog.elementOf(this.fixture);
   }
 
   public get drawn(): readonly number[] {
@@ -66,6 +59,19 @@ class SelectedLog {
     this.fixture.detectChanges();
     await this.fixture.whenStable();
     return this;
+  }
+
+  public async addNextAsync(): Promise<HTMLElement> {
+    this.element.removeAttribute("id");
+    const next: ComponentFixture<GitHubRunLogComponent> = SelectedLog.create(2);
+    const end: HTMLElement = document.createElement("p");
+    end.className = "beside";
+    end.textContent = "The page's end";
+    this.after.after(SelectedLog.elementOf(next), end);
+    next.autoDetectChanges();
+    await next.whenStable();
+    await this.settleAsync();
+    return end;
   }
 
   public async showStepAsync(step: number): Promise<void> {
@@ -151,6 +157,22 @@ class SelectedLog {
     return copied;
   }
 
+  private static create(step: number): ComponentFixture<GitHubRunLogComponent> {
+    const fixture: ComponentFixture<GitHubRunLogComponent> = TestBed.createComponent(GitHubRunLogComponent);
+    fixture.componentRef.setInput("run", RunSamples.reference);
+    fixture.componentRef.setInput("job", "3");
+    fixture.componentRef.setInput("step", step);
+    fixture.componentRef.setInput("label", "Log of Test");
+    return fixture;
+  }
+
+  private static elementOf(fixture: ComponentFixture<GitHubRunLogComponent>): HTMLElement {
+    const element: unknown = fixture.nativeElement;
+    if (!(element instanceof HTMLElement))
+      throw new Error("The log has no element.");
+    return element;
+  }
+
   private async nextAsync(type: string): Promise<void> {
     await new Promise(resolve => document.addEventListener(type, resolve, { capture: true, once: true }));
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -174,7 +196,7 @@ describe("LogSelection", () => {
     expect(document.getSelection()?.toString()).toContain("line 2999");
   });
 
-  it("copies every line, the empty ones too, after the menu's Select All with the focus in the log, and leaves the page's own alone", async () => {
+  it("copies every line, the empty ones too, after the menu's Select All with the focus in the log, and the page's text around them without it", async () => {
     const log: SelectedLog = await new SelectedLog("one\n\nthree\n").settleAsync();
     document.execCommand("selectAll");
     await new Promise(resolve => requestAnimationFrame(resolve));
@@ -185,7 +207,7 @@ describe("LogSelection", () => {
     document.execCommand("selectAll");
     await vi.waitFor(() => expect(log.copy()).toBe("one\n\nthree\n"));
 
-    expect([unfocused, document.getSelection()?.toString().includes("Before the log")]).toEqual([null, false]);
+    expect([unfocused, document.getSelection()?.toString().includes("Before the log")]).toEqual(["Before the log\none\n\nthree\n\nAfter the log", false]);
   });
 
   it("leaves other keys, and a log that isn't there yet, to the page", async () => {
@@ -264,7 +286,7 @@ describe("LogSelection", () => {
     expect(copied).toEqual(["st\nsecond\nth", "eco", "eco", "first\n"]);
   });
 
-  it("ends at the log's edge when a drag leaves it, and leaves one that began outside or between the lines to the page", async () => {
+  it("ends at the log's edge when a drag leaves it, and leaves one that began between the lines to the page", async () => {
     const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
     const copied: (string | null)[] = [];
     await log.dragAsync(log.list, 0, log.text(1), 2);
@@ -278,7 +300,7 @@ describe("LogSelection", () => {
     await log.dragAsync(log.text(1), 2, log.list, 0);
     copied.push(log.copy());
 
-    expect(copied).toEqual([null, "cond\nthird", "first\nse", null, null]);
+    expect(copied).toEqual([null, "cond\nthird", "first\nse", "Before the log\nfirst\nse", null]);
   });
 
   it("goes on from where it began with Shift, starts anew without, and isn't touched by another button", async () => {
@@ -439,5 +461,103 @@ describe("LogSelection", () => {
     await log.showStepAsync(2);
 
     expect([isLeft, first, log.find(".text").textContent, log.copy()]).toEqual([true, "first\nsecond", "other", null]);
+  });
+
+  it("copies every line of a long log from its top to a real drag's end that began above it, also once other lines are drawn", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    log.element.scrollIntoView({ block: "center" });
+    await mouse.moveAsync(log.before, 30, 8);
+    await mouse.pressAsync();
+    await mouse.moveAsync(log.list, 100, 40);
+    await mouse.moveAsync(log.list, 101, log.list.clientHeight / 2);
+    await mouse.releaseAsync();
+    const copied: (string | null)[] = [log.browserCopy()];
+    const isDrawn: boolean = log.drawn.includes(1_000);
+    await log.scrollUntilAsync(() => 0, () => log.list.scrollTop === 0 && log.drawn.includes(12));
+    copied.push(log.browserCopy());
+    const lines: string[] = (copied[0] ?? "").split("\n");
+    const last: number = lines.length - 2;
+
+    expect([isDrawn, last > 2_900, copied[1] === copied[0]]).toEqual([false, true, true]);
+    expect([lines[0] !== "" && "Before the log".endsWith(lines[0] ?? "?"), long[last]?.startsWith(lines.at(-1) ?? "?")]).toEqual([true, true]);
+    expect(lines.slice(1, -1)).toEqual(long.slice(0, last));
+  });
+
+  it("copies every line of a long log to its end from a real drag upwards that began below it, also once other lines are drawn", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    const mouse: RealMouse = new RealMouse();
+    log.element.scrollIntoView({ block: "center" });
+    await log.scrollUntilAsync(() => 0, () => log.list.scrollTop === 0 && log.drawn.includes(12));
+    await mouse.moveAsync(log.after, 30, 8);
+    await mouse.pressAsync();
+    await mouse.moveAsync(log.list, 100, log.list.clientHeight - 40);
+    await mouse.moveAsync(log.list, 60, 40);
+    await mouse.releaseAsync();
+    const copied: (string | null)[] = [log.browserCopy()];
+    const isDrawn: boolean = log.drawn.includes(2_000);
+    await log.scrollUntilAsync(() => log.list.scrollHeight, () => log.drawn.includes(2_999));
+    copied.push(log.browserCopy());
+    const lines: string[] = (copied[0] ?? "").split("\n");
+    const first: number = 3_000 - (lines.length - 1);
+
+    expect([isDrawn, first < 100, copied[1] === copied[0]]).toEqual([false, true, true]);
+    expect([long[first]?.endsWith(lines[0] ?? "?"), lines.at(-1) !== "" && "After the log".startsWith(lines.at(-1) ?? "?")]).toEqual([true, true]);
+    expect(lines.slice(1, -1)).toEqual(long.slice(first + 1));
+  });
+
+  it("copies the page's text and every line of each log a selection runs through, both ways, and leaves the selection as it was", async () => {
+    const log: SelectedLog = await new SelectedLog(long.join("\n"), "one\ntwo").settleAsync();
+    const last: HTMLElement = await log.addNextAsync();
+    const copied: (string | null)[] = [];
+    const kept: (boolean | undefined)[] = [];
+    const [above] = log.before.childNodes;
+    const [below] = last.childNodes;
+    if (Object.isUndefined(above) || Object.isUndefined(below))
+      throw new Error("The page has no text.");
+    for (const from of [above, below]) {
+      const to: Node = from === above ? below : above;
+      await log.selectAsync(from, 3, to, 3);
+      copied.push(log.browserCopy());
+      const selection: Selection | null = document.getSelection();
+      kept.push(selection?.anchorNode === from && selection.focusNode === to && selection.anchorOffset === 3);
+    }
+    await log.selectAsync(log.after, 0, log.after, 1);
+    copied.push(log.browserCopy());
+
+    expect(kept).toEqual([true, true]);
+    const whole: string = ["ore the log", ...long, "After the log", "one", "two", "The"].join("\n");
+    expect(copied).toEqual([whole, whole, null]);
+  });
+
+  it("copies the note above a log's end with the lines, and ends at the first line when a drag leaves the lines for the note", async () => {
+    const log: SelectedLog = await new SelectedLog(new HostStepLog(StepLogOutcome.End, long.join("\n"))).settleAsync();
+    const [note] = log.find(".note-text").childNodes;
+    if (Object.isUndefined(note))
+      throw new Error("The note has no text.");
+    await log.dragAsync(note, 0, log.text(2_998), 4);
+    const copied: (string | null)[] = [log.copy()];
+    await log.dragAsync(log.text(2_998), 4, note, 0);
+    copied.push(log.copy());
+
+    const lines: string = [...long.slice(0, 2_998), "line"].join("\n");
+
+    expect([copied[0]?.startsWith(`${note.textContent?.trim()}\n`), copied[0]?.endsWith(`\n${lines}`), copied[1]]).toEqual([true, true, lines]);
+  });
+
+  it("keeps a page's selection at the last line it reached while the browser's end falls between the lines, and at the log's edge before it reached one", async () => {
+    const log: SelectedLog = await new SelectedLog("first\nsecond\nthird").settleAsync();
+    const copied: (string | null)[] = [];
+    await log.dragAsync(log.before, 0, log.list, 0);
+    copied.push(log.copy());
+    await log.selectAsync(log.before, 0, log.text(1), 6);
+    await log.selectAsync(log.before, 0, log.list, 0);
+    copied.push(log.copy());
+    await log.selectAsync(log.before, 0, log.after, 1);
+    copied.push(log.copy());
+    await log.dragAsync(log.text(1), 1, log.text(1), 4);
+    copied.push(log.copy());
+
+    expect(copied).toEqual(["Before the log", "Before the log\nfirst\nsecond", "Before the log\nfirst\nsecond\nthird\nAfter the log", "eco"]);
   });
 });

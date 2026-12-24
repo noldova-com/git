@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, output, type OutputEmitterRef, PendingTasks, type Signal, signal, untracked,
-  type WritableSignal } from "@angular/core";
+import { Component, computed, effect, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef, PendingTasks, type Signal, signal, untracked,
+  viewChild, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
@@ -28,6 +28,7 @@ export class GitHubRunLogComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly selection: LogSelection = new LogSelection();
+  private readonly lines: Signal<ElementRef<HTMLElement> | undefined> = viewChild("lines", { read: ElementRef });
   private readonly attempt: WritableSignal<number> = signal<number>(0);
 
   protected readonly resources: typeof Resources = Resources;
@@ -44,7 +45,7 @@ export class GitHubRunLogComponent {
   public readonly opened: OutputEmitterRef<void> = output<void>();
 
   public constructor() {
-    effect(() => this.selection.show(this.log()));
+    effect(() => this.selection.show(this.log(), this.lines()?.nativeElement ?? null));
     effect(onCleanup => {
       this.attempt();
       const query: StepLogQuery = new StepLogQuery(this.run(), this.job(), this.step());
