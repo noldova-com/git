@@ -51,10 +51,13 @@ describe("NodeFolderWatches", () => {
   });
 
   test("watches the folder, with its subfolders only when asked, never keeping the process alive, and says at once that it started", () => {
-    open(false);
-    open(true);
+    const asked = [false, true].map(t => {
+      vi.mocked(watch).mockClear();
+      open(t);
+      return vi.mocked(watch).mock.calls[0]?.slice(0, 2);
+    });
 
-    assert.deepEqual(vi.mocked(watch).mock.calls.map(t => [t[0], t[1]]), [[folder, { persistent: false }], [folder, { persistent: false, recursive: true }]]);
+    assert.deepEqual(asked, [[folder, { persistent: false }], [folder, { persistent: false, recursive: true }]]);
     assert.deepEqual(told, ["started", "started"]);
   });
 
