@@ -148,7 +148,8 @@ describe("GitHubEnterpriseComponent", () => {
     page.context.raiseEvent(GitHubNames.accountsChangedEvent, listOf().toJson());
     await page.settleAsync();
 
-    expect(waiting).toEqual(["GitHub Enterprise account", "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.",
+    expect(waiting).toEqual(["GitHub Enterprise account",
+      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.",
       "Waiting for the system's keyring", 0]);
     expect([page.texts("[role=status]"), page.element.querySelectorAll("input").length]).toEqual([[], 2]);
   });

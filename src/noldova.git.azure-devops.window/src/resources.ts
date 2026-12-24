@@ -103,7 +103,7 @@ export class Resources {
   public static readonly accountNotSwitched: string = "Azure DevOps didn't switch the account. Try again.";
   public static readonly accountIcon: IconName = "account_circle";
   public static readonly keyringWaiting: string = "Waiting for the system's keyring";
-  public static readonly keyringNote: string = "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.";
+  public static readonly keyringNote: string = "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.";
   public static readonly hostRowRestoring: string = "Waiting for the system's keyring, where your Azure DevOps sign-in is kept.";
   public static readonly signedOutNote: string = "Sign in to see pull requests, their checks and their reviewers' votes. Git works without it.";
   public static readonly signIn: string = "Sign in";

@@ -298,7 +298,7 @@ describe("GitHubWindowPart", () => {
     const part: GitHubWindowPart = new GitHubWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: RequestAnswers = new RequestAnswers(context);
-    const note: string = "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.";
+    const note: string = "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.";
     const status: string = "Waiting for the system's keyring";
     requests.answer(GitHubNames.readAccountsMethod, listOf(HostSignIn.restoring()));
 

@@ -169,7 +169,8 @@ describe("AzureDevOpsSignInComponent", () => {
     page.context.raiseEvent(AzureDevOpsNames.signInChangedEvent, HostSignIn.signedOut().toJson());
     await page.settleAsync();
 
-    expect(waiting).toEqual(["Account", "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring", 0]);
+    expect(waiting).toEqual(["Account",
+      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring", 0]);
     expect([page.texts("[role=status]"), page.labels(), page.requests.methods]).toEqual([[], ["Sign in", "Make a token on Azure DevOps", "Sign in with Microsoft"],
       [AzureDevOpsNames.readSignInMethod]]);
   });

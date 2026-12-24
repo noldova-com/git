@@ -622,7 +622,8 @@ describe("AzureDevOpsWindowPart", () => {
     await part.deactivateAsync();
 
     expect([waitingForKeyring, answered]).toEqual([[new GitHostCard("Azure DevOps",
-      "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", GitHostCardState.Waiting, "Waiting for the system's keyring", "1")], signedInCards]);
+      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.",
+      GitHostCardState.Waiting, "Waiting for the system's keyring", "1")], signedInCards]);
   });
 
   it("gives the host rows the account list it reads and each change of it while it is active, and none once it deactivates", async () => {

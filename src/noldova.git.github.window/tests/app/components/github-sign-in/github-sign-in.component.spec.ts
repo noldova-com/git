@@ -127,7 +127,8 @@ describe("GitHubSignInComponent", () => {
     page.context.raiseEvent(GitHubNames.signInChangedEvent, HostSignIn.signedIn(account).toJson());
     await page.settleAsync();
 
-    expect(waiting).toEqual(["Account", "Your sign-in is kept there, and it hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring"]);
+    expect(waiting).toEqual(["Account",
+      "Your sign-in is kept in the system's keyring, which hasn't answered yet. It may be asking for your password.", "Waiting for the system's keyring"]);
     expect([page.texts(".nol-git-github-strong"), page.texts("[role=status]"), page.requests.methods]).toEqual([["example-user"], [], [GitHubNames.readSignInMethod]]);
   });
 
