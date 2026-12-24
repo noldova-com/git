@@ -67,12 +67,33 @@ describe("RuntimePart", () => {
     vi.useRealTimers();
   });
 
+  it("starts and stops while the system's keyring never answers, says that the kept sign-in waits for it, and starts no sign-in over it", async () => {
+    const github = new FakeGitHub();
+    vi.stubGlobal("fetch", github.fetch);
+    const part: RuntimePart = new RuntimePart();
+    const context: RuntimeContext = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+    context.secrets.holdRead();
+
+    await context.activateAsync(part);
+    const session = context.tools.openSession("chat-1", {});
+    const outcome = await session.callAsync("git_github_read", { owner: "octocat", repository: "hello-world", number: 1 });
+    const answers = [await Calls.callAsync(context, "git-github.readSignIn"), await Calls.callAsync(context, "git-github.startSignIn"),
+      await Calls.callAsync(context, "git-github.readAccounts")];
+    await part.deactivateAsync();
+
+    const restoring = HostSignIn.restoring().toJson();
+    assert.deepEqual(outcome instanceof ToolFailure ? [outcome.code, outcome.moduleCode] : null, [ToolFailureCode.Unavailable, "git-github.restoring"]);
+    assert.deepEqual(answers, [restoring, restoring, { accounts: [{ id: 1, signIn: restoring }] }]);
+    assert.deepEqual([part.isActive, github.requests.length, context.secrets.values.has("git-github.signIn")], [false, 0, true]);
+  });
+
   it("is active from its activation until its deactivation", async () => {
     const part: RuntimePart = new RuntimePart();
     const context: RuntimeContext = new RuntimeContext();
 
     const states: boolean[] = [part.isActive];
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     states.push(part.isActive);
     await part.deactivateAsync();
     states.push(part.isActive);
@@ -84,7 +105,7 @@ describe("RuntimePart", () => {
     const part: RuntimePart = new RuntimePart();
     const context: RuntimeContext = new RuntimeContext();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const session = context.tools.openSession("chat-1", {});
     const offered: readonly string[] = session.listTools().map(t => t.name);
     await part.deactivateAsync();
@@ -97,7 +118,7 @@ describe("RuntimePart", () => {
     const context: RuntimeContext = new RuntimeContext();
     const repositories: FakeRepositories = new FakeRepositories();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const session = context.tools.openSession("chat-1", { "git.folder": "/home/monalisa/hello-world" });
     const unreachable = await session.callAsync("git_github_pr_checks", {});
     context.services.set("git.repositories", repositories);
@@ -119,7 +140,7 @@ describe("RuntimePart", () => {
     const reference = new HostReference("git-github", "octocat", "hello-world", 1);
     const follow = new PullRequestFollow("panel", [reference]).toJson();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const first = await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
     await vi.advanceTimersByTimeAsync(10_000);
     const second = await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
@@ -146,7 +167,7 @@ describe("RuntimePart", () => {
     const part = new RuntimePart();
     const context = new RuntimeContext();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const answers = [await Calls.callAsync(context, "git-github.readSignIn"), await Calls.callAsync(context, "git-github.startSignIn"),
       await Calls.callAsync(context, "git-github.cancelSignIn"), await Calls.callAsync(context, "git-github.signOut")];
     await part.deactivateAsync();
@@ -176,7 +197,7 @@ describe("RuntimePart", () => {
     context.secrets.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
     const repository = { host: "github.com", path: "octocat/hello-world" };
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(2);
     github.answer(FakeGitHub.json(grant));
     const listed = await Calls.callAsync(context, "git-github.readAccounts");
@@ -206,7 +227,7 @@ describe("RuntimePart", () => {
     const part = new RuntimePart();
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify(new KeptSignIn("gho_token", new HostAccount("octocat", null, null, ["repo"])).toJson()));
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(1);
     context.secrets.saveFailure = KeptSecrets.failure(SecretFailureReason.Unprotected);
 
@@ -236,7 +257,7 @@ describe("RuntimePart", () => {
     const useAsync = (payload: JsonValue, client: string = ShellClients.mainProcess, window: number | null = 1): Promise<JsonValue> =>
       Calls.callAsync(context, "git-github.useFolder", payload, client, window);
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(2);
     const missing = await useAsync(folder).then(() => null, Calls.failureOf);
     context.services.set("git.repositories", repositories);
@@ -279,7 +300,7 @@ describe("RuntimePart", () => {
       github.tokens.clear();
     };
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await Calls.callAsync(context, "git-github.followPullRequests", follow, ShellClients.mainProcess, 7);
     await settleAsync();
     await Calls.callAsync(context, "git-github.pickAccount", { host: "github.com", path: "octocat/hello-world", account: 2 });
@@ -301,7 +322,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     const connect = { host: "ghe.example.com", token: "ghp_monalisa" };
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const refused = await Promise.all([Calls.callAsync(context, "git-github.signInWithToken", connect, "git-github"),
       Calls.callAsync(context, "git-github.signInWithToken", { host: "ghe.example.com" }, ShellClients.mainProcess, 1)].map(t => t.then(() => null, Calls.failureOf)));
     const connected = await Calls.callAsync(context, "git-github.signInWithToken", connect, ShellClients.mainProcess, 1);
@@ -320,7 +341,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     const unexpected = new RangeError("Unexpected.");
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     context.fake.answer("getService", () => {
       throw unexpected;
     });
@@ -342,11 +363,11 @@ describe("RuntimePart", () => {
     const waitingContext = new RuntimeContext();
     waitingContext.secrets.readFailure = KeptSecrets.failure(SecretFailureReason.NotConnected);
 
-    await kept.activateAsync(keptContext.fake);
+    await keptContext.activateAsync(kept);
     const restored = await Calls.callAsync(keptContext, "git-github.readSignIn");
     await kept.deactivateAsync();
     release(FakeGitHub.json({ message: "Bad credentials" }, 401));
-    await waiting.activateAsync(waitingContext.fake);
+    await waitingContext.activateAsync(waiting);
     const following = waitingContext.fake.appWindows.activeCallsOf("onChanged").length;
     await waiting.deactivateAsync();
 
@@ -393,7 +414,7 @@ describe("RuntimePart", () => {
     repositories.users.set("origin", "hubot");
     context.services.set("git.repositories", repositories);
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(2);
     const access = context.published("git-github.access");
     assert.ok(access instanceof GitHubAccess);
@@ -421,7 +442,7 @@ describe("RuntimePart", () => {
     const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
     const other = new GitHubAccessQuery("github.com", "octocat/hello-world", "/home/monalisa/other", "upstream");
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(2);
     const access = context.published("git-github.access");
     assert.ok(access instanceof GitHubAccess);
@@ -453,7 +474,7 @@ describe("RuntimePart", () => {
     context.services.set("git.repositories", repositories);
     const repository = new RepositoryQuery("github.com", "octocat/hello-world").toJson();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await github.askedAsync(2);
     await Calls.callAsync(context, "git-github.useFolder", new FolderQuery("/home/monalisa/hello-world", "origin").toJson(), ShellClients.mainProcess, 1);
     const session = context.tools.openSession("chat-1", { "git.folder": "/home/monalisa/other" });
@@ -480,7 +501,7 @@ describe("RuntimePart", () => {
     const part = new RuntimePart();
     const context = new RuntimeContext();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const answers = [await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
       await Calls.callAsync(context, "git-github.readRun", runReference.toJson()),
       await Calls.callAsync(context, "git-github.readRunDetail", runReference.toJson()),
@@ -545,7 +566,7 @@ describe("RuntimePart", () => {
       throw unexpected;
     });
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const failure: unknown = await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson())
       .then(() => null, (error: unknown) => error);
     await part.deactivateAsync();
@@ -567,7 +588,7 @@ describe("RuntimePart", () => {
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
     const reference: JsonValue = new HostReference("git-github", "octocat", "hello-world", 1).toJson();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     await Calls.callAsync(context, "git-github.readReference", reference);
     await Calls.callAsync(context, "git-github.signOut");
@@ -593,7 +614,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     const answer = await Calls.callAsync(context, "git-github.readReference", new HostReference("git-github", "octocat", "hello-world", 1).toJson());
     await part.deactivateAsync();
@@ -620,7 +641,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     const answers = [await Calls.callAsync(context, "git-github.readRun", runReference.toJson()),
       await Calls.callAsync(context, "git-github.readCommit", commitReference.toJson()),
@@ -650,7 +671,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     const answer = await Calls.callAsync(context, "git-github.readRunDetail", runReference.toJson());
     await part.deactivateAsync();
@@ -669,7 +690,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     const answer = await Calls.callAsync(context, "git-github.readStepLog", new StepLogQuery(runReference, "8", 4).toJson());
     await part.deactivateAsync();
@@ -689,7 +710,7 @@ describe("RuntimePart", () => {
     const context = new RuntimeContext();
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     await vi.advanceTimersByTimeAsync(0);
     const answer = await Calls.callAsync(context, "git-github.readPullRequestThreads", new HostReference("git-github", "octocat", "hello-world", 2).toJson());
     await part.deactivateAsync();
@@ -711,7 +732,7 @@ describe("RuntimePart", () => {
     context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
     const draft: JsonValue = new PullRequestDraft("github.com", "octocat/hello-world", "fix-bug", "main", "Fix the bug", "", false).toJson();
 
-    await part.activateAsync(context.fake);
+    await context.activateAsync(part);
     const refusals: (readonly string[] | null)[] = [];
     for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
       refusals.push(await Calls.callAsync(context, "git-github.createPullRequest", draft, caller.client, caller.window).then(() => null, Calls.failureOf));

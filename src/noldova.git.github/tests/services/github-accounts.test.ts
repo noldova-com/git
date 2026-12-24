@@ -117,6 +117,54 @@ describe("GitHubAccounts", () => {
     assert.deepEqual([readFailure, parseFailure, refused.changes, broken.changes, linesOf(refused.log)], [unexpected, unexpected, [], [], []]);
   });
 
+  it("shows the kept sign-in as being restored while the keyring is silent, starts none over it, and goes on by itself once it answers", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const index = rig.index();
+    const release = rig.store.holdRead();
+
+    rig.accounts.restore();
+    const started = await rig.accounts.first.startAsync();
+    const whileSilent = [started.state, rig.accounts.isRestoring, rig.accounts.signedIn.length, rig.accounts.list.accounts.length, rig.github.requests.length, rig.changes.length];
+    rig.github.answer(userOf("octocat"), userOf("hubot"));
+    release();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+
+    assert.deepEqual(whileSilent, [SignInState.Restoring, true, 0, 1, 0, 0]);
+    assert.deepEqual([rig.logins(), rig.accounts.isRestoring, rig.index()], [["octocat", "hubot"], false, index]);
+  });
+
+  it("writes no index while an account it names is still being read, and all of it once that is read", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    const kept = rig.index();
+    const pick = new AccountPick("github.com", REPOSITORY, 1);
+    let release: () => void = () => undefined;
+    const second = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    rig.secrets.answer("readAsync", async name => {
+      if (name === "git-github.account2")
+        await second;
+      return rig.store.values.get(name) ?? null;
+    });
+    rig.github.answer(userOf("octocat"), userOf("hubot"));
+
+    rig.accounts.restore();
+    await rig.untilAsync("1 SignedIn");
+    await rig.savedAsync();
+    await rig.accounts.pickAsync(pick, new AbortController().signal);
+    await rig.savedAsync();
+    const whileRead = [rig.accounts.list.accounts.map(t => t.signIn.state), rig.index()];
+    release();
+    await rig.accounts.restored;
+    await rig.savedAsync();
+
+    assert.deepEqual(whileRead, [[SignInState.SignedIn, SignInState.Restoring], kept]);
+    assert.deepEqual([rig.logins(), rig.index()], [["octocat", "hubot"], { accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [pick.toJson()] }]);
+  });
+
   it("restores the first account once and each other account once, whatever the index repeats", async () => {
     const rig = new Rig();
     rig.keep(["octocat", "hubot"]);

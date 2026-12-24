@@ -200,6 +200,7 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
 
   public readonly asked: string[] = [];
   public readonly users: string[] = [];
+  public isRestoring: boolean = false;
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;

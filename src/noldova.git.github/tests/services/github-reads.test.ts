@@ -52,6 +52,7 @@ function reviewItem(repository: string, number: number, title: string, createdAt
 }
 
 class TwoAccounts implements IGitHubTokens {
+  public readonly isRestoring: boolean = false;
   public held: readonly string[] = ["gho_octocat", "gho_hubot"];
 
   public get signedIn(): readonly SignedInAccount[] {

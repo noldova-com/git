@@ -149,6 +149,38 @@ describe("AzureAccounts", () => {
     vi.restoreAllMocks();
   });
 
+  it("writes no index while an account it names is still being read, starts no sign-in over one, and goes on by itself once it is read", async () => {
+    const rig = new Rig();
+    rig.keep([mona, hubot]);
+    const kept = rig.index();
+    const pick = new AccountPick("dev.azure.com", Paths.repositoryOf("fabrikam"), 1);
+    let release: () => void = () => undefined;
+    const second = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    rig.secrets.answer("readAsync", async name => {
+      if (name === "git-azure-devops.account2")
+        await second;
+      return rig.store.values.get(name) ?? null;
+    });
+    rig.azure.answer(Answers.profileOf(mona.login), Answers.profileOf(hubot.login));
+
+    rig.accounts.restore();
+    const first: string = rig.accounts.signInOf(1).current.state;
+    await vi.waitFor(() => assert.ok(rig.changes.includes("1 SignedIn")));
+    rig.accounts.pick(pick);
+    await rig.savedAsync();
+    const started = await rig.accounts.signInOf(2).startSignInAsync("contoso");
+    const whileRead = [first, started.state, rig.accounts.list.accounts.map(t => t.signIn.state), rig.index()];
+    release();
+    await vi.waitFor(() => assert.ok(rig.changes.includes("2 SignedIn")));
+    await rig.savedAsync();
+
+    assert.deepEqual(whileRead, ["Restoring", "Restoring", ["SignedIn", "Restoring"], kept]);
+    assert.deepEqual([rig.entries().map(([id, login]) => [id, login]), rig.index()], [[[1, mona.login], [2, hubot.login]],
+      { accounts: [{ id: 2, organization: hubot.organization, login: hubot.login }], picks: [pick.toJson()] }]);
+  });
+
   it("restores a sign-in an earlier version kept as the first account, its place naming its organization, and writes no index while it is the only one", async () => {
     const rig = new Rig();
     rig.store.values.set("git-azure-devops.signIn", Payloads.keptOf(mona.login, mona.organization));
