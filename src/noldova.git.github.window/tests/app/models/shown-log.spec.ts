@@ -9,6 +9,7 @@
 import { HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
+import { LogPoint } from "../../../src/app/models/log-point.ts";
 import { ShownLog } from "../../../src/app/models/shown-log.ts";
 
 function linesOf(count: number): string {
@@ -35,6 +36,15 @@ describe("ShownLog", () => {
 
     expect([whole.source, whole.blocks.length, long.source === null, long.blocks.map(t => t.lines.length), long.blocks.at(-1)?.lines.map(t => [t.number, t.isError])])
       .toEqual([null, 4, false, [100, 100, 100, 100, 1], [[401, true]]]);
+  });
+
+  it("gives the text between two of its points in either order, also of lines that aren't drawn", () => {
+    const log: ShownLog = new ShownLog("first\n\nthird", [], false);
+    const from: LogPoint = new LogPoint(0, 2);
+    const to: LogPoint = new LogPoint(2, 3);
+
+    expect([log.textBetween(log.start, log.end), log.textBetween(from, to), log.textBetween(to, from), log.textBetween(from, new LogPoint(0, 4)), log.textBetween(to, to)])
+      .toEqual(["first\n\nthird", "rst\n\nthi", "rst\n\nthi", "rs", ""]);
   });
 
   it("is made of a log's text, and knows the end of one", () => {

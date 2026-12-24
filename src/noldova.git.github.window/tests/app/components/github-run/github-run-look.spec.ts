@@ -14,13 +14,14 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, type HostRunDetail, HostSignIn, HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
-import { DefaultTheme, type ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitHubRunComponent } from "../../../../src/app/components/github-run/github-run.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
+import { RealMouse } from "../../../fixtures/real-mouse.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RunSamples } from "../../../fixtures/run-samples.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
@@ -28,9 +29,9 @@ import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 @Component({
   selector: "nol-git-github-run-tab",
   imports: [GitHubRunComponent],
-  template: "<div class=\"tab\" [style.width.rem]=\"width()\"><nol-git-github-run [instance]=\"instance\" /></div>",
+  template: "<div class=\"tab\" [style.width.rem]=\"width()\" [style.height.rem]=\"height()\"><nol-git-github-run [instance]=\"instance\" /></div>",
   styles: [
-    ".tab { height: 40rem; background: var(--nol-panel); color: var(--nol-text); font-family: var(--nol-font-sans); font-size: var(--nol-text-panel);"
+    ".tab { background: var(--nol-panel); color: var(--nol-text); font-family: var(--nol-font-sans); font-size: var(--nol-text-panel);"
     + " line-height: var(--nol-line-panel); }"
   ]
 })
@@ -38,6 +39,7 @@ class TabComponent {
   protected readonly instance: string = RunSamples.instance;
 
   public readonly width: InputSignal<number> = input<number>(60);
+  public readonly height: InputSignal<number> = input<number>(40);
 }
 
 const screenshots: string = "../../../../../../_build/github-window/screenshots";
@@ -144,9 +146,34 @@ describe("GitHubRunComponent in the kit's look", () => {
     const last: DOMRect = find(fixture, ".line.error").getBoundingClientRect();
 
     expect([last.bottom <= list.bottom + 1, last.top >= list.top, all(fixture, ".line").length < 2_000, all(fixture, ".number").length]).toEqual([true, true, true, 0]);
-    AppearanceFixture.expectPixels(list.height, Math.min(AppearanceFixture.toPixels(30), window.innerHeight / 2));
-    find(fixture, ".line.error").scrollIntoView({ block: "nearest" });
+    AppearanceFixture.expectPixels(list.height, AppearanceFixture.toPixels(20));
+    AppearanceFixture.expectPixels(find(fixture, "nol-virtual-list").getBoundingClientRect().top - find(fixture, "nol-git-github-run-log .note button").getBoundingClientRect().bottom,
+      AppearanceFixture.toPixels(0.5));
+    find(fixture, "nol-virtual-list").scrollIntoView({ block: "nearest" });
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-long-log-${mode}.png` });
+  });
+
+  it("reaches a long log's last line and the steps below it on a page only 20rem high, by the wheel alone", async () => {
+    const fixture = await openAsync(ThemeMode.Light, RunSamples.failedRun(), longLog);
+    fixture.componentRef.setInput("height", 20);
+    await fixture.whenStable();
+    const host: HTMLElement = find(fixture, "nol-git-github-run");
+    const list: HTMLElement = find(fixture, "nol-virtual-list");
+    const step: HTMLElement | undefined = all(fixture, ".step").at(-1);
+    const mouse: RealMouse = new RealMouse();
+    AppearanceFixture.expectPixels(list.getBoundingClientRect().height, AppearanceFixture.toPixels(10));
+    host.scrollTop += list.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    const start: number = host.scrollTop;
+    await mouse.moveAsync(list, 100, 40);
+    await vi.waitFor(async () => {
+      await mouse.wheelAsync(120);
+      expect(host.scrollTop).toBeGreaterThan(start);
+      expect(Math.ceil(host.scrollTop + host.clientHeight)).toBeGreaterThanOrEqual(host.scrollHeight);
+    }, { timeout: 5_000 });
+
+    expect((step?.getBoundingClientRect().bottom ?? Infinity) <= host.getBoundingClientRect().bottom).toBe(true);
+    host.scrollTop = start;
+    expect(find(fixture, ".line.error").getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom);
   });
 
   it.each(AppearanceFixture.modes)("says in one notice why a run isn't shown, in %s mode", async mode => {
@@ -156,17 +183,20 @@ describe("GitHubRunComponent in the kit's look", () => {
       requests.fail(GitHubNames.readRunDetailMethod, new WindowFailure("No connection."));
     };
     const texts: (string | null)[] = [];
+    const colours: string[] = [];
     for (const [index, prepare] of [signOut, fail, undefined].entries()) {
       const fixture = await openAsync(mode, null, testLog, 48, prepare);
       const notice: HTMLElement = find(fixture, ".notice");
       const button: DOMRect = find(fixture, ".notice button").getBoundingClientRect();
       texts.push(find(fixture, ".notice-text").textContent);
+      colours.push(getComputedStyle(find(fixture, ".notice-mark")).color);
       expect([getComputedStyle(notice).borderTopWidth, button.right <= notice.getBoundingClientRect().right]).toEqual(["0px", true]);
       await page.elementLocator(notice).screenshot({ path: `${screenshots}/run-message-${index + 1}-${mode}.png` });
       TestBed.resetTestingModule();
     }
 
-    expect(texts).toEqual(["You're signed out of GitHub, so this run can't be read.", "GitHub didn't answer. Try again to read this run.",
+    expect(colours).toEqual(["var(--nol-text-muted)", "var(--nol-status-failed)", "var(--nol-text-muted)"].map(resolve));
+    expect(texts).toEqual(["You're signed out of GitHub, so this run can't be read.", "GitHub didn't answer.",
       "GitHub doesn't show this run to monalisa. It may be deleted, or private."]);
   });
 

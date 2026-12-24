@@ -23,7 +23,7 @@
 }
 
 .note.above {
-  padding-bottom: var(--nol-space-1);
+  padding-bottom: var(--nol-space-2);
 }
 
 .note-text {
@@ -34,10 +34,21 @@
 
 .whole {
   padding-block: 0.375rem;
+  border-radius: inherit;
+  outline: none;
+}
+
+.whole:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
 }
 
 .long {
-  height: min(30rem, 50vh);
+  height: clamp(6rem, 50cqh, 30rem);
 }
 
 .line {

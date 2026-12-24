@@ -238,7 +238,7 @@ describe("GitHubRunComponent", () => {
     const alert: string[] = page.texts("[role=alert]");
     await page.clickAsync("[role=alert] button", "Try again");
 
-    expect([alert, page.texts("[role=alert]"), page.texts(".title")]).toEqual([["error GitHub didn't answer. Try again to read this run. Try again"], [], ["Greet by name"]]);
+    expect([alert, page.texts("[role=alert]"), page.texts(".title")]).toEqual([["error GitHub didn't answer. Try again"], [], ["Greet by name"]]);
     expect(page.logs).toEqual([`The GitHub module's ${GitHubNames.readRunDetailMethod} request failed: WindowFailure: No connection.`]);
   });
 

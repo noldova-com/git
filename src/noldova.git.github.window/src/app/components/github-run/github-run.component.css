@@ -8,7 +8,7 @@
 
 :host {
   display: block;
-  container-type: inline-size;
+  container-type: size;
   height: 100%;
   min-width: 0;
   overflow: auto;
@@ -90,7 +90,8 @@
   color: var(--nol-status-ok);
 }
 
-.mark.failed {
+.mark.failed,
+.notice-mark.failed {
   color: var(--nol-status-failed);
 }
 

@@ -136,6 +136,11 @@ export class Resources {
   public static readonly logBlockLines: number = 100;
   public static readonly logWholeBlocks: number = 4;
   public static readonly logLineHeight: number = 18;
+  public static readonly logLineSelector: string = ".line";
+  public static readonly logTextSelector: string = ".text";
+  public static readonly logLineData: string = "line";
+  public static readonly selectAllKey: string = "a";
+  public static readonly plainTextType: string = "text/plain";
   public static readonly logReading: string = "Reading the log…";
   public static readonly logUnread: string = "GitHub's log couldn't be read.";
   public static readonly logRunning: string = "GitHub gives a step's log once the step has ended.";
@@ -148,7 +153,7 @@ export class Resources {
   };
   public static readonly runReading: string = "Reading the run…";
   public static readonly runSignedOut: string = "You're signed out of GitHub, so this run can't be read.";
-  public static readonly runUnread: string = "GitHub didn't answer. Try again to read this run.";
+  public static readonly runUnread: string = "GitHub didn't answer.";
   public static readonly runNotFound: string = "This tab names no run.";
   public static readonly signedOutIcon: IconName = "account_circle";
   public static readonly notShownIcon: IconName = "search_off";

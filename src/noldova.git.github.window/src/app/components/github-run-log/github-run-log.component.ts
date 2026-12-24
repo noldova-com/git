@@ -15,6 +15,7 @@ import { type HostActivityReference, HostStepLog, StepLogOutcome, StepLogQuery }
 import { ButtonComponent, ButtonVariant, SpinnerComponent, VirtualListComponent, VirtualListKind, VirtualRowDirective } from "@noldova/ui.components.angular";
 
 import { ShownLog } from "../../models/shown-log.ts";
+import { LogSelection } from "../../services/log-selection.ts";
 import { Resources } from "../../../resources.ts";
 
 @Component({
@@ -26,6 +27,7 @@ import { Resources } from "../../../resources.ts";
 export class GitHubRunLogComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly selection: LogSelection = new LogSelection();
   private readonly attempt: WritableSignal<number> = signal<number>(0);
 
   protected readonly resources: typeof Resources = Resources;
@@ -42,6 +44,7 @@ export class GitHubRunLogComponent {
   public readonly opened: OutputEmitterRef<void> = output<void>();
 
   public constructor() {
+    effect(() => this.selection.show(this.log()));
     effect(onCleanup => {
       this.attempt();
       const query: StepLogQuery = new StepLogQuery(this.run(), this.job(), this.step());

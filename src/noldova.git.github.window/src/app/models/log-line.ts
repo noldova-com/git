@@ -7,12 +7,14 @@
  */
 
 export class LogLine {
+  public readonly index: number;
   public readonly number: number | null;
   public readonly text: string;
   public readonly isError: boolean;
 
-  public constructor(number: number | null, text: string, isError: boolean) {
-    this.number = number;
+  public constructor(index: number, text: string, isError: boolean, isNumbered: boolean) {
+    this.index = index;
+    this.number = isNumbered ? index + 1 : null;
     this.text = text;
     this.isError = isError;
   }
