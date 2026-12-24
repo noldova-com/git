@@ -65,8 +65,12 @@ describe("WorktreeFile", () => {
     await assert.rejects(WorktreeFile.targetAsync(folders, "gone/a.txt"), { code: "ENOENT" });
   });
 
-  test("refuses a name with a colon on Windows, where it names a file's stream", async context => {
-    context.skip(process.platform !== "win32", "Only Windows has streams in file names.");
+  test("refuses a name with a colon on Windows, where it names a file's stream", async () => {
+    const platform = process.platform;
+    Object.defineProperty(process, "platform", { value: "win32" });
+    cleanUps.add(() => {
+      Object.defineProperty(process, "platform", { value: platform });
+    });
 
     await assert.rejects(WorktreeFile.targetAsync(folders, "docs/a.txt:stream"), t => t instanceof FileNotSavableException);
   });

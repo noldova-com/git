@@ -47,12 +47,17 @@ describe("WholeFileWriter", () => {
       }
     });
   };
+  const changeCopyAsync = async (name: "stat" | "write", value: () => Promise<unknown>): Promise<void> => {
+    const { open: realOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    vi.mocked(open).mockImplementationOnce(async (file, flags) => Object.defineProperty(await realOpen(file, flags), name, { value }));
+  };
   const leftAsync = (): Promise<readonly string[]> => readdir(folders.gitFolder);
 
   beforeEach(async () => {
     const top = await realpath(await mkdtemp(path.join(tmpdir(), "git-whole-file-")));
     cleanUps.add(() => rm(top, { recursive: true, force: true }));
     cleanUps.add(() => void vi.mocked(rename).mockReset());
+    cleanUps.add(() => void vi.mocked(open).mockReset());
     folders = new RepositoryFolders(top, path.join(top, ".git"), path.join(top, ".git"));
     await mkdir(folders.gitFolder);
     target = path.join(top, "a.txt");
@@ -92,6 +97,30 @@ describe("WholeFileWriter", () => {
     await writeAsync(true, () => assert.fail("The file was copied."));
 
     assert.deepEqual([await readFile(target, "utf8"), await readFile(other, "utf8")], ["changed\n", "changed\n"]);
+  });
+
+  test("writes in place a file that got another hard link since it was read, or whose copy has another owner", async () => {
+    const other = path.join(folders.top, "other.txt");
+    await writeAsync(true, () => link(target, other));
+    assert.deepEqual([await readFile(target, "utf8"), await readFile(other, "utf8")], ["changed\n", "changed\n"]);
+    await rm(other);
+    await writeFile(target, "old\n");
+    const read = await handle.stat({ bigint: true });
+    await changeCopyAsync("stat", () => Promise.resolve({ uid: read.uid + 1n, gid: read.gid, mode: read.mode }));
+
+    await writeAsync(true);
+
+    assert.deepEqual([await readFile(target, "utf8"), (await handle.stat({ bigint: true })).size, await leftAsync()], ["changed\n", 8n, []]);
+  });
+
+  test("refuses the save, with the file untouched, when the disk is full while it copies or the copy can't be filled", async () => {
+    await assert.rejects(writeAsync(true, () => Promise.reject(full)), t => t instanceof SaveFailedException && t.cause === full);
+    const broken = Object.assign(new Error("The disk failed."), { code: "EIO", syscall: "write" });
+    await changeCopyAsync("write", () => Promise.reject(broken));
+
+    await assert.rejects(writeAsync(true), t => t instanceof SaveFailedException && t.cause === broken);
+
+    assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
   });
 
   test("refuses a file another program wrote since it was read, leaving its content and nothing kept", async () => {

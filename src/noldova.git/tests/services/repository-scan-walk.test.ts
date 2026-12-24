@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { ScanEnd } from "@noldova/git.protocol";
 
 import { HomeFolder } from "../../src/models/home-folder.ts";
+import { Resources } from "../../src/resources.ts";
 import { RepositoryScanWalk } from "../../src/services/repository-scan-walk.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 
@@ -89,6 +90,20 @@ describe("RepositoryScanWalk", () => {
     assert.deepEqual([await walk.walkAsync(work, entries, 1), walk.found], [ScanEnd.Complete, [path.join(work, "c")]]);
     vi.mocked(readdir).mockRejectedValueOnce(failure("EIO"));
     await assert.rejects(walk.walkAsync(work, entries, 1), { code: "EIO" });
+  });
+
+  test("ends at the limit of repositories, also inside a repository, and at the limit of folders", async () => {
+    await makeAsync("outer/.git", "outer/inner/.git");
+    walk.found.push(...Array.from({ length: Resources.scanRepositoriesLimit - 1 }, () => "earlier"));
+    const repositories: ScanEnd = await walkAsync(2);
+    const last = walk.found.at(-1);
+    const entries = await RepositoryScanWalk.readFolderAsync(work);
+    vi.mocked(readdir).mockResolvedValue([]);
+    const wide = new RepositoryScanWalk(stop.signal, new HomeFolder(work, new Set()));
+
+    const folders: ScanEnd = await wide.walkAsync(work, Array.from({ length: Resources.scanFoldersLimit + 1 }, () => entries).flat(), 1);
+
+    assert.deepEqual([repositories, last, folders, wide.found], [ScanEnd.RepositoryLimit, path.join(work, "outer"), ScanEnd.FolderLimit, []]);
   });
 
   test("stops at the folder where it's cancelled", async () => {
