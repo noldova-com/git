@@ -86,33 +86,33 @@ export class GitHubReferenceRenewal {
       this.plan();
   }
 
-  private takeDue(urls: readonly string[]): readonly (readonly [string, GitHubReferenceRead])[] {
+  private takeDue(urls: readonly string[]): readonly GitHubReferenceRead[] {
     const now: number = Date.now();
     const isFocused: boolean = this.isFocusWaiting;
     const changed: ReadonlySet<string> = new Set([...this.changed].filter(t => this.dueAtOf(t) <= now));
     this.isFocusWaiting = false;
     for (const key of changed)
       this.changed.delete(key);
-    return this.dueOf(urls, now).filter(([key]) => isFocused || changed.has(key));
+    return this.dueOf(urls, now).filter(t => isFocused || changed.has(t.key));
   }
 
-  private dueOf(urls: readonly string[], now: number): readonly (readonly [string, GitHubReferenceRead])[] {
+  private dueOf(urls: readonly string[], now: number): readonly GitHubReferenceRead[] {
     const keys: ReadonlySet<string> = new Set(urls.map(t => GitHubReferenceLinks.ofAnyServer(t)).filter(t => !Object.isNull(t)).map(t => t.key));
-    return [...this.reads].filter(([key, read]) => keys.has(key) && read.canChange && read.dueAt <= now);
+    return [...this.reads.values()].filter(t => keys.has(t.key) && t.canChange && t.dueAt <= now);
   }
 
-  private async readAsync(due: readonly (readonly [string, GitHubReferenceRead])[]): Promise<void> {
+  private async readAsync(due: readonly GitHubReferenceRead[]): Promise<void> {
     const items: Map<string, GitHubReferenceRead> = new Map();
     const references: HostReference[] = [];
     const runs: Promise<void>[] = [];
-    for (const [key, read] of due) {
+    for (const read of due) {
       const { reference } = read;
       if (reference instanceof HostActivityReference) {
         if (runs.length < Resources.gitHubRunRenewalLimit)
           runs.push(this.attemptAsync(() => this.readRunAsync(reference, read)));
         continue;
       }
-      items.set(key, read);
+      items.set(read.key, read);
       references.push(reference);
     }
     await Promise.all([...runs, ...references.length > 0 ? [this.attemptAsync(() => this.readItemsAsync(references, items))] : []]);
