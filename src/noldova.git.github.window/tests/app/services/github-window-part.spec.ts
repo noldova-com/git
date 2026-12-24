@@ -18,6 +18,7 @@ import { GitAvatars, GitBranchPullRequest, GitHostAccounts, GitHostCard, GitHost
   GitPullRequestRow, GitPullRequests, GitPullRequestState, GitPullRequestsState, type IProvidedGitHostAccount } from "@noldova/git.window";
 import { describe, expect, it, onTestFinished } from "vitest";
 
+import manifest from "../../../../noldova.git.github/module.json" with { type: "json" };
 import { GitHubHostRowComponent } from "../../../src/app/components/github-host-row/github-host-row.component.ts";
 import { GitHubAccountsComponent } from "../../../src/app/components/github-accounts/github-accounts.component.ts";
 import { GitHubEnterpriseComponent } from "../../../src/app/components/github-enterprise/github-enterprise.component.ts";
@@ -524,5 +525,6 @@ describe("GitHubWindowPart", () => {
     await part.deactivateAsync();
 
     expect([document?.name, document?.padding, await document?.loadComponent()]).toEqual(["git-github.run", ContentPadding.None, GitHubRunComponent]);
+    expect(manifest.contributes.documents).toEqual([document?.name]);
   });
 });
