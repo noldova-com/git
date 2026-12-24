@@ -299,7 +299,7 @@ describe("LogSelection", () => {
       await mouse.pressAsync();
       await mouse.releaseAsync();
       await vi.waitFor(() => expect(log.drawn.includes(0)).toBe(top === 0));
-      await vi.waitFor(() => expect(document.getSelection()?.isCollapsed).toBe(false));
+      await vi.waitFor(() => expect([top, document.getSelection()?.isCollapsed]).toEqual([top, false]));
       copied.push(log.browserCopy());
     }
 

@@ -111,8 +111,10 @@ export class LogSelection {
       this.clear();
       return;
     }
-    if (range.collapsed && !this.isPressed)
+    if (range.collapsed && !this.isPressed) {
+      this.restore();
       return;
+    }
     if (!isAnchorPlaced && !Object.isNull(began)) {
       this.from = began;
       this.to = null;
