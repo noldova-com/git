@@ -12,10 +12,10 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPerson, HostPullRequestFiles, HostReference, HostSignIn, HostWorkItem, HostWorkItemType,
-  ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
+import { DeviceCode, HostAccount, HostAccountEntry, HostAccountList, HostAvatar, HostChanges, HostItem, HostPerson, HostPullRequestFiles, HostReference, HostSignIn, HostWorkItem, HostWorkItemDetail,
+  HostWorkItemList, HostWorkItemType, ReferenceKind, ReferenceState, WorkItemCategory, WorkItemQuery } from "@noldova/git.hosting.protocol";
 import { DiffScope, DiffScopeKind, DiffTotals, GitDiffParams, GitFolderParams, GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
-import { GitFolder } from "@noldova/git.window";
+import { GitChipsInView, GitFolder } from "@noldova/git.window";
 import { LinkReferenceDiff, type LinkReference } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -482,6 +482,37 @@ describe("AzureDevOpsReferenceSource", () => {
     const next = AzureDevOpsReferenceSource.register(context);
 
     expect([again === source, heard, known === source, gone, next === source, context.heardEvents]).toEqual([true, [signInEvent], true, null, false, [signInEvent]]);
+  });
+
+  it("reads its chips in view again when the window takes the focus a minute later, until it's released", async () => {
+    const workItemsMethod = "git-azure-devops.readWorkItems";
+    const asked = (): number => context.requests.filter(t => t.method === workItemsMethod).length;
+    const chip = document.createElement("a");
+    chip.setAttribute("nol-link-reference-chip", "");
+    chip.href = urlOf(1);
+    chip.textContent = "chip";
+    document.body.append(chip);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      chip.remove();
+    });
+    context.answerModule(workItemsMethod, () => new HostWorkItemList([new HostWorkItemDetail(HostWorkItem.fromJson(itemOf(1, "The greeting is whole")),
+      null, null, null, null, null, [], [], 0, [])], false).toJson());
+    const item = find(urlOf(1));
+    await Wait.until(() => expect(reads()).toEqual([1]));
+    held.get(1)?.resolve(itemOf(1));
+    await Wait.until(() => expect(shown(item)?.[2]).toBe("The greeting is cut short"));
+
+    vi.advanceTimersByTime(60_000);
+    window.dispatchEvent(new Event("focus"));
+    await Wait.until(() => expect(shown(item)?.[2]).toBe("The greeting is whole"));
+    AzureDevOpsReferenceSource.release(context);
+    vi.advanceTimersByTime(60_000);
+    window.dispatchEvent(new Event("focus"));
+    await GitChipsInView.readAsync();
+
+    expect([asked(), reads()]).toEqual([1, [1]]);
   });
 
   it("stops following Azure DevOps and shows its chips as their type and number when released, and releases a context it doesn't know without failing", async () => {
