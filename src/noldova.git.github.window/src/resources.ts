@@ -129,6 +129,8 @@ export class Resources {
   public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
   public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
   public static readonly gitHubRunIdPattern: RegExp = /^[1-9][0-9]{0,19}$/;
+  public static readonly runDocument: string = "git-github.run";
+  public static readonly runJobPattern: RegExp = /\/actions\/runs\/[1-9][0-9]*\/job\/([1-9][0-9]{0,19})\/?$/;
   public static readonly gitHubCommitPattern: RegExp = /^[0-9A-Fa-f]{7,40}$/;
   public static readonly gitHubTextCommitPattern: RegExp =
     /(?<![\w./@&-])[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}@)[A-Za-z0-9._-]{1,100}@[0-9A-Fa-f]{7,40}(?![\w-])/gu;
@@ -226,6 +228,14 @@ export class Resources {
 
   public static formatRemoteKey(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatRunInstance(host: string, owner: string, repository: string, id: string): string {
+    return `${host}/${owner}/${repository}/${id}`;
+  }
+
+  public static formatRunPage(host: string, owner: string, repository: string, id: string): string {
+    return `https://${host}/${owner}/${repository}/actions/runs/${id}`;
   }
 
   public static formatPullRequestTitle(number: number, title: string): string {
