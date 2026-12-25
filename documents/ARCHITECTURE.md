@@ -500,10 +500,12 @@ A step's log, `GitHubRunLogComponent`, is read through `git-github.readStepLog` 
 
 A log of up to 400 lines is drawn whole. A longer one scrolls in an area of its own, half as high as the page, in the kit's virtual list, which holds only the blocks of 100 lines in view and opens at the log's end.
 The browser would copy only the lines that are drawn, so `LogSelection` keeps a selection's two ends as places in the log, whichever lines are drawn, and answers a copy with the log's own text between them; Select All with the focus in the log selects every line.
+The kit's list keeps the rows drawn that a selection begins and ends in, and answers a copy too, but refuses one over rows it has no texts for, so the log answers first, as the event comes down to the list.
 It keeps both ends while the browser's selection stays, through a press on the scrollbar or on a button, such as a menu's Copy, and takes new ones once a selection begins anew; whenever other lines are drawn, it places the browser's selection on them again.
 It also keeps the place of the last click in the log, so a click with Shift selects from there, though that line is no longer drawn.
 A selection that begins in the log and is dragged out ends at the log's edge, where it is shown once the button is released.
 One that begins outside, such as in the page's title or in the note above a log, stays on the page: `LogSelection` keeps only how far into the log it goes, and `PageCopy` answers its copy with the page's text as the browser gives it and, for each log on the way, every line between the two ends.
+While a drag that began in one log reaches another, before the button is let go, `PageCopy` answers for both logs the same way.
 To read the page's text on each side of a log, `PageCopy` moves the browser's selection for a moment and puts it back before the copy's event ends.
 Desktop's Copy as Markdown takes only the lines that are drawn, since it reads the page's own selection and raises no copy event.
 

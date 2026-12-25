@@ -29,9 +29,10 @@ export class PageCopy {
     const selection: Selection | null = document.getSelection();
     if (event.defaultPrevented || Object.isNull(event.clipboardData) || Object.isNull(selection) || selection.rangeCount === 0)
       return;
-    const logs: readonly CrossedLog[] = [...PageCopy.selections].map(t => t.crossed).filter(t => !Object.isNull(t));
-    if (logs.length === 0)
+    const selections: readonly LogSelection[] = [...PageCopy.selections];
+    if (!selections.some(t => t.isCrossed))
       return;
+    const logs: readonly CrossedLog[] = selections.map(t => t.selected).filter(t => !Object.isNull(t));
     event.clipboardData.setData(Resources.plainTextType, PageCopy.textOf(selection, logs));
     event.preventDefault();
   }
