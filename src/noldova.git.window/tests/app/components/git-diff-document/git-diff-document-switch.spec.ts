@@ -191,10 +191,28 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     await frames.passAsync(3);
     expect(shown.seen()).toBe("a old 0");
 
+    vi.advanceTimersByTime(250);
+    await frames.passAsync(3);
+    expect(shown.seen()).toBe("a old 0");
+
     shown.unhide();
     await Wait.until(() => Object.isNull(shown.picture));
     await frames.passAsync(2);
     expect(new Set(frames.end())).toEqual(new Set(["a", "b"]));
+  });
+
+  it("takes the last file's diff away after a moment when the document itself isn't in view", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+
+    shown.open("b");
+    const isHidden: Promise<void> = shown.hideOnceDrawnAsync();
+    shown.answer("b");
+    await isHidden;
+    shown.element.style.display = "none";
+    vi.advanceTimersByTime(250);
+
+    await Wait.until(() => Object.isNull(shown.picture));
   });
 
   it("keeps the diff that is in view through two switches in a row", async () => {

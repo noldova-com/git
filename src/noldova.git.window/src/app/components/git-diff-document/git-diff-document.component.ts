@@ -224,12 +224,14 @@ export class GitDiffDocumentComponent {
 
   private releaseOnceDrawn(picture: GitDiffPicture): void {
     this.endWatch();
-    if (picture.isOver || this.showsNote()) {
+    const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
+    // The editor can hide the lines it has until they are colored, for a time of its own, and the document would be empty meanwhile.
+    const hasLines: boolean = !Object.isUndefined(editor) && GitDiffPicture.hasLines(editor.nativeElement);
+    if (this.showsNote() || (picture.isOver && !hasLines)) {
       this.picture.set(null);
       return;
     }
     this.frame = requestAnimationFrame(() => this.releaseOnceDrawn(picture));
-    const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
     if (!Object.isUndefined(editor))
       this.beforePaint.observe(editor.nativeElement);
   }
