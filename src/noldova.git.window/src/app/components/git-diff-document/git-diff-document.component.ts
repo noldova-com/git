@@ -32,6 +32,7 @@ import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitDiffWhitespace } from "../../services/git-diff-whitespace.ts";
 import { GitDiffWrap } from "../../services/git-diff-wrap.ts";
 import { GitFolder } from "../../services/git-folder.ts";
+import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
@@ -61,7 +62,13 @@ export class GitDiffDocumentComponent {
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
   private frame: number = 0;
+  // An observer reports after a frame's callbacks, among which the editor can still hide its new lines until they are colored, and right before its paint.
+  private readonly beforePaint: ResizeObserver = new ResizeObserver(() => this.releaseIfDrawn());
   private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
+
+  // From the click until the file's texts are compared.
+  private readonly opening: Signal<boolean> = computed(() => !this.showsNote()
+    && (Object.isNull(this.view()) || this.firstComparedView() !== this.view()));
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
@@ -139,6 +146,7 @@ export class GitDiffDocumentComponent {
       if (!Object.isNull(view) && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
         untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
+    inject(GitLanguagesAhead).holdWhile(this.opening);
     effect(() => {
       const instance: string = this.instance();
       untracked(() => this.keepLast(GitDiffPages.takeLeft(instance)));
@@ -154,7 +162,7 @@ export class GitDiffDocumentComponent {
     destroy.onDestroy(GitFolder.follow(folder, active));
     destroy.onDestroy(GitDiffPages.follow(this.target, active, () => this.pictureOf()));
     destroy.onDestroy(() => this.drop());
-    destroy.onDestroy(() => cancelAnimationFrame(this.frame));
+    destroy.onDestroy(() => this.endWatch());
   }
 
   protected previous(): void {
@@ -215,11 +223,31 @@ export class GitDiffDocumentComponent {
   }
 
   private releaseOnceDrawn(picture: GitDiffPicture): void {
+    this.endWatch();
     const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
-    if (picture.isOver || this.showsNote() || (!Object.isUndefined(editor) && GitDiffPicture.isDrawn(editor.nativeElement)))
+    // The editor can hide the lines it has until they are colored, for a time of its own, and the document would be empty meanwhile.
+    const hasLines: boolean = !Object.isUndefined(editor) && GitDiffPicture.hasLines(editor.nativeElement);
+    if (this.showsNote() || (picture.isOver && !hasLines)) {
       this.picture.set(null);
-    else
-      this.frame = requestAnimationFrame(() => this.releaseOnceDrawn(picture));
+      return;
+    }
+    this.frame = requestAnimationFrame(() => this.releaseOnceDrawn(picture));
+    if (!Object.isUndefined(editor))
+      this.beforePaint.observe(editor.nativeElement);
+  }
+
+  private releaseIfDrawn(): void {
+    const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
+    if (Object.isUndefined(editor) || !GitDiffPicture.isDrawn(editor.nativeElement))
+      return;
+    this.endWatch();
+    this.picture()?.remove();
+    this.picture.set(null);
+  }
+
+  private endWatch(): void {
+    cancelAnimationFrame(this.frame);
+    this.beforePaint.disconnect();
   }
 
   private entryIs(test: (entry: StatusEntry) => boolean): boolean {

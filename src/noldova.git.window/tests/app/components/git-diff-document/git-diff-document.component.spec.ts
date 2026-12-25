@@ -24,11 +24,13 @@ import { userEvent } from "vitest/browser";
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
+import { GitLanguagesAhead } from "../../../../src/app/services/git-languages-ahead.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
+import { IdlePage } from "../../../fixtures/idle-page.fixture.ts";
 import { OtherWindow } from "../../../fixtures/other-window.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -147,6 +149,30 @@ describe("GitDiffDocumentComponent", () => {
       .toEqual([["src", "a.ts"], ["Staged −1", "Working tree +1 editable"]]);
     expect(new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t)))).toEqual(new Set([JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: false })]));
     expect(GitFolder.folder()).toBe(GitFixtures.folder);
+  });
+
+  it.each<[string, JsonValue | Error]>([
+    ["its diff is there", changed.toJson()],
+    ["it turns out to be binary", new GitFileTexts("src/a.ts", "", "", true, false).toJson()],
+    ["it can't be read", new Error("The file can't be read.")]
+  ])("holds the languages of the other files back while a file opens, until %s", async (_, answer) => {
+    const page: IdlePage = IdlePage.start();
+    const screen: Screen = Screen.render({}, false, ["git.fileTexts"]);
+    TestBed.inject(GitLanguagesAhead).prepare(["b.py"]);
+    const settle: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.fileTexts");
+    await page.beIdleAsync();
+    const whileOpening: readonly string[] = [...page.prepared];
+
+    // The status that comes meanwhile has the texts read again, so every read gets the answer.
+    const answerEachAsync = async (): Promise<never> => {
+      for (;;)
+        await screen.held.answerAsync("git.fileTexts", answer);
+    };
+    settle(answer);
+    void answerEachAsync();
+    await page.untilPreparedAsync(1);
+
+    expect([whileOpening, page.prepared]).toEqual([[], ["python"]]);
   });
 
   it("shows a staged change with HEAD on the left and the index on the right, read-only, and saves nothing", async () => {

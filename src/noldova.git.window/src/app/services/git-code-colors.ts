@@ -30,11 +30,24 @@ export class GitCodeColors {
   }
 
   public languageOf(path: string | null): string | null {
-    return Object.isNull(path) ? null : this.registries.languages.forFile(path)?.id ?? null;
+    return this.definitionOf(path)?.id ?? null;
+  }
+
+  public definitionOf(path: string | null): ILanguageDefinition | null {
+    return Object.isNull(path) ? null : this.registries.languages.forFile(path);
+  }
+
+  // A language that fails to load is left for its first file, which loads it again and reports the failure.
+  public async prepareAsync(language: ILanguageDefinition): Promise<void> {
+    try {
+      await this.registries.highlighters.prepareAsync(language);
+    }
+    catch {
+    }
   }
 
   public tokenizerOf(path: string | null): ILineTokenizer | null {
-    const language: ILanguageDefinition | null = Object.isNull(path) ? null : this.registries.languages.forFile(path);
+    const language: ILanguageDefinition | null = this.definitionOf(path);
     if (Object.isNull(language))
       return null;
     const loaded: ReadonlyMap<string, ILineTokenizer | null> = this.loaded();
