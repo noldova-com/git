@@ -558,6 +558,38 @@ describe("LogSelection", () => {
     expect(copied).toEqual([whole, whole, null]);
   });
 
+  it("copies every line between the two ends of a drag from one long log into another, down and up, before the button is let go", async () => {
+    const upper: readonly string[] = Array.from({ length: 3_000 }, (_, index) => `upper ${index}`);
+    const log: SelectedLog = await new SelectedLog(long.join("\n"), upper.join("\n")).settleAsync();
+    const top: HTMLElement = await log.addAboveAsync();
+    const list: HTMLElement | null | undefined = top.nextElementSibling?.querySelector<HTMLElement>("[role=group], [role=feed]");
+    const first: Node = await vi.waitFor(() => {
+      const [text] = list?.querySelector("[data-line=\"5\"] .text")?.childNodes ?? [];
+      if (!Object.isUndefined(text))
+        return text;
+      list?.dispatchEvent(new WheelEvent("wheel"));
+      list?.scrollTo(0, 0);
+      throw new Error("The upper log isn't scrolled to its top yet.");
+    }, { timeout: 5_000 });
+    const last: Node = log.text(2_995);
+    const isDrawn: boolean = log.drawn.includes(1_000) || !Object.isNull(list?.querySelector("[data-line=\"2500\"]") ?? null);
+    const copied: (string | null)[] = [];
+
+    log.press();
+    first.dispatchEvent(new Event("selectstart", { bubbles: true }));
+    await log.selectAsync(first, 2, last, 4);
+    copied.push(log.browserCopy());
+    log.release();
+    log.press();
+    last.dispatchEvent(new Event("selectstart", { bubbles: true }));
+    await log.selectAsync(last, 4, first, 2);
+    copied.push(log.browserCopy());
+    log.release();
+
+    const lines: string = ["per 5", ...upper.slice(6), "Before the log", ...long.slice(0, 2_995), "line"].join("\n");
+    expect([isDrawn, copied]).toEqual([false, [lines, lines]]);
+  });
+
   it("copies the note above a log's end with the lines, and ends at the first line when a drag leaves the lines for the note", async () => {
     const log: SelectedLog = await new SelectedLog(new HostStepLog(StepLogOutcome.End, long.join("\n"))).settleAsync();
     const [note] = log.find(".note-text").childNodes;

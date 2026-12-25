@@ -53,8 +53,12 @@ export class LogSelection {
     });
   }
 
-  public get crossed(): CrossedLog | null {
-    if (Object.isNull(this.log) || Object.isNull(this.box) || Object.isNull(this.outside) || Object.isNull(this.from) || Object.isNull(this.to))
+  public get isCrossed(): boolean {
+    return !Object.isNull(this.outside);
+  }
+
+  public get selected(): CrossedLog | null {
+    if (Object.isNull(this.log) || Object.isNull(this.box) || Object.isNull(this.from) || Object.isNull(this.to))
       return null;
     return new CrossedLog(this.box, this.log.textBetween(this.from, this.to));
   }
@@ -201,7 +205,9 @@ export class LogSelection {
   }
 
   private copy(event: ClipboardEvent): void {
-    if (!Object.isNull(this.outside) || Object.isNull(event.clipboardData) || Object.isNull(this.log) || Object.isNull(this.from) || Object.isNull(this.to))
+    if (event.defaultPrevented || this.isCrossed || Object.isNull(event.clipboardData))
+      return;
+    if (Object.isNull(this.log) || Object.isNull(this.from) || Object.isNull(this.to))
       return;
     const text: string = this.log.textBetween(this.from, this.to);
     if (text.length === 0)

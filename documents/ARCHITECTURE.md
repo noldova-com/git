@@ -504,6 +504,7 @@ It keeps both ends while the browser's selection stays, through a press on the s
 It also keeps the place of the last click in the log, so a click with Shift selects from there, though that line is no longer drawn.
 A selection that begins in the log and is dragged out ends at the log's edge, where it is shown once the button is released.
 One that begins outside, such as in the page's title or in the note above a log, stays on the page: `LogSelection` keeps only how far into the log it goes, and `PageCopy` answers its copy with the page's text as the browser gives it and, for each log on the way, every line between the two ends.
+While a drag that began in one log reaches another, before the button is let go, `PageCopy` answers for both logs the same way.
 To read the page's text on each side of a log, `PageCopy` moves the browser's selection for a moment and puts it back before the copy's event ends.
 Desktop's Copy as Markdown takes only the lines that are drawn, since it reads the page's own selection and raises no copy event.
 
