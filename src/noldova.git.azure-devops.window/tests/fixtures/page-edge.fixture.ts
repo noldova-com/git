@@ -11,7 +11,7 @@ import { page } from "vitest/browser";
 import "@noldova/context.core";
 
 export class PageEdge {
-  private static readonly depth: number = 2;
+  private static readonly depth: number = 4;
   private static readonly tint: number = 12;
   private static readonly zooms: readonly number[] = [1, 1.25];
   private static readonly offsets: readonly number[] = [0, 0.25, 0.5, 0.75];
