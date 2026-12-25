@@ -57,7 +57,8 @@ export class GitHubReads {
   }
 
   public readRunDetailAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRunDetail | null> {
-    return this.askRunAsync(reference, signal, true, (run, read, jobs, repository) => RunAnswer.detailOf(run, read, jobs, repository));
+    return this.askRunAsync(reference, signal, true, (run, read, jobs, repository, isChangeable) =>
+      RunAnswer.detailOf(run, read, jobs, repository, isChangeable));
   }
 
   public async readCommitAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostCommit | null> {
@@ -331,23 +332,29 @@ export class GitHubReads {
     });
   }
 
-  private async askRunAsync<T>(reference: HostActivityReference, signal: AbortSignal, isFresh: boolean,
-    build: (run: HostRun, read: JsonReader, jobs: readonly JsonReader[], repository: GitHubRepository) => T): Promise<T | null> {
+  private async askRunAsync<T>(reference: HostActivityReference, signal: AbortSignal, isDetail: boolean,
+    build: (run: HostRun, read: JsonReader, jobs: readonly JsonReader[], repository: GitHubRepository, isChangeable: boolean) => T): Promise<T | null> {
     const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
     const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
     if (Object.isNull(repository) || Object.isNull(token))
       return null;
     const run: T | null = await this.askAsync(token, async () => {
       const id: string = encodeURIComponent(reference.id);
-      const [read, jobs] = await Promise.all([this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(id)), token, signal, isFresh),
-        this.readRunJobsAsync(repository, id, token, signal, isFresh)]);
+      const [read, jobs, isChangeable] = await Promise.all([
+        this.api.getAsync(repository.host, repository.pathOf(Resources.formatRunPath(id)), token, signal, isDetail),
+        this.readRunJobsAsync(repository, id, token, signal, isDetail), isDetail ? this.isChangeableAsync(repository, token, signal) : Promise.resolve(false)]);
       if (Object.isNull(read) || Object.isNull(jobs))
         return null;
       const avatar: string | null = await this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarIn(read, Resources.actorField)), signal);
       signal.throwIfAborted();
-      return GitHubApi.read(() => build(GitHubReads.runOf(reference, read, jobs, avatar), read, jobs, repository));
+      return GitHubApi.read(() => build(GitHubReads.runOf(reference, read, jobs, avatar), read, jobs, repository, isChangeable));
     });
     return this.tokens.holds(token) ? run : null;
+  }
+
+  private async isChangeableAsync(repository: GitHubRepository, token: string, signal: AbortSignal): Promise<boolean> {
+    const read: JsonReader | null = await this.api.getAsync(repository.host, repository.path, token, signal);
+    return !Object.isNull(read) && GitHubApi.read(() => RunAnswer.isChangeable(read));
   }
 
   private async readItemAsync(reference: HostReference, signal: AbortSignal, withAvatar: boolean): Promise<HostItem | null> {

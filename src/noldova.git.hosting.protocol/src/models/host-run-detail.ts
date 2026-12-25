@@ -16,7 +16,7 @@ import { HostRunJob } from "./host-run-job.ts";
 
 export class HostRunDetail {
   private static readonly FIELDS: readonly string[] = [Resources.runField, Resources.titleField, Resources.numberField, Resources.attemptField,
-    Resources.eventField, Resources.isCancelledField, Resources.pullRequestField, Resources.jobsField];
+    Resources.eventField, Resources.isCancelledField, Resources.pullRequestField, Resources.jobsField, Resources.isChangeableField];
 
   public readonly run: HostRun;
   public readonly title: string;
@@ -26,9 +26,10 @@ export class HostRunDetail {
   public readonly isCancelled: boolean;
   public readonly pullRequest: HostReference | null;
   public readonly jobs: readonly HostRunJob[];
+  public readonly isChangeable: boolean;
 
   public constructor(run: HostRun, title: string, number: number, attempt: number, event: string, isCancelled: boolean, pullRequest: HostReference | null,
-    jobs: readonly HostRunJob[], reader?: JsonReader) {
+    jobs: readonly HostRunJob[], isChangeable: boolean = false, reader?: JsonReader) {
     FieldCheck.requireText(title, Resources.titleField, reader);
     FieldCheck.requirePositive(number, Resources.numberField, reader);
     FieldCheck.requirePositive(attempt, Resources.attemptField, reader);
@@ -43,6 +44,7 @@ export class HostRunDetail {
     this.isCancelled = isCancelled;
     this.pullRequest = pullRequest;
     this.jobs = [...jobs];
+    this.isChangeable = isChangeable;
   }
 
   public static fromJson(value: unknown, path?: string): HostRunDetail {
@@ -58,6 +60,7 @@ export class HostRunDetail {
       reader.readBoolean(Resources.isCancelledField),
       FieldCheck.readNullableModel(reader, Resources.pullRequestField, HostReference.fromJson),
       reader.readObjectArray(Resources.jobsField).map(t => HostRunJob.fromJson(t.toJson(), t.path)),
+      reader.readBoolean(Resources.isChangeableField),
       reader);
   }
 
@@ -70,7 +73,8 @@ export class HostRunDetail {
       [Resources.eventField]: this.event,
       [Resources.isCancelledField]: this.isCancelled,
       [Resources.pullRequestField]: this.pullRequest?.toJson() ?? null,
-      [Resources.jobsField]: this.jobs.map(t => t.toJson())
+      [Resources.jobsField]: this.jobs.map(t => t.toJson()),
+      [Resources.isChangeableField]: this.isChangeable
     };
   }
 }

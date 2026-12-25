@@ -33,7 +33,8 @@ describe("GitHubNames", () => {
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
         GitHubNames.signInWithTokenMethod, GitHubNames.readRepositoriesMethod, GitHubNames.searchRepositoriesMethod, GitHubNames.readRunMethod,
-        GitHubNames.readRunDetailMethod, GitHubNames.readStepLogMethod, GitHubNames.readCommitMethod, GitHubNames.readBranchMethod, GitHubNames.followPullRequestsMethod]);
+        GitHubNames.readRunDetailMethod, GitHubNames.readStepLogMethod, GitHubNames.changeRunMethod, GitHubNames.readCommitMethod, GitHubNames.readBranchMethod,
+        GitHubNames.followPullRequestsMethod]);
     assert.deepEqual([GitHubNames.readAccountsMethod, GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod,
       GitHubNames.useFolderMethod, GitHubNames.signInWithTokenMethod], ["git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount",
       "git-github.pickAccount", "git-github.useFolder", "git-github.signInWithToken"]);
@@ -42,6 +43,7 @@ describe("GitHubNames", () => {
       ["git-github.readPullRequests", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readRepositories", "git-github.searchRepositories"]);
     assert.deepEqual([GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod],
       ["git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest"]);
+    assert.equal(GitHubNames.changeRunMethod, "git-github.changeRun");
     assert.equal(GitHubNames.readPullRequestHeadsMethod, "git-github.readPullRequestHeads");
     assert.equal(GitHubNames.readPullRequestCommitIdsMethod, "git-github.readPullRequestCommitIds");
     assert.equal(GitHubNames.readRepositoryOriginMethod, "git-github.readRepositoryOrigin");

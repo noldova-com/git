@@ -33,7 +33,7 @@ class Answers {
   public static detailOf(run: JsonObject, jobs: readonly JsonObject[] = [], state: CheckState = CheckState.Failed, host: string = "github.com"): HostRunDetail {
     const repository: GitHubRepository | null = GitHubRepository.parse(host, "octocat/hello-world");
     assert.ok(repository);
-    return RunAnswer.detailOf(Answers.runOf(state), JsonReader.fromValue(run), jobs.map(t => JsonReader.fromValue(t)), repository);
+    return RunAnswer.detailOf(Answers.runOf(state), JsonReader.fromValue(run), jobs.map(t => JsonReader.fromValue(t)), repository, false);
   }
 
   public static stepsOf(jobParts: JsonObject, ...steps: readonly JsonObject[]): readonly HostRunStep[] {
@@ -42,6 +42,18 @@ class Answers {
 }
 
 describe("RunAnswer", () => {
+  it("lets a run be changed only by an account that may push to a repository that isn't archived", () => {
+    const repositories: readonly JsonObject[] = [{ permissions: { push: true }, archived: false }, { permissions: { push: false }, archived: false },
+      { permissions: { push: true }, archived: true }, { archived: false }];
+
+    assert.deepEqual(repositories.map(t => RunAnswer.isChangeable(JsonReader.fromValue(t))), [true, false, false, false]);
+  });
+
+  it("takes a run for ended only once GitHub calls it completed, ignoring case", () => {
+    assert.deepEqual(["completed", "COMPLETED", "in_progress", "queued", "waiting", "requested"].map(t => RunAnswer.isEnded(JsonReader.fromValue({ status: t }))),
+      [true, true, false, false, false, false]);
+  });
+
   it("reads a run's title, number, attempt, what started it, its pull request, and its jobs with their steps", () => {
     const detail: HostRunDetail = Answers.detailOf(read, [{ ...job, steps: [step] }]);
 

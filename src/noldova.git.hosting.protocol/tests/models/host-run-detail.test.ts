@@ -20,12 +20,12 @@ class Runs {
 
 const pullRequest: HostReference = new HostReference("git-github", "team", "repo", 42);
 const job: HostRunJob = new HostRunJob("8", "Build", CheckState.Failed, false, null, 1_000, 2_000, []);
-const failed: HostRunDetail = new HostRunDetail(Runs.of(CheckState.Failed), "Greet by name", 128, 2, "pull_request", false, pullRequest, [job]);
+const failed: HostRunDetail = new HostRunDetail(Runs.of(CheckState.Failed), "Greet by name", 128, 2, "pull_request", false, pullRequest, [job], true);
 
 describe("HostRunDetail", () => {
   it("keeps its parts as given and returns JSON that reads back the same, also without a pull request or jobs and for a cancelled run", () => {
     assert.deepEqual(failed.toJson(), { run: Runs.of(CheckState.Failed).toJson(), title: "Greet by name", number: 128, attempt: 2, event: "pull_request",
-      isCancelled: false, pullRequest: pullRequest.toJson(), jobs: [job.toJson()] });
+      isCancelled: false, pullRequest: pullRequest.toJson(), jobs: [job.toJson()], isChangeable: true });
     for (const detail of [failed, new HostRunDetail(Runs.of(CheckState.Running), "CI", 1, 1, "push", false, null, []),
       new HostRunDetail(Runs.of(CheckState.Neutral), "CI", 1, 1, "push", true, null, [job])])
       assert.deepEqual(HostRunDetail.fromJson(JSON.parse(JSON.stringify(detail.toJson()))), detail);
@@ -51,6 +51,7 @@ describe("HostRunDetail", () => {
 
   it("refuses JSON with a field it doesn't define, or a run it can't take, naming the field by its path", () => {
     assert.throws(() => HostRunDetail.fromJson({ ...failed.toJson(), log: "x" }), { name: "HostingFieldException", field: "$.log" });
+    assert.throws(() => HostRunDetail.fromJson({ ...failed.toJson(), isChangeable: "yes" }), { name: "JsonException", path: "$.isChangeable" });
     assert.throws(() => HostRunDetail.fromJson({ ...failed.toJson(), attempt: 0 }), { name: "HostingFieldException", field: "$.attempt" });
     assert.throws(() => HostRunDetail.fromJson({ ...failed.toJson(), run: { ...failed.run.toJson(), name: "" } }), { name: "HostingFieldException", field: "$.run.name" });
   });

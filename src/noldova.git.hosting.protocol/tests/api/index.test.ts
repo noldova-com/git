@@ -99,6 +99,10 @@ describe("The hosting protocol package's API", () => {
       "RepositoryQuery",
       "RepositorySearch",
       "ReviewDecision",
+      "RunAction",
+      "RunActionAnswer",
+      "RunActionOutcome",
+      "RunActionRequest",
       "SignInFailure",
       "SignInState",
       "StepLogOutcome",
@@ -131,6 +135,8 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.ThreadStatus, { Active: "Active", Pending: "Pending", Resolved: "Resolved", WontFix: "WontFix", ByDesign: "ByDesign", Closed: "Closed",
       None: "None" });
     assert.deepEqual(api.StepLogOutcome, { Read: "Read", End: "End", Missing: "Missing", TooLarge: "TooLarge", Elsewhere: "Elsewhere" });
+    assert.deepEqual(api.RunAction, { RerunFailedJobs: "RerunFailedJobs", RerunAllJobs: "RerunAllJobs", RerunJob: "RerunJob", Cancel: "Cancel" });
+    assert.deepEqual(api.RunActionOutcome, { Accepted: "Accepted", Changed: "Changed", Refused: "Refused", Unanswered: "Unanswered" });
     assert.deepEqual(api.WorkItemScope, { Mine: "Mine", Ids: "Ids" });
   });
 });

@@ -186,7 +186,8 @@ export declare class GitHubNames {
    * `git-github.readRunDetail`: takes a `HostActivityReference` of kind `Run` as JSON and answers the GitHub Actions run as `HostRunDetail` JSON: the
    * run as `readRun` answers it, its title, number and attempt, what started it, its pull request when GitHub names exactly one of the run's own
    * repository, and every job of its newest attempt with its steps. Each call asks GitHub again, so a page can follow a run that goes on, and an
-   * answer GitHub says hasn't changed costs nothing of the account's limit. A job that has ended leaves no step running or waiting: one it was
+   * answer GitHub says hasn't changed costs nothing of the account's limit. The run is changeable when the account may push to the repository and it isn't
+   * archived. A job that has ended leaves no step running or waiting: one it was
    * running counts as cancelled, one it never reached as skipped. It answers `null` and fails as `readRun` does.
    */
   public static readonly readRunDetailMethod: string;
@@ -200,6 +201,16 @@ export declare class GitHubNames {
    * fails as `readRun` does.
    */
   public static readonly readStepLogMethod: string;
+
+  /**
+   * `git-github.changeRun`: takes a `RunActionRequest` as JSON, asks GitHub to run a GitHub Actions run again or to cancel it, and answers a
+   * `RunActionAnswer` as JSON. It fails with `Unauthorized` for any caller but the app's main process acting for a window. It reads the run again
+   * first, and sends nothing, as `Changed`, when the run has another attempt, has ended where the person wants to cancel it or goes on where they
+   * want to run it again, or doesn't have the job in that attempt. The request is sent once and never repeated, so a lost answer is `Unanswered`. `Refused` carries
+   * GitHub's reason in at most 300 characters, or null when GitHub only says that it finds nothing. Signed out, for another host, or for a run GitHub
+   * can't show, `null`. It fails as `readRun` does only when GitHub didn't take the request.
+   */
+  public static readonly changeRunMethod: string;
 
   /**
    * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,

@@ -18,7 +18,7 @@ import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, 
   HostAccountList, HostActivityReference, HostBranch, HostComment, HostCommit, HostCommitComments, HostItem, HostItemList, HostPerson, HostPullRequestBatch, HostPullRequestBatchEntry,
   HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostRepositoryOrigin, HostReviewRequestList,
   HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostStepLog, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
-  RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, StepLogQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
+  RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, RunAction, RunActionRequest, SignInFailure, StepLogQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
@@ -191,7 +191,7 @@ describe("RuntimePart", () => {
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
-      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranch", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
+      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.changeRun", "git-github.readCommit", "git-github.readBranch", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
       "git-github.readRepositoryOrigin", "git-github.readPullRequestBatch", "git-github.readReferences", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
@@ -685,7 +685,8 @@ describe("RuntimePart", () => {
     github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
       FakeGitHub.json({ name: "CI", ...over, html_url: url, actor: null, head_branch: "main", head_sha: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
         run_started_at: started, updated_at: ended, display_title: "Greet by name", run_number: 128, run_attempt: 1, event: "push", pull_requests: null }),
-      FakeGitHub.json({ total_count: 1, jobs: [{ ...over, id: 8, name: "Build", html_url: `${url}/job/8`, steps: [{ ...over, number: 1, name: "Test" }] }] }));
+      FakeGitHub.json({ total_count: 1, jobs: [{ ...over, id: 8, name: "Build", html_url: `${url}/job/8`, steps: [{ ...over, number: 1, name: "Test" }] }] }),
+      FakeGitHub.json({ permissions: { push: true }, archived: false }));
     vi.stubGlobal("fetch", github.fetch);
     const part = new RuntimePart();
     const context = new RuntimeContext();
@@ -697,7 +698,7 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     const detail: HostRunDetail = HostRunDetail.fromJson(answer);
-    assert.deepEqual([detail.toJson(), detail.title, detail.jobs[0]?.id, detail.jobs[0]?.steps[0]?.name], [answer, "Greet by name", "8", "Test"]);
+    assert.deepEqual([detail.toJson(), detail.title, detail.jobs[0]?.id, detail.jobs[0]?.steps[0]?.name, detail.isChangeable], [answer, "Greet by name", "8", "Test", true]);
   });
 
   it("answers a step's log as JSON that reads back the same, and writes neither the log nor its address to the module's log", async () => {
@@ -764,5 +765,34 @@ describe("RuntimePart", () => {
     assert.deepEqual([refusals, requestsBefore], [[refusal, refusal, refusal], 1]);
     assert.deepEqual([github.urls().at(-1), HostItem.fromJson(made).url],
       ["https://api.github.com/repos/octocat/hello-world/pulls", "https://github.com/octocat/hello-world/pull/2"]);
+  });
+
+  it("runs a run again only for the app's main process acting for a window, so only a person's click reaches GitHub, and only for a request it can read", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }),
+      FakeGitHub.json({ id: 30_433_642, run_attempt: 1, status: "completed" }), FakeGitHub.json({}, 201));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+    const request: JsonValue = new RunActionRequest(runReference, 1, RunAction.RerunAllJobs).toJson();
+
+    await context.activateAsync(part);
+    const refusals: (readonly string[] | null)[] = [];
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-github.changeRun", request, caller.client, caller.window).then(() => null, Calls.failureOf));
+    const unread = await Calls.callAsync(context, "git-github.changeRun", { run: runReference.toJson() }, ShellClients.mainProcess, 1).then(() => null, Calls.failureOf);
+    const requestsBefore = github.requests.length;
+    const answer = await Calls.callAsync(context, "git-github.changeRun", request, ShellClients.mainProcess, 1);
+    const other = new HostActivityReference("git-gitlab", "octocat", "hello-world", ReferenceKind.Run, "1");
+    const elsewhere = await Calls.callAsync(context, "git-github.changeRun", new RunActionRequest(other, 1, RunAction.Cancel).toJson(), ShellClients.mainProcess, 1);
+    await part.deactivateAsync();
+
+    const refusal = [FailureCode.Unauthorized, "Only a person's click in a window runs a run again or cancels it."];
+    assert.deepEqual([refusals, unread?.[0], requestsBefore], [[refusal, refusal, refusal], FailureCode.InvalidParams, 1]);
+    assert.deepEqual([answer, elsewhere], [{ outcome: "Accepted", reason: null }, null]);
+    assert.deepEqual(github.requests.slice(1).map(t => [t.init.method, t.url]), [
+      [undefined, "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642"],
+      ["POST", "https://api.github.com/repos/octocat/hello-world/actions/runs/30433642/rerun"]]);
   });
 });

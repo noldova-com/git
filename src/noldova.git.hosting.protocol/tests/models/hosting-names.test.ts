@@ -38,11 +38,11 @@ describe("HostingNames", () => {
       "git-github.readAuthorAvatar", "git-github.readPersonAvatar", "git-github.readCommitPullRequest"]);
   });
 
-  it("names the run and commit reads after the host module's id", () => {
+  it("names the run and commit reads and the change of a run after the host module's id", () => {
     assert.deepEqual([HostingNames.readRunMethod, HostingNames.readRunDetailMethod, HostingNames.readStepLogMethod, HostingNames.readCommitMethod,
-      HostingNames.readBranchMethod]
+      HostingNames.readBranchMethod, HostingNames.changeRunMethod]
       .map(t => HostingNames.nameOf("git-github", t)),
-      ["git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranch"]);
+      ["git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranch", "git-github.changeRun"]);
   });
 
   it("names the method that follows pull requests and its two events after the host module's id", () => {
