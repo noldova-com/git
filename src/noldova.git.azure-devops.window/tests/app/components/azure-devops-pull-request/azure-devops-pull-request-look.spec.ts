@@ -19,8 +19,8 @@ import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountL
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it } from "vitest";
-import { page as browser } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { cdp, page as browser } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
@@ -28,6 +28,7 @@ import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-lo
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent } from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
+import { PageEdge } from "../../../fixtures/page-edge.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
@@ -214,7 +215,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       const menu = boxOf(root, ".vote-split .vote-menu");
       const border = Number.parseFloat(getComputedStyle(find(root, ".footer")).borderTopWidth);
 
-      AppearanceFixture.expectPixels(footer.bottom, host.bottom);
+      AppearanceFixture.expectPixels(host.bottom - footer.bottom, px(0.125));
       AppearanceFixture.expectPixels(footer.left, main.left);
       AppearanceFixture.expectPixels(footer.width, main.width);
       AppearanceFixture.expectPixels(note.left - main.left, px(0.75));
@@ -223,10 +224,34 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(menu.top, approve.top);
       AppearanceFixture.expectPixels(menu.height, approve.height);
       AppearanceFixture.expectPixels(approve.top - footer.top, px(0.5) + border);
-      AppearanceFixture.expectPixels(footer.bottom - approve.bottom, px(0.5));
+      AppearanceFixture.expectPixels(host.bottom - approve.bottom, px(0.5));
       expect([note.right <= approve.left, root.querySelector(".footer .cancel-auto-complete, .footer .set-auto-complete")]).toEqual([true, null]);
       await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-complete-${mode}.png` });
     });
+
+  it.each(["none", "active"])("covers the scrolled page under the footer where the browser's rounding leaves a pixel between them, forced colours %s", async forced => {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });
+    onTestFinished(async () => {
+      await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
+    });
+    const root: HTMLElement = (await openAsync(ThemeMode.Light)).nativeElement;
+    const host = find(root, "nol-git-azure-devops-pull-request");
+    const scroller = find(root, ".page");
+    find(root, ".window").style.height = "10rem";
+    const bar = scroller.appendChild(document.createElement("i"));
+    bar.style.cssText = "position: absolute; width: var(--nol-scrollbar-size)";
+    const barWidth: string = getComputedStyle(bar).width;
+    bar.remove();
+    scroller.scrollTop = px(1);
+    expect(scroller.scrollTop).toBe(px(1));
+    const besideBar: string = getComputedStyle(host, "::after").right;
+    host.style.setProperty("--nol-scrollbar-size", `${scroller.offsetWidth - scroller.clientWidth}px`);
+    find(root, ".footer").style.bottom = "1px";
+
+    expect([boxOf(root, ".body").bottom > host.getBoundingClientRect().bottom, matchMedia("(forced-colors: active)").matches]).toEqual([true, forced === "active"]);
+    expect(await PageEdge.shownBelowAsync(host, find(root, ".window"), ".main > :not(.footer)")).toEqual([]);
+    expect(besideBar).toBe(barWidth);
+  });
 
   it.each(AppearanceFixture.modes)("ends the Pull request view with the Complete panel as wide as the view, a border over it, its rows and actions inside its insets,"
     + " Cancel auto-complete over Abandon and Complete merge, in %s mode", async mode => {
