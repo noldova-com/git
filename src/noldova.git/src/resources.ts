@@ -667,6 +667,9 @@ export class Resources {
   // How long a held status stays once no read or page has used it: far longer than a reader takes to page through it.
   public static readonly statusPagesIdleMilliseconds: number = 30_000;
   public static readonly missingFileCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
+  public static readonly databaseExtension: string = ".sqlite";
+  public static readonly databaseFileSuffixes: readonly string[] = ["", "-wal", "-shm", "-journal"];
+  public static readonly backupGuardFile: string = ".backup-guard";
   public static readonly deniedFileCodes: readonly string[] = ["EACCES", "EPERM"];
   public static readonly unwritableFileCodes: readonly string[] = ["EACCES", "EPERM", "EROFS", "ENOENT"];
   public static readonly fullDiskCode: string = "ENOSPC";
@@ -962,6 +965,7 @@ export class Resources {
   public static readonly skipEditStop: string = "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.";
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
+  public static readonly databaseNotSavable: string = "The file is one of the app's own databases, so the module doesn't save it. Nothing changed.";
   public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
   public static readonly copyProgram: string = "/bin/cp";
   // Each keeps all the system lets it keep: the mode, the owner, the extended attributes, the access control list and, on macOS, the flags.
@@ -1345,6 +1349,10 @@ export class Resources {
 
   public static formatFileFingerprintKind(execute: number): string {
     return `file:${execute}`;
+  }
+
+  public static formatFileIdentity(device: bigint, file: bigint): string {
+    return `${device}:${file}`;
   }
 
   public static formatPathFingerprint(kind: string, name: string, detail: string): string {

@@ -44,6 +44,7 @@ export class DesktopFixture {
   public readonly permissions: PermissionCenter = new PermissionCenter("app");
   public readonly registry: ToolRegistry;
   public readonly workFolder: string;
+  public readonly databaseFile: string;
   public readonly context: FakeRuntimePartContext;
 
   private constructor(
@@ -55,6 +56,7 @@ export class DesktopFixture {
     this.isStorageShared = isStorageShared;
     this.added = added;
     this.workFolder = storage.workFolder;
+    this.databaseFile = storage.directory.locateModuleDatabase(DesktopFixture.MODULE);
     this.registry = this.createRegistry();
     const diagnostics = new Writable({
       write: (chunk: unknown, _encoding, done): void => {
@@ -113,6 +115,7 @@ export class DesktopFixture {
   private createContextOn(registry: ToolRegistry): FakeRuntimePartContext {
     const context = new FakeRuntimePartContext();
     context.answer("moduleId", DesktopFixture.MODULE);
+    context.answer("moduleFolder", this.storage.directory.locateModuleFolder(DesktopFixture.MODULE));
     context.answer("startProcessAsync", request => this.startAsync(request));
     context.answer("getWorkFolderAsync", async () => {
       await mkdir(this.workFolder, { recursive: true });

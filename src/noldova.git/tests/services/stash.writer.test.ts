@@ -20,6 +20,7 @@ import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts
 import { NothingToStashException } from "../../src/exceptions/nothing-to-stash.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
@@ -89,7 +90,7 @@ class StashRepository {
   }
 
   public async undoAsync(entry: GitJournalEntry): Promise<void> {
-    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new UndoWriter(this.runner, this.snapshots, this.journal, this.store, entry.id), null);
+    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new UndoWriter(this.runner, AppDatabases.none, this.snapshots, this.journal, this.store, entry.id), null);
   }
 
   public async changeAsync(): Promise<void> {
@@ -108,7 +109,7 @@ class StashRepository {
     scripted.failing = failing;
     scripted.truncating = truncating;
 
-    const write: UndoWriter = new UndoWriter(scripted, this.snapshots, this.journal, this.store, entry.id);
+    const write: UndoWriter = new UndoWriter(scripted, AppDatabases.none, this.snapshots, this.journal, this.store, entry.id);
     const undo: Promise<void> = this.writes.runAsync(this.folders, await this.fingerprintAsync(), write, null);
 
     await assert.rejects(undo, (error: unknown) => error instanceof UndoMovedException);
@@ -154,7 +155,7 @@ describe("StashWriter", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new RefSnapshotReader(runner);
     journal = new Journal();
     writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
@@ -238,7 +239,7 @@ describe("StashWriter", () => {
     await stashes.changeAsync();
     const entry = await stashes.stashAsync(null, true);
 
-    const request = await new UndoWriter(runner, snapshots, journal, store, entry.id).requestAsync(folders, await statuses.readAsync(folders), null);
+    const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id).requestAsync(folders, await statuses.readAsync(folders), null);
 
     assert.deepEqual(request?.details, [{ label: "Stash", kind: PermissionDetailKind.Code, value: await stashes.stashIdAsync() }]);
   });

@@ -19,6 +19,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FilterOptionsReader } from "./filter-options.reader.ts";
 import { LfsPointerReader } from "./lfs-pointer.reader.ts";
@@ -41,12 +42,12 @@ export class StatusReader {
   private readonly filters: FilterOptionsReader;
   private readonly pointers: LfsPointerReader;
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
-    this.counts = new LineCountsReader(runner);
+    this.counts = new LineCountsReader(runner, databases);
     this.remotes = new RemoteReader(runner);
     this.filters = new FilterOptionsReader(runner);
-    this.pointers = new LfsPointerReader(runner);
+    this.pointers = new LfsPointerReader(runner, databases);
   }
 
   public async readAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {

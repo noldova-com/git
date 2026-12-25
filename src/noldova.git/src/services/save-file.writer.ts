@@ -19,6 +19,7 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { FileText } from "../models/file-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import type { FileCopier } from "./file-copier.ts";
 import { FilePresence } from "./file-presence.ts";
 import { WholeFileWriter } from "./whole-file.writer.ts";
@@ -28,12 +29,14 @@ export class SaveFileWriter implements IGitWrite {
   public readonly method: string = GitNames.saveFileMethod;
   public readonly undo: UndoMode = UndoMode.None;
   private readonly files: WholeFileWriter;
+  private readonly databases: AppDatabases;
   private readonly file: string;
   private readonly text: string;
   private readonly expected: string;
 
-  public constructor(copier: FileCopier, file: string, text: string, expected: string) {
+  public constructor(copier: FileCopier, databases: AppDatabases, file: string, text: string, expected: string) {
     this.files = new WholeFileWriter(copier);
+    this.databases = databases;
     this.file = file;
     this.text = text;
     this.expected = expected;
@@ -51,6 +54,8 @@ export class SaveFileWriter implements IGitWrite {
 
   public async runAsync(folders: RepositoryFolders): Promise<void> {
     const target = await SaveFileWriter.targetAsync(folders, this.file);
+    if (await this.databases.includesAsync(target))
+      throw new FileNotSavableException(Resources.databaseNotSavable);
     const handle = await SaveFileWriter.openAsync(target);
     try {
       await this.saveAsync(folders, handle, target);

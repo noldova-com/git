@@ -27,6 +27,7 @@ import { SystemClock } from "../models/system-clock.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FolderTreeWatch } from "./folder-tree-watch.ts";
 import { IgnoredPaths } from "./ignored-paths.ts";
@@ -50,9 +51,9 @@ export class ChangeMonitor {
   private sequence: number = 0;
   private isDisposed: boolean = false;
 
-  public constructor(runner: ProgramRunner, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
+  public constructor(runner: ProgramRunner, databases: AppDatabases, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
     home: HomeFolder, watches: IFolderWatches, clock: IClock = new SystemClock()) {
-    this.statuses = new StatusReader(runner);
+    this.statuses = new StatusReader(runner, databases);
     this.ignored = new IgnoredPaths(runner);
     this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;

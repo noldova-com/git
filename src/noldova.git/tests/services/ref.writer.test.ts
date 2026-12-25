@@ -16,6 +16,7 @@ import { UntrustedSource } from "@noldova/git.protocol";
 import { BranchExistsException } from "../../src/exceptions/branch-exists.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { TagExistsException } from "../../src/exceptions/tag-exists.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefWriter } from "../../src/services/ref.writer.ts";
@@ -56,7 +57,7 @@ describe("RefWriter", () => {
 
   const runAsync = async (write: RefWriter): Promise<void> => {
     const folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
-    await write.runAsync(folders, await new StatusReader(runner).readAsync(folders));
+    await write.runAsync(folders, await new StatusReader(runner, AppDatabases.none).readAsync(folders));
   };
   const idOf = async (revision: string): Promise<string> => (await repository.runGitAsync(["rev-parse", revision])).trim();
 

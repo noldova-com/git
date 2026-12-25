@@ -13,6 +13,7 @@ import { FileState, type GitStatus, GitStatusEntries } from "@noldova/git.protoc
 
 import { StatusPages } from "../../src/models/status-pages.ts";
 import { StepLog } from "../../src/models/step-log.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
@@ -63,9 +64,9 @@ describe("A status of tens of thousands of changes", () => {
 
   test("reads every change, then stages and unstages them all from the status with no paths sent", async () => {
     const read = await reading.readAsync();
-    await read.runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), [], true));
+    await read.runAsync(new StageWriter(runner, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), [], true));
     const staged = await reading.readAsync();
-    await staged.runAsync(new UnstageWriter(runner, new HooksReader(runner), [], true));
+    await staged.runAsync(new UnstageWriter(runner, new HooksReader(runner, AppDatabases.none), [], true));
     const unstaged = (await reading.readAsync()).status;
 
     assert.deepEqual([read.status.entries.length, read.status.truncated, read.status.entries.at(-1)?.path], [count, false, "many/f24999.txt"]);
@@ -86,9 +87,9 @@ describe("A status of tens of thousands of changes", () => {
 
   test("stages a picked 12,000 changes, past the old limit of 10,000, and a folder's changes by the folder's path", async () => {
     const picked = Array.from({ length: 12_000 }, (_, index) => `many/f${String(index).padStart(5, "0")}.txt`);
-    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), picked));
+    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), picked));
     const some = (await reading.readAsync()).status;
-    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), ["many"]));
+    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), ["many"]));
 
     assert.deepEqual([StatusReading.countOf(some, FileState.Deleted, FileState.Unmodified), StatusReading.countOf(some, FileState.Unmodified, FileState.Deleted),
       StatusReading.countOf((await reading.readAsync()).status, FileState.Deleted, FileState.Unmodified)], [12_000, count - 12_000, count]);
@@ -96,7 +97,7 @@ describe("A status of tens of thousands of changes", () => {
 
   test("reads the lists of 25,000 changes, half of them staged, without git's line counts, and still pages that read after a newer one", async () => {
     const half = Array.from({ length: count / 2 }, (_, index) => `many/f${String(index).padStart(5, "0")}.txt`);
-    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner), new FilterOptionsReader(runner), half));
+    await (await reading.readAsync()).runAsync(new StageWriter(runner, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), half));
     const runs = vi.spyOn(ProgramRunner.prototype, "runAsync");
     let lists: GitStatus;
     let ranNumstat: boolean;

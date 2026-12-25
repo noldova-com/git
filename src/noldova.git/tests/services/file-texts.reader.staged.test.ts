@@ -13,6 +13,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import type { DesktopFixture } from "../fixtures/desktop.fixture.ts";
@@ -106,13 +107,13 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     for (const failure of [new ScriptedFailure("ls-files", 1), new ScriptedFailure("ls-tree", 128), new ScriptedFailure("cat-file", 128)]) {
       scripted.failing = failure.command;
       scripted.failingCode = failure.code;
-      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted)), (error: unknown) =>
+      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted, AppDatabases.none)), (error: unknown) =>
         error instanceof GitFailedException && error.output?.text === "scripted failure\n", failure.command);
     }
     scripted.failing = null;
     for (const truncating of ["ls-files", "ls-tree"]) {
       scripted.truncating = truncating;
-      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted)), (error: unknown) => error instanceof GitFailedException, truncating);
+      await assert.rejects(reading.readAsync("a.txt", true, new FileTextsReader(scripted, AppDatabases.none)), (error: unknown) => error instanceof GitFailedException, truncating);
     }
   });
 });

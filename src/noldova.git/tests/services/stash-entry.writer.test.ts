@@ -28,6 +28,7 @@ import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-chang
 import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
@@ -88,7 +89,7 @@ class StashEntryRepository {
   }
 
   public async runAsync(method: string, id: string, checkpointStore: CheckpointStore = this.store): Promise<GitJournalEntry> {
-    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashEntryWriter(this.runner, checkpointStore, method, id), null);
+    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashEntryWriter(this.runner, AppDatabases.none, checkpointStore, method, id), null);
     const entry: GitJournalEntry | undefined = this.journal.read(this.folders.commonGitFolder).entries.at(-1);
     assert.ok(!Object.isUndefined(entry));
 
@@ -96,7 +97,7 @@ class StashEntryRepository {
   }
 
   public async undoAsync(entry: GitJournalEntry): Promise<void> {
-    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new UndoWriter(this.runner, this.snapshots, this.journal, this.store, entry.id), null);
+    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new UndoWriter(this.runner, AppDatabases.none, this.snapshots, this.journal, this.store, entry.id), null);
   }
 
   public async stashChangesAsync(message: string): Promise<string> {
@@ -149,7 +150,7 @@ describe("StashEntryWriter", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new RefSnapshotReader(runner);
     journal = new Journal();
     writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
@@ -239,7 +240,7 @@ describe("StashEntryWriter", () => {
     await repository.runGitAsync(["worktree", "add", "--quiet", "-b", "elsewhere", other, "HEAD"]);
     const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
 
-    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, entry.id), null);
+    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id), null);
 
     assert.deepEqual(await git.stashesAsync(), [`${id} On main: Lanes`]);
   });
@@ -283,7 +284,7 @@ describe("StashEntryWriter", () => {
     await repository.runGitAsync(["config", "core.ignorecase", "true"]);
     const stopped = new Error("Stopped once the checkpoint was asked for.");
     checkpoints.onCapture = () => Promise.reject(stopped);
-    const write = new StashEntryWriter(runner, store, GitNames.stashApplyMethod, id);
+    const write = new StashEntryWriter(runner, AppDatabases.none, store, GitNames.stashApplyMethod, id);
 
     await assert.rejects(write.runAsync(folders, await statuses.readAsync(folders)), (error: unknown) => error === stopped);
 
@@ -439,7 +440,7 @@ describe("StashEntryWriter", () => {
         this.checkpoint = new WriteCheckpoint(FakeCheckpoints.id, ["a.txt", "new.txt"]);
       }
     }
-    await writes.runAsync(folders, await git.fingerprintAsync(), new UnnotedWriter(runner, store, GitNames.stashApplyMethod, id), null);
+    await writes.runAsync(folders, await git.fingerprintAsync(), new UnnotedWriter(runner, AppDatabases.none, store, GitNames.stashApplyMethod, id), null);
     const entry = journal.read(folders.commonGitFolder).entries.at(-1);
     assert.ok(!Object.isUndefined(entry));
 
@@ -457,7 +458,7 @@ describe("StashEntryWriter", () => {
         controller.abort();
     };
 
-    await writes.runAsync(folders, await git.fingerprintAsync(), new StashEntryWriter(runner, store, GitNames.stashApplyMethod, id), null, controller.signal);
+    await writes.runAsync(folders, await git.fingerprintAsync(), new StashEntryWriter(runner, AppDatabases.none, store, GitNames.stashApplyMethod, id), null, controller.signal);
     runner.finishing = () => {};
     const entry = journal.read(folders.commonGitFolder).entries.at(-1);
     assert.ok(!Object.isUndefined(entry));
@@ -478,7 +479,7 @@ describe("StashEntryWriter", () => {
         controller.abort();
     };
 
-    await assert.rejects(writes.runAsync(folders, await git.fingerprintAsync(), new UndoWriter(runner, snapshots, journal, store, entry.id), null, controller.signal),
+    await assert.rejects(writes.runAsync(folders, await git.fingerprintAsync(), new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id), null, controller.signal),
       (error: unknown) => error instanceof WriteOutcomeUnknownException);
 
     assert.deepEqual([trees, checkpoints.previews.length, checkpoints.restores.length, await git.contentAsync("new.txt"), journal.find(folders.commonGitFolder, entry.id)?.id],
@@ -539,12 +540,12 @@ describe("StashEntryWriter", () => {
     const id = await git.stashChangesAsync("Lanes");
     const entry = await git.runAsync(GitNames.stashDropMethod, id);
 
-    const request = await new UndoWriter(runner, snapshots, journal, store, entry.id).requestAsync(folders, await statuses.readAsync(folders), null);
+    const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id).requestAsync(folders, await statuses.readAsync(folders), null);
 
     assert.deepEqual([request?.title, request?.details], ["Undo git.stashDrop", [{ label: "Stash", kind: PermissionDetailKind.Code, value: id }]]);
   });
 
   test("never asks: each is the person's own click", async () => {
-    assert.equal(await new StashEntryWriter(runner, store, GitNames.stashApplyMethod, "0".repeat(40)).requestAsync(), null);
+    assert.equal(await new StashEntryWriter(runner, AppDatabases.none, store, GitNames.stashApplyMethod, "0".repeat(40)).requestAsync(), null);
   });
 });

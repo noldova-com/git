@@ -16,6 +16,7 @@ import { ContentMark } from "../models/content-mark.ts";
 import { KeptFile } from "../models/kept-file.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import type { FileCopier } from "./file-copier.ts";
 import { FilePresence } from "./file-presence.ts";
 
@@ -24,12 +25,14 @@ export class UnfinishedSaves {
   private readonly post: (notification: NotificationPost) => void;
   private readonly copier: FileCopier;
   private readonly session: string;
+  private readonly databases: AppDatabases;
   private readonly told: Set<string> = new Set();
 
-  public constructor(post: (notification: NotificationPost) => void, copier: FileCopier, session: string) {
+  public constructor(post: (notification: NotificationPost) => void, copier: FileCopier, session: string, databases: AppDatabases) {
     this.post = post;
     this.copier = copier;
     this.session = session;
+    this.databases = databases;
   }
 
   // Says once per run which files a save left cut short and where their old content is, and removes what no save needs any more.
@@ -74,7 +77,7 @@ export class UnfinishedSaves {
     // Links count too, so nothing the person put there goes with the rest.
     const files = await Promise.all(entries.filter(t => !t.isDirectory()).map(async t => {
       const file = path.join(t.parentPath, t.name);
-      const targetMark = await UnfinishedSaves.markAsync(path.join(top, path.relative(folder, file)));
+      const targetMark = await this.markAsync(path.join(top, path.relative(folder, file)));
       return new KeptFile(file, await ContentMark.ofFileAsync(file) === old, targetMark === next || targetMark === old);
     }));
     // Only what the app wrote is removed, once the file is whole. No file is left once the person has deleted the old content.
@@ -94,9 +97,9 @@ export class UnfinishedSaves {
   }
 
   // Null for a file that is gone, can't be read or isn't a regular one.
-  private static async markAsync(file: string): Promise<string | null> {
+  private async markAsync(file: string): Promise<string | null> {
     try {
-      return await ContentMark.ofFileAsync(file);
+      return await this.databases.includesAsync(file) ? null : await ContentMark.ofFileAsync(file);
     } catch (error) {
       if (!FilePresence.isUnreadable(error))
         throw error;

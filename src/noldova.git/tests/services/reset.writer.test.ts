@@ -19,6 +19,7 @@ import { ResetDuringOperationException } from "../../src/exceptions/reset-during
 import { ResetNoCommitException } from "../../src/exceptions/reset-no-commit.exception.ts";
 import { UndoCommitPushedException } from "../../src/exceptions/undo-commit-pushed.exception.ts";
 import { UndoCommitRootException } from "../../src/exceptions/undo-commit-root.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -56,7 +57,7 @@ describe("ResetWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {

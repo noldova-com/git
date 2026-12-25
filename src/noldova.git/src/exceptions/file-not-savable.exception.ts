@@ -17,7 +17,7 @@ export class FileNotSavableException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor() {
-    super(Resources.fileNotSavable);
+  public constructor(message: string = Resources.fileNotSavable) {
+    super(message);
   }
 }

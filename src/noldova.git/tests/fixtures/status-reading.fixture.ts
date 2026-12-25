@@ -8,6 +8,7 @@
 
 import type { FileState, GitStatus } from "@noldova/git.protocol";
 
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import type { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -21,7 +22,7 @@ export class StatusReading {
 
   public constructor(runner: ProgramRunner, folder: string) {
     this.repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    this.statuses = new StatusReader(runner);
+    this.statuses = new StatusReader(runner, AppDatabases.none);
     this.folder = folder;
   }
 

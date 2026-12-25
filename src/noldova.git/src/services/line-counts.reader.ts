@@ -13,6 +13,7 @@ import { FileState, LineCounts, StatusEntry, UntrustedSource } from "@noldova/gi
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
+import { DatabaseFiles } from "../models/database-files.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
 import { LimitedMap } from "../models/limited-map.ts";
@@ -22,6 +23,7 @@ import { ReadBudget } from "../models/read-budget.ts";
 import { Required } from "../models/required.ts";
 import { UntrackedFile } from "../models/untracked-file.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -30,9 +32,11 @@ export class LineCountsReader {
   private static readonly INDEX: GitArguments = new GitArguments([...Resources.numstatArguments, Resources.cachedOption, Resources.findRenamesOption]);
   private static readonly WORKTREE: GitArguments = new GitArguments([...Resources.numstatArguments, Resources.noRenamesOption]);
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
+    this.databases = databases;
   }
 
   public async countAsync(top: string, entries: readonly StatusEntry[], filters: readonly string[], signal?: AbortSignal): Promise<StatusEntry[]> {
@@ -41,7 +45,7 @@ export class LineCountsReader {
     const [index, worktree, untracked] = await Promise.all([
       hasIndex ? this.readAsync(top, LineCountsReader.INDEX.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
       hasWorktree ? this.readAsync(top, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
-      LineCountsReader.countUntrackedAsync(top, entries)
+      this.countUntrackedAsync(top, entries)
     ]);
     const counted: StatusEntry[] = [];
     for (const entry of entries) {
@@ -100,9 +104,10 @@ export class LineCountsReader {
     return records;
   }
 
-  private static async countUntrackedAsync(top: string, entries: readonly StatusEntry[]): Promise<Map<StatusEntry, LineCounts | null>> {
+  private async countUntrackedAsync(top: string, entries: readonly StatusEntry[]): Promise<Map<StatusEntry, LineCounts | null>> {
     const files = entries.filter(t => t.worktree === FileState.Untracked && Object.isUndefined(t.pathBytes)).map(t => new UntrackedFile(t, path.join(top, t.path), null));
-    const sized = await LimitedMap.mapAsync(files, Resources.filesReadAtOnce, async t => t.withSize(await LineCountsReader.sizeAsync(t.file)));
+    const databases = files.length === 0 ? DatabaseFiles.none : await this.databases.listAsync();
+    const sized = await LimitedMap.mapAsync(files, Resources.filesReadAtOnce, async t => t.withSize(await LineCountsReader.sizeAsync(t.file, databases)));
     const budget = new ReadBudget(Resources.lineCountTotalBytes);
     const allowed = sized.map(t => LineCountsReader.allow(t, budget));
     const counted = await LimitedMap.mapAsync(allowed, Resources.filesReadAtOnce,
@@ -124,11 +129,11 @@ export class LineCountsReader {
     return file;
   }
 
-  private static async sizeAsync(file: string): Promise<number | null> {
+  private static async sizeAsync(file: string, databases: DatabaseFiles): Promise<number | null> {
     try {
-      const stats = await lstat(file);
+      const stats = await lstat(file, { bigint: true });
 
-      return stats.isFile() ? stats.size : null;
+      return stats.isFile() && !databases.includes(stats) ? Number(stats.size) : null;
     } catch (error) {
       if (FilePresence.isUnreadable(error))
         return null;

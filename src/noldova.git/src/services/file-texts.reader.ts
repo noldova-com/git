@@ -21,6 +21,7 @@ import { TreeEntry } from "../models/tree-entry.ts";
 import { WorktreeText } from "../models/worktree-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { WorktreeFile } from "./worktree-file.ts";
@@ -31,9 +32,11 @@ export class FileTextsReader {
   private static readonly HEAD_CHECK: GitArguments = new GitArguments(Resources.headCommitCheckArguments);
 
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
+    this.databases = databases;
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal): Promise<GitFileTexts> {
@@ -41,7 +44,7 @@ export class FileTextsReader {
       const [original, modified] = await Promise.all([this.headTextAsync(folders.top, file, signal), this.indexTextAsync(folders.top, file, signal)]);
       return FileTextsReader.textsOf(file, original, modified, false);
     }
-    const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), FileTextsReader.worktreeTextAsync(folders, file)]);
+    const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);
     return FileTextsReader.textsOf(file, original, worktree.text, worktree.missing);
   }
 
@@ -100,7 +103,7 @@ export class FileTextsReader {
     return null;
   }
 
-  private static async worktreeTextAsync(folders: RepositoryFolders, name: string): Promise<WorktreeText> {
+  private async worktreeTextAsync(folders: RepositoryFolders, name: string): Promise<WorktreeText> {
     let file: string;
     try {
       file = await WorktreeFile.targetAsync(folders, name);
@@ -112,7 +115,7 @@ export class FileTextsReader {
     const stats = await FilePresence.entryAsync(file);
     if (Object.isNull(stats))
       return new WorktreeText("", true);
-    if (!stats.isFile() || stats.size > Resources.fileTextBytes)
+    if (!stats.isFile() || stats.size > Resources.fileTextBytes || await this.databases.includesAsync(file))
       return new WorktreeText(null, false);
     try {
       return new WorktreeText(FileText.decode(await readFile(file)), false);

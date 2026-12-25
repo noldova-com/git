@@ -33,6 +33,7 @@ import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
 import { BranchCreateWriter } from "../../src/services/branch-create.writer.ts";
 import { BranchSwitchWriter } from "../../src/services/branch-switch.writer.ts";
@@ -132,7 +133,7 @@ class UndoRepository {
   }
 
   public async undoInAsync(where: RepositoryFolders, entry: GitJournalEntry): Promise<void> {
-    await this.writes.runAsync(where, (await this.statuses.readAsync(where)).fingerprint, new UndoWriter(this.runner, this.snapshots, this.journal, this.store, entry.id), null);
+    await this.writes.runAsync(where, (await this.statuses.readAsync(where)).fingerprint, new UndoWriter(this.runner, AppDatabases.none, this.snapshots, this.journal, this.store, entry.id), null);
   }
 
   public async commitAsync(file: string): Promise<GitJournalEntry> {
@@ -184,7 +185,7 @@ class UndoRepository {
       throw cancel.signal.reason;
     };
     const error: unknown = await this.writes.runAsync(this.folders, (await this.statuses.readAsync(this.folders)).fingerprint,
-      new UndoWriter(this.runner, this.snapshots, this.journal, this.store, made.id), null, cancel.signal).then(() => null, (thrown: unknown) => thrown);
+      new UndoWriter(this.runner, AppDatabases.none, this.snapshots, this.journal, this.store, made.id), null, cancel.signal).then(() => null, (thrown: unknown) => thrown);
     assert.equal(removals, last);
 
     return error;
@@ -230,9 +231,9 @@ describe("UndoWriter", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new RefSnapshotReader(runner);
-    hooks = new HooksReader(runner);
+    hooks = new HooksReader(runner, AppDatabases.none);
     filters = new FilterOptionsReader(runner);
     journal = new Journal();
     checkpoints = new FakeCheckpoints();
@@ -351,7 +352,7 @@ describe("UndoWriter", () => {
         cancel.abort();
     };
 
-    await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, made.id), null, cancel.signal),
+    await assert.rejects(writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, made.id), null, cancel.signal),
       (error: unknown) => error instanceof UndoSettingsKeptException && error.branches.join() === "one,two");
 
     assert.deepEqual(await git.keptAsync(made), new KeptAfterUndo("", null, [GitNames.undoMethod], ["branch.one.remote=origin", "branch.two.remote=origin"]));
@@ -539,7 +540,7 @@ describe("UndoWriter", () => {
   test("tells an agent's undo of a deleted branch that its settings don't come back", async () => {
     await repository.runGitAsync(["branch", "spare"]);
     const deleted = await git.writeAsync(new RefWriter(runner, GitNames.deleteBranchMethod, ["branch", "-d", "spare"], "branch", null));
-    const request = await new UndoWriter(runner, snapshots, journal, store, deleted.id).requestAsync(folders, await statuses.readAsync(folders), null);
+    const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, deleted.id).requestAsync(folders, await statuses.readAsync(folders), null);
 
     assert.deepEqual(request?.details.at(-1), { label: "Note", kind: PermissionDetailKind.Text,
       value: "The branch comes back at its commit, but its upstream and other settings were removed with it and don't come back." });
@@ -548,7 +549,7 @@ describe("UndoWriter", () => {
   test("asks an agent's undo as High risk, once, naming the method and each ref it puts back", async () => {
     const first = await git.idAsync("HEAD");
     const commit = await git.commitAsync("c.txt");
-    const request = await new UndoWriter(runner, snapshots, journal, store, commit.id).requestAsync(folders, await statuses.readAsync(folders), null);
+    const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, commit.id).requestAsync(folders, await statuses.readAsync(folders), null);
     const after = await git.idAsync("HEAD");
 
     assert.deepEqual(request, {
@@ -615,7 +616,7 @@ describe("UndoWriter", () => {
       await repository.writeAsync("a.txt", "edited\n");
     };
 
-    await writes.runAsync(folders, basedOn, new UndoWriter(runner, snapshots, journal, store, discard.id), null);
+    await writes.runAsync(folders, basedOn, new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, discard.id), null);
 
     assert.deepEqual([fake.restores.length, await git.statusAsync(), journal.find(folders.commonGitFolder, discard.id)], [1, "MM a.txt\n?? b.txt\n", null]);
   });
@@ -685,7 +686,7 @@ describe("UndoWriter", () => {
     await repository.writeAsync("a.txt", "edited\n");
     const discard = await git.writeAsync(new DiscardWriter(runner, ["a.txt"], store, unlogged));
 
-    const request = await new UndoWriter(runner, snapshots, journal, store, discard.id).requestAsync(folders, await statuses.readAsync(folders), null);
+    const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, discard.id).requestAsync(folders, await statuses.readAsync(folders), null);
 
     assert.deepEqual(request?.details, [{ label: "Paths", kind: PermissionDetailKind.Code, value: "a.txt" }]);
   });
@@ -715,7 +716,7 @@ describe("UndoWriter", () => {
     const otherFolders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(other);
     const at = await git.writeAsync(new BranchAtWriter(runner, "at-side", await git.idAsync("side")));
 
-    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, at.id), null);
+    await writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, at.id), null);
 
     assert.equal(await repository.runGitAsync(["branch", "--list", "at-side"]), "");
   });
@@ -730,7 +731,7 @@ describe("UndoWriter", () => {
     await assert.rejects(git.undoAsync(at), (error: unknown) => error instanceof UndoBranchCheckedOutException);
     await repository.runGitAsync(["switch", "--quiet", "main"]);
     await repository.runGitAsync(["-C", other, "switch", "--quiet", "at-side"]);
-    await assert.rejects(writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, snapshots, journal, store, at.id), null),
+    await assert.rejects(writes.runAsync(otherFolders, (await statuses.readAsync(otherFolders)).fingerprint, new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, at.id), null),
       (error: unknown) => error instanceof UndoBranchCheckedOutException);
 
     assert.equal((await repository.runGitAsync(["rev-parse", "at-side"])).trim(), await git.idAsync("side"));

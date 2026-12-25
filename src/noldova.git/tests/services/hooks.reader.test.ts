@@ -15,10 +15,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { FailureCode } from "@noldova/git.protocol";
 
 import { HooksUnreadableException } from "../../src/exceptions/hooks-unreadable.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
@@ -47,7 +49,7 @@ describe("HooksReader", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
-    hooks = new HooksReader(runner);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {
@@ -142,5 +144,13 @@ describe("HooksReader", () => {
     await breakConfigurationAsync();
     await assert.rejects(hooks.readKnownAsync(repository.folder, names), (error: unknown) => error instanceof HooksUnreadableException
       && error.code === FailureCode.Unavailable && Object.isNull(error.gitCode) && error.message === "The repository's hooks couldn't be read.");
+  });
+
+  test("answers the hooks as unknown when one is one of the app's databases, without reading it", async () => {
+    const linked = await LinkedDatabase.createAsync("#!/bin/sh\n", cleanUps);
+    await mkdir(path.join(repository.gitFolder, "hooks"), { recursive: true });
+    await linked.linkAsync(repository.gitFolder, "hooks", "pre-commit");
+
+    assert.equal(await new HooksReader(runner, linked.databases).readAsync(repository.folder, names), null);
   });
 });

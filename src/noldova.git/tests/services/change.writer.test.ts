@@ -20,6 +20,7 @@ import { IndexLockedException } from "../../src/exceptions/index-locked.exceptio
 import { LinesRefusedException } from "../../src/exceptions/lines-refused.exception.ts";
 import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { ChangeWriter } from "../../src/services/change.writer.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
@@ -83,7 +84,7 @@ describe("ChangeWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {
@@ -93,13 +94,13 @@ describe("ChangeWriter", () => {
   const changeOf = (file: string, lines: ChangedLines, original: string, modified: string): GitChangeParams =>
     new GitChangeParams(repository.folder, file, lines.originalStart, lines.originalEnd, lines.modifiedStart, lines.modifiedEnd, original, modified, "f1");
   const writerOf = (change: GitChangeParams, staged: boolean, programs: ProgramRunner = runner): ChangeWriter =>
-    new ChangeWriter(programs, new FilterOptionsReader(programs), change, staged);
+    new ChangeWriter(programs, AppDatabases.none, new FilterOptionsReader(programs), change, staged);
   const writeAsync = async (change: GitChangeParams, staged: boolean): Promise<void> => {
     const folders = await repositories.readAsync(repository.folder);
     await writerOf(change, staged).runAsync(folders, await statuses.readAsync(folders));
   };
   const shownAsync = async (file: string, lines: ChangedLines, staged: boolean): Promise<GitChangeParams> => {
-    const texts = await new FileTextsReader(runner).readAsync(await repositories.readAsync(repository.folder), file, staged);
+    const texts = await new FileTextsReader(runner, AppDatabases.none).readAsync(await repositories.readAsync(repository.folder), file, staged);
     return changeOf(file, lines, texts.original, texts.modified);
   };
   const indexAsync = async (file: string = "a.txt"): Promise<string> => await repository.runGitAsync(["show", `:${file}`]);

@@ -25,6 +25,7 @@ import { GitVersion } from "../../src/models/git-version.ts";
 import { HomeFolder } from "../../src/models/home-folder.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { ChangeMonitor } from "../../src/services/change-monitor.ts";
 import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
@@ -153,7 +154,7 @@ describe("ChangeMonitor", () => {
       lines.push(line);
       hear();
     });
-    monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), log, (key, sequence) => {
+    monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), AppDatabases.none, log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
     }, treeWatch, home, watches, { now: () => now, after: () => () => undefined });
@@ -380,7 +381,7 @@ describe("ChangeMonitor", () => {
   test("stays quiet when a refresh after a write finds the status a read took once the write ended, but not one a read took while it ran", async () => {
     monitor.watch(KEY, repository.folder, folders());
     await startedAsync();
-    const statuses = new StatusReader(new ProgramRunner(supervisor.context));
+    const statuses = new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none);
     const spanning = monitor.generationOf(KEY);
     monitor.notifyWriting(KEY);
     await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Written"]);
@@ -449,7 +450,7 @@ describe("ChangeMonitor", () => {
   test("announces a refresh that finds the repository moved on from the first read after a write, though a later read found it there", async () => {
     monitor.watch(KEY, repository.folder, folders());
     await startedAsync();
-    const statuses = new StatusReader(new ProgramRunner(supervisor.context));
+    const statuses = new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none);
     monitor.setVisible(KEY, true);
     await fireNextAsync(DEBOUNCE);
     await untilChangesAsync(1);
@@ -558,7 +559,7 @@ describe("ChangeMonitor", () => {
     own.removeAllListeners("change");
     await touchingAsync(seenAsync(branches, isCookie));
     const live = await cookiesAsync();
-    const status = await new StatusReader(new ProgramRunner(supervisor.context)).readAsync(folders());
+    const status = await new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none).readAsync(folders());
     monitor.watch(OTHER, repository.folder, folders());
     const other = await startedAsync(OTHER);
     const kept = await cookiesAsync();
@@ -1071,7 +1072,7 @@ describe("ChangeMonitor", () => {
       assert.ok(!Object.isUndefined(tree));
       return tree;
     };
-    const readAsync = (): Promise<GitStatus> => new StatusReader(new ProgramRunner(supervisor.context)).readUncountedAsync(folders());
+    const readAsync = (): Promise<GitStatus> => new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none).readUncountedAsync(folders());
     // Keeps a read that took longer than the event delivery wait, as a large repository's does, unless one is given that began at another mark.
     const rememberAsync = async (status?: GitStatus, took: number = Resources.eventDeliveryMilliseconds + 1): Promise<GitStatus> => {
       const mark = monitor.markOf(KEY);

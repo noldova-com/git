@@ -25,6 +25,7 @@ import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -45,9 +46,11 @@ export class ConflictReader {
   private static readonly BRANCH: GitArguments = new GitArguments(Resources.shortBranchArguments);
 
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
+    this.databases = databases;
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, signal?: AbortSignal): Promise<GitConflict> {
@@ -67,7 +70,7 @@ export class ConflictReader {
     let merged: string | null = null;
     let reused = false;
     if (!Object.isNull(ours) && !Object.isNull(theirs)) {
-      const worktree = await ConflictReader.worktreeTextAsync(path.join(folders.top, file));
+      const worktree = await this.worktreeTextAsync(path.join(folders.top, file));
       reused = !Object.isNull(worktree) && !ConflictMarkers.has(worktree);
       merged = !Object.isNull(worktree) && reused ? worktree : await this.mergeAsync(folders.top, base, ours, theirs, labels, signal);
     }
@@ -176,10 +179,11 @@ export class ConflictReader {
     return result;
   }
 
-  private static async worktreeTextAsync(file: string): Promise<string | null> {
+  private async worktreeTextAsync(file: string): Promise<string | null> {
     try {
       const stats = await lstat(file);
-      return stats.isFile() && stats.size <= Resources.conflictTextBytes ? FileText.decode(await readFile(file)) : null;
+      const isRead = stats.isFile() && stats.size <= Resources.conflictTextBytes && !await this.databases.includesAsync(file);
+      return isRead ? FileText.decode(await readFile(file)) : null;
     } catch (error) {
       if (FilePresence.isGone(error))
         return null;

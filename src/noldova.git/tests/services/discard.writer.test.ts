@@ -26,6 +26,7 @@ import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -141,7 +142,7 @@ describe("DiscardWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     git = new DiscardRepository(repository, repositories, statuses);
   });
 

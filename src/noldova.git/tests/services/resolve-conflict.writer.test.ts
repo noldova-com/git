@@ -20,6 +20,7 @@ import { FileOutsideRepositoryException } from "../../src/exceptions/file-outsid
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { ResolutionMarkersLeftException } from "../../src/exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../../src/exceptions/resolution-not-offered.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -76,8 +77,8 @@ describe("ResolveConflictWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
     filters = new FilterOptionsReader(runner);
   });
 
@@ -90,7 +91,7 @@ describe("ResolveConflictWriter", () => {
     return new RepositoryState(folders, await statuses.readAsync(folders));
   };
   const writer = (file: string, resolution: ConflictResolution, text: string | null = null, programs: ProgramRunner = runner): ResolveConflictWriter =>
-    new ResolveConflictWriter(programs, hooks, filters, file, resolution, text);
+    new ResolveConflictWriter(programs, AppDatabases.none, hooks, filters, file, resolution, text);
   const resolveAsync = async (write: ResolveConflictWriter): Promise<void> => {
     const { folders, status } = await readAsync();
     write.refuse(status);

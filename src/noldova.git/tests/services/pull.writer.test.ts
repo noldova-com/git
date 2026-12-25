@@ -34,6 +34,7 @@ import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckoutRisksReader } from "../../src/services/checkout-risks.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -124,13 +125,13 @@ class PullRepository {
   }
 
   public async fingerprintAsync(): Promise<string> {
-    return (await new StatusReader(this.runner).readAsync(this.folders)).fingerprint;
+    return (await new StatusReader(this.runner, AppDatabases.none).readAsync(this.folders)).fingerprint;
   }
 
   public async pullAsync(through: ProgramRunner = this.runner, signal?: AbortSignal, basedOn?: string): Promise<void> {
-    const writes: WriteRunner = new WriteRunner(new StatusReader(through), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false,
+    const writes: WriteRunner = new WriteRunner(new StatusReader(through, AppDatabases.none), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false,
       WriteWorks.unreported());
-    const write: PullWriter = new PullWriter(through, new CheckoutRisksReader(new HooksReader(through), new FilterOptionsReader(through)));
+    const write: PullWriter = new PullWriter(through, new CheckoutRisksReader(new HooksReader(through, AppDatabases.none), new FilterOptionsReader(through)));
     await writes.runAsync(this.folders, Object.isUndefined(basedOn) ? await this.fingerprintAsync() : basedOn, write, null, signal);
   }
 
@@ -157,8 +158,8 @@ class PullRepository {
   }
 
   public async requestDetailsAsync(): Promise<(string | undefined)[] | undefined> {
-    const write: PullWriter = new PullWriter(this.runner, new CheckoutRisksReader(new HooksReader(this.runner), new FilterOptionsReader(this.runner)));
-    return (await write.requestAsync(this.folders, await new StatusReader(this.runner).readAsync(this.folders), this.call))?.details.map(t => t.value);
+    const write: PullWriter = new PullWriter(this.runner, new CheckoutRisksReader(new HooksReader(this.runner, AppDatabases.none), new FilterOptionsReader(this.runner)));
+    return (await write.requestAsync(this.folders, await new StatusReader(this.runner, AppDatabases.none).readAsync(this.folders), this.call))?.details.map(t => t.value);
   }
 
   public async sshAsync(errors: string): Promise<void> {
@@ -206,9 +207,9 @@ describe("PullWriter", () => {
 
   test("asks an agent's pull at medium risk with the upstream, the branch and the hooks that will run, and refuses before asking what can't fast-forward", async () => {
     await pulls.trackAsync();
-    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner), new FilterOptionsReader(runner)));
+    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
     const call: AgentCall = new AgentCall();
-    const status = await new StatusReader(runner).readAsync(folders);
+    const status = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
     assert.deepEqual(await write.requestAsync(folders, status, call), {
       action: "git.pull",
       subject: folders.top,
@@ -224,7 +225,7 @@ describe("PullWriter", () => {
     assert.equal((await write.requestAsync(folders, status, call))?.details[0]?.value, "post-merge");
 
     await repository.runGitAsync(["switch", "--quiet", "--detach"]);
-    const detached = await new StatusReader(runner).readAsync(folders);
+    const detached = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
     await assert.rejects(write.requestAsync(folders, detached, call),
       GitRefusals.of(PullDetachedException, FailureCode.Git, GitCode.NoUpstream, "HEAD isn't on a branch, so there's nothing to pull into."));
   });
@@ -284,14 +285,14 @@ describe("PullWriter", () => {
 
   test("names the smudge or process filters the repository's own configuration names in an agent's pull, since its checkout runs them", async () => {
     await pulls.trackAsync();
-    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner), new FilterOptionsReader(runner)));
+    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
     const call: AgentCall = new AgentCall();
     await repository.runGitAsync(["config", "filter.crypt.clean", "crypt-filter"]);
-    const without = (await write.requestAsync(folders, await new StatusReader(runner).readAsync(folders), call))?.details.length;
+    const without = (await write.requestAsync(folders, await new StatusReader(runner, AppDatabases.none).readAsync(folders), call))?.details.length;
     await repository.runGitAsync(["config", "filter.smudged.smudge", "smudge-filter"]);
     await repository.runGitAsync(["config", "filter.lfs.process", "lfs-filter"]);
 
-    const request = await write.requestAsync(folders, await new StatusReader(runner).readAsync(folders), call);
+    const request = await write.requestAsync(folders, await new StatusReader(runner, AppDatabases.none).readAsync(folders), call);
 
     assert.deepEqual([without, request?.risk, request?.details[1]], [1, ToolRisk.Medium,
       { label: "Filters that will run", kind: PermissionDetailKind.Text, value: "smudged, lfs" }]);

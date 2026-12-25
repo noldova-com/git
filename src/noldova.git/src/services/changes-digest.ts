@@ -14,7 +14,9 @@ import timers from "node:timers";
 import { ChangesTooLargeException } from "../exceptions/changes-too-large.exception.ts";
 import { ChangesTooSlowException } from "../exceptions/changes-too-slow.exception.ts";
 import { ChangesUnreadableException } from "../exceptions/changes-unreadable.exception.ts";
+import type { DatabaseFiles } from "../models/database-files.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 
 export class ChangesDigest {
@@ -23,9 +25,11 @@ export class ChangesDigest {
   private static readonly LINK: Buffer = Buffer.from(Resources.linkDigestPrefix);
   private static readonly FILE: Buffer = Buffer.from(Resources.fileDigestPrefix);
   private readonly limitBytes: number;
+  private readonly databases: AppDatabases;
 
-  public constructor(limitBytes: number) {
+  public constructor(limitBytes: number, databases: AppDatabases) {
     this.limitBytes = limitBytes;
+    this.databases = databases;
   }
 
   public async readAsync(folder: string, status: Buffer, paths: readonly Buffer[]): Promise<string> {
@@ -35,10 +39,11 @@ export class ChangesDigest {
       const digest = createHash(Resources.digestAlgorithm);
       ChangesDigest.add(digest, status);
       const root = Buffer.from(Resources.formatFolderPrefix(folder, path.sep));
+      const databases = await this.databases.listAsync();
       const budget = { remainingBytes: this.limitBytes };
       for (const relative of paths) {
         ChangesDigest.add(digest, relative);
-        ChangesDigest.add(digest, await ChangesDigest.readContentAsync(Buffer.concat([root, relative]), deadline.signal, budget));
+        ChangesDigest.add(digest, await ChangesDigest.readContentAsync(Buffer.concat([root, relative]), databases, deadline.signal, budget));
       }
       return digest.digest(Resources.hexEncoding);
     } finally {
@@ -52,14 +57,16 @@ export class ChangesDigest {
     digest.update(length).update(part);
   }
 
-  private static async readContentAsync(file: Buffer, signal: AbortSignal, budget: { remainingBytes: number }): Promise<Buffer> {
+  private static async readContentAsync(file: Buffer, databases: DatabaseFiles, signal: AbortSignal, budget: { remainingBytes: number }): Promise<Buffer> {
     try {
       signal.throwIfAborted();
-      const stats = await lstat(file);
+      const stats = await lstat(file, { bigint: true });
       if (stats.isSymbolicLink())
         return Buffer.concat([ChangesDigest.LINK, await readlink(file, { encoding: Resources.bufferEncoding })]);
       if (!stats.isFile())
         return ChangesDigest.OTHER;
+      if (databases.includes(stats))
+        throw new ChangesUnreadableException(null);
       const content = createHash(Resources.digestAlgorithm);
       const handle = await open(file);
       try {
@@ -75,7 +82,7 @@ export class ChangesDigest {
       }
       return Buffer.concat([ChangesDigest.FILE, content.digest()]);
     } catch (error) {
-      if (error instanceof ChangesTooLargeException)
+      if (error instanceof ChangesTooLargeException || error instanceof ChangesUnreadableException)
         throw error;
       if (signal.aborted)
         throw new ChangesTooSlowException(error);

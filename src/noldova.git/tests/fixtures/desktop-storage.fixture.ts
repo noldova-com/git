@@ -24,9 +24,11 @@ export class DesktopStorage {
   public readonly shell: ShellDatabase;
   public readonly database: ModuleDatabase;
   public readonly workFolder: string;
+  public readonly directory: DataDirectory;
 
-  private constructor(folder: string, lock: OwnershipLock, shell: ShellDatabase, database: ModuleDatabase) {
+  private constructor(folder: string, directory: DataDirectory, lock: OwnershipLock, shell: ShellDatabase, database: ModuleDatabase) {
     this.folder = folder;
+    this.directory = directory;
     this.lock = lock;
     this.shell = shell;
     this.database = database;
@@ -39,7 +41,7 @@ export class DesktopStorage {
     const lock = OwnershipLock.acquire(directory);
     const shell = await ShellDatabase.openAsync(lock, ShellMigrations.all);
     const database = await ModuleDatabase.openAsync(directory, DesktopStorage.MODULE, [WorktreeTable.migration]);
-    return new DesktopStorage(folder, lock, shell, database);
+    return new DesktopStorage(folder, directory, lock, shell, database);
   }
 
   public async clearAsync(): Promise<void> {

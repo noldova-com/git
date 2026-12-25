@@ -36,6 +36,7 @@ import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import type { INewRepositoryWrite } from "../../src/interfaces/i-new-repository-write.ts";
 import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -204,7 +205,7 @@ describe("WriteRunner", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
     writing = [];
     written = [];

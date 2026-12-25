@@ -10,6 +10,7 @@ import { readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import type { FileCopier } from "../../src/services/file-copier.ts";
 import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
 import type { RepositoryFixture } from "./repository.fixture.ts";
@@ -47,7 +48,7 @@ export class FileSaving {
   }
 
   public async saveAsync(file: string, text: string, expected: string, folders: RepositoryFolders = this.folders): Promise<void> {
-    await new SaveFileWriter(this.copier, file, text, expected).runAsync(folders);
+    await new SaveFileWriter(this.copier, AppDatabases.none, file, text, expected).runAsync(folders);
   }
 
   // Every folder a save made in the git folder and left there.

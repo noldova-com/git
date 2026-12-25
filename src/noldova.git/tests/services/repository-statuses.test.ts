@@ -14,6 +14,7 @@ import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FailureCode } from "@noldova/git.protocol";
 
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { KeyQueue } from "../../src/services/key-queue.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -50,7 +51,7 @@ describe("RepositoryStatuses", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     const runner = new ProgramRunner(supervisor.context);
-    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner), new RemoteReader(runner), new KeyQueue());
+    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner, AppDatabases.none), new RemoteReader(runner), new KeyQueue());
   });
 
   afterEach(async () => {

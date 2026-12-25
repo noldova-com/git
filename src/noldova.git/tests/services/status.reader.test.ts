@@ -20,6 +20,7 @@ import { ConflictKind, FailureCode, FileState, type GitStatus, OperationKind, Re
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -56,7 +57,7 @@ describe("StatusReader", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     const runner = new ProgramRunner(supervisor.context);
-    reader = new StatusReader(runner);
+    reader = new StatusReader(runner, AppDatabases.none);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
   });
 
@@ -168,7 +169,7 @@ describe("StatusReader", () => {
     await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, remote]);
     await repository.runGitAsync(["clone", "--quiet", remote, clone]);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
-    const scriptedReader = new StatusReader(scripted);
+    const scriptedReader = new StatusReader(scripted, AppDatabases.none);
     const folders = await repositories.readAsync(clone);
     scripted.failing = "@{upstream}";
 

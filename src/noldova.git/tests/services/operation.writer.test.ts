@@ -24,6 +24,7 @@ import { PickStoppedException } from "../../src/exceptions/pick-stopped.exceptio
 import { RebaseStoppedException } from "../../src/exceptions/rebase-stopped.exception.ts";
 import { SkipEditStopException } from "../../src/exceptions/skip-edit-stop.exception.ts";
 import { SkipMergeException } from "../../src/exceptions/skip-merge.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -75,8 +76,8 @@ describe("OperationWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {
@@ -221,7 +222,7 @@ describe("OperationWriter", () => {
         (error: unknown) => error instanceof PickStoppedException);
     };
     await pick();
-    const resolve = new ResolveConflictWriter(runner, hooks, new FilterOptionsReader(runner), "a.txt", ConflictResolution.Text, "one\nboth\nthree\n");
+    const resolve = new ResolveConflictWriter(runner, AppDatabases.none, hooks, new FilterOptionsReader(runner), "a.txt", ConflictResolution.Text, "one\nboth\nthree\n");
     const { folders, status } = await readAsync();
     resolve.refuse(status);
     await resolve.runAsync(folders, status);
