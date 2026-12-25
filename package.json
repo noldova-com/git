@@ -17,7 +17,7 @@
     "test:timing-root": "node scripts/timing/test-timing.ts --root"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.26",
+    "@noldova/checkpoints.protocol": "0.0.27",
     "@noldova/diff": "0.0.4"
   },
   "devDependencies": {
@@ -37,9 +37,9 @@
     "@noldova/code.editor.merge.angular": "0.0.16",
     "@noldova/code.editor.textmate": "0.0.16",
     "@noldova/context.collections": "0.0.23",
-    "@noldova/context.core": "0.0.23",
-    "@noldova/context.exceptions": "0.0.23",
-    "@noldova/context.json": "0.0.23",
+    "@noldova/context.core": "0.0.24",
+    "@noldova/context.exceptions": "0.0.24",
+    "@noldova/context.json": "0.0.24",
     "@noldova/context.processes": "0.0.23",
     "@noldova/context.text": "0.0.23",
     "@noldova/context.threading": "0.0.23",

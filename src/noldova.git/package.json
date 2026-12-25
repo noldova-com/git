@@ -30,7 +30,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.26",
+    "@noldova/checkpoints.protocol": "0.0.27",
     "@noldova/diff": "0.0.4",
     "@noldova/git.protocol": "0.0.73",
     "@noldova/git.window": "0.0.73"
@@ -38,8 +38,8 @@
   "peerDependencies": {
     "@noldova/desktop.protocol": ">=0.0.76 <0.1.0",
     "@noldova/desktop.runtime": ">=0.0.76 <0.1.0",
-    "@noldova/context.core": ">=0.0.23 <0.1.0",
-    "@noldova/context.exceptions": ">=0.0.23 <0.1.0",
-    "@noldova/context.json": ">=0.0.23 <0.1.0"
+    "@noldova/context.core": ">=0.0.24 <0.1.0",
+    "@noldova/context.exceptions": ">=0.0.24 <0.1.0",
+    "@noldova/context.json": ">=0.0.24 <0.1.0"
   }
 }
