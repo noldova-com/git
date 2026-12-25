@@ -9,6 +9,7 @@
 import type { JsonObject } from "@noldova/context.json";
 
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -57,7 +58,7 @@ export class FileTextsReading {
     return this.folders;
   }
 
-  public async readAsync(file: string, staged: boolean, reader: FileTextsReader = new FileTextsReader(this.runner)): Promise<JsonObject> {
+  public async readAsync(file: string, staged: boolean, reader: FileTextsReader = new FileTextsReader(this.runner, AppDatabases.none)): Promise<JsonObject> {
     return (await reader.readAsync(await this.foldersAsync(), file, staged)).toJson();
   }
 }

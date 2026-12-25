@@ -16,6 +16,7 @@ import { FailureCode, type GitStatus, UntrustedSource } from "@noldova/git.proto
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -51,8 +52,8 @@ describe("UnstageWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {

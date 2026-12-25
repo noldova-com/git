@@ -19,6 +19,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { SideText } from "../models/side-text.ts";
 import { TextHunk } from "../models/text-hunk.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FileTextsReader } from "./file-texts.reader.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import { IndexPatcher } from "./index-patcher.ts";
@@ -33,9 +34,9 @@ export class ChangeWriter implements IGitWrite {
   private readonly change: GitChangeParams;
   private readonly staged: boolean;
 
-  public constructor(runner: ProgramRunner, filters: FilterOptionsReader, change: GitChangeParams, staged: boolean) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases, filters: FilterOptionsReader, change: GitChangeParams, staged: boolean) {
     this.patcher = new IndexPatcher(runner, filters, change.path);
-    this.texts = new FileTextsReader(runner);
+    this.texts = new FileTextsReader(runner, databases);
     this.change = change;
     this.staged = staged;
     this.method = staged ? GitNames.unstageChangeMethod : GitNames.stageChangeMethod;

@@ -73,6 +73,7 @@ import type { RepositoryFolders } from "./models/repository-folders.ts";
 import { StatusPages } from "./models/status-pages.ts";
 import { StepLog } from "./models/step-log.ts";
 import { Resources } from "./resources.ts";
+import { AppDatabases } from "./services/app-databases.ts";
 import { BranchAtWriter } from "./services/branch-at.writer.ts";
 import { BranchCreateWriter } from "./services/branch-create.writer.ts";
 import { BranchSwitchWriter } from "./services/branch-switch.writer.ts";
@@ -191,7 +192,8 @@ export class RuntimePart implements IRuntimePart {
     const runner = new ProgramRunner(context, commands, Resources.gitPlatformOptions[process.platform]);
     const versions = new GitVersionReader(runner);
     const repositories = new RepositoryReader(runner, versions);
-    const statuses = new StatusReader(runner);
+    const databases = AppDatabases.of(context.moduleFolder, process.platform);
+    const statuses = new StatusReader(runner, databases);
     const diffs = new DiffReader(runner);
     const branches = new BranchesReader(runner, versions);
     const logs = new LogReader(runner);
@@ -203,17 +205,17 @@ export class RuntimePart implements IRuntimePart {
     const details = new CommitDetailReader(runner);
     const signatures = new CommitSignatureReader(runner);
     const signings = new CommitSigningReader(runner);
-    const hooks = new HooksReader(runner);
-    const conflicts = new ConflictReader(runner);
-    const fileTexts = new FileTextsReader(runner);
+    const hooks = new HooksReader(runner, databases);
+    const conflicts = new ConflictReader(runner, databases);
+    const fileTexts = new FileTextsReader(runner, databases);
     const markerChecks = new MarkerCheckReader(runner);
     const home = HomeFolder.ofSystem();
     const scans = new RepositoryScanReader(repositories, home);
-    await new WorktreeService(context, runner).reconcileAsync();
+    await new WorktreeService(context, runner, databases).reconcileAsync();
     const changed = context.declareEvent(GitNames.changedEvent);
     const watches = new WatchTable();
-    const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session);
-    const monitor = new ChangeMonitor(runner, context.log, top => {
+    const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session, databases);
+    const monitor = new ChangeMonitor(runner, databases, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
     }, Resources.treeWatchOf(process.platform), home, FolderWatches.of(process.platform));
@@ -393,8 +395,8 @@ export class RuntimePart implements IRuntimePart {
       t => new RefWriter(runner, GitNames.deleteTagMethod, [...Resources.deleteTagArguments, Resources.formatTagRef(t.name)], Resources.updateRefCommand, null));
     registerWrite(GitNames.stageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, t.hunks, false));
     registerWrite(GitNames.unstageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, t.hunks, true));
-    registerWrite(GitNames.stageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, filters, t, false));
-    registerWrite(GitNames.unstageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, filters, t, true));
+    registerWrite(GitNames.stageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, databases, filters, t, false));
+    registerWrite(GitNames.unstageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, databases, filters, t, true));
     registerWrite(GitNames.revertMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.revertMethod, t.id));
     const undoProgress = context.declareEvent(GitNames.undoProgressEvent);
     const undoCancels = new UndoCancels();
@@ -408,7 +410,8 @@ export class RuntimePart implements IRuntimePart {
             undoProgress.publishTo(request.connection, window, new GitUndoProgress(progress).toJson());
         });
         await undoCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
-          new UndoWriter(runner, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null, AbortSignal.any([request.signal, cancel.signal])));
+          new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
+          AbortSignal.any([request.signal, cancel.signal])));
         return null;
       })
     });
@@ -423,8 +426,8 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.undoCommitMethod, t => GitUndoCommitParams.fromJson(t), () => new ResetWriter(runner, ResetMode.Soft, null));
     registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
     registerWrite(GitNames.resolveConflictMethod, t => GitResolveParams.fromJson(t),
-      t => new ResolveConflictWriter(runner, hooks, filters, t.path, t.resolution, t.text));
-    registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(copier, t.path, t.text, t.expected));
+      t => new ResolveConflictWriter(runner, databases, hooks, filters, t.path, t.resolution, t.text));
+    registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(copier, databases, t.path, t.text, t.expected));
     registerWrite(GitNames.continueOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.continueOperationMethod));
     registerWrite(GitNames.abortOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.abortOperationMethod));
     registerWrite(GitNames.skipOperationMethod, t => GitOperationParams.fromJson(t), () => new OperationWriter(runner, hooks, GitNames.skipOperationMethod));
@@ -439,7 +442,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
     registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
     for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod])
-      registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, checkpoints, method, t.id));
+      registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, databases, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);
     const running: Set<CloneCancel> = new Set();
     const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,

@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { CheckoutRisks } from "../../src/models/checkout-risks.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckoutRisksReader } from "../../src/services/checkout-risks.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -42,7 +43,7 @@ describe("CheckoutRisksReader", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     const runner = new ProgramRunner(supervisor.context);
-    risks = new CheckoutRisksReader(new HooksReader(runner), new FilterOptionsReader(runner));
+    risks = new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner));
   });
 
   afterEach(async () => {

@@ -8,12 +8,14 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, readlink } from "node:fs/promises";
+import { lstat, readdir, readlink } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 
+import type { DatabaseFiles } from "../models/database-files.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 
 // What each path holds, as a short text that differs when its name as its folder lists it, its kind, a file's
@@ -21,23 +23,24 @@ import { FilePresence } from "./file-presence.ts";
 // whether a path changed since. A path that can't be read, or holds anything but a file, a folder or a link, reads
 // as unread, which always counts as changed.
 export class PathFingerprints {
-  public static async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
+  public static async readAsync(top: string, paths: readonly string[], appDatabases: AppDatabases, signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
+    const databases = await appDatabases.listAsync();
     const read = new Map<string, string | null>();
     const listings = new Map<string, readonly string[]>();
     for (const relative of paths)
-      read.set(relative, await PathFingerprints.ofAsync(path.join(top, relative), listings, signal));
+      read.set(relative, await PathFingerprints.ofAsync(path.join(top, relative), listings, databases, signal));
     return read;
   }
 
-  public static async changedAsync(top: string, before: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<readonly string[]> {
-    const now = await PathFingerprints.readAsync(top, [...before.keys()], signal);
+  public static async changedAsync(top: string, before: ReadonlyMap<string, string | null>, databases: AppDatabases, signal?: AbortSignal): Promise<readonly string[]> {
+    const now = await PathFingerprints.readAsync(top, [...before.keys()], databases, signal);
     signal?.throwIfAborted();
     return [...before]
       .filter(([relative, fingerprint]) => fingerprint === Resources.unreadFingerprint || now.get(relative) !== fingerprint)
       .map(([relative]) => relative);
   }
 
-  private static async ofAsync(file: string, listings: Map<string, readonly string[]>, signal?: AbortSignal): Promise<string | null> {
+  private static async ofAsync(file: string, listings: Map<string, readonly string[]>, databases: DatabaseFiles, signal?: AbortSignal): Promise<string | null> {
     try {
       signal?.throwIfAborted();
       const entry = await FilePresence.entryAsync(file);
@@ -48,7 +51,7 @@ export class PathFingerprints {
         return Resources.formatPathFingerprint(Resources.linkFingerprintKind, name, await readlink(file));
       if (entry.isDirectory())
         return Resources.formatPathFingerprint(Resources.folderFingerprintKind, name, "");
-      if (!entry.isFile())
+      if (!entry.isFile() || databases.includes(await lstat(file, { bigint: true })))
         return Resources.unreadFingerprint;
       const hash = createHash(Resources.fingerprintHash);
       const parts: AsyncIterable<Buffer> = createReadStream(file, { signal });

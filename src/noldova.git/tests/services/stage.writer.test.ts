@@ -17,6 +17,7 @@ import { FailureCode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -55,8 +56,8 @@ describe("StageWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
     filters = new FilterOptionsReader(runner);
   });
 

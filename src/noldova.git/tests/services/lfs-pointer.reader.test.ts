@@ -20,10 +20,12 @@ import { FileState, StatusEntry } from "@noldova/git.protocol";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { LfsPointerReader } from "../../src/services/lfs-pointer.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
@@ -72,7 +74,7 @@ describe("LfsPointerReader", () => {
     supervisor = await DesktopFixture.createAsync(repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new RewritingRunner(supervisor.context);
-    reader = new LfsPointerReader(runner);
+    reader = new LfsPointerReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {
@@ -109,7 +111,7 @@ describe("LfsPointerReader", () => {
 
     const cut = await reader.cleanAsync(repository.folder, [entry("a.bin")]);
     runner.rewrites.set("--batch", () => answer("not a header\nbody\n"));
-    const unreadable = await new LfsPointerReader(runner).cleanAsync(repository.folder, [entry("a.bin")]);
+    const unreadable = await new LfsPointerReader(runner, AppDatabases.none).cleanAsync(repository.folder, [entry("a.bin")]);
 
     assert.deepEqual([cut.unchecked, unreadable.unchecked], [1, 1]);
   });
@@ -128,5 +130,15 @@ describe("LfsPointerReader", () => {
     await assert.rejects(reader.cleanAsync(repository.folder, [entry("a.bin")]), GitFailedException);
     runner.rewrites.set("filter", output => answer(output, 0, true));
     await assert.rejects(reader.cleanAsync(repository.folder, [entry("a.bin")]), GitFailedException);
+  });
+
+  test("counts one of the app's databases as unchecked, without reading it", async () => {
+    const linked = await LinkedDatabase.createAsync("alpha", cleanUps);
+    await linked.linkAsync(repository.folder, "a.bin");
+
+    const own = await new LfsPointerReader(runner, linked.databases).cleanAsync(repository.folder, [entry("a.bin")]);
+    const other = await reader.cleanAsync(repository.folder, [entry("a.bin")]);
+
+    assert.deepEqual([own.entries.map(t => t.worktree), own.unchecked, other.entries, other.unchecked], [[FileState.Modified], 1, [], 0]);
   });
 });

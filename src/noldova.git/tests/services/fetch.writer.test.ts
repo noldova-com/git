@@ -23,6 +23,7 @@ import { StatusMovedException } from "../../src/exceptions/status-moved.exceptio
 import { UnsafeRepositoryException } from "../../src/exceptions/unsafe-repository.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FetchWriter } from "../../src/services/fetch.writer.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
@@ -67,11 +68,11 @@ class FetchRepository {
   }
 
   public async fingerprintAsync(): Promise<string> {
-    return (await new StatusReader(this.runner).readAsync(this.folders)).fingerprint;
+    return (await new StatusReader(this.runner, AppDatabases.none).readAsync(this.folders)).fingerprint;
   }
 
   public async fetchAsync(basedOn?: string, allRemotes: boolean = false): Promise<void> {
-    const writes: WriteRunner = new WriteRunner(new StatusReader(this.runner), new RefSnapshotReader(this.runner), new Journal(), () => undefined, () => undefined,
+    const writes: WriteRunner = new WriteRunner(new StatusReader(this.runner, AppDatabases.none), new RefSnapshotReader(this.runner), new Journal(), () => undefined, () => undefined,
       () => false, WriteWorks.unreported());
     await writes.runAsync(this.folders, Object.isUndefined(basedOn) ? await this.fingerprintAsync() : basedOn, new FetchWriter(this.runner, allRemotes), null);
   }

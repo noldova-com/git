@@ -15,6 +15,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -22,9 +23,11 @@ export class HooksReader {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.hooksPathArguments);
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
+    this.databases = databases;
   }
 
   public async readAsync(top: string, names: readonly string[], signal?: AbortSignal): Promise<readonly string[] | null> {
@@ -32,7 +35,7 @@ export class HooksReader {
     if (result.exit.code !== 0)
       return null;
     const folder = path.resolve(top, result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, ""));
-    const found = await Promise.all(names.map(async t => ({ name: t, isRunnable: await HooksReader.isRunnableAsync(path.join(folder, t)) })));
+    const found = await Promise.all(names.map(async t => ({ name: t, isRunnable: await this.isRunnableAsync(path.join(folder, t)) })));
     if (found.some(t => Object.isNull(t.isRunnable)))
       return null;
     return found.filter(t => t.isRunnable === true).map(t => t.name);
@@ -45,9 +48,9 @@ export class HooksReader {
     return found;
   }
 
-  private static async isRunnableAsync(file: string): Promise<boolean | null> {
+  private async isRunnableAsync(file: string): Promise<boolean | null> {
     try {
-      return await HooksReader.readRunnableAsync(file);
+      return await this.readRunnableAsync(file);
     } catch (error) {
       if (FilePresence.isGone(error))
         return false;
@@ -57,10 +60,12 @@ export class HooksReader {
     }
   }
 
-  private static async readRunnableAsync(file: string): Promise<boolean> {
+  private async readRunnableAsync(file: string): Promise<boolean | null> {
     const stats = await fs.stat(file);
     if (!stats.isFile())
       return false;
+    if (await this.databases.includesAsync(file))
+      return null;
     const handle = await fs.open(file, Resources.readFlag);
     const start = Buffer.alloc(Resources.hookStartLength);
     try {

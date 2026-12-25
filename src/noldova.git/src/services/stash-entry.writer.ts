@@ -23,6 +23,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { PathFingerprints } from "./path-fingerprints.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -35,6 +36,7 @@ export class StashEntryWriter implements IGitWrite {
   private static readonly IDS: GitArguments = new GitArguments(Resources.stashIdsArguments);
   private static readonly UNMERGED: GitArguments = new GitArguments(Resources.unmergedArguments);
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
   private readonly id: string;
@@ -44,8 +46,9 @@ export class StashEntryWriter implements IGitWrite {
   public checkpoint: IWriteCheckpoint | null = null;
   public dropped: string | null = null;
 
-  public constructor(runner: ProgramRunner, checkpoints: CheckpointStore, method: string, id: string) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases, checkpoints: CheckpointStore, method: string, id: string) {
     this.runner = runner;
+    this.databases = databases;
     this.checkpoints = checkpoints;
     this.names = new StoredNamesReader(runner);
     this.method = method;
@@ -86,7 +89,7 @@ export class StashEntryWriter implements IGitWrite {
     if (applied.exit.code !== 0 && !await this.isConflictedAsync(folders, signal))
       throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
     if (!Object.isNull(this.checkpoint))
-      this.checkpoint = new WriteCheckpoint(this.checkpoint.id, this.checkpoint.paths, await PathFingerprints.readAsync(folders.top, stored, signal));
+      this.checkpoint = new WriteCheckpoint(this.checkpoint.id, this.checkpoint.paths, await PathFingerprints.readAsync(folders.top, stored, this.databases, signal));
     if (applied.exit.code !== 0)
       return;
     if (this.method === GitNames.stashPopMethod)

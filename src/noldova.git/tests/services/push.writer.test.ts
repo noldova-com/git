@@ -36,6 +36,7 @@ import { PushUpstreamMismatchException } from "../../src/exceptions/push-upstrea
 import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.exception.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
@@ -96,9 +97,9 @@ describe("PushWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new PausingPushRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
     branches = new SessionBranches();
-    hooks = new HooksReader(runner);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {

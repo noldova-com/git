@@ -32,6 +32,7 @@ import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { Journal } from "./journal.ts";
@@ -47,6 +48,7 @@ export class UndoWriter implements IGitWrite {
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
   private readonly snapshots: RefSnapshotReader;
   private readonly journal: Journal;
   private readonly checkpoints: CheckpointStore;
@@ -59,13 +61,15 @@ export class UndoWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.None;
 
   // beginWriting runs just before the undo's first write, so a cancel can stop it only until then.
-  public constructor(runner: ProgramRunner, snapshots: RefSnapshotReader, journal: Journal, checkpoints: CheckpointStore, id: string, beginWriting: () => void = () => undefined) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases, snapshots: RefSnapshotReader, journal: Journal, checkpoints: CheckpointStore, id: string,
+    beginWriting: () => void = () => undefined) {
     this.runner = runner;
+    this.databases = databases;
     this.snapshots = snapshots;
     this.journal = journal;
     this.checkpoints = checkpoints;
     this.worktrees = new WorktreesReader(runner);
-    this.statuses = new StatusReader(runner);
+    this.statuses = new StatusReader(runner, databases);
     this.id = id;
     this.beginWriting = beginWriting;
   }
@@ -194,11 +198,11 @@ export class UndoWriter implements IGitWrite {
     }
   }
 
-  private static async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<void> {
+  private async refuseChangedSinceAsync(top: string, applied: ReadonlyMap<string, string | null>, signal?: AbortSignal): Promise<void> {
     const unread = [...applied].filter(([, fingerprint]) => fingerprint === Resources.unreadFingerprint).map(([relative]) => relative);
     if (unread.length > 0)
       throw new UndoPathsChangedException(Resources.formatUndoApplyPathsUnread(unread));
-    const changed = await PathFingerprints.changedAsync(top, applied, signal);
+    const changed = await PathFingerprints.changedAsync(top, applied, this.databases, signal);
     if (changed.length > 0)
       throw new UndoPathsChangedException(Resources.formatUndoApplyPathsChanged(changed));
   }
@@ -230,9 +234,9 @@ export class UndoWriter implements IGitWrite {
       const applied = this.journal.appliedOf(entry.id);
       if (Object.isNull(applied))
         throw new UndoPathsChangedException(Resources.undoApplyUnread);
-      await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
+      await this.refuseChangedSinceAsync(folders.top, applied, signal);
       await this.restoreAsync(folders, entry, signal, async () => {
-        await UndoWriter.refuseChangedSinceAsync(folders.top, applied, signal);
+        await this.refuseChangedSinceAsync(folders.top, applied, signal);
         this.beginWriting();
       });
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);

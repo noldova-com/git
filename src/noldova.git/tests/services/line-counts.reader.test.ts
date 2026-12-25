@@ -15,10 +15,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "
 import { FailureCode, FileState, GitCode, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { LineCountsReader } from "../../src/services/line-counts.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
@@ -48,7 +50,7 @@ describe("LineCountsReader", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
-    reader = new LineCountsReader(runner);
+    reader = new LineCountsReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {
@@ -208,5 +210,16 @@ describe("LineCountsReader", () => {
       assert.match(error.output?.text ?? "", new RegExp(staged, "v"));
       return true;
     });
+  });
+
+  test("counts no lines of an untracked file that is one of the app's databases, and those of the others", async () => {
+    const linked = await LinkedDatabase.createAsync("x\ny\n", cleanUps);
+    await linked.linkAsync(repository.folder, "linked.txt");
+    await repository.writeAsync("other.txt", "x\n");
+
+    const entries = await new LineCountsReader(runner, linked.databases).countAsync(repository.folder,
+      [entry("linked.txt", FileState.Untracked, FileState.Untracked), entry("other.txt", FileState.Untracked, FileState.Untracked)], []);
+
+    assert.deepEqual(counts(entries), [[null, null], [null, { added: 1, removed: 0 }]]);
   });
 });

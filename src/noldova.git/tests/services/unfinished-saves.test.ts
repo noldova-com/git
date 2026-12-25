@@ -18,10 +18,12 @@ import { type NotificationPost, NotificationSeverity } from "@noldova/desktop.pr
 import { ContentMark } from "../../src/models/content-mark.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
 import { UnfinishedSave } from "../../src/services/unfinished-save.ts";
 import { UnfinishedSaves } from "../../src/services/unfinished-saves.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { MissingProgram } from "../fixtures/missing-program.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
@@ -45,7 +47,7 @@ describe("UnfinishedSaves", () => {
     await mkdir(root);
     await writeFile(file, "new");
     posts = [];
-    saves = new UnfinishedSaves(t => void posts.push(t), copier, "another run");
+    saves = new UnfinishedSaves(t => void posts.push(t), copier, "another run", AppDatabases.none);
     cleanUps.add(() => void vi.mocked(readdir).mockReset());
   });
 
@@ -75,7 +77,7 @@ describe("UnfinishedSaves", () => {
     await saves.tellAsync(folders);
     await mkdir(file);
 
-    await new UnfinishedSaves(t => void posts.push(t), copier, "another run").tellAsync(folders);
+    await new UnfinishedSaves(t => void posts.push(t), copier, "another run", AppDatabases.none).tellAsync(folders);
 
     assert.equal(posts.length, 2);
   });
@@ -153,7 +155,7 @@ describe("UnfinishedSaves", () => {
       await writeFile(path.join(name, "b.txt"), "new te");
     }
 
-    await new UnfinishedSaves(t => void posts.push(t), copier, "00000002").tellAsync(folders);
+    await new UnfinishedSaves(t => void posts.push(t), copier, "00000002", AppDatabases.none).tellAsync(folders);
 
     assert.deepEqual([posts, await readdir(root), await readFile(file, "utf8")], [[], [path.basename(own)], "new"]);
   });
@@ -209,7 +211,7 @@ describe("UnfinishedSaves", () => {
     await keepAsync();
     await writeFile(path.join(root, "notes.txt"), "mine");
 
-    await new UnfinishedSaves(t => void posts.push(t), copier, UnfinishedSave.session).tellAsync(folders);
+    await new UnfinishedSaves(t => void posts.push(t), copier, UnfinishedSave.session, AppDatabases.none).tellAsync(folders);
 
     assert.deepEqual([posts, (await readdir(root)).length], [[], 2]);
   });
@@ -255,5 +257,17 @@ describe("UnfinishedSaves", () => {
     await saves.tellAsync(folders);
 
     assert.equal(posts.length, 1);
+  });
+
+  test("doesn't read one of the app's databases to tell whether a save was cut short", async () => {
+    await keepAsync();
+    const linked = await LinkedDatabase.createAsync("new text\n", cleanUps);
+    await linked.linkAsync(file);
+
+    await new UnfinishedSaves(t => void posts.push(t), copier, "another run", linked.databases).tellAsync(folders);
+    const told = posts.length;
+    await saves.tellAsync(folders);
+
+    assert.deepEqual([told, posts.length, await readdir(root)], [1, 1, []]);
   });
 });

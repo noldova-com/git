@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type FSWatcher, readFileSync, watch } from "node:fs";
-import { chmod, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -37,6 +37,7 @@ import { FileCopier } from "../src/services/file-copier.ts";
 import { UnfinishedSave } from "../src/services/unfinished-save.ts";
 import { WorktreeTable } from "../src/services/worktree-table.ts";
 import { CleanUps } from "./fixtures/clean-ups.fixture.ts";
+import { DatabaseLock } from "./fixtures/database-lock.fixture.ts";
 import { DesktopFixture } from "./fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "./fixtures/fake-checkpoints.fixture.ts";
 import { FileEventsFixture } from "./fixtures/file-events.fixture.ts";
@@ -135,6 +136,24 @@ describe("RuntimePart", () => {
     assert.deepEqual(linesOf(fresh), []);
     assert.deepEqual(new WorktreeTable(fresh.database).readAll(), []);
     assert.deepEqual(await snapshotAsync(), before);
+  });
+
+  it("keeps SQLite's lock on the app's own database when a repository holds it", async test => {
+    test.skip(process.platform === "win32", "Closing a file on Windows keeps the process's locks on it.");
+    const file = path.join(repository.folder, "notes.txt");
+    await link(supervisor.databaseFile, file);
+    const before = DatabaseLock.read(file);
+
+    const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder, counted: true }));
+    const texts = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, { folder: repository.folder, path: "notes.txt", staged: false }));
+    const save = { folder: repository.folder, path: "notes.txt", text: "x\n", expected: "", basedOn: status.fingerprint };
+    await assert.rejects(async () => supervisor.methods.get(GitNames.saveFileMethod)?.handleAsync(
+      new RequestContext(ShellClients.mainProcess, save, new AbortController().signal, 1, 2)), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    const after = DatabaseLock.read(file);
+    await readFile(file);
+
+    assert.deepEqual([status.entries.map(t => [t.path, t.worktreeCounts]), texts.binary, before, after, DatabaseLock.read(file)],
+      [[["notes.txt", null]], true, "held", "held", "free"]);
   });
 
   it("clears a pending worktree record at activation, whose create never finished", async () => {

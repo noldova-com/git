@@ -14,6 +14,7 @@ import { FileNotSavableException } from "../exceptions/file-not-savable.exceptio
 import { FileOutsideRepositoryException } from "../exceptions/file-outside-repository.exception.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 
 export class WorktreeFile {
   public static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {
@@ -29,8 +30,11 @@ export class WorktreeFile {
     return real;
   }
 
-  public static async writeTextAsync(folders: RepositoryFolders, file: string, text: string): Promise<void> {
-    await writeFile(await WorktreeFile.targetAsync(folders, file), text, Resources.utf8Encoding);
+  public static async writeTextAsync(folders: RepositoryFolders, databases: AppDatabases, file: string, text: string): Promise<void> {
+    const target = await WorktreeFile.targetAsync(folders, file);
+    if (await databases.includesAsync(target))
+      throw new FileNotSavableException(Resources.databaseNotSavable);
+    await writeFile(target, text, Resources.utf8Encoding);
   }
 
   private static check(root: string, gitFolders: readonly string[], file: string): void {

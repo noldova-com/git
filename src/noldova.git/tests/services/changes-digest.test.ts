@@ -19,7 +19,10 @@ import { FailureCode } from "@noldova/git.protocol";
 
 import { ChangesUnreadableException } from "../../src/exceptions/changes-unreadable.exception.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { ChangesDigest } from "../../src/services/changes-digest.ts";
+import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
 
@@ -27,7 +30,7 @@ describe("ChangesDigest", () => {
   const status = Buffer.from("? a.txt\0");
   let folder: string;
   const paths = (...names: string[]): Buffer[] => names.map(t => Buffer.from(t));
-  const digest = new ChangesDigest(Resources.changesDigestBytes);
+  const digest = new ChangesDigest(Resources.changesDigestBytes, AppDatabases.none);
   const readAsync = (...names: string[]): Promise<string> => digest.readAsync(folder, status, paths(...names));
 
   beforeEach(async () => {
@@ -84,8 +87,8 @@ describe("ChangesDigest", () => {
     await writeFile(path.join(folder, "x.txt"), "x");
     await writeFile(path.join(folder, "y.txt"), "xy");
 
-    assert.match(await new ChangesDigest(3).readAsync(folder, status, paths("x.txt", "y.txt")), /^[0-9a-f]{64}$/v);
-    await assert.rejects(new ChangesDigest(2).readAsync(folder, status, paths("x.txt", "y.txt")), {
+    assert.match(await new ChangesDigest(3, AppDatabases.none).readAsync(folder, status, paths("x.txt", "y.txt")), /^[0-9a-f]{64}$/v);
+    await assert.rejects(new ChangesDigest(2, AppDatabases.none).readAsync(folder, status, paths("x.txt", "y.txt")), {
       name: "ChangesTooLargeException",
       code: FailureCode.TooLarge,
       message: "The worktree has more changes than the module reads, so it can't ask to remove it."
@@ -145,5 +148,18 @@ describe("ChangesDigest", () => {
 
   test("fails with an error that isn't the file system's, rather than calling the changes unreadable", async () => {
     await assert.rejects(readAsync("bad\0name"), { name: "TypeError", code: "ERR_INVALID_ARG_VALUE" });
+  });
+
+  test("fails as unavailable for one of the app's databases, without reading it", async () => {
+    const cleanUps = new CleanUps();
+    onTestFinished(() => cleanUps.runAsync());
+    const linked = await LinkedDatabase.createAsync("a\n", cleanUps);
+    await linked.linkAsync(folder, "a.txt");
+
+    await assert.rejects(new ChangesDigest(Resources.changesDigestBytes, linked.databases).readAsync(folder, status, paths("a.txt")), {
+      name: "ChangesUnreadableException",
+      code: FailureCode.Unavailable,
+      message: "A changed file in the worktree can't be read, so the module can't ask to remove it."
+    });
   });
 });

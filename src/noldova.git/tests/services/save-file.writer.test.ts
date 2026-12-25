@@ -23,6 +23,7 @@ import { SaveCutShortException } from "../../src/exceptions/save-cut-short.excep
 import { SaveFailedException } from "../../src/exceptions/save-failed.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -33,6 +34,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCopier } from "../fixtures/fake-copier.fixture.ts";
 import { FileSaving } from "../fixtures/file-saving.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
@@ -73,7 +75,7 @@ describe("SaveFileWriter", () => {
   });
 
   test("is a window-only write that asks nothing, can't be undone, refuses nothing up front and doesn't hold to the status", async () => {
-    const writer = new SaveFileWriter(saving.copier, "a.txt", "x\n", "a\n");
+    const writer = new SaveFileWriter(saving.copier, AppDatabases.none, "a.txt", "x\n", "a\n");
     writer.refuse();
 
     assert.deepEqual([writer.method, writer.undo, writer.isBasedOnStatus(), await writer.requestAsync()], [GitNames.saveFileMethod, UndoMode.None, false, null]);
@@ -523,5 +525,15 @@ describe("SaveFileWriter", () => {
 
     await assert.rejects(saving.saveAsync(path.join("vendor", path.basename(short), "config"), "x\n", config), FileSaving.isRefused(FileInGitFolderException));
     assert.equal(await saving.textAsync("a.txt"), "a\n");
+  });
+
+  test("refuses one of the app's databases before it opens the file", async () => {
+    const linked = await LinkedDatabase.createAsync("a\n", cleanUps);
+    await linked.linkAsync(repository.folder, "a.txt");
+    vi.mocked(open).mockClear();
+
+    await assert.rejects(new SaveFileWriter(saving.copier, linked.databases, "a.txt", "x\n", "a\n").runAsync(saving.folders),
+      { name: "FileNotSavableException", message: "The file is one of the app's own databases, so the module doesn't save it. Nothing changed." });
+    assert.deepEqual([vi.mocked(open).mock.calls, await linked.textAsync()], [[], "a\n"]);
   });
 });

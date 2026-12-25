@@ -20,6 +20,7 @@ import type { GitFailureException } from "../../src/exceptions/git-failure.excep
 import { PickDuringOperationException } from "../../src/exceptions/pick-during-operation.exception.ts";
 import { PickEmptyException } from "../../src/exceptions/pick-empty.exception.ts";
 import { PickStoppedException } from "../../src/exceptions/pick-stopped.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { PickWriter } from "../../src/services/pick.writer.ts";
@@ -66,8 +67,8 @@ describe("PickWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {

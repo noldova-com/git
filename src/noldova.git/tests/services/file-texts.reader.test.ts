@@ -13,11 +13,13 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { FileOutsideRepositoryException } from "../../src/exceptions/file-outside-repository.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import type { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import type { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FileTextsReading } from "../fixtures/file-texts-reading.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import type { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
@@ -96,7 +98,7 @@ describe("FileTextsReader for the worktree's side", () => {
     const scripted = new ScriptedRunnerFixture(supervisor.context);
     scripted.truncating = "cat-file";
 
-    assert.deepEqual([(await reading.readAsync("a.txt", false, new FileTextsReader(scripted)))["binary"], (await reading.readAsync("a.txt", false))["binary"]], [true, false]);
+    assert.deepEqual([(await reading.readAsync("a.txt", false, new FileTextsReader(scripted, AppDatabases.none)))["binary"], (await reading.readAsync("a.txt", false))["binary"]], [true, false]);
   });
 
   test("reads a worktree file gone between its check and its read as empty, and fails when it is there but can't be read", async () => {
@@ -104,13 +106,21 @@ describe("FileTextsReader for the worktree's side", () => {
     const gone = Object.assign(new Error("gone"), { code: "ENOENT" });
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
     vi.mocked(readFile).mockRejectedValueOnce(gone);
-    const read = await new FileTextsReader(runner).readAsync(folders, "a.txt", false);
+    const read = await new FileTextsReader(runner, AppDatabases.none).readAsync(folders, "a.txt", false);
     assert.deepEqual([read.modified, read.missing], ["", true]);
     vi.mocked(readFile).mockRejectedValueOnce(denied);
-    await assert.rejects(new FileTextsReader(runner).readAsync(folders, "a.txt", false), (error: unknown) => error === denied);
+    await assert.rejects(new FileTextsReader(runner, AppDatabases.none).readAsync(folders, "a.txt", false), (error: unknown) => error === denied);
     vi.mocked(lstat).mockRejectedValueOnce(denied);
 
-    await assert.rejects(new FileTextsReader(runner).readAsync(folders, "a.txt", false), (error: unknown) => error === denied);
+    await assert.rejects(new FileTextsReader(runner, AppDatabases.none).readAsync(folders, "a.txt", false), (error: unknown) => error === denied);
     assert.equal(String(vi.mocked(lstat).mock.calls.at(-1)?.[0]), path.join(folders.top, "a.txt"));
+  });
+
+  test("answers one of the app's databases as binary, without reading it", async () => {
+    const linked = await LinkedDatabase.createAsync("changed\n", cleanUps);
+    await linked.linkAsync(repository.folder, "a.txt");
+
+    assert.deepEqual(await reading.readAsync("a.txt", false, new FileTextsReader(runner, linked.databases)),
+      { path: "a.txt", original: "", modified: "", binary: true, missing: false });
   });
 });

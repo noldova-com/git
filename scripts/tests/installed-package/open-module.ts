@@ -26,8 +26,9 @@ class OpenModule {
     const runtime: { readonly RuntimePart: new () => IInstalledRuntimePart } = await import(name);
     const part: IInstalledRuntimePart = new runtime.RuntimePart();
     const folder: string = await mkdtemp(path.join(tmpdir(), InstalledPackageResources.openWorkPrefix));
-    const database: ModuleDatabase = await ModuleDatabase.openAsync(new DataDirectory(folder), InstalledPackageResources.databaseName, part.migrations ?? []);
-    const context: FakeRuntimePartContext = OpenModule.contextOf(database);
+    const directory: DataDirectory = new DataDirectory(folder);
+    const database: ModuleDatabase = await ModuleDatabase.openAsync(directory, InstalledPackageResources.databaseName, part.migrations ?? []);
+    const context: FakeRuntimePartContext = OpenModule.contextOf(database, directory.locateModuleFolder(InstalledPackageResources.databaseName));
     const states: boolean[] = [part.isActive];
     try {
       await part.activateAsync(context);
@@ -42,8 +43,9 @@ class OpenModule {
     OpenModule.report(name, context, states);
   }
 
-  private static contextOf(database: ModuleDatabase): FakeRuntimePartContext {
+  private static contextOf(database: ModuleDatabase, moduleFolder: string): FakeRuntimePartContext {
     const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    context.answer("moduleFolder", moduleFolder);
     context.answer("declareEvent", () => new EventChannel(() => undefined, () => undefined));
     context.database.answer("read", database.read.bind(database));
     context.database.answer("readAll", database.readAll.bind(database));

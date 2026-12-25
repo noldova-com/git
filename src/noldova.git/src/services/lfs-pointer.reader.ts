@@ -22,6 +22,7 @@ import { LfsPointer } from "../models/lfs-pointer.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -31,11 +32,13 @@ export class LfsPointerReader {
   private static readonly INDEX: GitArguments = new GitArguments(Resources.lfsIndexArguments);
   private static readonly BLOBS: GitArguments = new GitArguments(Resources.lfsBlobsArguments);
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
   private readonly pointers: Map<string, LfsPointer | null> = new Map();
   private readonly answers: Map<string, boolean> = new Map();
 
-  public constructor(runner: ProgramRunner) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
+    this.databases = databases;
   }
 
   public async cleanAsync(top: string, entries: readonly StatusEntry[], signal?: AbortSignal): Promise<LfsCheck> {
@@ -130,7 +133,7 @@ export class LfsPointerReader {
     const size = Number(stats.size);
     if (size !== pointer.size)
       return false;
-    if (!budget.take(size))
+    if ((await this.databases.listAsync()).includes(stats) || !budget.take(size))
       return null;
     const matches = await LfsPointerReader.hashAsync(file, signal) === pointer.oid;
     LfsPointerReader.remember(this.answers, key, matches);

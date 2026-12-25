@@ -19,6 +19,7 @@ import { BranchUnmergedException } from "../../src/exceptions/branch-unmerged.ex
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { RequestDeniedException } from "../../src/exceptions/request-denied.exception.ts";
 import type { IUntrustedText } from "../../src/interfaces/i-untrusted-text.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { WorktreeService } from "../../src/services/worktree.service.ts";
 import { WorktreeTable } from "../../src/services/worktree-table.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -74,7 +75,7 @@ describe("WorktreeService", () => {
     cleanUps.add(() => desktop.disposeAsync());
     runner = new ScriptedRunnerFixture(desktop.context);
     gate = new PermissionGateFixture();
-    service = new WorktreeService(desktop.context, runner);
+    service = new WorktreeService(desktop.context, runner, AppDatabases.none);
     work = await realpath(await desktop.context.getWorkFolderAsync());
   });
 

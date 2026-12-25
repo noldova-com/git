@@ -22,6 +22,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
@@ -35,14 +36,17 @@ export class ResolveConflictWriter implements IGitWrite {
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
 
   private readonly runner: ProgramRunner;
+  private readonly databases: AppDatabases;
   private readonly hooks: HooksReader;
   private readonly filters: FilterOptionsReader;
   private readonly file: string;
   private readonly resolution: ConflictResolution;
   private readonly text: string | null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, filters: FilterOptionsReader, file: string, resolution: ConflictResolution, text: string | null) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases, hooks: HooksReader, filters: FilterOptionsReader, file: string, resolution: ConflictResolution,
+    text: string | null) {
     this.runner = runner;
+    this.databases = databases;
     this.hooks = hooks;
     this.filters = filters;
     this.file = file;
@@ -83,7 +87,7 @@ export class ResolveConflictWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
     switch (this.resolution) {
       case ConflictResolution.Text:
-        await WorktreeFile.writeTextAsync(folders, this.file, this.text ?? "");
+        await WorktreeFile.writeTextAsync(folders, this.databases, this.file, this.text ?? "");
         break;
       case ConflictResolution.Ours:
       case ConflictResolution.Theirs:

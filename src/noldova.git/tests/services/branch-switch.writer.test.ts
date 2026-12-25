@@ -23,6 +23,7 @@ import { SwitchChangesInTheWayException } from "../../src/exceptions/switch-chan
 import { SwitchDuringOperationException } from "../../src/exceptions/switch-during-operation.exception.ts";
 import { SwitchNoBranchException } from "../../src/exceptions/switch-no-branch.exception.ts";
 import { SwitchRemoteAmbiguousException } from "../../src/exceptions/switch-remote-ambiguous.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { BranchSwitchWriter } from "../../src/services/branch-switch.writer.ts";
 import { CheckoutRisksReader } from "../../src/services/checkout-risks.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
@@ -67,8 +68,8 @@ describe("BranchSwitchWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ProgramRunner(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
     risks = new CheckoutRisksReader(hooks, new FilterOptionsReader(runner));
   });
 
@@ -284,7 +285,7 @@ describe("BranchSwitchWriter", () => {
     await repository.runGitAsync(["config", "checkout.defaultRemote", "stray"]);
     const { folders, status } = await readAsync();
     const scripted = new ScriptedRunnerFixture(supervisor.context);
-    const request = (): Promise<unknown> => new BranchSwitchWriter(scripted, new CheckoutRisksReader(new HooksReader(scripted), new FilterOptionsReader(scripted)), "feature")
+    const request = (): Promise<unknown> => new BranchSwitchWriter(scripted, new CheckoutRisksReader(new HooksReader(scripted, AppDatabases.none), new FilterOptionsReader(scripted)), "feature")
       .requestAsync(folders, status, call);
     const failed = (command: string) => (error: unknown): boolean => error instanceof GitFailedException && error.code === FailureCode.Unavailable && error.command === command
       && error.output?.source === UntrustedSource.Repository;

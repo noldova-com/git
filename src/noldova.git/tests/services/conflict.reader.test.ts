@@ -17,12 +17,14 @@ import { ConflictKind, OperationKind } from "@noldova/git.protocol";
 import { ConflictGoneException } from "../../src/exceptions/conflict-gone.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { ConflictReader } from "../../src/services/conflict.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { LinkedDatabase } from "../fixtures/linked-database.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
@@ -78,7 +80,7 @@ describe("ConflictReader", () => {
 
   const conflictAsync = (gitArguments: readonly string[]): Promise<string> => repository.runGitAsync(gitArguments).catch(() => "");
   const foldersAsync = (): Promise<RepositoryFolders> => repositories.readAsync(repository.folder);
-  const readAsync = async (file: string, reader: ConflictReader = new ConflictReader(runner)) => (await reader.readAsync(await foldersAsync(), file)).toJson();
+  const readAsync = async (file: string, reader: ConflictReader = new ConflictReader(runner, AppDatabases.none)) => (await reader.readAsync(await foldersAsync(), file)).toJson();
   const idOf = async (revision: string): Promise<string> => (await repository.runGitAsync(["rev-parse", revision])).trim();
   const labelsAsync = async (file: string = "a.txt"): Promise<unknown[]> => {
     const conflict = await readAsync(file);
@@ -125,7 +127,7 @@ describe("ConflictReader", () => {
       }
     });
 
-    await new ConflictReader(runner).readAsync(folders, "a.txt");
+    await new ConflictReader(runner, AppDatabases.none).readAsync(folders, "a.txt");
 
     assert.equal(most, 5);
   });
@@ -164,7 +166,7 @@ describe("ConflictReader", () => {
     const scripted = new ScriptedRunnerFixture(supervisor.context);
     scripted.truncating = "cat-file";
 
-    assert.deepEqual([(await readAsync("a.txt", new ConflictReader(scripted)))["binary"], (await readAsync("a.txt"))["binary"]], [true, false]);
+    assert.deepEqual([(await readAsync("a.txt", new ConflictReader(scripted, AppDatabases.none)))["binary"], (await readAsync("a.txt"))["binary"]], [true, false]);
   });
 
   test("takes the worktree's text as the merge when it has no markers while the file is unmerged, as a recorded resolution leaves it", async () => {
@@ -258,7 +260,7 @@ describe("ConflictReader", () => {
     await conflictAsync(["merge", "--quiet", "side"]);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
     scripted.failing = "rev-parse";
-    const detached = await readAsync("a.txt", new ConflictReader(scripted));
+    const detached = await readAsync("a.txt", new ConflictReader(scripted, AppDatabases.none));
 
     await writeFile(path.join(repository.gitFolder, "HEAD"), "ref: refs/heads/unborn\n");
 
@@ -285,13 +287,13 @@ describe("ConflictReader", () => {
     for (const [failing, code] of [["ls-files", 1], ["cat-file", 128], ["merge-file", 255], ["for-each-ref", 128]] as const) {
       scripted.failing = failing;
       scripted.failingCode = code;
-      await assert.rejects(readAsync("a.txt", new ConflictReader(scripted)), (error: unknown) =>
+      await assert.rejects(readAsync("a.txt", new ConflictReader(scripted, AppDatabases.none)), (error: unknown) =>
         error instanceof GitFailedException && error.output?.text === "scripted failure\n", failing);
     }
     scripted.failing = null;
     for (const truncating of ["ls-files", "merge-file"]) {
       scripted.truncating = truncating;
-      await assert.rejects(readAsync("a.txt", new ConflictReader(scripted)), (error: unknown) => error instanceof GitFailedException, truncating);
+      await assert.rejects(readAsync("a.txt", new ConflictReader(scripted, AppDatabases.none)), (error: unknown) => error instanceof GitFailedException, truncating);
     }
   });
 
@@ -301,7 +303,17 @@ describe("ConflictReader", () => {
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
     vi.mocked(lstat).mockRejectedValueOnce(denied);
 
-    await assert.rejects(new ConflictReader(runner).readAsync(folders, "a.txt"), (error: unknown) => error === denied);
+    await assert.rejects(new ConflictReader(runner, AppDatabases.none).readAsync(folders, "a.txt"), (error: unknown) => error === denied);
     assert.equal(String(vi.mocked(lstat).mock.calls.at(-1)?.[0]), path.join(folders.top, "a.txt"));
+  });
+
+  test("merges from the stages when the worktree's file is one of the app's databases, without reading it", async () => {
+    await conflictAsync(["merge", "--quiet", "side"]);
+    const linked = await LinkedDatabase.createAsync("resolved\n", cleanUps);
+    await linked.linkAsync(repository.folder, "a.txt");
+
+    const [own, other] = [await readAsync("a.txt", new ConflictReader(runner, linked.databases)), await readAsync("a.txt")];
+
+    assert.deepEqual([own["reused"], other["reused"], other["merged"]], [false, true, "resolved\n"]);
   });
 });

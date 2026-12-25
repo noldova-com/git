@@ -19,6 +19,7 @@ import { PickDuringOperationException } from "../../src/exceptions/pick-during-o
 import { RebaseChangesInTheWayException } from "../../src/exceptions/rebase-changes-in-the-way.exception.ts";
 import { RebasePlanMovedException } from "../../src/exceptions/rebase-plan-moved.exception.ts";
 import { RebaseStoppedException } from "../../src/exceptions/rebase-stopped.exception.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { Resources } from "../../src/resources.ts";
@@ -81,8 +82,8 @@ describe("RebaseWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
     repositories = new RepositoryReader(runner, new GitVersionReader(runner));
-    statuses = new StatusReader(runner);
-    hooks = new HooksReader(runner);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    hooks = new HooksReader(runner, AppDatabases.none);
   });
 
   afterEach(async () => {

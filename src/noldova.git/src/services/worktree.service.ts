@@ -41,6 +41,7 @@ import { RemoveWorktreeRequest } from "../models/remove-worktree-request.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { WorktreeEntry } from "../models/worktree-entry.ts";
 import { Resources } from "../resources.ts";
+import type { AppDatabases } from "./app-databases.ts";
 import { ChangedPathsParser } from "./changed-paths.parser.ts";
 import { ChangesDigest } from "./changes-digest.ts";
 import { DiffReader } from "./diff.reader.ts";
@@ -76,15 +77,16 @@ export class WorktreeService {
   private readonly statuses: StatusReader;
   private readonly diffs: DiffReader;
   private readonly filters: FilterOptionsReader;
-  private readonly digest: ChangesDigest = new ChangesDigest(Resources.changesDigestBytes);
+  private readonly digest: ChangesDigest;
   private readonly calls: KeyQueue = new KeyQueue();
 
-  public constructor(context: Pick<IRuntimePartContext, "database" | "log" | "getWorkFolderAsync">, runner: ProgramRunner) {
+  public constructor(context: Pick<IRuntimePartContext, "database" | "log" | "getWorkFolderAsync">, runner: ProgramRunner, databases: AppDatabases) {
     this.context = context;
     this.runner = runner;
     this.repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     this.table = new WorktreeTable(context.database);
-    this.statuses = new StatusReader(runner);
+    this.statuses = new StatusReader(runner, databases);
+    this.digest = new ChangesDigest(Resources.changesDigestBytes, databases);
     this.diffs = new DiffReader(runner);
     this.filters = new FilterOptionsReader(runner);
   }
