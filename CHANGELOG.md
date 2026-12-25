@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.72
+
+- `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.26 instead of 0.0.25 (#857).
+- `@noldova/git.window` takes the code editor's packages from 0.0.16 instead of 0.0.15: a file or a comparison with very long texts blocks the window for less time (#853).
+
 ## 0.0.71
 
 - On a screen scale such as 125% or 150%, no row of pixels of an Azure DevOps pull request's page shows under its footer any more (#822).
