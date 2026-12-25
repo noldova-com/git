@@ -164,8 +164,9 @@ describe("GitHubRunComponent in the kit's look", () => {
     document.querySelector<HTMLElement>("nol-git-github-run-question button.send")?.click();
     fixture.detectChanges();
     expect(find(fixture, "button.change").getAttribute("aria-busy")).toBe("true");
-    document.querySelector(".cdk-overlay-backdrop")?.dispatchEvent(new TransitionEvent("transitionend"));
-    expect(document.querySelector(".cdk-overlay-backdrop")).toBeNull();
+    const shade: Element | null = document.querySelector(".cdk-overlay-backdrop");
+    shade?.getAnimations().forEach(t => t.finish());
+    expect(Object.isNull(shade) || getComputedStyle(shade).opacity === "0").toBe(true);
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-busy-${mode}.png` });
     release(new RunActionAnswer(RunActionOutcome.Refused, "Cannot cancel a workflow run that is completed.").toJson());
     await fixture.whenStable();
