@@ -206,7 +206,7 @@ export declare class GitHubNames {
    * `git-github.changeRun`: takes a `RunActionRequest` as JSON, asks GitHub to run a GitHub Actions run again or to cancel it, and answers a
    * `RunActionAnswer` as JSON. It fails with `Unauthorized` for any caller but the app's main process acting for a window. It reads the run again
    * first, and sends nothing, as `Changed`, when the run has another attempt, has ended where the person wants to cancel it or goes on where they
-   * want to run it again, or doesn't have the job. The request is sent once and never repeated, so a lost answer is `Unanswered`. `Refused` carries
+   * want to run it again, or doesn't have the job in that attempt. The request is sent once and never repeated, so a lost answer is `Unanswered`. `Refused` carries
    * GitHub's reason in at most 300 characters, or null when GitHub only says that it finds nothing. Signed out, for another host, or for a run GitHub
    * can't show, `null`. It fails as `readRun` does only when GitHub didn't take the request.
    */

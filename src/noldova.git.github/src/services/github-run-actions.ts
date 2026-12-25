@@ -54,7 +54,8 @@ export class GitHubRunActions {
       return null;
     return GitHubApi.read(() => run.readInteger(Resources.runAttemptField) === request.attempt
       && RunAnswer.isEnded(run) === (request.action !== RunAction.Cancel)
-      && (Object.isNull(jobPath) || !Object.isNull(job) && job.readInteger(Resources.runIdField) === run.readInteger(Resources.idField)));
+      && (Object.isNull(jobPath) || !Object.isNull(job) && job.readInteger(Resources.runIdField) === run.readInteger(Resources.idField)
+        && job.readInteger(Resources.runAttemptField) === request.attempt));
   }
 
   private async postAsync(repository: GitHubRepository, request: RunActionRequest, token: string, signal: AbortSignal): Promise<RunActionAnswer> {

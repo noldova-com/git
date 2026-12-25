@@ -21,7 +21,7 @@ const repository = "https://api.github.com/repos/octocat/hello-world";
 const reference: HostActivityReference = new HostActivityReference("git-github", "octocat", "hello-world", ReferenceKind.Run, "7");
 const ended = { id: 7, run_attempt: 2, status: "completed" };
 const running = { ...ended, status: "in_progress" };
-const job = { id: 8, run_id: 7 };
+const job = { id: 8, run_id: 7, run_attempt: 2 };
 const rerun: RunActionRequest = new RunActionRequest(reference, 2, RunAction.RerunAllJobs);
 const rerunJob: RunActionRequest = new RunActionRequest(reference, 2, RunAction.RerunJob, "8");
 const cancel: RunActionRequest = new RunActionRequest(reference, 2, RunAction.Cancel);
@@ -84,17 +84,18 @@ describe("GitHubRunActions", () => {
     assert.deepEqual([sent?.header("Authorization"), sent?.init.redirect, sent?.init.body], ["Bearer gho_token", "manual", undefined]);
   });
 
-  it("sends nothing for a run with another attempt or another state than the person saw, or a job that isn't the run's", async () => {
+  it("sends nothing for a run with another attempt or another state than the person saw, or a job that isn't the run's or its attempt's", async () => {
     const rigs = [Rig.of(FakeGitHub.json({ ...ended, run_attempt: 3 })), Rig.of(FakeGitHub.json(running)), Rig.of(FakeGitHub.json(ended)),
-      Rig.of(FakeGitHub.json(ended), FakeGitHub.json({ ...job, run_id: 9 })), Rig.of(FakeGitHub.json(ended), FakeGitHub.json({}, 404))];
-    const requests = [rerun, rerun, cancel, rerunJob, rerunJob];
+      Rig.of(FakeGitHub.json(ended), FakeGitHub.json({ ...job, run_id: 9 })), Rig.of(FakeGitHub.json(ended), FakeGitHub.json({ ...job, run_attempt: 1 })),
+      Rig.of(FakeGitHub.json(ended), FakeGitHub.json({}, 404))];
+    const requests = [rerun, rerun, cancel, rerunJob, rerunJob, rerunJob];
 
     const answers: (RunActionAnswer | null)[] = [];
     for (const [index, rig] of rigs.entries())
       answers.push(await rig.sendAsync(requests[index]));
 
     assert.deepEqual(answers, answers.map(() => new RunActionAnswer(RunActionOutcome.Changed)));
-    assert.deepEqual(rigs.map(t => t.asked.filter(u => u.startsWith("POST")).length), [0, 0, 0, 0, 0]);
+    assert.deepEqual(rigs.map(t => t.asked.filter(u => u.startsWith("POST")).length), [0, 0, 0, 0, 0, 0]);
   });
 
   it("asks GitHub for the run also when it has an answer from a moment ago and the account is near its limit", async () => {
