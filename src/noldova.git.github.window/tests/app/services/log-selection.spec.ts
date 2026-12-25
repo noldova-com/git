@@ -203,11 +203,13 @@ describe("LogSelection", () => {
 
   it("copies every line, the empty ones too, after the menu's Select All with the focus in the log, and the page's text around them without it", async () => {
     const log: SelectedLog = await new SelectedLog("one\n\nthree\n").settleAsync();
+    const selected: Promise<void> = log.nextAsync("selectionchange");
     document.execCommand("selectAll");
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    await selected;
     const unfocused: string | null = log.copy();
+    const cleared: Promise<void> = log.nextAsync("selectionchange");
     document.getSelection()?.removeAllRanges();
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    await cleared;
     log.list.focus();
     document.execCommand("selectAll");
     await vi.waitFor(() => expect(log.copy()).toBe("one\n\nthree\n"));
