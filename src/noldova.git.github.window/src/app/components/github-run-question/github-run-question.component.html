@@ -1,0 +1,16 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="question().title" (dismissed)="answered.emit(false)">
+  <p class="text">{{ question().text }}</p>
+  @if (question().warning; as warning) {
+    <p class="text warning">{{ warning }}</p>
+  }
+  <button nol-button nolDialogAction="cancel" type="button" class="keep" [variant]="secondary" (click)="answered.emit(false)">{{ question().keepLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="send" (click)="answered.emit(true)">{{ question().sendLabel }}</button>
+</nol-dialog>

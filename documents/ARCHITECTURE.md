@@ -504,6 +504,14 @@ A read that fails later keeps what is shown; the first one's failure, a run GitH
 Without a chosen job it shows the first that failed, else the first that runs, else the first; of its steps the failed one is open, until the person opens or closes one.
 A step's log, `GitHubRunLogComponent`, is read through `git-github.readStepLog` when the step is opened and only once the step has ended; it is drawn as text only and kept only while it is open.
 
+An account that may change the run also gets one button beside "Open on GitHub", `GitHubRunActionsComponent`: **Cancel run** while the run goes, **Re-run** once it has ended, with the failed or cancelled jobs, all jobs and the shown job to choose from.
+It is one element in both states, so the focus stays on it when the run starts or ends.
+Each choice opens `GitHubRunQuestionComponent`, which names what runs again or stops, and only its answer sends a `RunActionRequest` through `RunChange`, once, with the attempt the page showed when it asked.
+After `Accepted` and `Unanswered` the button stays busy until a read shows the new attempt or, for a cancel, the ended run; the page reads at once, 3 seconds later and then as it follows any run, and gives the button back after a minute at the latest, at its next read.
+A refusal is shown with GitHub's reason as text only; `Changed` and an unreadable run say that nothing was sent, and the page reads the run again.
+A read of an earlier attempt than the one shown is left out, so the page never goes back to it.
+Once the page sees the change, `ChangedRuns` tells the Git view's rows, and a row whose checks belong to that run reads them again.
+
 A log of up to 400 lines is drawn whole. A longer one scrolls in an area of its own, half as high as the page, in the kit's virtual list, which holds only the blocks of 100 lines in view and opens at the log's end.
 The browser would copy only the lines that are drawn, so `LogSelection` keeps a selection's two ends as places in the log, whichever lines are drawn, and answers a copy with the log's own text between them; Select All with the focus in the log selects every line.
 The kit's list keeps the rows drawn that a selection begins and ends in, and answers a copy too, but refuses one over rows it has no texts for, so the log answers first, as the event comes down to the list.

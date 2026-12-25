@@ -13,7 +13,7 @@ import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } fr
 import { LinkPlace, NotificationHandle, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck,
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostActivityReference, HostChanges, HostCheck,
   HostItem, HostReference, HostReferenceList, HostSignIn, PullRequestFollow, ReferenceKind,
   ReferenceState, RepositoryAccount, RepositoryQuery } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
@@ -22,6 +22,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
+import { ChangedRuns } from "../../../../src/app/services/changed-runs.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { SystemFixture } from "../../../fixtures/system.fixture.ts";
@@ -449,6 +450,22 @@ describe("GitHubHostRowComponent", () => {
 
     const reads: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
     expect([asDraft, page.followed, reads]).toEqual([["example-owner/example-repository#7"], ["example-owner/example-repository#7", ""], 3]);
+    expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
+  });
+
+  it("reads its checks again, fresh, when a run they belong to was changed from the run's page, and not for another run", async () => {
+    const page = new Page();
+    const checked: BranchPullRequest = new BranchPullRequest(pullRequest, [new HostCheck("Linux x64", CheckState.Succeeded, `${runs}1/job/5`)]);
+    page.requests.answer(GitHubNames.readBranchPullRequestMethod, checked.toJson(), none.toJson(), none.toJson());
+    await page.openAsync(signedIn);
+    const reads: number[] = [];
+    for (const id of ["2", "1", "1"]) {
+      ChangedRuns.add(page.context, new HostActivityReference("git-github", "example-owner", "example-repository", ReferenceKind.Run, id));
+      await page.settleAsync();
+      reads.push(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length);
+    }
+
+    expect(reads).toEqual([1, 2, 2]);
     expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
   });
 

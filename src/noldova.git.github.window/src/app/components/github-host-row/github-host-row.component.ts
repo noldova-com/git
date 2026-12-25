@@ -11,8 +11,8 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostCheck, type HostItem, type HostReference, HostSignIn, ReferenceState,
-  RepositoryAccount, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
+import { AccountPick, BranchPullRequest, BranchQuery, CheckState, type HostAccountList, type HostActivityReference, type HostCheck, type HostItem, type HostReference, HostSignIn,
+  ReferenceState, RepositoryAccount, RepositoryQuery, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { CheckPoll, FocusKeeper, GitActionNotices } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent,
@@ -24,6 +24,7 @@ import type { GitHubLook } from "../../models/github-look.ts";
 import { ShownPullRequest } from "../../models/shown-pull-request.ts";
 import { SignInWait } from "../../models/sign-in-wait.ts";
 import { Resources } from "../../../resources.ts";
+import { ChangedRuns } from "../../services/changed-runs.ts";
 import { FollowedPullRequest } from "../../services/followed-pull-request.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
 import { GitHubFolders } from "../../services/github-folders.ts";
@@ -51,6 +52,7 @@ export class GitHubHostRowComponent implements OnInit {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly accounts: Signal<HostAccountList | null> = GitHubAccountList.of(this.context);
+  private readonly changedRun: Signal<HostActivityReference | null> = ChangedRuns.lastIn(this.context);
   private readonly folderRemote: Signal<string> = computed(() => JSON.stringify([this.folder(), this.remote().name]));
   private readonly query: Signal<BranchQuery | null> = computed(
     () => this.isSignedIn() ? GitHubHostRowComponent.queryOf(this.remote(), this.branch(), this.head()) : null,
@@ -98,6 +100,11 @@ export class GitHubHostRowComponent implements OnInit {
   public constructor() {
     this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
     FollowedPullRequest.follow(this.open, () => this.poll.refresh());
+    effect(() => {
+      const run: HostActivityReference | null = this.changedRun();
+      if (!Object.isNull(run) && ChangedRuns.hasCheckIn(run, untracked(this.answer)?.checks ?? []))
+        untracked(() => this.poll.refresh());
+    });
     effect(onCleanup => {
       this.attempt();
       const query: BranchQuery | null = this.query();

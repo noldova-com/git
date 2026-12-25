@@ -31,6 +31,10 @@
   margin: var(--nol-space-3);
 }
 
+.change-notice {
+  margin-block-start: 0;
+}
+
 .notice-text {
   flex: 1;
   min-width: 0;
@@ -39,7 +43,7 @@
 
 .notice-mark,
 .mark,
-.open,
+.buttons,
 .time,
 .run-number,
 .state {
@@ -54,6 +58,7 @@
 }
 
 .title-line,
+.buttons,
 .state,
 .meta {
   display: flex;
@@ -240,6 +245,14 @@ button.row:hover {
 }
 
 @container (max-width: 40rem) {
+  .title-line {
+    flex-wrap: wrap;
+  }
+
+  .title {
+    flex-basis: 10rem;
+  }
+
   .body {
     grid-template-columns: minmax(0, 1fr);
   }

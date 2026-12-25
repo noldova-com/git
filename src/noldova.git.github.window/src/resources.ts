@@ -167,6 +167,27 @@ export class Resources {
   public static readonly runSignedOut: string = "You're signed out of GitHub, so this run can't be read.";
   public static readonly runUnread: string = "GitHub didn't answer.";
   public static readonly runNotFound: string = "This tab names no run.";
+  public static readonly rerunIcon: IconName = "replay";
+  public static readonly cancelRunIcon: IconName = "stop_circle";
+  public static readonly rerunAction: string = "Re-run";
+  public static readonly cancelRunAction: string = "Cancel run";
+  public static readonly cancelRunTitle: string = "Cancel this run?";
+  public static readonly keepRunningAction: string = "Keep running";
+  public static readonly cancelLabel: string = "Cancel";
+  public static readonly closeLabel: string = "Close";
+  public static readonly closeIcon: IconName = "close";
+  public static readonly changedIcon: IconName = "info";
+  public static readonly keepSelector: string = ".keep";
+  public static readonly questionInput: string = "question";
+  public static readonly allJobs: string = "all jobs";
+  public static readonly rerunWarning: string = "If one of them publishes or deploys something, it does so again.";
+  public static readonly runNotSent: string = "Nothing was sent. GitHub no longer shows this run to your account.";
+  public static readonly runChanged: string = "Nothing was sent, because the run had changed on GitHub. This page shows it as it is now.";
+  public static readonly runRefused: string = "GitHub refused this and gave no reason.";
+  public static readonly runUnanswered: string = "GitHub didn't answer, so this may not have arrived. This page shows the run as GitHub has it.";
+  public static readonly runChangeDelay: number = 3_000;
+  public static readonly runChangeLimit: number = 60_000;
+  public static readonly namedJobs: number = 3;
   public static readonly signedOutIcon: IconName = "account_circle";
   public static readonly notShownIcon: IconName = "search_off";
   public static readonly jobsTitle: string = "Jobs";
@@ -282,6 +303,47 @@ export class Resources {
 
   public static formatRunTitle(name: string, number: number): string {
     return `${name} #${number}`;
+  }
+
+  public static formatCancelRun(run: string): string {
+    return `GitHub stops the jobs of ${run} that still run or wait. What they already did stays.`;
+  }
+
+  public static formatRerun(what: string): string {
+    return `Re-run ${what}`;
+  }
+
+  public static formatRerunTitle(what: string): string {
+    return `Re-run ${what}?`;
+  }
+
+  public static formatThe(what: string): string {
+    return `the ${what}`;
+  }
+
+  public static formatUnpassedJobs(hasFailed: boolean): string {
+    return hasFailed ? "failed jobs" : "cancelled jobs";
+  }
+
+  public static formatRerunJobs(names: readonly string[]): string {
+    const jobs: string = names.length > Resources.namedJobs ? `${names.length} jobs` : Resources.formatNames(names);
+    return `GitHub runs ${jobs} again, and the jobs that depend on ${names.length === 1 ? "it" : "them"}`;
+  }
+
+  public static formatNames(names: readonly string[]): string {
+    return names.length === 1 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join()}`;
+  }
+
+  public static formatRerunAll(run: string): string {
+    return `GitHub runs all jobs of ${run} again`;
+  }
+
+  public static formatOnCommit(what: string, commit: string | null): string {
+    return Object.isNull(commit) ? `${what}, on the same commit.` : `${what}, on the same commit, ${commit.slice(0, Resources.shortCommitLength)}.`;
+  }
+
+  public static formatRunRefused(reason: string): string {
+    return `GitHub refused this: ${reason}`;
   }
 
   public static formatRunPullRequest(number: number): string {

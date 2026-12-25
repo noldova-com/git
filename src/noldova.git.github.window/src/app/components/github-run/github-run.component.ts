@@ -12,24 +12,26 @@ import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, type HostAccountEntry, type HostAccountList, type HostActivityReference, type HostReference, type HostRun, HostRunDetail, type HostRunJob,
-  type HostRunStep, SignInState } from "@noldova/git.hosting.protocol";
+  type HostRunStep, type RunActionRequest, SignInState } from "@noldova/git.hosting.protocol";
 import { CheckPoll } from "@noldova/git.window";
-import { ButtonComponent, ButtonVariant, SpinnerComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, IconButtonComponent, SpinnerComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { RunDocument } from "../../models/run-document.ts";
 import type { RunJobLink } from "../../models/run-job-link.ts";
 import { RunStepsChoice } from "../../models/run-steps-choice.ts";
 import { AccountSettings } from "../../services/account-settings.ts";
 import { GitHubAccountList } from "../../services/github-account-list.ts";
+import { RunChange } from "../../services/run-change.ts";
 import { RunPages } from "../../services/run-pages.ts";
 import { Resources } from "../../../resources.ts";
+import { GitHubRunActionsComponent } from "../github-run-actions/github-run-actions.component.ts";
 import { GitHubRunLogComponent } from "../github-run-log/github-run-log.component.ts";
 
 @Component({
   selector: "nol-git-github-run",
   templateUrl: "./github-run.component.html",
   styleUrl: "./github-run.component.css",
-  imports: [ButtonComponent, GitHubRunLogComponent, SpinnerComponent, TooltipDirective]
+  imports: [ButtonComponent, GitHubRunActionsComponent, GitHubRunLogComponent, IconButtonComponent, SpinnerComponent, TooltipDirective]
 })
 export class GitHubRunComponent {
   private static readonly FIRST_SHOWN: readonly CheckState[] = [CheckState.Failed, CheckState.Running];
@@ -52,6 +54,7 @@ export class GitHubRunComponent {
   private hasStopped: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly change: RunChange = new RunChange(() => this.follow(), () => this.poll.refresh());
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly states: typeof CheckState = CheckState;
   protected readonly reference: Signal<HostActivityReference | null> = computed(() => RunDocument.referenceOf(this.instance()));
@@ -87,6 +90,7 @@ export class GitHubRunComponent {
       onCleanup(() => {
         isCurrent = false;
         this.poll.stop();
+        this.change.reset();
       });
       untracked(() => {
         this.detail.set(null);
@@ -131,6 +135,10 @@ export class GitHubRunComponent {
 
   protected turn(job: HostRunJob, step: HostRunStep): void {
     this.steps.update(t => t.turn(job, step));
+  }
+
+  protected send(request: RunActionRequest): void {
+    void this.change.sendAsync(request);
   }
 
   protected canOpen(step: HostRunStep): boolean {
@@ -233,9 +241,11 @@ export class GitHubRunComponent {
       this.stop();
       return;
     }
+    if (detail.attempt < (this.detail()?.attempt ?? 0))
+      return;
     this.now.set(Date.now());
     this.detail.set(detail);
-    if (Object.isNull(detail.run.finishedAt))
+    if (this.change.isAwaitedIn(detail) || Object.isNull(detail.run.finishedAt))
       return;
     this.endedReads++;
     if (this.endedReads > 1 || detail.jobs.every(t => !GitHubRunComponent.isPending(t.state)))

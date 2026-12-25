@@ -29,9 +29,14 @@ LICENSE file in the root directory of this source tree.
           </span>
           <span class="run-number">{{ resources.formatRunNumber(detail.number) }}</span>
           <h1 class="title" [nolTooltip]="detail.title" [nolTooltipTruncated]="true"><span class="cut" data-truncates>{{ detail.title }}</span></h1>
-          <button type="button" nol-button [variant]="secondary" class="open" (click)="openAsync(detail.run.url)">
-            <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.openIcon }}</span>{{ resources.openOnGitHub }}
-          </button>
+          <span class="buttons">
+            @if (detail.isChangeable) {
+              <nol-git-github-run-actions [detail]="detail" [job]="job" [busy]="change.isBusy()" (asked)="send($event)" />
+            }
+            <button type="button" nol-button [variant]="secondary" class="open" (click)="openAsync(detail.run.url)">
+              <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.openIcon }}</span>{{ resources.openOnGitHub }}
+            </button>
+          </span>
         </div>
         <div class="meta">
           <span>{{ detail.run.name }}</span>
@@ -48,6 +53,13 @@ LICENSE file in the root directory of this source tree.
           <span class="muted">{{ runElapsedOf(detail) }}</span>
         </div>
       </header>
+      @if (change.notice(); as notice) {
+        <div class="notice change-notice" [attr.role]="notice.isFailure ? 'alert' : 'status'">
+          <span class="material-symbols-rounded notice-mark" aria-hidden="true" [class.failed]="notice.isFailure">{{ notice.isFailure ? resources.failureIcon : resources.changedIcon }}</span>
+          <span class="notice-text">{{ notice.text }}</span>
+          <button type="button" nol-icon-button class="dismiss" [icon]="resources.closeIcon" [label]="resources.closeLabel" (click)="change.dismiss()"></button>
+        </div>
+      }
       <div class="body">
         <section class="jobs" [attr.aria-label]="resources.jobsTitle">
           <h2 class="caption">{{ resources.jobsTitle }}</h2>
