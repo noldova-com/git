@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.73
+
+- `@noldova/git.window` keeps a typed commit message, for each repository, until it's committed or the person empties the field, also after another repository was shown and after a new start of the window. Before, opening a file in the Git view deleted it (#866).
+- The Git view stays as it is while a diff opens: the opened list of changes no longer folds, and nothing is read again (#866).
+- A commit that ends while the view is hidden, or shows another repository, no longer pushes the repository shown by then (#866).
+- The packages need the packages of `@noldova/context` from 0.0.23 instead of 0.0.21 (#868).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.125 instead of 0.0.123 (#855).
+
 ## 0.0.72
 
 - `@noldova/git` depends on `@noldova/checkpoints.protocol` 0.0.26 instead of 0.0.25 (#857).
