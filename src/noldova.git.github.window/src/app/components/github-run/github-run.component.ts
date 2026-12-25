@@ -242,7 +242,7 @@ export class GitHubRunComponent {
   private show(detail: HostRunDetail | null): void {
     if (Object.isNull(detail)) {
       this.isMissing.set(Object.isNull(this.detail()));
-      this.change.release();
+      this.change.endWithoutRun();
       this.stop();
       return;
     }

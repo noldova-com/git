@@ -182,6 +182,7 @@ export class Resources {
   public static readonly allJobs: string = "all jobs";
   public static readonly rerunWarning: string = "If one of them publishes or deploys something, it does so again.";
   public static readonly runNotSent: string = "Nothing was sent. GitHub no longer shows this run to your account.";
+  public static readonly runGone: string = "GitHub no longer shows this run to your account. This page shows it as it was last read.";
   public static readonly runChanged: string = "Nothing was sent, because the run had changed on GitHub. This page shows it as it is now.";
   public static readonly runRefused: string = "GitHub refused this and gave no reason.";
   public static readonly runUnanswered: string = "GitHub didn't answer, so this may not have arrived. This page shows the run as GitHub has it.";

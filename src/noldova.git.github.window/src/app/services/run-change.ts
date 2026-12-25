@@ -70,9 +70,11 @@ export class RunChange {
     return false;
   }
 
-  public release(): void {
-    if (!Object.isNull(this.awaitedUntil))
-      this.settle();
+  public endWithoutRun(): void {
+    if (Object.isNull(this.awaitedUntil))
+      return;
+    this.settle();
+    this.shownNotice.set(new RunNotice(Resources.runGone, true));
   }
 
   public dismiss(): void {

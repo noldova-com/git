@@ -170,13 +170,14 @@ describe("The buttons that change a run", () => {
     expect(page.logs).toEqual([expect.stringContaining("git-github.changeRun")]);
   });
 
-  it("come back when a read no longer finds the run", async () => {
+  it("come back when a read no longer finds the run, and the page says so", async () => {
     const page: RunPage = await new RunPage().openAsync(failed, null);
     page.requests.answer(GitHubNames.changeRunMethod, answerOf(RunActionOutcome.Accepted));
     await page.askRerunAsync("all jobs");
     await page.pressAsync("nol-git-github-run-question button.send");
 
     expect([readsOf(page), isBusy(page), page.texts(".state"), page.changes.length]).toEqual([2, false, ["cancel Failed"], 1]);
+    expect(page.texts(".change-notice .notice-text")).toEqual(["GitHub no longer shows this run to your account. This page shows it as it was last read."]);
   });
 
   it("never go back to a running run when a read that began before the cancel answers last", async () => {
