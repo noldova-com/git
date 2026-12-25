@@ -13,7 +13,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, FileState, GitFileTexts, GitFileTextsParams, type GitStatus, type JsonValue } from "@noldova/git.protocol";
 import { TooltipFixture } from "@noldova/ui.components.angular/testing";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
@@ -30,6 +30,10 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
 
     public constructor() {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       const status: GitStatus = GitFixtures.status(["a", "b", "c"].map(t => GitFixtures.entry(`${t}.txt`, FileState.Unmodified, FileState.Modified)));
       this.context.answer("requestAsync", async (method, params) => method === "git.fileTexts"
         ? await this.answerOfAsync(GitFileTextsParams.fromJson(params).path)
@@ -171,12 +175,15 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
   it("takes the last file's diff away after a moment, when the next one still isn't read", async () => {
     const shown: Window = new Window();
     await shown.openDrawnAsync("a");
-    const from: number = performance.now();
+    const frames: Frames = new Frames(shown);
 
     shown.open("b");
-    await Wait.until(() => Object.isNull(shown.picture));
+    vi.advanceTimersByTime(249);
+    await frames.passAsync(3);
+    expect(shown.seen()).toBe("a old 0");
 
-    expect(performance.now() - from).toBeGreaterThanOrEqual(250);
+    vi.advanceTimersByTime(1);
+    await Wait.until(() => Object.isNull(shown.picture));
     expect(shown.element.querySelector(".stage")).toBeNull();
   });
 
