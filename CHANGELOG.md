@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.75
+
+- Copy as Markdown on a log gives the whole selected text, not only the lines in view. It needs Desktop 0.0.77 or later, which the new range below brings (#834).
+- The packages need `@noldova/desktop` packages from 0.0.82 instead of 0.0.76, and `@noldova/context` packages from 0.0.24 instead of 0.0.23 (#834, #875).
+- They use `@noldova/checkpoints.protocol` 0.0.27 (#879).
+
 ## 0.0.74
 
 - `@noldova/git.window` shows the first file of each language with its colors at once. It prepares the languages of the changed files while the page is idle, one after another (#871).
