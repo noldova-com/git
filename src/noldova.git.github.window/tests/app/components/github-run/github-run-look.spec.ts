@@ -10,10 +10,11 @@ import type {} from "@vitest/browser-playwright";
 import { Component, input, type InputSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { HostAccount, HostAccountEntry, HostAccountList, type HostRunDetail, HostSignIn, HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
+import { HostAccount, HostAccountEntry, HostAccountList, type HostRunDetail, HostSignIn, HostStepLog, RunActionAnswer, RunActionOutcome, StepLogOutcome } from "@noldova/git.hosting.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -126,6 +127,65 @@ describe("GitHubRunComponent in the kit's look", () => {
     expect([all(fixture, ".state nol-spinner").length, find(fixture, "p.note").textContent]).toEqual([1, "GitHub gives a step's log once the step has ended."]);
     expect(getComputedStyle(find(fixture, ".state .running")).color).toBe(resolve("var(--nol-warning)"));
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-running-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("draws the choices of a re-run under its button and the question before it, in %s mode", async mode => {
+    const fixture = await openAsync(mode, RunSamples.changeable(RunSamples.failedRun()), testLog, 80);
+    fixture.componentRef.setInput("height", 50);
+    const button: HTMLElement = find(fixture, "button.change");
+    const open: DOMRect = find(fixture, "button.open").getBoundingClientRect();
+    AppearanceFixture.expectPixels(button.getBoundingClientRect().height, open.height);
+    AppearanceFixture.expectPixels(button.getBoundingClientRect().top, open.top);
+    AppearanceFixture.expectPixels(open.left - button.getBoundingClientRect().right, AppearanceFixture.toPixels(0.5));
+    button.click();
+    await fixture.whenStable();
+    const menu: DOMRect | undefined = document.querySelector("nol-menu")?.getBoundingClientRect();
+    AppearanceFixture.expectPixels(menu?.right ?? 0, button.getBoundingClientRect().right);
+    await page.screenshot({ path: `${screenshots}/run-rerun-${mode}.png` });
+    document.querySelector<HTMLElement>("nol-menu button")?.click();
+    await fixture.whenStable();
+
+    const texts: HTMLElement[] = [...document.querySelectorAll<HTMLElement>("nol-git-github-run-question .text")];
+    expect(texts.length).toBe(2);
+    AppearanceFixture.expectPixels((texts[1]?.getBoundingClientRect().top ?? 0) - (texts[0]?.getBoundingClientRect().bottom ?? 0), AppearanceFixture.toPixels(0.5));
+    await page.screenshot({ path: `${screenshots}/run-question-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("draws the question before a cancel, the busy button and a refusal, in %s mode", async mode => {
+    let release: (payload: JsonValue) => void = () => undefined;
+    const fixture = await openAsync(mode, RunSamples.changeable(RunSamples.runningRun()), testLog, 80, (_, requests) => {
+      release = requests.hold(GitHubNames.changeRunMethod);
+      requests.always(GitHubNames.readRunDetailMethod, RunSamples.changeable(RunSamples.runningRun()).toJson());
+    });
+    fixture.componentRef.setInput("height", 50);
+    find(fixture, "button.change").click();
+    await fixture.whenStable();
+    await page.screenshot({ path: `${screenshots}/run-cancel-${mode}.png` });
+    document.querySelector<HTMLElement>("nol-git-github-run-question button.send")?.click();
+    fixture.detectChanges();
+    expect(find(fixture, "button.change").getAttribute("aria-busy")).toBe("true");
+    const shade: Element | null = document.querySelector(".cdk-overlay-backdrop");
+    shade?.getAnimations().forEach(t => t.finish());
+    expect(Object.isNull(shade) || getComputedStyle(shade).opacity === "0").toBe(true);
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-busy-${mode}.png` });
+    release(new RunActionAnswer(RunActionOutcome.Refused, "Cannot cancel a workflow run that is completed.").toJson());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const notice: HTMLElement = find(fixture, ".change-notice");
+    expect([find(fixture, ".change-notice .notice-text").textContent, getComputedStyle(notice).borderTopWidth, getComputedStyle(find(fixture, ".change-notice .notice-mark")).color])
+      .toEqual(["GitHub refused this: Cannot cancel a workflow run that is completed.", "0px", resolve("var(--nol-status-failed)")]);
+    AppearanceFixture.expectPixels(notice.getBoundingClientRect().left, find(fixture, ".jobs").getBoundingClientRect().left);
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-refused-${mode}.png` });
+  });
+
+  it.each([26, 34, 60])("keeps the run's title readable beside its buttons on a page %srem wide", async width => {
+    const fixture = await openAsync(ThemeMode.Light, RunSamples.changeable(RunSamples.failedRun()), testLog, width);
+    const host: HTMLElement = find(fixture, "nol-git-github-run");
+    const title: HTMLElement = find(fixture, ".title .cut");
+
+    expect([host.scrollWidth, title.scrollWidth]).toEqual([host.clientWidth, title.clientWidth]);
+    await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-buttons-${width}.png` });
   });
 
   it.each(AppearanceFixture.modes)("puts the jobs above the steps on a narrow page, with nothing past its edge, in %s mode", async mode => {

@@ -1,0 +1,20 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<button type="button" nol-button class="change" [variant]="secondary" [busy]="busy()" [nolMenuTriggerFor]="isEnded() ? choices : null" [nolMenuAlignment]="end"
+  (click)="press()">
+  <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ isEnded() ? resources.rerunIcon : resources.cancelRunIcon }}</span>
+  <span class="label">{{ isEnded() ? resources.rerunAction : resources.cancelRunAction }}@if (isEnded()) {<span class="material-symbols-rounded more" aria-hidden="true">{{ resources.expandedIcon }}</span>}</span>
+</button>
+<ng-template #choices>
+  <nol-menu [attr.aria-label]="resources.rerunAction">
+    @for (question of reruns(); track question.request.action) {
+      <button nol-menu-item [label]="question.label" (triggered)="ask(question)"></button>
+    }
+  </nol-menu>
+</ng-template>

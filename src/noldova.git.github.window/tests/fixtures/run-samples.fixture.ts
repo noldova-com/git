@@ -35,6 +35,16 @@ export class RunSamples {
     "Greet by name", 128, 1, "pull_request", isCancelled, pull, jobs);
   }
 
+  public static changeable(detail: HostRunDetail, attempt: number = detail.attempt): HostRunDetail {
+    return new HostRunDetail(detail.run, detail.title, detail.number, attempt, detail.event, detail.isCancelled, detail.pullRequest, detail.jobs, true);
+  }
+
+  public static withoutCommit(detail: HostRunDetail): HostRunDetail {
+    const run: HostRun = detail.run;
+    return new HostRunDetail(new HostRun(run.reference, run.name, run.state, run.url, run.author, run.branch, null, run.startedAt, run.finishedAt, run.failed, run.passed),
+      detail.title, detail.number, detail.attempt, detail.event, detail.isCancelled, detail.pullRequest, detail.jobs, detail.isChangeable);
+  }
+
   public static failedRun(): HostRunDetail {
     return RunSamples.detail(CheckState.Failed, [
       RunSamples.job("1", "Build", CheckState.Succeeded, 160, [RunSamples.step(1, "Set up job", CheckState.Succeeded, 2)]),
