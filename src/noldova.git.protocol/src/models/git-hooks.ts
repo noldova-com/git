@@ -17,7 +17,7 @@ export class GitHooks {
   public readonly hooks: readonly string[];
 
   public constructor(hooks: readonly string[], reader?: JsonReader) {
-    hooks.forEach((name, index) => FieldCheck.requireText(name, Resources.formatItemField(Resources.hooksField, index), reader));
+    hooks.forEach((name, index) => FieldCheck.requireText(name, Resources.hooksField, reader, index));
     this.hooks = hooks;
   }
 

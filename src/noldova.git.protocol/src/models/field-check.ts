@@ -7,14 +7,14 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 
 import { ProtocolFieldException } from "../exceptions/protocol-field.exception.ts";
 import { Resources } from "../resources.ts";
 
 export class FieldCheck {
-  public static fail(field: string, expectation: string, reader?: JsonReader): never {
-    throw new ProtocolFieldException(FieldCheck.pathOf(field, reader), expectation);
+  public static fail(field: string, expectation: string, reader?: JsonReader, index?: number): never {
+    throw new ProtocolFieldException(FieldCheck.pathOf(field, reader, index), expectation);
   }
 
   public static refuseUnknownFields(reader: JsonReader, known: readonly string[]): void {
@@ -40,14 +40,14 @@ export class FieldCheck {
     return reader.readObjectArray(field).map(t => fromReader(t));
   }
 
-  public static requireText(value: string, field: string, reader?: JsonReader): void {
+  public static requireText(value: string, field: string, reader?: JsonReader, index?: number): void {
     if (value.length === 0)
-      FieldCheck.fail(field, Resources.nonEmptyTextExpected, reader);
+      FieldCheck.fail(field, Resources.nonEmptyTextExpected, reader, index);
   }
 
-  public static requireCount(value: number, field: string, reader?: JsonReader): void {
+  public static requireCount(value: number, field: string, reader?: JsonReader, index?: number): void {
     if (!Number.isSafeInteger(value) || value < 0)
-      FieldCheck.fail(field, Resources.countExpected, reader);
+      FieldCheck.fail(field, Resources.countExpected, reader, index);
   }
 
   public static requirePercent(value: number, field: string, reader?: JsonReader): void {
@@ -60,9 +60,9 @@ export class FieldCheck {
       FieldCheck.fail(field, Resources.positiveExpected, reader);
   }
 
-  public static requireObjectId(value: string, field: string, reader?: JsonReader): void {
+  public static requireObjectId(value: string, field: string, reader?: JsonReader, index?: number): void {
     if (!Resources.objectIdPattern.test(value))
-      FieldCheck.fail(field, Resources.objectIdExpected, reader);
+      FieldCheck.fail(field, Resources.objectIdExpected, reader, index);
   }
 
   public static requirePathBytes(value: string | undefined, field: string, reader?: JsonReader): void {
@@ -75,24 +75,24 @@ export class FieldCheck {
       FieldCheck.fail(field, Resources.modeExpected, reader);
   }
 
-  public static requireFolder(value: string, field: string, reader?: JsonReader): void {
+  public static requireFolder(value: string, field: string, reader?: JsonReader, index?: number): void {
     if (value.length > Resources.maximumPathLength || !Resources.absolutePathPattern.test(value))
-      FieldCheck.fail(field, Resources.folderExpected, reader);
+      FieldCheck.fail(field, Resources.folderExpected, reader, index);
   }
 
-  public static requireRelativePath(value: string, field: string, reader?: JsonReader): void {
+  public static requireRelativePath(value: string, field: string, reader?: JsonReader, index?: number): void {
     if (value.length === 0
       || value.length > Resources.maximumPathLength
       || Resources.absolutePathPattern.test(value)
       || Resources.refusedPathStartPattern.test(value)
       || value.includes(Resources.nulCharacter)
       || value.split(Resources.pathSeparatorPattern).includes(Resources.parentSegment))
-      FieldCheck.fail(field, Resources.relativePathExpected, reader);
+      FieldCheck.fail(field, Resources.relativePathExpected, reader, index);
   }
 
-  public static requireBranchName(value: string, field: string, reader?: JsonReader): void {
+  public static requireBranchName(value: string, field: string, reader?: JsonReader, index?: number): void {
     if (!FieldCheck.isBranchName(value))
-      FieldCheck.fail(field, Resources.branchNameExpected, reader);
+      FieldCheck.fail(field, Resources.branchNameExpected, reader, index);
   }
 
   public static isBranchName(value: string): boolean {
@@ -125,7 +125,8 @@ export class FieldCheck {
       FieldCheck.fail(field, Resources.absentExpected, reader);
   }
 
-  private static pathOf(field: string, reader?: JsonReader): string {
-    return Object.isUndefined(reader) ? field : Resources.formatFieldPath(reader.path, field);
+  private static pathOf(field: string, reader?: JsonReader, index?: number): string {
+    const path: string = Object.isUndefined(reader) ? field : JsonReader.formatKeyPath(reader.path, field);
+    return Object.isUndefined(index) ? path : Resources.formatItemPath(path, index);
   }
 }

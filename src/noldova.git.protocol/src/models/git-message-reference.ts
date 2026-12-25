@@ -23,7 +23,7 @@ export class GitMessageReference {
       FieldCheck.fail(Resources.numbersField, Resources.referenceNumbersExpected, reader);
     numbers.forEach((number, index) => {
       if (!Number.isSafeInteger(number) || number < 1 || number > Resources.maximumReferenceNumber)
-        FieldCheck.fail(Resources.formatItemField(Resources.numbersField, index), Resources.referenceNumberExpected, reader);
+        FieldCheck.fail(Resources.numbersField, Resources.referenceNumberExpected, reader, index);
     });
 
     this.id = id;

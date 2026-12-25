@@ -28,7 +28,7 @@ export class GitLinesParams {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     if (lines.length === 0 || lines.length > Resources.maximumLineCount || new Set(lines).size !== lines.length)
       FieldCheck.fail(Resources.linesField, Resources.lineCountExpected, reader);
-    lines.forEach((line, index) => FieldCheck.requireCount(line, Resources.formatItemField(Resources.linesField, index), reader));
+    lines.forEach((line, index) => FieldCheck.requireCount(line, Resources.linesField, reader, index));
     FieldCheck.requireText(basedOn, Resources.basedOnField, reader);
 
     this.folder = folder;

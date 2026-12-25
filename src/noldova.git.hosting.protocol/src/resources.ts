@@ -261,10 +261,6 @@ export class Resources {
   public static readonly publishedAtField: string = "publishedAt";
 
 
-  public static formatFieldPath(parent: string, field: string): string {
-    return `${parent}.${field}`;
-  }
-
   public static formatInvalidField(field: string, expectation: string): string {
     return `The field ${field} is invalid: expected ${expectation}.`;
   }

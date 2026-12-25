@@ -17,7 +17,7 @@ export class GitDiffPaths {
   public constructor(paths: readonly string[], reader?: JsonReader) {
     if (paths.length > Resources.maximumPathCount)
       FieldCheck.fail(Resources.pathsField, Resources.diffPathCountExpected, reader);
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
 
     this.paths = paths;
   }

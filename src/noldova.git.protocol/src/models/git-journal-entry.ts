@@ -66,7 +66,7 @@ export class GitJournalEntry {
       FieldCheck.requireText(checkpoint, Resources.checkpointField, reader);
       FieldCheck.requireLine(checkpoint, Resources.checkpointField, reader);
     }
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
     const restores = undo === UndoMode.Checkpoint || undo === UndoMode.StashApply;
     if ((restores || undo === UndoMode.Stash) !== !Object.isNull(checkpoint) || restores !== (paths.length > 0))
       FieldCheck.fail(Resources.checkpointField, Resources.checkpointExpected, reader);

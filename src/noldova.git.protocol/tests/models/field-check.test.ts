@@ -23,6 +23,30 @@ describe("FieldCheck", () => {
     assert.throws(() => FieldCheck.fail("path", "a text"), refusal("path", "a text"));
   });
 
+  it("names a field that isn't a plain name in brackets, as the reader does", () => {
+    const dotted = JsonReader.fromValue({ "git.folder": 1 }, "$.bindings");
+    assert.throws(() => FieldCheck.fail("git.folder", "a text", dotted), refusal('$.bindings["git.folder"]', "a text"));
+    assert.throws(() => FieldCheck.refuseUnknownFields(dotted, []), refusal('$.bindings["git.folder"]', "none, since the model doesn't define it"));
+    assert.throws(() => dotted.readString("git.folder"), { name: "JsonException", path: '$.bindings["git.folder"]' });
+  });
+
+  it("names a list's item by the list's path and its index, with a reader and without one", () => {
+    const checks: readonly ((reader?: JsonReader) => void)[] = [
+      t => FieldCheck.fail("items", "a text", t, 2),
+      t => FieldCheck.requireText("", "items", t, 2),
+      t => FieldCheck.requireCount(-1, "items", t, 2),
+      t => FieldCheck.requireObjectId("a", "items", t, 2),
+      t => FieldCheck.requireFolder("a", "items", t, 2),
+      t => FieldCheck.requireRelativePath("", "items", t, 2),
+      t => FieldCheck.requireBranchName("", "items", t, 2)
+    ];
+    for (const check of checks) {
+      assert.throws(() => check(reader), { name: "ProtocolFieldException", field: "$.files.0.items.2" });
+      assert.throws(() => check(), { name: "ProtocolFieldException", field: "items.2" });
+    }
+    assert.throws(() => FieldCheck.fail("git.items", "a text", reader, 0), refusal('$.files.0["git.items"].0', "a text"));
+  });
+
   it("requires a line of at most 1000 characters without a control character", () => {
     for (const value of ["", "a", "a".repeat(1000), "Fix the café's menu"])
       assert.doesNotThrow(() => FieldCheck.requireLine(value, "subject"));
@@ -128,13 +152,13 @@ describe("FieldCheck", () => {
 
   it("requires a relative path of 1 to 4096 characters, not starting with a drive and colon, a colon or a backslash, without a .. segment or a NUL character", () => {
     for (const value of ["a.txt", "src/a.ts", "src\\a.ts", "..a/b..", "a/.../b", ".gitignore", "ab:c", "1:a", "a".repeat(4096)])
-      assert.doesNotThrow(() => FieldCheck.requireRelativePath(value, "paths.0"));
+      assert.doesNotThrow(() => FieldCheck.requireRelativePath(value, "paths"));
     for (const value of [
       "", "/a", "C:\\a", "c:/a", "\\\\server\\a", "C:foo", "a:b", "z:", ":/", ":(glob)**", ":!a", "\\a", "\\a\\b.txt", "..", "../a", "a/../b", "a\\..\\b", "a/..", "a\u0000b", "a".repeat(4097)
     ])
-      assert.throws(() => FieldCheck.requireRelativePath(value, "paths.0"), refusal("paths.0",
+      assert.throws(() => FieldCheck.requireRelativePath(value, "paths", undefined, 0), refusal("paths.0",
         "a relative path of 1 to 4096 characters, not starting with a drive and colon, a colon or a backslash, without a .. segment or a NUL character"));
-    assert.throws(() => FieldCheck.requireRelativePath("../a", "paths.1", reader), { name: "ProtocolFieldException", field: "$.files.0.paths.1" });
+    assert.throws(() => FieldCheck.requireRelativePath("../a", "paths", reader, 1), { name: "ProtocolFieldException", field: "$.files.0.paths.1" });
   });
 
   it("requires a text without a NUL character", () => {

@@ -23,7 +23,7 @@ export class GitRepositoryScan {
       FieldCheck.fail(Resources.repositoriesField, Resources.scanRepositoriesExpected, reader);
     if ((end === ScanEnd.Unreadable && repositories.length > 0) || (end === ScanEnd.Repository && repositories.length > 1))
       FieldCheck.fail(Resources.repositoriesField, Resources.scanEndRepositoriesExpected, reader);
-    repositories.forEach((folder, index) => FieldCheck.requireFolder(folder, Resources.formatItemField(Resources.repositoriesField, index), reader));
+    repositories.forEach((folder, index) => FieldCheck.requireFolder(folder, Resources.repositoriesField, reader, index));
 
     this.end = end;
     this.repositories = repositories;

@@ -30,15 +30,15 @@ export class GitBranches {
     if (!Object.isNull(current))
       FieldCheck.requireText(current, Resources.currentField, reader);
     for (const [names, field] of [[branches, Resources.branchesField], [remotes, Resources.remotesField]] as const)
-      names.forEach((name, index) => FieldCheck.requireText(name, Resources.formatItemField(field, index), reader));
-    remoteBranches.forEach((name, index) => FieldCheck.requireBranchName(name, Resources.formatItemField(Resources.remoteBranchesField, index), reader));
+      names.forEach((name, index) => FieldCheck.requireText(name, field, reader, index));
+    remoteBranches.forEach((name, index) => FieldCheck.requireBranchName(name, Resources.remoteBranchesField, reader, index));
     tracks.forEach((track, index) => {
       if (!branches.includes(track.branch))
-        FieldCheck.fail(Resources.formatItemField(Resources.tracksField, index), Resources.trackedBranchExpected, reader);
+        FieldCheck.fail(Resources.tracksField, Resources.trackedBranchExpected, reader, index);
     });
     tips.forEach((tip, index) => {
       if (!branches.includes(tip.branch) || tips.findIndex(t => t.branch === tip.branch) !== index)
-        FieldCheck.fail(Resources.formatItemField(Resources.tipsField, index), Resources.tippedBranchExpected, reader);
+        FieldCheck.fail(Resources.tipsField, Resources.tippedBranchExpected, reader, index);
     });
 
     this.current = current;

@@ -282,12 +282,8 @@ export class Resources {
   public static readonly rebaseStepsExpected: string =
     "between 1 and 500 steps, each commit once, with no Squash or Fixup before the first step it can fold into";
 
-  public static formatFieldPath(parent: string, field: string): string {
-    return `${parent}.${field}`;
-  }
-
-  public static formatItemField(field: string, index: number): string {
-    return `${field}.${index}`;
+  public static formatItemPath(path: string, index: number): string {
+    return `${path}.${index}`;
   }
 
   public static formatInvalidField(field: string, expectation: string): string {

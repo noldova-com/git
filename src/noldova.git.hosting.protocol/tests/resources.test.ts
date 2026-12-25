@@ -74,8 +74,7 @@ describe("The hosting protocol's Resources", () => {
     assert.deepEqual(["009CCC", "abcdef", "#009CCC", "09C"].map(t => Resources.colorPattern.test(t)), [true, true, false, false]);
   });
 
-  it("format a field's path, a refusal, a member's name and a reference", () => {
-    assert.equal(Resources.formatFieldPath("$.account", "login"), "$.account.login");
+  it("format a refusal, a member's name and a reference", () => {
     assert.equal(Resources.formatInvalidField("$.login", "a login"), "The field $.login is invalid: expected a login.");
     assert.equal(Resources.formatInvalidArgument("login", "a login"), "The argument login is invalid: expected a login.");
     assert.equal(Resources.formatMemberName("git-example", "signOut"), "git-example.signOut");

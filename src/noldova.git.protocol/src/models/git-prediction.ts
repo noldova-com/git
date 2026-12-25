@@ -21,7 +21,7 @@ export class GitPrediction {
   public constructor(outcome: PredictionOutcome, paths: readonly string[], reader?: JsonReader) {
     if ((outcome === PredictionOutcome.Conflicts) !== (paths.length > 0))
       FieldCheck.fail(Resources.pathsField, Resources.predictionPathsExpected, reader);
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
 
     this.outcome = outcome;
     this.paths = [...paths];

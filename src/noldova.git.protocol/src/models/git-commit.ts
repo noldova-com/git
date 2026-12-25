@@ -23,7 +23,7 @@ export class GitCommit {
 
   public constructor(id: string, parents: readonly string[], author: string, authoredAt: string, subject: string, reader?: JsonReader) {
     FieldCheck.requireObjectId(id, Resources.idField, reader);
-    parents.forEach((parent, index) => FieldCheck.requireObjectId(parent, Resources.formatItemField(Resources.parentsField, index), reader));
+    parents.forEach((parent, index) => FieldCheck.requireObjectId(parent, Resources.parentsField, reader, index));
     FieldCheck.requireLine(author, Resources.authorField, reader);
     if (!Resources.dateTimePattern.test(authoredAt) || Number.isNaN(Date.parse(authoredAt)))
       FieldCheck.fail(Resources.authoredAtField, Resources.dateTimeExpected, reader);

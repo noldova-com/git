@@ -492,6 +492,7 @@ export declare class HostingArgumentException extends HostingProtocolException {
 export declare class HostingFieldException extends HostingProtocolException {
   /**
    * The field's path, such as `$.reference.number`.
+   * A key that isn't a plain name stands in brackets, such as `$["host.login"]`.
    */
   public readonly field: string;
 
