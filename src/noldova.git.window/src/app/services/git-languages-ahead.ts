@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { effect, inject, Injectable, type Signal } from "@angular/core";
+import { DestroyRef, effect, inject, Injectable, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import type { ILanguageDefinition } from "@noldova/code.editor";
 
@@ -21,6 +21,10 @@ export class GitLanguagesAhead {
   private readonly asked: Set<string> = new Set<string>();
   private holds: number = 0;
   private isUnderWay: boolean = false;
+
+  public constructor() {
+    inject(DestroyRef).onDestroy(() => this.waiting.clear());
+  }
 
   public prepare(paths: readonly string[]): void {
     paths.forEach(t => this.waiting.add(t));

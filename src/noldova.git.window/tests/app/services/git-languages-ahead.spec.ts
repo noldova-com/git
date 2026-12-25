@@ -58,6 +58,18 @@ describe("GitLanguagesAhead", () => {
     expect([first, page.prepared]).toEqual(["", ["python"]]);
   });
 
+  it("prepares no other language once the window part has ended", async () => {
+    const page: IdlePage = IdlePage.start(true);
+    TestBed.inject(GitLanguagesAhead).prepare(["a.ts", "b.py"]);
+    await page.beIdleAsync();
+
+    TestBed.resetTestingModule();
+    await page.endAsync();
+    await page.beIdleAsync();
+
+    expect([page.prepared, page.waiting]).toEqual([["typescript"], 0]);
+  });
+
   it("stops between two languages while a file opens, also when it opens just before the page is idle, and goes on once every one is open", async () => {
     const page: IdlePage = IdlePage.start(true);
     const ahead: GitLanguagesAhead = TestBed.inject(GitLanguagesAhead);

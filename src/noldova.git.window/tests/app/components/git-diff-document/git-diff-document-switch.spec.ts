@@ -26,6 +26,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
   class Window {
     private readonly context: FakeWindowPartContext = new FakeWindowPartContext();
     private readonly answers: Map<string, JsonValue | Error> = new Map();
+    private readonly asked: Map<string, (() => void)[]> = new Map();
     private readonly active: WritableSignal<boolean> = signal(true);
     private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
 
@@ -65,7 +66,9 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     }
 
     public answerWith(name: string, answer: GitFileTexts | Error): void {
-      this.answers.set(`${name}.txt`, answer instanceof Error ? answer : answer.toJson());
+      const path: string = `${name}.txt`;
+      this.answers.set(path, answer instanceof Error ? answer : answer.toJson());
+      this.asked.get(path)?.forEach(t => t());
     }
 
     public async openDrawnAsync(name: string): Promise<void> {
@@ -112,7 +115,9 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     }
 
     private async answerOfAsync(path: string): Promise<JsonValue> {
-      await Wait.until(() => this.answers.has(path));
+      // Some files are never answered, and a poll for one would go on in the specs that share the page.
+      if (!this.answers.has(path))
+        await new Promise<void>(resolve => this.asked.set(path, [...this.asked.get(path) ?? [], resolve]));
       return GitFixtures.answerFor(Object.fromEntries(this.answers), path);
     }
 
