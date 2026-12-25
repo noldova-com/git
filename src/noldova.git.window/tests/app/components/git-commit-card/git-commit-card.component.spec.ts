@@ -132,7 +132,7 @@ describe("GitCommitCardComponent", () => {
     expect(view.state.amending()).toBe(false);
   });
 
-  it("empties the field when amending is turned off", async () => {
+  it("empties the field of the last commit's message when amending is turned off, but keeps a message the person typed before or changed since", async () => {
     const head = "0123456789abcdef0123456789abcdef01234567";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(),
@@ -143,8 +143,20 @@ describe("GitCommitCardComponent", () => {
     await view.untilAsync(() => view.find<HTMLTextAreaElement>(".field").value === "Start");
     view.find<HTMLInputElement>(".amend input").click();
     await view.untilAsync(() => view.find<HTMLTextAreaElement>(".field").value === "");
+    const off: readonly unknown[] = [view.state.amending(), view.texts(".commit .nol-button-label")[0]];
+    const switchTwiceAsync = async (between: string | null): Promise<string | undefined> => {
+      await view.state.setAmendingAsync(true);
+      await view.fixture.whenStable();
+      if (!Object.isNull(between))
+        await typeAsync(view, between);
+      await view.state.setAmendingAsync(false);
+      await view.fixture.whenStable();
+      return fieldOf(view);
+    };
+    const changed: string | undefined = await switchTwiceAsync("Start the site");
+    await typeAsync(view, "Fix the view");
 
-    expect([view.state.amending(), view.texts(".commit .nol-button-label")[0]]).toEqual([false, "Commit"]);
+    expect([off, changed, await switchTwiceAsync(null)]).toEqual([[false, "Commit"], "Start the site", "Fix the view"]);
   });
 
   it("commits and then pushes on Commit and push", async () => {

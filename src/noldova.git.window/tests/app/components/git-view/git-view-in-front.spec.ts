@@ -10,7 +10,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileState, GitFileTexts } from "@noldova/git.protocol";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
@@ -68,6 +68,10 @@ describe("GitViewComponent behind a document", () => {
     const rows: readonly Element[] = view.all(".file");
     const isKept = (): boolean => view.all(".file").length === rows.length && view.all(".file").every((t, i) => t === rows[i]);
     const leaves: WritableSignal<boolean> = signal(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
 
     await view.leaveForDiffAsync("f12.ts", leaves, meanwhile);
     const kept: boolean[] = [isKept()];

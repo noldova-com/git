@@ -32,11 +32,11 @@ describe("GitCommitDrafts", () => {
       .toEqual([["First again", "Second", "", ""], ["", ""], "[]"]);
   });
 
-  it("keeps the last twenty messages", () => {
-    for (let i = 0; i <= 20; i++)
+  it("keeps the oldest message too, however many folders have one", () => {
+    for (let i = 0; i <= 100; i++)
       GitCommitDrafts.keep(`/work/${i}`, `Message ${i}`);
 
-    expect([0, 1, 20].map(t => GitCommitDrafts.messageOf(`/work/${t}`))).toEqual(["", "Message 1", "Message 20"]);
+    expect([0, 100].map(t => GitCommitDrafts.messageOf(`/work/${t}`))).toEqual(["Message 0", "Message 100"]);
   });
 
   it("reads past what isn't a kept message", () => {
