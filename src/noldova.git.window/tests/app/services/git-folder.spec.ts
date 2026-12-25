@@ -9,7 +9,7 @@
 import { computed, signal, type WritableSignal } from "@angular/core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitFolderProvidedException } from "../../../src/app/exceptions/git-folder-provided.exception.ts";
 import { GitFolder } from "../../../src/app/services/git-folder.ts";
@@ -312,6 +312,52 @@ describe("GitFolder", () => {
     release();
 
     expect([unopened, opening, followed, GitFolder.folder()]).toEqual([null, "/work/project", "/work/project", null]);
+  });
+
+  it.each<[string, string | null]>([["no folder", null], ["another folder", "/work/other"]])(
+    "keeps the folder shown while a diff Git opened has yet to show, when the app doesn't say whether its document is in front and gives %s meanwhile, until that diff's document follows and leaves",
+    (_name, meanwhile) => {
+      const provided: WritableSignal<string | null> = signal("/work/project");
+      unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
+      GitFolder.expectDocument();
+      provided.set(meanwhile);
+      const seen: (string | null)[] = [GitFolder.folder()];
+      const releaseFirst: () => void = GitFolder.follow(signal("/work/project"), signal(true));
+      seen.push(GitFolder.folder());
+      GitFolder.expectDocument();
+      releaseFirst();
+      seen.push(GitFolder.folder());
+      const releaseSecond: () => void = GitFolder.follow(signal("/work/project"), signal(true));
+      seen.push(GitFolder.folder());
+      releaseSecond();
+      seen.push(GitFolder.folder());
+
+      expect(seen).toEqual(["/work/project", "/work/project", "/work/project", "/work/project", meanwhile]);
+    });
+
+  it("gives the app's folder again once a diff isn't expected any more, and a second after the last open when that diff never shows", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const provided: WritableSignal<string | null> = signal("/work/project");
+    unregisters.push(GitFolder.provide(new FakeWindowPartContext(), provided));
+    GitFolder.expectDocument();
+    provided.set("/work/other");
+    const held: string | null = GitFolder.folder();
+    GitFolder.expectNoDocument();
+    const seen: (string | null)[] = [held, GitFolder.folder()];
+    provided.set("/work/project");
+    GitFolder.expectDocument();
+    provided.set("/work/other");
+    vi.advanceTimersByTime(600);
+    GitFolder.expectDocument();
+    vi.advanceTimersByTime(999);
+    seen.push(GitFolder.folder());
+    vi.advanceTimersByTime(1);
+    seen.push(GitFolder.folder());
+
+    expect(seen).toEqual(["/work/project", "/work/other", "/work/project", "/work/other"]);
   });
 
   it("keeps no folder for an app whose answer threw before another document came to the front", () => {

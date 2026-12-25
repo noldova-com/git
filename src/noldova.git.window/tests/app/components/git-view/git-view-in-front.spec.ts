@@ -10,7 +10,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileState, GitFileTexts } from "@noldova/git.protocol";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
@@ -51,6 +51,43 @@ describe("GitViewComponent behind a document", () => {
     expect([added.filter(t => /empty|loading/u.test(t)), view.state.phase(), view.all(".files > li").every((t, i) => t === rows[i]), view.all(".files > li").length === rows.length,
       view.folderRow("lib").getAttribute("aria-expanded"), focused, GitFolder.folder()])
       .toEqual([[], GitViewPhase.Ready, true, true, "false", [true, true], GitFixtures.folder]);
+  });
+
+  it.each<[string, string | null]>([["no folder", null], ["another folder", "/work/other"]])("keeps the opened list of changes whole, and a typed commit message, while a diff opens and another replaces it, in an app that gives %s once its document leaves the front", async (_name, meanwhile) => {
+    const paths: readonly string[] = Array.from({ length: 15 }, (_, i) => `f${String(i).padStart(2, "0")}.ts`);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status(paths.map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified))).toJson(),
+      "git.fileTexts": new GitFileTexts("f00.ts", "one\n", "two\n", false, false).toJson()
+    });
+    view.context.allow("openDocument");
+    document.body.append(view.element);
+    view.find(".more").click();
+    await view.untilAsync(() => view.all(".file").length === paths.length);
+    view.state.message.set("Say what the site is");
+    const rows: readonly Element[] = view.all(".file");
+    const isKept = (): boolean => view.all(".file").length === rows.length && view.all(".file").every((t, i) => t === rows[i]);
+    const leaves: WritableSignal<boolean> = signal(true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    await view.leaveForDiffAsync("f12.ts", leaves, meanwhile);
+    const kept: boolean[] = [isKept()];
+    const first: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
+    kept.push(isKept());
+    await view.leaveForDiffAsync("f03.ts", leaves, meanwhile);
+    first.destroy();
+    await view.fixture.whenStable();
+    kept.push(isKept());
+    const second: ComponentFixture<GitDiffDocumentComponent> = await view.openDiffAsync();
+    onTestFinished(() => second.destroy());
+    await view.state.refreshAsync();
+    await view.fixture.whenStable();
+    kept.push(isKept());
+
+    expect([kept, view.state.message()]).toEqual([[true, true, true, true], "Say what the site is"]);
   });
 
   it("shows No folder once the last Git document closes while the app's document stays away, and for an app's document in front that has no folder while a Git document is open", async () => {

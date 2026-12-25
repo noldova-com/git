@@ -62,6 +62,15 @@ export class GitViewFixture {
     return view;
   }
 
+  public async openAgainAsync(): Promise<GitViewFixture> {
+    const fixture: ComponentFixture<GitViewComponent> = TestBed.createComponent(GitViewComponent);
+    fixture.autoDetectChanges();
+    const view: GitViewFixture = new GitViewFixture(this.context, fixture, this.folder, fixture.nativeElement);
+    await view.waitForAsync(".body");
+
+    return view;
+  }
+
   public static async renderCommitAsync(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, selector: string = ".detail",
     providers: readonly (Provider | EnvironmentProviders)[] = [], active: Signal<boolean> = signal(true)): Promise<GitViewFixture> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -116,11 +125,11 @@ export class GitViewFixture {
     return this.containing<HTMLButtonElement>(".file .name", path);
   }
 
-  public async leaveForDiffAsync(path: string, inFront: WritableSignal<boolean>): Promise<boolean> {
+  public async leaveForDiffAsync(path: string, inFront: WritableSignal<boolean>, meanwhile: string | null = null): Promise<boolean> {
     this.fileName(path).focus();
     this.fileName(path).click();
     inFront.set(false);
-    this.folder.set(null);
+    this.folder.set(meanwhile);
     await this.fixture.whenStable();
 
     return document.activeElement === this.fileName(path);

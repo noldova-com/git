@@ -31,6 +31,7 @@ import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
+import { GitCommitDrafts } from "./git-commit-drafts.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
 import { GitFolder } from "./git-folder.ts";
 import { GitFolderWatch } from "./git-folder-watch.ts";
@@ -507,7 +508,8 @@ export class GitViewStateService {
     const head: string | null = this.status()?.head ?? null;
     this.amending.set(amending);
     if (!amending) {
-      this.fillMessage(this.prefix() ?? "");
+      if (this.isUntouched())
+        this.fillMessage(this.prefix() ?? "");
       return;
     }
     if (Object.isNull(folder) || Object.isNull(head))
@@ -516,7 +518,7 @@ export class GitViewStateService {
       const [log, detail] = await Promise.all([this.client.logAsync(folder, 1), this.client.commitDetailAsync(folder, head)]);
       const subject: string = log.commits[0]?.subject ?? "";
       if (this.amending() && this.isUntouched())
-        this.message.set(detail.body.length === 0 ? subject : `${subject}\n\n${detail.body}`);
+        this.fillMessage(detail.body.length === 0 ? subject : `${subject}\n\n${detail.body}`);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -552,6 +554,7 @@ export class GitViewStateService {
   // A commit the runtime refuses as Stale says so once the view has read the status again, keeping the message, so the person checks what moved first.
   public async commitAsync(message: string): Promise<boolean> {
     const opened: number = this.opened;
+    const from: string | null = this.folder();
     const amending: boolean = this.amending();
     const action: string = amending ? Resources.amendCommitLabel : Resources.commitLabel;
     let isMoved: boolean = false;
@@ -564,15 +567,15 @@ export class GitViewStateService {
         throw error;
       }
     });
-    if (opened !== this.opened)
-      return false;
-    if (isMoved)
+    const isSameOpen: boolean = opened === this.opened;
+    if (isSameOpen && isMoved)
       await this.notices.warnAsync(action, Resources.commitMovedMessage);
     if (!committed)
       return false;
-    this.amending.set(false);
-    this.fillMessage(this.prefix() ?? "");
-    return true;
+    if (isSameOpen)
+      this.amending.set(false);
+    this.dropCommitted(from, message, isSameOpen);
+    return isSameOpen && this.folder() === from;
   }
 
   public async commitAndPushAsync(message: string): Promise<void> {
@@ -580,14 +583,26 @@ export class GitViewStateService {
       await this.pushAsync();
   }
 
+  public typeMessage(message: string): void {
+    this.message.set(message);
+    GitCommitDrafts.keep(this.folder(), this.isUntouched() ? "" : message);
+  }
+
+  private dropCommitted(folder: string | null, message: string, isSameOpen: boolean): void {
+    if (GitCommitDrafts.messageOf(folder).trim() === message.trim())
+      GitCommitDrafts.forget(folder);
+    if ((isSameOpen || this.folder() === folder) && (this.isUntouched() || this.message().trim() === message.trim()))
+      this.fillMessage(this.prefix() ?? "");
+  }
+
   private isUntouched(): boolean {
     const message: string = this.message();
     return message.length === 0 || message === this.prefilled;
   }
 
-  private fillMessage(prefix: string): void {
-    this.prefilled = prefix;
-    this.message.set(prefix);
+  private fillMessage(message: string): void {
+    this.prefilled = message;
+    this.message.set(message);
   }
 
   private async openAsync(folder: string | null): Promise<void> {
@@ -600,7 +615,9 @@ export class GitViewStateService {
     this.watchFailure.set(null);
     this.discarded.set(null);
     this.recentActions.set([]);
-    this.message.set("");
+    this.amending.set(false);
+    this.prefilled = "";
+    this.message.set(GitCommitDrafts.messageOf(folder));
     this.diffs.clear();
     if (!Object.isNull(folder)) {
       this.phase.set(GitViewPhase.Loading);

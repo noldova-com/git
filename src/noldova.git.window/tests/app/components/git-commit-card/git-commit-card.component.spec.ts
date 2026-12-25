@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, FileState, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, OperationKind, SigningFormat, StatusUpstream
+  ConflictKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, OperationKind, SigningFormat, StatusUpstream
 } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -19,6 +20,7 @@ import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitCommitCardComponent", () => {
   const typeAsync = async (view: GitViewFixture, text: string): Promise<void> => {
@@ -27,6 +29,8 @@ describe("GitCommitCardComponent", () => {
     field.dispatchEvent(new Event("input"));
     await view.fixture.whenStable();
   };
+
+  const fieldOf = (view: GitViewFixture): string | undefined => view.element.querySelector<HTMLTextAreaElement>(".field")?.value;
 
   const commit = (view: GitViewFixture): HTMLButtonElement => view.find<HTMLButtonElement>(".commit");
 
@@ -80,7 +84,55 @@ describe("GitCommitCardComponent", () => {
     expect([pushed.find<HTMLInputElement>(".amend input").disabled, pushed.find(".amend").title]).toEqual([true, "The last commit is already pushed, or there is none, so it can't be amended"]);
   });
 
-  it("empties the field when amending is turned off", async () => {
+  it.each<[string, (view: GitViewFixture, answer: (status: JsonValue | Error) => void) => Promise<GitViewFixture>]>([
+    ["another repository was shown", async view => {
+      view.folder.set("/work/other");
+      await Wait.until(() => fieldOf(view) === "");
+      view.folder.set(GitFixtures.folder);
+      return view;
+    }],
+    ["the app gave no folder for a moment", async view => {
+      view.folder.set(null);
+      await view.waitForAsync(".empty-icon");
+      view.folder.set(GitFixtures.folder);
+      return view;
+    }],
+    ["the folder couldn't be read for a moment", async (view, answer) => {
+      answer(GitFixtures.failure(FailureCode.Git, GitCode.FolderUnreadable));
+      await view.state.refreshAsync();
+      await view.waitForAsync(".empty-icon");
+      answer(GitFixtures.status().toJson());
+      await view.state.refreshAsync();
+      return view;
+    }],
+    ["the window started again", async view => {
+      view.fixture.destroy();
+      return view.openAgainAsync();
+    }]
+  ])("shows a typed message again after %s, and amends nothing with it by itself", async (_name, leaveAsync) => {
+    let status: JsonValue | Error = GitFixtures.status().toJson();
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": () => status });
+    await typeAsync(view, "Say what the site is\n\nIn two parts.");
+
+    const shown: GitViewFixture = await leaveAsync(view, t => {
+      status = t;
+    });
+    await Wait.until(() => (fieldOf(shown) ?? "").length > 0);
+
+    expect([fieldOf(shown), shown.state.amending()]).toEqual(["Say what the site is\n\nIn two parts.", false]);
+  });
+
+  it("turns amending off when another repository is shown", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { head: null }).toJson() });
+    await view.state.setAmendingAsync(true);
+
+    view.folder.set("/work/other");
+    await Wait.until(() => !view.state.amending());
+
+    expect(view.state.amending()).toBe(false);
+  });
+
+  it("empties the field of the last commit's message when amending is turned off, but keeps a message the person typed before or changed since", async () => {
     const head = "0123456789abcdef0123456789abcdef01234567";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(),
@@ -91,8 +143,20 @@ describe("GitCommitCardComponent", () => {
     await view.untilAsync(() => view.find<HTMLTextAreaElement>(".field").value === "Start");
     view.find<HTMLInputElement>(".amend input").click();
     await view.untilAsync(() => view.find<HTMLTextAreaElement>(".field").value === "");
+    const off: readonly unknown[] = [view.state.amending(), view.texts(".commit .nol-button-label")[0]];
+    const switchTwiceAsync = async (between: string | null): Promise<string | undefined> => {
+      await view.state.setAmendingAsync(true);
+      await view.fixture.whenStable();
+      if (!Object.isNull(between))
+        await typeAsync(view, between);
+      await view.state.setAmendingAsync(false);
+      await view.fixture.whenStable();
+      return fieldOf(view);
+    };
+    const changed: string | undefined = await switchTwiceAsync("Start the site");
+    await typeAsync(view, "Fix the view");
 
-    expect([view.state.amending(), view.texts(".commit .nol-button-label")[0]]).toEqual([false, "Commit"]);
+    expect([off, changed, await switchTwiceAsync(null)]).toEqual([[false, "Commit"], "Start the site", "Fix the view"]);
   });
 
   it("commits and then pushes on Commit and push", async () => {

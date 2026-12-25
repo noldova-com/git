@@ -54,6 +54,8 @@ export class GitFolder {
     computation: (answer, previous) => answer.place === GitAppPlace.Away ? previous?.value ?? null : answer.folder
   });
   private static readonly opening: WritableSignal<boolean> = signal(false);
+  private static readonly openedFrom: WritableSignal<string | null> = signal<string | null>(null);
+  private static openedFromTimer: ReturnType<typeof setTimeout> | undefined;
   private static readonly provided: Signal<GitFolderRead> = computed(() => GitFolder.read());
 
   public static provide(context: IWindowPartContext, folder: Signal<string | null>, inFront?: Signal<boolean>): () => void {
@@ -84,22 +86,27 @@ export class GitFolder {
 
   public static releaseFront(): void {
     GitFolder.dismissed.set(GitFolder.inFront());
-    GitFolder.opening.set(false);
+    GitFolder.expectNoDocument();
     GitFolder.releaseKept();
   }
 
   public static expectDocument(): void {
+    GitFolder.openedFrom.set(GitFolder.folder());
     GitFolder.opening.set(true);
+    clearTimeout(GitFolder.openedFromTimer);
+    GitFolder.openedFromTimer = setTimeout(() => GitFolder.openedFrom.set(null), Resources.openingDiffHoldMilliseconds);
   }
 
   public static expectNoDocument(): void {
     GitFolder.opening.set(false);
+    GitFolder.openedFrom.set(null);
+    clearTimeout(GitFolder.openedFromTimer);
   }
 
   public static follow(folder: Signal<string>, active: Signal<boolean>): () => void {
     const page: GitFolderPage = new GitFolderPage(folder, active);
     GitFolder.pages.set([...GitFolder.pages(), page]);
-    GitFolder.opening.set(false);
+    GitFolder.expectNoDocument();
     return () => GitFolder.pages.set(GitFolder.pages().filter(t => t !== page));
   }
 
@@ -111,7 +118,7 @@ export class GitFolder {
       if (GitFolder.provider() !== provider)
         return;
       GitFolder.provider.set(null);
-      GitFolder.opening.set(false);
+      GitFolder.expectNoDocument();
     };
   }
 
@@ -122,7 +129,8 @@ export class GitFolder {
     const kept: string | null = !Object.isUndefined(last) && GitFolder.pages().includes(last) ? last.folder() : null;
     const answer: GitAppFolder = GitFolder.appFolder();
     const lastAnswer: string | null = GitFolder.lastAnswer();
-    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? (answer.place === GitAppPlace.Front ? null : kept);
+    const openedFrom: string | null = answer.place === GitAppPlace.Unknown ? GitFolder.openedFrom() : null;
+    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? (answer.place === GitAppPlace.Front ? null : kept) ?? openedFrom;
     if (Object.isNull(provider))
       return new GitFolderRead(null, null);
     let folder: string | null;
