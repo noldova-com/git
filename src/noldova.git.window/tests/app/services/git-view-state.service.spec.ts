@@ -451,6 +451,38 @@ describe("GitViewStateService", () => {
     expect([ran, moved, failed]).toEqual([GitDiscardOutcome.Discarded, GitDiscardOutcome.Moved, GitDiscardOutcome.NotDiscarded]);
   });
 
+  it("empties the field of a commit that ends after the view left its folder, also once the view is back in it, and keeps what was typed there since", async () => {
+    onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commit"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+    const { state, chosen } = start(context);
+    const showAsync = async (path: string): Promise<string> => {
+      chosen.set(path);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+      return state.message();
+    };
+    const commitAwayAsync = async (typed: string, isBack: boolean, since: string | null): Promise<readonly string[]> => {
+      await showAsync(folder);
+      state.typeMessage(typed);
+      const commit: Promise<boolean> = state.commitAsync(typed);
+      const elsewhere: string = await showAsync("/work/other");
+      if (isBack)
+        await showAsync(folder);
+      if (!Object.isNull(since))
+        state.typeMessage(since);
+      await held.answerAsync("git.commit", null);
+      await commit;
+      return [elsewhere, state.message(), await showAsync(folder)];
+    };
+
+    const away: readonly string[] = await commitAwayAsync("Fix one", false, null);
+    const back: readonly string[] = await commitAwayAsync("Fix two", true, null);
+    const typed: readonly string[] = await commitAwayAsync("Fix three", true, "Fix four");
+
+    expect([away, back, typed]).toEqual([["", "", ""], ["", "", ""], ["", "Fix four", "Fix four"]]);
+  });
+
   it("clears the message after a commit, keeps it and warns when the status moved, and posts other refusals as errors titled Commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let commit: JsonValue | Error = null;
@@ -946,11 +978,12 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NotRepository);
 
     await state.setAmendingAsync(true);
+    const amending: boolean = state.amending();
     chosen.set(null);
     TestBed.tick();
     await state.switchBranchAsync("main");
 
-    expect([state.amending(), methods(context).filter(t => t === "git.log" || t === "git.switchBranch")]).toEqual([true, []]);
+    expect([amending, methods(context).filter(t => t === "git.log" || t === "git.switchBranch")]).toEqual([true, []]);
   });
 
   it("fills an empty message from the last commit's subject alone, keeps a message typed or amending turned off meanwhile, keeps it when Git refuses the read, and reports a read failing outside Git", async () => {

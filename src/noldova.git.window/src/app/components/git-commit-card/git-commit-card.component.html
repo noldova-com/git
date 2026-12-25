@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
   }
 </div>
 <textarea nol-text-field class="field" rows="3" [attr.aria-label]="resources.messageLabel" [placeholder]="placeholder()" [ngModel]="state.message()"
-  (ngModelChange)="state.message.set($event)"></textarea>
+  (ngModelChange)="state.typeMessage($event)"></textarea>
 <div class="amend-row">
   <label class="amend" [title]="amendTitle()">
     <input #amendBox type="checkbox" [disabled]="!canAmend() && !state.amending()" [checked]="state.amending()" (change)="toggleAmend(amendBox.checked)" />

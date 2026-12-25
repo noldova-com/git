@@ -31,6 +31,7 @@ import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
+import { GitCommitDrafts } from "./git-commit-drafts.ts";
 import { GitCommitPrefixes } from "./git-commit-prefixes.ts";
 import { GitFolder } from "./git-folder.ts";
 import { GitFolderWatch } from "./git-folder-watch.ts";
@@ -507,7 +508,7 @@ export class GitViewStateService {
     const head: string | null = this.status()?.head ?? null;
     this.amending.set(amending);
     if (!amending) {
-      this.fillMessage(this.prefix() ?? "");
+      this.clearMessage();
       return;
     }
     if (Object.isNull(folder) || Object.isNull(head))
@@ -552,6 +553,7 @@ export class GitViewStateService {
   // A commit the runtime refuses as Stale says so once the view has read the status again, keeping the message, so the person checks what moved first.
   public async commitAsync(message: string): Promise<boolean> {
     const opened: number = this.opened;
+    const from: string | null = this.folder();
     const amending: boolean = this.amending();
     const action: string = amending ? Resources.amendCommitLabel : Resources.commitLabel;
     let isMoved: boolean = false;
@@ -564,20 +566,41 @@ export class GitViewStateService {
         throw error;
       }
     });
-    if (opened !== this.opened)
+    if (opened !== this.opened) {
+      if (committed)
+        this.dropCommitted(from, message);
       return false;
+    }
     if (isMoved)
       await this.notices.warnAsync(action, Resources.commitMovedMessage);
     if (!committed)
       return false;
     this.amending.set(false);
-    this.fillMessage(this.prefix() ?? "");
+    this.clearMessage();
     return true;
   }
 
   public async commitAndPushAsync(message: string): Promise<void> {
     if (await this.commitAsync(message))
       await this.pushAsync();
+  }
+
+  public typeMessage(message: string): void {
+    this.message.set(message);
+    GitCommitDrafts.keep(this.folder(), this.isUntouched() ? "" : message);
+  }
+
+  private dropCommitted(folder: string | null, message: string): void {
+    if (GitCommitDrafts.messageOf(folder).trim() !== message.trim())
+      return;
+    GitCommitDrafts.forget(folder);
+    if (this.folder() === folder)
+      this.clearMessage();
+  }
+
+  private clearMessage(): void {
+    GitCommitDrafts.forget(this.folder());
+    this.fillMessage(this.prefix() ?? "");
   }
 
   private isUntouched(): boolean {
@@ -600,7 +623,8 @@ export class GitViewStateService {
     this.watchFailure.set(null);
     this.discarded.set(null);
     this.recentActions.set([]);
-    this.message.set("");
+    this.amending.set(false);
+    this.message.set(GitCommitDrafts.messageOf(folder));
     this.diffs.clear();
     if (!Object.isNull(folder)) {
       this.phase.set(GitViewPhase.Loading);
