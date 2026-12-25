@@ -516,7 +516,7 @@ A selection that begins in the log and is dragged out ends at the log's edge, wh
 One that begins outside, such as in the page's title or in the note above a log, stays on the page: `LogSelection` keeps only how far into the log it goes, and `PageCopy` answers its copy with the page's text as the browser gives it and, for each log on the way, every line between the two ends.
 While a drag that began in one log reaches another, before the button is let go, `PageCopy` answers for both logs the same way.
 To read the page's text on each side of a log, `PageCopy` moves the browser's selection for a moment and puts it back before the copy's event ends.
-Desktop's Copy as Markdown takes only the lines that are drawn, since it reads the page's own selection and raises no copy event.
+The menu of selected text, with Copy and Copy as Markdown, gives the same text, since Desktop raises a copy event of its own for it.
 
 ## Reading GitHub
 
