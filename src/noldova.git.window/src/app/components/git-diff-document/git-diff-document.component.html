@@ -54,7 +54,7 @@ LICENSE file in the root directory of this source tree.
     @if (view(); as view) {
       <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
         [wrap]="wrap.isOn()" [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()"
-        [actions]="view.actions" (action)="act(view, $event)" />
+        [actions]="view.actions" [startPlace]="view.startPlace" (action)="act(view, $event)" />
     }
     @if (picture()) {
       <div #pictureHost class="picture" inert aria-hidden="true"></div>

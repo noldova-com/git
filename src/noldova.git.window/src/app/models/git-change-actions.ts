@@ -18,16 +18,21 @@ export class GitChangeActions implements IDiffActions {
   public static readonly revert: DiffAction = new DiffAction(Resources.revertChangeAction, Resources.discardIcon, Resources.revertChangeLabel);
 
   private readonly staged: boolean;
+  private readonly isCompared: Signal<boolean>;
   private readonly canStage: Signal<boolean>;
   private readonly canRevert: boolean;
 
-  public constructor(staged: boolean, canStage: Signal<boolean>, canRevert: boolean) {
+  public constructor(staged: boolean, isCompared: Signal<boolean>, canStage: Signal<boolean>, canRevert: boolean) {
     this.staged = staged;
+    this.isCompared = isCompared;
     this.canStage = canStage;
     this.canRevert = canRevert;
   }
 
+  // Until the texts are compared, the changes shown can be those of the last time the file was open.
   public actionsOf(): IReadOnlyList<DiffAction> {
+    if (!this.isCompared())
+      return new List<DiffAction>();
     if (this.staged)
       return new List<DiffAction>([GitChangeActions.unstage]);
 

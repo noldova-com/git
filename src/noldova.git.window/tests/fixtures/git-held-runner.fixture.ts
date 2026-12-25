@@ -12,10 +12,15 @@ import type { CancellationToken } from "@noldova/context.threading";
 
 export class GitHeldRunner implements IBackgroundRunner {
   private readonly runner: SlicedRunner = new SlicedRunner();
-  private readonly released: Promise<void>;
+  private released: Promise<void> = Promise.resolve();
   private release: (() => void) | null = null;
 
   public constructor() {
+    this.hold();
+  }
+
+  // Keeps back the runs started from now on, until the release.
+  public hold(): void {
     this.released = new Promise<void>(resolve => {
       this.release = resolve;
     });
