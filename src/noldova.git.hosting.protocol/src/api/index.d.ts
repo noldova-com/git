@@ -4371,7 +4371,7 @@ export declare class RepositoryBranch {
   public readonly path: string;
 
   /**
-   * The branch's name, such as `fix-bug`.
+   * The branch's name in the repository itself, such as `fix-bug`; a fork's branch, named `owner/repository:branch`, isn't found by it.
    */
   public readonly branch: string;
 
