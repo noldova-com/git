@@ -48,6 +48,8 @@ describe("GitCommitDetailComponent's diff colors", () => {
   it("colors an open file's diff as the editor does, its signs plain and its lines on their backgrounds, and reads no file in a closed folder", async () => {
     const read = vi.spyOn(TextMateTokenizer.prototype, "tokenizeLine");
     onTestFinished(() => read.mockRestore());
+    // Preparing a language reads an empty line, also for the test before, and the diff has none.
+    const linesRead = (): readonly string[] => read.mock.calls.map(t => t[0]).filter(t => t !== "");
     const view: GitViewFixture = await showAsync("src/services/reader.ts", [new FixtureLine(LineKind.Context, "const a = 1;"), new FixtureLine(LineKind.Removed, "/* old"), new FixtureLine(LineKind.Added, "let b = 2;")]);
     const lines = (): readonly HTMLElement[] => view.all(".diff > div:not(.meta-line)");
     const colored = (line: Element): string => [...line.querySelectorAll("span")].filter(t => t.className === "token-keyword" || t.className === "token-comment")
@@ -58,15 +60,15 @@ describe("GitCommitDetailComponent's diff colors", () => {
     const shown: readonly string[] = lines().map(colored);
     const signs: readonly (string | null)[] = lines().map(t => [...t.childNodes].find(u => u.nodeType === Node.TEXT_NODE)?.textContent ?? null);
     const kinds: readonly string[] = lines().map(t => ["removed-line", "added-line"].find(u => t.classList.contains(u)) ?? "");
-    const reads: number = read.mock.calls.length;
+    const reads: number = linesRead().length;
     await view.clickAsync(".file-row.folder");
     await view.untilAsync(() => view.all(".diff").length === 0);
 
     expect(shown).toEqual(["token-keyword:const", "token-comment:/* old", "token-keyword:let"]);
     expect([signs, lines().length]).toEqual([[" ", "-", "+"], 0]);
     expect(kinds).toEqual(["", "removed-line", "added-line"]);
-    expect(new Set(read.mock.calls.map(t => t[0]))).toEqual(new Set(["const a = 1;", "/* old", "let b = 2;"]));
-    expect(read.mock.calls.length).toBe(reads);
+    expect(new Set(linesRead())).toEqual(new Set(["const a = 1;", "/* old", "let b = 2;"]));
+    expect(linesRead().length).toBe(reads);
   });
 
   it.each(AppearanceFixture.modes)("keeps every syntax color readable on the context, added and removed lines of a commit's open diff, in %s mode", async mode => {

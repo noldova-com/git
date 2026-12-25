@@ -271,7 +271,8 @@ describe("GitFileGroupComponent", () => {
     expect(lines.map(t => GitFileRows.coloredOf(t))).toEqual(["token-keyword:const", "token-comment:/* old", "token-keyword:let"]);
     expect([signs, lines.map(t => t.textContent)]).toEqual([[" ", "-", "+"], [" const a = 1;", "-/* old", "+let b = 2;"]]);
     expect(kinds).toEqual(["", "removed-line", "added-line"]);
-    expect(new Set(read.mock.calls.map(t => t[0]))).toEqual(new Set(["const a = 1;", "/* old", "let b = 2;"]));
+    // Preparing a language reads an empty line, also for the test before, and the diff has none.
+    expect(new Set(read.mock.calls.map(t => t[0]).filter(t => t !== ""))).toEqual(new Set(["const a = 1;", "/* old", "let b = 2;"]));
   });
 
   it("says it is reading, then why a diff couldn't be read, and reads an open diff again when the status moves", async () => {

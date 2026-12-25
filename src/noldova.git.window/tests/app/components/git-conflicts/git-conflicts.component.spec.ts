@@ -25,10 +25,12 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { GitConflictDetailComponent } from "../../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
 import { GitConflictsComponent } from "../../../../src/app/components/git-conflicts/git-conflicts.component.ts";
 import { GitResolvedBy } from "../../../../src/app/enums/git-resolved-by.ts";
+import { GitLanguagesAhead } from "../../../../src/app/services/git-languages-ahead.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { IdlePage } from "../../../fixtures/idle-page.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -162,6 +164,23 @@ describe("GitConflictsComponent", () => {
     expect(screen.sides()).toEqual(["ours c\n", "theirs c\n"]);
     expect([screen.element.querySelector(".delete"), screen.element.querySelector(".note-line")]).toEqual([null, null]);
     expect(screen.requested("git.conflict")).toEqual([{ folder: GitFixtures.folder, path: "c.ts" }]);
+  });
+
+  it.each<[string, JsonValue | Error]>([
+    ["its sides are there", marked.toJson()],
+    ["it can't be read", new Error("The file can't be read.")]
+  ])("holds the languages of the other files back while a file in conflict opens, until %s", async (_, answer) => {
+    const page: IdlePage = IdlePage.start();
+    const screen: Screen = Screen.render({ "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson() }, GitFixtures.folder, ["git.conflict"]);
+    const settle: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.conflict");
+    TestBed.inject(GitLanguagesAhead).prepare(["b.py"]);
+    await page.beIdleAsync();
+    const whileOpening: readonly string[] = [...page.prepared];
+
+    settle(answer);
+    await page.untilPreparedAsync(1);
+
+    expect([whileOpening, page.prepared]).toEqual([[], ["python"]]);
   });
 
   it("heads files left in conflict with no operation, as a stash that conflicts leaves them, with their progress and no abort or commit, and resolves them", async () => {
@@ -427,8 +446,10 @@ describe("GitConflictsComponent", () => {
       "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(),
       "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours\n", "theirs\n", based, "main", "feature", null, null, false, false).toJson()
     });
+    // The editor keeps the last base's lines in an inert picture until the next one's are colored.
     const head = (): readonly string[] => [...screen.texts(".detail-title"), ...screen.texts(".detail-lines"),
-      ...screen.all(".base-text").map(t => [...t.querySelectorAll(".nol-code-editor-line")].map(u => u.textContent).join(" "))];
+      ...screen.all(".base-text").map(t => [...t.querySelectorAll(".nol-code-editor-scroller:not([inert]) .nol-code-editor-line")]
+        .map(u => u.textContent).join(" "))];
     await Wait.until(() => screen.texts(".progress").length > 0);
     const before: readonly string[] = head();
 

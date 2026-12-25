@@ -8,7 +8,7 @@
 
 import { ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import type { ILineTokenizer } from "@noldova/code.editor";
+import type { ILanguageDefinition, ILineTokenizer } from "@noldova/code.editor";
 import { CodeEditorRegistries } from "@noldova/code.editor.angular";
 import { TextMateContribution } from "@noldova/code.editor.textmate";
 import { describe, expect, it, vi } from "vitest";
@@ -46,6 +46,20 @@ describe("GitCodeColors", () => {
     await Wait.until(() => !Object.isNull(colors.tokenizerOf("src/a.ts")));
 
     expect([first, created.mock.calls.map(t => t[0].id), colors.tokenizerOf("src/c.ts")?.initialState]).toEqual([null, ["typescript"], expect.anything()]);
+  });
+
+  it("prepares a language through the window's highlighters, and leaves one that fails to its first file, without a report", async () => {
+    const handled = vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    const colors: GitCodeColors = TestBed.inject(GitCodeColors);
+    const prepared = vi.spyOn(TestBed.inject(CodeEditorRegistries).registries.highlighters, "prepareAsync")
+      .mockRejectedValueOnce(new Error("The grammar didn't load."));
+    const python: ILanguageDefinition | null = colors.definitionOf("a.py");
+    if (Object.isNull(python))
+      throw new Error("Python is unknown.");
+
+    await colors.prepareAsync(python);
+
+    expect([python.id, prepared.mock.calls.map(t => t[0].id), handled.mock.calls.length]).toEqual(["python", ["python"], 0]);
   });
 
   it("reports a tokenizer that fails to load, and leaves its language plain", async () => {
