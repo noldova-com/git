@@ -27,6 +27,7 @@ import { GitDiffDocuments } from "../../services/git-diff-documents.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitFolderKeys } from "../../services/git-folder-keys.ts";
 import { GitFolderLooks } from "../../services/git-folder-looks.ts";
+import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
@@ -85,6 +86,7 @@ export class GitViewComponent {
 
   private readonly lists: Signal<readonly GitFileGroupComponent[]> = viewChildren(GitFileGroupComponent);
   private readonly injector: Injector = inject(Injector);
+  private readonly languages: GitLanguagesAhead = inject(GitLanguagesAhead);
   private followed: string | null = GitDiffPages.current()?.toInstance() ?? null;
   private chosen: string | null = null;
   private isRevealing: boolean = false;
@@ -98,6 +100,7 @@ export class GitViewComponent {
       untracked(() => this.lookUnder(folder));
     });
     destroyed.onDestroy(() => this.lookUnder(null));
+    effect(() => this.languages.prepare(this.state.groups().flatMap(t => t.rows).map(t => t.path)));
     effect(() => {
       const target: GitDiffTarget | null = GitDiffPages.current();
       const isListed: boolean = !Object.isNull(target) && !Object.isNull(this.state.status())

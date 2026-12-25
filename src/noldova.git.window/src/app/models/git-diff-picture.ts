@@ -49,6 +49,10 @@ export class GitDiffPicture {
     GitDiffPicture.scrollersOf(this.element).forEach((t, i) => t.scrollTo(this.offsets[i]));
   }
 
+  public remove(): void {
+    this.element.remove();
+  }
+
   private static stylesOf(editor: HTMLElement): readonly Node[] {
     const styles: readonly HTMLStyleElement[] = [...editor.ownerDocument.head.querySelectorAll("style")];
 

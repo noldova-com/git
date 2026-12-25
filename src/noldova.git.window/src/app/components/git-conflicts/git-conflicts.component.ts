@@ -25,6 +25,7 @@ import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitConflictDetails } from "../../services/git-conflict-details.ts";
 import type { GitDetailView } from "../../services/git-detail-view.ts";
 import { GitFolder } from "../../services/git-folder.ts";
+import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -95,6 +96,8 @@ export class GitConflictsComponent {
     const count: number = this.conflictCount();
     return Object.isNull(unresolved) || count === 0 ? "" : Resources.formatConflictProgress(count - unresolved, count);
   });
+  private readonly opening: Signal<boolean> = computed(() => !Object.isNull(this.current()) && Object.isNull(this.conflict())
+    && Object.isNull(this.readFailure()));
   private readonly editor: Signal<MergeEditorComponent | undefined> = viewChild(MergeEditorComponent);
   protected readonly markersUnreadable: Signal<boolean> = computed(() => Object.isNull(this.editor()?.result()));
   private readonly activeConflict: Signal<ActiveConflict | null> = computed(() => this.editor()?.activeConflict() ?? null);
@@ -127,6 +130,7 @@ export class GitConflictsComponent {
       if (this.resolving())
         untracked(() => void this.checkMarkersAsync(conflicted));
     });
+    inject(GitLanguagesAhead).holdWhile(this.opening);
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     inject(DestroyRef).onDestroy(GitFolder.follow(this.instance, active));
     const details: GitDetailView<GitConflictDetail> = GitConflictDetails.of(inject(WindowPartTokens.context));

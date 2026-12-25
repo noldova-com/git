@@ -9,7 +9,7 @@
 import { signal, type WritableSignal } from "@angular/core";
 import type { ComponentFixture } from "@angular/core/testing";
 import "@noldova/context.core";
-import { FileState, GitFileTexts } from "@noldova/git.protocol";
+import { FileState, GitFileTexts, type StatusEntry } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -17,6 +17,7 @@ import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { IdlePage } from "../../../fixtures/idle-page.fixture.ts";
 
 describe("GitViewComponent behind a document", () => {
   it("keeps the Git view as it was, its rows, a closed folder and, until the diff takes it, the focus of the row opened over the app's document, while a diff opens over it, another replaces it, and the app's document comes back", async () => {
@@ -88,6 +89,21 @@ describe("GitViewComponent behind a document", () => {
     kept.push(isKept());
 
     expect([kept, view.state.message()]).toEqual([[true, true, true, true], "Say what the site is"]);
+  });
+
+  it("has the languages of its listed files prepared while the page is idle, also of a file that is listed later", async () => {
+    const page: IdlePage = IdlePage.start();
+    let entries: readonly StatusEntry[] = [GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified),
+      GitFixtures.entry("b.py", FileState.Modified, FileState.Unmodified)];
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": () => GitFixtures.status(entries).toJson() });
+
+    await page.untilPreparedAsync(2);
+    const first: ReadonlySet<string> = new Set(page.prepared);
+    entries = [...entries, GitFixtures.entry("c.json", FileState.Unmodified, FileState.Untracked)];
+    await view.state.refreshAsync();
+    await page.untilPreparedAsync(3);
+
+    expect([first, page.prepared.at(-1)]).toEqual([new Set(["typescript", "python"]), "json"]);
   });
 
   it("shows No folder once the last Git document closes while the app's document stays away, and for an app's document in front that has no folder while a Git document is open", async () => {
