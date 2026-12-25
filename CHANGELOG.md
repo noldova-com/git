@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.70
+
+- On Linux and macOS, Git no longer opens the app's own databases as files of a working tree, since closing such a file dropped SQLite's lock on the database. Such a file shows as binary and without line counts, and a save over it is refused; every other file is read as before (#839, #836).
+- A copy into or out of a long log keeps the line the person chose, also when text above or below the log changes while that line is scrolled away. While a drag from one long log into another is still held, a copy has every line of both (#830, #823).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.120 instead of 0.0.119 (#830), and the packages use `@noldova/checkpoints.protocol` 0.0.25 instead of 0.0.23 (#841).
+- The packages need the packages of `@noldova/context` from 0.0.21 instead of 0.0.20 (#832).
+
 ## 0.0.69
 
 - GitHub and Azure DevOps say when they wait for the system's keyring, such as the macOS Keychain, and go on by themselves once it answers. Nothing says "signed out" or offers a sign-in meanwhile, and the app's start doesn't wait for it. `SignInState` has the new `Restoring`, so an app that reads these models itself takes the new `@noldova/git.hosting.protocol` together with the modules (#824, #805).
