@@ -41,8 +41,8 @@ export class LogSelection {
     document.addEventListener("selectstart", () => this.begin(), everywhere);
     document.addEventListener("selectionchange", () => this.read(), inside);
     this.host.addEventListener("keydown", t => this.pressKey(t), inside);
-    this.host.addEventListener("copy", t => this.copy(t), inside);
-    document.addEventListener("copy", t => PageCopy.answer(t), inside);
+    this.host.addEventListener("copy", t => this.copy(t), everywhere);
+    document.addEventListener("copy", t => PageCopy.answer(t), everywhere);
     PageCopy.add(this);
     const drawing: MutationObserver = new MutationObserver(() => this.restore());
     drawing.observe(this.host, { childList: true, subtree: true });

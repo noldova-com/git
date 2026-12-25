@@ -15,6 +15,7 @@ import { HostStepLog, StepLogOutcome } from "@noldova/git.hosting.protocol";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubRunLogComponent } from "../../../src/app/components/github-run-log/github-run-log.component.ts";
+import { Resources } from "../../../src/resources.ts";
 import { RealMouse } from "../../fixtures/real-mouse.fixture.ts";
 import { RequestAnswers } from "../../fixtures/request-answers.fixture.ts";
 import { RunSamples } from "../../fixtures/run-samples.fixture.ts";
@@ -175,7 +176,7 @@ class SelectedLog {
     return element;
   }
 
-  private async nextAsync(type: string): Promise<void> {
+  public async nextAsync(type: string): Promise<void> {
     await new Promise(resolve => document.addEventListener(type, resolve, { capture: true, once: true }));
     await new Promise(resolve => requestAnimationFrame(resolve));
   }
@@ -346,21 +347,20 @@ describe("LogSelection", () => {
     expect(copied.map(t => t === long.join("\n"))).toEqual([true, true]);
   });
 
-  it("copies every line after Select All in the middle of a long log when a press on its scrollbar scrolls only some of the drawn lines away", async () => {
+  it("copies every line after Select All in the middle of a long log when a press on its scrollbar draws other lines", async () => {
     const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
     await log.scrollUntilAsync(() => log.list.scrollHeight / 2, () => (log.drawn[0] ?? 0) > 0 && (log.drawn.at(-1) ?? 2_999) < 2_999);
     log.pressKey({ key: "a", ctrlKey: true });
-    const first: number | undefined = log.drawn[0];
     const last: number = log.drawn.at(-1) ?? 0;
     log.press();
-    await log.scrollUntilAsync(() => log.list.scrollTop + 200, () => log.drawn[0] !== first);
-    const isPartlyGone: boolean = log.drawn[0] !== first && log.drawn.includes(last) && last < 2_999;
+    await log.scrollUntilAsync(() => log.list.scrollTop + 200, () => (log.drawn.at(-1) ?? 0) > last);
+    const isOther: boolean = log.drawn.includes(last) && (log.drawn.at(-1) ?? 0) > last;
     log.release();
     const copied: (string | null)[] = [log.copy()];
     await new Promise(resolve => requestAnimationFrame(resolve));
     copied.push(log.copy());
 
-    expect([isPartlyGone, ...copied.map(t => t === long.join("\n"))]).toEqual([true, true, true]);
+    expect([isOther, ...copied.map(t => t === long.join("\n"))]).toEqual([true, true, true]);
   });
 
   it("copies from a real click to a click with Shift, though the button to the log's end took the clicked line away between them", async () => {
@@ -508,6 +508,30 @@ describe("LogSelection", () => {
     expect([isDrawn, first < 100, copied[1] === copied[0]]).toEqual([false, true, true]);
     expect([long[first]?.endsWith(lines[0] ?? "?"), lines.at(-1) !== "" && "After the log".startsWith(lines.at(-1) ?? "?")]).toEqual([true, true]);
     expect(lines.slice(1, -1)).toEqual(long.slice(first + 1));
+  });
+
+  it.each([
+    { name: "above", isAbove: true, start: 0, line: 50, away: 3_000 },
+    { name: "below", isAbove: false, start: 3_000, line: 2_950, away: 0 }
+  ])("copies up to the chosen line, scrolled away since, when the text $name the log changes where the selection began", async t => {
+    const { isAbove, start, line, away } = t;
+    const log: SelectedLog = await new SelectedLog(long.join("\n")).settleAsync();
+    const topOf = (index: number): number => log.list.scrollHeight * index / 3_000;
+    await log.scrollUntilAsync(() => topOf(start), () => log.drawn.includes(line));
+    const [beside] = (isAbove ? log.before : log.after).childNodes;
+    if (!(beside instanceof Text))
+      throw new Error("The page has no text.");
+    await log.dragAsync(beside, 5, log.text(line), 4);
+    await log.scrollUntilAsync(() => topOf(away), () => log.drawn.includes(Math.min(away, 2_999)));
+    const isAway: boolean = !log.drawn.includes(line + (isAbove ? 1 : -1) * Resources.logBlockLines);
+
+    const changed: Promise<void> = log.nextAsync("selectionchange");
+    beside.data = "Took 2 s";
+    await changed;
+    const copied: string | null = log.browserCopy();
+
+    const lines: string = (isAbove ? [...long.slice(0, line), "line"] : [` ${line}`, ...long.slice(line + 1)]).join("\n");
+    expect([isAway, copied]).toEqual([true, isAbove ? `Took 2 s\n${lines}` : lines]);
   });
 
   it("copies the page's text and every line of each log a selection runs through, in the page's order and both ways, and leaves the selection as it was", async () => {
