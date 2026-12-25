@@ -80,6 +80,23 @@
   flex: none;
 }
 
+.stage,
+.picture {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+}
+
 .diff {
   flex: 1 1 auto;
   min-height: 0;

@@ -11,6 +11,7 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import type { GitDiffTarget } from "../models/git-diff-target.ts";
 import { Resources } from "../../resources.ts";
+import { GitDiffPages } from "./git-diff-pages.ts";
 import { GitFolder } from "./git-folder.ts";
 
 export class GitDiffDocuments {
@@ -19,6 +20,7 @@ export class GitDiffDocuments {
     const expected: boolean = Object.isNull(context.documentGroupOf(Resources.diffDocumentName, instance)());
     if (expected)
       GitFolder.expectDocument();
+    GitDiffPages.leaveFor(instance);
     try {
       context.openDocument(Resources.diffDocumentName, instance, target.title, { preview: true });
     } catch (error) {
