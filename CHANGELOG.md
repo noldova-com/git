@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.74
+
+- `@noldova/git.window` shows the first file of each language with its colors at once. It prepares the languages of the changed files while the page is idle, one after another (#871).
+- The last file's diff stays in view until the next one is drawn, where the document was empty for some frames at every click. It goes at once for a binary file or one that can't be read (#865).
+- `@noldova/git.window` needs the packages of `@noldova/code.editor` from 0.0.18 instead of 0.0.16 (#863).
+
 ## 0.0.73
 
 - `@noldova/git.window` keeps a typed commit message, for each repository, until it's committed or the person empties the field, also after another repository was shown and after a new start of the window. Before, opening a file in the Git view deleted it (#866).
