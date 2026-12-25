@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.76
+
+- A check run's page can run the run again or cancel it, for an account that may change the run. **Re-run** offers the failed jobs, all jobs or the job on the page; both ask first, and only a person's click in a window can send it (#4).
+- The GitHub packages have what this needs: `git-github.changeRun` with `RunActionRequest` and `RunActionAnswer`, and `HostRunDetail.isChangeable` (#4).
+
 ## 0.0.75
 
 - Copy as Markdown on a log gives the whole selected text, not only the lines in view. It needs Desktop 0.0.77 or later, which the new range below brings (#834).
