@@ -100,6 +100,7 @@ export class Resources {
   public static readonly pullRequestCommitsMoreExpected: string = "more only after 250 commits";
   public static readonly maximumPullRequestCommitIds: number = 100;
   public static readonly pullRequestCommitIdsExpected: string = "at most 100 commits, and none while they aren't known";
+  public static readonly originalPathExpected: string = "none while the repository isn't known";
   public static readonly maximumPullRequestUpdates: number = 100;
   public static readonly pullRequestUpdatesExpected: string = "at most 100 updates";
   public static readonly pullRequestUpdatesMoreExpected: string = "more only after 100 updates";
@@ -169,6 +170,7 @@ export class Resources {
   public static readonly headCommitField: string = "headCommit";
   public static readonly isCountedField: string = "isCounted";
   public static readonly pathField: string = "path";
+  public static readonly originalPathField: string = "originalPath";
   public static readonly pageField: string = "page";
   public static readonly referencesField: string = "references";
   public static readonly isOpenedField: string = "isOpened";

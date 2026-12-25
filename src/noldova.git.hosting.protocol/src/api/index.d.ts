@@ -1041,6 +1041,13 @@ export declare class HostingNames {
   public static readonly readPullRequestCommitIdsMethod: string;
 
   /**
+   * The method that takes a `RepositoryQuery` as JSON and answers the repository's path and that of the repository it was forked from as
+   * `HostRepositoryOrigin` JSON; signed out and for a repository the host doesn't show, `HostRepositoryOrigin.unknown()`. GitHub's module has it,
+   * and Azure DevOps's doesn't.
+   */
+  public static readonly readRepositoryOriginMethod: string;
+
+  /**
    * The method that takes a `PullRequestBatchQuery` as JSON and answers up to 50 pull requests with their checks and review decisions as
    * `HostPullRequestBatch` JSON, from a few requests for all of them; one that can't be read fails alone. GitHub's module has it, and Azure DevOps's doesn't.
    */
@@ -4364,7 +4371,7 @@ export declare class RepositoryBranch {
   public readonly path: string;
 
   /**
-   * The branch's name, such as `fix-bug`.
+   * The branch's name in the repository itself, such as `fix-bug`; a fork's branch, named `owner/repository:branch`, isn't found by it.
    */
   public readonly branch: string;
 
@@ -6305,6 +6312,90 @@ export declare class HostRepositoryList {
    * import { HostRepositoryList } from "@noldova/git.hosting.protocol";
    *
    * console.log(HostRepositoryList.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where a repository comes from: its path as the host names it today, and the path of the repository it was forked from. An app that pushed to a
+ * fork needs both to find the fork's pull requests, which belong to the original repository.
+ *
+ * @example
+ * ```ts
+ * import type { HostRepositoryOrigin } from "@noldova/git.hosting.protocol";
+ *
+ * const isFork = (origin: HostRepositoryOrigin): boolean => origin.originalPath !== null;
+ * ```
+ */
+export declare class HostRepositoryOrigin {
+  /**
+   * The repository's path as the host names it today, which differs from the one asked about after a rename; null when the host was signed out,
+   * didn't show the repository, or didn't say what a fork was made from.
+   */
+  public readonly path: string | null;
+
+  /**
+   * The path of the repository it was forked from directly; null when it isn't a fork, or when `path` is null.
+   */
+  public readonly originalPath: string | null;
+
+  /**
+   * Makes an origin from its parts.
+   *
+   * @param path The repository's path, or null when it isn't known.
+   * @param originalPath The path of the repository it was forked from, or null; null while `path` is null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostRepositoryOrigin } from "@noldova/git.hosting.protocol";
+   *
+   * const origin = new HostRepositoryOrigin("mona/hello-world", "octocat/hello-world");
+   * ```
+   */
+  public constructor(path: string | null, originalPath: string | null, reader?: JsonReader);
+
+  /**
+   * The answer when the origin isn't known: neither path, which isn't the same as a repository that isn't a fork.
+   *
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import { HostRepositoryOrigin } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostRepositoryOrigin.unknown().toJson();
+   * ```
+   */
+  public static unknown(): HostRepositoryOrigin;
+
+  /**
+   * Reads it from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The value.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRepositoryOrigin } from "@noldova/git.hosting.protocol";
+   *
+   * const notForked = HostRepositoryOrigin.fromJson({ path: "octocat/hello-world", originalPath: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRepositoryOrigin;
+
+  /**
+   * Writes it as JSON: `path` and `originalPath`.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { HostRepositoryOrigin } from "@noldova/git.hosting.protocol";
+   *
+   * const jsonOf = (origin: HostRepositoryOrigin): string => JSON.stringify(origin.toJson());
    * ```
    */
   public toJson(): JsonObject;

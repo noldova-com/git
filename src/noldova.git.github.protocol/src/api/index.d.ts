@@ -71,7 +71,8 @@ export declare class GitHubNames {
   /**
    * The method that takes a `BranchQuery` as JSON, with the repository's path as `owner/repository`, and answers `BranchPullRequest` JSON: the
    * branch's newest pull request in that repository, with the check runs of the query's head commit, or of the pull request's head when it is
-   * null; it answers no pull request when signed out or when the branch has none.
+   * null; a fork's branch, named `owner/repository:branch` as `readPullRequestHeads` names it, answers the newest one from that fork instead.
+   * It answers no pull request when signed out or when the branch has none.
    */
   public static readonly readBranchPullRequestMethod: string;
 
@@ -113,6 +114,14 @@ export declare class GitHubNames {
    * more answer `HostPullRequestCommitIds.unknown()`, as does a pull request GitHub doesn't show, another host, or no account on the reference's host.
    */
   public static readonly readPullRequestCommitIdsMethod: string;
+
+  /**
+   * `git-github.readRepositoryOrigin`: takes a `RepositoryQuery` as JSON and answers, as `HostRepositoryOrigin` JSON, the repository's
+   * `owner/repository` path as GitHub names it today and that of the repository it was forked from directly, null when it isn't a fork, from one
+   * request. It answers `HostRepositoryOrigin.unknown()` without an account on the repository's host, `github.com` or a GitHub Enterprise server,
+   * for a path that isn't GitHub's, for a repository the host doesn't show, and for a fork whose original repository it doesn't name.
+   */
+  public static readonly readRepositoryOriginMethod: string;
 
   /**
    * `git-github.readPullRequestBatch`: takes a `PullRequestBatchQuery` as JSON and answers its pull requests with their checks and review decisions as

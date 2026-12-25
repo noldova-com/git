@@ -16,7 +16,7 @@ import { GitHubAccessGrant, GitHubAccessQuery, GitHubAccessRefusal } from "@nold
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
   HostAccountList, HostActivityReference, HostBranch, HostComment, HostCommit, HostCommitComments, HostItem, HostItemList, HostPerson, HostPullRequestBatch, HostPullRequestBatchEntry,
-  HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostReviewRequestList,
+  HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostRepositoryOrigin, HostReviewRequestList,
   HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostStepLog, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
   RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, SignInFailure, StepLogQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
@@ -193,7 +193,7 @@ describe("RuntimePart", () => {
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
       "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranch", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
-      "git-github.readPullRequestBatch", "git-github.readReferences", "git-github.readRepositories",
+      "git-github.readRepositoryOrigin", "git-github.readPullRequestBatch", "git-github.readReferences", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
       "git-github.createPullRequest", "git-github.followPullRequests", "git-github.readAccounts", "git-github.addAccount", "git-github.readRepositoryAccount", "git-github.pickAccount",
       "git-github.useFolder", "git-github.signInWithToken"]);
@@ -531,6 +531,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequests", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestHeads", new PullRequestHeadsQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestCommitIds", new HostReference("git-github", "octocat", "hello-world", 1).toJson()),
+      await Calls.callAsync(context, "git-github.readRepositoryOrigin", new RepositoryQuery("github.com", "octocat/hello-world").toJson()),
       await Calls.callAsync(context, "git-github.readPullRequestBatch", new PullRequestBatchQuery(
         [new HostReference("git-github", "octocat", "hello-world", 1)], [new RepositoryBranch("github.com", "octocat/hello-world", "fix-bug")]).toJson()),
       await Calls.callAsync(context, "git-github.readReferences", new HostReferenceList([new HostReference("git-github", "octocat", "hello-world", 1)]).toJson()),
@@ -554,6 +555,7 @@ describe("RuntimePart", () => {
       await Calls.callAsync(context, "git-github.readPullRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestHeads", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestCommitIds", { number: 1 }).then(() => null, Calls.failureOf),
+      await Calls.callAsync(context, "git-github.readRepositoryOrigin", { host: "github.com" }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readPullRequestBatch", { references: [] }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readReferences", { items: [] }).then(() => null, Calls.failureOf),
       await Calls.callAsync(context, "git-github.readReviewRequests", { host: "github.com" }).then(() => null, Calls.failureOf),
@@ -570,9 +572,9 @@ describe("RuntimePart", () => {
     const signedOutEntry = HostPullRequestBatchEntry.failed(PullRequestReadFailure.SignedOut);
     assert.deepEqual([answers, github.requests.length], [[null, null, null, null, null, null, new BranchPullRequest(null, []).toJson(), { avatar: null },
       HostPullRequestList.signedOut().toJson(), HostPullRequestHeads.signedOut().toJson(), HostPullRequestCommitIds.unknown().toJson(),
-      new HostPullRequestBatch([signedOutEntry], [signedOutEntry]).toJson(), new HostItemList([]).toJson(),
+      HostRepositoryOrigin.unknown().toJson(), new HostPullRequestBatch([signedOutEntry], [signedOutEntry]).toJson(), new HostItemList([]).toJson(),
       HostReviewRequestList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostRepositoryList.signedOut().toJson(), HostCommitComments.none().toJson(), null, new HostPullRequestThreads([], false).toJson(), new BranchPullRequest(null, []).toJson()], 0]);
-    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 21 }, () => FailureCode.InvalidParams));
+    assert.deepEqual(refusals.map(t => t?.[0]), Array.from({ length: 22 }, () => FailureCode.InvalidParams));
   });
 
   it("rethrows an error other than a malformed payload while it reads a request, rather than refusing it as InvalidParams", async () => {

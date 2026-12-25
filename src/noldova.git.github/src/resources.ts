@@ -149,6 +149,7 @@ export class Resources {
   public static readonly cloneUrlField: string = "clone_url";
   public static readonly ownerField: string = "owner";
   public static readonly forkField: string = "fork";
+  public static readonly parentField: string = "parent";
   public static readonly privateField: string = "private";
   public static readonly pushedAtField: string = "pushed_at";
   public static readonly createdAtField: string = "created_at";
@@ -293,6 +294,7 @@ export class Resources {
   public static readonly neutralConclusions: readonly string[] = ["neutral", "skipped", "cancelled", "stale"];
   public static readonly repositoryPathPattern: RegExp = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
   public static readonly repositoryPathSeparator: string = "/";
+  public static readonly forkBranchPattern: RegExp = /^([^/:]+)\/[^/:]+:(.+)$/;
   public static readonly pullsPath: string = "pulls";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
