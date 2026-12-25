@@ -26,6 +26,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
   class Window {
     private readonly context: FakeWindowPartContext = new FakeWindowPartContext();
     private readonly answers: Map<string, JsonValue | Error> = new Map();
+    private readonly asked: Map<string, (() => void)[]> = new Map();
     private readonly active: WritableSignal<boolean> = signal(true);
     private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
 
@@ -65,7 +66,9 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     }
 
     public answerWith(name: string, answer: GitFileTexts | Error): void {
-      this.answers.set(`${name}.txt`, answer instanceof Error ? answer : answer.toJson());
+      const path: string = `${name}.txt`;
+      this.answers.set(path, answer instanceof Error ? answer : answer.toJson());
+      this.asked.get(path)?.forEach(t => t());
     }
 
     public async openDrawnAsync(name: string): Promise<void> {
@@ -77,6 +80,26 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     public seen(): string {
       const lines: readonly Element[] = [".picture", ".stage > .diff"].flatMap(t => [...this.element.querySelectorAll(`${t} .nol-code-editor-line`)]);
       return lines.find(t => t.checkVisibility({ opacityProperty: true }))?.textContent ?? "";
+    }
+
+    // Hides the new lines after the document's own callback of the frame, as the editor does when their colors come right then.
+    public async hideOnceDrawnAsync(): Promise<void> {
+      await new Promise<void>(resolve => {
+        const hide = (): void => {
+          const diff: HTMLElement | null = this.element.querySelector<HTMLElement>(".stage > .diff");
+          if (Object.isNull(diff) || Object.isNull(diff.querySelector(".nol-code-editor-line"))) {
+            requestAnimationFrame(hide);
+            return;
+          }
+          diff.style.opacity = "0";
+          resolve();
+        };
+        requestAnimationFrame(hide);
+      });
+    }
+
+    public unhide(): void {
+      this.element.querySelector<HTMLElement>(".stage > .diff")?.style.removeProperty("opacity");
     }
 
     public scrollers(within: string): readonly Element[] {
@@ -92,7 +115,9 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     }
 
     private async answerOfAsync(path: string): Promise<JsonValue> {
-      await Wait.until(() => this.answers.has(path));
+      // Some files are never answered, and a poll for one would go on in the specs that share the page.
+      if (!this.answers.has(path))
+        await new Promise<void>(resolve => this.asked.set(path, [...this.asked.get(path) ?? [], resolve]));
       return GitFixtures.answerFor(Object.fromEntries(this.answers), path);
     }
 
@@ -157,6 +182,42 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     await frames.passAsync(2);
     expect(new Set(frames.end())).toEqual(new Set(["a", "b"]));
     expect(shown.seen()).toBe("b old 0");
+  });
+
+  it("keeps the last file's diff when the next one's lines are hidden again in the frame that drew them, until they are seen", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+
+    shown.open("b");
+    const isHidden: Promise<void> = shown.hideOnceDrawnAsync();
+    const frames: Frames = new Frames(shown);
+    shown.answer("b");
+    await isHidden;
+    await frames.passAsync(3);
+    expect(shown.seen()).toBe("a old 0");
+
+    vi.advanceTimersByTime(250);
+    await frames.passAsync(3);
+    expect(shown.seen()).toBe("a old 0");
+
+    shown.unhide();
+    await Wait.until(() => Object.isNull(shown.picture));
+    await frames.passAsync(2);
+    expect(new Set(frames.end())).toEqual(new Set(["a", "b"]));
+  });
+
+  it("takes the last file's diff away after a moment when the document itself isn't in view", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+
+    shown.open("b");
+    const isHidden: Promise<void> = shown.hideOnceDrawnAsync();
+    shown.answer("b");
+    await isHidden;
+    shown.element.style.display = "none";
+    vi.advanceTimersByTime(250);
+
+    await Wait.until(() => Object.isNull(shown.picture));
   });
 
   it("keeps the diff that is in view through two switches in a row", async () => {

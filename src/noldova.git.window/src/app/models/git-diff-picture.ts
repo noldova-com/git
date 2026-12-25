@@ -33,11 +33,13 @@ export class GitDiffPicture {
     return new GitDiffPicture(element, GitDiffPicture.scrollersOf(editor).map(t => ({ top: t.scrollTop, left: t.scrollLeft })));
   }
 
-  public static isDrawn(editor: HTMLElement): boolean {
-    const scrollers: readonly Element[] = GitDiffPicture.scrollersOf(editor);
+  // Whether each pane has lines in view, seen or still hidden until they are colored.
+  public static hasLines(editor: HTMLElement): boolean {
+    return GitDiffPicture.panesShow(editor, false);
+  }
 
-    return scrollers.length > 0
-      && scrollers.every(t => [...t.querySelectorAll(`.${CodeEditorClasses.line}`)].some(u => u.checkVisibility({ opacityProperty: true })));
+  public static isDrawn(editor: HTMLElement): boolean {
+    return GitDiffPicture.panesShow(editor, true);
   }
 
   public renewed(): GitDiffPicture {
@@ -47,6 +49,17 @@ export class GitDiffPicture {
   public showIn(host: HTMLElement): void {
     host.replaceChildren(this.element);
     GitDiffPicture.scrollersOf(this.element).forEach((t, i) => t.scrollTo(this.offsets[i]));
+  }
+
+  public remove(): void {
+    this.element.remove();
+  }
+
+  private static panesShow(editor: HTMLElement, opacityProperty: boolean): boolean {
+    const scrollers: readonly Element[] = GitDiffPicture.scrollersOf(editor);
+
+    return scrollers.length > 0
+      && scrollers.every(t => [...t.querySelectorAll(`.${CodeEditorClasses.line}`)].some(u => u.checkVisibility({ opacityProperty })));
   }
 
   private static stylesOf(editor: HTMLElement): readonly Node[] {
