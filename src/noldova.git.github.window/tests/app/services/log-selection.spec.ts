@@ -550,12 +550,15 @@ describe("LogSelection", () => {
       const selection: Selection | null = document.getSelection();
       kept.push(selection?.anchorNode === from && selection.focusNode === to && selection.anchorOffset === 3);
     }
+    const [between] = log.before.childNodes;
+    await log.selectAsync(above, 3, between ?? log.before, 3);
+    copied.push(log.browserCopy());
     await log.selectAsync(log.before, 0, log.before, 1);
     copied.push(log.browserCopy());
 
     expect(kept).toEqual([true, true]);
     const whole: string = ["e's top", "one", "two", "Before the log", ...long, "Aft"].join("\n");
-    expect(copied).toEqual([whole, whole, null]);
+    expect(copied).toEqual([whole, whole, "e's top\none\ntwo\nBef", null]);
   });
 
   it("copies every line between the two ends of a drag from one long log into another, down and up, before the button is let go", async () => {
