@@ -395,6 +395,80 @@ export declare const StepLogOutcome: {
 export type StepLogOutcome = (typeof StepLogOutcome)[keyof typeof StepLogOutcome];
 
 /**
+ * What a person can have a host do with a CI run.
+ *
+ * @example
+ * ```ts
+ * import { RunAction } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(RunAction.Cancel);
+ * ```
+ */
+export declare const RunAction: {
+  /**
+   * Run the failed and cancelled jobs of an ended run again, and the jobs that depend on them.
+   */
+  readonly RerunFailedJobs: "RerunFailedJobs";
+
+  /**
+   * Run every job of an ended run again.
+   */
+  readonly RerunAllJobs: "RerunAllJobs";
+
+  /**
+   * Run one job of an ended run again, and the jobs that depend on it.
+   */
+  readonly RerunJob: "RerunJob";
+
+  /**
+   * Cancel a run that hasn't ended.
+   */
+  readonly Cancel: "Cancel";
+};
+
+/**
+ * What a person can have a host do with a CI run.
+ */
+export type RunAction = (typeof RunAction)[keyof typeof RunAction];
+
+/**
+ * What came of asking a host to run a CI run again or to cancel it.
+ *
+ * @example
+ * ```ts
+ * import { RunActionOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(RunActionOutcome.Accepted);
+ * ```
+ */
+export declare const RunActionOutcome: {
+  /**
+   * The host took the request. It can show the new attempt, or the cancelled run, only a few seconds later.
+   */
+  readonly Accepted: "Accepted";
+
+  /**
+   * The run no longer is as the person saw it: it has a newer attempt, has ended or goes on. Nothing was sent.
+   */
+  readonly Changed: "Changed";
+
+  /**
+   * The host refused the request, so nothing happened.
+   */
+  readonly Refused: "Refused";
+
+  /**
+   * The request was sent, but no usable answer came, so it isn't known whether the host took it. Read the run again; never send the request again by itself.
+   */
+  readonly Unanswered: "Unanswered";
+};
+
+/**
+ * What came of asking a host to run a CI run again or to cancel it.
+ */
+export type RunActionOutcome = (typeof RunActionOutcome)[keyof typeof RunActionOutcome];
+
+/**
  * The base of the hosting protocol's own exceptions; catch it to catch them all.
  * A model's `fromJson` also throws context's `JsonException`, which isn't under this base.
  * It is abstract: a model's constructor throws {@link HostingArgumentException}, and its `fromJson` {@link HostingFieldException}.
@@ -957,6 +1031,12 @@ export declare class HostingNames {
    * can't show the run.
    */
   public static readonly readStepLogMethod: string;
+
+  /**
+   * The method that takes a `RunActionRequest` as JSON, asks the host once to run the run again or to cancel it, and answers a `RunActionAnswer` as
+   * JSON, or null when the module can't show the run. Only a person's click in a window may call it.
+   */
+  public static readonly changeRunMethod: string;
 
   /**
    * The method that takes a `HostActivityReference` to a commit as JSON and answers the commit as `HostCommit` JSON, or null when the module can't
@@ -7470,6 +7550,11 @@ export declare class HostRunDetail {
   public readonly jobs: readonly HostRunJob[];
 
   /**
+   * Whether the account that read the run may run it again and cancel it.
+   */
+  public readonly isChangeable: boolean;
+
+  /**
    * Makes a run's detail from its parts.
    *
    * @param run The run.
@@ -7480,6 +7565,7 @@ export declare class HostRunDetail {
    * @param isCancelled Whether the run was cancelled, true only when the run's state is `Neutral`.
    * @param pullRequest The run's pull request, or null.
    * @param jobs The run's jobs, which the detail copies.
+   * @param isChangeable Whether the account that read the run may run it again and cancel it; false by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
@@ -7492,7 +7578,7 @@ export declare class HostRunDetail {
    * ```
    */
   public constructor(run: HostRun, title: string, number: number, attempt: number, event: string, isCancelled: boolean, pullRequest: HostReference | null,
-    jobs: readonly HostRunJob[], reader?: JsonReader);
+    jobs: readonly HostRunJob[], isChangeable?: boolean, reader?: JsonReader);
 
   /**
    * Reads a run's detail from its JSON.
@@ -7676,6 +7762,160 @@ export declare class HostStepLog {
    *
    * declare const log: HostStepLog;
    * console.log(log.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks a host to run a CI run again or to cancel it, as a person saw the run.
+ *
+ * @example
+ * ```ts
+ * import { HostActivityReference, ReferenceKind, RunAction, RunActionRequest } from "@noldova/git.hosting.protocol";
+ *
+ * const request = new RunActionRequest(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), 1, RunAction.RerunFailedJobs);
+ * ```
+ */
+export declare class RunActionRequest {
+  /**
+   * The run, of the kind `ReferenceKind.Run`.
+   */
+  public readonly run: HostActivityReference;
+
+  /**
+   * The run's attempt that the person saw, as `HostRunDetail.attempt` gives it.
+   */
+  public readonly attempt: number;
+
+  /**
+   * What the host shall do with the run.
+   */
+  public readonly action: RunAction;
+
+  /**
+   * The id of the job to run again, as `HostRunJob.id` gives it, exactly when the action is `RerunJob`; otherwise null.
+   */
+  public readonly job: string | null;
+
+  /**
+   * Makes a request from its parts.
+   *
+   * @param run The run, of the kind `ReferenceKind.Run`.
+   * @param attempt The attempt the person saw, a whole number above zero.
+   * @param action What the host shall do.
+   * @param job The job's id, at most 64 letters, digits and `-`, exactly for `RerunJob`; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostActivityReference, ReferenceKind, RunAction, RunActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * const request = new RunActionRequest(new HostActivityReference("git-github", "team", "repo", ReferenceKind.Run, "7"), 1, RunAction.RerunFailedJobs);
+   * ```
+   */
+  public constructor(run: HostActivityReference, attempt: number, action: RunAction, job?: string | null, reader?: JsonReader);
+
+  /**
+   * Reads a request from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The request.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { RunActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * const request = RunActionRequest.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RunActionRequest;
+
+  /**
+   * Writes the request as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { RunActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * declare const request: RunActionRequest;
+   * console.log(request.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What came of a `RunActionRequest`.
+ *
+ * A host's reason is text from outside: show it as text only.
+ *
+ * @example
+ * ```ts
+ * import { RunActionAnswer, RunActionOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * const answer = new RunActionAnswer(RunActionOutcome.Refused, "This workflow is already running");
+ * ```
+ */
+export declare class RunActionAnswer {
+  /**
+   * What came of the request.
+   */
+  public readonly outcome: RunActionOutcome;
+
+  /**
+   * Why the host refused, in its own words, or null when it gave no reason or didn't refuse.
+   */
+  public readonly reason: string | null;
+
+  /**
+   * Makes an answer from its parts.
+   *
+   * @param outcome What came of the request.
+   * @param reason The host's reason, which isn't blank and only a `Refused` answer has; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { RunActionAnswer, RunActionOutcome } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = new RunActionAnswer(RunActionOutcome.Refused, "This workflow is already running");
+   * ```
+   */
+  public constructor(outcome: RunActionOutcome, reason?: string | null, reader?: JsonReader);
+
+  /**
+   * Reads an answer from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { RunActionAnswer } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = RunActionAnswer.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): RunActionAnswer;
+
+  /**
+   * Writes the answer as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { RunActionAnswer } from "@noldova/git.hosting.protocol";
+   *
+   * declare const answer: RunActionAnswer;
+   * console.log(answer.toJson());
    * ```
    */
   public toJson(): JsonObject;

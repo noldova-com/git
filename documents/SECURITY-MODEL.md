@@ -54,6 +54,7 @@ An agent writes only through its tools, `git_stage`, `git_unstage`, `git_create_
 | Cancel a pull request's auto-complete | Medium | The person's Cancel auto-complete click in the footer of the Azure DevOps pull request page only, then Cancel auto-complete in the one confirm in the Complete panel, beside Keep auto-complete; no agent tool offers it. `git-azure-devops.cancelAutoComplete` takes only the signed-in organization's pull request, fails as `Conflict` when it isn't active, and clears who set auto-complete, so nothing merges until someone completes it; it changes nothing else. A failure shows in the panel and is never retried. |
 | Abandon a pull request | Medium | The person's Abandon click in the Complete panel of the Azure DevOps pull request page only, then Abandon in the one confirm that names the pull request and says Azure DevOps can reactivate it; no agent tool offers it. `git-azure-devops.abandonPullRequest` takes only the signed-in organization's pull request and the last merge source commit the page showed, and fails as `Conflict` when it isn't active or has new commits. It closes the pull request without merging and deletes nothing; Reactivate in Azure DevOps opens it again. A failure shows in the panel and is never retried. |
 | Add a reviewer to a pull request | Medium | The person's click on a result row of the Add reviewer search on the Azure DevOps pull request page only, where a group's row is marked Group; no agent tool offers it, and it never asks. `git-azure-devops.addReviewer` answers `Unauthorized` as the reply does, and `git-azure-devops.searchPeople`, a read that lists the organization's people and groups, answers it too. It sends Azure DevOps only the chosen descriptor, to read its identity id, and that id, adding an optional reviewer with no vote, so it meets no reviewers policy and can't let a pull request complete. Azure DevOps notifies the reviewer, and every member of a group, which removing the reviewer doesn't take back. A failure shows under the search and is never retried; the person removes the reviewer in Azure DevOps. |
+| Run a GitHub Actions run again, or cancel it | High | The person's click in a window only; no agent tool offers it. Running a run again also runs its jobs that publish or deploy, and GitHub doesn't say which ones do, so a window asks before it calls. `git-github.changeRun` answers `Unauthorized` to any caller but the app's main process acting for a window. It reads the run again just before and sends nothing once the run has another attempt or another state than the person saw. It sends the request once and never repeats it. What it sends and reads is under [What running a run again or cancelling it sends](#what-running-a-run-again-or-cancelling-it-sends). |
 | Branch here | Low | The person's own click in a commit's detail only; no agent tool offers it, and it never asks. It makes the branch at that commit, with no upstream, and doesn't switch to it, so the worktree and index stay as they are; a name a branch already has is refused. |
 | Rename a branch | Low | The person's own click in a branch row's menu only; no agent tool offers it, and it never asks. `git branch --move` renames the local branch and its reflog and keeps its upstream; a name a branch already has is refused. |
 | Delete a branch | Medium | The person's own click in a branch row's menu only; no agent tool offers it, and it never asks. `git branch --delete` removes only a branch merged into its upstream or the current branch, and never the current one; Git's refusal shows under the panel, and nothing forces it. |
@@ -133,6 +134,7 @@ A change to any of these is risky in review:
 - how the GitHub module chooses the account for a repository, what that check sends, or how the picks and the other accounts' secrets are kept;
 - how the Azure DevOps module chooses the account for a repository or a reference's read or write, or how its picks and the other accounts' secrets are kept;
 - which hosts the GitHub or GitHub Enterprise tokens go to, who may give the module an Enterprise token, whether GitHub's sign-in and API follow a redirect, how much of an answer they read, or what the avatar read sends, follows or takes;
+- who may run a GitHub Actions run again or cancel it, what is checked before that request, whether it can be sent twice, or what of GitHub's refusal reaches a window;
 - which servers a step's log is read from, what that request sends, how much it takes, what is taken out of a log, or whether a log or its address is kept or logged;
 - who may give the Azure DevOps module a token, which hosts the token goes to, whether a request follows a redirect with it, or how it is kept;
 - the sign-in with Microsoft: its client, authority or scopes, what the loopback listener binds to, accepts or answers, how its state and PKCE verifier are made, or how its refresh token is kept and renewed;
@@ -172,6 +174,25 @@ GitHub answers `git-github.readStepLog`'s request with a redirect to a storage s
 - **Text from a stranger:** whoever can change the repository's workflow or its tests chooses what a log says. The module takes out escape sequences, control characters and the ones that reorder text, and a window must show the rest as text only, never as HTML, a link or a command.
 - **The job and the step** come from a window: a job's id is at most 64 letters, digits and `-` and a step's a whole number, so neither can change the address asked for.
 - A GitHub Enterprise server can keep logs on a storage server of its own, which the module can't tell from any other, so its logs answer `Elsewhere` without a request.
+
+## What running a run again or cancelling it sends
+
+`git-github.changeRun` is the only method of the GitHub module that starts or stops something on GitHub's machines.
+Running a run again can publish a package or deploy a site once more, and on a private repository it uses paid minutes.
+
+What could go wrong, and what stops it:
+
+- **A caller that isn't the person:** the method takes only the app's main process acting for a window, before it reads its parameters. No tool offers it to an agent.
+- **A run that moved on:** another person may have run it again, or it may have ended or started since the page was read. The module reads the run from GitHub just before, never from an answer it kept, and sends nothing unless the attempt is the one the person saw, a run to cancel hasn't ended, and a run to run again has.
+- **A job of another run:** the module reads the job too and sends nothing unless GitHub says it belongs to that run.
+- **A request sent twice:** it's sent once. After a lost answer, a time limit of 30 seconds or a server error, the module answers `Unanswered` and doesn't try again, since GitHub may have taken it. It follows no redirect for it either.
+- **An account that changed:** if the account signs out or is replaced while the run is read, nothing is sent.
+- **An address that a window chooses:** the repository and the run come as a checked reference, a job's id is at most 64 letters, digits and `-`, and the action is one of four, so a window can't choose another request.
+- **Text from outside:** GitHub's reason for a refusal is read up to 64 KiB, cut to 300 characters and freed of control characters and the ones that reorder text. A window must show it as text only. It's never logged.
+
+The request carries the token, the module's `User-Agent` and no body, and goes only to the API of the repository's host.
+A failure means GitHub didn't take the request, except when the window closed meanwhile.
+`HostRunDetail.isChangeable` only tells a window whether to offer the two actions; GitHub itself decides whether the account may do them.
 
 ## Which GitHub account reads a repository
 

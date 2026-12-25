@@ -59,6 +59,11 @@ export class Resources {
   public static readonly outcomeField: string = "outcome";
   public static readonly errorLinesField: string = "errorLines";
   public static readonly logLineSeparator: string = "\n";
+  public static readonly actionField: string = "action";
+  public static readonly reasonField: string = "reason";
+  public static readonly isChangeableField: string = "isChangeable";
+  public static readonly actionJobExpected: string = "a job exactly for the action that runs one job again";
+  public static readonly refusalReasonExpected: string = "null, since only a refusal has a reason";
   public static readonly logTextExpected: string = "a text exactly for a log that was read";
   public static readonly errorLinesExpected: string = "numbers of the text's lines, each once and in order";
   public static readonly jobIdPattern: RegExp = /^[A-Za-z0-9-]{1,64}$/;

@@ -17,11 +17,20 @@ import type { GitHubRepository } from "./github-repository.ts";
 export class RunAnswer {
   private static readonly unfinished: readonly CheckState[] = [CheckState.Queued, CheckState.Running];
 
-  public static detailOf(run: HostRun, read: JsonReader, jobs: readonly JsonReader[], repository: GitHubRepository): HostRunDetail {
+  public static detailOf(run: HostRun, read: JsonReader, jobs: readonly JsonReader[], repository: GitHubRepository, isChangeable: boolean): HostRunDetail {
     const title: string = read.readString(Resources.displayTitleField);
     return new HostRunDetail(run, title.trim().length === 0 ? run.name : title, read.readInteger(Resources.runNumberField),
       read.readInteger(Resources.runAttemptField), read.readString(Resources.eventField), RunAnswer.isCancelled(read, run.state),
-      RunAnswer.pullRequestOf(read, repository), jobs.map(t => RunAnswer.jobOf(t)));
+      RunAnswer.pullRequestOf(read, repository), jobs.map(t => RunAnswer.jobOf(t)), isChangeable);
+  }
+
+  public static isChangeable(repository: JsonReader): boolean {
+    return repository.hasField(Resources.permissionsField) && repository.readObject(Resources.permissionsField).readBoolean(Resources.pushField)
+      && !repository.readBoolean(Resources.archivedField);
+  }
+
+  public static isEnded(run: JsonReader): boolean {
+    return run.readString(Resources.statusField).toLowerCase() === Resources.completedCheckStatus;
   }
 
   private static pullRequestOf(read: JsonReader, repository: GitHubRepository): HostReference | null {

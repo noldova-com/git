@@ -106,6 +106,8 @@ export class Resources {
   public static readonly maximumKeptLength: number = 262_144;
   public static readonly maximumAnswerBytes: number = 8 * 1_024 * 1_024;
   public static readonly maximumSignInAnswerBytes: number = 65_536;
+  public static readonly maximumRefusalBytes: number = 65_536;
+  public static readonly maximumReasonLength: number = 300;
   public static readonly rateLimitRemainingHeader: string = "x-ratelimit-remaining";
   public static readonly rateLimitResetHeader: string = "x-ratelimit-reset";
   public static readonly noneRemaining: string = "0";
@@ -179,6 +181,10 @@ export class Resources {
   public static readonly updatedAtField: string = "updated_at";
   public static readonly jobsField: string = "jobs";
   public static readonly stepsField: string = "steps";
+  public static readonly runIdField: string = "run_id";
+  public static readonly permissionsField: string = "permissions";
+  public static readonly pushField: string = "push";
+  public static readonly archivedField: string = "archived";
   public static readonly displayTitleField: string = "display_title";
   public static readonly runNumberField: string = "run_number";
   public static readonly runAttemptField: string = "run_attempt";
@@ -200,6 +206,7 @@ export class Resources {
   public static readonly refusedPullRequestMessage: string = "GitHub refused the pull request: the branch may already have one, or have no commits the base lacks.";
   public static readonly otherHostMessage: string = "The repository isn't on github.com.";
   public static readonly notFromWindowMessage: string = "Only a person's click in a window opens a pull request.";
+  public static readonly runNotFromWindowMessage: string = "Only a person's click in a window runs a run again or cancels it.";
   public static readonly folderNotFromWindowMessage: string = "Only a window reads a folder's remote.";
   public static readonly readToolTitle: string = "Read a GitHub issue or pull request";
   public static readonly readToolDescription: string = "Reads an issue or pull request on github.com by its owner, repository and number, with the account the person "
@@ -269,6 +276,7 @@ export class Resources {
   public static readonly notFoundStatus: number = 404;
   public static readonly unprocessableStatus: number = 422;
   public static readonly tooManyRequestsStatus: number = 429;
+  public static readonly firstServerErrorStatus: number = 500;
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly timeoutErrorName: string = "TimeoutError";
   public static readonly postMethod: string = "POST";
@@ -538,6 +546,26 @@ export class Resources {
 
   public static formatRunPath(id: string): string {
     return `actions/runs/${id}`;
+  }
+
+  public static formatFailedJobsRerunPath(id: string): string {
+    return `${Resources.formatRunPath(id)}/rerun-failed-jobs`;
+  }
+
+  public static formatRunRerunPath(id: string): string {
+    return `${Resources.formatRunPath(id)}/rerun`;
+  }
+
+  public static formatRunCancelPath(id: string): string {
+    return `${Resources.formatRunPath(id)}/cancel`;
+  }
+
+  public static formatJobPath(job: string): string {
+    return `actions/jobs/${job}`;
+  }
+
+  public static formatJobRerunPath(job: string): string {
+    return `${Resources.formatJobPath(job)}/rerun`;
   }
 
   public static formatRange(first: number, last: number): string {

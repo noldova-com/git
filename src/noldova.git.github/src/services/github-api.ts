@@ -43,22 +43,21 @@ export class GitHubApi {
     const isNearLimit: boolean = this.limits.get(token)?.isNearAt(now, Resources.nearLimitFloor) ?? false;
     if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && cached.readAt > this.outdatedAt(url)))
       return this.reuse(url, cached, cached.readAt, token);
-    const headers: Record<string, string> = GitHubApi.headersOf(token);
-    const tag: string | null = cached?.tag ?? null;
-    if (!Object.isNull(tag))
-      headers[Resources.ifNoneMatchHeader] = tag;
-    const response: Response = await this.followAsync(url, { headers }, signal);
+    return await this.readAsync(url, token, cached, now, signal);
+  }
+
+  public getNowAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
+    return this.readAsync(Resources.formatApiUrl(host) + path, token, undefined, Date.now(), signal);
+  }
+
+  public async sendAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<Response> {
+    const response: Response = await this.fetchAsync(Resources.formatApiUrl(host) + path, { method: Resources.postMethod, headers: GitHubApi.headersOf(token) }, signal);
     GitHubApi.noteLimit(this.limits, token, response);
-    if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
-      return this.reuse(url, cached, now, token);
-    if (response.status === Resources.notFoundStatus) {
-      await GitHubApi.dropBodyAsync(response);
-      return null;
-    }
-    const body: string = await GitHubApi.bodyOf(response, signal);
-    const reader: JsonReader = GitHubApi.readerOf(body);
-    this.keep(url, new CachedAnswer(response.headers.get(Resources.tagHeader), body, now), token);
-    return reader;
+    const isMoved: boolean = Resources.redirectStatuses.includes(response.status);
+    if (!isMoved && !GitHubApi.isRateLimited(response))
+      return response;
+    await GitHubApi.dropBodyAsync(response);
+    throw isMoved ? GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage) : GitHubApi.rateLimited(GitHubApi.limitedUntilOf(response));
   }
 
   public async postAsync(host: string, path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
@@ -154,6 +153,25 @@ export class GitHubApi {
         throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
       throw error;
     }
+  }
+
+  private async readAsync(url: string, token: string, cached: CachedAnswer | undefined, now: number, signal: AbortSignal): Promise<JsonReader | null> {
+    const headers: Record<string, string> = GitHubApi.headersOf(token);
+    const tag: string | null = cached?.tag ?? null;
+    if (!Object.isNull(tag))
+      headers[Resources.ifNoneMatchHeader] = tag;
+    const response: Response = await this.followAsync(url, { headers }, signal);
+    GitHubApi.noteLimit(this.limits, token, response);
+    if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
+      return this.reuse(url, cached, now, token);
+    if (response.status === Resources.notFoundStatus) {
+      await GitHubApi.dropBodyAsync(response);
+      return null;
+    }
+    const body: string = await GitHubApi.bodyOf(response, signal);
+    const reader: JsonReader = GitHubApi.readerOf(body);
+    this.keep(url, new CachedAnswer(response.headers.get(Resources.tagHeader), body, now), token);
+    return reader;
   }
 
   private outdatedAt(url: string): number {
