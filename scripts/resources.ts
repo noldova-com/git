@@ -346,7 +346,7 @@ export class Resources {
   public static readonly fixturePlace: string = "the fixture app";
   public static readonly fixtureContextRangeFile: string = "src/noldova.git.window/package.json";
   public static readonly fixtureContextPackages: readonly string[] = ["@noldova/context.collections", "@noldova/context.core", "@noldova/context.exceptions",
-    "@noldova/context.json", "@noldova/context.text"];
+    "@noldova/context.json", "@noldova/context.processes", "@noldova/context.text"];
   public static readonly fixturePeers: readonly string[] = ["@noldova/desktop.runtime", "@noldova/desktop.protocol", "@types/node"];
   public static readonly fixtureWorkPrefix: string = "noldova-git-fixture-";
   public static readonly fixtureRemoveRetries: number = 3;
@@ -386,6 +386,11 @@ export class Resources {
 
   public static formatPackageSpec(name: string, version: string): string {
     return `${name}@${version}`;
+  }
+
+  public static formatPeerUnpinned(name: string, neededBy: string, version: string): string {
+    return `${Resources.manifestFile} doesn't pin ${name}, which ${neededBy} needs as a peer, so the build would take its newest release from npm. `
+      + `Pin it in devDependencies at ${version}, the version ${Resources.lockFile} holds.`;
   }
 
   public static formatInstalledVersionMissing(file: string): string {

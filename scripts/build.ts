@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { AngularPackageBuilder } from "./angular/angular-package-builder.ts";
 import { PackageCopyCheck } from "./checks/package-copy-check.ts";
+import { PeerPinCheck } from "./checks/peer-pin-check.ts";
 import { PackageException } from "./exceptions/package.exception.ts";
 import { ProcessException } from "./exceptions/process.exception.ts";
 import { SingleCopyPackage } from "./models/single-copy-package.ts";
@@ -104,7 +105,7 @@ class Build {
     const installed = await this.installAsync();
     if (installed !== Resources.successExitCode)
       return installed;
-    if (!await this.hasOneCopyEachAsync())
+    if (!await this.hasOneCopyEachAsync() || !await new PeerPinCheck(Build.root, t => Build.report(t)).runAsync())
       return Resources.failureExitCode;
     return await this.packer.runAsync();
   }
