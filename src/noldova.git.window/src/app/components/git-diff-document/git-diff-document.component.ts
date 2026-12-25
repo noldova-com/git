@@ -18,7 +18,6 @@ import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent,
   MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
-import { GitChangeActions } from "../../models/git-change-actions.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffPicture } from "../../models/git-diff-picture.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
@@ -188,6 +187,8 @@ export class GitDiffDocumentComponent {
   }
 
   protected act(view: GitDiffView, event: DiffActionEvent): void {
+    if (!view.canAct(event.change))
+      return;
     if (event.action.id !== Resources.revertChangeAction) {
       void this.stageAsync(this.target(), GitShownChange.of(view.diff, event.change));
       return;
@@ -304,8 +305,7 @@ export class GitDiffDocumentComponent {
       this.sideMissingIn(original, modified));
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
     const isCompared: WritableSignal<boolean> = signal(false);
-    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, isCompared, this.canStage, !missing), isCompared,
-      startPlace));
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), target.staged, this.canStage, !missing, isCompared, startPlace));
     void diff.settledAsync().then(() => isCompared.set(true));
   }
 

@@ -8,6 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import type { IBackgroundRunner } from "@noldova/code.editor";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -20,6 +21,7 @@ import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitDiffDocuments } from "../../../../src/app/services/git-diff-documents.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { GitFailingRunner } from "../../../fixtures/git-failing-runner.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -31,7 +33,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     private readonly active: WritableSignal<boolean> = signal(true);
     private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
 
-    public constructor(runner: GitHeldRunner | null = null) {
+    public constructor(runner: IBackgroundRunner | null = null) {
       vi.useFakeTimers({ toFake: ["performance"] });
       onTestFinished(() => {
         vi.useRealTimers();
@@ -95,6 +97,15 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       const height: number = this.element.querySelector(".stage > .diff .nol-code-editor-line")?.getBoundingClientRect().height ?? 0;
       this.scrollers(".stage > .diff").forEach(t => t.scrollTo(0, line * height));
       await Wait.until(() => this.atTop().endsWith(` ${line}`));
+    }
+
+    public async openWithManyChangesAsync(): Promise<void> {
+      const linesOf = (side: string): string => Array.from({ length: 200 }, (_, i) => `a ${i % 2 === 0 ? side : "same"} ${i}\n`).join("");
+      this.open("a");
+      this.answerWith("a", new GitFileTexts("a.txt", linesOf("old"), linesOf("new"), false, false));
+      await Wait.until(() => this.atTop() === "a old 0|a new 0" && this.actions() > 0);
+      await this.scrollToLineAsync(60);
+      await Wait.until(() => this.actions() > 0);
     }
 
     public async goOutOfViewAsync(): Promise<void> {
@@ -339,11 +350,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     const runner: GitHeldRunner = new GitHeldRunner();
     const shown: Window = new Window(runner);
     runner.releaseAll();
-    const linesOf = (side: string): string => Array.from({ length: 200 }, (_, i) => `a ${i % 2 === 0 ? side : "same"} ${i}\n`).join("");
-    shown.open("a");
-    shown.answerWith("a", new GitFileTexts("a.txt", linesOf("old"), linesOf("new"), false, false));
-    await Wait.until(() => shown.atTop() === "a old 0|a new 0" && shown.actions() > 0);
-    await shown.scrollToLineAsync(60);
+    await shown.openWithManyChangesAsync();
     await shown.openDrawnAsync("b");
     runner.hold();
 
@@ -355,6 +362,19 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
 
     expect(before).toEqual(["a old 60|a new 60", 0, null]);
     expect(shown.atTop()).toBe("a old 60|a new 60");
+  });
+
+  it("shows a file at its place when its comparison fails, and offers to stage or revert none of the changes it had", async () => {
+    const runner: GitFailingRunner = new GitFailingRunner();
+    const shown: Window = new Window(runner);
+    await shown.openWithManyChangesAsync();
+    await shown.openDrawnAsync("b");
+    runner.isFailing = true;
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "" && !Object.isNull(shown.element.querySelector(".count")));
+
+    expect([shown.atTop(), shown.actions()]).toEqual(["a old 60|a new 60", 0]);
   });
 
   it("keeps nothing when the file already in front is opened again", async () => {
