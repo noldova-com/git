@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.69
+
+- GitHub and Azure DevOps say when they wait for the system's keyring, such as the macOS Keychain, and go on by themselves once it answers. Nothing says "signed out" or offers a sign-in meanwhile, and the app's start doesn't wait for it. `SignInState` has the new `Restoring`, so an app that reads these models itself takes the new `@noldova/git.hosting.protocol` together with the modules (#824, #805).
+- A copy of a selection that runs from the page into a step's log holds every line of the log between its ends, also those that aren't drawn (#821, #807).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.119 instead of 0.0.118, take the packages of `@noldova/code.editor` from 0.0.15 instead of 0.0.14, and use `@noldova/checkpoints.protocol` 0.0.23 instead of 0.0.22 (#818, #820, #826).
+
 ## 0.0.68
 
 - A check of a pull request that is a GitHub Actions job opens in the app, on a page with the run's jobs, the chosen job's steps and each step's log. The failed step is open, and its log stands at the error. While the run goes, the page is read again every 20 seconds. A log is only ever shown as text. Any other check still opens in the browser (#809, #4).
