@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.71
+
+- On a screen scale such as 125% or 150%, no row of pixels of an Azure DevOps pull request's page shows under its footer any more (#822).
+- An app can ask which repository a fork was made from, with the read `git-github.readRepositoryOrigin`, and `git-github.readBranchPullRequest` also takes a fork's branch, named `owner/repository:branch` (#849).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.123 instead of 0.0.120 (#844).
+
 ## 0.0.70
 
 - On Linux and macOS, Git no longer opens the app's own databases as files of a working tree, since closing such a file dropped SQLite's lock on the database. Such a file shows as binary and without line counts, and a save over it is refused; every other file is read as before (#839, #836).
