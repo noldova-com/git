@@ -74,6 +74,10 @@ describe("HostingNames", () => {
     assert.equal(HostingNames.nameOf("git-github", HostingNames.readPullRequestCommitIdsMethod), "git-github.readPullRequestCommitIds");
   });
 
+  it("names the read of a repository's origin after the host module's id", () => {
+    assert.equal(HostingNames.nameOf("git-github", HostingNames.readRepositoryOriginMethod), "git-github.readRepositoryOrigin");
+  });
+
   it("names the read of many pull requests after the host module's id", () => {
     assert.equal(HostingNames.nameOf("git-github", HostingNames.readPullRequestBatchMethod), "git-github.readPullRequestBatch");
   });

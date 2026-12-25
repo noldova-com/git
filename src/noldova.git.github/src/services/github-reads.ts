@@ -13,7 +13,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBranch, HostBuild, HostChanges, HostCheck,
   HostComment, HostCommit, HostCommitComments, HostItem,
   HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
-  HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostReviewer,
+  HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostRepositoryOrigin, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, type HostRunDetail, HostThread,
   type PullRequestDraft, type PullRequestHeadsQuery, ReferenceKind, ReferenceState, type RepositoryListQuery, type RepositoryQuery, type RepositorySearch, ReviewDecision, ThreadStatus } from "@noldova/git.hosting.protocol";
 
@@ -303,6 +303,18 @@ export class GitHubReads {
     return this.tokens.holds(token) ? commits : HostPullRequestCommitIds.unknown();
   }
 
+  public async readRepositoryOriginAsync(query: RepositoryQuery, signal: AbortSignal): Promise<HostRepositoryOrigin> {
+    const token: string | null = await this.tokens.tokenForAsync(query.host, query.path, signal);
+    const repository: GitHubRepository | null = GitHubRepository.parse(query.host, query.path);
+    if (!this.tokens.serves(query.host) || Object.isNull(token) || Object.isNull(repository))
+      return HostRepositoryOrigin.unknown();
+    const origin: HostRepositoryOrigin = await this.askAsync(token, async () => {
+      const item: JsonReader | null = await this.api.getAsync(repository.host, repository.path, token, signal);
+      return Object.isNull(item) ? HostRepositoryOrigin.unknown() : GitHubApi.read(() => GitHubReads.originOf(item));
+    });
+    return this.tokens.holds(token) ? origin : HostRepositoryOrigin.unknown();
+  }
+
   public async createPullRequestAsync(draft: PullRequestDraft, signal: AbortSignal, chosen: string | null = null): Promise<HostItem> {
     const token: string | null = chosen ?? await this.tokens.tokenForAsync(draft.host, draft.path, signal);
     if (Object.isNull(token) || !this.tokens.holds(token))
@@ -361,7 +373,7 @@ export class GitHubReads {
 
   private async readBranchPullsAsync(repository: GitHubRepository, query: BranchQuery, count: number, token: string,
     signal: AbortSignal): Promise<readonly JsonReader[]> {
-    const head: string = encodeURIComponent(Resources.formatHeadFilter(repository.owner, query.branch));
+    const head: string = encodeURIComponent(GitHubReads.headFilterOf(repository, query.branch));
     const list: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.formatBranchPullsPath(head, count)), token, signal,
       query.isFresh);
     return Object.isNull(list) ? [] : GitHubApi.read(() => list.readObjectArray(Resources.itemsField));
@@ -561,6 +573,19 @@ export class GitHubReads {
       return Resources.formatForkBranch(Resources.ghostLogin, branch);
     const name: string = source.readString(Resources.fullNameField);
     return name === base.readObject(Resources.repoField).readString(Resources.fullNameField) ? branch : Resources.formatForkBranch(name, branch);
+  }
+
+  private static headFilterOf(repository: GitHubRepository, branch: string): string {
+    const [, owner = repository.owner, name = branch]: readonly string[] = Resources.forkBranchPattern.exec(branch) ?? [];
+    return Resources.formatHeadFilter(owner, name);
+  }
+
+  private static originOf(item: JsonReader): HostRepositoryOrigin {
+    const path: string = item.readString(Resources.fullNameField);
+    if (!item.readBoolean(Resources.forkField))
+      return new HostRepositoryOrigin(path, null);
+    const parent: JsonReader | null = item.hasField(Resources.parentField) ? item.readNullableObject(Resources.parentField) : null;
+    return Object.isNull(parent) ? HostRepositoryOrigin.unknown() : new HostRepositoryOrigin(path, parent.readString(Resources.fullNameField));
   }
 
   private static repositoryOf(item: JsonReader): HostRepository {

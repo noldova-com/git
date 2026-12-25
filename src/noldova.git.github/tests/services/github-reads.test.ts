@@ -12,7 +12,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, HostChanges, HostCheck, HostCommitComments, HostItem, HostPerson, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow, HostReference,
-  HostReviewRequest, HostReviewRequestList, PullRequestDraft, PullRequestHeadsQuery, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
+  HostRepositoryOrigin, HostReviewRequest, HostReviewRequestList, PullRequestDraft, PullRequestHeadsQuery, ReferenceKind, ReferenceState, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
@@ -351,6 +351,20 @@ describe("GitHubReads", () => {
     assert.deepEqual([own, none], [new BranchPullRequest(pullRequest(ReferenceState.Open), []), new BranchPullRequest(null, [])]);
     const lists = [1, 100].map(t => `https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-bug&state=all&per_page=${String(t)}`);
     assert.deepEqual([rig.github.urls().slice(0, 2), rig.github.urls().slice(5)], [lists, lists]);
+  });
+
+  it("takes a fork's newest pull request for a branch named with the fork, past one from another repository of the fork's owner", async () => {
+    const rig = new Rig();
+    const from = (number: number, repository: string): object => ({ ...pull, number, head: { ...pull.head, ref: "fix/bug", repo: { full_name: repository } } });
+    const others = [from(9, "mona/other-world")];
+    rig.github.answer(FakeGitHub.json(others), FakeGitHub.json([...others, from(2, "mona/hello-world"), from(1, "mona/hello-world")]), FakeGitHub.json(pull),
+      FakeGitHub.json({ total_count: 0, check_runs: [] }), FakeGitHub.json([]));
+
+    const found = await rig.reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/hello-world", "mona/hello-world:fix/bug", null), signal);
+
+    assert.deepEqual([found.pullRequest?.reference, rig.github.urls().slice(0, 3)], [pullReference,
+      [...[1, 100].map(t => `https://api.github.com/repos/octocat/hello-world/pulls?head=mona%3Afix%2Fbug&state=all&per_page=${String(t)}`),
+        "https://api.github.com/repos/octocat/hello-world/pulls/2"]]);
   });
 
   it("asks GitHub again within the minute for a fresh branch query, with each kept answer's tag, so a check that finished shows without a new commit", async () => {
@@ -790,6 +804,69 @@ describe("GitHubReads", () => {
 
     const failures = [await rig.reads.readPullRequestCommitIdsAsync(reference, signal).then(() => null, codeOf),
       await rig.reads.readPullRequestCommitIdsAsync(reference, signal).then(() => null, codeOf)];
+
+    assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
+  });
+
+  it("reads which repository a fork was made from, under the names GitHub has for both today, and none for one that isn't a fork", async () => {
+    const answers = [{ full_name: "mona/new-name", fork: true, parent: { full_name: "octocat/hello-world" }, source: { full_name: "hubot/hello-world" } },
+      { full_name: "octocat/hello-world", fork: false }];
+    const read: HostRepositoryOrigin[] = [];
+    const urls: string[] = [];
+    for (const answer of answers) {
+      const rig = new Rig();
+      rig.github.answer(FakeGitHub.json(answer));
+      read.push(await rig.reads.readRepositoryOriginAsync(new RepositoryQuery("github.com", "mona/hello-world"), signal));
+      urls.push(...rig.github.urls());
+    }
+
+    assert.deepEqual(read, [new HostRepositoryOrigin("mona/new-name", "octocat/hello-world"), new HostRepositoryOrigin("octocat/hello-world", null)]);
+    assert.deepEqual(urls, Array.from({ length: 2 }, () => "https://api.github.com/repos/mona/hello-world"));
+  });
+
+  it("tells a repository's origin isn't known when GitHub doesn't show it or name the original one, without an account, for another host or path and once the account changed", async () => {
+    const query = new RepositoryQuery("github.com", "mona/hello-world");
+    const rig = new Rig();
+    const signedOut = new Rig(null);
+    const elsewhere = new Rig();
+    const switched = new Rig();
+    rig.github.answer(FakeGitHub.json({}, 404), FakeGitHub.json({ full_name: "mona/hello-world", fork: true }));
+    const nameless = new Rig();
+    nameless.github.answer(FakeGitHub.json({ full_name: "mona/hello-world", fork: true, parent: null }));
+    const release = switched.github.hold();
+
+    const reading = switched.reads.readRepositoryOriginAsync(query, signal);
+    await switched.github.askedAsync(1);
+    switched.signIn.answer("token", "gho_other");
+    release(FakeGitHub.json({ full_name: "mona/hello-world", fork: false }));
+    const answers = [await rig.reads.readRepositoryOriginAsync(query, signal), await rig.reads.readRepositoryOriginAsync(query, signal),
+      await nameless.reads.readRepositoryOriginAsync(query, signal), await signedOut.reads.readRepositoryOriginAsync(query, signal),
+      await elsewhere.reads.readRepositoryOriginAsync(new RepositoryQuery("example.com", "mona/hello-world"), signal),
+      await elsewhere.reads.readRepositoryOriginAsync(new RepositoryQuery("github.com", "mona/group/hello-world"), signal), await reading];
+
+    assert.deepEqual(answers, Array.from({ length: 7 }, () => HostRepositoryOrigin.unknown()));
+    assert.deepEqual([rig, nameless, signedOut, elsewhere, switched].map(t => t.github.requests.length), [2, 1, 0, 0, 1]);
+  });
+
+  it("reads a repository's origin on a GitHub Enterprise server with that server's account", async () => {
+    const rig = new Rig();
+    rig.signIn.servers.set("ghe.example.com", [new SignedInAccount(4, "mona", "ghe_mona")]);
+    rig.github.answer(FakeGitHub.json({ full_name: "mona/hello-world", fork: true, parent: { full_name: "octocat/hello-world" } }));
+
+    const origin = await rig.reads.readRepositoryOriginAsync(new RepositoryQuery("ghe.example.com", "mona/hello-world"), signal);
+
+    assert.deepEqual(origin, new HostRepositoryOrigin("mona/hello-world", "octocat/hello-world"));
+    assert.deepEqual([rig.github.urls(), rig.github.requests.map(t => t.header("Authorization"))],
+      [["https://ghe.example.com/api/v3/repos/mona/hello-world"], ["Bearer ghe_mona"]]);
+  });
+
+  it("tells the sign-in when GitHub refuses its token for a repository's origin, and fails an answer it can't read as Unavailable", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401), FakeGitHub.json({ full_name: "mona/hello-world" }));
+    const query = new RepositoryQuery("github.com", "mona/hello-world");
+
+    const failures = [await rig.reads.readRepositoryOriginAsync(query, signal).then(() => null, codeOf),
+      await rig.reads.readRepositoryOriginAsync(query, signal).then(() => null, codeOf)];
 
     assert.deepEqual([failures, rig.signIn.refused], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"]]);
   });

@@ -24,6 +24,7 @@ export class GitHubNames {
   public static readonly readPullRequestsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestsMethod);
   public static readonly readPullRequestHeadsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestHeadsMethod);
   public static readonly readPullRequestCommitIdsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestCommitIdsMethod);
+  public static readonly readRepositoryOriginMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readRepositoryOriginMethod);
   public static readonly readPullRequestBatchMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readPullRequestBatchMethod);
   public static readonly readReferencesMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readReferencesMethod);
   public static readonly readReviewRequestsMethod: string = HostingNames.nameOf(GitHubNames.moduleId, HostingNames.readReviewRequestsMethod);

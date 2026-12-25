@@ -28,7 +28,7 @@ describe("GitHubNames", () => {
       [GitHubNames.readSignInMethod, GitHubNames.startSignInMethod, GitHubNames.cancelSignInMethod, GitHubNames.signOutMethod,
         GitHubNames.readReferenceMethod, GitHubNames.readBranchPullRequestMethod, GitHubNames.createPullRequestMethod,
         GitHubNames.readAuthorAvatarMethod, GitHubNames.readPullRequestsMethod, GitHubNames.readPullRequestHeadsMethod, GitHubNames.readPullRequestCommitIdsMethod,
-        GitHubNames.readPullRequestBatchMethod, GitHubNames.readReferencesMethod, GitHubNames.readReviewRequestsMethod,
+        GitHubNames.readRepositoryOriginMethod, GitHubNames.readPullRequestBatchMethod, GitHubNames.readReferencesMethod, GitHubNames.readReviewRequestsMethod,
         GitHubNames.readCommitCommentsMethod,
         GitHubNames.readPullRequestMethod, GitHubNames.readPullRequestThreadsMethod, GitHubNames.readCommitPullRequestMethod, GitHubNames.readAccountsMethod,
         GitHubNames.addAccountMethod, GitHubNames.readRepositoryAccountMethod, GitHubNames.pickAccountMethod, GitHubNames.useFolderMethod,
@@ -44,6 +44,7 @@ describe("GitHubNames", () => {
       ["git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest"]);
     assert.equal(GitHubNames.readPullRequestHeadsMethod, "git-github.readPullRequestHeads");
     assert.equal(GitHubNames.readPullRequestCommitIdsMethod, "git-github.readPullRequestCommitIds");
+    assert.equal(GitHubNames.readRepositoryOriginMethod, "git-github.readRepositoryOrigin");
     assert.equal(GitHubNames.readPullRequestBatchMethod, "git-github.readPullRequestBatch");
     assert.equal(GitHubNames.readReferencesMethod, "git-github.readReferences");
     assert.deepEqual([GitHubNames.readRunMethod, GitHubNames.readRunDetailMethod, GitHubNames.readStepLogMethod, GitHubNames.readCommitMethod, GitHubNames.readBranchMethod],

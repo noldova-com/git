@@ -39,6 +39,7 @@ export class HostingNames {
   public static readonly readPullRequestsMethod: string = "readPullRequests";
   public static readonly readPullRequestHeadsMethod: string = "readPullRequestHeads";
   public static readonly readPullRequestCommitIdsMethod: string = "readPullRequestCommitIds";
+  public static readonly readRepositoryOriginMethod: string = "readRepositoryOrigin";
   public static readonly readPullRequestBatchMethod: string = "readPullRequestBatch";
   public static readonly readReferencesMethod: string = "readReferences";
   public static readonly readReviewRequestsMethod: string = "readReviewRequests";
