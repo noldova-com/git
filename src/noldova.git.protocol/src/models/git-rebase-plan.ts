@@ -34,7 +34,7 @@ export class GitRebasePlan {
     FieldCheck.requireCount(ontoAhead, Resources.ontoAheadField, reader);
     if (commits.length > Resources.maximumRebaseSteps)
       FieldCheck.fail(Resources.commitsField, Resources.rebaseStepsExpected, reader);
-    stacked.forEach((name, index) => FieldCheck.requireBranchName(name, Resources.formatItemField(Resources.stackedField, index), reader));
+    stacked.forEach((name, index) => FieldCheck.requireBranchName(name, Resources.stackedField, reader, index));
 
     this.branch = branch;
     this.onto = onto;

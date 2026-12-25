@@ -20,7 +20,7 @@ export class GitCommitPath {
     FieldCheck.requireObjectId(id, Resources.idField, reader);
     if (paths.length > Resources.maximumPathCount)
       FieldCheck.fail(Resources.pathsField, Resources.diffPathCountExpected, reader);
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
 
     this.id = id;
     this.paths = [...paths];

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 
 import { CheckState } from "../enums/check-state.ts";
 import { HostingArgumentException } from "../exceptions/hosting-argument.exception.ts";
@@ -20,7 +20,7 @@ export class FieldCheck {
   public static fail(field: string, expectation: string, reader?: JsonReader): never {
     if (Object.isUndefined(reader))
       throw new HostingArgumentException(field, expectation);
-    throw new HostingFieldException(Resources.formatFieldPath(reader.path, field), expectation);
+    throw new HostingFieldException(JsonReader.formatKeyPath(reader.path, field), expectation);
   }
 
   public static refuseUnknownFields(reader: JsonReader, known: readonly string[]): void {

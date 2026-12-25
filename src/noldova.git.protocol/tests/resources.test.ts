@@ -88,9 +88,8 @@ describe("The protocol's Resources", () => {
       [true, true, false, false]);
   });
 
-  it("format a field's path and an invalid field's message", () => {
-    assert.equal(Resources.formatFieldPath("$.files.0", "path"), "$.files.0.path");
-    assert.equal(Resources.formatItemField("branches", 2), "branches.2");
+  it("format an item's path and an invalid field's message", () => {
+    assert.equal(Resources.formatItemPath("$.branches", 2), "$.branches.2");
     assert.equal(Resources.formatInvalidField("$.kind", "a text"), "The field $.kind is invalid: expected a text.");
   });
 });

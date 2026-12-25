@@ -22,7 +22,7 @@ export class GitMergedBranches {
       FieldCheck.fail(Resources.branchesField, Resources.mergedBaseExpected, reader);
     if (!Object.isNull(base))
       FieldCheck.requireBranchName(base, Resources.baseField, reader);
-    branches.forEach((name, index) => FieldCheck.requireText(name, Resources.formatItemField(Resources.branchesField, index), reader));
+    branches.forEach((name, index) => FieldCheck.requireText(name, Resources.branchesField, reader, index));
 
     this.base = base;
     this.branches = [...branches];

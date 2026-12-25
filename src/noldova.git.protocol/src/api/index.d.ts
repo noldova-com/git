@@ -696,6 +696,7 @@ export declare abstract class ProtocolException extends Exception {
 export declare class ProtocolFieldException extends ProtocolException {
   /**
    * The invalid field's path, such as `$.base`, or its bare name when the value didn't come from JSON.
+   * A key that isn't a plain name stands in brackets, such as `$["git.folder"]`.
    */
   public readonly field: string;
 

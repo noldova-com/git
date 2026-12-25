@@ -19,7 +19,7 @@ export class GitRemoteTracks {
   public constructor(tracks: readonly GitBranchTrack[], reader?: JsonReader) {
     tracks.forEach((track, index) => {
       if (!FieldCheck.isBranchName(track.branch) || tracks.findIndex(t => t.branch === track.branch) !== index)
-        FieldCheck.fail(Resources.formatItemField(Resources.tracksField, index), Resources.remoteTrackExpected, reader);
+        FieldCheck.fail(Resources.tracksField, Resources.remoteTrackExpected, reader, index);
     });
 
     this.tracks = [...tracks];

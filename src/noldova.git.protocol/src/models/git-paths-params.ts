@@ -25,7 +25,7 @@ export class GitPathsParams {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     if (all ? paths.length > 0 : paths.length === 0 || paths.length > Resources.maximumWritePathCount)
       FieldCheck.fail(Resources.pathsField, Resources.pathCountExpected, reader);
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
     FieldCheck.requireText(basedOn, Resources.basedOnField, reader);
     if (!Object.isNull(progress)) {
       FieldCheck.requireText(progress, Resources.progressField, reader);

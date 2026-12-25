@@ -21,7 +21,7 @@ export class GitRebaseStepCheck {
   public constructor(outcome: RebaseCheckOutcome, paths: readonly string[], reader?: JsonReader) {
     if ((outcome === RebaseCheckOutcome.Conflicts) !== (paths.length > 0))
       FieldCheck.fail(Resources.pathsField, Resources.predictionPathsExpected, reader);
-    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.formatItemField(Resources.pathsField, index), reader));
+    paths.forEach((path, index) => FieldCheck.requireRelativePath(path, Resources.pathsField, reader, index));
 
     this.outcome = outcome;
     this.paths = [...paths];

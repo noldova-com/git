@@ -39,6 +39,13 @@ describe("FieldCheck", () => {
     assert.throws(() => FieldCheck.fail("title", "a title", reader), field("$.item.title", "a title"));
   });
 
+  it("names a field that isn't a plain name in brackets, as the reader does", () => {
+    const dotted = JsonReader.fromValue({ "host.login": 1 }, "$.item");
+    assert.throws(() => FieldCheck.fail("host.login", "a login", dotted), field('$.item["host.login"]', "a login"));
+    assert.throws(() => FieldCheck.refuseUnknownFields(dotted, []), field('$.item["host.login"]', "none, since the model doesn't define it"));
+    assert.throws(() => dotted.readString("host.login"), { name: "JsonException", path: '$.item["host.login"]' });
+  });
+
   it("refuses the first field it doesn't know", () => {
     assert.doesNotThrow(() => FieldCheck.refuseUnknownFields(reader, ["kept", "missing", "state", "child"]));
     assert.throws(() => FieldCheck.refuseUnknownFields(reader, ["kept", "missing", "state"]), field("$.item.child", "none, since the model doesn't define it"));
