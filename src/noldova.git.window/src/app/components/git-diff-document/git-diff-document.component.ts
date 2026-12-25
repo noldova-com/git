@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, type EffectRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, type Signal, signal,
-  untracked, viewChild, type WritableSignal } from "@angular/core";
+import { Component, computed, DestroyRef, effect, type EffectRef, ElementRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, type Signal,
+  signal, untracked, viewChild, type WritableSignal } from "@angular/core";
 import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
 import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
@@ -20,6 +20,7 @@ import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent,
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
 import { GitChangeActions } from "../../models/git-change-actions.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
+import { GitDiffPicture } from "../../models/git-diff-picture.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
@@ -59,6 +60,7 @@ export class GitDiffDocumentComponent {
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
   private resume: (() => void) | null = null;
+  private frame: number = 0;
   private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
 
   protected readonly resources: typeof Resources = Resources;
@@ -71,6 +73,7 @@ export class GitDiffDocumentComponent {
   protected readonly wrapLabel: Signal<string> = computed(() => this.wrap.isOn() ? Resources.unwrapLinesLabel : Resources.wrapLinesLabel);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
+  protected readonly picture: WritableSignal<GitDiffPicture | null> = signal<GitDiffPicture | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
   protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
@@ -108,6 +111,8 @@ export class GitDiffDocumentComponent {
   };
   protected readonly stageFileLabel: Signal<string> = computed(() => this.target().staged ? Resources.unstageFileLabel : Resources.stageFileLabel);
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
+  private readonly editorElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild(DiffEditorComponent, { read: ElementRef });
+  private readonly pictureElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("pictureHost");
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
     if (Object.isUndefined(editor) || this.firstComparedView() !== this.view())
@@ -134,12 +139,22 @@ export class GitDiffDocumentComponent {
       if (!Object.isNull(view) && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
         untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
+    effect(() => {
+      const instance: string = this.instance();
+      untracked(() => this.keepLast(GitDiffPages.takeLeft(instance)));
+    });
+    effect(() => {
+      const host: ElementRef<HTMLElement> | undefined = this.pictureElement();
+      if (!Object.isUndefined(host))
+        this.picture()?.showIn(host.nativeElement);
+    });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     destroy.onDestroy(GitFolder.follow(folder, active));
-    destroy.onDestroy(GitDiffPages.follow(this.target, active));
+    destroy.onDestroy(GitDiffPages.follow(this.target, active, () => this.pictureOf()));
     destroy.onDestroy(() => this.drop());
+    destroy.onDestroy(() => cancelAnimationFrame(this.frame));
   }
 
   protected previous(): void {
@@ -175,6 +190,36 @@ export class GitDiffDocumentComponent {
   protected reload(): void {
     this.changedOnDisk.set(false);
     void this.readAsync(this.target(), true);
+  }
+
+  private showsNote(): boolean {
+    return this.binary() || !Object.isNull(this.readFailure());
+  }
+
+  private pictureOf(): GitDiffPicture | null {
+    if (this.showsNote())
+      return null;
+    const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
+    const picture: GitDiffPicture | null = this.picture();
+    if (!Object.isNull(picture))
+      return picture.renewed();
+
+    return Object.isUndefined(editor) ? null : GitDiffPicture.of(editor.nativeElement);
+  }
+
+  private keepLast(picture: GitDiffPicture | null): void {
+    if (Object.isNull(picture))
+      return;
+    this.picture.set(picture);
+    this.frame = requestAnimationFrame(() => this.releaseOnceDrawn(picture));
+  }
+
+  private releaseOnceDrawn(picture: GitDiffPicture): void {
+    const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
+    if (picture.isOver || this.showsNote() || (!Object.isUndefined(editor) && GitDiffPicture.isDrawn(editor.nativeElement)))
+      this.picture.set(null);
+    else
+      this.frame = requestAnimationFrame(() => this.releaseOnceDrawn(picture));
   }
 
   private entryIs(test: (entry: StatusEntry) => boolean): boolean {

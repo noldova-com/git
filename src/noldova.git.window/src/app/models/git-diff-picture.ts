@@ -1,0 +1,65 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { CodeEditorClasses } from "@noldova/code.editor.angular";
+
+import { Resources } from "../../resources.ts";
+
+export class GitDiffPicture {
+  private readonly element: HTMLElement;
+  private readonly offsets: readonly ScrollToOptions[];
+  private readonly endsAt: number = performance.now() + Resources.diffPictureMilliseconds;
+
+  private constructor(element: HTMLElement, offsets: readonly ScrollToOptions[]) {
+    this.element = element;
+    this.offsets = offsets;
+  }
+
+  public get isOver(): boolean {
+    return performance.now() >= this.endsAt;
+  }
+
+  public static of(editor: HTMLElement): GitDiffPicture {
+    const element: HTMLElement = editor.ownerDocument.createElement("div");
+    for (const attribute of editor.attributes)
+      element.setAttribute(attribute.name, attribute.value);
+    element.append(...GitDiffPicture.stylesOf(editor), ...[...editor.childNodes].map(t => t.cloneNode(true)));
+
+    return new GitDiffPicture(element, GitDiffPicture.scrollersOf(editor).map(t => ({ top: t.scrollTop, left: t.scrollLeft })));
+  }
+
+  public static isDrawn(editor: HTMLElement): boolean {
+    const scrollers: readonly Element[] = GitDiffPicture.scrollersOf(editor);
+
+    return scrollers.length > 0
+      && scrollers.every(t => [...t.querySelectorAll(`.${CodeEditorClasses.line}`)].some(u => u.checkVisibility({ opacityProperty: true })));
+  }
+
+  public renewed(): GitDiffPicture {
+    return new GitDiffPicture(this.element, this.offsets);
+  }
+
+  public showIn(host: HTMLElement): void {
+    host.replaceChildren(this.element);
+    GitDiffPicture.scrollersOf(this.element).forEach((t, i) => t.scrollTo(this.offsets[i]));
+  }
+
+  private static stylesOf(editor: HTMLElement): readonly Node[] {
+    const styles: readonly HTMLStyleElement[] = [...editor.ownerDocument.head.querySelectorAll("style")];
+
+    return styles.filter(t => {
+      const component: string | undefined = Resources.componentStylePattern.exec(t.textContent)?.[1];
+      const selector: string = `[_nghost-${component}]`;
+      return editor.matches(selector) || !Object.isNull(editor.querySelector(selector));
+    }).map(t => t.cloneNode(true));
+  }
+
+  private static scrollersOf(element: HTMLElement): readonly Element[] {
+    return [...element.querySelectorAll(`.${CodeEditorClasses.scroller}`)];
+  }
+}

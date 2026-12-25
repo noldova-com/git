@@ -43,7 +43,7 @@ describe("GitFileGroupComponent's row of the diff in the active tab", () => {
   // A tab of the window that shows the diff of the file it's given, or no diff.
   const tab = (): WritableSignal<GitDiffTarget | null> => {
     const shown: WritableSignal<GitDiffTarget | null> = signal<GitDiffTarget | null>(null);
-    onTestFinished(GitDiffPages.follow(computed(() => shown() ?? targetOf("")), computed(() => !Object.isNull(shown()))));
+    onTestFinished(GitDiffPages.follow(computed(() => shown() ?? targetOf("")), computed(() => !Object.isNull(shown())), () => null));
 
     return shown;
   };

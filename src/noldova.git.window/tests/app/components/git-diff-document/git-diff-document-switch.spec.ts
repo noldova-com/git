@@ -1,0 +1,213 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { signal, type WritableSignal } from "@angular/core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import "@noldova/context.core";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
+import { FailureCode, FileState, GitFileTexts, GitFileTextsParams, type GitStatus, type JsonValue } from "@noldova/git.protocol";
+import { TooltipFixture } from "@noldova/ui.components.angular/testing";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
+import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
+import { GitDiffDocuments } from "../../../../src/app/services/git-diff-documents.ts";
+import { GitFolder } from "../../../../src/app/services/git-folder.ts";
+import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
+
+describe("GitDiffDocumentComponent, from one file to the next", () => {
+  class Window {
+    private readonly context: FakeWindowPartContext = new FakeWindowPartContext();
+    private readonly answers: Map<string, JsonValue | Error> = new Map();
+    private readonly active: WritableSignal<boolean> = signal(true);
+    private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
+
+    public constructor() {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const status: GitStatus = GitFixtures.status(["a", "b", "c"].map(t => GitFixtures.entry(`${t}.txt`, FileState.Unmodified, FileState.Modified)));
+      this.context.answer("requestAsync", async (method, params) => method === "git.fileTexts"
+        ? await this.answerOfAsync(GitFileTextsParams.fromJson(params).path)
+        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson() }, method));
+      this.context.answer("documentGroupOf", () => signal(null));
+      this.context.answer("openDocument", (...[, instance]) => this.show(String(instance)));
+      GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce]);
+      onTestFinished(() => GitFolder.expectNoDocument());
+    }
+
+    public get element(): HTMLElement {
+      const shown: ComponentFixture<GitDiffDocumentComponent> | null = this.shown;
+      if (Object.isNull(shown))
+        throw new Error("No diff is open.");
+      return shown.nativeElement;
+    }
+
+    public get picture(): HTMLElement | null {
+      return this.element.querySelector<HTMLElement>(".picture");
+    }
+
+    public open(name: string): void {
+      GitDiffDocuments.open(this.context, new GitDiffTarget(GitFixtures.folder, `${name}.txt`, false));
+    }
+
+    public answer(name: string): void {
+      const linesOf = (side: string): string => Array.from({ length: 200 }, (_, i) => `${name} ${side} ${i}\n`).join("");
+      this.answerWith(name, new GitFileTexts(`${name}.txt`, linesOf("old"), linesOf("new"), false, false));
+    }
+
+    public answerWith(name: string, answer: GitFileTexts | Error): void {
+      this.answers.set(`${name}.txt`, answer instanceof Error ? answer : answer.toJson());
+    }
+
+    public async openDrawnAsync(name: string): Promise<void> {
+      this.open(name);
+      this.answer(name);
+      await Wait.until(() => this.seen().startsWith(`${name} old`) && Object.isNull(this.picture));
+    }
+
+    public seen(): string {
+      const lines: readonly Element[] = [".picture", ".stage > .diff"].flatMap(t => [...this.element.querySelectorAll(`${t} .nol-code-editor-line`)]);
+      return lines.find(t => t.checkVisibility({ opacityProperty: true }))?.textContent ?? "";
+    }
+
+    public scrollers(within: string): readonly Element[] {
+      return [...this.element.querySelectorAll(`${within} .nol-code-editor-scroller`)];
+    }
+
+    public placeOf(within: string): string {
+      return [...this.element.querySelectorAll<HTMLElement>(`${within} :is(.nol-code-editor-line, .nol-code-editor-line-number, .nol-diff-editor-header)`)].map(t => {
+        const { left, top, width, height } = t.getBoundingClientRect();
+        const { color, fontFamily } = getComputedStyle(t);
+        return [left, top, width, height, color, fontFamily].join();
+      }).join("\n");
+    }
+
+    private async answerOfAsync(path: string): Promise<JsonValue> {
+      await Wait.until(() => this.answers.has(path));
+      return GitFixtures.answerFor(Object.fromEntries(this.answers), path);
+    }
+
+    private show(instance: string): void {
+      this.shown?.destroy();
+      const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
+      fixture.componentRef.setInput("instance", instance);
+      fixture.nativeElement.style.height = "20rem";
+      document.body.append(fixture.nativeElement);
+      fixture.autoDetectChanges();
+      this.shown = fixture;
+    }
+  }
+
+  class Frames {
+    private readonly seen: string[] = [];
+    private isOver: boolean = false;
+
+    public constructor(shown: Window) {
+      const watch = (): void => {
+        this.seen.push(shown.seen().slice(0, 1));
+        if (!this.isOver)
+          requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+      onTestFinished(() => {
+        this.isOver = true;
+      });
+    }
+
+    public async passAsync(count: number): Promise<void> {
+      const from: number = this.seen.length;
+      await Wait.until(() => this.seen.length >= from + count);
+    }
+
+    public end(): readonly string[] {
+      this.isOver = true;
+      return this.seen;
+    }
+  }
+
+  it("shows the last file's diff in every frame until the next one's is drawn, where it was scrolled to, out of reach of the pointer, the keyboard and a screen reader", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    shown.scrollers(".stage > .diff").forEach(t => t.scrollTo(0, 600));
+    await Wait.until(() => shown.seen() !== "a old 0");
+    const scrolled: string = shown.seen();
+    const place: string = shown.placeOf(".stage > .diff");
+    const tops: readonly number[] = shown.scrollers(".stage > .diff").map(t => t.scrollTop);
+    const frames: Frames = new Frames(shown);
+
+    shown.open("b");
+    await frames.passAsync(3);
+
+    expect([shown.seen(), shown.scrollers(".picture").map(t => t.scrollTop), shown.placeOf(".picture")]).toEqual([scrolled, tops, place]);
+    expect([shown.picture?.inert, shown.picture?.ariaHidden, shown.element.querySelector(".picture noldova-diff-editor")]).toEqual([true, "true", null]);
+    expect(["stage-file", "next", "previous"].map(t => shown.element.querySelector<HTMLButtonElement>(`.head .${t}`)?.disabled)).toEqual([true, true, true]);
+    expect(shown.element.querySelector(".head .path")?.textContent).toContain("b.txt");
+
+    shown.answer("b");
+    await Wait.until(() => Object.isNull(shown.picture));
+    await frames.passAsync(2);
+    expect(new Set(frames.end())).toEqual(new Set(["a", "b"]));
+    expect(shown.seen()).toBe("b old 0");
+  });
+
+  it("keeps the diff that is in view through two switches in a row", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const frames: Frames = new Frames(shown);
+
+    shown.open("b");
+    await frames.passAsync(2);
+    shown.open("c");
+    await frames.passAsync(2);
+
+    expect(new Set(frames.end())).toEqual(new Set(["a"]));
+  });
+
+  it("takes the last file's diff away after a moment, when the next one still isn't read", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const frames: Frames = new Frames(shown);
+
+    shown.open("b");
+    vi.advanceTimersByTime(249);
+    await frames.passAsync(3);
+    expect(shown.seen()).toBe("a old 0");
+
+    vi.advanceTimersByTime(1);
+    await Wait.until(() => Object.isNull(shown.picture));
+    expect(shown.element.querySelector(".stage")).toBeNull();
+  });
+
+  it.each<[string, GitFileTexts | Error, string]>([
+    ["a binary file", new GitFileTexts("b.txt", "", "", true, false), ".quiet"],
+    ["a file that can't be read", GitFixtures.failure(FailureCode.Stale), ".failure"]
+  ])("shows no other file's diff with %s, before or after", async (_name, answer, note) => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+
+    shown.open("b");
+    shown.answerWith("b", answer);
+    await Wait.until(() => !Object.isNull(shown.element.querySelector(note)) && Object.isNull(shown.picture));
+    shown.open("c");
+
+    expect(shown.picture).toBeNull();
+  });
+
+  it("keeps nothing when the file already in front is opened again", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+
+    shown.open("a");
+
+    expect(shown.picture).toBeNull();
+  });
+});

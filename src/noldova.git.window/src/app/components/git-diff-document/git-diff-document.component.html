@@ -49,8 +49,15 @@ LICENSE file in the root directory of this source tree.
   <p class="failure" role="alert">{{ failure }}</p>
 } @else if (binary()) {
   <p class="quiet">{{ resources.binaryDiffNote }}</p>
-} @else if (view(); as view) {
-  <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
-    [wrap]="wrap.isOn()" [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()"
-    [actions]="view.actions" (action)="act(view, $event)" />
+} @else if (view() || picture()) {
+  <div class="stage">
+    @if (view(); as view) {
+      <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
+        [wrap]="wrap.isOn()" [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()"
+        [actions]="view.actions" (action)="act(view, $event)" />
+    }
+    @if (picture()) {
+      <div #pictureHost class="picture" inert aria-hidden="true"></div>
+    }
+  </div>
 }
