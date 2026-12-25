@@ -70,6 +70,11 @@ export class RunChange {
     return false;
   }
 
+  public release(): void {
+    if (!Object.isNull(this.awaitedUntil))
+      this.settle();
+  }
+
   public dismiss(): void {
     this.shownNotice.set(null);
   }

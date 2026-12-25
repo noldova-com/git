@@ -52,6 +52,7 @@ export class GitHubRunComponent {
   private askedAs: string | null = null;
   private read: (() => Promise<WindowException | null>) | null = null;
   private hasStopped: boolean = false;
+  private follows: number = 0;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly change: RunChange = new RunChange(() => this.follow(), () => this.poll.refresh());
@@ -188,6 +189,7 @@ export class GitHubRunComponent {
   }
 
   private follow(): void {
+    this.follows++;
     this.endedReads = 0;
     this.hasStopped = false;
     if (!Object.isNull(this.read))
@@ -212,10 +214,12 @@ export class GitHubRunComponent {
   }
 
   private async readAsync(reference: HostActivityReference, isCurrent: () => boolean): Promise<WindowException | null> {
+    const follow: number = this.follows;
+    const isLatest = (): boolean => isCurrent() && this.follows === follow;
     const done = this.tasks.add();
     try {
       const read = await this.context.requestAsync(GitHubNames.readRunDetailMethod, reference.toJson());
-      if (!isCurrent())
+      if (!isLatest())
         return null;
       this.show(Object.isNull(read) ? null : HostRunDetail.fromJson(read));
       return null;
@@ -224,7 +228,7 @@ export class GitHubRunComponent {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readRunDetailMethod, String(error)));
-      if (isCurrent() && Object.isNull(this.detail())) {
+      if (isLatest() && Object.isNull(this.detail())) {
         this.hasFailed.set(true);
         this.stop();
       }
@@ -238,6 +242,7 @@ export class GitHubRunComponent {
   private show(detail: HostRunDetail | null): void {
     if (Object.isNull(detail)) {
       this.isMissing.set(Object.isNull(this.detail()));
+      this.change.release();
       this.stop();
       return;
     }

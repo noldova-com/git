@@ -170,6 +170,34 @@ describe("The buttons that change a run", () => {
     expect(page.logs).toEqual([expect.stringContaining("git-github.changeRun")]);
   });
 
+  it("come back when a read no longer finds the run", async () => {
+    const page: RunPage = await new RunPage().openAsync(failed, null);
+    page.requests.answer(GitHubNames.changeRunMethod, answerOf(RunActionOutcome.Accepted));
+    await page.askRerunAsync("all jobs");
+    await page.pressAsync("nol-git-github-run-question button.send");
+
+    expect([readsOf(page), isBusy(page), page.texts(".state"), page.changes.length]).toEqual([2, false, ["cancel Failed"], 1]);
+  });
+
+  it("never go back to a running run when a read that began before the cancel answers last", async () => {
+    setTime();
+    const page: RunPage = await new RunPage().openAsync(running);
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    page.requests.answer(GitHubNames.readRunDetailMethod, cancelled.toJson());
+    page.requests.answer(GitHubNames.changeRunMethod, answerOf(RunActionOutcome.Accepted));
+    await page.pressAsync("button.change");
+    await vi.advanceTimersByTimeAsync(20_000);
+    const before: number = readsOf(page);
+    document.querySelector<HTMLElement>("nol-git-github-run-question button.send")?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    page.fixture?.detectChanges();
+    const ended: string[] = page.texts(".state");
+    release(running.toJson());
+    await page.settleAsync();
+
+    expect([before, readsOf(page), ended, page.texts(".state"), isBusy(page)]).toEqual([2, 3, ["block Cancelled"], ["block Cancelled"], false]);
+  });
+
   it("never go back to an earlier attempt that a late read still shows", async () => {
     setTime();
     const page: RunPage = await new RunPage().openAsync(again, failed);

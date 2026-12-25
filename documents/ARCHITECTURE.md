@@ -507,9 +507,9 @@ A step's log, `GitHubRunLogComponent`, is read through `git-github.readStepLog` 
 An account that may change the run also gets one button beside "Open on GitHub", `GitHubRunActionsComponent`: **Cancel run** while the run goes, **Re-run** once it has ended, with the failed or cancelled jobs, all jobs and the shown job to choose from.
 It is one element in both states, so the focus stays on it when the run starts or ends.
 Each choice opens `GitHubRunQuestionComponent`, which names what runs again or stops, and only its answer sends a `RunActionRequest` through `RunChange`, once, with the attempt the page showed when it asked.
-After `Accepted` and `Unanswered` the button stays busy until a read shows the new attempt or, for a cancel, the ended run; the page reads at once, 3 seconds later and then as it follows any run, and gives the button back after a minute at the latest, at its next read.
+After `Accepted` and `Unanswered` the button stays busy until a read shows the new attempt or, for a cancel, the ended run; the page reads at once, 3 seconds later and then as it follows any run, and gives the button back after a minute at the latest, at its next read, or at once when a read no longer finds the run.
 A refusal is shown with GitHub's reason as text only; `Changed` and an unreadable run say that nothing was sent, and the page reads the run again.
-A read of an earlier attempt than the one shown is left out, so the page never goes back to it.
+A read of an earlier attempt than the one shown is left out, and so is one that began before the page started to read anew, so the page never goes back.
 Once the page sees the change, `ChangedRuns` tells the Git view's rows, and a row whose checks belong to that run reads them again.
 
 A log of up to 400 lines is drawn whole. A longer one scrolls in an area of its own, half as high as the page, in the kit's virtual list, which holds only the blocks of 100 lines in view and opens at the log's end.
