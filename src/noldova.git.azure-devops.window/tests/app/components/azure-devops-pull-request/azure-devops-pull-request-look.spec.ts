@@ -19,8 +19,8 @@ import { CheckState, FileChangeKind, HostAccount, HostAccountEntry, HostAccountL
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it } from "vitest";
-import { page as browser } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { cdp, page as browser } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
@@ -28,6 +28,7 @@ import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-lo
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
 import { AzureDevOpsPullRequestDetailComponent } from "../../../../src/app/components/azure-devops-pull-request-detail/azure-devops-pull-request-detail.component.ts";
 import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
+import { PageEdge } from "../../../fixtures/page-edge.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 
@@ -227,6 +228,21 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       expect([note.right <= approve.left, root.querySelector(".footer .cancel-auto-complete, .footer .set-auto-complete")]).toEqual([true, null]);
       await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-complete-${mode}.png` });
     });
+
+  it.each(["none", "active"])("shows nothing of the scrolled page under the footer at any fraction of a pixel, forced colours %s", async forced => {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });
+    onTestFinished(async () => {
+      await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
+    });
+    const root: HTMLElement = (await openAsync(ThemeMode.Light)).nativeElement;
+    const host = find(root, "nol-git-azure-devops-pull-request");
+    find(root, ".window").style.height = "15rem";
+    const end = host.scrollHeight - host.clientHeight;
+    host.scrollTop = end / 2;
+
+    expect([end > px(2), matchMedia("(forced-colors: active)").matches]).toEqual([true, forced === "active"]);
+    expect(await PageEdge.shownBelowAsync(host, find(root, ".window"), ".main > :not(.footer)")).toEqual([]);
+  });
 
   it.each(AppearanceFixture.modes)("ends the Pull request view with the Complete panel as wide as the view, a border over it, its rows and actions inside its insets,"
     + " Cancel auto-complete over Abandon and Complete merge, in %s mode", async mode => {
