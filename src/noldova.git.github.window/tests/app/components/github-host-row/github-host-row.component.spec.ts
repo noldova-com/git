@@ -469,6 +469,14 @@ describe("GitHubHostRowComponent", () => {
     expect(page.requests.payloads.at(-1)).toEqual(new BranchQuery("github.com", "example-owner/example-repository", "feature/readme", HEAD, true).toJson());
   });
 
+  it("reads nothing for a changed run while it shows no pull request", async () => {
+    const page = await new Page().openAsync(HostSignIn.signedOut());
+    ChangedRuns.add(page.context, new HostActivityReference("git-github", "example-owner", "example-repository", ReferenceKind.Run, "1"));
+    await page.settleAsync();
+
+    expect(page.requests.methods).not.toContain(GitHubNames.readBranchPullRequestMethod);
+  });
+
   it("lets go of its pull request behind another tab, where Desktop checks the page no more, and follows it again once it is shown", async () => {
     const page = new Page();
     page.requests.answer(GitHubNames.readBranchPullRequestMethod, finished.toJson());
