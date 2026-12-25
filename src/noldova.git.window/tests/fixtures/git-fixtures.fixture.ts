@@ -122,6 +122,7 @@ export class GitFixtures {
     context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
     onTestFinished(unregister);
     onTestFinished(() => GitPendingSwitch.target.set(null));
+    onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
     const opened: readonly string[] = GitRecentRepositories.opened();
     onTestFinished(() => GitRecentRepositories.forget(new Set(GitRecentRepositories.opened().filter(t => !opened.includes(t)))));
     return folder;
