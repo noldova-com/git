@@ -12,6 +12,8 @@ import path from "node:path";
 
 import { NpmUnavailableException } from "./exceptions/npm-unavailable.exception.ts";
 import { ScriptException } from "./exceptions/script.exception.ts";
+import { RepositoryModule } from "./models/repository-module.ts";
+import { RootTestFiles } from "./models/root-test-files.ts";
 import { Resources } from "./resources.ts";
 import { ProcessRunner } from "./services/process-runner.ts";
 
@@ -30,11 +32,13 @@ class TestMerge {
     const merge: string = path.join(TestMerge.root, Resources.mergeFolder);
     await rm(merge, { recursive: true, force: true });
     await mkdir(merge, { recursive: true });
-    const found: number[] = await this.collectAsync(path.resolve(folder), merge);
+    const ran: string[] = [];
+    const found: number[] = await this.collectAsync(path.resolve(folder), merge, ran);
     if (found.length !== parts || found.some((t, i) => t !== i + 1)) {
       console.error(Resources.formatPartsMissing(folder, parts, found));
       return Resources.failureExitCode;
     }
+    await RootTestFiles.checkOnceAsync(TestMerge.root, RepositoryModule.all.map(t => `${t.windowFolder}${Resources.pathSeparator}`), ran);
     const installed: number = existsSync(path.join(TestMerge.root, Resources.vitestScript)) ? Resources.successExitCode : await this.installAsync();
     if (installed !== Resources.successExitCode)
       return installed;
@@ -45,7 +49,7 @@ class TestMerge {
     return await this.runner.runAsync(process.execPath, [Resources.testTimeCheckScript], TestMerge.root);
   }
 
-  private async collectAsync(folder: string, merge: string): Promise<number[]> {
+  private async collectAsync(folder: string, merge: string, ran: string[]): Promise<number[]> {
     const target: string = TestMerge.root.replaceAll(Resources.windowsPathSeparator, Resources.pathSeparator);
     const found: number[] = [];
     for (const entry of await readdir(folder, { withFileTypes: true, recursive: true })) {
@@ -54,11 +58,13 @@ class TestMerge {
         continue;
       const part: string = blob[1] ?? "";
       const rootFile: string = path.join(entry.parentPath, Resources.formatPartRootFile(Number(part)));
-      if (!existsSync(rootFile))
+      const ranFile: string = path.join(entry.parentPath, Resources.formatPartRanFile(Number(part)));
+      if (!existsSync(rootFile) || !existsSync(ranFile))
         continue;
       const source: string = (await readFile(rootFile, Resources.encoding)).trim();
       const text: string = await readFile(path.join(entry.parentPath, entry.name), Resources.encoding);
       await writeFile(path.join(merge, entry.name), TestMerge.moved(text, source, target));
+      ran.push(...(await readFile(ranFile, Resources.encoding)).split(Resources.lineEnd));
       found.push(Number(part));
     }
     return found.sort((a, b) => a - b);

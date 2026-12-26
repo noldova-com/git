@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import type { Writable } from "node:stream";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
+import { RootTestFiles } from "../models/root-test-files.ts";
 import { TestTimes } from "../models/test-times.ts";
 import { TimingSelection } from "../models/timing-selection.ts";
 import { Resources } from "../resources.ts";
@@ -19,6 +20,7 @@ class TestTimeCheck {
   public async runAsync(output: Writable): Promise<void> {
     const root = process.cwd();
     const times = await TestTimes.readAsync(root, Resources.testTimesFile);
+    await RootTestFiles.checkRanAsync(root, times);
     const listed = await TestTimes.readListedAsync(root);
     for (const [file, milliseconds] of times) {
       const allowed = listed.get(file);

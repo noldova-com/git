@@ -245,6 +245,7 @@ export class Resources {
   public static readonly runModes: readonly string[] = ["run", "only"];
   public static readonly moduleEntityType: "module" = "module";
   public static readonly testTimesReporter: readonly string[] = ["--reporter=json", "--outputFile.json=_build/test-times.json"];
+  public static readonly rootTestPatterns: readonly string[] = ["src/*/tests/**/*.test.ts", "scripts/tests/*.test.ts"];
   public static readonly testTimesFile: string = "_build/test-times.json";
   public static readonly slowFilesHeading: string = "### Test files over 1 second";
   public static readonly sectionStart: string = `${Resources.lineEnd}#`;
@@ -727,8 +728,20 @@ export class Resources {
     return `root-${part}.txt`;
   }
 
+  public static formatPartRanFile(part: number): string {
+    return `ran-${part}.txt`;
+  }
+
+  public static formatTestFilesMissing(files: readonly string[]): string {
+    return `The run has no result for these root test files or window suites: ${files.join(", ")}.`;
+  }
+
+  public static formatTestFilesRepeated(files: readonly string[]): string {
+    return `More than one part ran these root test files or window suites: ${files.join(", ")}.`;
+  }
+
   public static formatPartsMissing(folder: string, parts: number, found: readonly number[]): string {
-    return `${folder} holds the blob reports of parts ${found.length === 0 ? "none" : found.join(", ")}, not of each of the ${parts} parts with its root.`;
+    return `${folder} holds the blob reports of parts ${found.length === 0 ? "none" : found.join(", ")}, not of each of the ${parts} parts with its root and the list of what it ran.`;
   }
 
   public static formatUnknownTestOptions(options: readonly string[], unknown: readonly string[]): string {

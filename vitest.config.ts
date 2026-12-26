@@ -8,14 +8,13 @@
 
 import { defineConfig } from "vitest/config";
 
+import { Resources } from "./scripts/resources.ts";
+
 export default defineConfig({
   test: {
     testTimeout: 160_000,
     hookTimeout: 160_000,
-    include: [
-      "src/*/tests/**/*.test.ts",
-      "scripts/tests/*.test.ts"
-    ],
+    include: [...Resources.rootTestPatterns],
     coverage: {
       provider: "v8",
       include: [
