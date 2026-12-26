@@ -1762,6 +1762,28 @@ export declare abstract class GitRepositories {
    * ```
    */
   public abstract readRemoteUserAsync(folder: string, name: string, signal: AbortSignal): Promise<string | null>;
+
+  /**
+   * Reads the messages of the commits a push brought to a remote branch, such as to find the issues they name: those the commit reaches and no other
+   * remote branch of the repository does, newest first, at most 100.
+   * It reads what the repository already knows of its remotes and asks no host, so a commit that is on another remote branch too, such as after a merge, is left out.
+   * @param folder The folder; absolute, at most 4096 characters, untrusted.
+   * @param remote The remote's name, such as `origin`.
+   * @param branch The branch's name on that remote, without the remote's name.
+   * @param commit The pushed commit, as a full object id.
+   * @param signal Stops the read, which then rejects with the signal's reason.
+   * @returns The whole messages, untrusted, with their line ends as written; past 1 MiB of them the rest is left out.
+   * @throws {MethodFailureException} As {@link readStatusAsync} does; a commit the repository doesn't hold fails as `Unavailable`.
+   * @example
+   * ```ts
+   * import type { GitRepositories } from "@noldova/git.protocol";
+   *
+   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string): Promise<readonly string[]> {
+   *   return repositories.readPushedMessagesAsync(folder, "origin", branch, commit, new AbortController().signal);
+   * }
+   * ```
+   */
+  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[]>;
 }
 
 /**

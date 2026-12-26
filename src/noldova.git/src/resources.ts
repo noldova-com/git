@@ -688,6 +688,10 @@ export class Resources {
     new OperationHead("REVERT_HEAD", OperationKind.Revert)];
   public static readonly logArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%H%x00%P%x00%an%x00%aI%x00%at%x00%s"];
   public static readonly logCommand: string = "log";
+  public static readonly pushedMessagesLimit: number = 100;
+  public static readonly pushedMessagesOutputBytes: number = 1024 * 1024;
+  public static readonly pushedMessagesArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%B",
+    Resources.formatMaxCount(Resources.pushedMessagesLimit)];
   public static readonly cherryPickCommand: string = "cherry-pick";
   public static readonly branchCommand: string = "branch";
   public static readonly createBranchAtArguments: readonly string[] = ["branch", "--no-track"];
@@ -1473,6 +1477,10 @@ export class Resources {
 
   public static formatSkip(count: number): string {
     return `--skip=${count}`;
+  }
+
+  public static formatOtherRemoteBranches(remote: string, branch: string): readonly string[] {
+    return ["--not", `--exclude=${remote}/${branch}`, `--exclude=${remote}/${Resources.headRevision}`, "--remotes", "--not"];
   }
 
   public static formatMaxCount(count: number): string {

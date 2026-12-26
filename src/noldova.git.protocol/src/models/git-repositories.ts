@@ -15,4 +15,6 @@ export abstract class GitRepositories {
   public abstract readRemoteAsync(folder: string, name: string, signal: AbortSignal): Promise<GitRemote | null>;
 
   public abstract readRemoteUserAsync(folder: string, name: string, signal: AbortSignal): Promise<string | null>;
+
+  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[]>;
 }

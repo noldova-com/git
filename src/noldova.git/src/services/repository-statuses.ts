@@ -11,6 +11,7 @@ import { GitFolderParams, type GitRemote, GitRepositories, type GitStatus } from
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { KeyQueue } from "./key-queue.ts";
 import { MethodFailures } from "./method-failures.ts";
+import type { PushedMessagesReader } from "./pushed-messages.reader.ts";
 import type { RemoteReader } from "./remote.reader.ts";
 import type { RepositoryReader } from "./repository.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
@@ -19,13 +20,15 @@ export class RepositoryStatuses extends GitRepositories {
   private readonly repositories: RepositoryReader;
   private readonly statuses: StatusReader;
   private readonly remotes: RemoteReader;
+  private readonly messages: PushedMessagesReader;
   private readonly reads: KeyQueue;
 
-  public constructor(repositories: RepositoryReader, statuses: StatusReader, remotes: RemoteReader, reads: KeyQueue) {
+  public constructor(repositories: RepositoryReader, statuses: StatusReader, remotes: RemoteReader, messages: PushedMessagesReader, reads: KeyQueue) {
     super();
     this.repositories = repositories;
     this.statuses = statuses;
     this.remotes = remotes;
+    this.messages = messages;
     this.reads = reads;
   }
 
@@ -54,6 +57,16 @@ export class RepositoryStatuses extends GitRepositories {
       const params = new GitFolderParams(folder);
       const folders: RepositoryFolders = await this.repositories.readAsync(params.folder);
       return await this.reads.runAsync(folders.top, () => this.remotes.readNamedUserAsync(folders.top, name, signal));
+    } catch (error) {
+      throw MethodFailures.toMethodFailure(error);
+    }
+  }
+
+  public async readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[]> {
+    try {
+      const params = new GitFolderParams(folder);
+      const folders: RepositoryFolders = await this.repositories.readAsync(params.folder);
+      return await this.reads.runAsync(folders.top, () => this.messages.readAsync(folders.top, remote, branch, commit, signal));
     } catch (error) {
       throw MethodFailures.toMethodFailure(error);
     }

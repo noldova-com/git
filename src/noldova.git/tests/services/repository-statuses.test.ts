@@ -18,6 +18,7 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { KeyQueue } from "../../src/services/key-queue.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { PushedMessagesReader } from "../../src/services/pushed-messages.reader.ts";
 import { RemoteReader } from "../../src/services/remote.reader.ts";
 import { RepositoryStatuses } from "../../src/services/repository-statuses.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -51,7 +52,8 @@ describe("RepositoryStatuses", () => {
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     const runner = new ProgramRunner(supervisor.context);
-    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner, AppDatabases.none), new RemoteReader(runner), new KeyQueue());
+    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner, AppDatabases.none), new RemoteReader(runner),
+      new PushedMessagesReader(runner), new KeyQueue());
   });
 
   afterEach(async () => {
@@ -97,5 +99,51 @@ describe("RepositoryStatuses", () => {
       ["kim", null]);
     await assert.rejects(statuses.readRemoteUserAsync("relative", "origin", signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     await assert.rejects(statuses.readRemoteUserAsync(repository.home, "origin", signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));
+  });
+
+  const commitAsync = async (message: string): Promise<string> => {
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", message]);
+    return (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+  };
+
+  test("reads the whole messages of the commits a push brought, newest first, without those another remote branch has", async () => {
+    const start = await commitAsync("On main #1");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+    await repository.runGitAsync(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    const other = await commitAsync("On another branch #2");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/other/fix", other]);
+    await commitAsync("First\n\nCloses #3.");
+    const pushed = await commitAsync("Second #4");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/fix", pushed]);
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), ["Second #4\n", "First\n\nCloses #3.\n"]);
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "other/fix", other, signal), []);
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", pushed]);
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), []);
+  });
+
+  test("reads at most 100 pushed messages, and those of the default branch too", async () => {
+    await repository.runGitAsync(["fast-import", "--quiet"], Array.from({ length: 101 }, (_, index) =>
+      `commit refs/heads/many\ncommitter Kim <kim@example.invalid> ${1_800_000_000 + index} +0000\ndata ${`Change ${index}`.length}\nChange ${index}\n`).join(""));
+    const pushed = (await repository.runGitAsync(["rev-parse", "many"])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/many", pushed]);
+    await repository.runGitAsync(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/many"]);
+
+    const messages = await statuses.readPushedMessagesAsync(repository.folder, "origin", "many", pushed, signal);
+
+    assert.deepEqual([messages.length, messages[0]?.trim(), messages.at(-1)?.trim()], [100, "Change 100", "Change 1"]);
+  });
+
+  test("leaves out the messages past what it reads at once", async () => {
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const pushed = await commitAsync("Last");
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "main", pushed, signal), ["Last\n"]);
+  });
+
+  test("fails to read the messages of a commit the repository doesn't hold, or in a folder that isn't in a repository", async () => {
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+    await assert.rejects(statuses.readPushedMessagesAsync("relative", "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.home, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));
   });
 });

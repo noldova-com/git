@@ -32,6 +32,11 @@ class ProbeRepositories extends GitRepositories {
     this.asked.push(`${folder} ${name} user`);
     return await Promise.resolve(name === "origin" ? "kim" : null);
   }
+
+  public override async readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, _signal: AbortSignal): Promise<readonly string[]> {
+    this.asked.push(`${folder} ${remote}/${branch} ${commit}`);
+    return await Promise.resolve(["Fix #12"]);
+  }
 }
 
 describe("GitRepositories", () => {
@@ -44,9 +49,11 @@ describe("GitRepositories", () => {
     const missing = await repositories.readRemoteAsync("/work/repo", "backup", signal);
     const user = await repositories.readRemoteUserAsync("/work/repo", "origin", signal);
     const noUser = await repositories.readRemoteUserAsync("/work/repo", "backup", signal);
+    const messages = await repositories.readPushedMessagesAsync("/work/repo", "origin", "fix-12", "f1", signal);
 
     assert.ok(repositories instanceof ProbeRepositories);
-    assert.deepEqual([status.branch, origin?.path, missing, user, noUser, repositories.asked], ["main", "team/repo", null, "kim", null,
-      ["/work/repo", "/work/repo origin", "/work/repo backup", "/work/repo origin user", "/work/repo backup user"]]);
+    assert.deepEqual([status.branch, origin?.path, missing, user, noUser, messages, repositories.asked], ["main", "team/repo", null, "kim", null, ["Fix #12"],
+      ["/work/repo", "/work/repo origin", "/work/repo backup", "/work/repo origin user", "/work/repo backup user",
+        "/work/repo origin/fix-12 f1"]]);
   });
 });
