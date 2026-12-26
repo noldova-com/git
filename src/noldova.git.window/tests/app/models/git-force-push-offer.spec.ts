@@ -17,7 +17,7 @@ describe("GitForcePushOffer", () => {
 
   it("offers to replace the upstream's commit the status shows while the upstream is ahead, for the folder the status was read in", () => {
     expect(GitForcePushOffer.of(GitFixtures.folder, GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id))))
-      .toEqual(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id));
+      .toEqual(new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f1"));
   });
 
   it("offers nothing without a status, a branch, an upstream ahead or the upstream's commit", () => {
@@ -30,14 +30,29 @@ describe("GitForcePushOffer", () => {
     ]).toEqual([null, null, null, null, null]);
   });
 
-  it("writes its folder, branch, upstream and leased commit as a command's arguments and reads them back", () => {
-    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "feature/kit", "origin/feature/kit", id);
-
-    expect([offer.toJson(), GitForcePushOffer.fromJson(offer.toJson())])
-      .toEqual([{ folder: GitFixtures.folder, branch: "feature/kit", upstream: "origin/feature/kit", expected: id }, offer]);
+  it("matches only the same folder, branch, local and remote commits, upstream and confirmed status", () => {
+    const upstream = new StatusUpstream("origin/main", 1, 2, false, id);
+    const status = GitFixtures.status([], upstream);
+    const offer = GitForcePushOffer.of(GitFixtures.folder, status);
+    expect(offer?.matches(GitFixtures.folder, status)).toBe(true);
+    expect(offer?.matches("/other", status)).toBe(false);
+    for (const changed of [
+      null, GitFixtures.status([], upstream, { branch: "other" }), GitFixtures.status([], upstream, { head: id }),
+      GitFixtures.status([], upstream, { fingerprint: "other" }), GitFixtures.status([], new StatusUpstream("other/main", 1, 2, false, id)),
+      GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, status.head))
+    ])
+      expect(offer?.matches(GitFixtures.folder, changed)).toBe(false);
+    expect(GitForcePushOffer.of(GitFixtures.folder, GitFixtures.status([], upstream, { head: null }))).toBeNull();
   });
 
-  it("refuses to read arguments that are missing or lack any of the four texts", () => {
+  it("writes its folder, branch, upstream and leased commit as a command's arguments and reads them back", () => {
+    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "feature/kit", "origin/feature/kit", id, "0123456789abcdef0123456789abcdef01234567", "f1");
+
+    expect([offer.toJson(), GitForcePushOffer.fromJson(offer.toJson())])
+      .toEqual([{ folder: GitFixtures.folder, branch: "feature/kit", upstream: "origin/feature/kit", expected: id, head: "0123456789abcdef0123456789abcdef01234567", basedOn: "f1" }, offer]);
+  });
+
+  it("refuses to read arguments that are missing or lack any required text", () => {
     expect(() => GitForcePushOffer.fromJson(null)).toThrow();
     expect(() => GitForcePushOffer.fromJson({ folder: GitFixtures.folder, branch: "main", upstream: "origin/main" })).toThrow();
   });
