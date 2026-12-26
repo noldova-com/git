@@ -120,6 +120,9 @@ export class GitDiffDocumentComponent {
   private readonly editor: Signal<DiffEditorComponent | undefined> = viewChild(DiffEditorComponent);
   private readonly editorElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild(DiffEditorComponent, { read: ElementRef });
   private readonly pictureElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("pictureHost");
+  private readonly barPictureElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("barPictureHost");
+  private readonly headElement: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
+  private readonly countElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("count");
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
     if (Object.isUndefined(editor) || this.view()?.isCompared() !== true)
@@ -153,8 +156,9 @@ export class GitDiffDocumentComponent {
     });
     effect(() => {
       const host: ElementRef<HTMLElement> | undefined = this.pictureElement();
-      if (!Object.isUndefined(host))
-        this.picture()?.showIn(host.nativeElement);
+      const bar: ElementRef<HTMLElement> | undefined = this.barPictureElement();
+      if (!Object.isUndefined(host) && !Object.isUndefined(bar))
+        this.picture()?.showIn(host.nativeElement, bar.nativeElement);
     });
     const folder: Signal<string> = computed(() => this.target().folder);
     const destroy: DestroyRef = inject(DestroyRef);
@@ -167,15 +171,23 @@ export class GitDiffDocumentComponent {
   }
 
   protected previous(): void {
-    this.editor()?.previousChange();
+    if (this.isShown())
+      this.editor()?.previousChange();
   }
 
   protected next(): void {
-    this.editor()?.nextChange();
+    if (this.isShown())
+      this.editor()?.nextChange();
+  }
+
+  protected toggleWrap(): void {
+    if (this.isShown())
+      this.wrap.toggle();
   }
 
   protected stageFile(): void {
-    void this.stageFileAsync(this.target());
+    if (this.isShown())
+      void this.stageFileAsync(this.target());
   }
 
   protected openFile(): void {
@@ -183,7 +195,8 @@ export class GitDiffDocumentComponent {
   }
 
   protected discardFile(): void {
-    void this.discardFileAsync(this.target());
+    if (this.isShown())
+      void this.discardFileAsync(this.target());
   }
 
   protected act(view: GitDiffView, event: DiffActionEvent): void {
@@ -203,8 +216,13 @@ export class GitDiffDocumentComponent {
     void this.readAsync(this.target(), true);
   }
 
-  private showsNote(): boolean {
+  protected showsNote(): boolean {
     return this.binary() || !Object.isNull(this.readFailure());
+  }
+
+  // Not while the last file's diff and bar are still in view, when a press would go to a file the person can't see yet.
+  private isShown(): boolean {
+    return Object.isNull(this.picture());
   }
 
   private pictureOf(): GitDiffPicture | null {
@@ -215,7 +233,7 @@ export class GitDiffDocumentComponent {
     if (!Object.isNull(picture))
       return picture.renewed();
 
-    return Object.isUndefined(editor) ? null : GitDiffPicture.of(editor.nativeElement);
+    return Object.isUndefined(editor) ? null : GitDiffPicture.of(editor.nativeElement, this.headElement().nativeElement);
   }
 
   private keepPlace(): void {
@@ -248,10 +266,14 @@ export class GitDiffDocumentComponent {
 
   private releaseIfDrawn(): void {
     const editor: ElementRef<HTMLElement> | undefined = this.editorElement();
-    if (Object.isUndefined(editor) || !GitDiffPicture.isDrawn(editor.nativeElement))
+    const picture: GitDiffPicture | null = this.picture();
+    if (Object.isUndefined(editor) || Object.isNull(picture) || !GitDiffPicture.isDrawn(editor.nativeElement))
+      return;
+    // The bar has its count once the texts are compared, so both change with the diff in one frame, unless that takes too long.
+    if (Object.isUndefined(this.countElement()) && !picture.isOver)
       return;
     this.endWatch();
-    this.picture()?.remove();
+    picture.remove();
     this.picture.set(null);
   }
 

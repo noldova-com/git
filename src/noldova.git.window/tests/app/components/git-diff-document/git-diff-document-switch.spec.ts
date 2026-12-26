@@ -41,7 +41,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       const status: GitStatus = GitFixtures.status(["a", "b", "c"].map(t => GitFixtures.entry(`${t}.txt`, FileState.Unmodified, FileState.Modified)));
       this.context.answer("requestAsync", async (method, params) => method === "git.fileTexts"
         ? await this.answerOfAsync(GitFileTextsParams.fromJson(params).path)
-        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson() }, method));
+        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson(), "git.stage": null }, method));
       this.context.answer("documentGroupOf", () => signal(null));
       this.context.answer("openDocument", (...[, instance]) => this.show(String(instance)));
       GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce,
@@ -84,6 +84,28 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     public seen(): string {
       const lines: readonly Element[] = [".picture", ".stage > .diff"].flatMap(t => [...this.element.querySelectorAll(`${t} .nol-code-editor-line`)]);
       return lines.find(t => t.checkVisibility({ opacityProperty: true }))?.textContent ?? "";
+    }
+
+    // What a person sees of the bar: the file, the count and the buttons that aren't grey.
+    public bar(): string {
+      const head: Element | undefined = [...this.element.querySelectorAll(".head")].find(t => t.checkVisibility({ opacityProperty: true }));
+      const file: string = /[a-c]\.txt/.exec(head?.textContent ?? "")?.[0] ?? "";
+      const enabled: readonly Element[] = [...head?.querySelectorAll(":is(.previous, .next, .wrap, .stage-file):enabled") ?? []];
+      return `${file}, ${head?.querySelector(".count")?.textContent ?? "no count"}, ${enabled.length} buttons`;
+    }
+
+    public press(name: string): void {
+      const button: HTMLButtonElement | null = this.element.querySelector<HTMLButtonElement>(`.head .${name}`);
+      button?.scrollIntoView({ block: "nearest" });
+      const { left, top, width, height } = button?.getBoundingClientRect() ?? new DOMRect();
+      const hit: Element | null = document.elementFromPoint(left + width / 2, top + height / 2);
+      if (Object.isNull(button) || !button.contains(hit))
+        throw new Error(`Another element is over ${name}.`);
+      button.click();
+    }
+
+    public requested(method: string): readonly unknown[] {
+      return this.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
     }
 
     public atTop(): string {
@@ -221,6 +243,67 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     expect(shown.seen()).toBe("b old 0");
   });
 
+  it("changes the bar's file, count and buttons in one step, in the frame that shows the next file's diff", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const frames: Frames = new Frames(shown, () => `${shown.seen().slice(0, 1)}: ${shown.bar()}`);
+
+    shown.open("b");
+    await frames.passAsync(3);
+    shown.answer("b");
+    await Wait.until(() => Object.isNull(shown.picture));
+    await frames.passAsync(3);
+
+    expect(frames.end().filter((t, i, all) => t !== all[i - 1])).toEqual(["a: a.txt, 1 change, 4 buttons", "b: b.txt, 1 change, 4 buttons"]);
+  });
+
+  it("takes no press on the bar's buttons nor on Discard in its menu before the next file is seen, not for it nor for the one that was left", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    shown.open("b");
+    const isHidden: Promise<void> = shown.hideOnceDrawnAsync();
+    shown.answer("b");
+    await isHidden;
+    await Wait.until(() => !Object.isNull(shown.element.querySelector(".bar > .head .stage-file:enabled")));
+    const wrap: HTMLElement | null = shown.element.querySelector(".bar > .head .wrap");
+    const wrapped: string | null | undefined = wrap?.getAttribute("aria-pressed");
+    const place: string = shown.atTop();
+
+    for (const name of ["next", "previous", "wrap", "stage-file", "more"])
+      shown.press(name);
+    const discard = (): HTMLElement | null => document.querySelector<HTMLElement>("button[nol-menu-item][data-action=discard]");
+    await Wait.until(() => !Object.isNull(discard()));
+    discard()?.click();
+    await new Frames(shown).passAsync(3);
+
+    expect([shown.requested("git.stage"), document.querySelector("nol-git-discard-dialog"), wrap?.getAttribute("aria-pressed"), shown.atTop(), shown.bar()])
+      .toEqual([[], null, wrapped, place, "a.txt, 1 change, 4 buttons"]);
+
+    shown.unhide();
+    await Wait.until(() => Object.isNull(shown.picture));
+    shown.press("stage-file");
+    await Wait.until(() => shown.requested("git.stage").length === 1);
+    expect(JSON.stringify(shown.requested("git.stage"))).toContain("b.txt");
+  });
+
+  it("shows a bar that waits, its buttons where they stay once the count comes, when the next file isn't read within the moment", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const placesOf = (): readonly number[] => [".previous", ".next", ".wrap", ".stage-file", ".more"]
+      .map(t => shown.element.querySelector(`.bar > .head ${t}`)?.getBoundingClientRect().left ?? 0);
+
+    shown.open("b");
+    vi.advanceTimersByTime(250);
+    await Wait.until(() => Object.isNull(shown.picture));
+    const waiting: string = shown.bar();
+    const places: readonly number[] = placesOf();
+    shown.answer("b");
+    await Wait.until(() => shown.bar() === "b.txt, 1 change, 4 buttons");
+
+    expect(waiting).toBe("b.txt, no count, 0 buttons");
+    expect(placesOf()).toEqual(places);
+  });
+
   it("keeps the last file's diff when the next one's lines are hidden again in the frame that drew them, until they are seen", async () => {
     const shown: Window = new Window();
     await shown.openDrawnAsync("a");
@@ -346,16 +429,21 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     expect(shown.atTop()).toBe("a old 60|a new 60");
   });
 
-  it("shows a file's changes at its place before the texts are compared, and offers to stage or revert one only once they are", async () => {
+  it("shows a file's changes at its place after a moment when the texts still aren't compared, and offers to stage or revert one only once they are", async () => {
     const runner: GitHeldRunner = new GitHeldRunner();
     const shown: Window = new Window(runner);
     runner.releaseAll();
     await shown.openWithManyChangesAsync();
     await shown.openDrawnAsync("b");
     runner.hold();
+    const frames: Frames = new Frames(shown);
 
     shown.open("a");
-    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+    await Wait.until(() => shown.atTop() !== "");
+    await frames.passAsync(3);
+    expect(new Set(frames.end())).toEqual(new Set(["b"]));
+    vi.advanceTimersByTime(250);
+    await Wait.until(() => Object.isNull(shown.picture));
     const before: readonly unknown[] = [shown.atTop(), shown.actions(), shown.element.querySelector(".count")];
     runner.releaseAll();
     await Wait.until(() => shown.actions() > 0);
