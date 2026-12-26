@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -153,6 +153,26 @@ describe("RepositoryStatuses", () => {
     const pushed = await commitAsync("Last");
 
     assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "main", pushed, signal), ["Last\n"]);
+  });
+
+  test("leaves out the messages of commits another branch got while a cut read was checked", async () => {
+    const other = path.join(repository.folder, ".git", "refs", "remotes", "origin", "other");
+    await mkdir(path.dirname(other), { recursive: true });
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const fetched = await commitAsync("On another branch too #7");
+    const pushed = await commitAsync("Last");
+    const read = (): Promise<readonly string[] | null> => statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal);
+    assert.deepEqual(await read(), ["Last\n", "On another branch too #7\n"]);
+
+    for (const [tip, messages] of [[fetched, ["Last\n"]], [pushed, []]] as const) {
+      await repository.runGitAsync(["update-ref", "-d", "refs/remotes/origin/other"]);
+      await mkdir(path.dirname(other), { recursive: true });
+      runner.finishing = command => {
+        if (command.includes("--format=%H%B"))
+          writeFileSync(other, `${tip}\n`);
+      };
+      assert.deepEqual(await read(), messages);
+    }
   });
 
   test("asks no host for a commit a partial clone doesn't hold", async () => {
