@@ -7,6 +7,8 @@
  */
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
@@ -141,11 +143,48 @@ describe("RepositoryStatuses", () => {
     assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "main", pushed, signal), ["Last\n"]);
   });
 
+  test("asks no host for a commit a partial clone doesn't hold", async () => {
+    const host = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => host.disposeAsync());
+    await host.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "On the host only #9"]);
+    const missing = (await host.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await host.runGitAsync(["config", "uploadpack.allowFilter", "true"]);
+    const asked = path.join(host.folder, "asked.txt");
+    const settings = [["core.repositoryFormatVersion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.url", host.folder],
+      ["remote.origin.promisor", "true"], ["remote.origin.partialCloneFilter", "blob:none"],
+      ["remote.origin.uploadPack", `echo asked >> '${asked.replaceAll("\\", "/")}'; git-upload-pack`]];
+    for (const setting of settings)
+      await repository.runGitAsync(["config", ...setting]);
+
+    assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", missing, signal), null);
+    assert.equal(existsSync(asked), false);
+    assert.equal((await repository.runGitAsync(["cat-file", "-t", missing])).trim(), "commit");
+    assert.equal(existsSync(asked), true);
+  });
+
+  test("reads the pushed commit itself, not one that replaces it here nor a file of its name", async () => {
+    const pushed = await commitAsync("Pushed #5");
+    const other = await commitAsync("Never pushed #6");
+    await repository.runGitAsync(["replace", pushed, other]);
+    await repository.writeAsync(pushed, "a file");
+    const start = (await repository.runGitAsync(["--no-replace-objects", "rev-parse", `${pushed}^`])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), ["Pushed #5\n"]);
+  });
+
+  test("refuses a commit that isn't a full id, and a remote or a branch that isn't a plain name", async () => {
+    const pushed = await commitAsync("Pushed #5");
+    for (const [remote, branch, commit] of [["origin", "fix", "HEAD"], ["origin", "fix", pushed.slice(0, 12)], ["origin", "fix", `${pushed}^`], ["origin", "fix", "--all"],
+      ["origin", "f*", pushed], ["origin", "fi?", pushed], ["origin", "[f]ix", pushed], ["origin", "", pushed], ["*", "fix", pushed], ["", "fix", pushed]])
+      await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, String(remote), String(branch), String(commit), signal),
+        failure(DesktopCode.InvalidParams, FailureCode.Refused));
+  });
+
   test("gives no messages of a commit the repository doesn't hold, and fails when git or the folder does", async () => {
     assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
     const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
-    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
-    await repository.writeAsync(".git/refs/remotes/origin/broken", `${"e".repeat(40)}\n`);
+    await repository.writeAsync(".git/packed-refs", "broken\n");
     await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", start, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
     await assert.rejects(statuses.readPushedMessagesAsync("relative", "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     await assert.rejects(statuses.readPushedMessagesAsync(repository.home, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));

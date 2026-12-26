@@ -690,8 +690,12 @@ export class Resources {
   public static readonly logCommand: string = "log";
   public static readonly pushedMessagesLimit: number = 100;
   public static readonly pushedMessagesOutputBytes: number = 1024 * 1024;
-  public static readonly pushedMessagesArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%B",
+  // Unlike log, rev-list with --missing never fetches a missing object from the host of a partial clone, also in git 2.39.
+  public static readonly heldObjectsArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=allow-any", "--ignore-missing"];
+  public static readonly pushedMessagesArguments: readonly string[] = [...Resources.heldObjectsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%B%x00",
     Resources.formatMaxCount(Resources.pushedMessagesLimit)];
+  public static readonly heldCommitArguments: readonly string[] = [...Resources.heldObjectsArguments, "--no-walk", "--stdin"];
+  public static readonly pushedMessageEnd: string = "\0\n";
   public static readonly cherryPickCommand: string = "cherry-pick";
   public static readonly branchCommand: string = "branch";
   public static readonly createBranchAtArguments: readonly string[] = ["branch", "--no-track"];
@@ -1479,8 +1483,8 @@ export class Resources {
     return `--skip=${count}`;
   }
 
-  public static formatOtherRemoteBranches(remote: string, branch: string): readonly string[] {
-    return ["--not", `--exclude=${remote}/${branch}`, `--exclude=${remote}/${Resources.headRevision}`, "--remotes", "--not"];
+  public static formatOtherRemoteBranches(remote: string, remoteBranch: string): readonly string[] {
+    return ["--not", `--exclude=${remoteBranch}`, `--exclude=${remote}/${Resources.headRevision}`, "--remotes", "--not"];
   }
 
   public static formatMaxCount(count: number): string {

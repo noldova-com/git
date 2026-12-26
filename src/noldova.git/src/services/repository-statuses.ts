@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { GitFolderParams, type GitRemote, GitRepositories, type GitStatus } from "@noldova/git.protocol";
+import { GitBranchParams, GitCommitDetailParams, GitFolderParams, type GitRemote, GitRepositories, type GitStatus } from "@noldova/git.protocol";
 
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { KeyQueue } from "./key-queue.ts";
@@ -64,9 +64,10 @@ export class RepositoryStatuses extends GitRepositories {
 
   public async readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null> {
     try {
-      const params = new GitFolderParams(folder);
-      const folders: RepositoryFolders = await this.repositories.readAsync(params.folder);
-      return await this.reads.runAsync(folders.top, () => this.messages.readAsync(folders.top, remote, branch, commit, signal));
+      const { id } = new GitCommitDetailParams(folder, commit);
+      const { name } = new GitBranchParams(folder, `${remote}/${branch}`, id);
+      const folders: RepositoryFolders = await this.repositories.readAsync(folder);
+      return await this.reads.runAsync(folders.top, () => this.messages.readAsync(folders.top, remote, name, id, signal));
     } catch (error) {
       throw MethodFailures.toMethodFailure(error);
     }

@@ -23,16 +23,19 @@ export class PushedMessagesReader {
     this.runner = runner;
   }
 
-  public async readAsync(top: string, remote: string, branch: string, commit: string, signal?: AbortSignal): Promise<readonly string[] | null> {
-    const gitArguments = new GitArguments([...Resources.pushedMessagesArguments, ...Resources.formatOtherRemoteBranches(remote, branch)], [commit]);
+  public async readAsync(top: string, remote: string, remoteBranch: string, commit: string, signal?: AbortSignal): Promise<readonly string[] | null> {
+    const gitArguments = new GitArguments([...Resources.pushedMessagesArguments, ...Resources.formatOtherRemoteBranches(remote, remoteBranch)],
+      [commit, Resources.endOfRevisions]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushedMessagesReader.LIMITS, signal));
-    if (result.exit.code !== 0 && !result.isTruncated) {
-      const reading = new GitArguments(Resources.readCommitArguments, [`${commit}${Resources.commitPeel}`]);
-      const held = await this.runner.runAsync(ProgramRun.readGit(reading, top, PushedMessagesReader.LIMITS, signal));
-      if (held.exit.code === Resources.revisionMissingExitCode)
-        return null;
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    }
-    return result.output.toString(Resources.utf8Encoding).split(Resources.recordSeparator).slice(0, -1);
+    if (result.exit.code !== 0 && !result.isTruncated)
+      throw new GitFailedException(Resources.revListCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    const messages = result.output.toString(Resources.utf8Encoding).split(Resources.pushedMessageEnd).slice(0, -1);
+    return messages.length > 0 || await this.isHeldAsync(top, commit, signal) ? messages : null;
+  }
+
+  private async isHeldAsync(top: string, commit: string, signal?: AbortSignal): Promise<boolean> {
+    const run = ProgramRun.readGit(new GitArguments(Resources.heldCommitArguments), top, PushedMessagesReader.LIMITS, signal);
+    const result = await this.runner.runAsync(run.withInput(Buffer.from(`${commit}\n`, Resources.utf8Encoding)));
+    return result.output.length > 0;
   }
 }

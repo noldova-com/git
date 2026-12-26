@@ -1710,7 +1710,7 @@ export declare abstract class GitRepositories {
    * @param signal Stops the read, which then rejects with the signal's reason.
    * @returns The status of the folder's worktree.
    * @throws {MethodFailureException} As `git.status` answers: refused parameters as `InvalidParams`, a folder outside a repository as
-   * `NotFound`, a missing or older git as `Unavailable` and any other failure of git as `Internal`, each with a `GitFailure` in its details;
+   * `NotFound`, a missing, older or failing git as `Unavailable` and any other failure as `Internal`, each with a `GitFailure` in its details;
    * it comes from `@noldova/desktop.runtime`.
    * @example
    * ```ts
@@ -1773,8 +1773,9 @@ export declare abstract class GitRepositories {
    * @param commit The pushed commit, as a full object id.
    * @param signal Stops the read, which then rejects with the signal's reason.
    * @returns The whole messages, untrusted, with their line ends as written, past 1 MiB of them without the rest; or `null` when the repository
-   * doesn't hold the commit, such as after git cleaned it up.
-   * @throws {MethodFailureException} As {@link readStatusAsync} does.
+   * doesn't hold the commit, such as after git cleaned it up or in a partial clone, for which no host is asked.
+   * @throws {MethodFailureException} As {@link readStatusAsync} does; a commit that isn't a full object id, or a remote or branch that isn't a plain
+   * name, such as a pattern, is refused as `InvalidParams`.
    * @example
    * ```ts
    * import type { GitRepositories } from "@noldova/git.protocol";
