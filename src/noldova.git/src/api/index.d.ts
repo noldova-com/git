@@ -39,9 +39,11 @@ export declare class RuntimePart implements IRuntimePart {
    * While a window watches a folder, it hears `git.changed` each time the status of the folder's repository moves, and once after its first read;
    * a closed window or connection drops its watches, and deactivating stops every watch and withdraws the tools.
    * Each write is a person's own click: it answers `Unauthorized` to any caller but the app's main process acting for a window, and never asks.
-   * It runs on the status its `basedOn` fingerprint names, one write at a time per repository, and answers `null`; a status that moved since fails as
-   * `Conflict` with the `Stale` code, a write the status can't take fails with its Git code, and a write cancelled or out of time after git
-   * started fails with `OutcomeUnknown`. A push sends only the current branch, to its upstream or under its own name, never forced.
+   * It runs on the status its `basedOn` fingerprint names, one write at a time per repository.
+   * A write answers `null`, except that `git.commit` and `git.amend` return the recorded commit id when the runtime can confirm it.
+   * A status that moved since fails as `Conflict` with the `Stale` code. A write the status can't take fails with its Git code.
+   * A write cancelled or out of time after git started fails with `OutcomeUnknown`.
+   * `git.push` sends only the current branch, to its upstream or under its own name. Only `git.forcePush` can replace a remote tip, with a lease.
    *
    * @param context The runtime's context for this part, which the part keeps until it deactivates.
    * @returns A promise that resolves once the part is active; it rejects, leaving the part inactive, when the module's `worktrees` table can't be read or when Noldova Desktop refuses to register one of its methods or tools.

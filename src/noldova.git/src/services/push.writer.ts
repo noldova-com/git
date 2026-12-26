@@ -22,6 +22,7 @@ import { PushNoRemoteException } from "../exceptions/push-no-remote.exception.ts
 import { PushRemoteAheadException } from "../exceptions/push-remote-ahead.exception.ts";
 import { PushRejectedException } from "../exceptions/push-rejected.exception.ts";
 import { PushUpstreamMismatchException } from "../exceptions/push-upstream-mismatch.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { UpstreamNotSetException } from "../exceptions/upstream-not-set.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
@@ -70,6 +71,8 @@ export class PushWriter implements IGitWrite {
         throw new ForcePushNoUpstreamException();
       return;
     }
+    if (!Object.isNull(this.expected) && tracked.id !== this.expected)
+      throw new StatusMovedException();
     if (tracked.behind > 0 && Object.isNull(this.expected))
       throw new PushBehindException();
     if (tracked.ahead === 0)

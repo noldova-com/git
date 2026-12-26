@@ -29,6 +29,7 @@ import { GitRunningUndo } from "../models/git-running-undo.ts";
 import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
+import { GitWorkspaceOverview } from "../models/git-workspace-overview.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitDrafts } from "./git-commit-drafts.ts";
@@ -455,6 +456,8 @@ export class GitViewStateService {
 
   // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does.
   public async offerForcePushAsync(offer: GitForcePushOffer): Promise<void> {
+    if (!offer.matches(this.folder(), this.status()))
+      return this.notices.warnAsync(Resources.forcePushLabel, Resources.pushMovedMessage);
     const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
     dialog.componentRef?.setInput("offer", offer);
     const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));
@@ -487,8 +490,12 @@ export class GitViewStateService {
       await this.createBranchAsync(name);
   }
 
-  public forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
-    return this.writeAsync(Resources.forcePushLabel, (folder, basedOn) => this.client.forcePushAsync(folder, offer.expected, basedOn));
+  public async forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
+    if (!offer.matches(this.folder(), this.status())) {
+      await this.notices.warnAsync(Resources.forcePushLabel, Resources.pushMovedMessage);
+      return false;
+    }
+    return this.writeAsync(Resources.forcePushLabel, () => this.client.forcePushAsync(offer.folder, offer.expected, offer.basedOn), true);
   }
 
   public createBranchAtAsync(name: string, id: string): Promise<boolean> {
@@ -552,7 +559,13 @@ export class GitViewStateService {
   }
 
   // A commit the runtime refuses as Stale says so once the view has read the status again, keeping the message, so the person checks what moved first.
-  public async commitAsync(message: string): Promise<boolean> {
+  public commitAsync(message: string): Promise<boolean> {
+    return this.saveCommitAsync(message, false);
+  }
+
+  private async saveCommitAsync(message: string, pushes: boolean): Promise<boolean> {
+    const before = this.status();
+    let head: string | null = null;
     const opened: number = this.opened;
     const from: string | null = this.folder();
     const amending: boolean = this.amending();
@@ -560,7 +573,7 @@ export class GitViewStateService {
     let isMoved: boolean = false;
     const committed: boolean = await this.writeAsync(action, async (folder, basedOn) => {
       try {
-        await (amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
+        head = await (amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
       }
       catch (error) {
         isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
@@ -575,12 +588,22 @@ export class GitViewStateService {
     if (isSameOpen)
       this.amending.set(false);
     this.dropCommitted(from, message, isSameOpen);
-    return isSameOpen && this.folder() === from;
+    if (!isSameOpen || this.folder() !== from)
+      return false;
+    if (pushes) {
+      const after = this.status();
+      if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
+        || head === before.head || after?.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
+        || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
+        await this.notices.warnAsync(Resources.pushLabel, Resources.pushMovedMessage);
+      else
+        await this.pushAsync();
+    }
+    return true;
   }
 
   public async commitAndPushAsync(message: string): Promise<void> {
-    if (await this.commitAsync(message))
-      await this.pushAsync();
+    await this.saveCommitAsync(message, true);
   }
 
   public typeMessage(message: string): void {

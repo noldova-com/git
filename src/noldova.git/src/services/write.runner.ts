@@ -58,7 +58,7 @@ export class WriteRunner {
     this.vouchAsync = vouchAsync;
   }
 
-  public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal, recorded?: (after: RefSnapshot, status: GitStatus) => void): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     try {
       await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
@@ -72,7 +72,7 @@ export class WriteRunner {
         this.onWriting(folders.top);
         try {
           await write.runAsync(folders, status, stoppable);
-          await this.recordAsync(folders, write, before);
+          await this.recordAsync(folders, write, before, after => recorded?.(after, status));
         } catch (error) {
           if (error instanceof UndoSettingsKeptException || write.hasWritten === true)
             await this.recordAsync(folders, write, before);
@@ -111,7 +111,7 @@ export class WriteRunner {
     }));
   }
 
-  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot): Promise<void> {
+  private async recordAsync(folders: RepositoryFolders, write: IGitWrite, before: RefSnapshot, recorded?: (after: RefSnapshot) => void): Promise<void> {
     let after: RefSnapshot;
     try {
       after = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo));
@@ -121,6 +121,7 @@ export class WriteRunner {
       return;
     }
     this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, write.undo, before, after, write.checkpoint ?? null, write.dropped ?? null);
+    recorded?.(after);
   }
 
   private async askAsync(

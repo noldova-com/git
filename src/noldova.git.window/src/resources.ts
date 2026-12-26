@@ -792,6 +792,9 @@ export class Resources {
   public static readonly forcePushFolderField: string = "folder";
   public static readonly forcePushBranchField: string = "branch";
   public static readonly forcePushUpstreamField: string = "upstream";
+  public static readonly pushMovedMessage: string = "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.";
+  public static readonly forcePushHeadField: string = "head";
+  public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
   public static readonly pushTitle: string = "Git: Push";
   public static readonly pushKey: string = "Mod+P";

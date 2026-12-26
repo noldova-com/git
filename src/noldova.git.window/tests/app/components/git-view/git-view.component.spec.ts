@@ -974,7 +974,7 @@ describe("GitViewComponent", () => {
       "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id)).toJson()
     });
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-force-push-dialog");
-    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id);
+    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f1");
     let offering: Promise<void> = Promise.resolve();
     const askAsync = async (): Promise<string> => {
       offering = view.state.offerForcePushAsync(offer);

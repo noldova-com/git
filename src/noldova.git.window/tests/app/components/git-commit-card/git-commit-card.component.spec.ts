@@ -161,19 +161,24 @@ describe("GitCommitCardComponent", () => {
 
   it("commits and then pushes on Commit and push", async () => {
     const staged = [GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)];
+    const head = "89abcdef0123456789abcdef0123456789abcdef";
+    let status = GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false));
     const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching, "git.commit": null, "git.push": null,
-      "git.status": GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false)).toJson()
+      ...GitFixtures.watching, "git.push": null, "git.status": () => status.toJson(),
+      "git.commit": () => {
+        status = GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false), { head, fingerprint: "f2" });
+        return head;
+      }
     });
     await typeAsync(view, "Fix the view");
     const writes = vi.spyOn(view.state, "commitAndPushAsync");
+    expect(view.texts(".actions .nol-button-label")).toEqual(["Commit and push", "Commit 1 file"]);
     view.find<HTMLButtonElement>(".commit-push").click();
     await writes.mock.results[0]?.value;
     await view.fixture.whenStable();
 
-    expect(view.texts(".actions .nol-button-label")).toEqual(["Commit and push", "Commit 1 file"]);
     expect([view.requested("git.commit"), view.requested("git.push")]).toEqual([
-      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f1" }]
+      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f2" }]
     ]);
   });
 

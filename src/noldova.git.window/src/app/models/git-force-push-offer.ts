@@ -19,32 +19,41 @@ export class GitForcePushOffer {
   public readonly branch: string;
   public readonly upstream: string;
   public readonly expected: string;
+  public readonly head: string;
+  public readonly basedOn: string;
 
-  public constructor(folder: string, branch: string, upstream: string, expected: string) {
+  public constructor(folder: string, branch: string, upstream: string, expected: string, head: string, basedOn: string) {
     this.folder = folder;
     this.branch = branch;
     this.upstream = upstream;
     this.expected = expected;
+    this.head = head;
+    this.basedOn = basedOn;
   }
 
   public static of(folder: string, status: GitStatus | null): GitForcePushOffer | null {
     const upstream = status?.upstream ?? null;
-    if (Object.isNull(status) || Object.isNull(status.branch) || Object.isNull(upstream) || upstream.behind === 0 || Object.isNull(upstream.id))
+    if (Object.isNull(status) || Object.isNull(status.branch) || Object.isNull(status.head) || Object.isNull(upstream) || upstream.behind === 0 || Object.isNull(upstream.id))
       return null;
-    return new GitForcePushOffer(folder, status.branch, upstream.name, upstream.id);
+    return new GitForcePushOffer(folder, status.branch, upstream.name, upstream.id, status.head, status.fingerprint);
   }
 
-  // Throws JsonException for anything but an object with the four texts, as a run of the command without arguments.
+  public matches(folder: string | null, status: GitStatus | null): boolean {
+    return folder === this.folder && status?.branch === this.branch && status.head === this.head && status.fingerprint === this.basedOn
+      && status.upstream?.name === this.upstream && status.upstream.id === this.expected;
+  }
+
   public static fromJson(value: unknown): GitForcePushOffer {
     const reader: JsonReader = JsonReader.fromValue(value);
     return new GitForcePushOffer(reader.readString(Resources.forcePushFolderField), reader.readString(Resources.forcePushBranchField),
-      reader.readString(Resources.forcePushUpstreamField), reader.readString(Resources.forcePushExpectedField));
+      reader.readString(Resources.forcePushUpstreamField), reader.readString(Resources.forcePushExpectedField),
+      reader.readString(Resources.forcePushHeadField), reader.readString(Resources.forcePushBasedOnField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.forcePushFolderField]: this.folder, [Resources.forcePushBranchField]: this.branch, [Resources.forcePushUpstreamField]: this.upstream,
-      [Resources.forcePushExpectedField]: this.expected
+      [Resources.forcePushExpectedField]: this.expected, [Resources.forcePushHeadField]: this.head, [Resources.forcePushBasedOnField]: this.basedOn
     };
   }
 }

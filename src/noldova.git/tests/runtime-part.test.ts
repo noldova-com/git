@@ -653,6 +653,41 @@ describe("RuntimePart", () => {
       return await handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window));
     };
     const basedOnAsync = async (): Promise<string> => GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).fingerprint;
+
+    it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
+      const folder = repository.folder;
+      const hook = path.join(repository.gitFolder, "hooks", "post-commit");
+      await writeFile(hook, "#!/bin/sh\ngit switch --quiet -c other\n");
+      await chmod(hook, 0o755);
+      await repository.writeAsync("a.txt", "changed\n");
+      await writeAsync(GitNames.stageMethod, { folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
+
+      const answer = await writeAsync(GitNames.commitMethod, { folder, message: "Change a", basedOn: await basedOnAsync() });
+
+      assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "other");
+      assert.equal((await repository.runGitAsync(["rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "main"])).trim());
+      assert.equal(answer, null);
+    });
+
+    it("refuses the old force push after switching branches with identical remote tips and a changed lease on the current branch", async () => {
+      const folder = repository.folder;
+      const remote = path.join(repository.root, "remote.git");
+      await repository.runGitAsync(["clone", "--quiet", "--bare", folder, remote]);
+      await repository.runGitAsync(["remote", "add", "origin", remote]);
+      await repository.runGitAsync(["push", "--quiet", "-u", "origin", "main", "main:refs/heads/other"]);
+      await repository.runGitAsync(["fetch", "--quiet", "origin"]);
+      await repository.runGitAsync(["branch", "--set-upstream-to=origin/main"]);
+      const expected = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await repository.runGitAsync(["commit", "--quiet", "--amend", "--allow-empty", "-m", "Local A"]);
+      const basedOn = await basedOnAsync();
+      await repository.runGitAsync(["switch", "-c", "other", "--track", "origin/other"]);
+      await repository.runGitAsync(["commit", "--quiet", "--amend", "--allow-empty", "-m", "Local B"]);
+      await assert.rejects(writeAsync(GitNames.forcePushMethod, { folder, basedOn, expected }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      const local = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await assert.rejects(writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected: local }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      assert.deepEqual((await repository.runGitAsync(["-C", remote, "rev-parse", "main", "other"])).trim().split("\n"), [expected, expected]);
+    });
+
     const unauthorized = (error: unknown): boolean =>
       error instanceof MethodFailureException && error.failure.code === DesktopCode.Unauthorized
       && error.failure.message === "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
@@ -887,7 +922,8 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.deleteTagMethod, { folder: repository.folder, name: "v1", basedOn: await basedOnAsync() }), null);
       assert.equal(await writeAsync(GitNames.deleteBranchMethod, { folder: repository.folder, name: "renamed", basedOn: await basedOnAsync() }), null);
       assert.equal((await repository.runGitAsync(["for-each-ref", "--format=%(refname)", "refs/tags", "refs/heads/renamed"])).trim(), "");
-      assert.equal(await writeAsync(GitNames.amendMethod, { folder: repository.folder, message: "Change a again", basedOn: await basedOnAsync() }), null);
+      assert.equal(await writeAsync(GitNames.amendMethod, { folder: repository.folder, message: "Change a again", basedOn: await basedOnAsync() }),
+        (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
       assert.deepEqual((await repository.runGitAsync(["log", "-2", "--format=%s"])).trim().split("\n"), ["Change a again", "Revert \"Change a\""]);
     });
 
@@ -985,7 +1021,8 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.unstageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }), null);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
       await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
-      assert.equal(await writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() }), null);
+      assert.equal(await writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() }),
+        (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
       assert.equal((await repository.runGitAsync(["log", "-1", "--format=%s"])).trim(), "Change a");
       assert.equal(await writeAsync(GitNames.createBranchMethod, { folder: repository.folder, name: "feature", basedOn: await basedOnAsync() }), null);
       assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "feature");
