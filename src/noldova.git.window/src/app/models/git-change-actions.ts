@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Signal } from "@angular/core";
 import { DiffAction, type IDiffActions } from "@noldova/code.editor.diff.angular";
 import { type IReadOnlyList, List } from "@noldova/context.collections";
 
@@ -18,19 +17,23 @@ export class GitChangeActions implements IDiffActions {
   public static readonly revert: DiffAction = new DiffAction(Resources.revertChangeAction, Resources.discardIcon, Resources.revertChangeLabel);
 
   private readonly staged: boolean;
-  private readonly canStage: Signal<boolean>;
+  private readonly isCurrent: boolean;
+  private readonly canStage: boolean;
   private readonly canRevert: boolean;
 
-  public constructor(staged: boolean, canStage: Signal<boolean>, canRevert: boolean) {
+  public constructor(staged: boolean, isCurrent: boolean, canStage: boolean, canRevert: boolean) {
     this.staged = staged;
+    this.isCurrent = isCurrent;
     this.canStage = canStage;
     this.canRevert = canRevert;
   }
 
   public actionsOf(): IReadOnlyList<DiffAction> {
+    if (!this.isCurrent)
+      return new List<DiffAction>();
     if (this.staged)
       return new List<DiffAction>([GitChangeActions.unstage]);
 
-    return new List<DiffAction>([...this.canStage() ? [GitChangeActions.stage] : [], ...this.canRevert ? [GitChangeActions.revert] : []]);
+    return new List<DiffAction>([...this.canStage ? [GitChangeActions.stage] : [], ...this.canRevert ? [GitChangeActions.revert] : []]);
   }
 }

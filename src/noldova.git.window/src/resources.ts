@@ -1206,6 +1206,9 @@ export class Resources {
 
   public static readonly diffDocumentName: string = "git.diffDocument";
   public static readonly diffPictureMilliseconds: number = 250;
+  public static readonly diffPlacesKept: number = 50;
+  public static readonly firstMarkFactor: number = 0x01000193;
+  public static readonly secondMarkFactor: number = 0x5bd1e995;
   public static readonly componentStylePattern: RegExp = /_ng(?:host|content)-([\w-]+)/u;
   public static readonly diffFolderField: string = "folder";
   public static readonly diffPathField: string = "path";

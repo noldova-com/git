@@ -10,7 +10,7 @@ import { ApplicationRef, type DebugElement, ErrorHandler, signal, type WritableS
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
-import { DiffSide, type LineChange } from "@noldova/code.editor.diff";
+import { DiffSide, type DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { DiffEditorComponent, DiffEditorRegistries, DiffEditorSettings, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
@@ -23,6 +23,7 @@ import { userEvent } from "vitest/browser";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
+import { GitDiffWhitespace } from "../../../../src/app/services/git-diff-whitespace.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitLanguagesAhead } from "../../../../src/app/services/git-languages-ahead.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
@@ -134,6 +135,10 @@ describe("GitDiffDocumentComponent", () => {
 
     public async pressAsync(label: string): Promise<void> {
       await Wait.until(() => this.actions().includes(label));
+      this.press(label);
+    }
+
+    public press(label: string): void {
       [...this.element.querySelectorAll<HTMLElement>(".nol-code-editor-strip-action")].find(t => t.getAttribute("aria-label") === label)?.click();
     }
   }
@@ -527,6 +532,51 @@ describe("GitDiffDocumentComponent", () => {
     expect([screen.texts(".changed-text"), screen.requested("git.stageChange")]).toEqual([[], [expect.objectContaining(whole)]]);
   });
 
+  it.each([[false, ["Stage this change", "Revert this change"]], [true, ["Unstage this change"]]] as const)(
+    "offers no action on a change while the texts are compared again with another whitespace choice (staged: %s)", async (staged, offered) => {
+      localStorage.removeItem("git.diffShowsWhitespace");
+      onTestFinished(() => localStorage.removeItem("git.diffShowsWhitespace"));
+      const runner: GitHeldRunner = new GitHeldRunner();
+      TestBed.configureTestingModule({ providers: [{ provide: GitDiffDocumentComponent.diffRunner, useValue: runner }] });
+      runner.releaseAll();
+      const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "a\nb\nc\n", "A\n  b\nc\n", false, false).toJson() }, staged);
+      await Wait.until(() => screen.actions().length === offered.length);
+      const before: readonly string[] = screen.actions();
+      runner.hold();
+
+      TestBed.inject(GitDiffWhitespace).toggle();
+      await Wait.until(() => screen.actions().length === 0);
+      runner.releaseAll();
+      await Wait.until(() => screen.actions().length === offered.length);
+
+      expect([before, screen.actions()]).toEqual([offered, offered]);
+    });
+
+  it.each([[false, "Stage this change", "git.stageChange"], [true, "Unstage this change", "git.unstageChange"]] as const)(
+    "takes no press on a change of the earlier comparison while the texts are compared again, and one on the new change (staged: %s)", async (staged, label, method) => {
+      const runner: GitHeldRunner = new GitHeldRunner();
+      TestBed.configureTestingModule({ providers: [{ provide: GitDiffDocumentComponent.diffRunner, useValue: runner }] });
+      runner.releaseAll();
+      const screen: Screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "a\nb\nc\n", "A\n  b\nc\n", false, false).toJson(), [method]: null }, staged);
+      await screen.untilEditorAsync();
+      await Wait.until(() => !Object.isNull(screen.state.status()) && screen.actions().includes(label));
+      const diff: DocumentDiff | undefined = screen.editor()?.diff();
+      if (Object.isUndefined(diff))
+        throw new Error("No diff is shown.");
+      runner.hold();
+
+      diff.showsWhitespaceChanges = true;
+      screen.press(label);
+      await Wait.until(() => screen.actions().length === 0);
+      await Wait.drainedAsync();
+      const early: number = screen.requested(method).length;
+      runner.releaseAll();
+      await screen.pressAsync(label);
+      await Wait.until(() => screen.requested(method).length > 0);
+
+      expect([early, screen.requested(method)]).toEqual([0, [expect.objectContaining({ originalStart: 0, originalEnd: 2, modifiedStart: 0, modifiedEnd: 2 })]]);
+    });
+
   it("stages a change once its pending save lands, naming the lines it has on each side", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"]);
     await screen.untilEditorAsync();
@@ -577,7 +627,7 @@ describe("GitDiffDocumentComponent", () => {
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
-    screen.type("x");
+    await screen.typeAndCompareAsync("x");
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await screen.pressAsync("Stage this change");
     save(GitFixtures.failure(FailureCode.Refused, null, "The file can't be saved."));
@@ -636,7 +686,7 @@ describe("GitDiffDocumentComponent", () => {
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
-    screen.type("x");
+    await screen.typeAndCompareAsync("x");
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await screen.pressAsync("Stage this change");
     onTestFinished(GitFolder.show("/other"));
@@ -657,7 +707,7 @@ describe("GitDiffDocumentComponent", () => {
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
-    screen.type("x");
+    await screen.typeAndCompareAsync("x");
     const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await screen.pressAsync("Stage this change");
     onTestFinished(GitFolder.show("/other"));

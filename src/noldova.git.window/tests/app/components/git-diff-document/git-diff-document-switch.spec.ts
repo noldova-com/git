@@ -8,6 +8,7 @@
 
 import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import type { IBackgroundRunner } from "@noldova/code.editor";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -20,6 +21,8 @@ import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitDiffDocuments } from "../../../../src/app/services/git-diff-documents.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { GitFailingRunner } from "../../../fixtures/git-failing-runner.fixture.ts";
+import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent, from one file to the next", () => {
@@ -30,7 +33,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     private readonly active: WritableSignal<boolean> = signal(true);
     private shown: ComponentFixture<GitDiffDocumentComponent> | null = null;
 
-    public constructor() {
+    public constructor(runner: IBackgroundRunner | null = null) {
       vi.useFakeTimers({ toFake: ["performance"] });
       onTestFinished(() => {
         vi.useRealTimers();
@@ -41,7 +44,8 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
         : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson() }, method));
       this.context.answer("documentGroupOf", () => signal(null));
       this.context.answer("openDocument", (...[, instance]) => this.show(String(instance)));
-      GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce]);
+      GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce,
+        ...Object.isNull(runner) ? [] : [{ provide: GitDiffDocumentComponent.diffRunner, useValue: runner }]]);
       onTestFinished(() => GitFolder.expectNoDocument());
     }
 
@@ -82,6 +86,35 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       return lines.find(t => t.checkVisibility({ opacityProperty: true }))?.textContent ?? "";
     }
 
+    public atTop(): string {
+      return this.scrollers(".stage > .diff").map(t => {
+        const top: number = t.getBoundingClientRect().top;
+        return [...t.querySelectorAll(".nol-code-editor-line")].find(u => Math.abs(u.getBoundingClientRect().top - top) < 1)?.textContent ?? "";
+      }).join("|");
+    }
+
+    public async scrollToLineAsync(line: number): Promise<void> {
+      const height: number = this.element.querySelector(".stage > .diff .nol-code-editor-line")?.getBoundingClientRect().height ?? 0;
+      this.scrollers(".stage > .diff").forEach(t => t.scrollTo(0, line * height));
+      await Wait.until(() => this.atTop().endsWith(` ${line}`));
+    }
+
+    public async openWithManyChangesAsync(): Promise<void> {
+      const linesOf = (side: string): string => Array.from({ length: 200 }, (_, i) => `a ${i % 2 === 0 ? side : "same"} ${i}\n`).join("");
+      this.open("a");
+      this.answerWith("a", new GitFileTexts("a.txt", linesOf("old"), linesOf("new"), false, false));
+      await Wait.until(() => this.atTop() === "a old 0|a new 0" && this.actions() > 0);
+      await this.scrollToLineAsync(60);
+      await Wait.until(() => this.actions() > 0);
+    }
+
+    public async goOutOfViewAsync(): Promise<void> {
+      this.active.set(false);
+      await this.shown?.whenStable();
+      this.element.style.display = "none";
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    }
+
     // Hides the new lines after the document's own callback of the frame, as the editor does when their colors come right then.
     public async hideOnceDrawnAsync(): Promise<void> {
       await new Promise<void>(resolve => {
@@ -96,6 +129,10 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
         };
         requestAnimationFrame(hide);
       });
+    }
+
+    public actions(): number {
+      return this.element.querySelectorAll(".nol-code-editor-strip-action").length;
     }
 
     public unhide(): void {
@@ -136,9 +173,9 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     private readonly seen: string[] = [];
     private isOver: boolean = false;
 
-    public constructor(shown: Window) {
+    public constructor(shown: Window, read: () => string = () => shown.seen().slice(0, 1)) {
       const watch = (): void => {
-        this.seen.push(shown.seen().slice(0, 1));
+        this.seen.push(read());
         if (!this.isOver)
           requestAnimationFrame(watch);
       };
@@ -261,6 +298,83 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     shown.open("c");
 
     expect(shown.picture).toBeNull();
+  });
+
+  it("opens a file's diff again at the line it was left at, on both sides and in every frame", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    await shown.scrollToLineAsync(60);
+    const left: string = shown.atTop();
+    await shown.openDrawnAsync("b");
+    const other: string = shown.atTop();
+    const frames: Frames = new Frames(shown, () => Object.isNull(shown.picture) ? shown.atTop() : "the picture");
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+    await frames.passAsync(5);
+
+    expect([left, other]).toEqual(["a old 60|a new 60", "b old 0|b new 0"]);
+    expect(new Set(frames.end().filter(t => t !== "the picture" && t !== other))).toEqual(new Set([left]));
+  });
+
+  it("opens a file that changed since it was left at the top", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    await shown.scrollToLineAsync(60);
+    await shown.openDrawnAsync("b");
+    const linesOf = (side: string): string => Array.from({ length: 200 }, (_, i) => `a ${side} ${i}\n`).join("");
+    shown.answerWith("a", new GitFileTexts("a.txt", linesOf("old"), linesOf("newer"), false, false));
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+
+    expect(shown.atTop()).toBe("a old 0|a newer 0");
+  });
+
+  it("opens a file's diff at its place when it had gone out of view before it closed", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    await shown.scrollToLineAsync(60);
+    await shown.goOutOfViewAsync();
+    shown.open("b");
+    shown.answer("b");
+    await Wait.until(() => shown.atTop().startsWith("b old 0"));
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+
+    expect(shown.atTop()).toBe("a old 60|a new 60");
+  });
+
+  it("shows a file's changes at its place before the texts are compared, and offers to stage or revert one only once they are", async () => {
+    const runner: GitHeldRunner = new GitHeldRunner();
+    const shown: Window = new Window(runner);
+    runner.releaseAll();
+    await shown.openWithManyChangesAsync();
+    await shown.openDrawnAsync("b");
+    runner.hold();
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+    const before: readonly unknown[] = [shown.atTop(), shown.actions(), shown.element.querySelector(".count")];
+    runner.releaseAll();
+    await Wait.until(() => shown.actions() > 0);
+
+    expect(before).toEqual(["a old 60|a new 60", 0, null]);
+    expect(shown.atTop()).toBe("a old 60|a new 60");
+  });
+
+  it("shows a file at its place when its comparison fails, and offers to stage or revert none of the changes it had", async () => {
+    const runner: GitFailingRunner = new GitFailingRunner();
+    const shown: Window = new Window(runner);
+    await shown.openWithManyChangesAsync();
+    await shown.openDrawnAsync("b");
+    runner.isFailing = true;
+
+    shown.open("a");
+    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "" && !Object.isNull(shown.element.querySelector(".count")));
+
+    expect([shown.atTop(), shown.actions()]).toEqual(["a old 60|a new 60", 0]);
   });
 
   it("keeps nothing when the file already in front is opened again", async () => {

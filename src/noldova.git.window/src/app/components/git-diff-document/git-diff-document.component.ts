@@ -10,7 +10,7 @@ import { Component, computed, DestroyRef, effect, type EffectRef, ElementRef, Er
   signal, untracked, viewChild, type WritableSignal } from "@angular/core";
 import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
 import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
-import { type DiffActionEvent, DiffEditorComponent, DiffLayout } from "@noldova/code.editor.diff.angular";
+import { type DiffActionEvent, DiffEditorComponent, DiffLayout, type DiffPlace } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { FailureCode, FileState, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
@@ -18,10 +18,10 @@ import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent,
   MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitViewPhase } from "../../enums/git-view-phase.ts";
-import { GitChangeActions } from "../../models/git-change-actions.ts";
 import { GitChangeRevert } from "../../models/git-change-revert.ts";
 import { GitDiffPicture } from "../../models/git-diff-picture.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
+import { GitDiffTexts } from "../../models/git-diff-texts.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
 import { Resources } from "../../../resources.ts";
@@ -29,6 +29,7 @@ import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dia
 import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
+import { GitDiffPlaces } from "../../services/git-diff-places.ts";
 import { GitDiffWhitespace } from "../../services/git-diff-whitespace.ts";
 import { GitDiffWrap } from "../../services/git-diff-wrap.ts";
 import { GitFolder } from "../../services/git-folder.ts";
@@ -64,11 +65,10 @@ export class GitDiffDocumentComponent {
   private frame: number = 0;
   // An observer reports after a frame's callbacks, among which the editor can still hide its new lines until they are colored, and right before its paint.
   private readonly beforePaint: ResizeObserver = new ResizeObserver(() => this.releaseIfDrawn());
-  private readonly firstComparedView: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
+  private readonly places: GitDiffPlaces = inject(GitDiffPlaces);
 
   // From the click until the file's texts are compared.
-  private readonly opening: Signal<boolean> = computed(() => !this.showsNote()
-    && (Object.isNull(this.view()) || this.firstComparedView() !== this.view()));
+  private readonly opening: Signal<boolean> = computed(() => !this.showsNote() && this.view()?.isCompared() !== true);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly previousTip: string = Resources.formatKeyTip(Resources.previousChangeLabel, GitDiffDocumentComponent.keysOf(Resources.previousChangeKey));
@@ -122,7 +122,7 @@ export class GitDiffDocumentComponent {
   private readonly pictureElement: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("pictureHost");
   protected readonly changeNote: Signal<string | null> = computed(() => {
     const editor: DiffEditorComponent | undefined = this.editor();
-    if (Object.isUndefined(editor) || this.firstComparedView() !== this.view())
+    if (Object.isUndefined(editor) || this.view()?.isCompared() !== true)
       return null;
     const current: number | null = editor.currentIndex();
 
@@ -161,6 +161,7 @@ export class GitDiffDocumentComponent {
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     destroy.onDestroy(GitFolder.follow(folder, active));
     destroy.onDestroy(GitDiffPages.follow(this.target, active, () => this.pictureOf()));
+    destroy.onDestroy(() => this.keepPlace());
     destroy.onDestroy(() => this.drop());
     destroy.onDestroy(() => this.endWatch());
   }
@@ -186,6 +187,8 @@ export class GitDiffDocumentComponent {
   }
 
   protected act(view: GitDiffView, event: DiffActionEvent): void {
+    if (!view.canAct(event.change))
+      return;
     if (event.action.id !== Resources.revertChangeAction) {
       void this.stageAsync(this.target(), GitShownChange.of(view.diff, event.change));
       return;
@@ -213,6 +216,13 @@ export class GitDiffDocumentComponent {
       return picture.renewed();
 
     return Object.isUndefined(editor) ? null : GitDiffPicture.of(editor.nativeElement);
+  }
+
+  private keepPlace(): void {
+    const view: GitDiffView | null = this.view();
+    const editor: DiffEditorComponent | undefined = this.editor();
+    if (!Object.isNull(view) && !Object.isUndefined(editor))
+      this.places.keep(this.target(), view.texts(), editor.place());
   }
 
   private keepLast(picture: GitDiffPicture | null): void {
@@ -288,17 +298,15 @@ export class GitDiffDocumentComponent {
   }
 
   private build(target: GitDiffTarget, original: string, modified: string, missing: boolean): void {
+    const startPlace: DiffPlace | null = Object.isNull(this.view()) ? this.places.placeOf(target, GitDiffTexts.of(original, modified)) : null;
     this.drop();
     this.saving = Promise.resolve(true);
     const diff: DocumentDiff = new DocumentDiff(TextDocument.fromText(original), TextDocument.fromText(modified), undefined, this.runner,
       this.sideMissingIn(original, modified));
     this.unlisten = target.staged || missing ? null : diff.modified.onChange(() => this.save(target, diff));
-    const view: GitDiffView = new GitDiffView(diff, new UndoHistory(diff.modified), new GitChangeActions(target.staged, this.canStage, !missing));
-    this.view.set(view);
-    void diff.settledAsync().then(() => {
-      if (this.view() === view)
-        this.firstComparedView.set(view);
-    });
+    const isCompared: WritableSignal<boolean> = signal(false);
+    this.view.set(new GitDiffView(diff, new UndoHistory(diff.modified), target.staged, this.canStage, !missing, isCompared, startPlace));
+    void diff.settledAsync().then(() => isCompared.set(true));
   }
 
   private sideMissingIn(original: string, modified: string): DiffSide | null {
