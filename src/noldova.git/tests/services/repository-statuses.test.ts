@@ -131,7 +131,7 @@ describe("RepositoryStatuses", () => {
 
     const messages = await statuses.readPushedMessagesAsync(repository.folder, "origin", "many", pushed, signal);
 
-    assert.deepEqual([messages.length, messages[0]?.trim(), messages.at(-1)?.trim()], [100, "Change 100", "Change 1"]);
+    assert.deepEqual([messages?.length, messages?.[0]?.trim(), messages?.at(-1)?.trim()], [100, "Change 100", "Change 1"]);
   });
 
   test("leaves out the messages past what it reads at once", async () => {
@@ -141,8 +141,12 @@ describe("RepositoryStatuses", () => {
     assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "main", pushed, signal), ["Last\n"]);
   });
 
-  test("fails to read the messages of a commit the repository doesn't hold, or in a folder that isn't in a repository", async () => {
-    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+  test("gives no messages of a commit the repository doesn't hold, and fails when git or the folder does", async () => {
+    assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+    await repository.writeAsync(".git/refs/remotes/origin/broken", `${"e".repeat(40)}\n`);
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", start, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
     await assert.rejects(statuses.readPushedMessagesAsync("relative", "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     await assert.rejects(statuses.readPushedMessagesAsync(repository.home, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));
   });

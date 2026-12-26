@@ -62,7 +62,7 @@ export class RepositoryStatuses extends GitRepositories {
     }
   }
 
-  public async readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[]> {
+  public async readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null> {
     try {
       const params = new GitFolderParams(folder);
       const folders: RepositoryFolders = await this.repositories.readAsync(params.folder);

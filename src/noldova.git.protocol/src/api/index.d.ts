@@ -1772,18 +1772,19 @@ export declare abstract class GitRepositories {
    * @param branch The branch's name on that remote, without the remote's name.
    * @param commit The pushed commit, as a full object id.
    * @param signal Stops the read, which then rejects with the signal's reason.
-   * @returns The whole messages, untrusted, with their line ends as written; past 1 MiB of them the rest is left out.
-   * @throws {MethodFailureException} As {@link readStatusAsync} does; a commit the repository doesn't hold fails as `Unavailable`.
+   * @returns The whole messages, untrusted, with their line ends as written, past 1 MiB of them without the rest; or `null` when the repository
+   * doesn't hold the commit, such as after git cleaned it up.
+   * @throws {MethodFailureException} As {@link readStatusAsync} does.
    * @example
    * ```ts
    * import type { GitRepositories } from "@noldova/git.protocol";
    *
-   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string): Promise<readonly string[]> {
+   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string): Promise<readonly string[] | null> {
    *   return repositories.readPushedMessagesAsync(folder, "origin", branch, commit, new AbortController().signal);
    * }
    * ```
    */
-  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[]>;
+  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
 }
 
 /**

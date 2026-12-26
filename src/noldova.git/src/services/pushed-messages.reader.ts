@@ -23,11 +23,16 @@ export class PushedMessagesReader {
     this.runner = runner;
   }
 
-  public async readAsync(top: string, remote: string, branch: string, commit: string, signal?: AbortSignal): Promise<readonly string[]> {
+  public async readAsync(top: string, remote: string, branch: string, commit: string, signal?: AbortSignal): Promise<readonly string[] | null> {
     const gitArguments = new GitArguments([...Resources.pushedMessagesArguments, ...Resources.formatOtherRemoteBranches(remote, branch)], [commit]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushedMessagesReader.LIMITS, signal));
-    if (result.exit.code !== 0 && !result.isTruncated)
+    if (result.exit.code !== 0 && !result.isTruncated) {
+      const reading = new GitArguments(Resources.readCommitArguments, [`${commit}${Resources.commitPeel}`]);
+      const held = await this.runner.runAsync(ProgramRun.readGit(reading, top, PushedMessagesReader.LIMITS, signal));
+      if (held.exit.code === Resources.revisionMissingExitCode)
+        return null;
       throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    }
     return result.output.toString(Resources.utf8Encoding).split(Resources.recordSeparator).slice(0, -1);
   }
 }
