@@ -688,6 +688,15 @@ export class Resources {
     new OperationHead("REVERT_HEAD", OperationKind.Revert)];
   public static readonly logArguments: readonly string[] = ["log", "-z", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%H%x00%P%x00%an%x00%aI%x00%at%x00%s"];
   public static readonly logCommand: string = "log";
+  public static readonly pushedMessagesLimit: number = 100;
+  public static readonly pushedMessagesOutputBytes: number = 1024 * 1024;
+  // Unlike log, rev-list with --missing never fetches a missing object from the host of a partial clone, also in git 2.39, which fails for a missing
+  // commit where newer versions list it last, after a question mark.
+  public static readonly pushedCommitsArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=print", Resources.formatMaxCount(Resources.pushedMessagesLimit)];
+  public static readonly pushedMessagesArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%B%x00"];
+  public static readonly missingObjectPattern: RegExp = /^\?.*$/mu;
+  public static readonly heldCommitArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=allow-any", "--ignore-missing", "--no-walk", "--stdin"];
+  public static readonly pushedMessageEnd: string = "\0\n";
   public static readonly cherryPickCommand: string = "cherry-pick";
   public static readonly branchCommand: string = "branch";
   public static readonly createBranchAtArguments: readonly string[] = ["branch", "--no-track"];
@@ -1473,6 +1482,14 @@ export class Resources {
 
   public static formatSkip(count: number): string {
     return `--skip=${count}`;
+  }
+
+  public static formatMissingObjects(objects: string): string {
+    return `missing objects: ${objects}`;
+  }
+
+  public static formatOtherRemoteBranches(remote: string, branch: string): readonly string[] {
+    return ["--not", `--exclude=${remote}/${branch}`, `--exclude=${remote}/${Resources.headRevision}`, "--remotes", "--not"];
   }
 
   public static formatMaxCount(count: number): string {

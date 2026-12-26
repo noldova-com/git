@@ -7,6 +7,9 @@
  */
 
 import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
@@ -17,7 +20,7 @@ import { FailureCode } from "@noldova/git.protocol";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { KeyQueue } from "../../src/services/key-queue.ts";
-import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { PushedMessagesReader } from "../../src/services/pushed-messages.reader.ts";
 import { RemoteReader } from "../../src/services/remote.reader.ts";
 import { RepositoryStatuses } from "../../src/services/repository-statuses.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
@@ -26,6 +29,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("RepositoryStatuses", () => {
   const signal = new AbortController().signal;
@@ -34,6 +38,7 @@ describe("RepositoryStatuses", () => {
   let repository: RepositoryFixture;
   const cleanUps: CleanUps = new CleanUps();
   let supervisor: DesktopFixture;
+  let runner: ScriptedRunnerFixture;
   let statuses: RepositoryStatuses;
 
   beforeAll(async () => {
@@ -50,8 +55,9 @@ describe("RepositoryStatuses", () => {
     cleanUps.add(() => repository.disposeAsync());
     supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
-    const runner = new ProgramRunner(supervisor.context);
-    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner, AppDatabases.none), new RemoteReader(runner), new KeyQueue());
+    runner = new ScriptedRunnerFixture(supervisor.context);
+    statuses = new RepositoryStatuses(new RepositoryReader(runner, new GitVersionReader(runner)), new StatusReader(runner, AppDatabases.none), new RemoteReader(runner),
+      new PushedMessagesReader(runner), new KeyQueue());
   });
 
   afterEach(async () => {
@@ -97,5 +103,136 @@ describe("RepositoryStatuses", () => {
       ["kim", null]);
     await assert.rejects(statuses.readRemoteUserAsync("relative", "origin", signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     await assert.rejects(statuses.readRemoteUserAsync(repository.home, "origin", signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));
+  });
+
+  const commitAsync = async (message: string): Promise<string> => {
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", message]);
+    return (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+  };
+
+  const makePartialAsync = async (host: RepositoryFixture): Promise<{ readonly asked: string }> => {
+    const asked = path.join(host.folder, "asked.txt");
+    await host.runGitAsync(["config", "uploadpack.allowFilter", "true"]);
+    for (const setting of [["core.repositoryFormatVersion", "1"], ["extensions.partialClone", "origin"], ["remote.origin.url", host.folder],
+      ["remote.origin.promisor", "true"], ["remote.origin.partialCloneFilter", "blob:none"],
+      ["remote.origin.uploadPack", `echo asked >> '${asked.replaceAll("\\", "/")}'; git-upload-pack`]])
+      await repository.runGitAsync(["config", ...setting]);
+    return { asked };
+  };
+
+  test("reads the whole messages of the commits a push brought, newest first, without those another remote branch has", async () => {
+    const start = await commitAsync("On main #1");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+    await repository.runGitAsync(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    const other = await commitAsync("On another branch #2");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/other/fix", other]);
+    await commitAsync("First\n\nCloses #3.");
+    const pushed = await commitAsync("Second #4");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/fix", pushed]);
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), ["Second #4\n", "First\n\nCloses #3.\n"]);
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "other/fix", other, signal), []);
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", pushed]);
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), []);
+  });
+
+  test("reads at most 100 pushed messages, and those of the default branch too", async () => {
+    await repository.runGitAsync(["fast-import", "--quiet"], Array.from({ length: 101 }, (_, index) =>
+      `commit refs/heads/many\ncommitter Kim <kim@example.invalid> ${1_800_000_000 + index} +0000\ndata ${`Change ${index}`.length}\nChange ${index}\n`).join(""));
+    const pushed = (await repository.runGitAsync(["rev-parse", "many"])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/many", pushed]);
+    await repository.runGitAsync(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/many"]);
+
+    const messages = await statuses.readPushedMessagesAsync(repository.folder, "origin", "many", pushed, signal);
+
+    assert.deepEqual([messages?.length, messages?.[0]?.trim(), messages?.at(-1)?.trim()], [100, "Change 100", "Change 1"]);
+  });
+
+  test("leaves out the messages past what it reads at once", async () => {
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const pushed = await commitAsync("Last");
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "main", pushed, signal), ["Last\n"]);
+  });
+
+  test("leaves out the messages of commits another branch got while a cut read was checked", async () => {
+    const other = path.join(repository.folder, ".git", "refs", "remotes", "origin", "other");
+    await mkdir(path.dirname(other), { recursive: true });
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const fetched = await commitAsync("On another branch too #7");
+    const pushed = await commitAsync("Last");
+    const read = (): Promise<readonly string[] | null> => statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal);
+    assert.deepEqual(await read(), ["Last\n", "On another branch too #7\n"]);
+
+    for (const [tip, messages] of [[fetched, ["Last\n"]], [pushed, []]] as const) {
+      await repository.runGitAsync(["update-ref", "-d", "refs/remotes/origin/other"]);
+      await mkdir(path.dirname(other), { recursive: true });
+      runner.finishing = command => {
+        if (command.includes("--format=%H%B"))
+          writeFileSync(other, `${tip}\n`);
+      };
+      assert.deepEqual(await read(), messages);
+    }
+  });
+
+  test("asks no host for a commit a partial clone doesn't hold", async () => {
+    const host = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => host.disposeAsync());
+    await host.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "On the host only #9"]);
+    const missing = (await host.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const { asked } = await makePartialAsync(host);
+
+    assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", missing, signal), null);
+    assert.equal(existsSync(asked), false);
+    assert.equal((await repository.runGitAsync(["cat-file", "-t", missing])).trim(), "commit");
+    assert.equal(existsSync(asked), true);
+  });
+
+  test("reads the pushed commit itself, not one that replaces it here nor a file of its name", async () => {
+    const pushed = await commitAsync("Pushed #5");
+    const other = await commitAsync("Never pushed #6");
+    await repository.runGitAsync(["replace", pushed, other]);
+    await repository.writeAsync(pushed, "a file");
+    const start = (await repository.runGitAsync(["--no-replace-objects", "rev-parse", `${pushed}^`])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), ["Pushed #5\n"]);
+  });
+
+  test("refuses a commit that isn't a full id, and a remote or a branch that isn't a plain name", async () => {
+    const pushed = await commitAsync("Pushed #5");
+    for (const [remote, branch, commit] of [["origin", "fix", "HEAD"], ["origin", "fix", pushed.slice(0, 12)], ["origin", "fix", `${pushed}^`], ["origin", "fix", "--all"],
+      ["origin", "f*", pushed], ["origin", "fi?", pushed], ["origin", "[f]ix", pushed], ["origin", "", pushed], ["origin", "-fix", pushed], ["origin", "HEAD", pushed], ["*", "fix", pushed], ["", "fix", pushed]])
+      await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, String(remote), String(branch), String(commit), signal),
+        failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    for (const remote of ["up", "origin"])
+      assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, remote, "f".repeat(250), pushed, signal), ["Pushed #5\n", "Start\n"]);
+  });
+
+  test("fails when another branch of a remote can't be read or git can't say whether it holds the commit, and asks no host", async () => {
+    const pushed = await commitAsync("Pushed #5");
+    const host = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => host.disposeAsync());
+    const { asked } = await makePartialAsync(host);
+    await mkdir(path.join(repository.folder, ".git", "refs", "remotes", "origin"), { recursive: true });
+    await repository.writeAsync(".git/refs/remotes/origin/other", `${"e".repeat(40)}\n`);
+
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const long = await commitAsync("Last");
+    for (const commit of [pushed, long])
+      await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", commit, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+    assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
+    runner.failing = "--no-walk --stdin";
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+    assert.equal(existsSync(asked), false);
+  });
+
+  test("gives no messages of a commit the repository doesn't hold, and fails when git or the folder does", async () => {
+    assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.writeAsync(".git/packed-refs", "broken\n");
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", start, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+    await assert.rejects(statuses.readPushedMessagesAsync("relative", "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.home, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.NotFound, FailureCode.NotRepository));
   });
 });

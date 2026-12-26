@@ -40,6 +40,10 @@ export class FakeRepositories extends GitRepositories {
     this.userReads.push([folder, name]);
     return this.answer instanceof Error ? Promise.reject(this.answer) : Promise.resolve(this.users.get(name) ?? null);
   }
+
+  public readPushedMessagesAsync(): Promise<readonly string[]> {
+    return Promise.reject(new UnansweredCallException("readPushedMessagesAsync"));
+  }
 }
 
 export class FakeAnswerer extends Fake<IPermissionAnswerer> implements IPermissionAnswerer {

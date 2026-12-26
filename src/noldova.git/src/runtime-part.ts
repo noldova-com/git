@@ -106,6 +106,7 @@ import { RebaseWriter } from "./services/rebase.writer.ts";
 import { RebasePlanReader } from "./services/rebase-plan.reader.ts";
 import { PullWriter } from "./services/pull.writer.ts";
 import { PushWriter } from "./services/push.writer.ts";
+import { PushedMessagesReader } from "./services/pushed-messages.reader.ts";
 import { ChangeWriter } from "./services/change.writer.ts";
 import { LinesWriter } from "./services/lines.writer.ts";
 import { RefWriter } from "./services/ref.writer.ts";
@@ -279,7 +280,8 @@ export class RuntimePart implements IRuntimePart {
     register(GitNames.conflictMethod, t => GitConflictParams.fromJson(t), (folders, params, signal) => conflicts.readAsync(folders, params.path, signal));
     register(GitNames.fileTextsMethod, t => GitFileTextsParams.fromJson(t), (folders, params, signal) => fileTexts.readAsync(folders, params.path, params.staged, signal));
     register(GitNames.markerCheckMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => markerChecks.readAsync(folders.top, signal));
-    context.publishService(GitNames.repositoriesService, new RepositoryStatuses(repositories, statuses, new RemoteReader(runner), this.reads));
+    context.publishService(GitNames.repositoriesService, new RepositoryStatuses(repositories, statuses, new RemoteReader(runner),
+      new PushedMessagesReader(runner), this.reads));
     context.registerMethod(GitNames.watchMethod, {
       handleAsync: request => RuntimePart.answerAsync(async () => {
         const params = GitFolderParams.fromJson(request.payload);
