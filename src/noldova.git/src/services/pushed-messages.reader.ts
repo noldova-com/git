@@ -11,6 +11,7 @@ import { UntrustedSource } from "@noldova/git.protocol";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -24,16 +25,22 @@ export class PushedMessagesReader {
   }
 
   public async readAsync(top: string, remote: string, branch: string, commit: string, signal?: AbortSignal): Promise<readonly string[] | null> {
-    const gitArguments = new GitArguments([...Resources.pushedMessagesArguments, ...Resources.formatOtherRemoteBranches(remote, branch)],
-      [commit, Resources.endOfRevisions]);
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushedMessagesReader.LIMITS, signal));
+    const result = await this.walkAsync(Resources.pushedMessagesArguments, top, remote, branch, commit, signal);
     const messages = result.output.toString(Resources.utf8Encoding).split(Resources.pushedMessageEnd);
-    const missing = messages.pop();
-    if (result.isTruncated || result.exit.code === 0 && missing === String.empty)
+    const rest = String(messages.pop());
+    // A cut output may lack the missing objects that git lists last, so the commits are listed once more without their messages.
+    const ending = result.isTruncated ? await this.walkAsync(Resources.pushedCommitsArguments, top, remote, branch, commit, signal) : result;
+    const missing = Resources.missingObjectPattern.exec(result.isTruncated ? ending.output.toString(Resources.utf8Encoding) : rest);
+    if (ending.exit.code === 0 && missing === null)
       return messages;
     if (await this.isHeldAsync(top, commit, signal))
-      throw PushedMessagesReader.failureOf(result.exit.code === 0 ? Resources.formatMissingObjects(String(missing)) : result.errors.toString(Resources.utf8Encoding));
+      throw PushedMessagesReader.failureOf(missing === null ? ending.errors.toString(Resources.utf8Encoding) : Resources.formatMissingObjects(missing[0]));
     return null;
+  }
+
+  private walkAsync(walk: readonly string[], top: string, remote: string, branch: string, commit: string, signal?: AbortSignal): Promise<ProgramResult> {
+    const gitArguments = new GitArguments([...walk, ...Resources.formatOtherRemoteBranches(remote, branch)], [commit, Resources.endOfRevisions]);
+    return this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushedMessagesReader.LIMITS, signal));
   }
 
   private async isHeldAsync(top: string, commit: string, signal?: AbortSignal): Promise<boolean> {

@@ -692,8 +692,9 @@ export class Resources {
   public static readonly pushedMessagesOutputBytes: number = 1024 * 1024;
   // Unlike log, rev-list with --missing never fetches a missing object from the host of a partial clone, also in git 2.39, which fails for a missing
   // commit where newer versions list it last, after a question mark.
-  public static readonly pushedMessagesArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=print", "--no-commit-header", "--encoding=UTF-8", "--format=%B%x00",
-    Resources.formatMaxCount(Resources.pushedMessagesLimit)];
+  public static readonly pushedCommitsArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=print", Resources.formatMaxCount(Resources.pushedMessagesLimit)];
+  public static readonly pushedMessagesArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%B%x00"];
+  public static readonly missingObjectPattern: RegExp = /^\?.*$/mu;
   public static readonly heldCommitArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=allow-any", "--ignore-missing", "--no-walk", "--stdin"];
   public static readonly pushedMessageEnd: string = "\0\n";
   public static readonly cherryPickCommand: string = "cherry-pick";

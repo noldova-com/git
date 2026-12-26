@@ -197,7 +197,10 @@ describe("RepositoryStatuses", () => {
     await mkdir(path.join(repository.folder, ".git", "refs", "remotes", "origin"), { recursive: true });
     await repository.writeAsync(".git/refs/remotes/origin/other", `${"e".repeat(40)}\n`);
 
-    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], "x".repeat(1024 * 1024));
+    const long = await commitAsync("Last");
+    for (const commit of [pushed, long])
+      await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", commit, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
     assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
     runner.failing = "--no-walk --stdin";
     await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
