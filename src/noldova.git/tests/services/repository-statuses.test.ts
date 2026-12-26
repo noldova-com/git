@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -193,6 +194,7 @@ describe("RepositoryStatuses", () => {
     const host = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => host.disposeAsync());
     const { asked } = await makePartialAsync(host);
+    await mkdir(path.join(repository.folder, ".git", "refs", "remotes", "origin"), { recursive: true });
     await repository.writeAsync(".git/refs/remotes/origin/other", `${"e".repeat(40)}\n`);
 
     await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
