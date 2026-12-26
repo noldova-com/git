@@ -728,12 +728,20 @@ export class Resources {
     return `root-${part}.txt`;
   }
 
+  public static formatPartRanFile(part: number): string {
+    return `ran-${part}.txt`;
+  }
+
   public static formatTestFilesMissing(files: readonly string[]): string {
-    return `The run has no result for these test files of the root suite: ${files.join(", ")}.`;
+    return `The run has no result for these root test files or window suites: ${files.join(", ")}.`;
+  }
+
+  public static formatTestFilesRepeated(files: readonly string[]): string {
+    return `More than one part ran these root test files or window suites: ${files.join(", ")}.`;
   }
 
   public static formatPartsMissing(folder: string, parts: number, found: readonly number[]): string {
-    return `${folder} holds the blob reports of parts ${found.length === 0 ? "none" : found.join(", ")}, not of each of the ${parts} parts with its root.`;
+    return `${folder} holds the blob reports of parts ${found.length === 0 ? "none" : found.join(", ")}, not of each of the ${parts} parts with its root and the list of what it ran.`;
   }
 
   public static formatUnknownTestOptions(options: readonly string[], unknown: readonly string[]): string {

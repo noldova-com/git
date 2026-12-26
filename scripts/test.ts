@@ -14,6 +14,7 @@ import path from "node:path";
 import { ScriptException } from "./exceptions/script.exception.ts";
 import { BrowserSessionStages } from "./models/browser-session-stages.ts";
 import { RepositoryModule } from "./models/repository-module.ts";
+import { TestTimes } from "./models/test-times.ts";
 import { Resources } from "./resources.ts";
 import { PackageBinary } from "./services/package-binary.ts";
 import { ProcessRunner } from "./services/process-runner.ts";
@@ -103,12 +104,17 @@ class Test {
     mkdirSync(blobs, { recursive: true });
     writeFileSync(path.join(blobs, Resources.formatPartRootFile(part)), Test.root.replaceAll(Resources.windowsPathSeparator, Resources.pathSeparator));
     const root: readonly string[] = [
-      ...Test.rootTests(options), ...Test.noGates, Resources.formatShardOption(part, parts), Resources.blobReporter, Resources.formatBlobOutput(part)
+      ...Test.rootTests(options), ...Test.noGates, Resources.formatShardOption(part, parts), Resources.blobReporter, Resources.formatBlobOutput(part),
+      ...Resources.testTimesReporter
     ];
     const ran: number[] = [await this.runStepsAsync([root], Test.root)];
+    const names: string[] = ran.includes(Resources.successExitCode) ? [...(await TestTimes.readAsync(Test.root, Resources.testTimesFile)).keys()] : [];
     for (const [index, folder] of Test.windowFolders.entries())
-      if (parts - index % parts === part)
+      if (parts - index % parts === part) {
         ran.push(await this.runWindowAsync(folder, null));
+        names.push(folder);
+      }
+    writeFileSync(path.join(blobs, Resources.formatPartRanFile(part)), names.join(Resources.lineEnd));
     if (part === 1)
       ran.push(await this.runStepsAsync([[Resources.installedPackageScript]], Test.root));
     return ran.find(t => t !== Resources.successExitCode) ?? Resources.successExitCode;
