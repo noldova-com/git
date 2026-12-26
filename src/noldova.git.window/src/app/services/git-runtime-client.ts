@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { JsonException, type JsonObject } from "@noldova/context.json";
@@ -299,12 +300,12 @@ export class GitRuntimeClient {
 
   public async commitAsync(folder: string, message: string, basedOn: string): Promise<string | null> {
     const result = await this.context.requestAsync(GitNames.commitMethod, new GitCommitParams(folder, message, basedOn).toJson());
-    return typeof result === "string" ? result : null;
+    return Object.isString(result) ? result : null;
   }
 
   public async amendAsync(folder: string, message: string, basedOn: string): Promise<string | null> {
     const result = await this.context.requestAsync(GitNames.amendMethod, new GitCommitParams(folder, message, basedOn).toJson());
-    return typeof result === "string" ? result : null;
+    return Object.isString(result) ? result : null;
   }
 
   public async pushAsync(folder: string, basedOn: string): Promise<void> {

@@ -318,6 +318,16 @@ describe("GitRuntimeClient", () => {
     ]);
   });
 
+  it("returns the recorded commit id for both commit and amend, or null when the runtime cannot confirm it", async () => {
+    const context = new FakeWindowPartContext();
+    const client = new GitRuntimeClient(context);
+    for (const result of ["89abcdef0123456789abcdef0123456789abcdef", null]) {
+      GitFixtures.answerWith(context, { "git.commit": result, "git.amend": result });
+      expect(await client.commitAsync(folder, "Fix it", "f1")).toBe(result);
+      expect(await client.amendAsync(folder, "Fix it again", "f2")).toBe(result);
+    }
+  });
+
   it("sends each write with the fingerprint it was based on, and watches and unwatches the folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {

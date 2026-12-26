@@ -654,6 +654,21 @@ describe("RuntimePart", () => {
     };
     const basedOnAsync = async (): Promise<string> => GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).fingerprint;
 
+    it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
+      const folder = repository.folder;
+      const hook = path.join(repository.gitFolder, "hooks", "post-commit");
+      await writeFile(hook, "#!/bin/sh\ngit switch --quiet -c other\n");
+      await chmod(hook, 0o755);
+      await repository.writeAsync("a.txt", "changed\n");
+      await writeAsync(GitNames.stageMethod, { folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
+
+      const answer = await writeAsync(GitNames.commitMethod, { folder, message: "Change a", basedOn: await basedOnAsync() });
+
+      assert.equal((await repository.runGitAsync(["branch", "--show-current"])).trim(), "other");
+      assert.equal((await repository.runGitAsync(["rev-parse", "HEAD"])).trim(), (await repository.runGitAsync(["rev-parse", "main"])).trim());
+      assert.equal(answer, null);
+    });
+
     it("refuses the old force push after switching branches with identical remote tips and a changed lease on the current branch", async () => {
       const folder = repository.folder;
       const remote = path.join(repository.root, "remote.git");

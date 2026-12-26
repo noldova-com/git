@@ -4955,12 +4955,14 @@ export declare class GitNames {
 
   /**
    * `git.commit`: commits the index, with {@link GitCommitParams}.
+   * Returns the recorded commit id, or `null` when the runtime cannot confirm it.
    */
   public static readonly commitMethod: string;
 
   /**
    * `git.amend`: replaces the last commit with one that holds its changes and the staged ones, under a new message, with {@link GitCommitParams}; for the app's
    * main process only, and refused while the last commit is already on the branch's upstream.
+   * Returns the recorded commit id, or `null` when the runtime cannot confirm it.
    */
   public static readonly amendMethod: string;
 
