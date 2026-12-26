@@ -245,6 +245,7 @@ export class Resources {
   public static readonly runModes: readonly string[] = ["run", "only"];
   public static readonly moduleEntityType: "module" = "module";
   public static readonly testTimesReporter: readonly string[] = ["--reporter=json", "--outputFile.json=_build/test-times.json"];
+  public static readonly rootTestPatterns: readonly string[] = ["src/*/tests/**/*.test.ts", "scripts/tests/*.test.ts"];
   public static readonly testTimesFile: string = "_build/test-times.json";
   public static readonly slowFilesHeading: string = "### Test files over 1 second";
   public static readonly sectionStart: string = `${Resources.lineEnd}#`;
@@ -725,6 +726,10 @@ export class Resources {
 
   public static formatPartRootFile(part: number): string {
     return `root-${part}.txt`;
+  }
+
+  public static formatTestFilesMissing(files: readonly string[]): string {
+    return `The run has no result for these test files of the root suite: ${files.join(", ")}.`;
   }
 
   public static formatPartsMissing(folder: string, parts: number, found: readonly number[]): string {
