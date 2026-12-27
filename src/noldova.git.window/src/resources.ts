@@ -333,6 +333,10 @@ export class Resources {
     return `${hostName}'s rate limit for this account is used up until ${until}.`;
   }
 
+  public static formatRateLimitedNote(until: string): string {
+    return `Request limit used up until ${until}`;
+  }
+
   public static formatPullRequestsHost(hostName: string, count: number): string {
     return count > Resources.shownPullRequests ? `${hostName} · ${Resources.shownPullRequests}+` : hostName;
   }

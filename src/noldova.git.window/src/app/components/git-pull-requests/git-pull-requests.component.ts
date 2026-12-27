@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, ErrorHandler, inject, input, type InputSignal, output, type OutputEmitterRef, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
+import { Component, computed, effect, ErrorHandler, inject, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, signal, type Signal, untracked,
+  type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitRemote } from "@noldova/git.protocol";
@@ -44,6 +45,7 @@ export class GitPullRequestsComponent {
   protected readonly states: typeof GitPullRequestsState = GitPullRequestsState;
   protected readonly isOpen: WritableSignal<boolean> = signal(true);
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
+  private readonly isListShown: Signal<boolean> = computed(() => this.isPartShown() && this.isOpen());
   private readonly shown: Signal<GitRemote> = computed(() => this.remote(), {
     equal: (a, b) => a.name === b.name && a.host === b.host && a.path === b.path && a.transport === b.transport
   });
@@ -53,6 +55,9 @@ export class GitPullRequestsComponent {
     this.attempt(() => this.host()?.listFor(this.folder(), this.shown())() ?? null, null));
   protected readonly rows: Signal<readonly GitPullRequestRow[]> = computed(() => (this.list()?.rows ?? []).slice(0, Resources.shownPullRequests));
 
+  private readonly limitedUntil: Signal<number> = computed(() => this.list()?.limitedUntil ?? 0);
+  protected readonly isLimited: WritableSignal<boolean> = linkedSignal(() => this.limitedUntil() > Date.now());
+
   public constructor() {
     effect(() => {
       this.host();
@@ -61,11 +66,21 @@ export class GitPullRequestsComponent {
       this.changes();
       untracked(() => this.refresh());
     });
-    SteadyRefresh.follow(computed(() => this.isPartShown() && this.isOpen()), () => this.refresh(true));
+    SteadyRefresh.follow(this.isListShown, () => this.refresh(true));
+    effect(onCleanup => {
+      if (!this.isLimited())
+        return;
+      const timer: ReturnType<typeof setTimeout> = setTimeout(() => this.endLimit(), this.limitedUntil() - Date.now());
+      onCleanup(() => clearTimeout(timer));
+    });
   }
 
   protected limitedText(hostName: string, until: number): string {
     return Resources.formatRateLimited(hostName, this.dates.dateTime(until));
+  }
+
+  protected limitedNote(until: number): string {
+    return Resources.formatRateLimitedNote(this.dates.time(until));
   }
 
   protected refresh(isQuiet: boolean = false): void {
@@ -112,6 +127,12 @@ export class GitPullRequestsComponent {
 
   protected signIn(page: string): void {
     void this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: page }).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  private endLimit(): void {
+    this.isLimited.set(false);
+    if (this.isListShown() && document.hasFocus())
+      this.refresh(true);
   }
 
   private attempt<T>(run: () => T, fallback: T): T {

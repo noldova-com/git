@@ -10,6 +10,8 @@ import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitBranchTrack, GitCommit, GitGraph, GitGraphCommit, GitRef, GitRemote, GitRepositoryItems, GitStash, GitTag, GitWorktrees, RefKind, RemoteTransport } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
@@ -209,12 +211,17 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
   it.each(AppearanceFixture.modes)("draws why a read failed as a row above the pull requests it had, at their height and gap, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const element: HTMLElement = await RepositoryLook.renderAsync({}, GitPullRequestList.failed("GitHub's rate limit for this account is used up until 3:42 PM.",
-      RepositoryLook.pullRequests));
+    const until: Date = new Date();
+    until.setDate(until.getDate() + 1);
+    until.setHours(22, 42);
+    const element: HTMLElement = await RepositoryLook.renderAsync({}, GitPullRequestList.failedBy(new RuntimeRequestException(FailureCode.Unavailable, "Used up.",
+      { rateLimitedUntil: until.getTime() }), "No answer.", RepositoryLook.pullRequests));
     await page.screenshot({ element, path: `${screenshots}/git-repository-pull-requests-failed-${mode}.png` });
     const failure: DOMRect = RepositoryLook.box(element.querySelector("nol-git-pull-requests .failure"));
+    const note: Element | null = element.querySelector("nol-git-pull-requests .failure .note");
     const [first, second] = [...element.querySelectorAll(".pull-request")].map(RepositoryLook.box);
 
+    expect([note?.textContent?.trim(), (note?.scrollWidth ?? 0) <= (note?.clientWidth ?? 0), element.querySelector(".retry")]).toEqual(["Request limit used up until 10:42 PM", true, null]);
     expect([failure.height, failure.left].map(RepositoryLook.rem)).toEqual([first?.height ?? 0, first?.left ?? 0].map(RepositoryLook.rem));
     expect(RepositoryLook.rem((first?.top ?? 0) - failure.top)).toBe(RepositoryLook.rem((second?.top ?? 0) - (first?.top ?? 0)));
   });

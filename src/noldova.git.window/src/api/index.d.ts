@@ -317,8 +317,9 @@ export interface IGitPullRequests {
 
   /**
    * Reads them again: the panel asks when the section first shows a folder or remote, when the window takes the focus, when {@link changesOf}
-   * grows, on Try again, and about every 3 minutes while the list is shown and the window has the focus. The workspace page asks once for each
-   * host and path, however many of its folders share them.
+   * grows, on Try again, and about every 3 minutes while the list is shown and the window has the focus. The panel also asks, quietly, once the
+   * time the list's {@link GitPullRequestList.limitedUntil} names is over. The workspace page asks once for each host and path, however many of
+   * its folders share them.
    * @param folder The repository's folder.
    * @param remote The current branch's remote.
    * @param isQuiet Whether only the timer asks. The host then keeps what it shows until the answer is there, and after a failure too, but may

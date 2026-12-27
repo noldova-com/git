@@ -17,10 +17,16 @@ LICENSE file in the root directory of this source tree.
     } @else {
       @if (state === states.Failed) {
         @let until = list()?.limitedUntil ?? null;
-        @let failure = until === null ? list()?.failure ?? '' : limitedText(provider.hostName, until);
+        @let failure = list()?.failure ?? '';
         <div class="row failure" role="alert">
-          <span class="grow note" [title]="failure">{{ failure }}</span>
-          <button type="button" class="retry" (click)="refresh()">{{ resources.tryAgainLabel }}</button>
+          @if (until === null) {
+            <span class="grow note" [title]="failure">{{ failure }}</span>
+          } @else {
+            <span class="grow note" [title]="limitedText(provider.hostName, until)">{{ limitedNote(until) }}</span>
+          }
+          @if (!isLimited()) {
+            <button type="button" class="retry" (click)="refresh()">{{ resources.tryAgainLabel }}</button>
+          }
         </div>
       }
       @for (row of rows(); track row.url) {
