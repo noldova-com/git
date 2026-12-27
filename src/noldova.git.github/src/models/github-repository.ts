@@ -36,7 +36,11 @@ export class GitHubRepository {
   }
 
   public get place(): string | null {
-    return this.host === Resources.host ? null : this.host;
+    return this.isOnGitHub ? null : this.host;
+  }
+
+  public get isOnGitHub(): boolean {
+    return this.host === Resources.host;
   }
 
   public get repositoryPath(): string {

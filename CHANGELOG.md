@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.82
+
+- Another module's runtime part can ask whether GitHub shows a repository to the account the module reads it with: the service `git-github.references` has a second method, `canReadAsync`. With it, a missing issue can be told apart from one in a repository the account can't read, since `readAsync` answers `null` for both. `readAsync` stays as it was (#978).
+- A merged or closed `github.com` pull request no longer keeps one of the account's 100 event subscriptions for up to 24 hours. Once no view shows it and two reads, five minutes apart, say that it is merged or closed, the module deletes the subscription, and only one that GitHub made for it. When a subscription was deleted elsewhere, a closed pull request gets no new one, and a reopened one is followed again (#972).
+- The log says once, when it changes, whether live updates from GitHub run for an account: on, no free place, refused with GitHub's reason, or no answer. It names no account and no pull request. They run only for an account that GitHub has let into its Event Streams preview; for every other one pull requests are read on a timer, as before (#972).
+
 ## 0.0.81
 
 - Another module's runtime part can read one issue or pull request without a token: `@noldova/git.github` publishes the service `git-github.references`, an `IGitHubReferences`. It reads with the account the module reads that repository with, on `github.com` and on a GitHub Enterprise server. `null` means that GitHub answered "not found", which it also does for a repository the account can't read. Every other failure rejects with its reason (#966).

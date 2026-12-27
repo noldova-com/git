@@ -64,8 +64,11 @@ export class GitHubApi {
     return this.readAsync(Resources.formatApiUrl(host) + path, token, undefined, Date.now(), signal);
   }
 
-  public async sendAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<Response> {
-    const response: Response = await this.fetchAsync(Resources.formatApiUrl(host) + path, { method: Resources.postMethod, headers: GitHubApi.headersOf(token) }, signal);
+  public async sendAsync(host: string, path: string, token: string, signal: AbortSignal, method: string = Resources.postMethod,
+    body: JsonObject | null = null): Promise<Response> {
+    const headers: Record<string, string> = GitHubApi.headersOf(token);
+    const response: Response = await this.fetchAsync(Resources.formatApiUrl(host) + path, Object.isNull(body) ? { method, headers }
+      : { method, headers: { ...headers, [Resources.contentTypeHeader]: Resources.jsonType }, body: JSON.stringify(body) }, signal);
     GitHubApi.noteLimit(this.limits, token, response);
     const isMoved: boolean = Resources.redirectStatuses.includes(response.status);
     if (!isMoved && !GitHubApi.isRateLimited(response))

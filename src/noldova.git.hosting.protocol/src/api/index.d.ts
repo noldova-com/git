@@ -310,6 +310,226 @@ export declare const ReviewDecision: {
 export type ReviewDecision = (typeof ReviewDecision)[keyof typeof ReviewDecision];
 
 /**
+ * What a person can ask a host to do with a pull request.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestAction } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(PullRequestAction.Approve);
+ * ```
+ */
+export declare const PullRequestAction: {
+  /**
+   * Approve the commit the person saw.
+   */
+  readonly Approve: "Approve";
+
+  /**
+   * Ask for changes to the commit the person saw, with a comment.
+   */
+  readonly RequestChanges: "RequestChanges";
+
+  /**
+   * Merge it, in one of the ways the host allows.
+   */
+  readonly Merge: "Merge";
+
+  /**
+   * Close it without a merge.
+   */
+  readonly Close: "Close";
+};
+
+/**
+ * The name of an action on a pull request.
+ */
+export type PullRequestAction = (typeof PullRequestAction)[keyof typeof PullRequestAction];
+
+/**
+ * What came of a `PullRequestActionRequest`.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestActionOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(PullRequestActionOutcome.Accepted);
+ * ```
+ */
+export declare const PullRequestActionOutcome: {
+  /**
+   * The host did it.
+   */
+  readonly Accepted: "Accepted";
+
+  /**
+   * Nothing was sent: the pull request has another head commit by now, or no longer allows the action. Read again what the account may do.
+   */
+  readonly Changed: "Changed";
+
+  /**
+   * Nothing was sent: a rule the person didn't agree to skip is unmet, or the account may not skip rules. Read them again.
+   */
+  readonly RulesChanged: "RulesChanged";
+
+  /**
+   * The host refused, and did nothing.
+   */
+  readonly Refused: "Refused";
+
+  /**
+   * The request was sent, but no answer came, so nobody knows whether the host did it. Read the pull request again before sending another.
+   */
+  readonly Unanswered: "Unanswered";
+};
+
+/**
+ * The name of an outcome of an action on a pull request.
+ */
+export type PullRequestActionOutcome = (typeof PullRequestActionOutcome)[keyof typeof PullRequestActionOutcome];
+
+/**
+ * Why the account can't review a pull request, or can't merge it.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestBlock } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(PullRequestBlock.Draft);
+ * ```
+ */
+export declare const PullRequestBlock: {
+  /**
+   * The pull request is merged or closed.
+   */
+  readonly NotOpen: "NotOpen";
+
+  /**
+   * The account hasn't the right to write to the repository, or the repository is archived.
+   */
+  readonly NoRight: "NoRight";
+
+  /**
+   * The account opened the pull request itself, so it can't review it.
+   */
+  readonly Own: "Own";
+
+  /**
+   * The pull request is a draft, so it can't merge.
+   */
+  readonly Draft: "Draft";
+
+  /**
+   * The pull request has conflicts with its base branch, so it can't merge.
+   */
+  readonly Conflict: "Conflict";
+
+  /**
+   * The base branch takes merges through a merge queue only.
+   */
+  readonly Queue: "Queue";
+
+  /**
+   * The host hasn't worked out yet whether the pull request can merge. Ask again a little later.
+   */
+  readonly NotKnown: "NotKnown";
+};
+
+/**
+ * The name of what blocks a review or a merge.
+ */
+export type PullRequestBlock = (typeof PullRequestBlock)[keyof typeof PullRequestBlock];
+
+/**
+ * A way to merge a pull request.
+ *
+ * @example
+ * ```ts
+ * import { MergeMethod } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(MergeMethod.Squash);
+ * ```
+ */
+export declare const MergeMethod: {
+  /**
+   * A merge commit.
+   */
+  readonly Merge: "Merge";
+
+  /**
+   * One commit with all the changes.
+   */
+  readonly Squash: "Squash";
+
+  /**
+   * The commits one by one on top of the base branch.
+   */
+  readonly Rebase: "Rebase";
+};
+
+/**
+ * The name of a way to merge.
+ */
+export type MergeMethod = (typeof MergeMethod)[keyof typeof MergeMethod];
+
+/**
+ * A kind of rule that a pull request has to meet before it merges.
+ *
+ * @example
+ * ```ts
+ * import { MergeRuleKind } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(MergeRuleKind.FailedCheck);
+ * ```
+ */
+export declare const MergeRuleKind: {
+  /**
+   * A required check failed.
+   */
+  readonly FailedCheck: "FailedCheck";
+
+  /**
+   * A required check waits or runs.
+   */
+  readonly RunningCheck: "RunningCheck";
+
+  /**
+   * A required check hasn't reported for the head commit.
+   */
+  readonly MissingCheck: "MissingCheck";
+
+  /**
+   * The pull request hasn't the approvals it needs.
+   */
+  readonly MissingReview: "MissingReview";
+
+  /**
+   * A reviewer requested changes.
+   */
+  readonly ChangesRequested: "ChangesRequested";
+
+  /**
+   * A review thread isn't resolved.
+   */
+  readonly OpenThreads: "OpenThreads";
+
+  /**
+   * The head branch hasn't the base branch's newest commits.
+   */
+  readonly Behind: "Behind";
+
+  /**
+   * The base branch has a rule whose state can't be read, or the host blocks the merge for a reason it doesn't name.
+   */
+  readonly Other: "Other";
+};
+
+/**
+ * The name of a kind of merge rule.
+ */
+export type MergeRuleKind = (typeof MergeRuleKind)[keyof typeof MergeRuleKind];
+
+/**
  * Why a read of many pull requests couldn't answer one of them.
  *
  * @example
@@ -1037,6 +1257,18 @@ export declare class HostingNames {
    * JSON, or null when the module can't show the run. Only a person's click in a window may call it.
    */
   public static readonly changeRunMethod: string;
+
+  /**
+   * The method that takes a pull request's `HostReference` as JSON, asks the host what the signed-in account may do with it now, and answers
+   * `PullRequestActions` as JSON, or null when the module can't show the pull request.
+   */
+  public static readonly readPullRequestActionsMethod: string;
+
+  /**
+   * The method that takes a `PullRequestActionRequest` as JSON, asks the host once to do it, and answers a `PullRequestActionAnswer` as JSON, or null
+   * when the module can't show the pull request. Only a person's click in a window may call it.
+   */
+  public static readonly changePullRequestMethod: string;
 
   /**
    * The method that takes a `HostActivityReference` to a commit as JSON and answers the commit as `HostCommit` JSON, or null when the module can't
@@ -7921,6 +8153,400 @@ export declare class RunActionAnswer {
    * import type { RunActionAnswer } from "@noldova/git.hosting.protocol";
    *
    * declare const answer: RunActionAnswer;
+   * console.log(answer.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A rule that a pull request doesn't meet yet.
+ *
+ * A name is text from outside: show it as text only.
+ *
+ * @example
+ * ```ts
+ * import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
+ *
+ * const rule = new MergeRule(MergeRuleKind.FailedCheck, "Build and test");
+ * ```
+ */
+export declare class MergeRule {
+  /**
+   * The kind of rule.
+   */
+  public readonly kind: MergeRuleKind;
+
+  /**
+   * The check's name for a check's rule, the host's name of the rule or null for `Other`, and null for each other kind.
+   */
+  public readonly name: string | null;
+
+  /**
+   * Makes a rule from its parts.
+   *
+   * @param kind The kind of rule.
+   * @param name The name, which isn't blank: always for `FailedCheck`, `RunningCheck` and `MissingCheck`, perhaps for `Other`, and never for another kind; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
+   *
+   * const rule = new MergeRule(MergeRuleKind.FailedCheck, "Build and test");
+   * ```
+   */
+  public constructor(kind: MergeRuleKind, name?: string | null, reader?: JsonReader);
+
+  /**
+   * Tells whether another rule has the same kind and name.
+   *
+   * @param other The other rule.
+   * @returns Whether both are the same rule.
+   * @example
+   * ```ts
+   * import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new MergeRule(MergeRuleKind.Behind).isSame(new MergeRule(MergeRuleKind.Behind)));
+   * ```
+   */
+  public isSame(other: MergeRule): boolean;
+
+  /**
+   * Fails when a list names a rule twice.
+   *
+   * @param rules The rules.
+   * @param field The field that holds them, for the error.
+   * @param reader The reader the rules came from, so the error names the field by its path; omitted for rules that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a rule stands twice, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a rule stands twice, naming the field by its path.
+   * @example
+   * ```ts
+   * import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
+   *
+   * MergeRule.requireEachOnce([new MergeRule(MergeRuleKind.Behind)], "rules");
+   * ```
+   */
+  public static requireEachOnce(rules: readonly MergeRule[], field: string, reader?: JsonReader): void;
+
+  /**
+   * Reads a rule from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The rule.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { MergeRule } from "@noldova/git.hosting.protocol";
+   *
+   * const rule = MergeRule.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): MergeRule;
+
+  /**
+   * Writes the rule as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { MergeRule } from "@noldova/git.hosting.protocol";
+   *
+   * declare const rule: MergeRule;
+   * console.log(rule.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the signed-in account may do with a pull request at one of its head commits.
+ *
+ * @example
+ * ```ts
+ * import { MergeMethod, PullRequestActions } from "@noldova/git.hosting.protocol";
+ *
+ * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", "main", null, null, [MergeMethod.Squash], [], false, true, null);
+ * ```
+ */
+export declare class PullRequestActions {
+  /**
+   * The head commit's full hash, which each action names.
+   */
+  public readonly commitId: string;
+
+  /**
+   * The name of the branch the pull request goes into, which each action names too.
+   */
+  public readonly baseBranch: string;
+
+  /**
+   * Why the account can't approve or request changes, or null when it can.
+   */
+  public readonly reviewBlock: PullRequestBlock | null;
+
+  /**
+   * Why the account can't merge, whatever the rules say, or null when only unmet rules can stand in the way.
+   */
+  public readonly mergeBlock: PullRequestBlock | null;
+
+  /**
+   * The ways to merge that the host allows here, the repository's usual one first; none while a merge is blocked.
+   */
+  public readonly mergeMethods: readonly MergeMethod[];
+
+  /**
+   * The rules the pull request doesn't meet yet, each once; none while a merge is blocked.
+   */
+  public readonly unmetRules: readonly MergeRule[];
+
+  /**
+   * Whether the host lets the account merge although a rule isn't met.
+   */
+  public readonly canSkipRules: boolean;
+
+  /**
+   * Whether the account may close the pull request.
+   */
+  public readonly canClose: boolean;
+
+  /**
+   * The host's id of the account's newest review of this pull request that approves it or requests changes, or null when it has none.
+   * A review that only comments doesn't count, so after an answer that never came, a new id says that the approval or the request for changes arrived.
+   */
+  public readonly ownReviewId: string | null;
+
+  /**
+   * Makes the actions from their parts.
+   *
+   * @param commitId The head commit's full hash, 40 or 64 lowercase hexadecimal digits.
+   * @param baseBranch The base branch's name, not blank.
+   * @param reviewBlock Why the account can't review, or null.
+   * @param mergeBlock Why it can't merge, or null.
+   * @param mergeMethods The ways to merge, each once: at least one when nothing blocks a merge, otherwise none.
+   * @param unmetRules The rules not met yet, each once; none while a merge is blocked.
+   * @param canSkipRules Whether the account may merge although a rule isn't met.
+   * @param canClose Whether the account may close it.
+   * @param ownReviewId The id of the account's newest review that approves or requests changes, not blank, or null.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { MergeMethod, PullRequestActions } from "@noldova/git.hosting.protocol";
+   *
+   * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", "main", null, null, [MergeMethod.Squash], [], false, true, null);
+   * ```
+   */
+  public constructor(commitId: string, baseBranch: string, reviewBlock: PullRequestBlock | null, mergeBlock: PullRequestBlock | null,
+    mergeMethods: readonly MergeMethod[], unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader);
+
+  /**
+   * Reads the actions from their JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The actions.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestActions } from "@noldova/git.hosting.protocol";
+   *
+   * const actions = PullRequestActions.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestActions;
+
+  /**
+   * Writes the actions as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { PullRequestActions } from "@noldova/git.hosting.protocol";
+   *
+   * declare const actions: PullRequestActions;
+   * console.log(actions.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks a host to do one thing with a pull request, as a person saw it.
+ *
+ * @example
+ * ```ts
+ * import { HostReference, MergeMethod, PullRequestAction, PullRequestActionRequest } from "@noldova/git.hosting.protocol";
+ *
+ * const pullRequest = new HostReference("git-github", "team", "repo", 7);
+ * const request = new PullRequestActionRequest(pullRequest, "0123456789abcdef0123456789abcdef01234567", "main", PullRequestAction.Merge, null,
+ *   MergeMethod.Squash);
+ * ```
+ */
+export declare class PullRequestActionRequest {
+  /**
+   * The pull request.
+   */
+  public readonly pullRequest: HostReference;
+
+  /**
+   * The head commit the person saw, as `PullRequestActions.commitId` gives it.
+   */
+  public readonly commitId: string;
+
+  /**
+   * The base branch the person saw, as `PullRequestActions.baseBranch` gives it.
+   */
+  public readonly baseBranch: string;
+
+  /**
+   * What the host shall do.
+   */
+  public readonly action: PullRequestAction;
+
+  /**
+   * What the person writes about the changes they want, exactly when the action is `RequestChanges`; otherwise null.
+   */
+  public readonly comment: string | null;
+
+  /**
+   * The way to merge, exactly when the action is `Merge`; otherwise null.
+   */
+  public readonly mergeMethod: MergeMethod | null;
+
+  /**
+   * The unmet rules that the person agreed to merge without, each once; only for `Merge`.
+   */
+  public readonly skippedRules: readonly MergeRule[];
+
+  /**
+   * Makes a request from its parts.
+   *
+   * @param pullRequest The pull request.
+   * @param commitId The head commit's full hash, 40 or 64 lowercase hexadecimal digits.
+   * @param baseBranch The base branch's name, not blank.
+   * @param action What the host shall do.
+   * @param comment The comment, which isn't blank and has at most 65536 characters, exactly for `RequestChanges`; null by default.
+   * @param mergeMethod The way to merge, exactly for `Merge`; null by default.
+   * @param skippedRules The rules to merge without, each once and only for `Merge`; none by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostReference, MergeMethod, PullRequestAction, PullRequestActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * const pullRequest = new HostReference("git-github", "team", "repo", 7);
+   * const request = new PullRequestActionRequest(pullRequest, "0123456789abcdef0123456789abcdef01234567", "main", PullRequestAction.Merge, null,
+   *   MergeMethod.Squash);
+   * ```
+   */
+  public constructor(pullRequest: HostReference, commitId: string, baseBranch: string, action: PullRequestAction, comment?: string | null,
+    mergeMethod?: MergeMethod | null, skippedRules?: readonly MergeRule[], reader?: JsonReader);
+
+  /**
+   * Reads a request from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The request.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * const request = PullRequestActionRequest.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestActionRequest;
+
+  /**
+   * Writes the request as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { PullRequestActionRequest } from "@noldova/git.hosting.protocol";
+   *
+   * declare const request: PullRequestActionRequest;
+   * console.log(request.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What came of a `PullRequestActionRequest`.
+ *
+ * A host's reason is text from outside: show it as text only.
+ *
+ * @example
+ * ```ts
+ * import { PullRequestActionAnswer, PullRequestActionOutcome } from "@noldova/git.hosting.protocol";
+ *
+ * const answer = new PullRequestActionAnswer(PullRequestActionOutcome.Refused, "Pull Request is not mergeable");
+ * ```
+ */
+export declare class PullRequestActionAnswer {
+  /**
+   * What came of the request.
+   */
+  public readonly outcome: PullRequestActionOutcome;
+
+  /**
+   * Why the host refused, in its own words, or null when it gave no reason or didn't refuse.
+   */
+  public readonly reason: string | null;
+
+  /**
+   * Makes an answer from its parts.
+   *
+   * @param outcome What came of the request.
+   * @param reason The host's reason, which isn't blank and only a `Refused` answer has; null by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { PullRequestActionAnswer, PullRequestActionOutcome } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = new PullRequestActionAnswer(PullRequestActionOutcome.Refused, "Pull Request is not mergeable");
+   * ```
+   */
+  public constructor(outcome: PullRequestActionOutcome, reason?: string | null, reader?: JsonReader);
+
+  /**
+   * Reads an answer from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { PullRequestActionAnswer } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = PullRequestActionAnswer.fromJson(JSON.parse(text));
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestActionAnswer;
+
+  /**
+   * Writes the answer as JSON.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import type { PullRequestActionAnswer } from "@noldova/git.hosting.protocol";
+   *
+   * declare const answer: PullRequestActionAnswer;
    * console.log(answer.toJson());
    * ```
    */
