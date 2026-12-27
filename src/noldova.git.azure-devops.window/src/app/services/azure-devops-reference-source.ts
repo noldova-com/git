@@ -47,6 +47,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private signedIn: boolean = false;
   private accounts: HostAccountList | null;
   private isOff: boolean = false;
+  private wasOff: boolean = false;
   private heard: number = 0;
   private homeRead: number = 0;
 
@@ -173,6 +174,7 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   }
 
   private readAgain(): void {
+    this.wasOff = this.isOff;
     this.waiting.length = 0;
     for (const read of this.reads.values()) {
       if (this.isSignedInTo(read.link.organization)) {
@@ -218,7 +220,8 @@ export class AzureDevOpsReferenceSource implements ILinkReferenceSource {
   private async readSignInAsync(): Promise<void> {
     const heard = ++this.heard;
     const state = await this.context.requestAsync(AzureDevOpsNames.readSignInMethod, null).then(t => HostSignIn.fromJson(t).state).catch(() => SignInState.SignedOut);
-    if (heard === this.heard)
+    // Known accounts already say which organizations are signed in to, so their links aren't read a second time, unless the module was off.
+    if (heard === this.heard && (Object.isNull(this.accounts) || this.wasOff))
       this.follow(state);
   }
 
