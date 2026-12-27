@@ -113,7 +113,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/push.writer.test.ts` | 33.9 s | 17 tests push to real remotes, publish new branches and read each refusal by git's words. |
 | `src/noldova.git/tests/services/stash-entry.writer.test.ts` | 33.6 s | 31 tests apply, pop and drop real stashes after a checkpoint, and undo each. |
 | `src/noldova.git/tests/tools/git-tools.test.ts` | 32.8 s | 10 tests run each agent tool through Noldova Desktop's tool registry and real git, the writes against a real remote. |
-| `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 99 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
+| `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 113 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
 | `src/noldova.git/tests/services/change-monitor.test.ts` | 34.5 s | 60 tests watch real repositories through file-system events and read each change with real git. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-host-row/azure-devops-host-row-look.spec.ts` | 6.0 s | 25 look tests draw the Azure DevOps pull request row in light, dark and forced colours and measure it in rem. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 5.6 s | 52 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
@@ -124,7 +124,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.window/tests/app/components/git-view/git-view-look.spec.ts` | 23.2 s | 47 look tests draw the Git view in a 25rem dock in light, dark and forced colours, measure its cards, rows and diff in rem and save screenshots. |
 | `src/noldova.git/tests/services/diff.reader.test.ts` | 19.5 s | 19 tests read real diffs of the worktree, the index, a range, conflicts and submodules. |
 | `src/noldova.git.github.window/tests/app/components/github-enterprise/github-enterprise-look.spec.ts` | 2.9 s | 12 look tests draw a GitHub Enterprise account's sign-in in Settings in light and dark, also while the system's keyring is silent, and measure its edges in rem. |
-| `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 16 tests commit for real, with hooks that pass and refuse. |
+| `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 17 tests commit for real, with hooks that pass and refuse. |
 | `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 13 tests stash real changes, untracked files and submodules, and read git's refusals. |
 | `src/noldova.git/tests/services/program-runner.test.ts` | 2.1 s | 23 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
 | `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 9 tests create real branches, with hooks, and name each session's own branch against its remotes. |

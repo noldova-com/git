@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
-  ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitOperation,
+  ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
   GitRemote, GitStatus, LineKind, OperationKind, RemoteTransport, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1067,44 +1067,61 @@ describe("GitViewStateService", () => {
     TestBed.tick();
     await state.switchBranchAsync("main");
 
-    expect([amending, methods(context).filter(t => t === "git.log" || t === "git.switchBranch")]).toEqual([true, []]);
+    expect([amending, methods(context).filter(t => t === "git.commitMessage" || t === "git.switchBranch")]).toEqual([true, []]);
   });
 
-  it("fills an empty message from the last commit's subject alone, keeps a message typed or amending turned off meanwhile, keeps it when Git refuses the read, and reports a read failing outside Git", async () => {
+  it("empties an untouched field until the last commit's message is read, keeps a message typed meanwhile, and leaves out a message read for an earlier amend", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    const held: GitHeldRequests = new GitHeldRequests(context, ["git.log"], {
-      ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(),
-      "git.commitDetail": new GitCommitDetail("0123456789abcdef0123456789abcdef01234567", "", "A Person", "a@example.com", "2026-11-20T14:02:00Z", false).toJson()
-    });
+    const head = "0123456789abcdef0123456789abcdef01234567";
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commitMessage"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+    onTestFinished(GitCommitPrefixes.provide(context, { prefixFor: () => "AB#1 " }));
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+    TestBed.tick();
+    const answerOf = (message: string): JsonValue => new GitCommitMessage(head, message).toJson();
+
+    const first: Promise<void> = state.setAmendingAsync(true);
+    const waiting: readonly unknown[] = [state.message(), state.canCommit()];
+    const settleFirst: (answer: JsonValue | Error) => void = await held.nextAsync("git.commitMessage");
+    await state.setAmendingAsync(false);
+    const off: string = state.message();
+    const second: Promise<void> = state.setAmendingAsync(true);
+    settleFirst(answerOf("Earlier"));
+    await first;
+    const stillWaiting: string = state.message();
+    await held.answerAsync("git.commitMessage", answerOf("Start\n\nWhy"));
+    await second;
+    const filled: readonly unknown[] = [state.message(), state.canCommit()];
+    await state.setAmendingAsync(false);
+    const third: Promise<void> = state.setAmendingAsync(true);
+    state.message.set("Typed");
+    await held.answerAsync("git.commitMessage", answerOf("Start"));
+    await third;
+
+    expect([waiting, off, stillWaiting, filled, state.message()]).toEqual([["", false], "AB#1 ", "", ["Start\n\nWhy", true], "Typed"]);
+  });
+
+  it("says why the last commit's message can't be read, only while it still amends, and reports a read failing outside Git", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.commitMessage"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     const { state } = start(context);
     await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
     const handled: WritableSignal<string[]> = signal<string[]>([]);
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.update(t => [...t, String(error)]));
-    const log: JsonValue = new GitLog([new GitCommit("0123456789abcdef0123456789abcdef01234567", [], "A Person", "2026-11-20T14:02:00Z", "Start")], false).toJson();
 
-    const empty: Promise<void> = state.setAmendingAsync(true);
-    await held.answerAsync("git.log", new GitLog([], false).toJson());
-    await empty;
-    const fromEmptyLog: string = state.message();
-    const typed: Promise<void> = state.setAmendingAsync(true);
-    state.message.set("Typed");
-    await held.answerAsync("git.log", log);
-    await typed;
-    const keptTyped: string = state.message();
-    const off: Promise<void> = state.setAmendingAsync(true);
-    state.amending.set(false);
-    state.message.set("");
-    await held.answerAsync("git.log", log);
-    await off;
-    const keptOff: string = state.message();
     const refused: Promise<void> = state.setAmendingAsync(true);
-    await held.answerAsync("git.log", GitFixtures.failure(FailureCode.Git));
+    await held.answerAsync("git.commitMessage", GitFixtures.failure(FailureCode.TooLarge, null, "Too long."));
     await refused;
+    const ended: Promise<void> = state.setAmendingAsync(true);
+    await state.setAmendingAsync(false);
+    await held.answerAsync("git.commitMessage", GitFixtures.failure(FailureCode.Git));
+    await ended;
     const broken: Promise<void> = state.setAmendingAsync(true);
-    await held.answerAsync("git.log", new Error("log broke"));
+    await held.answerAsync("git.commitMessage", new Error("read broke"));
     await broken;
 
-    expect([fromEmptyLog, keptTyped, keptOff, state.message(), handled()]).toEqual(["", "Typed", "", "", ["Error: log broke"]]);
+    expect([state.message(), state.canCommit(), handled()]).toEqual(["", false, ["Error: read broke"]]);
+    expect(context.callsOf("postNotificationAsync").map(t => t[0])).toEqual([GitFixtures.warnedNotice("Amend commit", "Too long.")]);
   });
 
   it("starts an empty message with a host's prefix for the branch, swaps an untouched prefix when the branch changes, and keeps typed text", async () => {
@@ -1138,8 +1155,7 @@ describe("GitViewStateService", () => {
     let branch: string = "first";
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.status": () => GitFixtures.status([], null, { branch }).toJson(), "git.commit": null,
-      "git.log": new GitLog([new GitCommit("0123456789abcdef0123456789abcdef01234567", [], "A Person", "2026-11-20T14:02:00Z", "Start")], false).toJson(),
-      "git.commitDetail": new GitCommitDetail("0123456789abcdef0123456789abcdef01234567", "", "A Person", "a@example.com", "2026-11-20T14:02:00Z", false).toJson()
+      "git.commitMessage": new GitCommitMessage("0123456789abcdef0123456789abcdef01234567", "Start").toJson()
     });
     onTestFinished(GitCommitPrefixes.provide(context, { prefixFor: (_folder, name) => `${name}: ` }));
     const { state } = start(context);

@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, NotificationHandle, RequestConte
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -244,6 +244,7 @@ describe("RuntimePart", () => {
       GitNames.worktreesMethod,
       GitNames.repositoryItemsMethod,
       GitNames.commitDetailMethod,
+      GitNames.commitMessageMethod,
       GitNames.commitSignatureMethod,
       GitNames.commitSigningMethod,
       GitNames.pullHooksMethod,
@@ -447,6 +448,14 @@ describe("RuntimePart", () => {
     const answer = GitCommitDetail.fromJson(await callAsync(GitNames.commitDetailMethod, { folder: repository.folder, id }));
 
     assert.deepEqual([answer.id, answer.body, answer.truncated], [id, "", false]);
+  });
+
+  it("registers git.commitMessage, which answers a commit's whole message", async () => {
+    const id = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+
+    const answer = GitCommitMessage.fromJson(await callAsync(GitNames.commitMessageMethod, { folder: repository.folder, id }));
+
+    assert.deepEqual(answer, new GitCommitMessage(id, (await repository.runGitAsync(["log", "-1", "--format=%B"])).trimEnd()));
   });
 
   it("registers git.commitSignature, which answers whether a commit is signed", async () => {

@@ -31,6 +31,7 @@ import {
   GitCommitSignature,
   GitCommitSigning,
   GitCommitDetailParams,
+  GitCommitMessage,
   GitCommitParams,
   GitConflict,
   GitConflictParams,
@@ -49,8 +50,6 @@ import {
   GitHooks,
   GitRepositoryScan,
   GitJournal,
-  GitLog,
-  GitLogParams,
   GitOperationParams,
   GitNames,
   GitChangeParams,
@@ -165,6 +164,10 @@ export class GitRuntimeClient {
     return GitCommitDetail.fromJson(await this.context.requestAsync(GitNames.commitDetailMethod, new GitCommitDetailParams(folder, id).toJson()));
   }
 
+  public async commitMessageAsync(folder: string, id: string): Promise<GitCommitMessage> {
+    return GitCommitMessage.fromJson(await this.context.requestAsync(GitNames.commitMessageMethod, new GitCommitDetailParams(folder, id).toJson()));
+  }
+
   public async commitSignatureAsync(folder: string, id: string): Promise<GitCommitSignature> {
     return GitCommitSignature.fromJson(await this.context.requestAsync(GitNames.commitSignatureMethod, new GitCommitDetailParams(folder, id).toJson()));
   }
@@ -199,10 +202,6 @@ export class GitRuntimeClient {
 
   public async avatarAsync(email: string): Promise<GitAvatar> {
     return GitAvatar.fromJson(await this.context.requestAsync(GitNames.avatarMethod, new GitAvatarParams(email).toJson()));
-  }
-
-  public async logAsync(folder: string, limit: number): Promise<GitLog> {
-    return GitLog.fromJson(await this.context.requestAsync(GitNames.logMethod, new GitLogParams(folder, limit).toJson()));
   }
 
   public async pullHooksAsync(folder: string): Promise<GitHooks> {

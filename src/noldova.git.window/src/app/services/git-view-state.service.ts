@@ -11,8 +11,8 @@ import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitSigning,
-  type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, GitStageProgress,
+  type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitMessage,
+  type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, GitStageProgress,
   type GitStatus, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
@@ -72,6 +72,9 @@ export class GitViewStateService {
   private opened: number = 0;
   private branchLoads: number = 0;
   private prefilled: string = "";
+  // The commit Amend was turned on for, and a number each turn of it on or off moves on, so a message read for an earlier turn fills nothing.
+  private amendedHead: string | null = null;
+  private amendments: number = 0;
   private signingReads: number = 0;
   private readonly signing: WritableSignal<GitSigningRead | null> = signal<GitSigningRead | null>(null);
 
@@ -518,26 +521,32 @@ export class GitViewStateService {
     return this.writeAsync(Resources.createTagTitle, (folder, basedOn) => this.client.createTagAsync(folder, name, id, basedOn));
   }
 
+  // Amending is for the commit that is the last one when it's turned on: once a status shows another one, or one that can't be amended, it's off again.
+  // The field stays empty until the commit's whole message is read, so what is there before, such as a prefix, isn't committed as the message.
   public async setAmendingAsync(amending: boolean): Promise<void> {
-    const folder: string | null = this.folder();
-    const head: string | null = this.status()?.head ?? null;
-    this.amending.set(amending);
     if (!amending) {
-      if (this.isUntouched())
-        this.fillMessage(this.prefix() ?? "");
+      this.endAmending();
       return;
     }
+    const folder: string | null = this.folder();
+    const head: string | null = this.status()?.head ?? null;
+    const amendment: number = ++this.amendments;
+    this.amendedHead = head;
+    this.amending.set(true);
+    if (this.isUntouched())
+      this.fillMessage("");
     if (Object.isNull(folder) || Object.isNull(head))
       return;
     try {
-      const [log, detail] = await Promise.all([this.client.logAsync(folder, 1), this.client.commitDetailAsync(folder, head)]);
-      const subject: string = log.commits[0]?.subject ?? "";
-      if (this.amending() && this.isUntouched())
-        this.fillMessage(detail.body.length === 0 ? subject : `${subject}\n\n${detail.body}`);
+      const read: GitCommitMessage = await this.client.commitMessageAsync(folder, head);
+      if (amendment === this.amendments && this.isUntouched())
+        this.fillMessage(read.message);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         this.errors.handleError(error);
+      else if (amendment === this.amendments)
+        await this.notices.warnAsync(Resources.amendCommitLabel, GitViewStateService.messageOf(error));
     }
   }
 
@@ -594,7 +603,7 @@ export class GitViewStateService {
     if (!committed)
       return false;
     if (isSameOpen)
-      this.amending.set(false);
+      this.endAmending();
     this.dropCommitted(from, message, isSameOpen);
     if (!isSameOpen || this.folder() !== from)
       return false;
@@ -626,6 +635,13 @@ export class GitViewStateService {
       this.fillMessage(this.prefix() ?? "");
   }
 
+  private endAmending(): void {
+    this.amendments++;
+    this.amending.set(false);
+    if (this.isUntouched())
+      this.fillMessage(this.prefix() ?? "");
+  }
+
   private isUntouched(): boolean {
     const message: string = this.message();
     return message.length === 0 || message === this.prefilled;
@@ -646,7 +662,7 @@ export class GitViewStateService {
     this.watchFailure.set(null);
     this.discarded.set(null);
     this.recentActions.set([]);
-    this.amending.set(false);
+    this.endAmending();
     this.prefilled = "";
     this.message.set(GitCommitDrafts.messageOf(folder));
     this.diffs.clear();
@@ -831,7 +847,7 @@ export class GitViewStateService {
     try {
       const status: GitStatus = await this.client.statusAsync(folder, true);
       if (read === this.reads)
-        this.status.set(status);
+        this.show(GitViewPhase.Ready, status);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -842,6 +858,8 @@ export class GitViewStateService {
   private show(phase: GitViewPhase, status: GitStatus | null): void {
     this.phase.set(phase);
     this.status.set(status);
+    if (this.amending() && !Object.isNull(status) && (status.head !== this.amendedHead || !this.canAmend()))
+      this.endAmending();
   }
 
   private showNoFolder(): void {

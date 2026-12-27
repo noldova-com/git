@@ -58,6 +58,7 @@ export class Resources {
   public static readonly nothingStaged: string = "Nothing is staged to commit.";
   public static readonly amendNoCommit: string = "There is no commit yet to amend.";
   public static readonly amendPushed: string = "The last commit is already on the branch's upstream, so amending it would rewrite pushed history. Make a new commit instead.";
+  public static readonly commitMessageTooLong: string = "The commit's message is longer than 1 MiB, so it can't be read whole.";
   public static readonly amendOption: string = "--amend";
   public static readonly messageLabel: string = "Message";
   public static readonly filesLabel: string = "Files";
@@ -361,6 +362,9 @@ export class Resources {
   public static readonly identArguments: readonly string[] = ["var", "GIT_AUTHOR_IDENT"];
   public static readonly commitCommand: string = "commit";
   public static readonly commitArguments: readonly string[] = ["commit", "--quiet", "--cleanup=whitespace"];
+  // A longer message goes to git through its input: Windows limits a whole command line to 32,767 characters, and Linux one argument to 128 KiB.
+  public static readonly messageArgumentLength: number = 8192;
+  public static readonly messageInputOption: string = "--file=-";
   public static readonly identTimePattern: RegExp = / \d+ [+\-]\d{4}\r?\n?$/v;
   public static readonly refusingCommitHooks: readonly string[] = ["pre-commit", "prepare-commit-msg", "commit-msg"];
   public static readonly hookRefusedExitCode: number = 1;
@@ -720,6 +724,8 @@ export class Resources {
   public static readonly pickEmptyPattern: RegExp = /is now empty|nothing to commit|nothing added to commit/u;
   public static readonly shortIdLength: number = 7;
   public static readonly commitSubjectLabel: string = "Commit";
+  public static readonly commitMessageBytes: number = 1024 * 1024;
+  public static readonly commitMessageArguments: readonly string[] = ["log", "-1", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8", "--format=%B"];
   public static readonly commitBodyBytes: number = 64 * 1024;
   public static readonly commitDetailArguments: readonly string[] = ["log", "-1", "--no-color", "--no-show-signature", "--no-notes", "--encoding=UTF-8",
     "--format=%cn%x00%ce%x00%cI%x00%b"];

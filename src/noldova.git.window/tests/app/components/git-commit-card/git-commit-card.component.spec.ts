@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, type GitStatus, OperationKind, SigningFormat,
+  ConflictKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitOperation, type GitStatus, OperationKind, SigningFormat,
   StatusUpstream
 } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -59,8 +59,7 @@ describe("GitCommitCardComponent", () => {
     const head = "0123456789abcdef0123456789abcdef01234567";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.amend": null, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson(),
-      "git.log": new GitLog([new GitCommit(head, [], "A Person", "2026-11-20T14:02:00Z", "Fix the view")], false).toJson(),
-      "git.commitDetail": new GitCommitDetail(head, "Why it changed.", "A Person", "a@example.com", "2026-11-20T14:02:00Z", false).toJson()
+      "git.commitMessage": new GitCommitMessage(head, "Fix the view\n\nWhy it changed.").toJson()
     });
     const box: HTMLInputElement = view.find<HTMLInputElement>(".amend input");
     expect([box.disabled, box.checked, commit(view).disabled]).toEqual([false, false, true]);
@@ -76,6 +75,31 @@ describe("GitCommitCardComponent", () => {
 
     expect(view.requested("git.amend")).toEqual([{ folder: GitFixtures.folder, message: "Fix the view\n\nWhy it changed.", basedOn: "f1" }]);
     expect([view.find<HTMLTextAreaElement>(".field").value, view.find<HTMLInputElement>(".amend input").checked, view.texts(".commit .nol-button-label")[0]]).toEqual(["", false, "Commit"]);
+  });
+
+  it("turns amending off once the branch has another last commit or this one is pushed, taking its message out of the field but keeping an edited one", async () => {
+    const [first, second] = ["1".repeat(40), "2".repeat(40)] as const;
+    let status: JsonValue = GitFixtures.status([], null, { head: first }).toJson();
+    let read: JsonValue = new GitCommitMessage(first, "First").toJson();
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": () => status, "git.commitMessage": () => read });
+    const amendThenShowAsync = async (typed: string | null, next: JsonValue): Promise<readonly unknown[]> => {
+      await view.state.setAmendingAsync(true);
+      await view.fixture.whenStable();
+      const amended: string | undefined = fieldOf(view);
+      if (!Object.isNull(typed))
+        await typeAsync(view, typed);
+      status = next;
+      await view.state.refreshAsync();
+      await view.fixture.whenStable();
+      return [amended, fieldOf(view), view.find<HTMLInputElement>(".amend input").checked, view.texts(".commit .nol-button-label")[0]];
+    };
+
+    const same: readonly unknown[] = await amendThenShowAsync(null, GitFixtures.status([], null, { head: first, branch: "other", fingerprint: "f2" }).toJson());
+    const moved: readonly unknown[] = await amendThenShowAsync(null, GitFixtures.status([], null, { head: second }).toJson());
+    read = new GitCommitMessage(second, "Second").toJson();
+    const pushed: readonly unknown[] = await amendThenShowAsync("Second, edited", GitFixtures.status([], new StatusUpstream("origin/main", 0, 0, false), { head: second }).toJson());
+
+    expect([same, moved, pushed]).toEqual([["First", "First", true, "Amend commit"], ["First", "", false, "Commit"], ["Second", "Second, edited", false, "Commit"]]);
   });
 
   it("offers no amend once the last commit is on the upstream", async () => {
@@ -137,8 +161,7 @@ describe("GitCommitCardComponent", () => {
     const head = "0123456789abcdef0123456789abcdef01234567";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(),
-      "git.log": new GitLog([new GitCommit(head, [], "A Person", "2026-11-20T14:02:00Z", "Start")], false).toJson(),
-      "git.commitDetail": new GitCommitDetail(head, "", "A Person", "a@example.com", "2026-11-20T14:02:00Z", false).toJson()
+      "git.commitMessage": new GitCommitMessage(head, "Start").toJson()
     });
     view.find<HTMLInputElement>(".amend input").click();
     await view.untilAsync(() => view.find<HTMLTextAreaElement>(".field").value === "Start");

@@ -23,6 +23,7 @@
       "git.worktrees",
       "git.repositoryItems",
       "git.commitDetail",
+      "git.commitMessage",
       "git.commitSignature",
       "git.commitSigning",
       "git.pullHooks",
