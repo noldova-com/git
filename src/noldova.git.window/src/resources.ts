@@ -1143,6 +1143,14 @@ export class Resources {
     Merge: "Commit the merge", Rebase: "Commit the rebase step", CherryPick: "Commit the cherry-pick", Revert: "Commit the revert"
   };
 
+  // Why Commit is off for an operation resolved to the branch's own content, and what ends it instead; a merge is committed as it is.
+  public static readonly emptiedHints: Readonly<Record<OperationKind, string | null>> = {
+    Merge: null, Rebase: "Nothing is staged to commit. Continue the rebase instead.",
+    CherryPick: "Nothing is staged to commit. Skip this commit, or stage a change.", Revert: "Nothing is staged to commit. Skip this commit, or stage a change."
+  };
+
+  public static readonly emptiedOperationText: string = "Nothing is in conflict, and nothing is left to commit. Skip this commit, or stage a change.";
+
   public static readonly continueLabels: Readonly<Record<OperationKind, string>> = {
     Merge: "Commit the merge", Rebase: "Continue the rebase", CherryPick: "Commit the cherry-pick", Revert: "Commit the revert"
   };

@@ -12,8 +12,8 @@ import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitSigning,
-  type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus,
-  type RebaseStep, UndoMode
+  type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, GitStageProgress,
+  type GitStatus, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -140,7 +140,13 @@ export class GitViewStateService {
   public readonly canCommit: Signal<boolean> = computed(() => {
     const status: GitStatus | null = this.status();
     return this.canWrite() && !Object.isNull(status) && this.conflicts() === 0 && this.commitMessage().length > 0
-      && (this.amending() ? this.canAmend() : this.staged() > 0 || !Object.isNull(status.operation));
+      && (this.amending() ? this.canAmend() : this.staged() > 0 || status.operation?.commitsUnchanged === true);
+  });
+  // The operation in progress when it is out of conflict with nothing staged, so git makes no commit of it: a rebase goes on, any other is skipped or aborted.
+  // Null while the status is cut short, since a staged or conflicted path can be among those it leaves out.
+  public readonly emptied: Signal<GitOperation | null> = computed(() => {
+    const status: GitStatus | null = this.status();
+    return Object.isNull(status) || status.truncated || this.conflicts() > 0 || this.staged() > 0 || status.operation?.commitsUnchanged === true ? null : status.operation;
   });
 
   public constructor() {

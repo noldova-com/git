@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, OperationKind, SigningFormat, StatusUpstream
+  ConflictKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitLog, GitOperation, type GitStatus, OperationKind, SigningFormat,
+  StatusUpstream
 } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -236,6 +237,35 @@ describe("GitCommitCardComponent", () => {
     expect(staged).toBe(false);
     expect(held).toEqual(["Merge branch 'main' into dev", "Commit the merge", true, ["Resolve the one conflicted file to commit the merge."]]);
     expect(view.requested("git.commit")).toEqual([{ folder: GitFixtures.folder, message: "Merge branch 'main' into dev", basedOn: "f2" }]);
+  });
+
+  it("commits a merge resolved to the branch's own content, with nothing staged", async () => {
+    const operation: GitOperation = new GitOperation(OperationKind.Merge, "main", "Merge branch 'main' into dev");
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.commit": null, "git.status": GitFixtures.status([], null, { operation, fingerprint: "f1" }).toJson()
+    });
+    expect([commit(view).disabled, view.all(".hint").length]).toEqual([false, 0]);
+
+    commit(view).click();
+
+    expect(view.requested("git.commit")).toEqual([{ folder: GitFixtures.folder, message: "Merge branch 'main' into dev", basedOn: "f1" }]);
+  });
+
+  it.each([
+    [OperationKind.CherryPick, "Nothing is staged to commit. Skip this commit, or stage a change."],
+    [OperationKind.Revert, "Nothing is staged to commit. Skip this commit, or stage a change."],
+    [OperationKind.Rebase, "Nothing is staged to commit. Continue the rebase instead."]
+  ])("offers no commit of a %s with nothing staged, which git would refuse, and says what ends it, until a change is staged", async (kind, hint) => {
+    const operation: GitOperation = new GitOperation(kind, "c".repeat(40), "Pick it");
+    let status: GitStatus = GitFixtures.status([], null, { operation });
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": () => status.toJson() });
+    const emptied: readonly unknown[] = [commit(view).disabled, view.texts(".hint")];
+
+    status = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null, { operation, fingerprint: "f2" });
+    await view.state.refreshAsync();
+    await view.fixture.whenStable();
+
+    expect([emptied, commit(view).disabled, view.all(".hint").length]).toEqual([[true, [hint]], false, 0]);
   });
 
   it("asks for a message when git's merge gives none", async () => {

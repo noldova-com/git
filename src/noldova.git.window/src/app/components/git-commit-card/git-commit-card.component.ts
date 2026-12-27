@@ -40,7 +40,10 @@ export class GitCommitCardComponent {
   });
   protected readonly hint: Signal<string | null> = computed(() => {
     const operation: GitOperation | null = this.status().operation;
-    return !Object.isNull(operation) && this.state.conflicts() > 0 ? Resources.formatConflictHint(this.state.conflicts(), operation.kind) : null;
+    if (!Object.isNull(operation) && this.state.conflicts() > 0)
+      return Resources.formatConflictHint(this.state.conflicts(), operation.kind);
+    const emptied: GitOperation | null = this.state.emptied();
+    return Object.isNull(emptied) ? null : Resources.emptiedHints[emptied.kind];
   });
   protected readonly message: Signal<string> = this.state.commitMessage;
   protected readonly canCommit: Signal<boolean> = this.state.canCommit;

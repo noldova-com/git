@@ -654,9 +654,39 @@ describe("GitViewComponent", () => {
     expect([handled, view.requested("git.skipOperation")]).toEqual([["Error: skip broke"], [1, 2].map(() => ({ folder: GitFixtures.folder, basedOn: status.fingerprint }))]);
   });
 
+  it("points at Skip and holds Continue for a cherry-pick or a revert with nothing left to commit, which git wouldn't continue, and leaves a merge's Continue on", async () => {
+    let kind: OperationKind = OperationKind.CherryPick;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": () => GitFixtures.status([], null, { operation: new GitOperation(kind, "c".repeat(40), "Do it") }).toJson()
+    });
+    const text: string = "Nothing is in conflict, and nothing is left to commit. Skip this commit, or stage a change.";
+    const shown: unknown[] = [];
+
+    for (kind of [OperationKind.CherryPick, OperationKind.Revert, OperationKind.Merge]) {
+      await view.state.refreshAsync();
+      await view.fixture.whenStable();
+      shown.push([view.texts(".banner .muted")[0], view.all(".banner .banner-action").map(t => t instanceof HTMLButtonElement && !t.disabled)]);
+    }
+
+    expect(shown).toEqual([[text, [false, true, true]], [text, [false, true, true]], ["Nothing is in conflict. Commit the merge when you're ready.", [true, true]]]);
+  });
+
+  it.each([OperationKind.CherryPick, OperationKind.Revert, OperationKind.Rebase])("doesn't call a %s emptied while the status is cut short, which can leave out a staged path", async kind => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null,
+        { operation: new GitOperation(kind, "c".repeat(40), "Do it"), truncated: true }).toJson()
+    });
+    const buttons: readonly HTMLElement[] = view.all(".banner .banner-action");
+
+    expect(buttons.map(t => [t instanceof HTMLButtonElement && !t.disabled, t.classList.contains("nol-button-secondary")])).toEqual([[true, false], [true, true], [true, true]]);
+    expect([view.texts(".banner .muted").filter(t => t.includes("nothing is left")), view.texts(".hint").filter(t => t.includes("Nothing is staged"))]).toEqual([[], []]);
+  });
+
   it("holds Continue and Skip while a write runs", async () => {
     const answers: Readonly<Record<string, JsonValue>> = {
-      ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { operation: new GitOperation(OperationKind.CherryPick, "c".repeat(40), "Pick it") }).toJson()
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)], null,
+        { operation: new GitOperation(OperationKind.CherryPick, "c".repeat(40), "Pick it") }).toJson()
     };
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
     const requests: GitHeldRequests = new GitHeldRequests(view.context, ["git.continueOperation"], answers);

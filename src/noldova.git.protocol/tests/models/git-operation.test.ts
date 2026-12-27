@@ -35,6 +35,10 @@ describe("GitOperation", () => {
     assert.deepEqual([earlier.editStop, written.editStop, written.toJson()], [false, false, { kind: "Rebase", from: "feature/view", message: null }]);
   });
 
+  it("may be committed with nothing staged only when it is a merge", () => {
+    assert.deepEqual(Object.values(OperationKind).filter(t => new GitOperation(t, null, null).commitsUnchanged), [OperationKind.Merge]);
+  });
+
   it("refuses an empty source or message, an unknown kind, a missing field and an unknown field, naming its path", () => {
     assert.throws(() => new GitOperation(OperationKind.CherryPick, "", null), { name: "ProtocolFieldException", field: "from", message: "The field from is invalid: expected a text that isn't empty." });
     assert.throws(() => new GitOperation(OperationKind.Rebase, null, ""), { name: "ProtocolFieldException", field: "message" });
