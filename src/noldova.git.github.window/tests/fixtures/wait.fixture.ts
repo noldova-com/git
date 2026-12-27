@@ -26,15 +26,21 @@ export class Wait {
     Wait.limit = Number.POSITIVE_INFINITY;
   }
 
-  public static async until<T>(check: () => T | Promise<T>): Promise<T> {
+  // The check answers at once, since neither the limit nor the test's end could stop one that waits by itself.
+  public static async until<T>(check: () => T): Promise<T> {
     const turn: number = Wait.turn;
     for (;;) {
+      let value: T;
       try {
-        return await check();
+        value = check();
       }
       catch (error) {
         await Wait.pauseAsync(turn, check, error);
+        continue;
       }
+      if (value instanceof Promise)
+        throw new Error(`A wait's check must answer at once, but this one gave a promise: ${check.toString()}`);
+      return value;
     }
   }
 

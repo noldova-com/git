@@ -24,7 +24,7 @@ export class RealMouse {
     if (Object.isNull(mouse))
       return;
     mouse.modifiers = 0;
-    await mouse.moveAsync(document.documentElement, window.innerWidth - 1, window.innerHeight - 1);
+    await mouse.goToAsync(window.innerWidth - 1, window.innerHeight - 1);
     if (mouse.buttons === 1)
       await mouse.releaseAsync();
     RealMouse.used = null;
@@ -32,12 +32,7 @@ export class RealMouse {
 
   public async moveAsync(element: Element, right: number, down: number): Promise<void> {
     const place: DOMRect = element.getBoundingClientRect();
-    const frame: Element | null = window.frameElement;
-    const outer: DOMRect = frame?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-    const scale: number = outer.width / window.innerWidth;
-    this.x = outer.left + (place.left + right) * scale;
-    this.y = outer.top + (place.top + down) * scale;
-    await this.sendAsync("mouseMoved");
+    await this.goToAsync(place.left + right, place.top + down);
   }
 
   public async clickAsync(element: Element, right: number, down: number, isWithShift: boolean = false): Promise<void> {
@@ -60,6 +55,14 @@ export class RealMouse {
 
   public async wheelAsync(deltaY: number): Promise<void> {
     await cdp().send("Input.dispatchMouseEvent", { type: "mouseWheel", x: this.x, y: this.y, deltaX: 0, deltaY, buttons: this.buttons });
+  }
+
+  private async goToAsync(left: number, top: number): Promise<void> {
+    const outer: DOMRect = window.frameElement?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const scale: number = outer.width / window.innerWidth;
+    this.x = outer.left + left * scale;
+    this.y = outer.top + top * scale;
+    await this.sendAsync("mouseMoved");
   }
 
   private async sendAsync(type: "mouseMoved" | "mousePressed" | "mouseReleased"): Promise<void> {
