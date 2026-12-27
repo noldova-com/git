@@ -2852,14 +2852,20 @@ export declare class GitDiffParams {
    * @param scope What the diff compares.
    * @param path The one file to read, relative to the folder; null, the default, for every changed file.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is longer than 4096 characters, or the path isn't relative to the folder.
+   * @param originalPath The old path of a staged rename, null by default.
+   * @throws {ProtocolFieldException} When the folder or either path is invalid, or an original path lacks a staged destination.
    * @example
    * ```ts
    * import { DiffScope, DiffScopeKind, GitDiffParams } from "@noldova/git.protocol";
    * export const params: GitDiffParams = new GitDiffParams("/home/a/repo", new DiffScope(DiffScopeKind.Range, "main", "HEAD"));
    * ```
    */
-  public constructor(folder: string, scope: DiffScope, path?: string | null, reader?: JsonReader);
+  public constructor(folder: string, scope: DiffScope, path?: string | null, reader?: JsonReader, originalPath?: string | null);
+
+  /**
+   * The relative source path of a staged rename, or null for a comparison without one.
+   */
+  public readonly originalPath: string | null;
 
   /**
    * Reads the parameters from their JSON form; a missing `path` is null.

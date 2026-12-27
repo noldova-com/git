@@ -225,6 +225,8 @@ A run cancelled or past its time limit fails as soon as its program has exited, 
 A read first checks, once while it passes, that `git version` is 2.39 or later, the oldest whose output the module reads; an older git's failure names its version, such as `2.34.1`, in `gitVersion`.
 
 Each method takes a folder, finds the repository's top, git folder and common git folder with `git rev-parse`, and reads one read at a time per repository and kind: `git.status` shares its queue with the tools' reads and the repositories service, and each other read method has its own, so a slow status never holds the graph or the branches; callers asking for the same read while it still waits in its queue share its answer, which is cancelled only when all of them cancel.
+For a staged rename, the inline diff sends the status entry's `originalPath` with the destination `path` so Git can compare both sides of the move.
+When the original name isn't UTF-8, Unstage sends its recorded bytes to Git so distinct names that look alike stay separate.
 `git.diff` answers the diff of the worktree, the staged changes or a range of two revisions, of one path when its `path` names one, which come after `--end-of-options`, with each file's hunks and lines up to 1 MiB a file and 4 MiB in all, and the worktree's untracked files after its tracked ones, at most 1,000; a staged or range diff those limits cut also carries the whole diff's totals from `git diff --numstat`, so its header counts every file.
 `git.diffTotals` answers those totals alone for any scope, and one path's with its `path`, the worktree's without its untracked files, so a card or a tab's count can show a large range's files and lines without reading its diff.
 A renamed or copied file carries Git's similarity score from its raw entry, such as 92 from `R092`, and the commit's file list shows it after the change letter, as `R 92%`.
@@ -321,6 +323,8 @@ Each git command a write runs goes into the repository's command log, which `git
 The window shows it in the command log view, a tab per repository that opens in the bottom dock and stays wherever the person moves it, its rows oldest first with no heading or lines between them, keeping the newest in sight as commands arrive and as the tab resizes, unless the person has scrolled up, as a terminal does; the tab watches its own repository, whichever one the Git view shows, and reads the log again on each `git.changed` for it, and the window part keeps the open logs' folders in the window's storage and reopens them where they were when it activates.
 
 `git.stage`, `git.unstage` and `git.discard` take up to 20,000 paths, or none with `all`, and read them against the status the call is based on: a path the status lists is taken as it is, a folder takes the status's changes under it, and `all` takes every change, each of the call's kind: changed in the worktree to stage, staged to unstage, and changed and not a submodule to discard. So Stage all and Unstage all send no list of files, and nothing beyond that status is touched.
+Unstaging a rename includes its original path even when the old file was outside the selected folder.
+Unstaging a copy leaves its source alone unless it was also selected.
 
 | Method | What runs | An agent's request |
 |---|---|---|

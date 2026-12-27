@@ -210,8 +210,8 @@ export class GitRuntimeClient {
   }
 
   // Reads the diff of every changed file, or of the one file at the path.
-  public async diffAsync(folder: string, scope: DiffScope, path: string | null = null): Promise<GitDiff> {
-    return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path).toJson()));
+  public async diffAsync(folder: string, scope: DiffScope, path: string | null = null, originalPath: string | null = null): Promise<GitDiff> {
+    return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path, undefined, originalPath).toJson()));
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null): Promise<void> {

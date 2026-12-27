@@ -31,6 +31,7 @@ export class Resources {
   public static readonly tippedBranchExpected: string = "one of the local branches, each once";
   public static readonly remoteTrackExpected: string = "a remote branch's name, each once";
   public static readonly mergedBaseExpected: string = "no branches without the remote branch they were merged into";
+  public static readonly stagedRenameExpected: string = "an original path only with a staged destination";
   public static readonly originalPathExpected: string = "a path exactly when the entry is renamed or copied";
   public static readonly scopeRevisionExpected: string = "a revision exactly when the scope is a range";
   public static readonly binaryHunksExpected: string = "no hunks, since the file is binary";

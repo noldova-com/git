@@ -12,6 +12,7 @@ import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/gi
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import type { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -56,7 +57,7 @@ export class UnstageWriter implements IGitWrite {
       Resources.formatUnstageTitle(paths.length),
       [
         {
-          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd),
+          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t.text)).join(Resources.lineEnd),
           isBare: true
         },
         WritePermission.hooksDetail(hooks)
@@ -76,7 +77,7 @@ export class UnstageWriter implements IGitWrite {
       throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private pathsOf(status: GitStatus): readonly string[] {
-    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isStaged);
+  private pathsOf(status: GitStatus): readonly GitPath[] {
+    return StatusPaths.toUnstage(status, this.paths, this.all);
   }
 }

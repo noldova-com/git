@@ -14,6 +14,7 @@ import { Access } from "../../src/enums/access.ts";
 import { Program } from "../../src/enums/program.ts";
 import { FolderNotAbsoluteException } from "../../src/exceptions/folder-not-absolute.exception.ts";
 import { GitArguments } from "../../src/models/git-arguments.ts";
+import { GitPath } from "../../src/models/git-path.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
 
@@ -70,6 +71,13 @@ describe("ProgramRun", () => {
 
     assert.deepEqual([run.access, run.limits.milliseconds - limits.milliseconds, run.arguments, run.input.toString("utf8")],
       [Access.Write, 20, ["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], ":(literal)[ab].txt\u0000:(literal)a b/c.txt\u0000"]);
+  });
+
+  test("restores a rename with its original bytes between the literal prefix and the NUL", () => {
+    const paths = [new GitPath("new", undefined), new GitPath("a�b", "Yf9i")];
+    const run = ProgramRun.writeGitPaths(new GitArguments(["restore", "--staged"]), paths, "/work", "/work/.git", "/work/.git", limits);
+
+    assert.deepEqual(run.input, Buffer.concat([Buffer.from(":(literal)new\u0000:(literal)a"), Buffer.from([0xff, 0x62, 0])]));
   });
 
   test("a gh run keeps its access and names no git folder", () => {

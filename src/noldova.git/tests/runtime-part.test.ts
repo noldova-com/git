@@ -654,6 +654,60 @@ describe("RuntimePart", () => {
     };
     const basedOnAsync = async (): Promise<string> => GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).fingerprint;
 
+    const stageRenameAsync = async (): Promise<void> => {
+      const text = Array.from({ length: 100 }, (_, index) => `Line ${index}\n`).join("");
+      await repository.writeAsync("a.txt", text);
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Write the original"]);
+      await mkdir(path.join(repository.folder, "docs"));
+      await repository.runGitAsync(["mv", "a.txt", "docs/new.txt"]);
+      await repository.writeAsync("docs/new.txt", text.replace("Line 50", "Edited line"));
+      await repository.runGitAsync(["add", "docs/new.txt"]);
+    };
+
+    it("reads the same staged rename and edit for the destination as for the full comparison", async () => {
+      await stageRenameAsync();
+      const query = { folder: repository.folder, scope: { kind: DiffScopeKind.Staged } };
+      const full = GitDiff.fromJson(await callAsync(GitNames.diffMethod, query));
+      const one = GitDiff.fromJson(await callAsync(GitNames.diffMethod, { ...query, path: "docs/new.txt", originalPath: "a.txt" }));
+
+      assert.deepEqual(full.files.map(t => [t.oldPath, t.path, t.hunks.length]), [["a.txt", "docs/new.txt", 1]]);
+      assert.deepEqual(one.files, full.files);
+    });
+
+    for (const target of ["docs/new.txt", "docs", "all"]) {
+      it(`unstages a rename whose old name isn't UTF-8 through ${target}`, async context => {
+        context.skip(process.platform !== "linux", "Only Linux holds a file name that isn't UTF-8.");
+        const folder = repository.folder;
+        const name = Buffer.concat([Buffer.from("caf"), Buffer.from([0xe9]), Buffer.from(".txt")]);
+        const original = Buffer.concat([Buffer.from(`${folder}/`), name]);
+        await writeFile(original, "A renamed file.\n");
+        await repository.runGitAsync(["add", "-A"]);
+        await repository.runGitAsync(["commit", "--quiet", "-m", "Add the original"]);
+        await mkdir(path.join(folder, "docs"));
+        await rename(original, path.join(folder, "docs/new.txt"));
+        await repository.writeAsync("other.txt", "Another file.\n");
+        await repository.runGitAsync(["add", "-A"]);
+        const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder }));
+        assert.equal(status.entries.find(t => t.path === "docs/new.txt")?.originalPathBytes, name.toString("base64"));
+        const all = target === "all";
+        await writeAsync(GitNames.unstageMethod, { folder, paths: all ? [] : [target], all, basedOn: status.fingerprint });
+
+        assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), all ? "" : "A\tother.txt\n");
+        assert.equal(await readFile(path.join(folder, "docs/new.txt"), "utf8"), "A renamed file.\n");
+      });
+
+      it(`unstages both sides of a staged rename through ${target}`, async () => {
+        await stageRenameAsync();
+        const all = target === "all";
+        await writeAsync(GitNames.unstageMethod, {
+          folder: repository.folder, paths: all ? [] : [target], all, basedOn: await basedOnAsync()
+        });
+
+        assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "");
+        assert.match(await readFile(path.join(repository.folder, "docs/new.txt"), "utf8"), /Edited line/);
+      });
+    }
+
     it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
       const folder = repository.folder;
       const hook = path.join(repository.gitFolder, "hooks", "post-commit");
