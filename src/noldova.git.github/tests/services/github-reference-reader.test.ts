@@ -14,6 +14,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import { DeviceCode, HostItem, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
+import type { GitHubRepository } from "../../src/models/github-repository.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubReferenceReader } from "../../src/services/github-reference-reader.ts";
 
@@ -21,7 +22,9 @@ const restoringReason: string = "The GitHub sign-in can't be read yet, because t
 
 class FakeReads {
   public readonly asked: HostReference[] = [];
+  public readonly repositories: string[] = [];
   public isMissing: boolean = false;
+  public isShown: boolean = true;
   public read: () => void = () => undefined;
 
   public readReferenceAsync(reference: HostReference): Promise<HostItem | null> {
@@ -29,6 +32,12 @@ class FakeReads {
     this.read();
     return Promise.resolve(this.isMissing ? null : new HostItem(reference, ReferenceKind.Issue, ReferenceState.Open, "Found a bug",
       "https://github.com/octocat/hello-world/issues/7", null, 1, null, 0, null));
+  }
+
+  public canReadRepositoryAsync(repository: GitHubRepository): Promise<boolean> {
+    this.repositories.push(`${repository.host} ${repository.repositoryPath}`);
+    this.read();
+    return Promise.resolve(this.isShown);
   }
 }
 
@@ -54,8 +63,8 @@ class FakeAccounts {
 
 const signal: AbortSignal = new AbortController().signal;
 
-async function failureOf(reading: Promise<HostItem | null>): Promise<string> {
-  const failure: unknown = await reading.then(t => t?.title ?? "null", (error: unknown) => error);
+async function failureOf(reading: Promise<HostItem | boolean | null>): Promise<string> {
+  const failure: unknown = await reading.then(t => String(t), (error: unknown) => error);
   assert.ok(failure instanceof MethodFailureException, String(failure));
   return `${failure.failure.code}: ${failure.failure.message}`;
 }
@@ -107,6 +116,34 @@ describe("GitHubReferenceReader", () => {
 
     assert.equal(await failureOf(new GitHubReferenceReader(reads, accounts).readAsync("github.com", "octocat/hello-world", 7, signal)),
       `${FailureCode.Unauthorized}: Sign in to GitHub in Settings, GitHub.`);
+  });
+
+  it("says whether GitHub shows a repository, on github.com and on a signed-in server", async () => {
+    const reads = new FakeReads();
+    const reader = new GitHubReferenceReader(reads, new FakeAccounts(["github.com", "github.example.com"]));
+
+    const shown = await reader.canReadAsync("GitHub.com", "octocat/hello-world", signal);
+    reads.isShown = false;
+    const hidden = await reader.canReadAsync("github.example.com", "octocat/private", signal);
+
+    assert.deepEqual([shown, hidden], [true, false]);
+    assert.deepEqual([reads.repositories, reads.asked], [["github.com octocat/hello-world", "github.example.com octocat/private"], []]);
+  });
+
+  it("says why rather than call a repository unreadable for a path that is no owner and name, signed out, and while the keyring hasn't answered", async () => {
+    const reads = new FakeReads();
+    reads.isShown = false;
+    const accounts = new FakeAccounts(["github.com"]);
+    const reader = new GitHubReferenceReader(reads, accounts);
+
+    const path = await failureOf(reader.canReadAsync("github.com", "octocat", signal));
+    const waiting = await failureOf(new GitHubReferenceReader(reads, new FakeAccounts(["github.com"], new Promise<void>(() => undefined)), 1)
+      .canReadAsync("github.com", "octocat/private", signal));
+    reads.read = () => accounts.hosts.splice(0);
+    const signedOut = await failureOf(reader.canReadAsync("github.com", "octocat/hello-world", signal));
+
+    assert.deepEqual([path, waiting, signedOut], [`${FailureCode.InvalidParams}: Name the repository by its owner and name.`,
+      `${FailureCode.Unavailable}: ${restoringReason}`, `${FailureCode.Unauthorized}: Sign in to GitHub in Settings, GitHub.`]);
   });
 
   it("waits for the kept sign-in before it reads", async () => {

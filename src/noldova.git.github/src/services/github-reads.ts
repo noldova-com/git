@@ -52,6 +52,14 @@ export class GitHubReads {
     return this.readItemAsync(reference, signal, true);
   }
 
+  public async canReadRepositoryAsync(repository: GitHubRepository, signal: AbortSignal): Promise<boolean> {
+    const token: string | null = await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+    if (Object.isNull(token))
+      return false;
+    const read: JsonReader | null = await this.askAsync(token, () => this.api.getAsync(repository.host, repository.path, token, signal));
+    return !Object.isNull(read) && this.tokens.holds(token);
+  }
+
   public readRunAsync(reference: HostActivityReference, signal: AbortSignal): Promise<HostRun | null> {
     return this.askRunAsync(reference, signal, false, t => t);
   }

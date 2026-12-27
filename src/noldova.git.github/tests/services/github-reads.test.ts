@@ -16,6 +16,7 @@ import { AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, H
 import { afterEach, describe, it, vi } from "vitest";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
+import { GitHubRepository } from "../../src/models/github-repository.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
@@ -292,6 +293,22 @@ describe("GitHubReads", () => {
       await rig.reads.readReferenceAsync(issueReference, signal), await rig.reads.readReferenceAsync(pullReference, signal)];
 
     assert.deepEqual([answers, signedOut.github.requests.length, rig.github.requests.length], [[null, null, null, null], 0, 3]);
+  });
+
+  it("says whether GitHub shows the account a repository, asks nothing signed out, and tells the sign-in when GitHub refuses its token", async () => {
+    const repository = GitHubRepository.parse("github.com", "octocat/hello-world");
+    assert.ok(repository);
+    const [shown, hidden, refused, signedOut] = [new Rig(), new Rig(), new Rig(), new Rig(null)];
+    shown.github.answer(FakeGitHub.json({ full_name: "octocat/hello-world" }));
+    hidden.github.answer(FakeGitHub.json({ message: "Not Found" }, 404));
+    refused.github.answer(FakeGitHub.json({ message: "Bad credentials" }, 401));
+
+    const answers = [await shown.reads.canReadRepositoryAsync(repository, signal), await hidden.reads.canReadRepositoryAsync(repository, signal),
+      await signedOut.reads.canReadRepositoryAsync(repository, signal)];
+    const failure = await refused.reads.canReadRepositoryAsync(repository, signal).then(() => null, codeOf);
+
+    assert.deepEqual([answers, failure, refused.signIn.refused], [[true, false, false], FailureCode.Unauthorized, ["gho_token"]]);
+    assert.deepEqual([shown.github.urls(), signedOut.github.requests.length], [["https://api.github.com/repos/octocat/hello-world"], 0]);
   });
 
   it("tells the sign-in when GitHub refuses its token, and fails an answer it can't read as Unavailable and a cancel as it is, without signing out", async () => {

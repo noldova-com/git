@@ -709,6 +709,12 @@ export class Resources {
   public static readonly shortestReconnectWait: number = 2_000;
   public static readonly longestReconnectWait: number = 300_000;
   public static readonly followLinger: number = 120_000;
+  public static readonly closedPlacesInterval: number = 300_000;
+  public static readonly nameInReasonPattern: RegExp = /(?<!\S)(?<quote>["'`]).*?\k<quote>|\S*[\d/@]\S*/g;
+  public static readonly leftOutOfReason: string = "…";
+  public static readonly liveOnLine: string = "Live updates from GitHub: on.";
+  public static readonly liveFullLine: string = "Live updates from GitHub: no free place for more pull requests, so the others are read on a timer.";
+  public static readonly liveUnansweredLine: string = "Live updates from GitHub: GitHub didn't answer, so pull requests are read on a timer.";
   public static readonly eventTellDelay: number = 1_000;
   public static readonly connectionTellDelay: number = 10_000;
   public static readonly followNotFromWindowMessage: string = "Only a window can follow pull requests.";
@@ -727,6 +733,14 @@ export class Resources {
 
   public static formatEventsRefused(refusal: string): string {
     return `GitHub's events can't be followed: ${refusal}.`;
+  }
+
+  public static formatLiveRefused(reason: string): string {
+    return `Live updates from GitHub: refused, so pull requests are read on a timer. GitHub's answer: ${reason}`;
+  }
+
+  public static formatRefusalStatus(status: number): string {
+    return `HTTP ${status}`;
   }
 
   public static formatLiveBroken(error: string): string {
