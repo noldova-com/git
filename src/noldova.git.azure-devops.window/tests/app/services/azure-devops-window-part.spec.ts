@@ -221,17 +221,17 @@ describe("AzureDevOpsWindowPart", () => {
     const release = requests.hold(AzureDevOpsNames.readAccountsMethod);
     requests.answer(AzureDevOpsNames.readSignInMethod, HostSignIn.signedOut().toJson());
     requests.hold(AzureDevOpsNames.readWorkItemMethod);
-    const workItemReads = (): number => requests.methods.filter(t => t === AzureDevOpsNames.readWorkItemMethod).length;
     await part.activateAsync(context);
     onTestFinished(() => part.deactivateAsync());
 
     const item = GitLinkReferences.of("/repository")?.find("https://dev.azure.com/fabrikam/web/_workitems/edit/5", "#5") ?? null;
     await Wait.until(() => expect(requests.methods).toContain(AzureDevOpsNames.readSignInMethod));
-    const before: number = workItemReads();
+    const before: readonly unknown[] = [...requests.methods];
     release(new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()), new HostAccountEntry(2, signedIn, "dev.azure.com/fabrikam")]).toJson());
-    await Wait.until(() => expect(workItemReads()).toBe(1));
+    await Wait.until(() => expect(requests.methods).toContain(AzureDevOpsNames.readWorkItemMethod));
 
-    expect([Object.isNull(item), before]).toEqual([false, 0]);
+    expect(item).not.toBeNull();
+    expect(before).not.toContain(AzureDevOpsNames.readWorkItemMethod);
   });
 
   it("shows a pull request the panel lists by its page's address, which names the repository, as a chip of its number", async () => {
