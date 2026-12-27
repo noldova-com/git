@@ -171,23 +171,15 @@ export class GitDiffDocumentComponent {
   }
 
   protected previous(): void {
-    if (this.isShown())
-      this.editor()?.previousChange();
+    this.editor()?.previousChange();
   }
 
   protected next(): void {
-    if (this.isShown())
-      this.editor()?.nextChange();
-  }
-
-  protected toggleWrap(): void {
-    if (this.isShown())
-      this.wrap.toggle();
+    this.editor()?.nextChange();
   }
 
   protected stageFile(): void {
-    if (this.isShown())
-      void this.stageFileAsync(this.target());
+    void this.stageFileAsync(this.target());
   }
 
   protected openFile(): void {
@@ -195,8 +187,7 @@ export class GitDiffDocumentComponent {
   }
 
   protected discardFile(): void {
-    if (this.isShown())
-      void this.discardFileAsync(this.target());
+    void this.discardFileAsync(this.target());
   }
 
   protected act(view: GitDiffView, event: DiffActionEvent): void {
@@ -218,11 +209,6 @@ export class GitDiffDocumentComponent {
 
   protected showsNote(): boolean {
     return this.binary() || !Object.isNull(this.readFailure());
-  }
-
-  // Not while the last file's diff and bar are still in view, when a press would go to a file the person can't see yet.
-  private isShown(): boolean {
-    return Object.isNull(this.picture());
   }
 
   private pictureOf(): GitDiffPicture | null {

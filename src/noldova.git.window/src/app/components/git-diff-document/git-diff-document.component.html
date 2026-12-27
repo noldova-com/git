@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 <div class="bar">
-  <div #head class="head">
+  <div #head class="head" [inert]="picture() !== null">
     <nol-address-bar class="path" [label]="resources.filePathLabel" [segments]="segments()" [path]="filePath()" [childrenOf]="childrenOf" [canEdit]="false"
       [border]="borderless" (navigated)="showInFolder($event)"></nol-address-bar>
     <span class="actions">
@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
       <button nol-icon-button type="button" class="next" [icon]="resources.nextChangeIcon" [label]="resources.nextChangeLabel" [nolTooltip]="nextTip"
         [disabled]="view() === null" (click)="next()"></button>
       <button nol-icon-button type="button" class="wrap" [icon]="resources.wrapIcon" [pressed]="wrap.isOn()" [label]="wrapLabel()" [nolTooltip]="wrapLabel()"
-        [disabled]="view() === null" (click)="toggleWrap()"></button>
+        [disabled]="view() === null" (click)="wrap.toggle()"></button>
       <span class="divider" aria-hidden="true"></span>
       <button nol-icon-button type="button" class="stage-file" [icon]="target().staged ? resources.unstageIcon : resources.stageIcon" [label]="stageFileLabel()"
         [nolTooltip]="stageFileLabel()" [disabled]="view() === null || !canStage()" (click)="stageFile()"></button>
@@ -57,7 +57,7 @@ LICENSE file in the root directory of this source tree.
 } @else if (view() || picture()) {
   <div class="stage">
     @if (view(); as view) {
-      <noldova-diff-editor class="diff" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
+      <noldova-diff-editor class="diff" [inert]="picture() !== null" [diff]="view.diff" [history]="view.history" [language]="language()" [layout]="sideBySide" [headers]="true"
         [wrap]="wrap.isOn()" [originalLabel]="originalLabel()" [modifiedLabel]="modifiedLabel()" [readOnly]="target().staged || missing()"
         [actions]="view.actions()" [startPlace]="view.startPlace" (action)="act(view, $event)" />
     }
