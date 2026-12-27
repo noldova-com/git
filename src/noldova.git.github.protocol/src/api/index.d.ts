@@ -627,7 +627,8 @@ export interface IGitHubReferences {
    * @param number The issue's or pull request's number.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The item, or `null` when it isn't there, when no signed-in account can read it, or when the path is no owner and name.
-   * @throws {MethodFailureException} Rejected when GitHub can't be reached or refuses the request, with the reason.
+   * @throws {MethodFailureException} Rejected when GitHub can't be reached or refuses the request, or when the system's keyring hasn't answered
+   * after three seconds, with the reason.
    */
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null>;
 }
