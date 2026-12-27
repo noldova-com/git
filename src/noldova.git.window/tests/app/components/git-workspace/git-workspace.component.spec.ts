@@ -1324,6 +1324,28 @@ describe("GitWorkspaceComponent", () => {
     expect(await handled).toEqual(new RangeError("No browser."));
   });
 
+  it("reads a repository's pull requests and review requests again when its host counts a change in it, and no other repository's", async () => {
+    const remoteOf = (name: string): GitRemote => new GitRemote("origin", "github.com", `example-owner/${name}`, RemoteTransport.Https);
+    const counts: ReadonlyMap<string, WritableSignal<number>> = new Map([["example-owner/site", signal(0)], ["example-owner/docs", signal(0)]]);
+    const none: WritableSignal<number> = signal(0);
+    const read: string[] = [];
+    onTestFinished(GitPullRequests.provide(new FakeWindowPartContext(), {
+      claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account", listFor: () => signal(null),
+      refresh: (_folder, remote) => read.push(`list ${remote.path}`), reviewsFor: () => signal(null), refreshReviews: remote => read.push(`reviews ${remote.path}`),
+      changesOf: remote => counts.get(remote.path ?? "") ?? none
+    }));
+    const workspace: GitWorkspace = fresh("/work/site", "/work/docs");
+    const screen: Screen = Screen.render(workspace.id, { "/work/site": GitFixtures.status([], null, { branch: "main", remote: remoteOf("site") }).toJson(),
+      "/work/docs": GitFixtures.status([], null, { branch: "main", remote: remoteOf("docs") }).toJson() });
+    await screen.untilAsync(() => read.length === 4);
+    read.length = 0;
+
+    counts.get("example-owner/docs")?.set(1);
+    await screen.untilAsync(() => read.length === 2);
+
+    expect(read.toSorted()).toEqual(["list example-owner/docs", "reviews example-owner/docs"]);
+  });
+
   it("lists the hosts of the repositories' remotes, signed in once one answers, opens a host's settings, and reports settings that couldn't open", async () => {
     const github: GitRemote = new GitRemote("origin", "github.com", "example-owner/site", RemoteTransport.Https);
     const nas: GitRemote = new GitRemote("origin", "nas.home", "notes", RemoteTransport.Ssh);

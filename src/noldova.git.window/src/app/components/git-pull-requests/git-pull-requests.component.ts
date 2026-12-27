@@ -46,6 +46,7 @@ export class GitPullRequestsComponent {
     equal: (a, b) => a.name === b.name && a.host === b.host && a.path === b.path && a.transport === b.transport
   });
   protected readonly host: Signal<IGitPullRequests | null> = computed(() => GitPullRequests.of(this.shown()));
+  private readonly changes: Signal<number> = computed(() => this.attempt(() => this.host()?.changesOf?.(this.shown())() ?? 0, 0));
   protected readonly list: Signal<GitPullRequestList | null> = computed(() =>
     this.attempt(() => this.host()?.listFor(this.folder(), this.shown())() ?? null, null));
   protected readonly rows: Signal<readonly GitPullRequestRow[]> = computed(() => (this.list()?.rows ?? []).slice(0, Resources.shownPullRequests));
@@ -55,6 +56,7 @@ export class GitPullRequestsComponent {
       this.host();
       this.folder();
       this.shown();
+      this.changes();
       untracked(() => this.refresh());
     });
   }

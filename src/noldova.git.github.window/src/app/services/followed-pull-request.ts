@@ -8,12 +8,13 @@
 
 import { DestroyRef, effect, type EffectRef, EnvironmentInjector, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
-import { JsonException, type JsonValue } from "@noldova/context.json";
+import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostingProtocolException, type HostReference, HostReferenceList, PullRequestFollow } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources.ts";
+import { PullRequestEvents } from "./pull-request-events.ts";
 
 export class FollowedPullRequest {
   private static readonly connections: WeakMap<IWindowPartContext, WritableSignal<number>> = new WeakMap();
@@ -31,7 +32,10 @@ export class FollowedPullRequest {
     const connection: Signal<number> = FollowedPullRequest.connectionOf(this.context);
     const seen = (): void => this.isVisible.set(!document.hidden);
     document.addEventListener("visibilitychange", seen);
-    const unlisten: () => void = this.context.onEvent(GitHubNames.pullRequestsChangedEvent, payload => this.hear(payload));
+    const unlisten: () => void = PullRequestEvents.follow(this.context, t => {
+      if (this.isAmong(t))
+        this.changed();
+    });
     const following: EffectRef = effect(() => {
       connection();
       const shown: HostReference | null = this.isShown() && this.isVisible() ? reference() : null;
@@ -76,7 +80,7 @@ export class FollowedPullRequest {
     try {
       const follow = new PullRequestFollow(this.follower, Object.isNull(reference) ? [] : [reference], !Object.isNull(reference));
       const live = HostReferenceList.fromJson(await this.context.requestAsync(GitHubNames.followPullRequestsMethod, follow.toJson()));
-      if (this.current === reference && this.isAmong(live))
+      if (this.current === reference && this.isAmong(live.references))
         this.changed();
     }
     catch (error) {
@@ -86,23 +90,8 @@ export class FollowedPullRequest {
     }
   }
 
-  private hear(payload: JsonValue): void {
-    let list: HostReferenceList;
-    try {
-      list = HostReferenceList.fromJson(payload);
-    }
-    catch (error) {
-      if (!(error instanceof JsonException || error instanceof HostingProtocolException))
-        throw error;
-      this.context.log(Resources.formatEventUnread(GitHubNames.pullRequestsChangedEvent, String(error)));
-      return;
-    }
-    if (this.isAmong(list))
-      this.changed();
-  }
-
-  private isAmong(list: HostReferenceList): boolean {
+  private isAmong(references: readonly HostReference[]): boolean {
     const shown: string | undefined = this.current?.text.toLowerCase();
-    return list.references.some(t => t.text.toLowerCase() === shown);
+    return references.some(t => t.text.toLowerCase() === shown);
   }
 }

@@ -13,7 +13,7 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostCommitComments,
-  HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
+  HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReferenceList, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
   RepositoryAccount, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
@@ -196,6 +196,15 @@ describe("GitHubPullRequests", () => {
     await Host.untilAsync(reviews, GitPullRequestsState.SignedOut);
 
     expect(waiting).toEqual([GitPullRequestList.reading([]), GitPullRequestList.reading([])]);
+  });
+
+  it("counts the changes an event tells of a remote's pull requests, and none of another's or of a remote without a host", () => {
+    const host = new Host();
+    const counts = [remote, other, new GitRemote("local", null, null, RemoteTransport.File)].map(t => host.pullRequests.changesOf(t));
+
+    host.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, new HostReferenceList([reference]).toJson());
+
+    expect(counts.map(t => t())).toEqual([1, 0, 0]);
   });
 
   it("reads every list, review list, commit pull request and comment count again when someone signs in or out, but not while a sign-in waits or once it stops", async () => {

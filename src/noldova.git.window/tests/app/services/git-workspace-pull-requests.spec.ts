@@ -352,6 +352,34 @@ describe("GitWorkspacePullRequests", () => {
         .toEqual([["example-owner/site", "example-owner/docs", "example-owner/site"], true, false, ["/work/site #214"]]);
     });
 
+  it("reads a branch, its list and the review requests once for each count of the host's changes, and takes a count that throws as none", () => {
+    const failure: Error = new Error("The host broke.");
+    let count: number | null = 1;
+    const read: string[] = [];
+    const { pullRequests, reported } = setUp({ refresh: () => read.push("list"), refreshBranch: () => read.push("branch"), refreshReviews: () => read.push("reviews"),
+      changesOf: () => {
+        if (Object.isNull(count))
+          throw failure;
+        return signal(count);
+      } });
+    const shown: GitRepositorySummary = summaryOf(remoteOf());
+    const readTwice = (): void => {
+      for (let index: number = 0; index < 2; index++) {
+        pullRequests.refreshOnce(folder, shown);
+        pullRequests.refreshReviewsOnce([shown]);
+      }
+    };
+
+    readTwice();
+    count = 2;
+    readTwice();
+    const counted: readonly string[] = [...read];
+    count = null;
+    const broken: number = pullRequests.changesOf(shown);
+
+    expect([counted, broken, pullRequests.changesOf(null), reported]).toEqual([["branch", "list", "reviews", "branch", "list", "reviews"], 0, 0, [failure]]);
+  });
+
   it("reports a host's review list, review read or review open that throws, taking it as no answer", () => {
     const failure: Error = new Error("The host broke.");
     const fail = (): never => {

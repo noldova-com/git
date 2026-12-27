@@ -100,6 +100,10 @@ export class GitHubApi {
     this.outdated.set((Resources.formatApiUrl(host) + path).toLowerCase(), Date.now());
   }
 
+  public isOutdatedSince(host: string, path: string, at: number): boolean {
+    return this.outdatedAt(Resources.formatApiUrl(host) + path) >= at;
+  }
+
   public isGraphNearLimit(token: string): boolean {
     return this.graphLimits.get(token)?.isNearAt(Date.now(), Resources.nearLimitFloor) ?? false;
   }

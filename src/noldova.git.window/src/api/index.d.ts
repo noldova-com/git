@@ -316,11 +316,22 @@ export interface IGitPullRequests {
   listFor(folder: string, remote: GitRemote): Signal<GitPullRequestList | null>;
 
   /**
-   * Reads them again: the panel asks when the section first shows a folder or remote, when the window takes the focus, and on Try again.
+   * Reads them again: the panel asks when the section first shows a folder or remote, when the window takes the focus, when {@link changesOf}
+   * grows, and on Try again.
    * @param folder The repository's folder.
    * @param remote The current branch's remote.
    */
   refresh(folder: string, remote: GitRemote): void;
+
+  /**
+   * A count that grows when the host heard that one of the repository's pull requests changed, such as one that was merged. The panel and the
+   * workspace page read what they show of the repository again each time it grows, so the host lets it grow at most about once a minute. They read
+   * it inside a computed signal, so the host answers the same signal for a remote each time. Left out, they read again only when the window takes
+   * the focus.
+   * @param remote A shown repository's remote on this host.
+   * @returns The count, which starts at any number.
+   */
+  changesOf?(remote: GitRemote): Signal<number>;
 
   /**
    * A branch's newest pull request in any state, with its checks, or its head commit's checks when it has none; the workspace page reads it

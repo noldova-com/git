@@ -100,6 +100,12 @@ export class GitWorkspacePullRequests {
     });
   }
 
+  public changesOf(summary: GitRepositorySummary | null): number {
+    const remote: GitRemote | null = summary?.remote ?? null;
+    const host: IGitPullRequests | null = Object.isNull(remote) ? null : GitPullRequests.of(remote);
+    return Object.isNull(remote) || Object.isNull(host) ? 0 : this.attempt(() => host.changesOf?.(remote)() ?? 0, 0);
+  }
+
   public refreshOnce(folder: string, summary: GitRepositorySummary | null): void {
     const remote: GitRemote | null = summary?.remote ?? null;
     const host: IGitPullRequests | null = Object.isNull(remote) ? null : GitPullRequests.of(remote);
@@ -107,8 +113,8 @@ export class GitWorkspacePullRequests {
       return;
     const refreshBranch: IGitPullRequests["refreshBranch"] = host.refreshBranch;
     const branch: string | null = summary.branch;
-    const key: string = JSON.stringify(Object.isUndefined(refreshBranch) ? [folder, remote.name, remote.host, remote.path, remote.transport]
-      : [folder, remote.name, remote.host, remote.path, remote.transport, branch, summary.head]);
+    const listKey: string = JSON.stringify([folder, remote.name, remote.host, remote.path, remote.transport, this.changesOf(summary)]);
+    const key: string = Object.isUndefined(refreshBranch) ? listKey : JSON.stringify([listKey, branch, summary.head]);
     if (this.refreshed.has(key))
       return;
     this.refreshed.add(key);
@@ -117,7 +123,6 @@ export class GitWorkspacePullRequests {
     else {
       if (!Object.isNull(branch))
         this.attempt(() => refreshBranch.call(host, folder, remote, branch, summary.head), undefined);
-      const listKey: string = JSON.stringify([folder, remote.name, remote.host, remote.path, remote.transport]);
       if (!this.refreshed.has(listKey)) {
         this.refreshed.add(listKey);
         this.attempt(() => host.refresh(folder, remote), undefined);
@@ -160,7 +165,7 @@ export class GitWorkspacePullRequests {
       const remote: GitRemote | null = summary?.remote ?? null;
       const host: IGitPullRequests | null = Object.isNull(remote) ? null : GitPullRequests.of(remote);
       const refreshReviews: IGitPullRequests["refreshReviews"] = host?.refreshReviews;
-      const key: string = JSON.stringify([GitWorkspacePullRequests.reviewsKey, remote?.host, remote?.path]);
+      const key: string = JSON.stringify([GitWorkspacePullRequests.reviewsKey, remote?.host, remote?.path, this.changesOf(summary)]);
       if (Object.isNull(remote) || Object.isUndefined(refreshReviews) || this.refreshed.has(key))
         continue;
       this.refreshed.add(key);

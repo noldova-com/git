@@ -192,6 +192,7 @@ export class GitWorkspaceComponent {
       this.focused();
       for (const row of this.allRows()) {
         const summary: GitRepositorySummary | null = row.summary();
+        this.pullRequests.changesOf(summary);
         untracked(() => this.pullRequests.refreshOnce(row.folder, summary));
       }
     });
@@ -202,6 +203,8 @@ export class GitWorkspaceComponent {
     effect(() => {
       this.focused();
       const summaries: readonly (GitRepositorySummary | null)[] = this.allRows().map(t => t.summary());
+      for (const summary of summaries)
+        this.pullRequests.changesOf(summary);
       untracked(() => this.pullRequests.refreshReviewsOnce(summaries));
     });
     const refresh = (): void => {

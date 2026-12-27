@@ -23,6 +23,7 @@ import { ReadQueue } from "../models/read-queue.ts";
 import { AccountEvents } from "./account-events.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubFolders } from "./github-folders.ts";
+import { RepositoryChanges } from "./repository-changes.ts";
 import { SignInEvents } from "./sign-in-events.ts";
 import { Resources } from "../../resources.ts";
 
@@ -46,6 +47,7 @@ export class GitHubPullRequests implements IGitPullRequests {
   private readonly commitReads: Map<string, number> = new Map();
   private readonly rereads: ReadQueue = new ReadQueue(Resources.gitHubReferenceReadLimit);
   private readonly context: IWindowPartContext;
+  private readonly changes: RepositoryChanges;
   private readonly unfollow: () => void;
   private readonly unfollowAccounts: () => void;
   private states: ReadonlyMap<number, SignInState> = new Map();
@@ -55,11 +57,13 @@ export class GitHubPullRequests implements IGitPullRequests {
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
+    this.changes = new RepositoryChanges(context);
     this.unfollow = SignInEvents.follow(context, signIn => this.readAgain(signIn.state));
     this.unfollowAccounts = AccountEvents.follow(context, list => this.readAgainFor(list));
   }
 
   public stop(): void {
+    this.changes.stop();
     this.unfollow();
     this.unfollowAccounts();
   }
@@ -80,6 +84,10 @@ export class GitHubPullRequests implements IGitPullRequests {
   public refresh(folder: string, remote: GitRemote): void {
     if (!Object.isNull(remote.host) && !Object.isNull(remote.path))
       void this.readAsync(folder, remote, new RepositoryQuery(remote.host, remote.path));
+  }
+
+  public changesOf(remote: GitRemote): Signal<number> {
+    return this.changes.of(remote.host ?? "", remote.path ?? "");
   }
 
   public commentsFor(folder: string, remote: GitRemote, commitId: string): Signal<GitCommitComments | null> {

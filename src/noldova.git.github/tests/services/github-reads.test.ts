@@ -112,12 +112,13 @@ function codeOf(error: unknown): string | null {
 
 class Rig {
   public readonly github: FakeGitHub = new FakeGitHub();
+  public readonly api: GitHubApi = new GitHubApi(this.github.fetch);
   public readonly signIn: FakeToken;
   public readonly reads: GitHubReads;
 
   public constructor(token: string | null = "gho_token") {
     this.signIn = new FakeToken(token);
-    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
+    this.reads = new GitHubReads(this.api, this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
   }
 }
 
@@ -1031,6 +1032,24 @@ describe("GitHubReads", () => {
         "https://github.com/noldova-com/desktop/pull/533", true, Date.parse("2026-11-20T09:00:00Z"))], false),
       new HostReviewRequestList([], false)]);
     assert.deepEqual(rig.github.urls(), [reviewSearchUrl]);
+  });
+
+  it("searches the review requests again within the minute once the asked repository is outdated, and not for another repository's", async () => {
+    const rig = new Rig();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-27T08:00:00Z") });
+    rig.github.answer(reviewSearch([reviewItem("octocat/hello-world", 7, "Tidy the README", created)]), reviewSearch([]));
+    const site = new RepositoryQuery("github.com", "octocat/hello-world");
+    const other = new RepositoryQuery("github.com", "octocat/spoon-knife");
+
+    const before = await rig.reads.readReviewRequestsAsync(site, signal);
+    vi.advanceTimersByTime(1_000);
+    rig.api.outdate("github.com", "/repos/octocat/hello-world");
+    vi.advanceTimersByTime(1_000);
+    await rig.reads.readReviewRequestsAsync(other, signal);
+    const held = rig.github.urls().length;
+    const after = [await rig.reads.readReviewRequestsAsync(site, signal), await rig.reads.readReviewRequestsAsync(site, signal)];
+
+    assert.deepEqual([before.rows.length, held, after.map(t => t.rows.length), rig.github.urls()], [1, 1, [0, 0], [reviewSearchUrl, reviewSearchUrl]]);
   });
 
   it("marks every repository's list as having more when the account's search was cut or incomplete, and reads an item without a draft flag as ready",

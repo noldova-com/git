@@ -25,6 +25,8 @@ export interface IGitPullRequests {
 
   refresh(folder: string, remote: GitRemote): void;
 
+  changesOf?(remote: GitRemote): Signal<number>;
+
   branchFor?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): Signal<GitBranchPullRequest | null>;
 
   refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): void;

@@ -215,6 +215,7 @@ export class Resources {
   public static readonly gitHubReferenceReadLimit: number = 4;
   public static readonly gitHubReferenceMemoryLimit: number = 500;
   public static readonly gitHubReferenceRenewalInterval: number = 60_000;
+  public static readonly repositoryChangeInterval: number = 60_000;
   public static readonly gitHubActivityRenewalLimit: number = 5;
   public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly slash: string = "/";

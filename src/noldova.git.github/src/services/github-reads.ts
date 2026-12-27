@@ -193,7 +193,7 @@ export class GitHubReads {
     if (!this.tokens.serves(query.host) || Object.isNull(repository))
       return new HostReviewRequestList([], false);
     const settled: readonly PromiseSettledResult<AccountSearch>[] = await Promise.allSettled(accounts.map(async t =>
-      new AccountSearch(t, await this.searchReviewRequestsAsync(repository.host, t.token))));
+      new AccountSearch(t, await this.searchReviewRequestsAsync(repository, t.token))));
     signal.throwIfAborted();
     const searches: readonly AccountSearch[] = settled.flatMap(t => t.status === "fulfilled" ? [t.value] : []);
     const failures: readonly unknown[] = settled.flatMap((t): unknown[] => t.status === "rejected" ? [t.reason] : []);
@@ -495,18 +495,20 @@ export class GitHubReads {
     return [...latest.values()];
   }
 
-  private searchReviewRequestsAsync(host: string, token: string): Promise<ReviewSearchAnswer> {
+  private searchReviewRequestsAsync(repository: GitHubRepository, token: string): Promise<ReviewSearchAnswer> {
     const now: number = Date.now();
     for (const kept of this.reviewSearches.keys()) {
       if (!this.tokens.holds(kept))
         this.reviewSearches.delete(kept);
     }
     const held: ReviewSearch | undefined = this.reviewSearches.get(token);
-    if (!Object.isUndefined(held) && now - held.startedAt < Resources.reviewRequestsHeldFor)
+    if (!Object.isUndefined(held) && now - held.startedAt < Resources.reviewRequestsHeldFor
+      && !this.api.isOutdatedSince(repository.host, repository.path, held.startedAt))
       return held.answer;
     const answer: Promise<ReviewSearchAnswer> = this.askAsync<ReviewSearchAnswer>(token, async () => {
-      const found: JsonReader | null = await this.api.getAsync(host, Resources.reviewRequestsPath, token, new AbortController().signal);
-      return Object.isNull(found) ? new ReviewSearchAnswer([], false) : GitHubApi.read(() => GitHubReads.reviewSearchOf(host, found));
+      const found: JsonReader | null = await this.api.getAsync(repository.host, Resources.reviewRequestsPath, token, new AbortController().signal,
+        !Object.isUndefined(held));
+      return Object.isNull(found) ? new ReviewSearchAnswer([], false) : GitHubApi.read(() => GitHubReads.reviewSearchOf(repository.host, found));
     });
     this.reviewSearches.set(token, new ReviewSearch(token, now, answer));
     return answer;

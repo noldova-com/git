@@ -122,6 +122,24 @@ describe("GitPullRequestsComponent", () => {
     ]);
   });
 
+  it("asks the host to read again each time the host counts a change in the shown repository, and reports a count that throws", async () => {
+    const changes: WritableSignal<number> = signal(4);
+    const mounted: IMounted = await mount({ changesOf: remote => {
+      if (remote.path === "example-owner/fork")
+        throw new RangeError("count broke");
+      return changes;
+    } });
+    changes.set(5);
+    await mounted.fixture.whenStable();
+    const counted: number = mounted.refreshed.length;
+    mounted.fixture.componentRef.setInput("remote", remoteOf("example-owner/fork"));
+    await mounted.fixture.whenStable();
+    changes.set(6);
+    await mounted.fixture.whenStable();
+
+    expect([counted, mounted.refreshed.length, mounted.handled.map(String)]).toEqual([2, 3, ["RangeError: count broke"]]);
+  });
+
   it("says the host reads until it answers, keeps the last rows while it reads again, says when there are none, and offers a signed-out host's sign-in in Settings", async () => {
     const mounted: IMounted = await mount();
     mounted.context.answer("runCommandAsync", () => Promise.resolve(null));
