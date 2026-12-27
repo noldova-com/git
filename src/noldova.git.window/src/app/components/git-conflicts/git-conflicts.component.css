@@ -61,6 +61,20 @@
   text-overflow: ellipsis;
 }
 
+/* The text that says what is left to do is never cut: it wraps, and the icon and the buttons stand on its first line. */
+.operation.emptied {
+  align-items: flex-start;
+}
+
+.emptied .operation-icon {
+  margin-block: calc((var(--nol-button-height) - 1em) / 2);
+}
+
+.emptied .operation-text {
+  padding-block: calc((var(--nol-button-height) - 1lh) / 2);
+  white-space: normal;
+}
+
 .body {
   display: grid;
   flex: 1 1 auto;

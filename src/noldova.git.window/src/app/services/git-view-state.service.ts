@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import {
   type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitMessage,
   type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, GitStageProgress,
-  type GitStatus, type RebaseStep, UndoMode
+  type GitStatus, OperationKind, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -150,6 +150,11 @@ export class GitViewStateService {
   public readonly emptied: Signal<GitOperation | null> = computed(() => {
     const status: GitStatus | null = this.status();
     return Object.isNull(status) || status.truncated || this.conflicts() > 0 || this.staged() > 0 || status.operation?.commitsUnchanged === true ? null : status.operation;
+  });
+  // True while only a skip or an abort ends the operation, since git neither commits nor continues it.
+  public readonly skipsOnly: Signal<boolean> = computed(() => {
+    const emptied: GitOperation | null = this.emptied();
+    return !Object.isNull(emptied) && emptied.kind !== OperationKind.Rebase;
   });
 
   public constructor() {

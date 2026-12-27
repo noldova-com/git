@@ -180,6 +180,7 @@ The History toolbar's Undo commit sends `git.undoCommit`; it is held, with a too
 The side panel's Fetch all sends `git.fetch` with `allRemotes`.
 The History toolbar's Stash sends `git.stash` with the untracked files, held while the folder has no changes.
 The Repository panel's stash rows have a context menu: Apply, Pop and Drop, which send `git.stashApply`, `git.stashPop` and `git.stashDrop` with the stash's commit; an Apply or a Pop that leaves files in conflict opens the Conflicts screen.
+Once a cherry-pick or a revert has nothing left to commit, the Conflicts screen says so in its bar, as the banner does, and has Skip this commit in the place of the commit, which comes back once a change is staged.
 With no merge, rebase, cherry-pick or revert in progress, the Conflicts screen still lists the files in conflict, heading them "Resolving conflicts on <branch>" with their progress and no Abort or Continue, and once none is left it says nothing is in conflict.
 The commit detail's More actions menu offers Copy commit id, Create branch here and Create tag here, the same as their own buttons.
 A branch dropped on a local branch that isn't current offers Switch to it and merge, which asks first in `GitSwitchMergeDialogComponent`, naming both steps, then sends `git.switchBranch` and `git.merge` on the status read after the switch; with local changes it switches nothing and says so.

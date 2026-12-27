@@ -183,6 +183,10 @@ export class GitConflictsComponent {
     void this.state.continueOperationAsync().catch((error: unknown) => this.errors.handleError(error));
   }
 
+  protected skip(): void {
+    void this.state.skipOperationAsync().catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected abort(): void {
     void this.state.abortOperationAsync().catch((error: unknown) => this.errors.handleError(error));
   }

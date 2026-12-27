@@ -252,6 +252,47 @@ describe("GitConflictsComponent", () => {
       .toEqual([[{ folder: GitFixtures.folder, basedOn: "f2" }], [{ folder: GitFixtures.folder, basedOn: "f2" }]]);
   });
 
+  it.each([OperationKind.CherryPick, OperationKind.Revert])("offers Skip in place of the commit once a %s has nothing left to commit, says so, and offers the commit again once a change is staged",
+    async kind => {
+      const operation: GitOperation = new GitOperation(kind, "ab".repeat(20), "Draw lanes");
+      let entries: readonly StatusEntry[] = [conflictEntry("a.ts")];
+      const screen: Screen = Screen.render({
+        "git.status": () => statusOf(entries, `f${entries.length}`, operation).toJson(), "git.conflict": both.toJson(), "git.predict": new Error("Not read."),
+        "git.resolveConflict": () => {
+          entries = [];
+          return null;
+        }, "git.skipOperation": null
+      });
+      await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".take-ours")));
+      const conflicted: readonly unknown[] = [screen.texts(".continue").length, screen.texts(".skip").length];
+
+      screen.find<HTMLButtonElement>(".take-ours").click();
+      await screen.untilAsync(() => screen.texts(".group").includes("Resolved 1"));
+      const text: string = screen.texts(".operation-text").join();
+
+      expect([conflicted, screen.texts(".continue").length, labelOf(screen.find(".skip")), text.slice(text.indexOf("·"))])
+        .toEqual([[1, 0], 0, "Skip this commit", "· Nothing is in conflict, and nothing is left to commit. Skip this commit, or stage a change."]);
+      expect(screen.texts(".quiet")).toEqual(["Every conflict is resolved."]);
+      screen.find<HTMLButtonElement>(".skip").click();
+      await GitFixtures.untilAsync(() => !screen.state.busy() && screen.requested("git.skipOperation").length === 1);
+      expect(screen.requested("git.skipOperation")).toEqual([{ folder: GitFixtures.folder, basedOn: "f0" }]);
+
+      entries = [GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)];
+      await screen.state.refreshAsync();
+      await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".continue")));
+
+      expect([screen.find<HTMLButtonElement>(".continue").disabled, screen.texts(".skip").length]).toEqual([false, 0]);
+      expect(screen.texts(".operation-text").join()).toContain("1 of 1 file resolved");
+    });
+
+  it.each([OperationKind.Merge, OperationKind.Rebase])("keeps the commit of a %s with nothing staged, as Git goes on with it", async kind => {
+    const screen: Screen = Screen.render({ "git.status": statusOf([], "f1", new GitOperation(kind, "ab".repeat(20), "Draw lanes")).toJson() });
+    await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".continue")));
+
+    expect([screen.find<HTMLButtonElement>(".continue").disabled, screen.texts(".skip").length, screen.texts(".quiet")])
+      .toEqual([false, 0, ["Every conflict is resolved. Commit to finish."]]);
+  });
+
   it("names the operation's target as this branch only while HEAD is detached", async () => {
     const screen: Screen = Screen.render({
       "git.status": GitFixtures.status([conflictEntry("c.ts")], null, { operation: merge, fingerprint: "f1", branch: null }).toJson(),
@@ -726,13 +767,14 @@ describe("GitConflictsComponent", () => {
         .toEqual([["typescript"], 0, expect.stringContaining("const ours_c_cobol")]);
     });
 
-  it("reports a resolution, a continue or an abort that fails other than by Git's refusal", async () => {
+  it("reports a resolution, a continue, an abort or a skip that fails other than by Git's refusal", async () => {
     const handled: unknown[] = [];
     let entries: readonly StatusEntry[] = [conflictEntry("a.ts")];
+    let operation: GitOperation = merge;
     const broken: Error = new Error("The channel closed.");
     const screen: Screen = Screen.render({
-      "git.status": () => statusOf(entries, "f1").toJson(), "git.conflict": both.toJson(), "git.resolveConflict": broken, "git.continueOperation": broken,
-      "git.abortOperation": broken
+      "git.status": () => statusOf(entries, operation === merge ? "f1" : "f2", operation).toJson(), "git.conflict": both.toJson(), "git.resolveConflict": broken,
+      "git.continueOperation": broken, "git.abortOperation": broken, "git.skipOperation": broken
     });
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".take-ours")));
@@ -746,8 +788,13 @@ describe("GitConflictsComponent", () => {
     await Wait.until(() => handled.length === 2);
     screen.find<HTMLButtonElement>(".abort").click();
     await Wait.until(() => handled.length === 3);
+    operation = new GitOperation(OperationKind.CherryPick, "ab".repeat(20), "Draw lanes");
+    await screen.state.refreshAsync();
+    await screen.untilAsync(() => screen.element.querySelector<HTMLButtonElement>(".skip")?.disabled === false);
+    screen.find<HTMLButtonElement>(".skip").click();
+    await Wait.until(() => handled.length === 4);
 
-    expect(handled).toEqual([broken, broken, broken]);
+    expect(handled).toEqual([broken, broken, broken, broken]);
     expect([GitResolving.resolutionsOf(GitFixtures.folder).size, screen.texts(":scope > .failure")]).toEqual([0, []]);
   });
 
