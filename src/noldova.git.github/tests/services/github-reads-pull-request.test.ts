@@ -225,6 +225,66 @@ describe("GitHubReads, a pull request's page", () => {
     assert.deepEqual(notesOf(rig.log), ["items.state", "items.user.login"]);
   });
 
+  it.each<[string, Readonly<Record<string, unknown>>, CheckState, readonly string[]]>([
+    ["an unfamiliar status", { status: "someday" }, CheckState.Queued, ["check_runs.status"]],
+    ["a status that isn't text", { status: 7 }, CheckState.Queued, ["check_runs.status"]],
+    ["an unfamiliar conclusion", { conclusion: "someday" }, CheckState.Failed, ["check_runs.conclusion"]],
+    ["no conclusion", { conclusion: null }, CheckState.Failed, ["check_runs.conclusion"]]
+  ])("never shows a check run with %s as passed, and logs only that field", async (_case, odd, state, notes) => {
+    const rig = new Rig();
+    const run = { name: "build", status: "completed", conclusion: "success", html_url: null, started_at: at(1), completed_at: at(4) };
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([]), FakeGitHub.json({ total_count: 1, check_runs: [{ ...run, ...odd }] }));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+
+    assert.deepEqual([read?.builds.map(t => t.state), notesOf(rig.log)], [[state], notes]);
+  });
+
+  const approved = review("mona", "APPROVED");
+  const refusing = review("mona", "CHANGES_REQUESTED");
+  const badLink = { user: { login: "mona", html_url: 7 } };
+  const shown = (label: string, vote: number, login: string = "mona"): readonly [string, number, string] => [login, vote, label];
+  it.each<[string, readonly unknown[], readonly (readonly [string, number, string])[]]>([
+    ["an approval, then its dismissal with a bad profile link", [approved, { ...review("mona", "DISMISSED"), ...badLink }], [shown("Commented", 0)]],
+    ["an approval, then an unreadable state with a bad profile link", [approved, { ...approved, state: null, ...badLink }], [shown("Review couldn't be read", 0)]],
+    ["a request for changes, then an unreadable state with a bad profile link", [refusing, { ...approved, state: null, ...badLink }], [shown("Changes requested", -1)]],
+    ["a request for changes, then an approval with a bad profile link", [refusing, { ...approved, ...badLink }], [shown("Approved", 1)]],
+    ["a request for changes without a person", [{ ...refusing, user: null }], [shown("Changes requested", -1, "Unknown reviewer")]],
+    ["an approval without a person", [{ ...approved, user: null }], []],
+    ["an unreadable state without a person", [{ ...approved, user: null, state: 7 }], [shown("Review couldn't be read", 0, "Unknown reviewer")]],
+    ["a request for changes whose person isn't an object", [{ ...refusing, user: "mona" }], [shown("Changes requested", -1, "Unknown reviewer")]],
+    ["reviews that aren't objects among others", [approved, null, 7, "review", [], review("kim", "CHANGES_REQUESTED")],
+      [shown("Approved", 1), shown("Review couldn't be read", 0, "Unknown reviewer"), shown("Changes requested", -1, "kim")]]
+  ])("never shows a pull request's reviews better than they are for %s", async (_case, reviews, expected) => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json(reviews), FakeGitHub.json(noRuns));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+
+    assert.deepEqual(read?.reviewers.map(t => [t.person.login, t.vote, t.voteLabel]), expected);
+  });
+
+  it("shows a check run that isn't an object as an unnamed one that waits, between the others, and counts it when it reads the next page", async () => {
+    const rig = new Rig();
+    const run = { name: "build", status: "completed", conclusion: "success", html_url: null, started_at: at(1), completed_at: at(4) };
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([]), FakeGitHub.json({ total_count: 4, check_runs: [run, null, 7] }),
+      FakeGitHub.json({ total_count: 4, check_runs: [{ ...run, name: "test" }] }));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+
+    assert.deepEqual([read?.builds.map(t => [t.name, t.state]), rig.github.urls()], [[["build", CheckState.Succeeded], ["Unnamed check", CheckState.Queued],
+      ["Unnamed check", CheckState.Queued], ["test", CheckState.Succeeded]], [pullUrl, reviewsUrl, runsUrl, `${runsUrl}&page=2`]]);
+  });
+
+  it("fails a pull request whose check runs aren't a list, naming the field", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([]), FakeGitHub.json({ total_count: 1, check_runs: "none" }));
+
+    const failure: unknown = await rig.reads.readPullRequestAsync(reference, signal).then(() => null, (error: unknown) => error);
+
+    assert.equal(failure instanceof MethodFailureException ? failure.failure.message : null, "GitHub's answer couldn't be read: check_runs.");
+  });
+
   it("names the field that keeps a whole pull request from being read, without its value", async () => {
     const rig = new Rig();
     rig.github.answer(FakeGitHub.json({ ...pull, mergeable_state: 12345 }), FakeGitHub.json([]), FakeGitHub.json(noRuns));

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBranch, HostBuild, HostChanges, HostCheck,
@@ -426,7 +426,7 @@ export class GitHubReads {
       if (Object.isNull(answer))
         return runs;
       const total: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));
-      const read: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(Resources.checkRunsField));
+      const read: readonly JsonReader[] = GitHubApi.read(() => GitHubReads.partsOf(answer, Resources.checkRunsField));
       runs.push(...read);
       if (read.length === 0 || runs.length >= total)
         return runs;
@@ -468,7 +468,7 @@ export class GitHubReads {
     const items: JsonReader[] = [];
     for (let page: number = 1; ; page++) {
       const answer: JsonReader | null = await this.api.getAsync(host, pathOf(page), token, signal);
-      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+      const read: readonly JsonReader[] = Object.isNull(answer) ? [] : GitHubApi.read(() => GitHubReads.partsOf(answer, Resources.itemsField));
       items.push(...read);
       if (read.length < pageSize)
         return items;
@@ -609,12 +609,11 @@ export class GitHubReads {
     const people: Map<string, HostPerson> = new Map<string, HostPerson>();
     const verdicts: Map<string, string> = new Map<string, string>();
     for (const review of reviews) {
-      const person: HostPerson | null = this.parts.read(() => {
-        const user: JsonReader | null = review.readNullableObject(Resources.userField);
-        return Object.isNull(user) ? null : GitHubReads.personOf(user);
-      }, unknown);
+      const reviewer: HostPerson | null = this.reviewerOf(review, unknown);
       const state: string = this.parts.read(() => review.readOneOf(Resources.stateField, Resources.reviewStates), Resources.unreadReview);
-      if (Object.isNull(person) || state === Resources.pendingReview || person.login === author)
+      const person: HostPerson = reviewer ?? unknown;
+      const isLeftOut: boolean = Object.isNull(reviewer) && !Resources.statesShownWithoutReviewer.includes(state);
+      if (isLeftOut || state === Resources.pendingReview || person.login === author)
         continue;
       people.set(person.login, person);
       const verdict: string = person === unknown && state !== Resources.changesRequestedReview ? Resources.unreadReview : state;
@@ -634,12 +633,24 @@ export class GitHubReads {
     return [...reviewed, ...[...asked, ...teams].map(t => new HostReviewer(t, 0, Resources.reviewRequestedLabel, false))];
   }
 
+  private reviewerOf(review: JsonReader, unknown: HostPerson): HostPerson | null {
+    const user: JsonReader | null | undefined = this.parts.read(() => review.readNullableObject(Resources.userField), undefined);
+    if (Object.isNull(user))
+      return null;
+    const login: string | null = Object.isUndefined(user) ? null : this.parts.read(() => user.readNonBlankString(Resources.loginField), null);
+    return Object.isUndefined(user) || Object.isNull(login) ? unknown : new HostPerson(login, null, this.parts.read(() => GitHubReads.profileOf(user), null));
+  }
+
   // A check run never reads better than it is: without a readable status it waits, and one that ended without a readable conclusion failed.
   // GitHub ends some skipped check runs a second before their start, so an end is never before the start.
   private buildOf(run: JsonReader, openedAt: number): HostBuild {
     const name: string = this.parts.read(() => run.readNonBlankString(Resources.nameField), Resources.unnamedCheck);
-    const isCompleted: boolean = this.parts.read(() => run.readString(Resources.statusField).toLowerCase() === Resources.completedCheckStatus, false);
-    const state: CheckState = this.parts.read(() => CheckRunState.of(run), isCompleted ? CheckState.Failed : CheckState.Queued);
+    const isCompleted: boolean = this.parts.read(() => run.readOneOf(Resources.statusField, Resources.checkStatuses) === Resources.completedCheckStatus, false);
+    const state: CheckState = this.parts.read(() => {
+      if (isCompleted)
+        run.readOneOf(Resources.conclusionField, Resources.checkConclusions);
+      return CheckRunState.of(run);
+    }, isCompleted ? CheckState.Failed : CheckState.Queued);
     const url: string | null = this.parts.read(() => new HostCheck(name, state, run.readNullableString(Resources.htmlUrlField)).url, null);
     const startedAt: number | null = this.timeOf(run, Resources.startedAtField);
     const completedAt: number = this.timeOf(run, Resources.completedAtField) ?? startedAt ?? openedAt;
@@ -654,6 +665,13 @@ export class GitHubReads {
         throw new HostingFieldException(JsonReader.formatKeyPath(run.path, field), Resources.timeExpected);
       return time;
     }, null);
+  }
+
+  // Each item of a list; one that isn't an object is an item without fields, so it fails where it is read, not the list.
+  private static partsOf(answer: JsonReader, field: string): readonly JsonReader[] {
+    const items: JsonValue = answer.readValue(field);
+    return !Array.isArray(items) ? answer.readObjectArray(field) : items.map((t: JsonValue, index: number) =>
+      JsonReader.fromValue(typeof t === "object" && !Object.isNull(t) && !Array.isArray(t) ? t : {}, Resources.formatItemPath(JsonReader.formatKeyPath(answer.path, field), index)));
   }
 
   private static commitIdsOf(commits: readonly JsonReader[]): HostPullRequestCommitIds {

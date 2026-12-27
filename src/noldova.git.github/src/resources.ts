@@ -312,6 +312,9 @@ export class Resources {
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly runningCheckStatus: string = "in_progress";
   public static readonly completedCheckStatus: string = "completed";
+  public static readonly checkStatuses: readonly string[] = ["queued", "in_progress", "completed", "waiting", "requested", "pending"];
+  public static readonly checkConclusions: readonly string[] = ["success", "failure", "neutral", "cancelled", "skipped", "timed_out", "action_required", "stale",
+    "startup_failure"];
   public static readonly succeededConclusions: readonly string[] = ["success"];
   public static readonly neutralConclusions: readonly string[] = ["neutral", "skipped", "cancelled", "stale"];
   public static readonly repositoryPathPattern: RegExp = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -342,6 +345,7 @@ export class Resources {
   public static readonly changesRequestedLabel: string = "Changes requested";
   public static readonly commentedLabel: string = "Commented";
   public static readonly unreadReview: string = "UNREAD";
+  public static readonly statesShownWithoutReviewer: readonly string[] = [Resources.changesRequestedReview, Resources.unreadReview];
   public static readonly unreadReviewLabel: string = "Review couldn't be read";
   public static readonly unknownReviewer: string = "Unknown reviewer";
   public static readonly reviewRequestedLabel: string = "Review requested";
@@ -551,6 +555,10 @@ export class Resources {
 
   public static formatUnreadableAnswer(field: string): string {
     return `GitHub's answer couldn't be read: ${field}.`;
+  }
+
+  public static formatItemPath(list: string, index: number): string {
+    return `${list}.${index}`;
   }
 
   public static formatPartUnread(field: string): string {
