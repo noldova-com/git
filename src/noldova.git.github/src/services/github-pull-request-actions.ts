@@ -65,7 +65,7 @@ export class GitHubPullRequestActions {
     let checks: string | null = null;
     let threads: string | null = null;
     for (let page: number = 0; page < Resources.graphStandingPages; page++) {
-      const answer: RepositoryAnswer | null = await this.askAsync(repository, token, Resources.graphStandingQuery,
+      const answer: RepositoryAnswer | null = await this.askAsync(repository, token, Resources.formatStandingQuery(repository.isOnGitHub),
         { [Resources.numberField]: number, [Resources.graphChecksVariable]: checks, [Resources.graphThreadsVariable]: threads }, signal);
       if (Object.isNull(answer))
         return null;
@@ -99,7 +99,7 @@ export class GitHubPullRequestActions {
     return GitHubApi.read(() => {
       const found: JsonReader | null = answer.readNullableObject(Resources.dataField)?.readNullableObject(Resources.graphRepositoryField) ?? null;
       return Object.isNull(found) || Object.isNull(found.readNullableObject(Resources.graphPullRequestField)) ? null
-        : new RepositoryAnswer(found, !answer.hasField(Resources.graphErrorsField));
+        : new RepositoryAnswer(found, repository.isOnGitHub && !answer.hasField(Resources.graphErrorsField));
     });
   }
 

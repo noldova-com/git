@@ -61,7 +61,12 @@ export class PullRequestStanding {
     return new PullRequestActions(this.commitId, this.baseBranch, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
       Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.pull.readBoolean(Resources.graphAdminMergeField),
       this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField),
-      this.pull.readNullableObject(Resources.graphOwnReviewField)?.readString(Resources.idField) ?? null);
+      this.ownReviewId);
+  }
+
+  private get ownReviewId(): string | null {
+    return this.pull.readNullableObject(Resources.graphOpinionsField)?.readObjectArray(Resources.graphNodesField)
+      .find(t => t.readBoolean(Resources.graphOwnField))?.readString(Resources.idField) ?? null;
   }
 
   private get isOpen(): boolean {
@@ -171,8 +176,8 @@ export class PullRequestStanding {
     return new Set([
       ...this.rules.map(t => t.readString(Resources.typeField)).filter(t => !Resources.graphKnownRules.includes(t)).map(t => Resources.formatRuleName(t)),
       ...reviews.some(t => t.readBoolean(Resources.graphLastPushField)) ? [Resources.lastPushRuleName] : [],
-      ...reviews.some(t => t.readBoolean(Resources.graphExtraApprovalField)) ? [Resources.extraApprovalRuleName] : [],
-      ...reviews.some(t => t.readObjectArray(Resources.graphRequiredReviewersField).length > 0) ? [Resources.requiredReviewersRuleName] : [],
+      ...reviews.some(t => t.hasField(Resources.graphExtraApprovalField) && t.readBoolean(Resources.graphExtraApprovalField)) ? [Resources.extraApprovalRuleName] : [],
+      ...reviews.some(t => PullRequestStanding.namesReviewers(t)) ? [Resources.requiredReviewersRuleName] : [],
       ...classic?.readBoolean(Resources.graphClassicSignaturesField) === true ? [Resources.signaturesRuleName] : [],
       ...classic?.readBoolean(Resources.graphClassicPushField) === false ? [Resources.pushRuleName] : []
     ]);
@@ -184,6 +189,11 @@ export class PullRequestStanding {
 
   private classicRule(field: string): JsonReader | null {
     return this.pull.readNullableObject(Resources.graphBaseField)?.readNullableObject(field) ?? null;
+  }
+
+  private static namesReviewers(rule: JsonReader): boolean {
+    return rule.hasField(Resources.graphRequiredReviewersField) && !Object.isNull(rule.readValue(Resources.graphRequiredReviewersField))
+      && rule.readObjectArray(Resources.graphRequiredReviewersField).length > 0;
   }
 
   private static cursorOf(connection: JsonReader): string | null {

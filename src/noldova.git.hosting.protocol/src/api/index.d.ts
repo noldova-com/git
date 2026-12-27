@@ -8308,8 +8308,8 @@ export declare class PullRequestActions {
   public readonly canClose: boolean;
 
   /**
-   * The host's id of the account's newest review of this pull request, or null when it has none.
-   * After an answer that never came, a new id says that the review arrived.
+   * The host's id of the account's newest review of this pull request that approves it or requests changes, or null when it has none.
+   * A review that only comments doesn't count, so after an answer that never came, a new id says that the approval or the request for changes arrived.
    */
   public readonly ownReviewId: string | null;
 
@@ -8324,7 +8324,7 @@ export declare class PullRequestActions {
    * @param unmetRules The rules not met yet, each once; none while a merge is blocked.
    * @param canSkipRules Whether the account may merge although a rule isn't met.
    * @param canClose Whether the account may close it.
-   * @param ownReviewId The id of the account's newest review, not blank, or null.
+   * @param ownReviewId The id of the account's newest review that approves or requests changes, not blank, or null.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.

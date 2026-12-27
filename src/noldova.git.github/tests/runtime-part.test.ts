@@ -772,7 +772,7 @@ describe("RuntimePart", () => {
     const github = new FakeGitHub();
     const head = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
     const standing = { data: { repository: { isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "MERGE", mergeCommitAllowed: true, squashMergeAllowed: false,
-      rebaseMergeAllowed: false, pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, viewerLatestReview: null,
+      rebaseMergeAllowed: false, pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, latestOpinionatedReviews: null,
         mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, baseRef: null, statusCheckRollup: null,
         reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
     github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }), FakeGitHub.json(standing),

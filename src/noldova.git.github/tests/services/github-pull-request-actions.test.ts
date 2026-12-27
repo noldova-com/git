@@ -14,6 +14,7 @@ import { HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction
   type PullRequestActions } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
+import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubPullRequestActions } from "../../src/services/github-pull-request-actions.ts";
 import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
@@ -46,7 +47,7 @@ const classic = (fields: Fields): Fields => ({ requiredStatusCheckContexts: null
 const blocked = (...parts: readonly Fields[]): Fields => Object.assign({ mergeStateStatus: "BLOCKED" }, ...parts);
 const answerOf = (pull: Fields = {}, repository: Fields = {}): Response => FakeGitHub.json({ data: { repository: {
   isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "SQUASH", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true,
-  pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, viewerLatestReview: null, mergeable: "MERGEABLE",
+  pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, latestOpinionatedReviews: { nodes: [] }, mergeable: "MERGEABLE",
     mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, reviewThreads: connection([]), statusCheckRollup: null, ...base([]), ...pull },
   ...repository } } });
 const behindBy = (count: number | null): Response => FakeGitHub.json({ data: { repository: { pullRequest: {
@@ -113,8 +114,30 @@ describe("GitHubPullRequestActions", () => {
       ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NotOpen", "NotOpen", false]]);
   });
 
-  it("names the account's own newest review", async () => {
-    assert.equal((await readAsync({ viewerLatestReview: { id: "PRR_7" } }))?.ownReviewId, "PRR_7");
+  it("names the account's own newest approval or request for changes, not another one's and not a comment", async () => {
+    const rig = Rig.of(answerOf({ latestOpinionatedReviews: { nodes: [{ id: "PRR_6", viewerDidAuthor: false }, { id: "PRR_7", viewerDidAuthor: true }] } }));
+
+    assert.equal((await rig.readAsync())?.ownReviewId, "PRR_7");
+    assert.equal((await readAsync({ latestOpinionatedReviews: null }))?.ownReviewId, null);
+    assert.ok(!String(rig.github.requests[0]?.init.body).includes("viewerLatestReview"));
+  });
+
+  it("asks an Enterprise server without the fields it may not know, and says that a rule may be in the way there", async () => {
+    const server: HostReference = new HostReference("git-github", "octocat", "hello-world", 7, undefined, "github.example.com");
+    const older: Fields = { type: "PULL_REQUEST", parameters: { requiredReviewThreadResolution: false, allowedMergeMethods: null, requireLastPushApproval: true } };
+    const rig = Rig.of(answerOf(blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([older]))), answerOf());
+    rig.signIn.servers.set("github.example.com", [new SignedInAccount(3, "hubot", "gho_server")]);
+    const rules = (await rig.readAsync(server))?.unmetRules.map(t => [t.kind, t.name]);
+    await rig.readAsync();
+    const asked = rig.github.requests.map(t => ["requireExtraApprovalForUnattributedChanges", "requiredReviewers", "requireLastPushApproval"]
+      .map(field => String(t.init.body).includes(field)));
+
+    assert.deepEqual(rules, [["MissingReview", null], ["Other", "approval of the last push"], ["Other", null]]);
+    assert.deepEqual(asked, [[false, false, true], [true, true, true]]);
+  });
+
+  it("reads no required reviewers as none", async () => {
+    assert.deepEqual(await rulesAsync(blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([pullRule(false, null, { requiredReviewers: null })]))), ["MissingReview"]);
   });
 
   it("says why a pull request can't merge, whatever its rules say", async () => {

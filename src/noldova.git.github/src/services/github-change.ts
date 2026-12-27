@@ -46,10 +46,14 @@ export class GitHubChange {
     if (!answer.hasField(Resources.graphErrorsField))
       return [];
     const errors: JsonValue = answer.readValue(Resources.graphErrorsField);
-    return (Array.isArray(errors) ? errors : [errors]).flatMap(t => {
-      const text: JsonValue | undefined = typeof t === "object" && !Object.isNull(t) && !Array.isArray(t) ? t[Resources.messageField] : t;
-      return typeof text === "string" ? [text] : [];
-    });
+    return (Array.isArray(errors) ? errors : [errors]).map(t => GitHubChange.textOf(t)).filter(t => Object.isString(t));
+  }
+
+  private static textOf(detail: JsonValue): JsonValue {
+    if (!Object.isPlainObject(detail))
+      return detail;
+    const reader: JsonReader = JsonReader.fromValue(detail);
+    return reader.hasField(Resources.messageField) ? reader.readValue(Resources.messageField) : null;
   }
 
   private static async reasonOf(response: Response, signal: AbortSignal): Promise<string | null> {

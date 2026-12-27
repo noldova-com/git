@@ -435,7 +435,7 @@ export class Resources {
   public static readonly graphNotStarted: string = "~";
   public static readonly graphAdminMergeField: string = "viewerCanMergeAsAdmin";
   public static readonly graphCanCloseField: string = "viewerCanClose";
-  public static readonly graphOwnReviewField: string = "viewerLatestReview";
+  public static readonly graphOpinionsField: string = "latestOpinionatedReviews";
   public static readonly graphOwnField: string = "viewerDidAuthor";
   public static readonly graphQueueField: string = "isMergeQueueEnabled";
   public static readonly graphMergeableField: string = "mergeable";
@@ -483,15 +483,17 @@ export class Resources {
   public static readonly requiredReviewersRuleName: string = "required reviewers";
   public static readonly signaturesRuleName: string = "required signatures";
   public static readonly pushRuleName: string = "restricted pushes";
-  public static readonly graphStandingQuery: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
+  public static readonly graphStandingStart: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
     + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
-    + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin viewerLatestReview { id } mergeable mergeStateStatus reviewDecision "
+    + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin latestOpinionatedReviews(first: 100) { nodes { id viewerDidAuthor } } mergeable mergeStateStatus reviewDecision "
     + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
     + "baseRef { branchProtectionRule { requiresStrictStatusChecks } "
     + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures viewerCanPush } "
     + "rules(first: 100) { pageInfo { hasNextPage } nodes { type parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
-    + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods requireLastPushApproval "
-    + "requireExtraApprovalForUnattributedChanges requiredReviewers { __typename } } } } } } "
+    + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods requireLastPushApproval ";
+  // An Enterprise server refuses a question that names a field its version doesn't have, so only github.com is asked for these.
+  public static readonly graphNewerRuleFields: string = "requireExtraApprovalForUnattributedChanges requiredReviewers { __typename } ";
+  public static readonly graphStandingEnd: string = "} } } } } "
     + "statusCheckRollup { contexts(first: 100, after: $checks) { pageInfo { hasNextPage endCursor } nodes { __typename "
     + "... on CheckRun { name conclusion startedAt isRequired(pullRequestNumber: $number) } "
     + "... on StatusContext { context state createdAt isRequired(pullRequestNumber: $number) } } } } } } }";
@@ -509,6 +511,10 @@ export class Resources {
 
   public static formatOpenPullHeadsPath(page: number): string {
     return `pulls?state=open&sort=updated&direction=desc&per_page=100${page === 1 ? "" : `&page=${page}`}`;
+  }
+
+  public static formatStandingQuery(knowsNewerRules: boolean): string {
+    return `${Resources.graphStandingStart}${knowsNewerRules ? Resources.graphNewerRuleFields : ""}${Resources.graphStandingEnd}`;
   }
 
   public static formatRuleName(type: string): string {

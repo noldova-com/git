@@ -10,7 +10,7 @@ import type { JsonReader } from "@noldova/context.json";
 
 export class RepositoryAnswer {
   public readonly repository: JsonReader;
-  // GitHub answers what it could read beside its errors, and leaves the rest empty.
+  // GitHub answers what it could read beside its errors, and leaves the rest empty; a server isn't asked for all that github.com is.
   public readonly isWhole: boolean;
 
   public constructor(repository: JsonReader, isWhole: boolean) {
