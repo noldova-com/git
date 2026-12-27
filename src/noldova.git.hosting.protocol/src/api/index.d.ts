@@ -8263,7 +8263,7 @@ export declare class MergeRule {
  * ```ts
  * import { MergeMethod, PullRequestActions } from "@noldova/git.hosting.protocol";
  *
- * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", null, null, [MergeMethod.Squash], [], false, true);
+ * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", null, null, [MergeMethod.Squash], [], false, true, null);
  * ```
  */
 export declare class PullRequestActions {
@@ -8303,6 +8303,12 @@ export declare class PullRequestActions {
   public readonly canClose: boolean;
 
   /**
+   * The host's id of the account's newest review of this pull request, or null when it has none.
+   * After an answer that never came, a new id says that the review arrived.
+   */
+  public readonly ownReviewId: string | null;
+
+  /**
    * Makes the actions from their parts.
    *
    * @param commitId The head commit's full hash, 40 or 64 lowercase hexadecimal digits.
@@ -8312,6 +8318,7 @@ export declare class PullRequestActions {
    * @param unmetRules The rules not met yet, each once; none while a merge is blocked.
    * @param canSkipRules Whether the account may merge although a rule isn't met.
    * @param canClose Whether the account may close it.
+   * @param ownReviewId The id of the account's newest review, not blank, or null.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
@@ -8319,11 +8326,11 @@ export declare class PullRequestActions {
    * ```ts
    * import { MergeMethod, PullRequestActions } from "@noldova/git.hosting.protocol";
    *
-   * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", null, null, [MergeMethod.Squash], [], false, true);
+   * const actions = new PullRequestActions("0123456789abcdef0123456789abcdef01234567", null, null, [MergeMethod.Squash], [], false, true, null);
    * ```
    */
   public constructor(commitId: string, reviewBlock: PullRequestBlock | null, mergeBlock: PullRequestBlock | null, mergeMethods: readonly MergeMethod[],
-    unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, reader?: JsonReader);
+    unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader);
 
   /**
    * Reads the actions from their JSON.

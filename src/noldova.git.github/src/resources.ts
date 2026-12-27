@@ -435,6 +435,7 @@ export class Resources {
   public static readonly graphNotStarted: string = "~";
   public static readonly graphAdminMergeField: string = "viewerCanMergeAsAdmin";
   public static readonly graphCanCloseField: string = "viewerCanClose";
+  public static readonly graphOwnReviewField: string = "viewerLatestReview";
   public static readonly graphOwnField: string = "viewerDidAuthor";
   public static readonly graphQueueField: string = "isMergeQueueEnabled";
   public static readonly graphMergeableField: string = "mergeable";
@@ -470,7 +471,7 @@ export class Resources {
     "CODE_QUALITY", "CODE_COVERAGE", "LICENSE_COMPLIANCE_SCANNING", "SECRET_SCANNING", "LOCK_BRANCH"];
   public static readonly graphStandingQuery: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
     + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
-    + "pullRequest(number: $number) { state isDraft headRefOid viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin mergeable mergeStateStatus reviewDecision "
+    + "pullRequest(number: $number) { state isDraft headRefOid viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin viewerLatestReview { id } mergeable mergeStateStatus reviewDecision "
     + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
     + "baseRef { branchProtectionRule { requiresStrictStatusChecks } "
     + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures } "

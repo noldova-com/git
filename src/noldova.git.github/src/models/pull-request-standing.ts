@@ -52,7 +52,8 @@ export class PullRequestStanding {
     const mergeBlock: PullRequestBlock | null = this.mergeBlock;
     return new PullRequestActions(this.commitId, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
       Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.pull.readBoolean(Resources.graphAdminMergeField),
-      this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField));
+      this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField),
+      this.pull.readNullableObject(Resources.graphOwnReviewField)?.readString(Resources.idField) ?? null);
   }
 
   private get isOpen(): boolean {

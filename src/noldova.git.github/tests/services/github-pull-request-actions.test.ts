@@ -45,7 +45,7 @@ const classic = (fields: Fields): Fields => ({ requiredStatusCheckContexts: null
 const blocked = (...parts: readonly Fields[]): Fields => Object.assign({ mergeStateStatus: "BLOCKED" }, ...parts);
 const answerOf = (pull: Fields = {}, repository: Fields = {}): Response => FakeGitHub.json({ data: { repository: {
   isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "SQUASH", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true,
-  pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, mergeable: "MERGEABLE",
+  pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, viewerLatestReview: null, mergeable: "MERGEABLE",
     mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, reviewThreads: connection([]), statusCheckRollup: null, ...base([]), ...pull },
   ...repository } } });
 const behindBy = (count: number | null): Response => FakeGitHub.json({ data: { repository: { pullRequest: {
@@ -95,7 +95,7 @@ describe("GitHubPullRequestActions", () => {
     const rig = Rig.of(answerOf());
 
     assert.deepEqual((await rig.readAsync())?.toJson(), { commitId: head, reviewBlock: null, mergeBlock: null, mergeMethods: ["Squash", "Merge", "Rebase"], unmetRules: [],
-      canSkipRules: false, canClose: true });
+      canSkipRules: false, canClose: true, ownReviewId: null });
     const [asked] = rig.github.requests;
     const { variables } = JSON.parse(String(asked?.init.body));
     assert.deepEqual([asked?.url, variables], ["https://api.github.com/graphql", { owner: "octocat", name: "hello-world", number: 7, checks: null, threads: null }]);
@@ -110,6 +110,10 @@ describe("GitHubPullRequestActions", () => {
 
     assert.deepEqual([author, reader, stranger, archived, merged].map(t => [t?.reviewBlock, t?.mergeBlock, t?.canClose]), [["Own", null, true],
       ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NotOpen", "NotOpen", false]]);
+  });
+
+  it("names the account's own newest review", async () => {
+    assert.equal((await readAsync({ viewerLatestReview: { id: "PRR_7" } }))?.ownReviewId, "PRR_7");
   });
 
   it("says why a pull request can't merge, whatever its rules say", async () => {

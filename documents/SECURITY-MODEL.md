@@ -187,7 +187,7 @@ What could go wrong, and what stops it:
 - **A commit the person didn't see:** the request names the head commit, and nothing is sent when the pull request has another one. A review and a merge name it to GitHub too, so a commit pushed at the last moment isn't merged. GitHub takes no commit when a pull request is closed.
 - **A rule skipped without a yes:** GitHub lets some accounts merge although a rule isn't met, and says nothing about it. The method reads the rules first and sends the merge only when each unmet one is among those the person agreed to skip. A check that fails between this read and the merge isn't seen.
 - **A rule nobody can name:** when GitHub blocks the merge and the method finds no reason, or the branch has a rule it can't check, it says so as a rule of its own, which the person has to agree to as well.
-- **The same action twice:** the request is sent once. When its answer is lost, the method says that it doesn't know, and the caller reads the pull request again.
+- **The same action twice:** the request is sent once. When its answer is lost, the method says that it doesn't know, and the caller reads the pull request again: its state shows a merge or a close, and the id of the account's newest review shows a review.
 
 ## What running a run again or cancelling it sends
 
