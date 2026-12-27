@@ -75,12 +75,30 @@ export class GitHubPullRequestActions {
       const moreThreads: string | null = GitHubApi.read(() => read.threadsCursor);
       if (Object.isNull(moreChecks) && Object.isNull(moreThreads)) {
         const isBehind: boolean | null = GitHubApi.read(() => read.mayHideBehind) && await this.isBehindAsync(repository, number, read.commitId, token, signal);
-        return GitHubApi.read(() => read.actionsOf(isBehind));
+        const canBypass: boolean = await this.canBypassAsync(repository, GitHubApi.read(() => read.rulesetsToAsk), token, signal);
+        return GitHubApi.read(() => read.actionsOf(isBehind, canBypass));
       }
       checks = moreChecks ?? checks;
       threads = moreThreads ?? threads;
     }
     throw GitHubApi.failure(FailureCode.Unavailable, Resources.answerTooLargeMessage);
+  }
+
+  private async canBypassAsync(repository: GitHubRepository, rulesets: readonly number[], token: string, signal: AbortSignal): Promise<boolean> {
+    const answers: readonly boolean[] = await Promise.all(rulesets.map(async t => {
+      try {
+        const path: string = repository.pathOf(Resources.formatRulesetPath(t));
+        const ruleset: JsonReader | null = await this.api.getAsync(repository.host, path, token, signal, true);
+        return !Object.isNull(ruleset) && GitHubApi.read(() => ruleset.hasField(Resources.bypassField)
+          && Resources.bypassValues.includes(ruleset.readNullableString(Resources.bypassField) ?? String.empty));
+      }
+      catch (error) {
+        if (GitHubApi.isUnauthorized(error) || !GitHubApi.isAnswered(error))
+          throw error;
+        return false;
+      }
+    }));
+    return answers.includes(true);
   }
 
   private async isBehindAsync(repository: GitHubRepository, number: number, commitId: string, token: string, signal: AbortSignal): Promise<boolean | null> {

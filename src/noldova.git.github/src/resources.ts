@@ -424,6 +424,12 @@ export class Resources {
   public static readonly graphRuleMethodsField: string = "allowedMergeMethods";
   public static readonly graphProtectionField: string = "branchProtectionRule";
   public static readonly graphClassicStrictField: string = "requiresStrictStatusChecks";
+  public static readonly graphClassicAdminField: string = "isAdminEnforced";
+  public static readonly graphRulesetField: string = "repositoryRuleset";
+  public static readonly graphDatabaseIdField: string = "databaseId";
+  public static readonly graphAdminPermission: string = "ADMIN";
+  public static readonly bypassField: string = "current_user_can_bypass";
+  public static readonly bypassValues: readonly string[] = ["always", "pull_requests_only", "exempt"];
   public static readonly graphUpdateRuleField: string = "refUpdateRule";
   public static readonly graphClassicChecksField: string = "requiredStatusCheckContexts";
   public static readonly graphClassicThreadsField: string = "requiresConversationResolution";
@@ -487,9 +493,9 @@ export class Resources {
     + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
     + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin latestOpinionatedReviews(first: 100) { nodes { id viewerDidAuthor } } mergeable mergeStateStatus reviewDecision "
     + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
-    + "baseRef { branchProtectionRule { requiresStrictStatusChecks } "
+    + "baseRef { branchProtectionRule { requiresStrictStatusChecks isAdminEnforced } "
     + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures viewerCanPush } "
-    + "rules(first: 100) { pageInfo { hasNextPage } nodes { type parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
+    + "rules(first: 100) { pageInfo { hasNextPage } nodes { type repositoryRuleset { databaseId } parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
     + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods requireLastPushApproval ";
   // An Enterprise server refuses a question that names a field its version doesn't have, so only github.com is asked for these.
   public static readonly graphNewerRuleFields: string = "requireExtraApprovalForUnattributedChanges requiredReviewers { __typename } ";
@@ -732,6 +738,10 @@ export class Resources {
 
   public static formatPullPath(number: number): string {
     return `${Resources.pullsPath}/${number}`;
+  }
+
+  public static formatRulesetPath(id: number): string {
+    return `rulesets/${id}`;
   }
 
   public static formatPullMergePath(number: number): string {

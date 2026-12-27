@@ -56,10 +56,19 @@ export class PullRequestStanding {
       || (this.classicRule(Resources.graphProtectionField)?.readBoolean(Resources.graphClassicStrictField) ?? false));
   }
 
-  public actionsOf(isBehind: boolean | null): PullRequestActions {
+  // GitHub's own word, viewerCanMergeAsAdmin, stays false for an administrator it lets merge, so the rules themselves say who may skip them.
+  public get rulesetsToAsk(): readonly number[] {
+    if (!this.isBlocked || this.canMergeAsAdmin)
+      return [];
+    const ids: readonly (number | null)[] = this.rules
+      .map(t => t.readNullableObject(Resources.graphRulesetField)?.readNullableInteger(Resources.graphDatabaseIdField) ?? null);
+    return [...new Set(ids.filter(t => !Object.isNull(t)))];
+  }
+
+  public actionsOf(isBehind: boolean | null, canBypass: boolean): PullRequestActions {
     const mergeBlock: PullRequestBlock | null = this.mergeBlock;
     return new PullRequestActions(this.commitId, this.baseBranch, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
-      Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.pull.readBoolean(Resources.graphAdminMergeField),
+      Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.canMergeAsAdmin || canBypass,
       this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField),
       this.ownReviewId);
   }
@@ -76,6 +85,12 @@ export class PullRequestStanding {
   private get canWrite(): boolean {
     return !this.repository.readBoolean(Resources.graphArchivedField)
       && Resources.graphWritePermissions.includes(this.repository.readNullableString(Resources.graphPermissionField) ?? "");
+  }
+
+  private get canMergeAsAdmin(): boolean {
+    return this.pull.readBoolean(Resources.graphAdminMergeField)
+      || this.repository.readNullableString(Resources.graphPermissionField) === Resources.graphAdminPermission
+      && this.classicRule(Resources.graphProtectionField)?.readBoolean(Resources.graphClassicAdminField) === false;
   }
 
   private get status(): string {

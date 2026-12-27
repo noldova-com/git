@@ -41,7 +41,9 @@ const pullRule = (requiredReviewThreadResolution: boolean, allowedMergeMethods: 
   ({ type: "PULL_REQUEST", parameters: { requiredReviewThreadResolution, allowedMergeMethods, requireLastPushApproval: false,
     requireExtraApprovalForUnattributedChanges: false, requiredReviewers: [], ...more } });
 const base = (rules: readonly Fields[], refUpdateRule: Fields | null = null, branchProtectionRule: Fields | null = null): Fields =>
-  ({ baseRef: { branchProtectionRule, refUpdateRule, rules: { pageInfo: { hasNextPage: false }, nodes: rules } } });
+  ({ baseRef: { branchProtectionRule: branchProtectionRule && { isAdminEnforced: true, ...branchProtectionRule }, refUpdateRule, rules: { pageInfo: { hasNextPage: false }, nodes: rules.map(t => ({ repositoryRuleset: null, ...t })) } } });
+const rulesetRule = (databaseId: number | null, type: string = "DELETION"): Fields => ({ type, parameters: null, repositoryRuleset: { databaseId } });
+const bypass = (value: string | null): Response => FakeGitHub.json({ id: 41, current_user_can_bypass: value });
 const classic = (fields: Fields): Fields => ({ requiredStatusCheckContexts: null, requiresConversationResolution: false, requiresLinearHistory: false,
   requiresSignatures: false, viewerCanPush: true, ...fields });
 const blocked = (...parts: readonly Fields[]): Fields => Object.assign({ mergeStateStatus: "BLOCKED" }, ...parts);
@@ -72,7 +74,7 @@ class Rig {
   }
 
   public get sent(): readonly unknown[] {
-    return this.github.requests.filter(t => !t.url.endsWith("/graphql")).map(t => [t.init.method, t.url, t.body]);
+    return this.github.requests.filter(t => !t.url.endsWith("/graphql") && !t.url.includes("/rulesets/")).map(t => [t.init.method, t.url, t.body]);
   }
 
   public readAsync(from: HostReference = reference): Promise<PullRequestActions | null> {
@@ -291,6 +293,54 @@ describe("GitHubPullRequestActions", () => {
     }
 
     assert.deepEqual(outcomes, [["RulesChanged", 0], ["RulesChanged", 0], ["RulesChanged", 0], ["RulesChanged", 0], ["Accepted", 1], ["Accepted", 1]]);
+  });
+
+  it("lets the account skip a rule when one of the branch's rulesets says that it may, which it asks once each and only while a rule is in the way", async () => {
+    const review: Fields = { reviewDecision: "REVIEW_REQUIRED" };
+    const rules = base([rulesetRule(41), rulesetRule(41, "UPDATE"), rulesetRule(42), rulesetRule(null)]);
+    const answers: unknown[] = [];
+    for (const [pull, ...rulesets] of [
+      [blocked(review, rules), bypass("never"), bypass("always")], [blocked(review, rules), bypass("pull_requests_only"), bypass("never")],
+      [blocked(review, rules), bypass("exempt"), FakeGitHub.json({}, 404)], [blocked(review, rules), bypass("never"), bypass(null)],
+      [blocked(review, rules), FakeGitHub.json({}, 403), FakeGitHub.json({ id: 42 })], [blocked(review, rules), bypass("a later word"), bypass("never")],
+      [{ ...blocked(review, rules), viewerCanMergeAsAdmin: true }], [rules], [{ ...blocked(review, rules), isDraft: true }]
+    ] as const) {
+      const rig = Rig.of(answerOf(pull), ...rulesets);
+      answers.push([(await rig.readAsync())?.canSkipRules, rig.github.urls().slice(1).map(t => t.replace("https://api.github.com/repos/octocat/hello-world/", ""))]);
+    }
+
+    const both = ["rulesets/41", "rulesets/42"];
+    assert.deepEqual(answers, [[true, both], [true, both], [true, both], [false, both], [false, both], [false, both], [true, []], [false, []], [false, []]]);
+  });
+
+  it("lets an administrator skip an older branch rule that leaves administrators out, and nobody else", async () => {
+    const answers: unknown[] = [];
+    for (const [viewerPermission, isAdminEnforced] of [["ADMIN", false], ["ADMIN", true], ["MAINTAIN", false]] as const) {
+      const pull = blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([], null, { requiresStrictStatusChecks: false, isAdminEnforced }));
+      answers.push((await readAsync(pull, { viewerPermission }))?.canSkipRules);
+    }
+
+    assert.deepEqual(answers, [true, false, false]);
+  });
+
+  it("merges past a rule that a ruleset lets the account skip only with the person's yes, and asks the ruleset anew before the merge", async () => {
+    const unmet = blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([rulesetRule(41)]));
+    const agreed = mergeWith([new MergeRule(MergeRuleKind.MissingReview)]);
+    const rig = Rig.of(answerOf(unmet), bypass("always"), answerOf(unmet), bypass("always"), FakeGitHub.json({}), answerOf(unmet), bypass("never"));
+
+    const outcomes = [await rig.sendAsync(mergeWith()), await rig.sendAsync(agreed), await rig.sendAsync(agreed)].map(t => t?.outcome);
+
+    assert.deepEqual([outcomes, rig.sent.length], [["RulesChanged", "Accepted", "RulesChanged"], 1]);
+  });
+
+  it("fails without sending when a ruleset can't be reached, and signs out an account GitHub refuses there", async () => {
+    const unmet = blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([rulesetRule(41)]));
+    const unread = Rig.of(answerOf(unmet));
+    unread.github.fail(new TypeError("fetch failed"));
+    const refused = Rig.of(answerOf(unmet), FakeGitHub.json({}, 401));
+
+    assert.deepEqual([await unread.failAsync(mergeWith()), await refused.failAsync(mergeWith())], [FailureCode.Unavailable, FailureCode.Unauthorized]);
+    assert.deepEqual([...unread.sent, ...refused.sent, ...refused.signIn.refused], ["gho_token"]);
   });
 
   it("answers a refusal with GitHub's reason, and a commit pushed at the last moment as a changed pull request", async () => {
