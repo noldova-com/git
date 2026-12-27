@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.81
+
+- Another module's runtime part can read one issue or pull request without a token: `@noldova/git.github` publishes the service `git-github.references`, an `IGitHubReferences`. It reads with the account the module reads that repository with, on `github.com` and on a GitHub Enterprise server. `null` means that GitHub answered "not found", which it also does for a repository the account can't read. Every other failure rejects with its reason (#966).
+- `@noldova/git`, `@noldova/git.github` and `@noldova/git.azure-devops` take `@noldova/desktop.protocol` and `@noldova/desktop.runtime` from 0.0.90 instead of 0.0.89, and the three modules need Noldova Desktop 0.0.90 or later. The window packages depend on `@noldova/desktop.protocol` and `@noldova/desktop.window` 0.0.90 (#968).
+
 ## 0.0.80
 
 - **Amend** turns off by itself once the last commit is no longer the one it was turned on for, such as after a switch of branches or a commit made elsewhere, or once that commit can't be amended any more, such as after a push. The commit's message leaves the field with it; a message the person edited stays (#910).
