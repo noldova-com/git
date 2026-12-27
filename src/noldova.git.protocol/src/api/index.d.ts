@@ -1585,6 +1585,12 @@ export declare class GitOperation {
   public constructor(kind: OperationKind, from: string | null, message: string | null, reader?: JsonReader, editStop?: boolean);
 
   /**
+   * Whether git commits the operation with nothing staged, as when every conflict was resolved to the current branch's own content: `true` for a merge, whose
+   * commit records both parents, and `false` for every other operation.
+   */
+  public get commitsUnchanged(): boolean;
+
+  /**
    * Reads the operation from its JSON form; a missing `editStop` reads as `false`.
    * @param value The parsed JSON value, untrusted.
    * @param path The operation's path in error messages; `$` by default.

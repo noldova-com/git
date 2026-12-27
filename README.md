@@ -121,10 +121,10 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/write.runner.test.ts` | 4.2 s | 18 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
 | `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 3.5 s | 12 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |
 | `src/noldova.git/tests/services/status.reader.test.ts` | 6.0 s | 24 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |
-| `src/noldova.git.window/tests/app/components/git-view/git-view-look.spec.ts` | 23.2 s | 45 look tests draw the Git view in a 25rem dock in light, dark and forced colours, measure its cards, rows and diff in rem and save screenshots. |
+| `src/noldova.git.window/tests/app/components/git-view/git-view-look.spec.ts` | 23.2 s | 47 look tests draw the Git view in a 25rem dock in light, dark and forced colours, measure its cards, rows and diff in rem and save screenshots. |
 | `src/noldova.git/tests/services/diff.reader.test.ts` | 19.5 s | 19 tests read real diffs of the worktree, the index, a range, conflicts and submodules. |
 | `src/noldova.git.github.window/tests/app/components/github-enterprise/github-enterprise-look.spec.ts` | 2.9 s | 12 look tests draw a GitHub Enterprise account's sign-in in Settings in light and dark, also while the system's keyring is silent, and measure its edges in rem. |
-| `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 15 tests commit for real, with hooks that pass and refuse. |
+| `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 16 tests commit for real, with hooks that pass and refuse. |
 | `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 13 tests stash real changes, untracked files and submodules, and read git's refusals. |
 | `src/noldova.git/tests/services/program-runner.test.ts` | 2.1 s | 23 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
 | `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 9 tests create real branches, with hooks, and name each session's own branch against its remotes. |
@@ -180,7 +180,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/ref.writer.test.ts` | 2.9 s | 4 tests rename and delete real branches and make and delete real tags. |
 | `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 6 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
 | `src/noldova.git/tests/services/rebase-plan.reader.test.ts` | 2.3 s | 6 tests read the commits a real rebase would replay and pair each fold commit with its target. |
-| `src/noldova.git.window/tests/app/components/git-view/git-view.component.spec.ts` | 2.3 s | 57 specs render the Git view in a browser and walk its reads, writes, errors, notices and watch, and the pane's scroll on every frame of a pointer stage; its median on CI's runner spreads from 1.1 s to 2.3 s with no change to the window, as runner noise. |
+| `src/noldova.git.window/tests/app/components/git-view/git-view.component.spec.ts` | 2.3 s | 58 specs render the Git view in a browser and walk its reads, writes, errors, notices and watch, and the pane's scroll on every frame of a pointer stage; its median on CI's runner spreads from 1.1 s to 2.3 s with no change to the window, as runner noise. |
 | `src/noldova.git/tests/services/lfs-pointer.reader.test.ts` | 2.2 s | 6 tests read real LFS pointers and attributes against the files in the worktree and the index. |
 | `src/noldova.git/tests/services/commit-path.reader.test.ts` | 2.2 s | 6 tests read each real commit's changed paths. |
 | `src/noldova.git.window/tests/app/components/git-history/git-history-rows-look.spec.ts` | 2.2 s | 9 specs draw the history's rows in a browser and press the arrow keys at three row heights, waiting for the chosen row to be drawn after each scroll. |

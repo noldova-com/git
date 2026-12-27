@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, GitCode, GitStatus } from "@noldova/git.protocol";
+import { FailureCode, GitCode, GitStatus, OperationKind } from "@noldova/git.protocol";
 
 import { AmendNoCommitException } from "../../src/exceptions/amend-no-commit.exception.ts";
 import { AmendPushedException } from "../../src/exceptions/amend-pushed.exception.ts";
@@ -121,6 +121,40 @@ describe("CommitWriter", () => {
       await assert.rejects(write.requestAsync(folders, status, call), failsWith(CommitDuringOperationException, FailureCode.Git, GitCode.Conflict));
       await repository.runGitAsync([command, "--abort"]);
     }
+  });
+
+  test("commits a merge resolved to the branch's own content with both parents, and refuses a cherry-pick and a revert resolved so", async () => {
+    const write = new CommitWriter(runner, hooks, "Finish");
+    const parentsAsync = async (): Promise<string> => (await repository.runGitAsync(["log", "-1", "--format=%P"])).trim();
+    await repository.runGitAsync(["checkout", "--quiet", "-b", "other"]);
+    await repository.writeAsync("a.txt", "theirs\n");
+    await repository.runGitAsync(["commit", "--quiet", "-am", "Theirs"]);
+    const theirs = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.runGitAsync(["checkout", "--quiet", "main"]);
+    await repository.writeAsync("a.txt", "earlier\n");
+    await repository.runGitAsync(["commit", "--quiet", "-am", "Earlier"]);
+    await repository.writeAsync("a.txt", "ours\n");
+    await repository.runGitAsync(["commit", "--quiet", "-am", "Ours"]);
+    const ours = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const keepOursAsync = async (...conflicting: readonly string[]): Promise<RepositoryState> => {
+      await assert.rejects(repository.runGitAsync(conflicting));
+      await repository.writeAsync("a.txt", "ours\n");
+      await repository.runGitAsync(["add", "a.txt"]);
+      return readAsync();
+    };
+
+    for (const command of ["cherry-pick", "revert"]) {
+      const { status } = await keepOursAsync(command, command === "revert" ? "HEAD~1" : "other");
+      assert.deepEqual([status.operation?.kind, status.entries], [command === "revert" ? OperationKind.Revert : OperationKind.CherryPick, []]);
+      assert.throws(() => write.refuse(status), failsWith(NothingStagedException, FailureCode.Git, GitCode.NothingToCommit));
+      await repository.runGitAsync([command, "--abort"]);
+    }
+    const merge = await keepOursAsync("merge", "--quiet", "other");
+    assert.deepEqual(merge.status.entries, []);
+    write.refuse(merge.status);
+    await merge.runAsync(write);
+
+    assert.deepEqual([await parentsAsync(), (await readAsync()).status.operation], [`${ours} ${theirs}`, null]);
   });
 
   test("asks an agent's commit at medium risk with the message, the staged files, the author and the hooks that will run", async () => {

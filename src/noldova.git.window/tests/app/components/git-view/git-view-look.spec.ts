@@ -280,6 +280,20 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-discarded-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, Skip its one filled button, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const operation: GitOperation = new GitOperation(OperationKind.CherryPick, "c".repeat(40), "Read the notes once");
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { operation }).toJson() });
+    view.element.style.width = "25rem";
+    await view.fixture.whenStable();
+    const buttons: readonly HTMLElement[] = view.all(".banner .banner-action, .commit").filter(t => t instanceof HTMLButtonElement && !t.disabled);
+
+    expect(buttons.filter(t => !t.classList.contains("nol-button-secondary")).map(t => t.textContent.trim())).toEqual(["Skip this commit"]);
+    expect([".banner .muted", ".hint"].map(t => view.find(t)).filter(t => t.scrollWidth > t.clientWidth && t.clientWidth > 0)).toEqual([]);
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-emptied-${mode}.png` });
+  });
+
   it.each(AppearanceFixture.modes)("shows a running undo's banner with its spinning icon, its text and Cancel at the banner's inset, a gap apart, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });

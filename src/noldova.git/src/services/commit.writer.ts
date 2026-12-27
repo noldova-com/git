@@ -62,7 +62,7 @@ export class CommitWriter implements IGitWrite {
         throw new AmendPushedException();
       return;
     }
-    if (!status.entries.some(CommitWriter.isStaged))
+    if (status.operation?.commitsUnchanged !== true && !status.entries.some(CommitWriter.isStaged))
       throw new NothingStagedException();
   }
 

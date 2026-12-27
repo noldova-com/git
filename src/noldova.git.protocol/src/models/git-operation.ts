@@ -32,6 +32,10 @@ export class GitOperation {
     this.editStop = editStop;
   }
 
+  public get commitsUnchanged(): boolean {
+    return this.kind === OperationKind.Merge;
+  }
+
   public static fromJson(value: unknown, path?: string): GitOperation {
     return GitOperation.fromReader(JsonReader.fromValue(value, path));
   }
