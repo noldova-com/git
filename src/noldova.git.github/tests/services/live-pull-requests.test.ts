@@ -734,6 +734,7 @@ describe("LivePullRequests", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       setup.clear();
       setup.github.states.set(1, "MERGED");
+      setup.github.subscriptions.length = 0;
 
       if (isGone) {
         setup.github.refuse("open", 404);
