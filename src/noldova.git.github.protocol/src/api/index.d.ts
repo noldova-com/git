@@ -600,7 +600,7 @@ export interface IGitHubAccess {
 }
 
 /**
- * Reads one issue or pull request for another module's runtime part, published as `git-github.references`.
+ * Reads one issue or pull request for another module's runtime part, and says whether a repository can be read, published as `git-github.references`.
  * It reads with the account the module reads that repository with, on GitHub and on a GitHub Enterprise server the person signed in to, and never
  * gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can find it, with `context.findService` and a
  * guard of its own, since it takes only types from this package.
@@ -622,8 +622,7 @@ export interface IGitHubReferences {
   /**
    * Reads the issue or pull request with this number, without its author's picture.
    *
-   * `null` says only that GitHub answered "not found". GitHub answers so too for a repository the account can't read, so tell the person that the issue
-   * isn't there or that no signed-in account can read it.
+   * `null` says only that GitHub answered "not found". GitHub answers so too for a repository the account can't read; `canReadAsync` tells the two apart.
    *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
@@ -635,4 +634,16 @@ export interface IGitHubReferences {
    * reached or refuses the request.
    */
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null>;
+
+  /**
+   * Says whether the account the module reads this repository with can read it. After `readAsync` answered `null`, `true` means that the repository has
+   * no such issue the account can see, and `false` that GitHub shows the account no such repository: it isn't there, or it is private.
+   *
+   * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
+   * @param path The repository's path on it, its owner and name.
+   * @param signal Withdraws the call: an aborted signal rejects with its reason.
+   * @returns `true` when GitHub showed the repository, `false` when it answered "not found".
+   * @throws {MethodFailureException} Rejected with the reason in the same cases as `readAsync`.
+   */
+  canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
 }
