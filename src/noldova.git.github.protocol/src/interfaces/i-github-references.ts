@@ -10,4 +10,5 @@ import type { HostItem } from "@noldova/git.hosting.protocol";
 
 export interface IGitHubReferences {
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null>;
+  canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
 }

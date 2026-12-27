@@ -20,6 +20,7 @@ import { KeyringWait } from "./keyring-wait.ts";
 
 interface IReferenceReads {
   readReferenceAsync(reference: HostReference, signal: AbortSignal): Promise<HostItem | null>;
+  canReadRepositoryAsync(repository: GitHubRepository, signal: AbortSignal): Promise<boolean>;
 }
 
 interface IReferenceSignIn {
@@ -44,14 +45,22 @@ export class GitHubReferenceReader implements IGitHubReferences {
     this.patience = patience;
   }
 
-  public async readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null> {
+  public readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null> {
+    return this.askAsync(host, path, t => this.reads.readReferenceAsync(t.referenceOf(number), signal), signal);
+  }
+
+  public async canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean> {
+    return !Object.isNull(await this.askAsync(host, path, async t => await this.reads.canReadRepositoryAsync(t, signal) ? t : null, signal));
+  }
+
+  private async askAsync<T>(host: string, path: string, ask: (repository: GitHubRepository) => Promise<T | null>, signal: AbortSignal): Promise<T | null> {
     const isRestored: boolean = await KeyringWait.untilAsync(this.accounts.restored, this.patience, signal);
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
     if (Object.isNull(repository))
       throw GitHubApi.failure(FailureCode.InvalidParams, Resources.referencePathMessage);
-    const item: HostItem | null = this.isSignedInOn(repository.host) ? await this.reads.readReferenceAsync(repository.referenceOf(number), signal) : null;
-    if (!Object.isNull(item))
-      return item;
+    const answer: T | null = this.isSignedInOn(repository.host) ? await ask(repository) : null;
+    if (!Object.isNull(answer))
+      return answer;
     if (!isRestored)
       throw GitHubApi.failure(FailureCode.Unavailable, Resources.accessRestoringReason);
     if (!this.isSignedInOn(repository.host))
