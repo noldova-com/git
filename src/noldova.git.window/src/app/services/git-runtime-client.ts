@@ -50,8 +50,6 @@ import {
   GitHooks,
   GitRepositoryScan,
   GitJournal,
-  GitLog,
-  GitLogParams,
   GitOperationParams,
   GitNames,
   GitChangeParams,
@@ -204,10 +202,6 @@ export class GitRuntimeClient {
 
   public async avatarAsync(email: string): Promise<GitAvatar> {
     return GitAvatar.fromJson(await this.context.requestAsync(GitNames.avatarMethod, new GitAvatarParams(email).toJson()));
-  }
-
-  public async logAsync(folder: string, limit: number): Promise<GitLog> {
-    return GitLog.fromJson(await this.context.requestAsync(GitNames.logMethod, new GitLogParams(folder, limit).toJson()));
   }
 
   public async pullHooksAsync(folder: string): Promise<GitHooks> {
