@@ -692,7 +692,7 @@ describe("LivePullRequests", () => {
     assert.deepEqual([kept, given, live, setup.github.count("create")], [0, ["delete s2"], [1, 2], 3]);
   });
 
-  it("gives nothing back while the states can't be read, logs a failure of its own, and checks again after both", async () => {
+  it("gives nothing back while the states can't be read, logs a failure of its own, checks again after both, and stops once nothing is left", async () => {
     const setup = new LiveSetup();
     setup.follow([1]);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -705,11 +705,11 @@ describe("LivePullRequests", () => {
     await vi.advanceTimersByTimeAsync(300_000);
     await vi.advanceTimersByTimeAsync(300_000);
     const before: number = setup.github.count("delete");
-    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.advanceTimersByTimeAsync(900_000);
     setup.live.dispose();
 
-    assert.deepEqual([before, setup.github.count("delete"), linesOf(setup.log)],
-      [0, 1, [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
+    assert.deepEqual([before, setup.github.count("delete"), setup.github.reads.length, linesOf(setup.log)],
+      [0, 1, 4, [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
 
   it("checks nothing any more once it stopped, also while it reads", async () => {
