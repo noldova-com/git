@@ -683,6 +683,23 @@ describe("RuntimePart", () => {
       assert.deepEqual(one.files, full.files);
     });
 
+    it("reads a staged rename's texts from both its paths and unstages its one change, and leaves the rename staged", async () => {
+      await stageRenameAsync();
+      const folder = repository.folder;
+      const query = { folder, path: "docs/new.txt", staged: true, originalPath: "a.txt" };
+      const texts = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, query));
+      const change = { folder, path: "docs/new.txt", originalStart: 50, originalEnd: 51, modifiedStart: 50, modifiedEnd: 51,
+        original: texts.original, modified: texts.modified, basedOn: await basedOnAsync() };
+
+      await writeAsync(GitNames.unstageChangeMethod, change);
+      const after = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, query));
+
+      assert.equal(texts.original.replace("Line 50\n", "Edited line\n"), texts.modified);
+      assert.deepEqual([after.original, after.modified], [texts.original, texts.original]);
+      assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "R100\ta.txt\tdocs/new.txt\n");
+      await assert.rejects(writeAsync(GitNames.unstageChangeMethod, { ...change, basedOn: await basedOnAsync() }), failure(DesktopCode.Conflict, FailureCode.Stale));
+    });
+
     for (const target of ["docs/new.txt", "docs", "all"]) {
       it(`unstages a rename whose old name isn't UTF-8 through ${target}`, async context => {
         context.skip(process.platform !== "linux", "Only Linux holds a file name that isn't UTF-8.");

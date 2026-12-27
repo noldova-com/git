@@ -77,6 +77,20 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     ]);
   });
 
+  test("reads a staged rename's original at the path it came from, a new file's as empty, and its later change against the index alone", async () => {
+    await repository.runGitAsync(["mv", "a.txt", "moved.txt"]);
+    await repository.writeAsync("moved.txt", "staged\n");
+    await repository.writeAsync("n.txt", "new\n");
+    await repository.runGitAsync(["add", "."]);
+    await repository.writeAsync("moved.txt", "later\n");
+
+    assert.deepEqual([await reading.readAsync("moved.txt", true, undefined, "a.txt"), await reading.readAsync("n.txt", true), await reading.readAsync("moved.txt", false)], [
+      { path: "moved.txt", original: "a\n", modified: "staged\n", binary: false, missing: false },
+      { path: "n.txt", original: "", modified: "new\n", binary: false, missing: false },
+      { path: "moved.txt", original: "staged\n", modified: "later\n", binary: false, missing: false }
+    ]);
+  });
+
   test("reads a staged file before the branch's first commit with an empty original", async () => {
     await repository.runGitAsync(["checkout", "--quiet", "--orphan", "fresh"]);
 

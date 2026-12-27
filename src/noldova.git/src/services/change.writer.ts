@@ -17,6 +17,7 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { FileText } from "../models/file-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { SideText } from "../models/side-text.ts";
+import { StatusPaths } from "../models/status-paths.ts";
 import { TextHunk } from "../models/text-hunk.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
@@ -48,11 +49,12 @@ export class ChangeWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const { rows } = await this.patcher.readAsync(folders.top, this.staged, signal);
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const originalPath = this.staged ? StatusPaths.originalOf(status, this.change.path) : null;
+    const { rows } = await this.patcher.readAsync(folders.top, this.staged, signal, originalPath);
     const [before, after] = [ChangeWriter.sideOf(rows, Resources.removedMark), ChangeWriter.sideOf(rows, Resources.addedMark)];
     if (!FileText.isShownAs(before, this.change.original) || !FileText.isShownAs(after, this.change.modified))
-      throw await this.refusalAsync(folders, signal);
+      throw await this.refusalAsync(folders, originalPath, signal);
     const [original, modified] = [new SideText(FileText.withoutBom(before)), new SideText(FileText.withoutBom(after))];
     const { originalStart, originalEnd, modifiedStart, modifiedEnd } = this.change;
     const index = this.staged ? after : before;
@@ -66,8 +68,8 @@ export class ChangeWriter implements IGitWrite {
   }
 
   // The texts git compares aren't the ones the person saw: either the file has changed since, or it still shows them and a filter gives git other lines.
-  private async refusalAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitFailureException> {
-    const texts = await this.texts.readAsync(folders, this.change.path, this.staged, signal);
+  private async refusalAsync(folders: RepositoryFolders, originalPath: string | null, signal?: AbortSignal): Promise<GitFailureException> {
+    const texts = await this.texts.readAsync(folders, this.change.path, this.staged, signal, originalPath);
     return FileText.isShownAs(texts.original, this.change.original) && FileText.isShownAs(texts.modified, this.change.modified)
       ? new LinesRefusedException(Resources.changeFiltered) : new FileChangedException();
   }

@@ -450,10 +450,12 @@ describe("GitRuntimeClient", () => {
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 
     expect(await client.fileTextsAsync(folder, "a.txt", true)).toEqual(texts);
+    await client.fileTextsAsync(folder, "a.txt", true, "old.txt");
     await client.saveFileAsync(folder, "a.txt", "n\n", "m\n", "f1");
 
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.fileTexts", { folder, path: "a.txt", staged: true }],
+      ["git.fileTexts", { folder, path: "a.txt", staged: true, originalPath: "old.txt" }],
       ["git.saveFile", { folder, path: "a.txt", text: "n\n", expected: "m\n", basedOn: "f1" }]
     ]);
   });

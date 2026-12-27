@@ -12,13 +12,14 @@ import path from "node:path";
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { FailureCode, GitNames, UndoMode } from "@noldova/git.protocol";
+import { DiffScope, DiffScopeKind, FailureCode, GitNames, LineKind, UndoMode } from "@noldova/git.protocol";
 
 import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { IndexLockedException } from "../../src/exceptions/index-locked.exception.ts";
 import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
+import { DiffReader } from "../../src/services/diff.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { LinesWriter } from "../../src/services/lines.writer.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -68,7 +69,7 @@ describe("LinesWriter", () => {
       return await super.runAsync(run);
     }
   }
-  const unsupported = LinesWriting.refused("Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.");
+  const unsupported = LinesWriting.refused("Lines can be staged or unstaged only in a changed text file that keeps its mode. Stage or unstage the whole file. Nothing changed.");
   const changed = (error: unknown): boolean => error instanceof FileChangedException && error.code === FailureCode.Stale;
   const same = LinesWriting.refused("The chosen lines leave the staged text as it is, so nothing changed.");
   const notChosen = LinesWriting.refused("Not every chosen line is an added or removed line of that file's changes, so nothing changed. Choose the lines again.");
@@ -119,6 +120,22 @@ describe("LinesWriter", () => {
     await writing.writeAsync("append.txt", [1, 3, 4], false);
 
     assert.deepEqual([await writing.indexAsync("add.txt"), await writing.indexAsync("remove.txt"), await writing.indexAsync("append.txt")], ["a\r\nb\r\n", "a\r\nb", "a\r\nb\r\nc"]);
+  });
+
+  test("unstages chosen lines of a staged rename, which stays renamed, and refuses lines it no longer has as stale", async () => {
+    const lines: readonly string[] = Array.from({ length: 20 }, (_, index) => `${index + 1}\n`);
+    await writing.commitAsync("old.txt", lines.join(""));
+    await repository.runGitAsync(["mv", "old.txt", "new.txt"]);
+    await repository.writeAsync("new.txt", ["one\n", ...lines.slice(1), "21\n"].join(""));
+    await repository.runGitAsync(["add", "new.txt"]);
+    const shown = (await new DiffReader(writing.runner).readAsync(repository.folder, new DiffScope(DiffScopeKind.Staged), ["old.txt", "new.txt"])).files.flatMap(t => t.hunks);
+    const added = shown.flatMap(t => t.lines).findIndex(t => t.kind === LineKind.Added && t.text === "21");
+
+    await writing.writeAsync("new.txt", [added], true, shown);
+    await assert.rejects(writing.writeAsync("new.txt", [added], true, shown), changed);
+
+    assert.equal(await writing.indexAsync("new.txt"), ["one\n", ...lines.slice(1)].join(""));
+    assert.match(await repository.runGitAsync(["diff", "--cached", "--name-status"]), /^R\d+\told\.txt\tnew\.txt\n$/u);
   });
 
   test("refuses lines that leave the staged text as it is, such as a line that only gets the byte order mark of a first one that stays", async () => {

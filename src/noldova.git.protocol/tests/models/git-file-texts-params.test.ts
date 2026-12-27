@@ -22,6 +22,16 @@ describe("GitFileTextsParams", () => {
     }
   });
 
+  it("keeps a staged rename's original path, and refuses one that is invalid or comes without the staged change", () => {
+    const params = new GitFileTextsParams("/repo", "docs/new.txt", true, undefined, "a.txt");
+
+    assert.deepEqual(params.toJson(), { folder: "/repo", path: "docs/new.txt", staged: true, originalPath: "a.txt" });
+    assert.deepEqual(GitFileTextsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => new GitFileTextsParams("/repo", "docs/new.txt", false, undefined, "a.txt"), { name: "ProtocolFieldException", field: "originalPath" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "docs/new.txt", staged: true, originalPath: "../a.txt" }),
+      { name: "ProtocolFieldException", field: "$.originalPath" });
+  });
+
   it("refuses an invalid folder or path, a missing or non-boolean side and an unknown field, naming their path", () => {
     assert.throws(() => new GitFileTextsParams("repo", "a.ts", false), { name: "ProtocolFieldException", field: "folder" });
     assert.throws(() => new GitFileTextsParams("/repo", "/a.ts", false), { name: "ProtocolFieldException", field: "path" });

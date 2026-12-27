@@ -6305,22 +6305,29 @@ export declare class GitFileTextsParams {
   public readonly staged: boolean;
 
   /**
+   * The path the original text has in `HEAD` when the staged change is a rename, or null for a comparison without one; untrusted.
+   */
+  public readonly originalPath: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param path The path; relative, without a `..` segment or a NUL, and not starting with a drive letter and a colon, a colon or a backslash.
    * @param staged Whether to read the staged change.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the path isn't a relative path inside the repository.
+   * @param originalPath The old path of a staged rename, null by default.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, either path isn't a relative path inside the repository, or an original path
+   * comes without the staged change.
    * @example
    * ```ts
    * import { GitFileTextsParams } from "@noldova/git.protocol";
    * export const params: GitFileTextsParams = new GitFileTextsParams("C:\\work\\repo", "README.md", true);
    * ```
    */
-  public constructor(folder: string, path: string, staged: boolean, reader?: JsonReader);
+  public constructor(folder: string, path: string, staged: boolean, reader?: JsonReader, originalPath?: string | null);
 
   /**
-   * Reads the parameters from their JSON form.
+   * Reads the parameters from their JSON form; a missing `originalPath` is null.
    * @param value The parsed JSON value, untrusted.
    * @param path The parameters' path in error messages; `$` by default.
    * @returns The parameters.
@@ -6335,7 +6342,7 @@ export declare class GitFileTextsParams {
   public static fromJson(value: unknown, path?: string): GitFileTextsParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `path` and `staged`.
+   * Writes the parameters' JSON form, with the fields `folder`, `path` and `staged`, and `originalPath` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -6349,6 +6356,7 @@ export declare class GitFileTextsParams {
 /**
  * One path's two sides as `git.fileTexts` reads them, for a side-by-side diff.
  * Unstaged, the original is the index's text and the modified the worktree file's; staged, the original is `HEAD`'s text and the modified the index's.
+ * A staged rename's original is `HEAD`'s text at its old path, when the parameters name it.
  * A side that doesn't exist, such as an untracked file's original or a deleted file's modified, is an empty text.
  * Each text leaves out a leading UTF-8 byte order mark and keeps its line endings, carriage returns too.
  * @example

@@ -282,7 +282,8 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: request => RuntimePart.answerAsync(async () => (await scans.readAsync(GitFolderParams.fromJson(request.payload).folder, request.signal)).toJson())
     });
     register(GitNames.conflictMethod, t => GitConflictParams.fromJson(t), (folders, params, signal) => conflicts.readAsync(folders, params.path, signal));
-    register(GitNames.fileTextsMethod, t => GitFileTextsParams.fromJson(t), (folders, params, signal) => fileTexts.readAsync(folders, params.path, params.staged, signal));
+    register(GitNames.fileTextsMethod, t => GitFileTextsParams.fromJson(t), (folders, params, signal) =>
+      fileTexts.readAsync(folders, params.path, params.staged, signal, params.originalPath));
     register(GitNames.markerCheckMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => markerChecks.readAsync(folders.top, signal));
     context.publishService(GitNames.repositoriesService, new RepositoryStatuses(repositories, statuses, new RemoteReader(runner),
       new PushedMessagesReader(runner), this.reads));

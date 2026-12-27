@@ -279,7 +279,8 @@ export class GitDiffDocumentComponent {
       return;
     const read: number = ++this.reads;
     try {
-      const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged);
+      const originalPath: string | null = target.staged ? GitViewStateService.originalPathOf(this.status(), target.path) : null;
+      const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged, originalPath);
       if (read !== this.reads || (!isReload && this.isHeld()) || this.waitsForSide(texts))
         return;
       this.readFailure.set(null);

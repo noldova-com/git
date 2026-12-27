@@ -16,7 +16,7 @@ import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitFileTexts, GitJournal, type JsonValue } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitFileTexts, GitJournal, type JsonValue, LineCounts, StatusEntry } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -190,6 +190,34 @@ describe("GitDiffDocumentComponent", () => {
     expect(screen.texts(".nol-diff-editor-header-label")).toEqual(["HEAD", "Staged"]);
     expect([new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t))), screen.requested("git.saveFile")])
       .toEqual([new Set([JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: true })]), []]);
+  });
+
+  it("shows a staged rename against the file it came from, only once the status names it, and after a refresh too, and its unstaged change against the index", async () => {
+    let texts: GitFileTexts = new GitFileTexts("src/a.ts", "", changed.modified, false, false);
+    const renamed: StatusEntry = new StatusEntry("src/a.ts", undefined, "old.ts", undefined, FileState.Renamed, FileState.Modified, null, null,
+      new LineCounts(1, 1), new LineCounts(1, 1));
+    const screen: Screen = Screen.render({ "git.fileTexts": () => texts.toJson() }, true, ["git.status"]);
+    await Wait.until(() => screen.requested("git.fileTexts").length > 0);
+    await Wait.drainedAsync();
+    const before: readonly unknown[] = screen.sides();
+    texts = changed;
+    await screen.held.answerAsync("git.status", GitFixtures.status([renamed]).toJson());
+    await screen.untilEditorAsync();
+    const first: readonly unknown[] = screen.sides().slice(0, 2);
+    texts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\nthree\n", false, false);
+    const refreshed: Promise<void> = screen.state.refreshAsync();
+    await screen.held.answerAsync("git.status", GitFixtures.status([renamed], null, { fingerprint: "f2" }).toJson());
+    await refreshed;
+    await Wait.until(() => screen.sides()[1] === "one\nthree\n");
+    const unstaged: Screen = screen.openNext(false);
+    await unstaged.untilEditorAsync();
+
+    expect([before, first, screen.sides()[0]]).toEqual([[], ["one\ntwo\n", "one\n2\n"], "one\ntwo\n"]);
+    expect(new Set(screen.requested("git.fileTexts").map(t => JSON.stringify(t)))).toEqual(new Set([
+      JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: true }),
+      JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: true, originalPath: "old.ts" }),
+      JSON.stringify({ folder: GitFixtures.folder, path: "src/a.ts", staged: false })
+    ]));
   });
 
   it("saves each edit of the working tree to the file, one save at a time and the newest text last", async () => {

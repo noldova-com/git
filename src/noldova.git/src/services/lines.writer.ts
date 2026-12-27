@@ -15,6 +15,7 @@ import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts"
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { ChosenLines } from "../models/chosen-lines.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { StatusPaths } from "../models/status-paths.ts";
 import { TextHunk } from "../models/text-hunk.ts";
 import type { WholeFileDiff } from "../models/whole-file-diff.ts";
 import { Resources } from "../resources.ts";
@@ -26,12 +27,14 @@ export class LinesWriter implements IGitWrite {
   public readonly method: string;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
+  private readonly path: string;
   private readonly lines: ReadonlySet<number>;
   private readonly shown: readonly string[];
   private readonly staged: boolean;
 
   public constructor(runner: ProgramRunner, filters: FilterOptionsReader, path: string, lines: readonly number[], hunks: readonly DiffHunk[], staged: boolean) {
     this.patcher = new IndexPatcher(runner, filters, path);
+    this.path = path;
     this.lines = new Set(lines);
     this.shown = hunks.flatMap(t => t.lines.map(u => JSON.stringify(u.toJson())));
     this.staged = staged;
@@ -44,8 +47,8 @@ export class LinesWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const diff = await this.patcher.readAsync(folders.top, this.staged, signal);
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const diff = await this.patcher.readAsync(folders.top, this.staged, signal, this.staged ? StatusPaths.originalOf(status, this.path) : null);
     const { index, written } = new ChosenLines(diff.rows, this.chosenIn(diff), this.staged);
     if (Object.isNull(written))
       throw new LinesRefusedException(Resources.linesUnclear);
