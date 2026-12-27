@@ -1341,7 +1341,7 @@ describe("GitWorkspaceComponent", () => {
     read.length = 0;
 
     counts.get("example-owner/docs")?.set(1);
-    await screen.untilAsync(() => read.length === 2);
+    await screen.fixture.whenStable();
 
     expect(read.toSorted()).toEqual(["list example-owner/docs", "reviews example-owner/docs"]);
   });
