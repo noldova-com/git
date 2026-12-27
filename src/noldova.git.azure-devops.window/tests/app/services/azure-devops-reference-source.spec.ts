@@ -359,6 +359,32 @@ describe("AzureDevOpsReferenceSource", () => {
     expect([shown(fabrikam), shown(contoso), reads()]).toEqual([["Bug 1", "Bug", "The greeting is cut short"], ["Work item 2", null, null], [2, 1, 2, 1]]);
   });
 
+  it("reads each link once when the sign-in's answer comes after the accounts, and again when a sign-in changes or the module comes back", async () => {
+    AzureDevOpsReferenceSource.release(context);
+    const answers: DeferredResponse[] = [];
+    start(new ReferenceContext().answerModule(readMethod, t => itemOf(idOf(t))).answerModule(signInMethod, () => {
+      const answer = new DeferredResponse();
+      answers.push(answer);
+      return answer.promise;
+    }));
+    const item = find(urlOf(1));
+    source.followAccounts(accountsOf("fabrikam"));
+    await Wait.until(() => expect(shown(item)?.[1]).toBe("Bug"));
+
+    answers[0]?.resolve(signedIn);
+    const later = find(urlOf(2));
+    await Wait.until(() => expect(shown(later)?.[1]).toBe("Bug"));
+    const once = reads();
+    context.emitModule(signInEvent, signedIn);
+    await Wait.until(() => expect(reads()).toEqual([1, 2, 1, 2]));
+    context.changeDependency("git-azure-devops", false);
+    context.changeDependency("git-azure-devops", true);
+    answers[1]?.resolve(signedIn);
+
+    await Wait.until(() => expect(reads()).toEqual([1, 2, 1, 2, 1, 2]));
+    expect(once).toEqual([1, 2]);
+  });
+
   it("keeps every chip bare while the Azure DevOps module is off, though the accounts are known", async () => {
     source.followAccounts(accountsOf("fabrikam"));
     const item = find(urlOf(1));
