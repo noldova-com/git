@@ -32,6 +32,20 @@ describe("GitCommitDrafts", () => {
       .toEqual([["First again", "Second", "", ""], ["", ""], "[]"]);
   });
 
+  it("keeps a message for each of two folders whose paths differ only in letter case or by a backslash, except on Windows, where each pair is one folder", () => {
+    const pairs: readonly (readonly string[])[] = [["/work/Project", "/work/project"], ["/work/a\\b", "/work/a/b"]];
+    const keptOf = (folders: readonly string[]): readonly string[] => folders.map(t => GitCommitDrafts.messageOf(t));
+    pairs.flat().forEach(t => GitCommitDrafts.keep(t, `For ${t}`));
+    const kept: readonly (readonly string[])[] = pairs.map(keptOf);
+    pairs.forEach(t => GitCommitDrafts.forget(t[1] ?? null));
+
+    const isWindows: boolean = /Windows/u.test(navigator.userAgent);
+    expect([kept, pairs.map(keptOf)]).toEqual([
+      pairs.map(t => t.map(u => `For ${isWindows ? t[1] : u}`)),
+      pairs.map(t => t.map((u, i) => isWindows || i === 1 ? "" : `For ${u}`))
+    ]);
+  });
+
   it("keeps the oldest message too, however many folders have one", () => {
     for (let i = 0; i <= 100; i++)
       GitCommitDrafts.keep(`/work/${i}`, `Message ${i}`);

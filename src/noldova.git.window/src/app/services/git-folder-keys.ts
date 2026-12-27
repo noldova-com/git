@@ -10,10 +10,19 @@ import { Resources } from "../../resources.ts";
 
 export class GitFolderKeys {
   public static readonly ofWindow: GitFolderKeys = new GitFolderKeys(Resources.caseInsensitivePlatformPattern.test(navigator.userAgent));
+  // Never takes two folders for one, though it can take two spellings of one folder for two: a Mac's volume can tell letter case apart.
+  public static readonly exact: GitFolderKeys = GitFolderKeys.exactOn(navigator.userAgent);
   private readonly ignoresCase: boolean;
+  private readonly readsBackslash: boolean;
 
-  public constructor(ignoresCase: boolean) {
+  public constructor(ignoresCase: boolean, readsBackslash: boolean = true) {
     this.ignoresCase = ignoresCase;
+    this.readsBackslash = readsBackslash;
+  }
+
+  public static exactOn(userAgent: string): GitFolderKeys {
+    const isWindows: boolean = Resources.windowsPlatformPattern.test(userAgent);
+    return new GitFolderKeys(isWindows, isWindows);
   }
 
   public static trimmed(folder: string): string {
@@ -22,7 +31,7 @@ export class GitFolderKeys {
   }
 
   public keyOf(folder: string): string {
-    const key: string = GitFolderKeys.trimmed(folder).replaceAll("\\", "/");
+    const key: string = this.readsBackslash ? GitFolderKeys.trimmed(folder).replaceAll("\\", "/") : folder.replace(Resources.trailingSlashesPattern, "");
     return this.ignoresCase ? key.toLowerCase() : key;
   }
 
