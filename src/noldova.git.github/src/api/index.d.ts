@@ -8,8 +8,8 @@
 
 import type { IRuntimePart, IRuntimePartContext } from "@noldova/desktop.runtime";
 
-/** The service the runtime part publishes as `git-github.access`, as `@noldova/git.github.protocol` declares it. */
-export type { IGitHubAccess } from "@noldova/git.github.protocol";
+/** The services the runtime part publishes as `git-github.access` and `git-github.references`, as `@noldova/git.github.protocol` declares them. */
+export type { IGitHubAccess, IGitHubReferences } from "@noldova/git.github.protocol";
 
 /**
  * The GitHub module's runtime part, which Noldova Desktop activates in the app's main process.

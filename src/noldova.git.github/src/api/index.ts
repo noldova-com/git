@@ -7,4 +7,4 @@
  */
 
 export { RuntimePart } from "../runtime-part.ts";
-export type { IGitHubAccess } from "@noldova/git.github.protocol";
+export type { IGitHubAccess, IGitHubReferences } from "@noldova/git.github.protocol";
