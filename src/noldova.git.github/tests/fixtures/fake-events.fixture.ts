@@ -101,7 +101,9 @@ export class FakeEvents {
     if (this.failing.has("read"))
       return new Response(null, { status: 500 });
     return Graph.answer(...numbers.map(t => {
-      const { pullRequest } = Object(Graph.pull(t, { state: this.states.get(t) ?? "OPEN" }));
+      const state: string = this.states.get(t) ?? "OPEN";
+      const { pullRequest } = Object(Graph.pull(t, { state, closedAt: state === "OPEN" ? null : Graph.ended,
+        mergedAt: state === "MERGED" ? Graph.ended : null }));
       return { issueOrPullRequest: { __typename: "PullRequest", ...pullRequest } };
     }));
   }

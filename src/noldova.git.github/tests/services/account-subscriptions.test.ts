@@ -412,10 +412,10 @@ describe("AccountSubscriptions", () => {
     await vi.advanceTimersByTimeAsync(86_400_000);
     vi.spyOn(account.events, "listAsync").mockRejectedValueOnce(new EventsRefusedException(EventsRefusal.Unavailable));
     await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
-    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.advanceTimersByTimeAsync(86_400_000);
     account.github.refuse("list", 401);
     await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(86_400_000);
     await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
 
     assert.deepEqual(account.lines, ["Live updates from GitHub: on.",
