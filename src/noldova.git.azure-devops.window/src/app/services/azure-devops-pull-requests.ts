@@ -253,8 +253,9 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     this.queries.set(key, query);
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
+    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (!isQuiet || Object.isNull(list()))
-      list.set(GitPullRequestList.reading(list()?.rows ?? []));
+      list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readPullRequestsMethod, query.toJson()));
       if (this.reads.get(key) === read)
@@ -265,7 +266,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readPullRequestsMethod, String(error)));
       if (this.reads.get(key) === read && !AzureDevOpsPullRequests.keeps(list(), isQuiet))
-        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered));
+        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, shown));
     }
   }
 

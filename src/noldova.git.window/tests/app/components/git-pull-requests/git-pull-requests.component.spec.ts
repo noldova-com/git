@@ -198,6 +198,17 @@ describe("GitPullRequestsComponent", () => {
     expect(texts(mounted.element, ".retry")).toEqual(["Try again"]);
   });
 
+  it("keeps the rows it has under why a read failed, and says neither that it reads nor that there are none when it has no rows", async () => {
+    const mounted: IMounted = await mount();
+    const shown = async (rows: readonly GitPullRequestRow[]): Promise<readonly string[]> => {
+      mounted.list.set(GitPullRequestList.failed("GitHub answered 502.", rows));
+      await mounted.fixture.whenStable();
+      return texts(mounted.element, ".note, .pull-request .title");
+    };
+
+    expect([await shown([rowOf(7)]), await shown([])]).toEqual([["GitHub answered 502.", "#7 · Change 7"], ["GitHub answered 502."]]);
+  });
+
   it("writes when a used-up rate limit resets by the date and time format setting, in the note and its tooltip, and again when it changes", async () => {
     const until: number = 1_800_003_600_000;
     const mounted: IMounted = await mount();

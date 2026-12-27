@@ -152,7 +152,7 @@ describe("GitHubApi", () => {
 
     const outcomes: unknown[] = [];
     for (let index = 0; index < 4; index++)
-      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, "gho_token", signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
+      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, `gho_${index}`, signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     for (let index = 0; index < 2; index++)
       outcomes.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Fix" }, signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     outcomes.push(await api.getAsync("github.com", "/repos/octocat/hello-world/issues/9", "gho_token", signal));
@@ -176,25 +176,50 @@ describe("GitHubApi", () => {
     assert.deepEqual([read?.readString("body").length, github.requests.map(t => t.header("If-None-Match"))], [262_144, [null, "\"a\"", null]]);
   });
 
-  it("names when GitHub's rate limit resets, in its message and as data in its details, for a 403 with no requests left or a 429, and calls any other 403 a refusal", async () => {
+  it("names when GitHub's rate limit resets, in its message and as data in its details, for a 403 with no requests left or a 429, or a minute later when it names none, and calls any other 403 a refusal", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json({ message: "API rate limit exceeded" }, 403, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800003600" }),
       FakeGitHub.json({ message: "Too many requests" }, 429), FakeGitHub.json({ message: "Forbidden" }, 403, { "X-RateLimit-Remaining": "7699" }),
-      FakeGitHub.json({ message: "API rate limit exceeded" }, 429, { "X-RateLimit-Reset": "soon" }));
+      FakeGitHub.json({ message: "API rate limit exceeded" }, 429, { "X-RateLimit-Reset": "soon" }),
+      FakeGitHub.json({ message: "You have exceeded a secondary rate limit" }, 403, { "X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "1800003600" }),
+      FakeGitHub.json({ message: "Too many requests" }, 429, { "X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "1800003600" }),
+      FakeGitHub.json({ message: "x".repeat(65_536) }, 403));
     const api = new GitHubApi(github.fetch);
     const failures: unknown[] = [];
 
-    for (let index = 0; index < 4; index++)
-      failures.push(await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
+    for (let index = 0; index < 7; index++)
+      failures.push(await api.getAsync("github.com", `/items/${index}`, `gho_${index}`, signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
         ? [error.failure.code, error.failure.message, error.failure.details ?? null] : null));
 
+    const inAMinute = [FailureCode.Unavailable, "GitHub's rate limit for this account is used up until 2027-01-15T08:01:00.000Z.", { rateLimitedUntil: 1_800_000_060_000 }];
+    const refused = [FailureCode.Unavailable, "GitHub refused the request (403).", null];
     assert.deepEqual(failures, [
       [FailureCode.Unavailable, "GitHub's rate limit for this account is used up until 2027-01-15T09:00:00.000Z.", { rateLimitedUntil: 1_800_003_600_000 }],
-      [FailureCode.Unavailable, "GitHub's rate limit for this account is used up; try again later.", null],
-      [FailureCode.Unavailable, "GitHub refused the request (403).", null],
-      [FailureCode.Unavailable, "GitHub's rate limit for this account is used up; try again later.", null]
+      inAMinute, refused, inAMinute, inAMinute, inAMinute, refused
     ]);
   });
+
+  it("asks nothing more with a token GitHub refused for its rate limit until the time it named, apart from a search and other tokens, and asks again then or once the token was let go of",
+    async () => {
+      const github = new FakeGitHub();
+      github.answer(ApiOutcome.tagged(issue, "\"a\""), FakeGitHub.json({ message: "Too many requests" }, 429, { "Retry-After": "30" }), FakeGitHub.json(issue),
+        FakeGitHub.json(issue), FakeGitHub.json(issue), FakeGitHub.json({ message: "Too many requests" }, 429), FakeGitHub.json(issue));
+      const api = new GitHubApi(github.fetch);
+      const read = (path: string, token: string = "gho_token", isFresh: boolean = false): Promise<unknown> => api.getAsync("github.com", path, token, signal, isFresh)
+        .then(t => t?.toJson(), (error: unknown) => error instanceof MethodFailureException ? error.failure.details : error);
+      const refused = { rateLimitedUntil: 1_800_000_030_000 };
+
+      const before = [await read("/items/1"), await read("/items/2")];
+      const during = [await read("/items/3"), await read("/items/1", "gho_token", true), await read("/items/1"), await read("/search/issues?q=1"), await read("/items/3", "gho_other")];
+      vi.advanceTimersByTime(30_000);
+      const after = [await read("/items/3"), await read("/items/4")];
+      api.keepOnly(() => false);
+      const anew = await read("/items/4");
+
+      assert.deepEqual([before, during, after, anew], [[issue, refused], [refused, refused, issue, issue, issue], [issue, { rateLimitedUntil: 1_800_000_090_000 }], issue]);
+      assert.deepEqual(github.urls().map(t => t.slice("https://api.github.com".length)),
+        ["/items/1", "/items/2", "/search/issues?q=1", "/items/3", "/items/3", "/items/4", "/items/4"]);
+    });
 
   it("names the time a Retry-After asks for, for a 429 or a 403 that carries one, ahead of the rate limit's reset", async () => {
     const github = new FakeGitHub();
@@ -205,7 +230,7 @@ describe("GitHubApi", () => {
     const details: unknown[] = [];
 
     for (let index = 0; index < 3; index++)
-      details.push(await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
+      details.push(await api.getAsync("github.com", `/items/${index}`, `gho_${index}`, signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
         ? error.failure.details ?? null : null));
 
     assert.deepEqual(details, [{ rateLimitedUntil: 1_800_000_030_000 }, { rateLimitedUntil: 1_800_000_060_000 }, { rateLimitedUntil: 1_800_003_600_000 }]);

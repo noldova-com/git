@@ -31,12 +31,14 @@ import type { SignedInAccount } from "../models/signed-in-account.ts";
 import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
 import type { GitHubAvatars } from "./github-avatars.ts";
+import { ReadTurns } from "./read-turns.ts";
 
 export class GitHubReads {
   private readonly api: GitHubApi;
   private readonly tokens: IGitHubTokens;
   private readonly avatars: GitHubAvatars;
   private readonly reviewSearches: Map<string, ReviewSearch> = new Map();
+  private readonly listTurns: Map<string, ReadTurns> = new Map();
 
   public constructor(api: GitHubApi, tokens: IGitHubTokens, avatars: GitHubAvatars) {
     this.api = api;
@@ -155,11 +157,13 @@ export class GitHubReads {
       return HostPullRequestList.signedOut();
     if (!this.tokens.serves(query.host) || Object.isNull(repository))
       return none;
+    const turns: ReadTurns = this.listTurnsOf(token);
     const list: HostPullRequestList = await this.askAsync(token, async () => {
-      const pulls: JsonReader | null = await this.api.getAsync(repository.host, repository.pathOf(Resources.openPullsPath), token, signal);
+      const pulls: JsonReader | null = await turns.takeAsync(!query.isQuiet, signal,
+        () => this.api.getAsync(repository.host, repository.pathOf(Resources.openPullsPath), token, signal));
       const read: readonly JsonReader[] = Object.isNull(pulls) ? [] : GitHubApi.read(() => pulls.readObjectArray(Resources.itemsField));
-      const rows: HostPullRequestRow[] = await Promise.all(read.slice(0, HostPullRequestList.maximumRows).map(t => this.readRowAsync(repository, t, token, signal)));
-      return new HostPullRequestList(rows, read.length > HostPullRequestList.maximumRows);
+      return new HostPullRequestList(await this.readRowsAsync(repository, read.slice(0, HostPullRequestList.maximumRows), turns, !query.isQuiet, token, signal),
+        read.length > HostPullRequestList.maximumRows);
     });
     return this.tokens.holds(token) ? list : HostPullRequestList.signedOut();
   }
@@ -465,6 +469,29 @@ export class GitHubReads {
       items.push(...read);
       if (read.length < pageSize)
         return items;
+    }
+  }
+
+  private listTurnsOf(token: string): ReadTurns {
+    for (const kept of this.listTurns.keys()) {
+      if (!this.tokens.holds(kept))
+        this.listTurns.delete(kept);
+    }
+    const turns: ReadTurns = this.listTurns.get(token) ?? new ReadTurns(Resources.listTurns);
+    this.listTurns.set(token, turns);
+    return turns;
+  }
+
+  private async readRowsAsync(repository: GitHubRepository, pulls: readonly JsonReader[], turns: ReadTurns, isUrgent: boolean, token: string,
+    signal: AbortSignal): Promise<readonly HostPullRequestRow[]> {
+    const failed: AbortController = new AbortController();
+    const reading: AbortSignal = AbortSignal.any([signal, failed.signal]);
+    try {
+      return await Promise.all(pulls.map(t => turns.takeAsync(isUrgent, reading, () => this.readRowAsync(repository, t, token, reading))));
+    }
+    catch (error) {
+      failed.abort();
+      throw error;
     }
   }
 

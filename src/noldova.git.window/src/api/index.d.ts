@@ -321,8 +321,8 @@ export interface IGitPullRequests {
    * host and path, however many of its folders share them.
    * @param folder The repository's folder.
    * @param remote The current branch's remote.
-   * @param isQuiet Whether only the timer asks. The host then keeps what it shows until the answer is there, and after a failure too, and may
-   * leave the read out while a rate limit is used up. Left out, it is false.
+   * @param isQuiet Whether only the timer asks. The host then keeps what it shows until the answer is there, and after a failure too, but may
+   * give the list a used-up rate limit as its failure, with the rows it had, and leave the read out until the limit resets. Left out, it is false.
    */
   refresh(folder: string, remote: GitRemote, isQuiet?: boolean): void;
 

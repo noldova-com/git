@@ -274,11 +274,13 @@ export class GitHubPullRequests implements IGitPullRequests {
     this.queries.set(key, new ListRead(folder, remote, query));
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
+    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (!isQuiet || Object.isNull(list()))
-      list.set(GitPullRequestList.reading(list()?.rows ?? []));
+      list.set(GitPullRequestList.reading(shown));
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
-      const answer = HostPullRequestList.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestsMethod, query.toJson()));
+      const answer = HostPullRequestList.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestsMethod,
+        new RepositoryQuery(query.host, query.path, undefined, isQuiet).toJson()));
       if (this.reads.get(key) === read)
         list.set(answer.isSignedIn ? GitPullRequestList.ready(answer.rows.map(GitHubPullRequests.rowOf)) : this.signedOutList());
     }
@@ -287,7 +289,7 @@ export class GitHubPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readPullRequestsMethod, String(error)));
       if (this.reads.get(key) === read)
-        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered), isQuiet);
+        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, shown), isQuiet);
     }
   }
 

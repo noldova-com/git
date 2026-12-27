@@ -163,11 +163,13 @@ describe("AzureDevOpsPullRequests", () => {
     expect(list()).toEqual(GitPullRequestList.signedOut());
   });
 
-  it("shows the runtime's message for a failed read, says plainly that the window failed, and logs both", async () => {
+  it("shows the runtime's message for a failed read, says plainly that the window failed, keeps the rows it showed, and logs both", async () => {
     const host = new Host();
+    host.requests.answer(AzureDevOpsNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
     host.requests.fail(AzureDevOpsNames.readPullRequestsMethod, new RuntimeRequestException(FailureCode.Unavailable, "The organization isn't reachable."));
     host.requests.fail(AzureDevOpsNames.readPullRequestsMethod, new WindowFailure("The runtime stopped."));
 
+    await host.readAsync(remote, GitPullRequestsState.Ready);
     const list = await host.readAsync(remote, GitPullRequestsState.Failed);
     const runtime = list();
     host.pullRequests.refresh(FOLDER, remote);
@@ -176,8 +178,8 @@ describe("AzureDevOpsPullRequests", () => {
         throw new Error("The second read hasn't failed yet.");
     });
 
-    expect([runtime, list()]).toEqual([GitPullRequestList.failed("The organization isn't reachable."),
-      GitPullRequestList.failed(UNANSWERED)]);
+    expect([runtime, list()]).toEqual([GitPullRequestList.failed("The organization isn't reachable.", [shown]),
+      GitPullRequestList.failed(UNANSWERED, [shown])]);
     expect(host.context.callsOf("log")).toHaveLength(2);
   });
 

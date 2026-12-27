@@ -208,6 +208,18 @@ describe("GitHubPullRequests", () => {
       expect([kept, list()?.limitedUntil, host.reads.length]).toEqual([1, until, 5]);
     });
 
+  it("tells the runtime when only the timer asks for the pull requests, so the person's own refresh goes first", async () => {
+    const host = new Host();
+    host.requests.always(GitHubNames.readPullRequestsMethod, new HostPullRequestList([], false).toJson());
+
+    host.pullRequests.refresh(FOLDER, remote, true);
+    await host.readsAsync(1);
+    host.pullRequests.refresh(FOLDER, remote);
+    await host.readsAsync(2);
+
+    expect(host.requests.payloads.filter((_, index) => host.requests.methods[index] === GitHubNames.readPullRequestsMethod)).toEqual([{ host: "github.com", path: "octocat/site", isQuiet: true }, { host: "github.com", path: "octocat/site" }]);
+  });
+
   it("says nobody is signed in when GitHub reads none for that reason", async () => {
     const host = new Host();
     host.requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson());
@@ -331,14 +343,16 @@ describe("GitHubPullRequests", () => {
     expect([host.pullRequests.commentsFor(FOLDER, remote, ids[4] ?? "") === counts[4], host.reads.length]).toEqual([true, 15]);
   });
 
-  it("keeps when a used-up rate limit resets from a failed pull request read", async () => {
+  it("keeps the pull requests it showed and when a used-up rate limit resets after a failed read", async () => {
     const host = new Host();
+    host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
     host.requests.fail(GitHubNames.readPullRequestsMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit is used up.",
       { rateLimitedUntil: 1_800_003_600_000 }));
 
+    await host.readAsync(remote, GitPullRequestsState.Ready);
     const list = await host.readAsync(remote, GitPullRequestsState.Failed);
 
-    expect([list()?.failure, list()?.limitedUntil]).toEqual(["GitHub's rate limit is used up.", 1_800_003_600_000]);
+    expect([list()?.failure, list()?.limitedUntil, list()?.rows]).toEqual(["GitHub's rate limit is used up.", 1_800_003_600_000, [shown]]);
   });
 
   it("shows the runtime's message for a failed read, says plainly that the window failed, and logs both", async () => {

@@ -11,11 +11,11 @@ LICENSE file in the root directory of this source tree.
     <span nolSectionHeaderDetail class="host">{{ resources.formatPullRequestsHost(provider.hostName, list()?.rows?.length ?? 0) }}</span>
   </nol-section-header>
   @if (isOpen()) {
-    @switch (list()?.state ?? states.Reading) {
-      @case (states.SignedOut) {
-        <button type="button" class="row link" (click)="signIn(provider.signInPage)">{{ resources.pullRequestsSignIn }}</button>
-      }
-      @case (states.Failed) {
+    @let state = list()?.state ?? states.Reading;
+    @if (state === states.SignedOut) {
+      <button type="button" class="row link" (click)="signIn(provider.signInPage)">{{ resources.pullRequestsSignIn }}</button>
+    } @else {
+      @if (state === states.Failed) {
         @let until = list()?.limitedUntil ?? null;
         @let failure = until === null ? list()?.failure ?? '' : limitedText(provider.hostName, until);
         <div class="row failure" role="alert">
@@ -23,25 +23,25 @@ LICENSE file in the root directory of this source tree.
           <button type="button" class="retry" (click)="refresh()">{{ resources.tryAgainLabel }}</button>
         </div>
       }
-      @default {
-        @for (row of rows(); track row.url) {
-          <button type="button" class="row pull-request" [class.sel]="isShown(row)" [attr.aria-current]="isShown(row) ? 'true' : null" (click)="open(row)"
-            [nolContextMenuTriggerFor]="pullRequestMenu">
-            <span [class]="'dot ' + toneOf(row)"></span>
-            <span class="grow title" [title]="row.title">{{ resources.formatPullRequestRowText(row.label, row.title) }}</span>
-            <span class="small muted">{{ noteOf(row) }}</span>
-          </button>
-          <ng-template #pullRequestMenu>
-            <nol-menu>
-              <button nol-menu-item data-action="switch" [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="!canSwitchTo(row)"
-                (triggered)="switchTo.emit(row.headBranch)"></button>
-              <nol-menu-separator />
-              <button nol-menu-item data-action="open" [label]="resources.openInBrowserLabel" [icon]="resources.openLinkIcon" (triggered)="openInBrowser(row)"></button>
-              <button nol-menu-item data-action="copy" [label]="resources.copyLinkLabel" [icon]="resources.copyLinkIcon" (triggered)="copyLink(row)"></button>
-            </nol-menu>
-          </ng-template>
-        } @empty {
-          <div class="row small muted note">{{ list()?.state === states.Ready ? resources.pullRequestsEmpty : resources.pullRequestsReading }}</div>
+      @for (row of rows(); track row.url) {
+        <button type="button" class="row pull-request" [class.sel]="isShown(row)" [attr.aria-current]="isShown(row) ? 'true' : null" (click)="open(row)"
+          [nolContextMenuTriggerFor]="pullRequestMenu">
+          <span [class]="'dot ' + toneOf(row)"></span>
+          <span class="grow title" [title]="row.title">{{ resources.formatPullRequestRowText(row.label, row.title) }}</span>
+          <span class="small muted">{{ noteOf(row) }}</span>
+        </button>
+        <ng-template #pullRequestMenu>
+          <nol-menu>
+            <button nol-menu-item data-action="switch" [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="!canSwitchTo(row)"
+              (triggered)="switchTo.emit(row.headBranch)"></button>
+            <nol-menu-separator />
+            <button nol-menu-item data-action="open" [label]="resources.openInBrowserLabel" [icon]="resources.openLinkIcon" (triggered)="openInBrowser(row)"></button>
+            <button nol-menu-item data-action="copy" [label]="resources.copyLinkLabel" [icon]="resources.copyLinkIcon" (triggered)="copyLink(row)"></button>
+          </nol-menu>
+        </ng-template>
+      } @empty {
+        @if (state !== states.Failed) {
+          <div class="row small muted note">{{ state === states.Ready ? resources.pullRequestsEmpty : resources.pullRequestsReading }}</div>
         }
       }
     }
