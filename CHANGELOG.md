@@ -6,8 +6,8 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.85
 
-- `git-github.readPullRequest` reads a pull request again when one of its check runs ends before it starts. GitHub sends some skipped check runs so, with an end one second before the start, and Git 0.0.78 to 0.0.84 then couldn't read the pull request at all. Such a check run now shows as one that took no time (#995).
-- One check run or review that can't be read no longer keeps the whole pull request from being read, and never makes it look better than it is. A check run whose status can't be read shows as queued, and one that ended without a readable conclusion as failed. A review whose state can't be read shows as "Review couldn't be read"; it takes the place of the person's approval, never of their request for changes (#995).
+- `git-github.readPullRequest` reads a pull request again when one of its check runs ends before it starts. GitHub sends some skipped check runs so, with an end one second before the start, and earlier versions then couldn't read the pull request at all. Such a check run now shows as one that took no time (#995).
+- A check run or review with a part that is missing or of the wrong kind no longer keeps the whole pull request from being read, and doesn't make it look better than it is. A check run without a status shows as queued, and one that ended without a conclusion as failed. A review whose state can't be read shows as "Review couldn't be read"; it takes the place of the person's approval, never of their request for changes (#995).
 - The GitHub module's log names each field of a check run or review that couldn't be read, and the failure's message names the field when a whole answer can't be read, such as "GitHub's answer couldn't be read: mergeable_state." Neither holds the field's value (#995).
 
 ## 0.0.84
