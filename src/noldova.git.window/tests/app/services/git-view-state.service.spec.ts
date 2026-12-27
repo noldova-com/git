@@ -16,7 +16,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
   ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommit, GitCommitDetail, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitOperation,
-  GitRemote, GitStatus, LineKind, OperationKind, RemoteTransport, SigningFormat, type StatusEntry, StatusUpstream, UndoMode
+  GitRemote, GitStatus, LineKind, OperationKind, RemoteTransport, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -1004,6 +1004,28 @@ describe("GitViewStateService", () => {
       ["git.continueOperation", { folder, basedOn: "f9" }],
       ["git.abortOperation", { folder, basedOn: "f9" }],
       ["git.skipOperation", { folder, basedOn: "f9" }]
+    ]);
+  });
+
+  it("includes the old path only for a staged rename in the inline diff", async () => {
+    const context = new FakeWindowPartContext();
+    const status = GitFixtures.status([
+      new StatusEntry("new", undefined, "old", undefined, FileState.Renamed, FileState.Modified, null, null, null, null),
+      new StatusEntry("copy", undefined, "source", undefined, FileState.Copied, FileState.Unmodified, null, null, null, null)
+    ]);
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": status.toJson(), "git.diff": GitFixtures.diff("new", new FixtureLine(LineKind.Added, "x")).toJson()
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    await state.diffAsync(DiffScopeKind.Staged, "new");
+    await state.diffAsync(DiffScopeKind.Worktree, "new");
+    await state.diffAsync(DiffScopeKind.Staged, "copy");
+
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.diff").map(t => t[1])).toEqual([
+      { folder, scope: { kind: "Staged" }, path: "new", originalPath: "old" },
+      { folder, scope: { kind: "Worktree" }, path: "new" },
+      { folder, scope: { kind: "Staged" }, path: "copy" }
     ]);
   });
 

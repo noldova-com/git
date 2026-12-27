@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { describe, test } from "vitest";
 
-import { ConflictKind, FileState, GitStatus, SubmoduleStatus } from "@noldova/git.protocol";
+import { ConflictKind, FileState, GitStatus, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 
 import { StatusPaths } from "../../src/models/status-paths.ts";
 import { StatusEntries } from "../fixtures/status-entries.fixture.ts";
@@ -25,6 +25,18 @@ describe("StatusPaths", () => {
     StatusEntries.of("srcs/d.ts", FileState.Unmodified, FileState.Modified),
     StatusEntries.of("old.txt", FileState.Ignored, FileState.Ignored)
   ], false, "f1", null, null);
+
+  test("includes only a rename's source when unstaging its destination, keeping a copy's source staged", () => {
+    const moved = new GitStatus("main", null, null, [
+      new StatusEntry("docs/new", undefined, "old", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),
+      new StatusEntry("docs/copy", undefined, "source", undefined, FileState.Copied, FileState.Unmodified, null, null, null, null),
+      StatusEntries.of("source", FileState.Modified, FileState.Unmodified)
+    ], false, "f1", null, null);
+
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs"], false), ["docs/new", "docs/copy", "old"]);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/copy"], false), ["docs/copy"]);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/new", "old"], false), ["docs/new", "old"]);
+  });
 
   test("takes every change of its kind for all: changed in the worktree to stage, staged to unstage, and changed but no submodule to discard", () => {
     assert.deepEqual(StatusPaths.resolve(status, [], true, StatusPaths.isChanged), ["a.txt", "src/app/c.ts", "src/new.ts", "src/lib", "srcs/d.ts"]);

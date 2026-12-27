@@ -77,6 +77,6 @@ export class UnstageWriter implements IGitWrite {
   }
 
   private pathsOf(status: GitStatus): readonly string[] {
-    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isStaged);
+    return StatusPaths.toUnstage(status, this.paths, this.all);
   }
 }

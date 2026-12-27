@@ -654,6 +654,39 @@ describe("RuntimePart", () => {
     };
     const basedOnAsync = async (): Promise<string> => GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).fingerprint;
 
+    const stageRenameAsync = async (): Promise<void> => {
+      const text = Array.from({ length: 100 }, (_, index) => `Line ${index}\n`).join("");
+      await repository.writeAsync("a.txt", text);
+      await repository.runGitAsync(["commit", "--quiet", "-am", "Write the original"]);
+      await mkdir(path.join(repository.folder, "docs"));
+      await repository.runGitAsync(["mv", "a.txt", "docs/new.txt"]);
+      await repository.writeAsync("docs/new.txt", text.replace("Line 50", "Edited line"));
+      await repository.runGitAsync(["add", "docs/new.txt"]);
+    };
+
+    it("reads the same staged rename and edit for the destination as for the full comparison", async () => {
+      await stageRenameAsync();
+      const query = { folder: repository.folder, scope: { kind: DiffScopeKind.Staged } };
+      const full = GitDiff.fromJson(await callAsync(GitNames.diffMethod, query));
+      const one = GitDiff.fromJson(await callAsync(GitNames.diffMethod, { ...query, path: "docs/new.txt", originalPath: "a.txt" }));
+
+      assert.deepEqual(full.files.map(t => [t.oldPath, t.path, t.hunks.length]), [["a.txt", "docs/new.txt", 1]]);
+      assert.deepEqual(one.files, full.files);
+    });
+
+    for (const target of ["docs/new.txt", "docs", "all"]) {
+      it(`unstages both sides of a staged rename through ${target}`, async () => {
+        await stageRenameAsync();
+        const all = target === "all";
+        await writeAsync(GitNames.unstageMethod, {
+          folder: repository.folder, paths: all ? [] : [target], all, basedOn: await basedOnAsync()
+        });
+
+        assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "");
+        assert.match(await readFile(path.join(repository.folder, "docs/new.txt"), "utf8"), /Edited line/);
+      });
+    }
+
     it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
       const folder = repository.folder;
       const hook = path.join(repository.gitFolder, "hooks", "post-commit");

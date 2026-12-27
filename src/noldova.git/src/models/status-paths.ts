@@ -24,6 +24,16 @@ export class StatusPaths {
     return StatusPaths.isChanged(entry) && Object.isNull(entry.submodule);
   }
 
+  public static toUnstage(status: GitStatus, paths: readonly string[], all: boolean): readonly string[] {
+    const selected = StatusPaths.resolve(status, paths, all, StatusPaths.isStaged);
+    const result = new Set(selected);
+    for (const entry of status.entries)
+      if (entry.index === FileState.Renamed && !Object.isNull(entry.originalPath) && result.has(entry.path))
+        result.add(entry.originalPath);
+
+    return [...result];
+  }
+
   public static resolve(status: GitStatus, paths: readonly string[], all: boolean, belongs: (entry: StatusEntry) => boolean): readonly string[] {
     if (all)
       return status.entries.filter(belongs).map(t => t.path);

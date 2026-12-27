@@ -15,6 +15,17 @@ import { DiffScope } from "../../src/models/diff-scope.ts";
 import { GitDiffParams } from "../../src/models/git-diff-params.ts";
 
 describe("GitDiffParams", () => {
+  it("accepts a relative original path only with a staged destination", () => {
+    const data = { folder: "/repo", scope: { kind: "Staged" }, path: "docs/new.txt", originalPath: "old.txt" };
+    assert.deepEqual(GitDiffParams.fromJson(data).toJson(), data);
+    for (const invalid of [
+      { ...data, originalPath: "../old.txt" },
+      { ...data, scope: { kind: "Worktree" } },
+      { folder: data.folder, scope: data.scope, originalPath: data.originalPath }
+    ])
+      assert.throws(() => GitDiffParams.fromJson(invalid), { name: "ProtocolFieldException", field: "$.originalPath" });
+  });
+
   it("keeps its folder and scope, and reads back the same", () => {
     const params = new GitDiffParams("/repo", new DiffScope(DiffScopeKind.Range, "main", "HEAD"));
 

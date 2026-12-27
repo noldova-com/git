@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  type ConflictResolution, type DiffHunk, DiffScope, type DiffScopeKind, FailureCode, type GitBranches, GitCode, type GitCommitSigning,
+  type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitSigning,
   type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, GitStageProgress, type GitStatus,
   type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
@@ -250,7 +250,9 @@ export class GitViewStateService {
     const known: Promise<GitDiff> | undefined = this.diffs.get(key);
     if (!Object.isUndefined(known))
       return known;
-    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope), path);
+    const original = scope === DiffScopeKind.Staged
+      ? status.entries.find(t => t.path === path && t.index === FileState.Renamed)?.originalPath ?? null : null;
+    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope), path, original);
     this.diffs.set(key, diff);
     void diff.catch(() => this.diffs.delete(key));
     return diff;

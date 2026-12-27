@@ -247,7 +247,8 @@ export class RuntimePart implements IRuntimePart {
     }, (top, params) => params.counted ? top : `${top}\u0000${GitNames.statusMethod}`);
     register(GitNames.statusEntriesMethod, t => GitStatusEntriesParams.fromJson(t),
       async (folders, params) => pages.pageAt(folders.top, params.fingerprint, params.skip));
-    const pathsOf = (params: GitDiffParams): readonly string[] => Object.isNull(params.path) ? [] : [params.path];
+    const pathsOf = (params: GitDiffParams): readonly string[] => Object.isNull(params.path) ? []
+      : Object.isNull(params.originalPath) ? [params.path] : [params.originalPath, params.path];
     register(GitNames.diffMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.readAsync(folders.top, params.scope, pathsOf(params), signal));
     register(GitNames.diffTotalsMethod, t => GitDiffParams.fromJson(t), (folders, params, signal) => diffs.countAsync(folders.top, params.scope, signal, pathsOf(params)));
     register(GitNames.branchesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => branches.readAsync(folders.top, signal));
