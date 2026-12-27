@@ -675,6 +675,27 @@ describe("RuntimePart", () => {
     });
 
     for (const target of ["docs/new.txt", "docs", "all"]) {
+      it(`unstages a rename whose old name isn't UTF-8 through ${target}`, async context => {
+        context.skip(process.platform !== "linux", "Only Linux holds a file name that isn't UTF-8.");
+        const folder = repository.folder;
+        const name = Buffer.concat([Buffer.from("caf"), Buffer.from([0xe9]), Buffer.from(".txt")]);
+        const original = Buffer.concat([Buffer.from(`${folder}/`), name]);
+        await writeFile(original, "A renamed file.\n");
+        await repository.runGitAsync(["add", "-A"]);
+        await repository.runGitAsync(["commit", "--quiet", "-m", "Add the original"]);
+        await mkdir(path.join(folder, "docs"));
+        await rename(original, path.join(folder, "docs/new.txt"));
+        await repository.writeAsync("other.txt", "Another file.\n");
+        await repository.runGitAsync(["add", "-A"]);
+        const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder }));
+        assert.equal(status.entries.find(t => t.path === "docs/new.txt")?.originalPathBytes, name.toString("base64"));
+        const all = target === "all";
+        await writeAsync(GitNames.unstageMethod, { folder, paths: all ? [] : [target], all, basedOn: status.fingerprint });
+
+        assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), all ? "" : "A\tother.txt\n");
+        assert.equal(await readFile(path.join(folder, "docs/new.txt"), "utf8"), "A renamed file.\n");
+      });
+
       it(`unstages both sides of a staged rename through ${target}`, async () => {
         await stageRenameAsync();
         const all = target === "all";

@@ -33,9 +33,18 @@ describe("StatusPaths", () => {
       StatusEntries.of("source", FileState.Modified, FileState.Unmodified)
     ], false, "f1", null, null);
 
-    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs"], false), ["docs/new", "docs/copy", "old"]);
-    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/copy"], false), ["docs/copy"]);
-    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/new", "old"], false), ["docs/new", "old"]);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs"], false).map(t => t.text), ["docs/new", "docs/copy", "old"]);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/copy"], false).map(t => t.text), ["docs/copy"]);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/new", "old"], false).map(t => t.text), ["docs/new", "old"]);
+  });
+
+  test("keeps distinct rename sources with the same readable name", () => {
+    const moved = new GitStatus("main", null, null, [
+      new StatusEntry("first", undefined, "a�b", "Yf9i", FileState.Renamed, FileState.Unmodified, null, null, null, null),
+      new StatusEntry("second", undefined, "a�b", "Yf5i", FileState.Renamed, FileState.Unmodified, null, null, null, null)
+    ], false, "f1", null, null);
+
+    assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => t.bytes), [undefined, undefined, "Yf9i", "Yf5i"]);
   });
 
   test("takes every change of its kind for all: changed in the worktree to stage, staged to unstage, and changed but no submodule to discard", () => {

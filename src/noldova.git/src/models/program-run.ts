@@ -15,6 +15,7 @@ import { Program } from "../enums/program.ts";
 import { FolderNotAbsoluteException } from "../exceptions/folder-not-absolute.exception.ts";
 import { Resources } from "../resources.ts";
 import { GitArguments } from "./git-arguments.ts";
+import { GitPath } from "./git-path.ts";
 import type { ProgramLimits } from "./program-limits.ts";
 
 export class ProgramRun {
@@ -97,13 +98,15 @@ export class ProgramRun {
 
   public static writeGitPaths(
     gitArguments: GitArguments,
-    paths: readonly string[],
+    paths: readonly (string | GitPath)[],
     workingFolder: string,
     gitFolder: string,
     commonGitFolder: string,
     limits: ProgramLimits,
     signal?: AbortSignal): ProgramRun {
-    const input = Buffer.from(paths.map(t => `${Resources.literalPathMagic}${t}${Resources.nulCharacter}`).join(""), Resources.utf8Encoding);
+    const literal = Buffer.from(Resources.literalPathMagic);
+    const end = Buffer.from(Resources.nulCharacter);
+    const input = Buffer.concat(paths.flatMap(t => [literal, Object.isString(t) ? Buffer.from(t) : GitPath.toBytes(t.text, t.bytes), end]));
 
     return ProgramRun.writeGit(new GitArguments([...gitArguments.options, ...Resources.pathsFromInputArguments]), workingFolder, gitFolder, commonGitFolder,
       limits.forPaths(paths.length), signal).withInput(input);
