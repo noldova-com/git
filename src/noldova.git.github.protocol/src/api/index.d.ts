@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { HostCapabilities } from "@noldova/git.hosting.protocol";
+import type { HostCapabilities, HostItem } from "@noldova/git.hosting.protocol";
 
 /**
  * The names the GitHub module's parts share.
@@ -320,6 +320,12 @@ export declare class GitHubNames {
   public static readonly accessService: string;
 
   /**
+   * `git-github.references`: the service the GitHub runtime part publishes as an `IGitHubReferences`, through which another module's runtime part
+   * reads one issue or pull request without a token.
+   */
+  public static readonly referencesService: string;
+
+  /**
    * The event that carries the sign-in as `HostSignIn` JSON each time it changes.
    *
    * @example
@@ -591,4 +597,42 @@ export interface IGitHubAccess {
    * ```
    */
   accessForAsync(repository: GitHubAccessQuery, signal: AbortSignal): Promise<GitHubAccessGrant | GitHubAccessRefusal>;
+}
+
+/**
+ * Reads one issue or pull request for another module's runtime part, published as `git-github.references`.
+ * It reads with the account the module reads that repository with, on GitHub and on a GitHub Enterprise server the person signed in to, and never
+ * gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can find it, with `context.findService` and a
+ * guard of its own, since it takes only types from this package.
+ *
+ * @example
+ * ```ts
+ * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+ * import { GitHubNames, type IGitHubReferences } from "@noldova/git.github.protocol";
+ *
+ * const isReferences = (t: object): t is IGitHubReferences => "readAsync" in t && typeof t.readAsync === "function";
+ *
+ * export async function readTitleAsync(context: IRuntimePartContext, signal: AbortSignal): Promise<string | null> {
+ *   const item = await context.findService(GitHubNames.referencesService, isReferences)?.readAsync("github.com", "octocat/hello-world", 1, signal);
+ *   return item?.title ?? null;
+ * }
+ * ```
+ */
+export interface IGitHubReferences {
+  /**
+   * Reads the issue or pull request with this number, without its author's picture.
+   *
+   * `null` says only that GitHub answered "not found". GitHub answers so too for a repository the account can't read, so tell the person that the issue
+   * isn't there or that no signed-in account can read it.
+   *
+   * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
+   * @param path The repository's path on it, its owner and name.
+   * @param number The issue's or pull request's number.
+   * @param signal Withdraws the call: an aborted signal rejects with its reason.
+   * @returns The item, or `null` when GitHub answered that it has none the account can see.
+   * @throws {MethodFailureException} Rejected with the reason when nobody is signed in to the host, when the kept sign-in can't be read, when the system's
+   * keyring hasn't answered for every account after three seconds and nothing was found, when the path is no owner and name, and when GitHub can't be
+   * reached or refuses the request.
+   */
+  readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null>;
 }

@@ -6,14 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import timers from "node:timers/promises";
-
 import "@noldova/context.core";
 import { type HostSignIn, SignInState } from "@noldova/git.hosting.protocol";
 import { GitHubAccessGrant, type GitHubAccessQuery, GitHubAccessRefusal, type IGitHubAccess } from "@noldova/git.github.protocol";
 
 import type { RemoteUser } from "../models/remote-user.ts";
 import { Resources } from "../resources.ts";
+import { KeyringWait } from "./keyring-wait.ts";
 
 interface IAccessSignIn {
   readonly current: HostSignIn;
@@ -44,9 +43,16 @@ export class GitHubAccess implements IGitHubAccess {
     this.patience = patience;
   }
 
+  public static reasonOf(state: SignInState, isKeptUnreadable: boolean): string {
+    if (state === SignInState.Restoring)
+      return Resources.accessRestoringReason;
+    if (state === SignInState.Waiting)
+      return Resources.accessWaitingReason;
+    return isKeptUnreadable ? Resources.accessUnreadableReason : Resources.accessSignedOutReason;
+  }
+
   public async accessAsync(signal: AbortSignal): Promise<GitHubAccessGrant | GitHubAccessRefusal> {
-    signal.throwIfAborted();
-    await this.waitForKeyringAsync(signal);
+    await KeyringWait.untilAsync(this.accounts.restored, this.patience, signal);
     return GitHubAccess.answerOf(this.accounts.first);
   }
 
@@ -54,7 +60,7 @@ export class GitHubAccess implements IGitHubAccess {
     signal.throwIfAborted();
     if (repository.host.toLowerCase() !== Resources.host)
       return new GitHubAccessRefusal(Resources.accessOtherHostReason);
-    await this.waitForKeyringAsync(signal);
+    await KeyringWait.untilAsync(this.accounts.restored, this.patience, signal);
     const user: RemoteUser | null = Object.isNull(repository.folder) ? null
       : await this.folders.userOfAsync(repository.folder, repository.remote ?? Resources.originRemote, repository.host, repository.path, signal);
     const id: number | null = await this.accounts.accountForAsync(repository.host, repository.path, signal, user);
@@ -63,27 +69,11 @@ export class GitHubAccess implements IGitHubAccess {
     return GitHubAccess.answerOf(Object.isNull(id) ? this.accounts.first : this.accounts.signInOf(id));
   }
 
-  private async waitForKeyringAsync(signal: AbortSignal): Promise<void> {
-    const answered: AbortController = new AbortController();
-    try {
-      await Promise.race([this.accounts.restored,
-        timers.setTimeout(this.patience, undefined, { signal: AbortSignal.any([signal, answered.signal]) }).catch(() => undefined)]);
-    }
-    finally {
-      answered.abort();
-    }
-    signal.throwIfAborted();
-  }
-
   private static answerOf(signIn: IAccessSignIn): GitHubAccessGrant | GitHubAccessRefusal {
     const current = signIn.current;
     const token = signIn.token;
     if (!Object.isNull(current.account) && !Object.isNull(token))
       return new GitHubAccessGrant(token, current.account.login, Resources.host);
-    if (current.state === SignInState.Restoring)
-      return new GitHubAccessRefusal(Resources.accessRestoringReason);
-    if (current.state === SignInState.Waiting)
-      return new GitHubAccessRefusal(Resources.accessWaitingReason);
-    return new GitHubAccessRefusal(signIn.keptUnreadable ? Resources.accessUnreadableReason : Resources.accessSignedOutReason);
+    return new GitHubAccessRefusal(GitHubAccess.reasonOf(current.state, signIn.keptUnreadable));
   }
 }

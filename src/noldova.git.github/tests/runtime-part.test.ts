@@ -24,6 +24,7 @@ import { afterEach, describe, it, vi } from "vitest";
 import { RuntimePart } from "../src/api/index.ts";
 import { KeptSignIn } from "../src/models/kept-sign-in.ts";
 import { GitHubAccess } from "../src/services/github-access.ts";
+import { GitHubReferenceReader } from "../src/services/github-reference-reader.ts";
 import { FakeEvents } from "./fixtures/fake-events.fixture.ts";
 import { FakeGitHub, KeptSecrets, linesOf } from "./fixtures/fake-github.fixture.ts";
 import { FakeRepositories, statusOf } from "./fixtures/fake-tools.fixture.ts";
@@ -414,8 +415,31 @@ describe("RuntimePart", () => {
     release(FakeGitHub.json({ message: "Bad credentials" }, 401));
 
     assert.deepEqual(answers, [new GitHubAccessGrant("gho_token", "octocat"), new GitHubAccessRefusal("Sign in to GitHub in Settings, GitHub.")]);
-    assert.deepEqual([...signedIn.publishedNames(), ...signedOut.publishedNames()], ["git-github.access", "git-github.access"]);
+    assert.deepEqual([...signedIn.publishedNames(), ...signedOut.publishedNames()], ["git-github.access", "git-github.references", "git-github.access", "git-github.references"]);
     assert.ok([...linesOf(signedIn.fake.log), ...linesOf(signedOut.fake.log)].every(t => !t.includes("gho_token")));
+  });
+
+  it("publishes git-github.references, which reads an issue with the repository's account and sends nothing for a host without one", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+
+    await context.activateAsync(part);
+    await github.askedAsync(1);
+    const references = context.published("git-github.references");
+    assert.ok(references instanceof GitHubReferenceReader);
+    github.answer(FakeGitHub.json({ message: "Not Found" }, 404));
+    const missing = await references.readAsync("github.com", "octocat/hello-world", 7, new AbortController().signal);
+    const asked = github.requests.length;
+    const elsewhere: unknown = await references.readAsync("github.example.com", "octocat/hello-world", 7, new AbortController().signal)
+      .then(() => null, (error: unknown) => error);
+    await part.deactivateAsync();
+
+    assert.ok(elsewhere instanceof MethodFailureException);
+    assert.deepEqual([missing, asked, github.requests.length], [null, 2, 2]);
   });
 
   it("lets git-github.access read a folder's remote through the Git module, so its user name chooses the account on the first call", async () => {
