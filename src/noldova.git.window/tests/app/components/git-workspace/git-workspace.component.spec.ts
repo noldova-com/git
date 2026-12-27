@@ -1373,9 +1373,12 @@ describe("GitWorkspaceComponent", () => {
     await screen.fixture.whenStable();
     const early: number = lists.length + reviews.length;
     vi.advanceTimersByTime(180_000);
+    const times = (method: string, folder: string): number => screen.folders(method).filter(t => t === folder).length;
+    const onScreen: readonly string[] = folders.filter(t => times("git.watch", t) > times("git.unwatch", t));
 
     expect(early).toBe(0);
-    expect(lists.toSorted()).toEqual([...new Set(screen.folders("git.watch"))].toSorted());
+    expect(onScreen.length).toBeGreaterThan(0);
+    expect(lists.toSorted()).toEqual(onScreen.toSorted());
     expect(lists.length).toBeLessThan(60);
     expect(reviews).toHaveLength(60);
   });
