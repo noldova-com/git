@@ -185,6 +185,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/commit-path.reader.test.ts` | 2.2 s | 6 tests read each real commit's changed paths. |
 | `src/noldova.git.window/tests/app/components/git-history/git-history-rows-look.spec.ts` | 2.2 s | 9 specs draw the history's rows in a browser and press the arrow keys at three row heights, waiting for the chosen row to be drawn after each scroll. |
 | `src/noldova.git/tests/services/file-texts.reader.staged.test.ts` | 2.1 s | 6 tests read the real index's and commits' texts of staged changes, new files, deletions and binary blobs, and git's failures. |
+| `src/noldova.git/tests/services/repository-statuses.test.ts` | 2.1 s | 12 tests read real repositories' status, remotes and the messages of the commits a push brought, up to 100 commits and a megabyte of them, and with a second repository as a host; its median on CI's runner spreads from 1.7 s to 2.1 s with no change to what it runs, as runner noise. |
 | `src/noldova.git/tests/services/ref-snapshot.reader.test.ts` | 2.0 s | 6 tests read the real branches, tags, HEAD and index tree an undo compares against. |
 | `src/noldova.git/tests/services/repository-scan.reader.test.ts` | 1.9 s | 11 tests make real folder trees, a thousand repositories in one, and ask real git whether a folder is in a repository. |
 | `src/noldova.git/tests/services/ignored-paths.test.ts` | 1.8 s | 10 tests ask real git which changed paths its rules ignore. |
