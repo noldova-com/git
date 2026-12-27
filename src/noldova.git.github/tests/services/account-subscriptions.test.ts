@@ -11,8 +11,10 @@ import assert from "node:assert/strict";
 import "@noldova/context.core";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import { EventsRefusedException } from "../../src/exceptions/events-refused.exception.ts";
 import { AccountSubscriptions } from "../../src/services/account-subscriptions.ts";
 import { GitHubEvents } from "../../src/services/github-events.ts";
+import { LiveState } from "../../src/services/live-state.ts";
 import { FakeEvents } from "../fixtures/fake-events.fixture.ts";
 import { MockClock } from "../fixtures/mock-clock.fixture.ts";
 import { SubscriptionTaking } from "../fixtures/subscription-taking.fixture.ts";
@@ -24,7 +26,9 @@ class FullAccount {
   public readonly github: FakeEvents = new FakeEvents();
   public readonly events: GitHubEvents = new GitHubEvents(this.github.fetch);
   public readonly failures: unknown[] = [];
-  public readonly subscriptions: AccountSubscriptions = new AccountSubscriptions(this.events, "gho_token", t => void this.failures.push(t));
+  public readonly lines: string[] = [];
+  public readonly subscriptions: AccountSubscriptions = new AccountSubscriptions(this.events, "gho_token", t => void this.failures.push(t),
+    new LiveState(t => void this.lines.push(t)));
 
   public constructor(taken: number) {
     this.github.returnsExisting = true;
@@ -55,7 +59,7 @@ describe("AccountSubscriptions", () => {
   it("uses a subscription that is already there, and makes one a second for the others, listing once a minute", async () => {
     const github = new FakeEvents();
     github.add(SubscriptionTaking.addressOf(1));
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
 
     const taking = [1, 2, 3].map(t => subscriptions.takeAsync(SubscriptionTaking.addressOf(t), signal, () => false));
     await vi.advanceTimersByTimeAsync(999);
@@ -74,7 +78,7 @@ describe("AccountSubscriptions", () => {
     const github = new FakeEvents();
     for (let number = 1; number <= 75; number++)
       github.add(`https://github.com/monalisa/other/pull/${number}`, ["other"], number === 1 ? 300_000 : undefined);
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
 
     const full = await SubscriptionTaking.outcomeAsync(subscriptions, 1);
     await vi.advanceTimersByTimeAsync(400_000);
@@ -87,7 +91,7 @@ describe("AccountSubscriptions", () => {
 
   it("asks GitHub nothing more for any pull request while the account waits, but goes on after one that is missing", async () => {
     const github = new FakeEvents();
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
     github.refuse("create", 404);
     github.refuse("list", 403);
 
@@ -103,7 +107,7 @@ describe("AccountSubscriptions", () => {
 
   it("asks for nothing once its caller has stopped, and makes a new subscription after the old one ended or was forgotten", async () => {
     const github = new FakeEvents();
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
     const stopped: Error = new Error("stopped");
 
     const none = await SubscriptionTaking.outcomeAsync(subscriptions, 1, AbortSignal.abort(stopped));
@@ -122,10 +126,10 @@ describe("AccountSubscriptions", () => {
     const github = new FakeEvents();
     for (let number = 1; number <= 75; number++)
       github.add(number <= 2 ? SubscriptionTaking.addressOf(number) : `https://github.com/monalisa/other/pull/${number}`);
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
     const roomy = new FakeEvents();
     roomy.add(SubscriptionTaking.addressOf(1));
-    const making = new AccountSubscriptions(new GitHubEvents(roomy.fetch), "gho_token", fail);
+    const making = new AccountSubscriptions(new GitHubEvents(roomy.fetch), "gho_token", fail, new LiveState(() => undefined));
 
     const full = await SubscriptionTaking.outcomeAsync(subscriptions, 3);
     const known = [await SubscriptionTaking.outcomeAsync(subscriptions, 1), await SubscriptionTaking.outcomeAsync(subscriptions, 2)];
@@ -137,7 +141,7 @@ describe("AccountSubscriptions", () => {
 
   it("keeps one growing wait for the account after a failure that names none, from the list or the creation, until one is made", async () => {
     const github = new FakeEvents();
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
     github.failing.add("list");
 
     const first = [await SubscriptionTaking.outcomeAsync(subscriptions, 1), await SubscriptionTaking.outcomeAsync(subscriptions, 2)];
@@ -158,7 +162,7 @@ describe("AccountSubscriptions", () => {
   it("waits for the whole account when the list itself is gone, and passes on any other failure", async () => {
     const github = new FakeEvents();
     const events = new GitHubEvents(github.fetch);
-    const subscriptions = new AccountSubscriptions(events, "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(events, "gho_token", fail, new LiveState(() => undefined));
     const defect: RangeError = new RangeError("broken");
     github.refuse("list", 404);
 
@@ -176,7 +180,7 @@ describe("AccountSubscriptions", () => {
     for (let number = 2; number <= 75; number++)
       github.subscriptions.push({ ...github.add("https://github.com/monalisa/other/pull/1"), expires_at: "soon" });
     github.subscriptions.splice(0, github.subscriptions.length, ...github.subscriptions.filter((t, i) => i === 0 || t.expires_at === "soon"));
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
 
     assert.deepEqual([await SubscriptionTaking.outcomeAsync(subscriptions, 2), await SubscriptionTaking.outcomeAsync(subscriptions, 1)], [["Full", 600_000], "s1"]);
   });
@@ -261,7 +265,7 @@ describe("AccountSubscriptions", () => {
 
   it("asks for the pull request being looked at before those that waited longer", async () => {
     const github = new FakeEvents();
-    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail);
+    const subscriptions = new AccountSubscriptions(new GitHubEvents(github.fetch), "gho_token", fail, new LiveState(() => undefined));
 
     const taking = [1, 2, 3].map(t => subscriptions.takeAsync(SubscriptionTaking.addressOf(t), signal, () => t === 3));
     await vi.advanceTimersByTimeAsync(2_000);
@@ -359,5 +363,46 @@ describe("AccountSubscriptions", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     assert.deepEqual([account.subscriptions.holdsExtra(SubscriptionTaking.addressOf(1)), account.deletions], [false, []]);
+  });
+
+  it("knows the subscriptions GitHub made for it, below 75 too, and deletes one only when it is told to", async () => {
+    const account = new FullAccount(10);
+    account.github.add(SubscriptionTaking.addressOf(1));
+    for (const number of [1, 2, 3])
+      await SubscriptionTaking.outcomeAsync(account.subscriptions, number);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const made: readonly boolean[] = [1, 2, 3, 4].map(t => account.subscriptions.holdsMade(SubscriptionTaking.addressOf(t)));
+
+    for (const number of [1, 2, 2, 4])
+      account.subscriptions.giveBackMade(SubscriptionTaking.addressOf(number));
+    await vi.advanceTimersByTimeAsync(0);
+    const left: readonly boolean[] = [2, 3].map(t => account.subscriptions.holdsMade(SubscriptionTaking.addressOf(t)));
+
+    assert.deepEqual([made, account.deletions, left, account.failures], [[false, true, true, false], ["delete s12"], [false, true], []]);
+  });
+
+  it("keeps one below 75 that is asked for again while its deletion waits, and doesn't take it for one above", async () => {
+    const account = new FullAccount(0);
+    await SubscriptionTaking.outcomeAsync(account.subscriptions, 1);
+    account.github.failing.add("delete");
+    account.subscriptions.giveBackMade(SubscriptionTaking.addressOf(1));
+    await vi.advanceTimersByTimeAsync(1_000);
+    const again = await SubscriptionTaking.outcomeAsync(account.subscriptions, 1);
+    account.github.failing.clear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    const holds: readonly boolean[] = [account.subscriptions.holdsMade(SubscriptionTaking.addressOf(1)), account.subscriptions.holdsExtra(SubscriptionTaking.addressOf(1))];
+
+    assert.deepEqual([again, holds, account.deletions, account.github.subscriptions.length], ["s1", [true, false], ["delete s1"], 1]);
+  });
+
+  it("gives GitHub's reason with a refusal, also to the pull requests that ask while the account waits", async () => {
+    const account = new FullAccount(0);
+    account.github.refuse("create", 403, {}, "Event subscriptions are not enabled for this account.");
+    const reasons: unknown[] = [];
+    for (const number of [1, 2])
+      reasons.push(await account.subscriptions.takeAsync(SubscriptionTaking.addressOf(number), signal, () => false)
+        .catch((t: unknown) => t instanceof EventsRefusedException ? t.reason : t));
+
+    assert.deepEqual([reasons, account.lines], [Array(2).fill("HTTP 403, Event subscriptions are not enabled for this account."), []]);
   });
 });

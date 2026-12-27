@@ -30,6 +30,7 @@ export class LivePullRequest {
   private readonly liveChanged: () => void;
   private readonly placeChanged: () => void;
   private readonly isOpened: () => boolean;
+  private readonly isClosedAsync: (signal: AbortSignal) => Promise<boolean | null>;
   private readonly stopped: AbortController = new AbortController();
   private token: string | null = null;
   private subscriptions: AccountSubscriptions | null = null;
@@ -38,6 +39,7 @@ export class LivePullRequest {
   private waiting: boolean = false;
   private placed: boolean = true;
   private full: boolean = false;
+  private isLost: boolean = false;
   private lapse: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public readonly pullRequest: FollowedPullRequest;
@@ -45,7 +47,7 @@ export class LivePullRequest {
 
   public constructor(pullRequest: FollowedPullRequest, events: GitHubEvents, tokens: IGitHubTokens, subscriptionsOf: (token: string) => AccountSubscriptions,
     changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void, placeChanged: () => void,
-    isOpened: () => boolean) {
+    isOpened: () => boolean, isClosedAsync: (signal: AbortSignal) => Promise<boolean | null>) {
     this.pullRequest = pullRequest;
     this.events = events;
     this.tokens = tokens;
@@ -54,6 +56,7 @@ export class LivePullRequest {
     this.liveChanged = liveChanged;
     this.placeChanged = placeChanged;
     this.isOpened = isOpened;
+    this.isClosedAsync = isClosedAsync;
   }
 
   public get isLive(): boolean {
@@ -94,6 +97,7 @@ export class LivePullRequest {
         if (Object.isNull(token))
           break;
         let retryAfter: number = 0;
+        this.isLost = false;
         try {
           failures = await this.listenAsync(token, signal) ? 0 : failures + 1;
         }
@@ -104,9 +108,16 @@ export class LivePullRequest {
             await this.tokens.refusedAsync(token);
             break;
           }
+          if (!this.isLost)
+            this.subscriptionsOf(token).state.refuse(this.pullRequest.address, error);
           failures++;
           retryAfter = error.retryAfter ?? 0;
           this.full = error.refusal === EventsRefusal.Full;
+        }
+        if (this.isLost && await this.isSurelyClosedAsync(signal)) {
+          this.changed(this.pullRequest, Resources.eventTellDelay);
+          this.leavePlace();
+          await this.reopenedAsync(signal);
         }
         if (retryAfter > 0)
           this.leavePlace();
@@ -142,8 +153,24 @@ export class LivePullRequest {
   public stop(): void {
     this.stopped.abort();
     this.subscriptions?.giveBack(this.pullRequest.address);
+    this.subscriptions?.state.leave(this.pullRequest.address);
     clearTimeout(this.lapse);
     this.live = false;
+  }
+
+  private async reopenedAsync(signal: AbortSignal): Promise<void> {
+    do
+      await timers.setTimeout(Resources.closedPlacesInterval, undefined, { signal });
+    while (await this.isClosedAsync(signal) !== false);
+  }
+
+  private async isSurelyClosedAsync(signal: AbortSignal): Promise<boolean> {
+    let isClosed: boolean | null = await this.isClosedAsync(signal);
+    for (let failures: number = 1; Object.isNull(isClosed); failures++) {
+      await timers.setTimeout(ReconnectWait.after(failures), undefined, { signal });
+      isClosed = await this.isClosedAsync(signal);
+    }
+    return isClosed;
   }
 
   private leavePlace(): void {
@@ -164,11 +191,12 @@ export class LivePullRequest {
     try {
       const stream: ReadableStream<Uint8Array> = await this.openAsync(token, subscriptions, subscription, either);
       openedAt = Date.now();
+      subscriptions.state.opened(this.pullRequest.address);
       this.connected();
       for await (const event of EventStreamReader.readAsync(stream, either, () => void watch.refresh())) {
         if (event.name === Resources.streamEndEvent) {
           if (LivePullRequest.outcomeOf(event.data) !== Resources.reconnectOutcome)
-            subscriptions.forget(subscription);
+            this.lose(subscriptions, subscription);
           break;
         }
         if (Resources.pullRequestEventTypes.includes(event.name))
@@ -191,9 +219,14 @@ export class LivePullRequest {
     catch (error) {
       if (!(error instanceof EventsRefusedException) || error.refusal !== EventsRefusal.Missing)
         throw error;
-      subscriptions.forget(subscription);
+      this.lose(subscriptions, subscription);
       throw new EventsRefusedException(EventsRefusal.Unavailable);
     }
+  }
+
+  private lose(subscriptions: AccountSubscriptions, subscription: EventSubscription): void {
+    subscriptions.forget(subscription);
+    this.isLost = true;
   }
 
   private connected(): void {

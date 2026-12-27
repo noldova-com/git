@@ -14,18 +14,20 @@ import { GitHubRepository } from "./github-repository.ts";
 
 export class FollowedPullRequest {
   public readonly key: string;
+  public readonly reference: HostReference;
   public readonly repository: GitHubRepository;
   public readonly number: number;
 
-  private constructor(repository: GitHubRepository, number: number) {
-    this.key = Resources.formatPullRequestAddress(repository.repositoryPath, number).toLowerCase();
+  private constructor(reference: HostReference, repository: GitHubRepository) {
+    this.key = Resources.formatPullRequestAddress(repository.repositoryPath, reference.number).toLowerCase();
+    this.reference = reference;
     this.repository = repository;
-    this.number = number;
+    this.number = reference.number;
   }
 
   public static of(reference: HostReference): FollowedPullRequest | null {
     const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
-    return Object.isNull(repository) || repository.host !== Resources.host ? null : new FollowedPullRequest(repository, reference.number);
+    return Object.isNull(repository) || repository.host !== Resources.host ? null : new FollowedPullRequest(reference, repository);
   }
 
   public get address(): string {

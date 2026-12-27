@@ -17,9 +17,12 @@ import type { FollowedPullRequest } from "../models/followed-pull-request.ts";
 import { PullRequestFollower } from "../models/pull-request-follower.ts";
 import { Resources } from "../resources.ts";
 import { AccountSubscriptions } from "./account-subscriptions.ts";
+import { ClosedPlaces } from "./closed-places.ts";
 import type { GitHubApi } from "./github-api.ts";
 import type { GitHubEvents } from "./github-events.ts";
+import type { GitHubReferences } from "./github-references.ts";
 import { LivePullRequest } from "./live-pull-request.ts";
+import { LiveState } from "./live-state.ts";
 
 export class LivePullRequests {
   private readonly events: GitHubEvents;
@@ -31,6 +34,7 @@ export class LivePullRequests {
   private readonly followers: Map<string, PullRequestFollower> = new Map();
   private readonly entries: Map<string, LivePullRequest> = new Map();
   private readonly accounts: Map<string, AccountSubscriptions> = new Map();
+  private readonly closedPlaces: ClosedPlaces;
   private readonly openedBy: Map<string, string> = new Map();
   private opened: string | null = null;
   private readonly changedKeys: Set<string> = new Set();
@@ -40,7 +44,7 @@ export class LivePullRequests {
   private telling: ReturnType<typeof setTimeout> | undefined = undefined;
   private releasing: ReturnType<typeof setTimeout> | undefined = undefined;
 
-  public constructor(events: GitHubEvents, api: GitHubApi, tokens: IGitHubTokens, log: IModuleLog,
+  public constructor(events: GitHubEvents, api: GitHubApi, tokens: IGitHubTokens, references: GitHubReferences, log: IModuleLog,
     publishChanged: (connection: number, window: number | null, references: HostReferenceList) => void,
     publishLive: (connection: number, window: number | null, references: HostReferenceList) => void) {
     this.events = events;
@@ -49,6 +53,7 @@ export class LivePullRequests {
     this.log = log;
     this.publishChanged = publishChanged;
     this.publishLive = publishLive;
+    this.closedPlaces = new ClosedPlaces(references, this.accounts, t => this.isShown(t), t => this.log.write(Resources.formatLiveBroken(String(t))));
   }
 
   public follow(connection: number, window: number | null, follow: PullRequestFollow): HostReferenceList {
@@ -101,6 +106,7 @@ export class LivePullRequests {
     this.isClosed = true;
     clearTimeout(this.telling);
     clearTimeout(this.releasing);
+    this.closedPlaces.stop();
     this.followers.clear();
     this.openedBy.clear();
     for (const entry of this.entries.values())
@@ -181,8 +187,9 @@ export class LivePullRequests {
 
   private start(key: string, pullRequest: FollowedPullRequest): void {
     const entry: LivePullRequest = new LivePullRequest(pullRequest, this.events, this.tokens, t => this.subscriptionsOf(t),
-      (t, delay) => this.noteChange(t, delay), () => this.noteLive(), () => this.plan(), () => this.opened === key);
+      (t, delay) => this.noteChange(t, delay), () => this.noteLive(), () => this.plan(), () => this.opened === key, t => this.closedPlaces.isClosedAsync(pullRequest, t));
     this.entries.set(key, entry);
+    this.closedPlaces.note(pullRequest);
     entry.runAsync().catch((error: unknown) => {
       this.log.write(Resources.formatLiveBroken(String(error)));
       this.lose(entry);
@@ -204,7 +211,8 @@ export class LivePullRequests {
   private subscriptionsOf(token: string): AccountSubscriptions {
     let account: AccountSubscriptions | undefined = this.accounts.get(token);
     if (Object.isUndefined(account)) {
-      account = new AccountSubscriptions(this.events, token, t => this.log.write(Resources.formatLiveBroken(String(t))));
+      account = new AccountSubscriptions(this.events, token, t => this.log.write(Resources.formatLiveBroken(String(t))),
+        new LiveState(t => this.log.write(t)));
       this.accounts.set(token, account);
     }
     return account;
@@ -246,6 +254,10 @@ export class LivePullRequests {
       if (references.references.length > 0)
         this.publishChanged(window.connection, window.window, references);
     }
+  }
+
+  private isShown(key: string): boolean {
+    return this.entries.has(key) || [...this.followers.values()].some(t => t.references.has(key));
   }
 
   private isAway(key: string): boolean {

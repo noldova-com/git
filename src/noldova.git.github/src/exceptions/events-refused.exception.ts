@@ -13,11 +13,13 @@ import { GitHubException } from "./github.exception.ts";
 export class EventsRefusedException extends GitHubException {
   public readonly refusal: EventsRefusal;
   public readonly retryAfter: number | null;
+  public readonly reason: string | null;
 
-  public constructor(refusal: EventsRefusal, retryAfter: number | null = null) {
+  public constructor(refusal: EventsRefusal, retryAfter: number | null = null, reason: string | null = null) {
     super(Resources.formatEventsRefused(refusal));
 
     this.refusal = refusal;
     this.retryAfter = retryAfter;
+    this.reason = reason;
   }
 }
