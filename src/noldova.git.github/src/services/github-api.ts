@@ -47,7 +47,7 @@ export class GitHubApi {
     if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && cached.readAt > this.outdatedAt(url)))
       return this.reuse(url, cached, cached.readAt, token);
     const isSearch: boolean = path.startsWith(Resources.searchPath);
-    return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal));
+    return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal, isSearch));
   }
 
   public getNowAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
@@ -188,13 +188,15 @@ export class GitHubApi {
     return answer;
   }
 
-  private async readAsync(url: string, token: string, cached: CachedAnswer | undefined, now: number, signal: AbortSignal): Promise<JsonReader | null> {
+  private async readAsync(url: string, token: string, cached: CachedAnswer | undefined, now: number, signal: AbortSignal,
+    isSearch: boolean = false): Promise<JsonReader | null> {
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;
     if (!Object.isNull(tag))
       headers[Resources.ifNoneMatchHeader] = tag;
     const response: Response = await this.followAsync(url, { headers }, signal);
-    GitHubApi.noteLimit(this.limits, token, response);
+    if (!isSearch)
+      GitHubApi.noteLimit(this.limits, token, response);
     if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
       return this.reuse(url, cached, now, token);
     if (response.status === Resources.notFoundStatus) {
