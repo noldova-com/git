@@ -490,11 +490,13 @@ describe("GitHubPullRequests", () => {
 
     for (const state of [GitPullRequestsState.Ready, GitPullRequestsState.Ready, GitPullRequestsState.Failed, GitPullRequestsState.Failed,
       GitPullRequestsState.SignedOut]) {
+      const before = reviews();
       host.pullRequests.refreshReviews(remote);
       if (states.length === 1) {
         states.push(reviews());
         release(new HostReviewRequestList([request], false).toJson());
       }
+      await Wait.until(() => expect(reviews()).not.toBe(before));
       await Host.untilAsync(reviews, state);
       states.push(reviews());
     }
