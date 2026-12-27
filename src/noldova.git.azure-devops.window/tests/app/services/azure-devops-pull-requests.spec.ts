@@ -379,6 +379,48 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     expect(host.context.callsOf("log").map(t => String(t[0]).includes("git-azure-devops.readBranchPullRequest"))).toEqual([true, true]);
   });
 
+  it.each([
+    ["pull requests", AzureDevOpsNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson(),
+      (host: Host) => host.pullRequests.listFor(FOLDER, remote), (host: Host) => host.pullRequests.refresh(FOLDER, remote, true)],
+    ["review requests", AzureDevOpsNames.readReviewRequestsMethod, new HostReviewRequestList([request], false).toJson(),
+      (host: Host) => host.pullRequests.reviewsFor(remote), (host: Host) => host.pullRequests.refreshReviews(remote, true)],
+    ["branch's pull request", AzureDevOpsNames.readBranchPullRequestMethod, new BranchPullRequest(null, []).toJson(),
+      (host: Host) => host.pullRequests.branchFor(FOLDER, remote, "export-notes", HEAD), (host: Host) => host.pullRequests.refreshBranch(FOLDER, remote, "export-notes", HEAD, true)]
+  ] as const)("reads the %s quietly: keeps what it shows until the answer and after a failure", async (_name, method, some, shownOf, refresh) => {
+    const host = new Host();
+    host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn, signedIn, signedIn, signedIn);
+    host.requests.fail(method, new WindowFailure("The runtime stopped."));
+    host.requests.answer(method, some);
+    const reject = host.requests.holdFailure(method);
+    const shown = shownOf(host);
+    const states: (GitPullRequestsState | undefined)[] = [];
+    const untilAsync = (state: GitPullRequestsState): Promise<void> => Wait.until(() => {
+      if (shown()?.state !== state)
+        throw new Error(`It isn't ${state} yet.`);
+    });
+
+    refresh(host);
+    states.push(shown()?.state);
+    await untilAsync(GitPullRequestsState.Failed);
+    refresh(host);
+    states.push(shown()?.state);
+    await untilAsync(GitPullRequestsState.Ready);
+    const before = shown();
+    refresh(host);
+    await Wait.until(() => {
+      if (host.requests.methods.filter(t => t === method).length < 3)
+        throw new Error("The third read isn't asked yet.");
+    });
+    states.push(shown()?.state);
+    reject(new WindowFailure("The runtime stopped."));
+    await Wait.until(() => {
+      if (host.context.callsOf("log").length < 2)
+        throw new Error("The last failure isn't logged yet.");
+    });
+
+    expect([states, shown()]).toEqual([[GitPullRequestsState.Reading, GitPullRequestsState.Failed, GitPullRequestsState.Ready], before]);
+  });
+
   it("drops a branch's answer or failure a newer read overtook", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readSignInMethod, signedIn, signedIn, signedIn);

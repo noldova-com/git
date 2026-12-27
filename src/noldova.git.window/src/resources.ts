@@ -1564,6 +1564,7 @@ export class Resources {
   public static readonly openingDiffHoldMilliseconds: number = 1_000;
   public static readonly checkPollInterval: number = 20_000;
   public static readonly backgroundCheckPollInterval: number = 60_000;
+  public static readonly steadyRefreshInterval: number = 180_000;
   public static readonly refreshRepositoriesLabel: string = "Refresh the list";
   public static readonly refreshIcon: IconName = "refresh";
   public static readonly forkLabel: string = "Fork";

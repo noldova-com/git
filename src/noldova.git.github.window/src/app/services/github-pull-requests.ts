@@ -13,7 +13,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, HostCommitComments, type HostItem, HostPullRequestList, type HostPullRequestRow, type HostReviewRequest,
   type HostAccountList, HostReviewRequestList, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
+import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestsState, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
 
 import type { IRemotePlace } from "../interfaces/i-remote-place.ts";
 import { CommitRead } from "../models/commit-read.ts";
@@ -81,9 +81,9 @@ export class GitHubPullRequests implements IGitPullRequests {
     return this.listOf(GitHubPullRequests.keyOf(remote));
   }
 
-  public refresh(folder: string, remote: GitRemote): void {
-    if (!Object.isNull(remote.host) && !Object.isNull(remote.path))
-      void this.readAsync(folder, remote, new RepositoryQuery(remote.host, remote.path));
+  public refresh(folder: string, remote: GitRemote, isQuiet: boolean = false): void {
+    if (!Object.isNull(remote.host) && !Object.isNull(remote.path) && !(isQuiet && GitHubPullRequests.isLimited(this.listOf(GitHubPullRequests.keyOf(remote))())))
+      void this.readAsync(folder, remote, new RepositoryQuery(remote.host, remote.path), isQuiet);
   }
 
   public changesOf(remote: GitRemote): Signal<number> {
@@ -124,9 +124,9 @@ export class GitHubPullRequests implements IGitPullRequests {
     return GitHubPullRequests.listIn(this.reviews, GitHubPullRequests.keyOf(remote));
   }
 
-  public refreshReviews(remote: GitRemote): void {
-    if (!Object.isNull(remote.host) && !Object.isNull(remote.path))
-      void this.readReviewsAsync(new RepositoryQuery(remote.host, remote.path));
+  public refreshReviews(remote: GitRemote, isQuiet: boolean = false): void {
+    if (!Object.isNull(remote.host) && !Object.isNull(remote.path) && !(isQuiet && GitHubPullRequests.isLimited(this.reviewsFor(remote)())))
+      void this.readReviewsAsync(new RepositoryQuery(remote.host, remote.path), isQuiet);
   }
 
   private readAgainFor(list: HostAccountList): void {
@@ -162,14 +162,15 @@ export class GitHubPullRequests implements IGitPullRequests {
     return GitHubPullRequests.listIn(this.lists, key);
   }
 
-  private async readReviewsAsync(query: RepositoryQuery): Promise<void> {
+  private async readReviewsAsync(query: RepositoryQuery, isQuiet: boolean = false): Promise<void> {
     const key: string = GitHubPullRequests.keyOf(query);
     const list = GitHubPullRequests.listIn(this.reviews, key);
     this.reviewQueries.set(key, query);
     const read: number = (this.reviewReads.get(key) ?? 0) + 1;
     this.reviewReads.set(key, read);
     const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
-    list.set(GitPullRequestList.reading(shown));
+    if (!isQuiet || Object.isNull(list()))
+      list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(GitHubNames.readReviewRequestsMethod, query.toJson()));
       if (this.reviewReads.get(key) === read)
@@ -180,7 +181,7 @@ export class GitHubPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readReviewRequestsMethod, String(error)));
       if (this.reviewReads.get(key) === read)
-        list.set(GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, shown));
+        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, shown), isQuiet);
     }
   }
 
@@ -223,6 +224,15 @@ export class GitHubPullRequests implements IGitPullRequests {
     }
   }
 
+  private static isLimited(list: GitPullRequestList | null): boolean {
+    return (list?.limitedUntil ?? 0) > Date.now();
+  }
+
+  private static fail(list: WritableSignal<GitPullRequestList | null>, failed: GitPullRequestList, isQuiet: boolean): void {
+    if (!isQuiet || list()?.state !== GitPullRequestsState.Ready || !Object.isNull(failed.limitedUntil))
+      list.set(failed);
+  }
+
   private static claim(reads: Map<string, number>, key: string): number {
     const read: number = (reads.get(key) ?? 0) + 1;
     reads.set(key, read);
@@ -258,13 +268,14 @@ export class GitHubPullRequests implements IGitPullRequests {
       0, 0, 0, "", null, request.account);
   }
 
-  private async readAsync(folder: string, remote: GitRemote, query: RepositoryQuery): Promise<void> {
+  private async readAsync(folder: string, remote: GitRemote, query: RepositoryQuery, isQuiet: boolean = false): Promise<void> {
     const key: string = GitHubPullRequests.keyOf(query);
     const list = this.listOf(key);
     this.queries.set(key, new ListRead(folder, remote, query));
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
-    list.set(GitPullRequestList.reading(list()?.rows ?? []));
+    if (!isQuiet || Object.isNull(list()))
+      list.set(GitPullRequestList.reading(list()?.rows ?? []));
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestsMethod, query.toJson()));
@@ -276,7 +287,7 @@ export class GitHubPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readPullRequestsMethod, String(error)));
       if (this.reads.get(key) === read)
-        list.set(GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered));
+        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered), isQuiet);
     }
   }
 

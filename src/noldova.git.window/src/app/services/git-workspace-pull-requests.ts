@@ -113,8 +113,8 @@ export class GitWorkspacePullRequests {
       return;
     const refreshBranch: IGitPullRequests["refreshBranch"] = host.refreshBranch;
     const branch: string | null = summary.branch;
-    const listKey: string = JSON.stringify([folder, remote.name, remote.host, remote.path, remote.transport, this.changesOf(summary)]);
-    const key: string = Object.isUndefined(refreshBranch) ? listKey : JSON.stringify([listKey, branch, summary.head]);
+    const listKey: string = JSON.stringify([remote.host, remote.path, this.changesOf(summary)]);
+    const key: string = Object.isUndefined(refreshBranch) ? listKey : JSON.stringify([listKey, folder, remote.name, remote.transport, branch, summary.head]);
     if (this.refreshed.has(key))
       return;
     this.refreshed.add(key);
@@ -170,6 +170,37 @@ export class GitWorkspacePullRequests {
         continue;
       this.refreshed.add(key);
       this.attempt(() => refreshReviews.call(host, remote), undefined);
+    }
+  }
+
+  public refreshAgain(rows: readonly GitWorkspaceRow[]): void {
+    const asked: Set<string> = new Set();
+    for (const row of rows) {
+      const summary: GitRepositorySummary | null = row.summary();
+      const remote: GitRemote | null = summary?.remote ?? null;
+      const host: IGitPullRequests | null = Object.isNull(remote) ? null : GitPullRequests.of(remote);
+      if (Object.isNull(summary) || Object.isNull(remote) || Object.isNull(host))
+        continue;
+      const branch: string | null = summary.branch;
+      if (!Object.isNull(branch))
+        this.attempt(() => host.refreshBranch?.(row.folder, remote, branch, summary.head, true), undefined);
+      const key: string = JSON.stringify([remote.host, remote.path]);
+      if (asked.has(key))
+        continue;
+      asked.add(key);
+      this.attempt(() => host.refresh(row.folder, remote, true), undefined);
+    }
+  }
+
+  public refreshReviewsAgain(summaries: readonly (GitRepositorySummary | null)[]): void {
+    const asked: Set<string> = new Set();
+    for (const summary of summaries) {
+      const remote: GitRemote | null = summary?.remote ?? null;
+      const key: string = JSON.stringify([remote?.host, remote?.path]);
+      if (Object.isNull(remote) || asked.has(key))
+        continue;
+      asked.add(key);
+      this.attempt(() => GitPullRequests.of(remote)?.refreshReviews?.(remote, true), undefined);
     }
   }
 

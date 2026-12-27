@@ -41,7 +41,7 @@ describe("GitPullRequestsComponent", () => {
     readonly handled: unknown[];
   }
 
-  const mount = async (host: Partial<IGitPullRequests> = {}): Promise<IMounted> => {
+  const mount = async (host: Partial<IGitPullRequests> = {}, isShown: WritableSignal<boolean> = signal(true)): Promise<IMounted> => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const list: WritableSignal<GitPullRequestList | null> = signal<GitPullRequestList | null>(null);
     const refreshed: string[] = [];
@@ -50,7 +50,7 @@ describe("GitPullRequestsComponent", () => {
       claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
       listFor: () => list, refresh: (folder, remote) => refreshed.push(`${folder} ${remote.path ?? ""}`), ...host
     }));
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: isShown }] });
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
     const fixture: ComponentFixture<GitPullRequestsComponent> = TestBed.createComponent(GitPullRequestsComponent);
     fixture.componentRef.setInput("folder", "/work/site");
@@ -120,6 +120,30 @@ describe("GitPullRequestsComponent", () => {
       ["/work/site example-owner/example-repository"],
       ["/work/site example-owner/example-repository", "/work/other example-owner/example-repository", "/work/other example-owner/fork", "/work/other example-owner/fork"]
     ]);
+  });
+
+  it("asks the host to read quietly every 3 minutes while the part and the section are open, and a read missed meanwhile once they are again", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const isShown: WritableSignal<boolean> = signal(true);
+    const quiet: boolean[] = [];
+    const mounted: IMounted = await mount({ refresh: (_folder, _remote, isQuiet) => quiet.push(isQuiet === true) }, isShown);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    window.dispatchEvent(new FocusEvent("focus"));
+    vi.advanceTimersByTime(180_000);
+    await click(mounted, ".nol-section-header-toggle");
+    vi.advanceTimersByTime(180_000);
+    const folded: number = quiet.length;
+    await click(mounted, ".nol-section-header-toggle");
+    const open: number = quiet.length;
+    isShown.set(false);
+    await mounted.fixture.whenStable();
+    vi.advanceTimersByTime(180_000);
+
+    expect([folded, open, quiet]).toEqual([3, 4, [false, false, true, true]]);
   });
 
   it("asks the host to read again each time the host counts a change in the shown repository, and reports a count that throws", async () => {

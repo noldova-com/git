@@ -23,6 +23,7 @@ export class FollowedRow {
   public readonly reference: WritableSignal<HostReference | null> = signal<HostReference | null>(null);
   public answerAsync: () => Promise<JsonValue> = () => Promise.resolve(FollowedRow.listOf());
   public changes: number = 0;
+  public isLive: () => boolean = () => false;
   private injector: EnvironmentInjector | null = null;
 
   public static referenceTo(number: number, owner: string = "example-owner"): HostReference {
@@ -45,7 +46,7 @@ export class FollowedRow {
     this.context.answer("requestAsync", () => this.answerAsync());
     this.injector = createEnvironmentInjector([{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: this.isShown }],
       TestBed.inject(EnvironmentInjector));
-    runInInjectionContext(this.injector, () => FollowedPullRequest.follow(this.reference, () => void this.changes++));
+    this.isLive = runInInjectionContext(this.injector, () => FollowedPullRequest.follow(this.reference, () => void this.changes++));
     return this;
   }
 
@@ -61,6 +62,10 @@ export class FollowedRow {
 
   public tell(...references: HostReference[]): void {
     this.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, FollowedRow.listOf(...references));
+  }
+
+  public tellLive(...references: HostReference[]): void {
+    this.context.raiseEvent(GitHubNames.livePullRequestsChangedEvent, FollowedRow.listOf(...references));
   }
 
   public async closeAsync(): Promise<void> {

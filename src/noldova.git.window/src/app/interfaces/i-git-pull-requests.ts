@@ -23,13 +23,13 @@ export interface IGitPullRequests {
 
   listFor(folder: string, remote: GitRemote): Signal<GitPullRequestList | null>;
 
-  refresh(folder: string, remote: GitRemote): void;
+  refresh(folder: string, remote: GitRemote, isQuiet?: boolean): void;
 
   changesOf?(remote: GitRemote): Signal<number>;
 
   branchFor?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): Signal<GitBranchPullRequest | null>;
 
-  refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): void;
+  refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null, isQuiet?: boolean): void;
 
   stackListFor?(folder: string, remote: GitRemote): Signal<GitPullRequestList | null>;
 
@@ -39,7 +39,7 @@ export interface IGitPullRequests {
 
   reviewsFor?(remote: GitRemote): Signal<GitPullRequestList | null>;
 
-  refreshReviews?(remote: GitRemote): void;
+  refreshReviews?(remote: GitRemote, isQuiet?: boolean): void;
 
   newPullRequestUrl?(remote: GitRemote, source: string, target: string): string | null;
 

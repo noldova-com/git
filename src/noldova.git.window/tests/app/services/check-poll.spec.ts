@@ -59,7 +59,7 @@ describe("CheckPoll", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads now, then again 20 seconds after an answer with a queued or running check, 60 seconds while the window lacks the focus, and not after a finished one", async () => {
+  it("reads now, then again 20 seconds after an answer with a queued or running check, 60 seconds while the window lacks the focus, and no more after a finished one until it has the focus", async () => {
     poll.follow(async isFresh => {
       reads.push(Date.now() - start);
       fresh.push(isFresh);
@@ -202,7 +202,7 @@ describe("CheckPoll", () => {
     expect(reads).toEqual([0, 30_000, 90_000]);
   });
 
-  it("after a failed read while a shown check runs, waits the interval or until the failure's rateLimitedUntil, whichever is later, the focus too, and not while none runs", async () => {
+  it("after a failed read while a shown check runs, waits the interval or until the failure's rateLimitedUntil, whichever is later, the focus too, and once none runs still not before that time", async () => {
     failures.push(new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 300_000 }),
       new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: start + 301_000 }),
       new RuntimeRequestException(FailureCode.Unavailable, "Rate limited.", { rateLimitedUntil: 1.5 }),
@@ -216,9 +216,38 @@ describe("CheckPoll", () => {
     window.dispatchEvent(new Event("focus"));
     await vi.advanceTimersByTimeAsync(270_000);
     answer = finished;
-    await vi.advanceTimersByTimeAsync(9_000_000);
+    await vi.advanceTimersByTimeAsync(8_700_000);
 
-    expect(reads).toEqual([0, 300_000, 320_000, 340_000, 360_000, 380_000]);
+    expect(reads).toEqual([0, 300_000, 320_000, 340_000, 360_000, 380_000, 9_000_000]);
+  });
+
+  it("reads again every 3 minutes with no check running, only while the window has the focus, the part is shown, its element is in the page and no event tells of changes", async () => {
+    let isLive = false;
+    answer = null;
+    poll.follow(async () => {
+      reads.push(Date.now() - start);
+      return null;
+    }, () => answer, () => isLive);
+    await vi.advanceTimersByTimeAsync(180_000);
+    answer = finished;
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(300_000);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    isLive = true;
+    await vi.advanceTimersByTimeAsync(180_000);
+    isLive = false;
+    element.remove();
+    await vi.advanceTimersByTimeAsync(180_000);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(180_000);
+    isShown.set(false);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(200_000);
+    isShown.set(true);
+    TestBed.tick();
+
+    expect(reads).toEqual([0, 180_000, 480_000, 1_020_000, 1_220_000]);
   });
 
   it("follows a read for as long as its reader says so, and asks for a fresh one after the first", async () => {
@@ -230,7 +259,7 @@ describe("CheckPoll", () => {
     }, () => isPending);
     await vi.advanceTimersByTimeAsync(20_000);
     isPending = false;
-    await vi.advanceTimersByTimeAsync(100_000);
+    await vi.advanceTimersByTimeAsync(600_000);
 
     expect([reads, fresh]).toEqual([[0, 20_000, 40_000], [false, true, true]]);
   });

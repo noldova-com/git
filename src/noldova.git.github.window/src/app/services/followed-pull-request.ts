@@ -25,6 +25,7 @@ export class FollowedPullRequest {
   private readonly follower: string = Resources.formatFollower(++FollowedPullRequest.followers);
   private readonly changed: () => void;
   private current: HostReference | null = null;
+  private isLive: boolean = false;
   private asked: Promise<void> = Promise.resolve();
 
   private constructor(reference: Signal<HostReference | null>, changed: () => void) {
@@ -36,6 +37,9 @@ export class FollowedPullRequest {
       if (this.isAmong(t))
         this.changed();
     });
+    const unlistenLive: () => void = PullRequestEvents.followLive(this.context, t => {
+      this.isLive = this.isAmong(t);
+    });
     const following: EffectRef = effect(() => {
       connection();
       const shown: HostReference | null = this.isShown() && this.isVisible() ? reference() : null;
@@ -44,13 +48,15 @@ export class FollowedPullRequest {
     inject(DestroyRef).onDestroy(() => {
       document.removeEventListener("visibilitychange", seen);
       unlisten();
+      unlistenLive();
       following.destroy();
       this.show(null);
     });
   }
 
-  public static follow(reference: Signal<HostReference | null>, changed: () => void): void {
-    new FollowedPullRequest(reference, changed);
+  public static follow(reference: Signal<HostReference | null>, changed: () => void): () => boolean {
+    const followed = new FollowedPullRequest(reference, changed);
+    return () => followed.isLive;
   }
 
   public static reconnected(context: IWindowPartContext): void {
@@ -70,6 +76,7 @@ export class FollowedPullRequest {
     if (Object.isNull(reference) && Object.isNull(this.current))
       return;
     this.current = reference;
+    this.isLive = false;
     const ask = (): Promise<void> => this.askAsync(reference);
     this.asked = this.asked.then(ask, ask);
   }
@@ -80,7 +87,10 @@ export class FollowedPullRequest {
     try {
       const follow = new PullRequestFollow(this.follower, Object.isNull(reference) ? [] : [reference], !Object.isNull(reference));
       const live = HostReferenceList.fromJson(await this.context.requestAsync(GitHubNames.followPullRequestsMethod, follow.toJson()));
-      if (this.current === reference && this.isAmong(live.references))
+      if (this.current !== reference)
+        return;
+      this.isLive = this.isAmong(live.references);
+      if (this.isLive)
         this.changed();
     }
     catch (error) {

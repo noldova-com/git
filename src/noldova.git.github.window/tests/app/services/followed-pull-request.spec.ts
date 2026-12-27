@@ -62,6 +62,21 @@ describe("FollowedPullRequest", () => {
     expect([live, row.changes]).toEqual([1, 1]);
   });
 
+  it("knows whether the pull request it shows is live, from the answer to its follow and from the events, and forgets it for another one", async () => {
+    const states: boolean[] = [row.isLive()];
+    row.answerAsync = () => Promise.resolve(FollowedRow.listOf(FollowedRow.referenceTo(7)));
+    await row.showAsync(FollowedRow.referenceTo(7));
+    states.push(row.isLive());
+    row.tellLive(FollowedRow.referenceTo(8));
+    states.push(row.isLive());
+    row.tellLive(FollowedRow.referenceTo(8), FollowedRow.referenceTo(7, "Example-Owner"));
+    states.push(row.isLive());
+    await row.showAsync(FollowedRow.referenceTo(9));
+    states.push(row.isLive());
+
+    expect([states, row.changes]).toEqual([[false, true, false, true, false], 1]);
+  });
+
   it("lets go while the part or the window is hidden, and follows again once both are shown", async () => {
     await row.showAsync(FollowedRow.referenceTo(7));
     row.isShown.set(false);

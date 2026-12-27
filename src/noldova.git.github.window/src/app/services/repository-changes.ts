@@ -59,7 +59,7 @@ export class RepositoryChanges {
     this.waiting.set(key, setTimeout(() => {
       this.waiting.delete(key);
       this.tell(key);
-    }, wait));
+    }, Math.min(wait, Resources.repositoryChangeInterval)));
   }
 
   private tell(key: string): void {

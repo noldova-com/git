@@ -42,39 +42,15 @@ export class CheckPoll {
     });
   }
 
-  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void {
-    this.followWhile(read, () => {
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null, isLive: () => boolean = () => false): void {
+    this.start(read, () => {
       const answer: BranchPullRequest | null = shown();
       return !Object.isNull(answer) && CheckPoll.isPending(answer);
-    });
+    }, isLive);
   }
 
   public followWhile(read: (isFresh: boolean) => Promise<WindowException | null>, isPending: () => boolean): void {
-    this.stop();
-    const following = async (isFresh: boolean): Promise<void> => {
-      this.readAt = Date.now();
-      this.isDue = false;
-      this.isMissed = false;
-      this.isReading = true;
-      this.clearTimer();
-      let failure: WindowException | null;
-      try {
-        failure = await read(isFresh);
-      }
-      finally {
-        if (this.read === following)
-          this.isReading = false;
-      }
-      if (this.read !== following)
-        return;
-      this.limitedUntil = Object.isNull(failure) ? 0 : CheckPoll.limitedUntilOf(failure);
-      if (isPending())
-        this.waitFor(Math.max(CheckPoll.delay(), this.limitedUntil - Date.now()));
-      if (this.isMissed)
-        this.refresh();
-    };
-    this.read = following;
-    void following(false);
+    this.start(read, isPending, null);
   }
 
   public refresh(): void {
@@ -97,6 +73,36 @@ export class CheckPoll {
     this.clearTimer();
   }
 
+  private start(read: (isFresh: boolean) => Promise<WindowException | null>, isPending: () => boolean, isLive: (() => boolean) | null): void {
+    this.stop();
+    const following = async (isFresh: boolean): Promise<void> => {
+      this.readAt = Date.now();
+      this.isDue = false;
+      this.isMissed = false;
+      this.isReading = true;
+      this.clearTimer();
+      let failure: WindowException | null;
+      try {
+        failure = await read(isFresh);
+      }
+      finally {
+        if (this.read === following)
+          this.isReading = false;
+      }
+      if (this.read !== following)
+        return;
+      this.limitedUntil = Object.isNull(failure) ? 0 : CheckPoll.limitedUntilOf(failure);
+      if (isPending())
+        this.waitFor(Math.max(CheckPoll.delay(), this.limitedUntil - Date.now()));
+      else if (!Object.isNull(isLive))
+        this.waitSteadily(isLive);
+      if (this.isMissed)
+        this.refresh();
+    };
+    this.read = following;
+    void following(false);
+  }
+
   private readAgain(): void {
     if (!Object.isNull(this.read))
       void this.read(true);
@@ -113,6 +119,19 @@ export class CheckPoll {
       else
         this.waitFor(CheckPoll.delay());
     }, delay);
+  }
+
+  private waitSteadily(isLive: () => boolean): void {
+    this.clearTimer();
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!document.hasFocus() || !this.isShown())
+        this.isDue = true;
+      else if (this.element.isConnected && !isLive())
+        this.readAgain();
+      else
+        this.waitSteadily(isLive);
+    }, Math.max(Resources.steadyRefreshInterval, this.limitedUntil - Date.now()));
   }
 
   private clearTimer(): void {

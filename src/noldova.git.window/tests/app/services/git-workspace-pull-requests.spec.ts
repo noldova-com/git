@@ -244,7 +244,7 @@ describe("GitWorkspacePullRequests", () => {
     ]);
   });
 
-  it("asks the host to read its list once for each folder and remote until it forgets, and never without a remote or a claiming host", () => {
+  it("asks the host to read its list once for each repository, whichever remote names it, until it forgets, and never without a remote or a claiming host", () => {
     const refreshed: string[] = [];
     const { pullRequests } = setUp({ refresh: (shown, remote) => refreshed.push(`${shown} ${remote.name}`) });
 
@@ -254,6 +254,7 @@ describe("GitWorkspacePullRequests", () => {
     pullRequests.refreshOnce(folder, summaryOf(remoteOf()));
     pullRequests.refreshOnce(folder, summaryOf(remoteOf(), "feature/graph", moved));
     pullRequests.refreshOnce(folder, summaryOf(remoteOf("example-owner/site", "upstream")));
+    pullRequests.refreshOnce(folder, summaryOf(remoteOf("example-owner/other", "upstream")));
     pullRequests.forget();
     pullRequests.refreshOnce(folder, summaryOf(remoteOf()));
 
@@ -378,6 +379,50 @@ describe("GitWorkspacePullRequests", () => {
     const broken: number = pullRequests.changesOf(shown);
 
     expect([counted, broken, pullRequests.changesOf(null), reported]).toEqual([["branch", "list", "reviews", "branch", "list", "reviews"], 0, 0, [failure]]);
+  });
+
+  it("reads each branch, and each remote's list and review requests once, quietly, each time it is asked again, and nothing without a remote or a claiming host", () => {
+    const failure: Error = new Error("The host broke.");
+    const read: string[] = [];
+    const { pullRequests, reported } = setUp({ refresh: (_folder, _remote, isQuiet) => read.push(`list ${isQuiet}`),
+      refreshBranch: (_folder, _remote, branch, _head, isQuiet) => read.push(`${branch} ${isQuiet}`),
+      refreshReviews: (remote, isQuiet) => {
+        read.push(`${remote.path} ${isQuiet}`);
+        if (remote.path === "example-owner/docs")
+          throw failure;
+      } });
+    const elsewhere: GitRepositorySummary = summaryOf(new GitRemote("origin", "gitlab.com", "example-owner/lab", RemoteTransport.Https));
+
+    const rowsOf = (...summaries: readonly (GitRepositorySummary | null)[]): readonly GitWorkspaceRow[] =>
+      summaries.map(t => new GitWorkspaceRow(folder, signal(t), signal(undefined), signal(false)));
+    pullRequests.refreshAgain(rowsOf(null, summaryOf(null), elsewhere, summaryOf(remoteOf()), summaryOf(remoteOf(), "fix/typo"), summaryOf(remoteOf(), null)));
+    pullRequests.refreshAgain(rowsOf(summaryOf(remoteOf(), null)));
+    pullRequests.refreshReviewsAgain([null, summaryOf(null), elsewhere, summaryOf(remoteOf()), summaryOf(remoteOf()), summaryOf(remoteOf("example-owner/docs"))]);
+
+    expect([read, reported]).toEqual([["main true", "list true", "fix/typo true", "list true", "example-owner/site true", "example-owner/docs true"], [failure]]);
+  });
+
+  it("reads the open list once for several folders of one remote, and each folder's branch", () => {
+    const read: string[] = [];
+    const lists = setUp({ refresh: asked => read.push(`list ${asked}`) });
+    for (const clone of ["/work/site", "/work/site-2"])
+      lists.pullRequests.refreshOnce(clone, summaryOf(remoteOf()));
+    const branches = setUp({ claims: t => t.host === "dev.azure.com", refresh: asked => read.push(`list ${asked}`), refreshBranch: asked => read.push(`branch ${asked}`) });
+    const azure: GitRemote = new GitRemote("origin", "dev.azure.com", "example-owner/site", RemoteTransport.Https);
+    for (const clone of ["/work/site", "/work/site-2"])
+      branches.pullRequests.refreshOnce(clone, summaryOf(azure));
+
+    expect(read).toEqual(["list /work/site", "branch /work/site", "list /work/site", "branch /work/site-2"]);
+  });
+
+  it("asks a host that reads no branches and no review requests for its list only", () => {
+    const read: string[] = [];
+    const { pullRequests } = setUp({ refresh: () => read.push("list") });
+
+    pullRequests.refreshAgain([new GitWorkspaceRow(folder, signal(summaryOf(remoteOf())), signal(undefined), signal(false))]);
+    pullRequests.refreshReviewsAgain([summaryOf(remoteOf())]);
+
+    expect(read).toEqual(["list"]);
   });
 
   it("reports a host's review list, review read or review open that throws, taking it as no answer", () => {

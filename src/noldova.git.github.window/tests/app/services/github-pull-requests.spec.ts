@@ -168,6 +168,46 @@ describe("GitHubPullRequests", () => {
     expect([reading, list(), host.pullRequests.listFor(FOLDER, other)()]).toEqual([GitPullRequestList.reading([shown]), GitPullRequestList.ready([]), null]);
   });
 
+  it.each([
+    ["pull requests", GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson(), new HostPullRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.listFor(FOLDER, remote), (host: Host) => host.pullRequests.refresh(FOLDER, remote, true)],
+    ["review requests", GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([request], false).toJson(), new HostReviewRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.reviewsFor(remote), (host: Host) => host.pullRequests.refreshReviews(remote, true)]
+  ] as const)("reads the %s quietly: keeps what it shows until the answer and after a failure, but says when a rate limit is used up, and asks nothing until it resets",
+    async (_name, method, some, none, listOf, refresh) => {
+      const host = new Host();
+      const until: number = Date.now() + 3_600_000;
+      host.requests.fail(method, new WindowFailure("The runtime stopped."));
+      host.requests.answer(method, some);
+      const release = host.requests.hold(method);
+      host.requests.fail(method, new WindowFailure("The runtime stopped."));
+      host.requests.fail(method, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit is used up.", { rateLimitedUntil: until }));
+      const list = listOf(host);
+      const states: (GitPullRequestsState | undefined)[] = [];
+
+      refresh(host);
+      states.push(list()?.state);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      refresh(host);
+      states.push(list()?.state);
+      await Host.untilAsync(list, GitPullRequestsState.Ready);
+      refresh(host);
+      await host.readsAsync(3);
+      states.push(list()?.state);
+      const kept: number | undefined = list()?.rows.length;
+      release(none);
+      await Wait.until(() => expect(list()?.rows).toEqual([]));
+      refresh(host);
+      await Wait.until(() => expect(host.context.callsOf("log")).toHaveLength(2));
+      states.push(list()?.state);
+      refresh(host);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      refresh(host);
+
+      expect(states).toEqual([GitPullRequestsState.Reading, GitPullRequestsState.Failed, GitPullRequestsState.Ready, GitPullRequestsState.Ready]);
+      expect([kept, list()?.limitedUntil, host.reads.length]).toEqual([1, until, 5]);
+    });
+
   it("says nobody is signed in when GitHub reads none for that reason", async () => {
     const host = new Host();
     host.requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson());

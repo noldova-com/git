@@ -14,7 +14,7 @@ import { BranchPullRequest, BranchQuery, CheckState, CommitQuery, type HostAccou
   HostPullRequestList, type HostPullRequestRow, type HostReference,
   type HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
-import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
+import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestsState, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
 
 import type { IRemotePlace } from "../interfaces/i-remote-place.ts";
 import { AzureDevOpsRemote } from "../models/azure-devops-remote.ts";
@@ -87,20 +87,20 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     return this.listOf(AzureDevOpsPullRequests.keyOf(remote));
   }
 
-  public refresh(_folder: string, remote: GitRemote): void {
+  public refresh(_folder: string, remote: GitRemote, isQuiet: boolean = false): void {
     const path: string | null = AzureDevOpsRemote.pathOf(remote);
     if (!Object.isNull(remote.host) && !Object.isNull(path))
-      void this.readAsync(new RepositoryQuery(remote.host, path));
+      void this.readAsync(new RepositoryQuery(remote.host, path), isQuiet);
   }
 
   public branchFor(_folder: string, remote: GitRemote, branch: string, headCommit: string | null): Signal<GitBranchPullRequest | null> {
     return AzureDevOpsPullRequests.answerOf(this.branches, AzureDevOpsPullRequests.branchKeyOf(remote, branch, headCommit));
   }
 
-  public refreshBranch(_folder: string, remote: GitRemote, branch: string, headCommit: string | null): void {
+  public refreshBranch(_folder: string, remote: GitRemote, branch: string, headCommit: string | null, isQuiet: boolean = false): void {
     const path: string | null = AzureDevOpsRemote.pathOf(remote);
     if (!Object.isNull(remote.host) && !Object.isNull(path))
-      void this.readBranchAsync(new BranchQuery(remote.host, path, branch, headCommit));
+      void this.readBranchAsync(new BranchQuery(remote.host, path, branch, headCommit), isQuiet);
   }
 
   public stackListFor(_folder: string, remote: GitRemote): Signal<GitPullRequestList | null> {
@@ -154,10 +154,10 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     return AzureDevOpsPullRequests.listIn(this.reviews, AzureDevOpsPullRequests.keyOf(remote));
   }
 
-  public refreshReviews(remote: GitRemote): void {
+  public refreshReviews(remote: GitRemote, isQuiet: boolean = false): void {
     const path: string | null = AzureDevOpsRemote.pathOf(remote);
     if (!Object.isNull(remote.host) && !Object.isNull(path))
-      void this.readReviewsAsync(new RepositoryQuery(remote.host, path));
+      void this.readReviewsAsync(new RepositoryQuery(remote.host, path), isQuiet);
   }
 
   public isShown(_folder: string, row: GitPullRequestRow): boolean {
@@ -199,14 +199,15 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     return AzureDevOpsPullRequests.listIn(this.lists, key);
   }
 
-  private async readReviewsAsync(query: RepositoryQuery): Promise<void> {
+  private async readReviewsAsync(query: RepositoryQuery, isQuiet: boolean = false): Promise<void> {
     const key: string = AzureDevOpsPullRequests.keyOf(query);
     const list = AzureDevOpsPullRequests.listIn(this.reviews, key);
     this.reviewQueries.set(key, query);
     const read: number = (this.reviewReads.get(key) ?? 0) + 1;
     this.reviewReads.set(key, read);
     const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
-    list.set(GitPullRequestList.reading(shown));
+    if (!isQuiet || Object.isNull(list()))
+      list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReviewRequestsMethod, query.toJson()));
       const isNamed: boolean = new Set(answer.rows.map(t => t.account)).size > 1;
@@ -217,13 +218,17 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readReviewRequestsMethod, String(error)));
-      if (this.reviewReads.get(key) === read)
+      if (this.reviewReads.get(key) === read && !AzureDevOpsPullRequests.keeps(list(), isQuiet))
         list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, shown));
     }
   }
 
   private signedOutList(): GitPullRequestList {
     return AzureDevOpsAccountList.isRestoring(this.context) ? GitPullRequestList.reading([]) : GitPullRequestList.signedOut();
+  }
+
+  private static keeps(shown: GitPullRequestList | GitBranchPullRequest | null, isQuiet: boolean): boolean {
+    return isQuiet && shown?.state === GitPullRequestsState.Ready;
   }
 
   private static listIn(lists: Map<string, WritableSignal<GitPullRequestList | null>>, key: string): WritableSignal<GitPullRequestList | null> {
@@ -242,13 +247,14 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       request.url, request.isDraft, 0, 0, 0, 0, "", null, isNamed ? request.account : null);
   }
 
-  private async readAsync(query: RepositoryQuery): Promise<void> {
+  private async readAsync(query: RepositoryQuery, isQuiet: boolean = false): Promise<void> {
     const key: string = AzureDevOpsPullRequests.keyOf(query);
     const list = this.listOf(key);
     this.queries.set(key, query);
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
-    list.set(GitPullRequestList.reading(list()?.rows ?? []));
+    if (!isQuiet || Object.isNull(list()))
+      list.set(GitPullRequestList.reading(list()?.rows ?? []));
     try {
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readPullRequestsMethod, query.toJson()));
       if (this.reads.get(key) === read)
@@ -258,18 +264,19 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readPullRequestsMethod, String(error)));
-      if (this.reads.get(key) === read)
+      if (this.reads.get(key) === read && !AzureDevOpsPullRequests.keeps(list(), isQuiet))
         list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered));
     }
   }
 
-  private async readBranchAsync(query: BranchQuery): Promise<void> {
+  private async readBranchAsync(query: BranchQuery, isQuiet: boolean = false): Promise<void> {
     const key: string = AzureDevOpsPullRequests.branchKeyOf(query, query.branch, query.headCommit);
     const answer: WritableSignal<GitBranchPullRequest | null> = AzureDevOpsPullRequests.answerOf(this.branches, key);
     this.branchQueries.set(key, query);
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
-    answer.set(GitBranchPullRequest.reading(answer()));
+    if (!isQuiet || Object.isNull(answer()))
+      answer.set(GitBranchPullRequest.reading(answer()));
     try {
       const [signIn, found] = await Promise.all([this.context.requestAsync(AzureDevOpsNames.readSignInMethod, null),
         this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson())]);
@@ -283,7 +290,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       if (!(error instanceof WindowException))
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readBranchPullRequestMethod, String(error)));
-      if (this.reads.get(key) === read)
+      if (this.reads.get(key) === read && !AzureDevOpsPullRequests.keeps(answer(), isQuiet))
         answer.set(GitBranchPullRequest.failed(error instanceof RuntimeRequestException ? error.message : Resources.branchPullRequestUnanswered));
     }
   }

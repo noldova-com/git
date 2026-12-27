@@ -587,7 +587,7 @@ describe("GitWorkspaceComponent", () => {
       localStorage.removeItem("git.cloneParent");
       GitCloneFolders.restore();
     });
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
     TestBed.overrideComponent(GitWorkspaceComponent, { add: { providers: [{ provide: WindowPartTokens.context, useValue: context }] } });
     const failures: unknown[] = [];
     const refused = (event: PromiseRejectionEvent): void => {
@@ -1344,6 +1344,40 @@ describe("GitWorkspaceComponent", () => {
     await screen.fixture.whenStable();
 
     expect(read.toSorted()).toEqual(["list example-owner/docs", "reviews example-owner/docs"]);
+  });
+
+  it("reads the pull requests of the rows on screen and every repository's review requests again, quietly, every 3 minutes", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const folders: string[] = Array.from({ length: 60 }, (_, i) => `/work/r${i}`);
+    const asked: string[] = [];
+    const lists: string[] = [];
+    const reviews: string[] = [];
+    onTestFinished(GitPullRequests.provide(new FakeWindowPartContext(), {
+      claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account", listFor: () => signal(null),
+      refresh: (folder, _remote, isQuiet) => (isQuiet === true ? lists : asked).push(folder), reviewsFor: () => signal(null),
+      refreshReviews: (remote, isQuiet) => {
+        if (isQuiet === true)
+          reviews.push(remote.path ?? "");
+      }
+    }));
+    const workspace: GitWorkspace = fresh(...folders);
+    const screen: Screen = Screen.render(workspace.id, Object.fromEntries(folders.map(t => [t, GitFixtures.status([], null,
+      { branch: "main", remote: new GitRemote("origin", "github.com", `example-owner${t}`, RemoteTransport.Https) }).toJson()])));
+    await screen.untilAsync(() => asked.length === 60 && screen.folders("git.watch").length > 0);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    window.dispatchEvent(new Event("focus"));
+    await screen.fixture.whenStable();
+    const early: number = lists.length + reviews.length;
+    vi.advanceTimersByTime(180_000);
+
+    expect(early).toBe(0);
+    expect(lists.toSorted()).toEqual([...new Set(screen.folders("git.watch"))].toSorted());
+    expect(lists.length).toBeLessThan(60);
+    expect(reviews).toHaveLength(60);
   });
 
   it("lists the hosts of the repositories' remotes, signed in once one answers, opens a host's settings, and reports settings that couldn't open", async () => {

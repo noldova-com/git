@@ -18,6 +18,7 @@ import type { IGitPullRequests } from "../../interfaces/i-git-pull-requests.ts";
 import type { GitPullRequestList } from "../../models/git-pull-request-list.ts";
 import type { GitPullRequestRow } from "../../models/git-pull-request-row.ts";
 import { GitPullRequests } from "../../services/git-pull-requests.ts";
+import { SteadyRefresh } from "../../services/steady-refresh.ts";
 import { Resources } from "../../../resources.ts";
 
 @Component({
@@ -31,6 +32,7 @@ export class GitPullRequestsComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dates: TimeFormatService = inject(TimeFormatService);
+  private readonly isPartShown: Signal<boolean> = inject(WindowPartTokens.shown);
 
   public readonly folder: InputSignal<string> = input.required<string>();
   public readonly remote: InputSignal<GitRemote> = input.required<GitRemote>();
@@ -59,16 +61,17 @@ export class GitPullRequestsComponent {
       this.changes();
       untracked(() => this.refresh());
     });
+    SteadyRefresh.follow(computed(() => this.isPartShown() && this.isOpen()), () => this.refresh(true));
   }
 
   protected limitedText(hostName: string, until: number): string {
     return Resources.formatRateLimited(hostName, this.dates.dateTime(until));
   }
 
-  protected refresh(): void {
+  protected refresh(isQuiet: boolean = false): void {
     const host: IGitPullRequests | null = this.host();
     if (!Object.isNull(host))
-      this.attempt(() => host.refresh(this.folder(), this.shown()), undefined);
+      this.attempt(() => host.refresh(this.folder(), this.shown(), isQuiet), undefined);
   }
 
   protected toneOf(row: GitPullRequestRow): string {

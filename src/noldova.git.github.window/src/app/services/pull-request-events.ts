@@ -15,7 +15,15 @@ import { Resources } from "../../resources.ts";
 
 export class PullRequestEvents {
   public static follow(context: IWindowPartContext, changed: (references: readonly HostReference[]) => void): () => void {
-    return context.onEvent(GitHubNames.pullRequestsChangedEvent, payload => {
+    return PullRequestEvents.listen(context, GitHubNames.pullRequestsChangedEvent, changed);
+  }
+
+  public static followLive(context: IWindowPartContext, changed: (references: readonly HostReference[]) => void): () => void {
+    return PullRequestEvents.listen(context, GitHubNames.livePullRequestsChangedEvent, changed);
+  }
+
+  private static listen(context: IWindowPartContext, event: string, changed: (references: readonly HostReference[]) => void): () => void {
+    return context.onEvent(event, payload => {
       let list: HostReferenceList;
       try {
         list = HostReferenceList.fromJson(payload);
@@ -23,7 +31,7 @@ export class PullRequestEvents {
       catch (error) {
         if (!(error instanceof JsonException || error instanceof HostingProtocolException))
           throw error;
-        context.log(Resources.formatEventUnread(GitHubNames.pullRequestsChangedEvent, String(error)));
+        context.log(Resources.formatEventUnread(event, String(error)));
         return;
       }
       changed(list.references);

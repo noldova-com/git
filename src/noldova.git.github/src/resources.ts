@@ -105,6 +105,7 @@ export class Resources {
   public static readonly originRemote: string = "origin";
   public static readonly freshFor: number = 60_000;
   public static readonly cacheSize: number = 500;
+  public static readonly keptAnswers: number = 1_000;
   public static readonly maximumKeptLength: number = 262_144;
   public static readonly maximumAnswerBytes: number = 8 * 1_024 * 1_024;
   public static readonly maximumSignInAnswerBytes: number = 65_536;

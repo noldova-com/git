@@ -59,6 +59,17 @@ describe("RepositoryChanges", () => {
     expect([held, counted, shown()]).toEqual([1, 2, 3]);
   });
 
+  it("holds a change for a minute at most when the computer's clock is set back", () => {
+    const shown = changes.of("github.com", "octocat/site");
+    tell(site(7));
+    vi.setSystemTime(Date.now() - 3_600_000);
+    tell(site(7));
+    const held: number = shown();
+    vi.advanceTimersByTime(60_000);
+
+    expect([held, shown()]).toEqual([1, 2]);
+  });
+
   it("counts nothing more once it stopped, a held change included", () => {
     const shown = changes.of("github.com", "octocat/site");
     tell(site(7));

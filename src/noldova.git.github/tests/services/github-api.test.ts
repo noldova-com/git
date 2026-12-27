@@ -247,22 +247,22 @@ describe("GitHubApi", () => {
     ]);
   });
 
-  it("keeps the last 500 answers it read, dropping the one read longest ago", async () => {
+  it("keeps the last 1,000 answers it read, dropping the one read longest ago", async () => {
     const github = new FakeGitHub();
-    for (let index = 0; index <= 501; index++)
+    for (let index = 0; index <= 1_001; index++)
       github.answer(ApiOutcome.tagged({ number: index }, `"${index}"`));
     const api = new GitHubApi(github.fetch);
 
-    for (let index = 0; index < 500; index++)
+    for (let index = 0; index < 1_000; index++)
       await api.getAsync("github.com", `/items/${index}`, "gho_token", signal);
     await api.getAsync("github.com", "/items/0", "gho_token", signal);
-    await api.getAsync("github.com", "/items/500", "gho_token", signal);
+    await api.getAsync("github.com", "/items/1000", "gho_token", signal);
     const before: number = github.requests.length;
     await api.getAsync("github.com", "/items/0", "gho_token", signal);
     await api.getAsync("github.com", "/items/2", "gho_token", signal);
     await api.getAsync("github.com", "/items/1", "gho_token", signal);
 
-    assert.deepEqual([before, github.urls().slice(before)], [501, ["https://api.github.com/items/1"]]);
+    assert.deepEqual([before, github.urls().slice(before)], [1_001, ["https://api.github.com/items/1"]]);
   });
 
   it("answers a list as its items, and null for what GitHub can't show", async () => {

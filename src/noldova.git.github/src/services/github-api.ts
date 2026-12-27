@@ -209,7 +209,7 @@ export class GitHubApi {
       return;
     answers.set(url, answer);
     for (const oldest of answers.keys()) {
-      if (answers.size <= Resources.cacheSize)
+      if (answers.size <= Resources.keptAnswers)
         break;
       answers.delete(oldest);
     }
