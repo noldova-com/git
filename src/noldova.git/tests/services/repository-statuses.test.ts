@@ -136,6 +136,28 @@ describe("RepositoryStatuses", () => {
     assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal), []);
   });
 
+  test("leaves out what the branch had before the push, also a commit that a force push only copied", async () => {
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+    const first = await commitAsync("First #3");
+    const second = await commitAsync("Second, for #3 again");
+    const read = (commit: string, previous?: string | null): Promise<readonly string[] | null> =>
+      statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", commit, signal, previous);
+    assert.deepEqual([await read(second, first), await read(second, null), await read(second), await read(first, second), await read(second, second)],
+      [["Second, for #3 again\n"], ["Second, for #3 again\n", "First #3\n"], ["Second, for #3 again\n", "First #3\n"], [], []]);
+
+    await repository.runGitAsync(["reset", "--quiet", "--hard", start]);
+    const onto = await commitAsync("On main");
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", onto]);
+    await repository.runGitAsync(["cherry-pick", "--allow-empty", first, second]);
+    await repository.runGitAsync(["commit", "--quiet", "--amend", "--allow-empty", "-m", "Second, now for #4"]);
+    const rebased = await commitAsync("Third #5");
+
+    assert.notEqual((await repository.runGitAsync(["rev-parse", `${rebased}~2`])).trim(), first);
+    assert.deepEqual([await read(rebased, second), await read(rebased)],
+      [["Third #5\n", "Second, now for #4\n"], ["Third #5\n", "Second, now for #4\n", "First #3\n"]]);
+  });
+
   test("reads at most 100 pushed messages, and those of the default branch too", async () => {
     await repository.runGitAsync(["fast-import", "--quiet"], Array.from({ length: 101 }, (_, index) =>
       `commit refs/heads/many\ncommitter Kim <kim@example.invalid> ${1_800_000_000 + index} +0000\ndata ${`Change ${index}`.length}\nChange ${index}\n`).join(""));
@@ -168,7 +190,7 @@ describe("RepositoryStatuses", () => {
       await repository.runGitAsync(["update-ref", "-d", "refs/remotes/origin/other"]);
       await mkdir(path.dirname(other), { recursive: true });
       runner.finishing = command => {
-        if (command.includes("--format=%H%B"))
+        if (command.includes("--format=%H"))
           writeFileSync(other, `${tip}\n`);
       };
       assert.deepEqual(await read(), messages);
@@ -230,6 +252,9 @@ describe("RepositoryStatuses", () => {
   test("gives no messages of a commit the repository doesn't hold, and fails when git or the folder does", async () => {
     assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", "f".repeat(40), signal), null);
     const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    for (const [commit, previous] of [[start, "e".repeat(40)], ["f".repeat(40), start]])
+      assert.equal(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", String(commit), signal, previous), null);
+    await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", start, signal, "HEAD"), failure(DesktopCode.InvalidParams, FailureCode.Refused));
     await repository.writeAsync(".git/packed-refs", "broken\n");
     await assert.rejects(statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", start, signal), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
     await assert.rejects(statuses.readPushedMessagesAsync("relative", "origin", "fix", "f".repeat(40), signal), failure(DesktopCode.InvalidParams, FailureCode.Refused));
