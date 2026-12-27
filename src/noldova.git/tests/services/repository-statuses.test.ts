@@ -169,6 +169,22 @@ describe("RepositoryStatuses", () => {
     await repository.runGitAsync(["cherry-pick", "--allow-empty", ...commits]);
   };
 
+  test("counts a commit with the message of a lost one as new when its author or the author's time differs", async () => {
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const previous = await commitAsync("Same #3");
+    await rebaseAsync(start, previous);
+    const read = async (): Promise<readonly string[] | null> =>
+      statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", (await repository.runGitAsync(["rev-parse", "HEAD"])).trim(), signal, previous);
+    const counted = [await read()];
+
+    for (const choice of [["--author=Lee <lee@example.invalid>", "-m", "Same #3"], ["--date=2001-02-03T04:05:06Z", "-m", "Same #3"], ["-m", "Another #4"]]) {
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", ...choice]);
+      counted.push(await read());
+    }
+
+    assert.deepEqual(counted, [[], ["Same #3\n"], ["Same #3\n", "Same #3\n"], ["Another #4\n", "Same #3\n", "Same #3\n"]]);
+  });
+
   test("knows a copied commit below lost ones whose messages are longer than what it reads at once", async () => {
     const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
     const first = await commitAsync("First #3");
