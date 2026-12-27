@@ -252,6 +252,19 @@ describe("GitHubApi", () => {
       assert.equal(github.requests.length, 5);
     });
 
+  it("doesn't take a search's own limit for the account's, so a fresh read after a search asks GitHub", async () => {
+    const github = new FakeGitHub();
+    const changed = { ...issue, title: "Found a bug, again" };
+    github.answer(ApiOutcome.tagged(issue, "\"a\""), FakeGitHub.json(issue, 200, { "X-RateLimit-Remaining": "29", "X-RateLimit-Reset": "1800000060" }),
+      FakeGitHub.json(changed));
+    const api = new GitHubApi(github.fetch);
+
+    await api.getAsync("github.com", "/items/1", "gho_token", signal);
+    await api.getAsync("github.com", "/search/issues?q=1", "gho_token", signal);
+
+    assert.deepEqual((await api.getAsync("github.com", "/items/1", "gho_token", signal, true))?.toJson(), changed);
+  });
+
   it("names the time a Retry-After asks for, for a 429 or a 403 that carries one, ahead of the rate limit's reset", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json({ message: "Too many requests" }, 429, { "Retry-After": "30", "X-RateLimit-Reset": "1800003600" }),

@@ -596,7 +596,7 @@ The next free turn goes to a list that wasn't asked for by the timer alone, and 
 What else a window asks for, such as the pull request it shows, takes no turn at all.
 A list whose read fails gives up the turns it still waits for.
 After a refusal for a rate limit the part waits until the time the refusal names, and fails such a read with the same message; a kept answer that may still be used is used.
-When the hourly limit is used up, only the reads that count toward it wait: GraphQL and the search for review requests have limits of their own and go on.
+When the hourly limit is used up, only the reads that count toward it wait: GraphQL and the search for review requests have limits of their own and go on, and the part doesn't take the search's few requests a minute for the account's limit.
 Any other rate limit is GitHub's secondary one, which all of an account's requests share, so reads, searches and GraphQL wait together, whichever of them was refused.
 What still goes out meanwhile: creating a pull request, running a run again or cancelling it, with the read just before, opening a step's log, and the requests for live updates, which keep a wait of their own, a minute at least when a rate limit names no time.
 Each sign-in change lets go of the answers of every token no account holds any more, and an answer that lands after its token was let go of is neither kept nor answered.
