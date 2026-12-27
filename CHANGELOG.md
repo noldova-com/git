@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.78
+
+- Unstaging a renamed file takes both of its paths out of the index, from its row, its folder or for all staged changes. Before, the old path stayed staged as deleted. A renamed file's inline diff shows its edits, not a whole new file (#913).
+- A diff or a conflict can be searched in a selection only: **Find in selection** keeps the search and Replace all to the selected part. The find bar has a new layout, in which nothing moves while the number of matches changes. Both come with the code editor 0.0.20.
+- In the conflict view, undoing a deletion over several conflicts puts each one back where it was. Before, taking a side for one of them then replaced the whole result. A conflict with no base text and one empty side opens as unresolved. Both come with the code editor 0.0.20.
+- `@noldova/git.window` needs the packages of `@noldova/code.editor` from 0.0.20 instead of 0.0.19.
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.134 instead of 0.0.133, and `@noldova/git` on `@noldova/checkpoints.protocol` 0.0.30 instead of 0.0.29.
+
 ## 0.0.77
 
 - A file's diff opens again at the line where you left it, on both sides, while neither of its texts changed. The window remembers the last 50 files and writes nothing to disk. The buttons to stage, unstage or revert one change show only once the texts are compared (#867).
