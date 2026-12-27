@@ -326,18 +326,20 @@ export class GitViewStateService {
     return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAllAsync(folder, at));
   }
 
+  // Offers to undo the discard's own entry, as the runtime answers it, only while the view still shows the repository it ran in.
   // A discard based on a given status that the repository moved past is refused as Stale with no notification, and answers Moved once the view has read the status again.
-  private async discardWithAsync(basedOn: string | null, discard: (folder: string, basedOn: string) => Promise<void>): Promise<GitDiscardOutcome> {
+  private async discardWithAsync(basedOn: string | null, discard: (folder: string, basedOn: string) => Promise<GitJournalEntry | null>): Promise<GitDiscardOutcome> {
+    const opened: number = this.opened;
     let isMoved: boolean = false;
     const isWritten: boolean = await this.writeAsync(Resources.discardLabel, async (folder, current) => {
       try {
-        await discard(folder, basedOn ?? current);
+        const entry: GitJournalEntry | null = await discard(folder, basedOn ?? current);
+        if (opened === this.opened)
+          this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
       } catch (error) {
         isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
         throw error;
       }
-      const entry: GitJournalEntry | null = (await this.readJournalAsync(folder))?.entries.at(-1) ?? null;
-      this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
     });
     return isWritten ? GitDiscardOutcome.Discarded : isMoved ? GitDiscardOutcome.Moved : GitDiscardOutcome.NotDiscarded;
   }

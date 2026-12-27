@@ -772,9 +772,9 @@ describe("GitViewComponent", () => {
   it("offers to undo a discard kept in a checkpoint until it is undone, dismissed or another write starts", async () => {
     const discard = (paths: readonly string[]): GitJournalEntry =>
       new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", paths);
-    const journals: GitJournal[] = [new GitJournal([discard(["b.ts"])], true), new GitJournal([discard(["a.ts", "b.ts"])], true)];
+    const discards: GitJournalEntry[] = [discard(["b.ts"]), discard(["a.ts", "b.ts"])];
     const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching, "git.discard": null, "git.undo": null, "git.stage": null, "git.journal": () => journals.shift()?.toJson() ?? new GitJournal([]).toJson(),
+      ...GitFixtures.watching, "git.discard": () => discards.shift()?.toJson() ?? null, "git.undo": null, "git.stage": null,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
     });
     const banner = (): readonly string[] => view.texts(".discarded > *");
@@ -800,11 +800,38 @@ describe("GitViewComponent", () => {
     expect(view.requested("git.undo")).toEqual([{ folder: GitFixtures.folder, id: "7", basedOn: "f1", progress: expect.any(String) }]);
   });
 
+  it("offers to undo only the discard this window made, whatever else the journal holds, and not in a repository shown since", async () => {
+    const discard = (id: string, path: string): GitJournalEntry =>
+      new GitJournalEntry(id, "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, `c-${id}`, [path]);
+    const answers: Readonly<Record<string, JsonValue>> = {
+      ...GitFixtures.watching, "git.undo": null, "git.journal": new GitJournal([discard("7", "b.ts"), discard("8", "other.ts")], true).toJson(),
+      "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.discard"], answers);
+    const banner = (): readonly string[] => view.texts(".discarded .banner-text");
+
+    const first: Promise<unknown> = view.state.discardAsync(["b.ts"]);
+    await held.answerAsync("git.discard", discard("7", "b.ts").toJson());
+    await first;
+    await view.fixture.whenStable();
+    const own: readonly string[] = banner();
+    const second: Promise<unknown> = view.state.discardAsync(["b.ts"]);
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.discard");
+    view.folder.set("/work/other");
+    await view.untilAsync(() => view.requested("git.watch").length === 2);
+    settle(discard("9", "b.ts").toJson());
+    await second;
+    await view.fixture.whenStable();
+
+    expect([own, banner(), view.state.discarded()]).toEqual([["Discarded the changes to b.ts."], [], null]);
+  });
+
   it("shows a running undo with a Cancel that stops it while it checks, posting nothing for the cancel, and turns Cancel off once the undo writes", async () => {
     const discard: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", ["b.ts"]);
     const cancels: (JsonValue | Error)[] = [new RuntimeRequestException(DesktopCode.Unavailable, "The runtime is restarting.")];
     const answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>> = {
-      ...GitFixtures.watching, "git.discard": null, "git.cancelUndo": () => cancels.shift() ?? null, "git.journal": new GitJournal([discard], true).toJson(),
+      ...GitFixtures.watching, "git.discard": discard.toJson(), "git.cancelUndo": () => cancels.shift() ?? null,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
     };
     const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
@@ -914,7 +941,7 @@ describe("GitViewComponent", () => {
   it("passes an undo of a discard that fails outside Git to the window's error handler", async () => {
     const discard: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", ["b.ts"]);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
-      ...GitFixtures.watching, "git.discard": null, "git.undo": () => new Error("undo broke"), "git.journal": new GitJournal([discard], true).toJson(),
+      ...GitFixtures.watching, "git.discard": discard.toJson(), "git.undo": () => new Error("undo broke"),
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
     });
     const handled: string[] = [];

@@ -383,7 +383,7 @@ describe("GitViewStateService", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.stage": null, "git.unstage": null, "git.switchBranch": null, "git.createBranch": null, "git.push": null, "git.pull": null,
-      "git.stageLines": null, "git.unstageLines": null, "git.discard": null, "git.journal": new GitJournal([]).toJson(), "git.status": GitFixtures.status([], null, { fingerprint: "f9" }).toJson()
+      "git.stageLines": null, "git.unstageLines": null, "git.discard": null, "git.status": GitFixtures.status([], null, { fingerprint: "f9" }).toJson()
     });
     const { state } = start(context);
     const unread: string | null = state.shownFingerprint();
@@ -413,9 +413,7 @@ describe("GitViewStateService", () => {
       ["git.stageLines", { folder, path: "a.ts", lines: [1], hunks: hunks.map(t => t.toJson()), basedOn: "f9" }],
       ["git.unstageLines", { folder, path: "b.ts", lines: [2, 3], hunks: [], basedOn: "f9" }],
       ["git.discard", { folder, paths: ["c.ts"], basedOn: "f9" }],
-      ["git.journal", { folder }],
-      ["git.discard", { folder, paths: ["d.ts"], basedOn: "f8" }],
-      ["git.journal", { folder }]
+      ["git.discard", { folder, paths: ["d.ts"], basedOn: "f8" }]
     ]);
     expect(methods(context).filter(t => t === "git.status")).toHaveLength(11);
   });

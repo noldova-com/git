@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@nol
 import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -1073,9 +1073,10 @@ describe("RuntimePart", () => {
       assert.deepEqual([await repository.runGitAsync(["rev-parse", "HEAD"]), await repository.runGitAsync(["status", "--porcelain=v1"])], [head, ""]);
     });
 
-    it("stages, discards, commits, creates and switches branches for a person's click, each on the status it is based on, and answers null", async () => {
+    it("stages, discards, commits, creates and switches branches for a person's click, each on the status it is based on, and answers a discard's own journal entry", async () => {
       await repository.writeAsync("a.txt", "changed\n");
-      assert.equal(await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }), null);
+      const discarded = GitJournalEntry.fromJson(await writeAsync(GitNames.discardMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() }));
+      assert.deepEqual([discarded.method, discarded], [GitNames.discardMethod, GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.at(-1)]);
       assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "");
       assert.ok(linesOf(context).some(t => /^Discard of 1 path: status \d+ ms, restore \d+ ms\.$/.test(t)));
       await repository.writeAsync("a.txt", "changed\n");

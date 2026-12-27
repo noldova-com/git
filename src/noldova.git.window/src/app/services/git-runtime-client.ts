@@ -50,6 +50,7 @@ import {
   GitHooks,
   GitRepositoryScan,
   GitJournal,
+  GitJournalEntry,
   GitOperationParams,
   GitNames,
   GitChangeParams,
@@ -229,12 +230,12 @@ export class GitRuntimeClient {
     await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn));
   }
 
-  public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn));
+  public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<GitJournalEntry | null> {
+    return GitRuntimeClient.recordedOf(await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, paths, basedOn)));
   }
 
-  public async discardAllAsync(folder: string, basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, [], basedOn, true));
+  public async discardAllAsync(folder: string, basedOn: string): Promise<GitJournalEntry | null> {
+    return GitRuntimeClient.recordedOf(await this.requestPathsAsync(GitNames.discardMethod, new GitPathsParams(folder, [], basedOn, true)));
   }
 
   public async predictAsync(folder: string, id: string, action: PredictionAction): Promise<GitPrediction> {
@@ -493,11 +494,15 @@ export class GitRuntimeClient {
 
   // Refuses a request whose JSON passes the frame Noldova Desktop carries, as paths of control characters, each six bytes escaped, can; one fingerprint
   // can't be split across requests.
-  private async requestPathsAsync(method: string, params: GitPathsParams): Promise<void> {
+  private async requestPathsAsync(method: string, params: GitPathsParams): Promise<JsonValue> {
     const json: JsonObject = params.toJson();
     if (new TextEncoder().encode(JSON.stringify(json)).length > Resources.requestBytesMaximum)
       throw new RequestTooLargeException();
-    await this.context.requestAsync(method, json);
+    return await this.context.requestAsync(method, json);
+  }
+
+  private static recordedOf(answer: JsonValue): GitJournalEntry | null {
+    return Object.isNull(answer) ? null : GitJournalEntry.fromJson(answer);
   }
 
   private static changeParamsOf(folder: string, path: string, change: GitShownChange, basedOn: string): GitChangeParams {
