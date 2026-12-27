@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.77
+
+- A file's diff opens again at the line where you left it, on both sides, while neither of its texts changed. The window remembers the last 50 files and writes nothing to disk. The buttons to stage, unstage or revert one change show only once the texts are compared (#867).
+- A click from one changed file to the next no longer makes the bar above the diff lose its count and grey its buttons for a moment. The file's name, the count, the buttons and the diff change together, and the new file takes no press or typing before it shows (#925).
+- **Force push** and **Commit and push** only ever push the branch and commit the person confirmed or committed. Before, a switch to another branch at that moment could push the other branch (#909).
+- A module can read the messages of the commits a push brought to a remote branch, with `GitRepositories.readPushedMessagesAsync`. A class that extends `GitRepositories` needs the new method (#916).
+- The packages need Noldova Desktop and the `@noldova/desktop` packages from 0.0.89 instead of 0.0.82, and `@noldova/git.window` needs the packages of `@noldova/code.editor` from 0.0.19 instead of 0.0.18 (#926, #867).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.133 instead of 0.0.125, and `@noldova/git` on `@noldova/checkpoints.protocol` 0.0.29 instead of 0.0.27 (#907, #929).
+
 ## 0.0.76
 
 - A check run's page can run the run again or cancel it, for an account that may change the run. **Re-run** offers the failed jobs, all jobs or the job on the page; both ask first, and only a person's click in a window can send it (#4).
