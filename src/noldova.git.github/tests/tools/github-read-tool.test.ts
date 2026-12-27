@@ -39,7 +39,7 @@ class Rig {
   public constructor(token: string | null = "gho_token") {
     this.token = new FakeToken(token);
     const repositories = new FakeRepositories();
-    this.tools = new GitHubTools(new GitHubReads(new GitHubApi(this.github.fetch), this.token, new GitHubAvatars(this.github.fetch, new FakeModuleLog())), this.token, () => repositories);
+    this.tools = new GitHubTools(new GitHubReads(new GitHubApi(this.github.fetch), this.token, new GitHubAvatars(this.github.fetch, new FakeModuleLog()), new FakeModuleLog()), this.token, () => repositories);
     this.served.fake.beStrict();
     this.tools.publish(this.served.fake);
     this.session = this.served.openSession("chat-1", {});

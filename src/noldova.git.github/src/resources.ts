@@ -207,6 +207,9 @@ export class Resources {
   public static readonly signedOutMessage: string = "Sign in to GitHub first.";
   public static readonly unreachableMessage: string = "GitHub couldn't be reached.";
   public static readonly unreadableAnswerMessage: string = "GitHub's answer couldn't be read.";
+  public static readonly pathDetailPattern: RegExp = /^\$\.|\.\d+(?=\.|$)/gu;
+  public static readonly timeExpected: string = "a date and time";
+  public static readonly unnamedCheck: string = "Unnamed check";
   public static readonly answerTooLargeMessage: string = `GitHub's answer is over ${Resources.maximumAnswerBytes / Resources.bytesPerKibibyte / Resources.bytesPerKibibyte} MiB, more than the module reads.`;
   public static readonly notFoundMessage: string = "GitHub has no such repository, or the sign-in can't see it.";
   public static readonly refusedPullRequestMessage: string = "GitHub refused the pull request: the branch may already have one, or have no commits the base lacks.";
@@ -333,9 +336,14 @@ export class Resources {
   public static readonly dismissedReview: string = "DISMISSED";
   public static readonly commentedReview: string = "COMMENTED";
   public static readonly pendingReview: string = "PENDING";
+  public static readonly reviewStates: readonly string[] = [Resources.approvedReview, Resources.changesRequestedReview, Resources.dismissedReview,
+    Resources.commentedReview, Resources.pendingReview];
   public static readonly approvedLabel: string = "Approved";
   public static readonly changesRequestedLabel: string = "Changes requested";
   public static readonly commentedLabel: string = "Commented";
+  public static readonly unreadReview: string = "UNREAD";
+  public static readonly unreadReviewLabel: string = "Review couldn't be read";
+  public static readonly unknownReviewer: string = "Unknown reviewer";
   public static readonly reviewRequestedLabel: string = "Review requested";
   public static readonly dirtyMergeableState: string = "dirty";
   public static readonly unknownMergeableState: string = "unknown";
@@ -539,6 +547,14 @@ export class Resources {
 
   public static formatKeptSignInUnread(reason: string): string {
     return `The kept GitHub sign-in couldn't be read from this computer's secrets: ${reason}`;
+  }
+
+  public static formatUnreadableAnswer(field: string): string {
+    return `GitHub's answer couldn't be read: ${field}.`;
+  }
+
+  public static formatPartUnread(field: string): string {
+    return `A part of GitHub's answer couldn't be read and is shown as unknown: ${field}.`;
   }
 
   public static formatAvatarDropped(reason: string): string {

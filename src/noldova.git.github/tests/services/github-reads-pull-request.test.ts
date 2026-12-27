@@ -18,7 +18,7 @@ import { describe, it } from "vitest";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
 import { GitHubReads } from "../../src/services/github-reads.ts";
-import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
+import { FakeGitHub, FakeToken, linesOf } from "../fixtures/fake-github.fixture.ts";
 
 const signal: AbortSignal = new AbortController().signal;
 const head = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
@@ -66,6 +66,10 @@ function counted(comments: number, reviewComments: number): Response {
   return FakeGitHub.json({ ...pull, comments, review_comments: reviewComments });
 }
 
+function notesOf(log: FakeModuleLog): readonly string[] {
+  return linesOf(log).map(t => t.replace("A part of GitHub's answer couldn't be read and is shown as unknown: ", "").replace(/\.$/u, ""));
+}
+
 function codeOf(error: unknown): string | null {
   return error instanceof MethodFailureException ? error.failure.code : null;
 }
@@ -73,11 +77,12 @@ function codeOf(error: unknown): string | null {
 class Rig {
   public readonly github: FakeGitHub = new FakeGitHub();
   public readonly signIn: FakeToken;
+  public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly reads: GitHubReads;
 
   public constructor(token: string | null = "gho_token") {
     this.signIn = new FakeToken(token);
-    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
+    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()), this.log);
   }
 }
 
@@ -161,6 +166,73 @@ describe("GitHubReads, a pull request's page", () => {
 
       assert.deepEqual([failures, rig.signIn.refused, await reading], [[FailureCode.Unauthorized, FailureCode.Unavailable], ["gho_token"], null]);
     });
+
+  it("reads a skipped check run that GitHub ends a second before its start as one that took no time, and keeps every other check run", async () => {
+    const rig = new Rig();
+    const url = "https://github.com/octocat/hello-world/actions/runs/1/job/1";
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([]), FakeGitHub.json({ total_count: 2, check_runs: [
+      { name: "Check / Linked issue", status: "completed", conclusion: "skipped", html_url: url, started_at: "2026-12-11T04:31:23Z", completed_at: "2026-12-11T04:31:22Z" },
+      { name: "Build and test / ${{ matrix.name }}", status: "completed", conclusion: "failure", html_url: url, started_at: at(1), completed_at: at(4) }
+    ] }));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+
+    const skippedAt: number = Date.parse("2026-12-11T04:31:23Z");
+    assert.deepEqual(read?.builds, [new HostBuild("Check / Linked issue", CheckState.Neutral, url, skippedAt, skippedAt),
+      new HostBuild("Build and test / ${{ matrix.name }}", CheckState.Failed, url, Date.parse(at(1)), Date.parse(at(4)))]);
+    assert.deepEqual(notesOf(rig.log), []);
+  });
+
+  it("keeps an odd check run with what can be read, never as passed when its status or conclusion can't be read, and logs each such field once, by its name", async () => {
+    const rig = new Rig();
+    const run = { name: "build", status: "completed", conclusion: "success", html_url: null, started_at: at(1), completed_at: at(4) };
+    const runs = [{ ...run, conclusion: null }, { ...run, status: 7 }, { ...run, status: "someday" }, { ...run, conclusion: "someday" }, { ...run, name: " " },
+      { ...run, html_url: "http://example.com/secret" }, { ...run, started_at: "soon" }, { ...run, completed_at: 5 }, { ...run, started_at: null, completed_at: null },
+      { ...run, status: undefined, conclusion: undefined, started_at: undefined, completed_at: undefined }];
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([]), FakeGitHub.json({ total_count: runs.length, check_runs: runs }));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+
+    const [start, end]: readonly [number, number] = [Date.parse(at(1)), Date.parse(at(4))];
+    assert.deepEqual(read?.builds, [
+      new HostBuild("build", CheckState.Failed, null, start, end), new HostBuild("build", CheckState.Queued, null, start, null),
+      new HostBuild("build", CheckState.Queued, null, start, null), new HostBuild("build", CheckState.Failed, null, start, end),
+      new HostBuild("Unnamed check", CheckState.Succeeded, null, start, end), new HostBuild("build", CheckState.Succeeded, null, start, end),
+      new HostBuild("build", CheckState.Succeeded, null, null, end), new HostBuild("build", CheckState.Succeeded, null, start, start),
+      new HostBuild("build", CheckState.Succeeded, null, null, Date.parse(created)), new HostBuild("build", CheckState.Queued, null, null, null)
+    ]);
+    assert.deepEqual(notesOf(rig.log), ["check_runs.conclusion", "check_runs.status", "check_runs.name", "url", "check_runs.started_at", "check_runs.completed_at"]);
+  });
+
+  it("shows a review it can't read as unknown: in place of an earlier approval, never in place of a request for changes, and never as an approval", async () => {
+    const rig = new Rig();
+    const nobody = { login: 7 };
+    rig.github.answer(FakeGitHub.json(pull), FakeGitHub.json([review("mona", "APPROVED"), { ...review("mona", "APPROVED"), state: null },
+      review("kim", "CHANGES_REQUESTED"), review("kim", "SOMEDAY"), review("lisa", "SOMEDAY"), review("lisa", "APPROVED"), review("pat", "COMMENTED"),
+      { ...review("x", "APPROVED"), user: nobody }]), FakeGitHub.json(noRuns));
+    const other = new Rig();
+    other.github.answer(FakeGitHub.json(pull), FakeGitHub.json([{ ...review("x", "CHANGES_REQUESTED"), user: nobody }, { ...review("x", "APPROVED"), user: nobody }]),
+      FakeGitHub.json(noRuns));
+
+    const read = await rig.reads.readPullRequestAsync(reference, signal);
+    const refused = await other.reads.readPullRequestAsync(reference, signal);
+
+    const unknown: HostPerson = new HostPerson("Unknown reviewer", null, null);
+    assert.deepEqual(read?.reviewers, [new HostReviewer(personOf("mona"), 0, "Review couldn't be read", false),
+      new HostReviewer(personOf("kim"), -1, "Changes requested", false), new HostReviewer(personOf("lisa"), 1, "Approved", false),
+      new HostReviewer(personOf("pat"), 0, "Commented", false), new HostReviewer(unknown, 0, "Review couldn't be read", false)]);
+    assert.deepEqual(refused?.reviewers, [new HostReviewer(unknown, -1, "Changes requested", false)]);
+    assert.deepEqual(notesOf(rig.log), ["items.state", "items.user.login"]);
+  });
+
+  it("names the field that keeps a whole pull request from being read, without its value", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json({ ...pull, mergeable_state: 12345 }), FakeGitHub.json([]), FakeGitHub.json(noRuns));
+
+    const failure: unknown = await rig.reads.readPullRequestAsync(reference, signal).then(() => null, (error: unknown) => error);
+
+    assert.equal(failure instanceof MethodFailureException ? failure.failure.message : null, "GitHub's answer couldn't be read: mergeable_state.");
+  });
 
   it("fails a pull request read cancelled while its reviews are read with the cancel's reason", async () => {
     const rig = new Rig();

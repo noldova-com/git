@@ -7,11 +7,11 @@
  */
 
 import "@noldova/context.core";
-import type { JsonReader } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException } from "@noldova/desktop.runtime";
+import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
 import { type AuthorQuery, BranchPullRequest, type BranchQuery, CheckState, type CommitQuery, type HostActivityReference, HostBranch, HostBuild, HostChanges, HostCheck,
-  HostComment, HostCommit, HostCommitComments, HostItem,
+  HostComment, HostCommit, HostCommitComments, HostingFieldException, HostItem,
   HostPerson, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead, HostPullRequestHeads, HostPullRequestList, HostPullRequestRow,
   HostPullRequestThreads, HostReference, HostRepository, HostRepositoryList, HostRepositoryOrigin, HostReviewer,
   HostReviewRequest, HostReviewRequestList, HostRun, type HostRunDetail, HostThread,
@@ -31,19 +31,22 @@ import type { SignedInAccount } from "../models/signed-in-account.ts";
 import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
 import type { GitHubAvatars } from "./github-avatars.ts";
+import { PartReader } from "./part-reader.ts";
 import { ReadTurns } from "./read-turns.ts";
 
 export class GitHubReads {
   private readonly api: GitHubApi;
   private readonly tokens: IGitHubTokens;
   private readonly avatars: GitHubAvatars;
+  private readonly parts: PartReader;
   private readonly reviewSearches: Map<string, ReviewSearch> = new Map();
   private readonly listTurns: Map<string, ReadTurns> = new Map();
 
-  public constructor(api: GitHubApi, tokens: IGitHubTokens, avatars: GitHubAvatars) {
+  public constructor(api: GitHubApi, tokens: IGitHubTokens, avatars: GitHubAvatars, log: IModuleLog) {
     this.api = api;
     this.tokens = tokens;
     this.avatars = avatars;
+    this.parts = new PartReader(log);
   }
 
   public readReferenceAsync(reference: HostReference, signal: AbortSignal): Promise<HostItem | null> {
@@ -276,7 +279,7 @@ export class GitHubReads {
       const [avatar, reviews, runs] = await Promise.all([this.avatars.readAsync(GitHubApi.read(() => GitHubReads.avatarUrlOf(pull)), signal),
         this.readReviewsAsync(repository, reference.number, token, signal), this.readCheckRunsAsync(repository, commit, token, signal, false)]);
       signal.throwIfAborted();
-      return GitHubApi.read(() => GitHubReads.pullRequestPageOf(reference, pull, avatar, reviews, runs));
+      return GitHubApi.read(() => this.pullRequestPageOf(reference, pull, avatar, reviews, runs));
     });
     return this.tokens.holds(token) ? pullRequest : null;
   }
@@ -588,6 +591,71 @@ export class GitHubReads {
     return this.tokens.holds(account.token) ? list : HostRepositoryList.signedOut();
   }
 
+  private pullRequestPageOf(reference: HostReference, pull: JsonReader, avatar: string | null, reviews: readonly JsonReader[],
+    runs: readonly JsonReader[]): HostPullRequest {
+    const autoMerge: JsonReader | null = pull.readNullableObject(Resources.autoMergeField);
+    const mergeableState: string = pull.readString(Resources.mergeableStateField);
+    const item: HostItem = GitHubReads.pullRequestOf(reference, pull, avatar);
+    return new HostPullRequest(item, this.reviewersOf(pull, reviews), [], runs.map(t => this.buildOf(t, item.createdAt)),
+      !Object.isNull(autoMerge), pull.readNullableString(Resources.bodyField) ?? "", pull.readInteger(Resources.commitsField), [],
+      Object.isNull(autoMerge) ? null : autoMerge.readString(Resources.mergeMethodField),
+      mergeableState === Resources.unknownMergeableState ? null : mergeableState === Resources.dirtyMergeableState);
+  }
+
+  // A review that can't be read counts as unknown: it takes the place of an approval, and never of a request for changes.
+  private reviewersOf(pull: JsonReader, reviews: readonly JsonReader[]): HostReviewer[] {
+    const author: string | null = pull.readNullableObject(Resources.userField)?.readNonBlankString(Resources.loginField) ?? null;
+    const unknown: HostPerson = new HostPerson(Resources.unknownReviewer, null, null);
+    const people: Map<string, HostPerson> = new Map<string, HostPerson>();
+    const verdicts: Map<string, string> = new Map<string, string>();
+    for (const review of reviews) {
+      const person: HostPerson | null = this.parts.read(() => {
+        const user: JsonReader | null = review.readNullableObject(Resources.userField);
+        return Object.isNull(user) ? null : GitHubReads.personOf(user);
+      }, unknown);
+      const state: string = this.parts.read(() => review.readOneOf(Resources.stateField, Resources.reviewStates), Resources.unreadReview);
+      if (Object.isNull(person) || state === Resources.pendingReview || person.login === author)
+        continue;
+      people.set(person.login, person);
+      const verdict: string = person === unknown && state !== Resources.changesRequestedReview ? Resources.unreadReview : state;
+      const isHidingChanges: boolean = verdict === Resources.unreadReview && verdicts.get(person.login) === Resources.changesRequestedReview;
+      if (state !== Resources.commentedReview && !isHidingChanges)
+        verdicts.set(person.login, verdict);
+    }
+    const asked: readonly HostPerson[] = pull.readObjectArray(Resources.requestedReviewersField).map(GitHubReads.personOf);
+    const askedLogins: ReadonlySet<string> = new Set(asked.map(t => t.login));
+    const reviewed: readonly HostReviewer[] = [...people.values()].filter(t => !askedLogins.has(t.login)).map(t => {
+      const state: string | undefined = verdicts.get(t.login);
+      return state === Resources.approvedReview ? new HostReviewer(t, 1, Resources.approvedLabel, false)
+        : state === Resources.changesRequestedReview ? new HostReviewer(t, -1, Resources.changesRequestedLabel, false)
+          : new HostReviewer(t, 0, state === Resources.unreadReview ? Resources.unreadReviewLabel : Resources.commentedLabel, false);
+    });
+    const teams: readonly HostPerson[] = pull.readObjectArray(Resources.requestedTeamsField).map(GitHubReads.teamOf);
+    return [...reviewed, ...[...asked, ...teams].map(t => new HostReviewer(t, 0, Resources.reviewRequestedLabel, false))];
+  }
+
+  // A check run never reads better than it is: without a readable status it waits, and one that ended without a readable conclusion failed.
+  // GitHub ends some skipped check runs a second before their start, so an end is never before the start.
+  private buildOf(run: JsonReader, openedAt: number): HostBuild {
+    const name: string = this.parts.read(() => run.readNonBlankString(Resources.nameField), Resources.unnamedCheck);
+    const isCompleted: boolean = this.parts.read(() => run.readString(Resources.statusField).toLowerCase() === Resources.completedCheckStatus, false);
+    const state: CheckState = this.parts.read(() => CheckRunState.of(run), isCompleted ? CheckState.Failed : CheckState.Queued);
+    const url: string | null = this.parts.read(() => new HostCheck(name, state, run.readNullableString(Resources.htmlUrlField)).url, null);
+    const startedAt: number | null = this.timeOf(run, Resources.startedAtField);
+    const completedAt: number = this.timeOf(run, Resources.completedAtField) ?? startedAt ?? openedAt;
+    return new HostBuild(name, state, url, startedAt, isCompleted ? Math.max(completedAt, startedAt ?? completedAt) : null);
+  }
+
+  private timeOf(run: JsonReader, field: string): number | null {
+    return this.parts.read(() => {
+      const text: string | null = run.readNullableString(field);
+      const time: number | null = Object.isNull(text) ? null : Date.parse(text);
+      if (!Object.isNull(time) && !(time > 0))
+        throw new HostingFieldException(JsonReader.formatKeyPath(run.path, field), Resources.timeExpected);
+      return time;
+    }, null);
+  }
+
   private static commitIdsOf(commits: readonly JsonReader[]): HostPullRequestCommitIds {
     return commits.length < HostPullRequestCommitIds.maximumCount ? new HostPullRequestCommitIds(commits.map(t => t.readString(Resources.shaField)))
       : HostPullRequestCommitIds.unknown();
@@ -719,53 +787,6 @@ export class GitHubReads {
     const author: HostPerson | null = Object.isNull(user) ? null : new HostPerson(user.readNonBlankString(Resources.loginField), avatar, GitHubReads.profileOf(user));
     return new HostItem(reference, kind, state, item.readString(Resources.titleField), item.readString(Resources.htmlUrlField), author,
       Date.parse(item.readString(Resources.createdAtField)), closedAt, item.readInteger(Resources.commentsField), changes);
-  }
-
-  private static pullRequestPageOf(reference: HostReference, pull: JsonReader, avatar: string | null, reviews: readonly JsonReader[],
-    runs: readonly JsonReader[]): HostPullRequest {
-    const autoMerge: JsonReader | null = pull.readNullableObject(Resources.autoMergeField);
-    const mergeableState: string = pull.readString(Resources.mergeableStateField);
-    return new HostPullRequest(GitHubReads.pullRequestOf(reference, pull, avatar), GitHubReads.reviewersOf(pull, reviews), [], runs.map(GitHubReads.buildOf),
-      !Object.isNull(autoMerge), pull.readNullableString(Resources.bodyField) ?? "", pull.readInteger(Resources.commitsField), [],
-      Object.isNull(autoMerge) ? null : autoMerge.readString(Resources.mergeMethodField),
-      mergeableState === Resources.unknownMergeableState ? null : mergeableState === Resources.dirtyMergeableState);
-  }
-
-  private static reviewersOf(pull: JsonReader, reviews: readonly JsonReader[]): HostReviewer[] {
-    const author: string | null = pull.readNullableObject(Resources.userField)?.readNonBlankString(Resources.loginField) ?? null;
-    const people: Map<string, HostPerson> = new Map<string, HostPerson>();
-    const verdicts: Map<string, string> = new Map<string, string>();
-    for (const review of reviews) {
-      const user: JsonReader | null = review.readNullableObject(Resources.userField);
-      const state: string = review.readString(Resources.stateField);
-      if (Object.isNull(user) || state === Resources.pendingReview)
-        continue;
-      const person: HostPerson = GitHubReads.personOf(user);
-      if (person.login === author)
-        continue;
-      people.set(person.login, person);
-      if (state !== Resources.commentedReview)
-        verdicts.set(person.login, state);
-    }
-    const asked: readonly HostPerson[] = pull.readObjectArray(Resources.requestedReviewersField).map(GitHubReads.personOf);
-    const askedLogins: ReadonlySet<string> = new Set(asked.map(t => t.login));
-    const reviewed: readonly HostReviewer[] = [...people.values()].filter(t => !askedLogins.has(t.login)).map(t => {
-      const state: string | undefined = verdicts.get(t.login);
-      return state === Resources.approvedReview ? new HostReviewer(t, 1, Resources.approvedLabel, false)
-        : state === Resources.changesRequestedReview ? new HostReviewer(t, -1, Resources.changesRequestedLabel, false)
-          : new HostReviewer(t, 0, Resources.commentedLabel, false);
-    });
-    const teams: readonly HostPerson[] = pull.readObjectArray(Resources.requestedTeamsField).map(GitHubReads.teamOf);
-    return [...reviewed, ...[...asked, ...teams].map(t => new HostReviewer(t, 0, Resources.reviewRequestedLabel, false))];
-  }
-
-  private static buildOf(run: JsonReader): HostBuild {
-    const check: HostCheck = GitHubReads.checkOf(run);
-    const startedAt: string | null = run.readNullableString(Resources.startedAtField);
-    const completedAt: string | null = run.readNullableString(Resources.completedAtField);
-    const isFinished: boolean = check.state !== CheckState.Queued && check.state !== CheckState.Running;
-    return new HostBuild(check.name, check.state, check.url, Object.isNull(startedAt) ? null : Date.parse(startedAt),
-      Object.isNull(completedAt) || !isFinished ? null : Date.parse(completedAt));
   }
 
   private static threadsOf(conversation: readonly JsonReader[], reviews: readonly JsonReader[]): HostThread[] {
