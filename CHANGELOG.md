@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.83
+
+- An app's window can approve a GitHub pull request, request changes, merge it or close it. `git-github.readPullRequestActions` answers what the signed-in account may do with it now: whether it may review, merge and close, the ways to merge that the repository and the base branch allow, and each rule that isn't met yet or that the module can't check. `git-github.changePullRequest` then does one of these (#953).
+- `git-github.changePullRequest` takes only a person's click in a window, and no tool offers it to an agent. It reads the pull request again first, and sends nothing when it has another head commit or base branch than the person saw, or when a merge would skip a rule the person didn't agree to skip. It sends the request once and never repeats it; when the answer is lost, it says so (#953).
+- `@noldova/git.hosting.protocol` has the types for both: `PullRequestActions`, `PullRequestActionRequest`, `PullRequestActionAnswer` and `MergeRule`, with the enums `PullRequestAction`, `PullRequestActionOutcome`, `PullRequestBlock`, `MergeMethod` and `MergeRuleKind`. This module's own windows don't show the actions yet (#953).
+
 ## 0.0.82
 
 - Another module's runtime part can ask whether GitHub shows a repository to the account the module reads it with: the service `git-github.references` has a second method, `canReadAsync`. With it, a missing issue can be told apart from one in a repository the account can't read, since `readAsync` answers `null` for both. `readAsync` stays as it was (#978).
