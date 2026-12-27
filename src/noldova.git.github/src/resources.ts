@@ -710,10 +710,7 @@ export class Resources {
   public static readonly longestReconnectWait: number = 300_000;
   public static readonly followLinger: number = 120_000;
   public static readonly closedPlacesInterval: number = 300_000;
-  public static readonly maximumRefusalBytes: number = 65_536;
-  public static readonly maximumReasonLength: number = 200;
   public static readonly pathInReasonPattern: RegExp = /\S*\/\S*/g;
-  public static readonly unprintableInReasonPattern: RegExp = /[\s\p{Cc}\p{Cf}]+/gu;
   public static readonly leftOutOfReason: string = "…";
   public static readonly liveOnLine: string = "Live updates from GitHub: on.";
   public static readonly liveFullLine: string = "Live updates from GitHub: no free place for more pull requests, so the others are read on a timer.";

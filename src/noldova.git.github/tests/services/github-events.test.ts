@@ -130,9 +130,9 @@ describe("GitHubEvents", () => {
     const failing = (error: Error): ReadableStream => new ReadableStream({ start: t => t.error(error) });
 
     assert.deepEqual(await Promise.all([reasonOf(JSON.stringify({ message: "Not enabled\nfor octocat/hello-world, see https://docs.github.com/rest now" })),
-      reasonOf(JSON.stringify({ message: "a".repeat(300) })), reasonOf(null), reasonOf("<html>"), reasonOf(JSON.stringify({ message: 1 })), reasonOf("a".repeat(65_537)),
+      reasonOf(JSON.stringify({ message: "a".repeat(400) })), reasonOf(null), reasonOf("<html>"), reasonOf(JSON.stringify({ message: 1 })), reasonOf("a".repeat(65_537)),
       reasonOf(failing(new TypeError("terminated"))), reasonOf(failing(new DOMException("late", "TimeoutError"))), reasonOf(failing(new DOMException("stopped", "AbortError"))).then(String),
       reasonOf(failing(defect))]),
-      ["HTTP 403, Not enabled for … see … now", `HTTP 403, ${"a".repeat(200)}`, "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "AbortError: stopped", defect]);
+      ["HTTP 403, Not enabled for … see … now", `HTTP 403, ${"a".repeat(300)}`, "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "HTTP 403", "AbortError: stopped", defect]);
   });
 });
