@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.80
+
+- **Amend** turns off by itself once the last commit is no longer the one it was turned on for, such as after a switch of branches or a commit made elsewhere, or once that commit can't be amended any more, such as after a push. The commit's message leaves the field with it; a message the person edited stays (#910).
+- An amend offers the last commit's whole message, as it was written. Before, a body over 64 KiB was cut. A message over 1 MiB isn't offered: the field stays empty and a notice says why (#910).
+- `git.commitMessage` answers a commit's whole message, as `GitCommitMessage` in `@noldova/git.protocol` (#910).
+- After a discard, the banner offers to undo that discard. Before, it could name and undo another operation, made at the same moment by a teammate or another window (#914).
+- `git.discard` answers the `GitJournalEntry` it recorded, or `null` when it recorded none. Before, it always answered `null` (#914).
+- The full diff of a staged rename compares the file with the one it came from. Before, the whole file looked added. One change or chosen lines of it can be unstaged, and the rename stays staged. A rename whose old path isn't UTF-8 still looks added (#934).
+- `GitFileTextsParams` in `@noldova/git.protocol` takes `originalPath`, the old path of a staged rename, as a last, optional parameter (#934).
+- When a cherry-pick or a revert has nothing left to commit, the Conflicts document says so and offers **Skip this commit** in place of the commit, as the Git view does (#945).
+- A shown Azure DevOps link is read once at the start, not twice, when the accounts are known before the sign-in's answer (#936).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.135 instead of 0.0.134 (#951).
+
 ## 0.0.79
 
 - **Commit** ends a merge whose conflicts were all resolved to the branch's own content. Before, the commit card refused it, since nothing was staged, and only **Commit the merge** in the banner ended it (#911).
