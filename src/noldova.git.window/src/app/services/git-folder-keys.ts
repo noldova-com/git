@@ -10,7 +10,7 @@ import { Resources } from "../../resources.ts";
 
 export class GitFolderKeys {
   public static readonly ofWindow: GitFolderKeys = new GitFolderKeys(Resources.caseInsensitivePlatformPattern.test(navigator.userAgent));
-  // Never takes two folders for one, though it can take two spellings of one folder for two: a Mac's volume can tell letter case apart.
+  // Letter case tells folders apart on a Mac too, as its volume can: two spellings of one folder count as two there. On Windows case is still ignored.
   public static readonly exact: GitFolderKeys = GitFolderKeys.exactOn(navigator.userAgent);
   private readonly ignoresCase: boolean;
   private readonly readsBackslash: boolean;
