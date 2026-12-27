@@ -4,10 +4,22 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.84
+
+- The pull request a row shows, the pull request list in the Git panel, and the pull requests and review requests on the workspace page are read again about every 3 minutes, on GitHub and on Azure DevOps. This happens only while they are shown and the window has the focus; what is shown stays until the answer is there. Before, they were read again only when the window took the focus or while a check ran (#977).
+- The pull request lists and the review requests are also read again when GitHub sends an event about one of the repository's pull requests that the window follows. This works only for an account that GitHub has let into its Event Streams preview (#976).
+- When reading the pull request list in the Git panel fails, the rows stay and a row above them says why. For a used-up rate limit of GitHub it says until when, has no **Try again** before that time, and the list reads itself afterwards (#977, #987).
+- The GitHub module reads lists with at most ten requests at a time for each account, and what the person asked for goes first. After GitHub refused a request for a rate limit, the module sends no more of the reads that limit holds until the time GitHub names, or for a minute when it names none (#987).
+- The workspace page reads a repository's pull request list once, however many of its folders it shows (#977).
+- After a search for review requests, other reads ask GitHub again. Before, the module took the search's small limit for the account's own and could answer from what it had kept for up to a minute, so a pull request that was just merged could still show as open (#990).
+- `IGitPullRequests` in `@noldova/git.window` has a new optional method `changesOf`, and `refresh`, `refreshBranch` and `refreshReviews` a new optional argument `isQuiet`. A host without them works as before (#976, #977).
+- `CheckPoll.follow` in `@noldova/git.window` also reads about every 3 minutes while no check runs, and has a new optional argument `isLive` that leaves these reads out (#977).
+- `RepositoryQuery` in `@noldova/git.hosting.protocol` has a new optional field `isQuiet`, written only when it is true (#987).
+
 ## 0.0.83
 
 - An app's window can approve a GitHub pull request, request changes, merge it or close it. `git-github.readPullRequestActions` answers what the signed-in account may do with it now: whether it may review, merge and close, the ways to merge that the repository and the base branch allow, and each rule that isn't met yet or that the module can't check. `git-github.changePullRequest` then does one of these (#953).
-- `git-github.changePullRequest` takes only a person's click in a window, and no tool offers it to an agent. It reads the pull request again first, and sends nothing when it has another head commit or base branch than the person saw, or when a merge would skip a rule the person didn't agree to skip. It sends the request once and never repeats it; when the answer is lost, it says so (#953).
+- `git-github.changePullRequest` takes requests only from the app's window, and no tool offers it to an agent. It reads the pull request again first, and sends nothing when it has another head commit or base branch than the person saw, or when a merge would skip a rule the person didn't agree to skip. It sends the request once and never repeats it; when the answer is lost, it says so (#953).
 - `@noldova/git.hosting.protocol` has the types for both: `PullRequestActions`, `PullRequestActionRequest`, `PullRequestActionAnswer` and `MergeRule`, with the enums `PullRequestAction`, `PullRequestActionOutcome`, `PullRequestBlock`, `MergeMethod` and `MergeRuleKind`. This module's own windows don't show the actions yet (#953).
 
 ## 0.0.82
