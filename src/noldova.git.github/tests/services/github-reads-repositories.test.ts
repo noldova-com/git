@@ -31,7 +31,7 @@ class Rig {
 
   public constructor(token: string | null = "gho_token") {
     this.signIn = new FakeToken(token);
-    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
+    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()), new FakeModuleLog());
   }
 }
 

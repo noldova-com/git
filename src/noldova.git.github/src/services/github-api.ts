@@ -20,6 +20,7 @@ import { RateLimitWindow } from "../models/rate-limit-window.ts";
 import { Resources } from "../resources.ts";
 import type { Fetcher } from "../types/fetcher.ts";
 import { AnswerText } from "./answer-text.ts";
+import { PartReader } from "./part-reader.ts";
 
 export class GitHubApi {
   private readonly fetcher: Fetcher;
@@ -149,8 +150,10 @@ export class GitHubApi {
       return read();
     }
     catch (error) {
-      if (error instanceof SyntaxError || error instanceof JsonException || error instanceof HostingProtocolException)
-        throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
+      if (error instanceof SyntaxError || error instanceof JsonException || error instanceof HostingProtocolException) {
+        const field: string | null = PartReader.fieldOf(error);
+        throw GitHubApi.failure(FailureCode.Unavailable, Object.isNull(field) ? Resources.unreadableAnswerMessage : Resources.formatUnreadableAnswer(field));
+      }
       throw error;
     }
   }

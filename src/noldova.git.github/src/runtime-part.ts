@@ -67,7 +67,7 @@ export class RuntimePart implements IRuntimePart {
     const live: LivePullRequests = new LivePullRequests(new GitHubEvents(fetcher), api, accounts, references, context.log,
       (connection, window, t) => pullRequestsChanged.publishTo(connection, window, t.toJson()),
       (connection, window, t) => livePullRequestsChanged.publishTo(connection, window, t.toJson()));
-    const reads = new GitHubReads(api, accounts, avatars);
+    const reads = new GitHubReads(api, accounts, avatars, context.log);
     const batch = new GitHubPullRequestBatch(api, accounts);
     const logs = new GitHubStepLogs(fetcher, api, accounts);
     const runActions = new GitHubRunActions(api, accounts);

@@ -119,7 +119,7 @@ class Rig {
 
   public constructor(token: string | null = "gho_token") {
     this.signIn = new FakeToken(token);
-    this.reads = new GitHubReads(this.api, this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
+    this.reads = new GitHubReads(this.api, this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()), new FakeModuleLog());
   }
 }
 
@@ -648,7 +648,7 @@ describe("GitHubReads", () => {
         resolve(url.includes("/four/") ? FakeGitHub.json([]) : url.includes("per_page=21") ? FakeGitHub.json(pulls) : FakeGitHub.json({}, 404));
       });
     }));
-    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()));
+    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()), new FakeModuleLog());
     const lists = Promise.all(["one", "two", "three"].map(t => reads.readPullRequestsAsync(new RepositoryQuery("github.com", `octocat/${t}`), signal)));
     const settle = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
@@ -682,7 +682,7 @@ describe("GitHubReads", () => {
     const api = new GitHubApi((url: string) => new Promise<Response>(resolve => {
       out.push(() => resolve(url.includes("per_page=21") ? FakeGitHub.json(Array.from({ length: 5 }, (_t, index) => ({ ...pull, number: index + 1 }))) : FakeGitHub.json({}, 404)));
     }));
-    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()));
+    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()), new FakeModuleLog());
     const readAsync = async (name: string, isQuiet: boolean): Promise<void> => {
       await reads.readPullRequestsAsync(new RepositoryQuery("github.com", `octocat/${name}`, undefined, isQuiet), signal);
       finished.push(name);
@@ -992,13 +992,13 @@ describe("GitHubReads", () => {
   it("merges every signed-in account's review requests for the repository, each naming its account, and drops an account that signs out meanwhile", async () => {
     const github = new FakeGitHub();
     const tokens = new TwoAccounts();
-    const reads = new GitHubReads(new GitHubApi(github.fetch), tokens, new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const reads = new GitHubReads(new GitHubApi(github.fetch), tokens, new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog());
     github.answer(reviewSearch([reviewItem("octocat/hello-world", 7, "Tidy the README", "2026-11-18T08:00:00Z")]),
       reviewSearch([reviewItem("octocat/hello-world", 9, "Speed up the build", "2026-11-21T10:00:00Z"), reviewItem("octocat/spoon-knife", 3, "Fork", created)], 3));
     const query = new RepositoryQuery("github.com", "octocat/hello-world");
 
     const merged = await reads.readReviewRequestsAsync(query, signal);
-    const later = new GitHubReads(new GitHubApi(github.fetch), tokens, new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const later = new GitHubReads(new GitHubApi(github.fetch), tokens, new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog());
     github.answer(reviewSearch([reviewItem("octocat/hello-world", 7, "Tidy the README", "2026-11-18T08:00:00Z")]));
     const release = github.hold();
     const reading = later.readReviewRequestsAsync(query, signal);
@@ -1022,7 +1022,7 @@ describe("GitHubReads", () => {
 
   it("keeps the newest rows up to the list's limit when the accounts' review requests together pass it", async () => {
     const github = new FakeGitHub();
-    const reads = new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const reads = new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog());
     const half = HostReviewRequestList.maximumRows;
     const items = (from: number): Readonly<Record<string, unknown>>[] => Array.from({ length: half }, (_, index) =>
       reviewItem("octocat/hello-world", from + index, `Change ${from + index}`, new Date(Date.parse(created) + (from + index) * 60_000).toISOString()));
@@ -1036,7 +1036,7 @@ describe("GitHubReads", () => {
   it("merges the searches that answered, saying there may be more, when another account's search fails, and fails only when every search fails", async () => {
     const github = new FakeGitHub();
     const query = new RepositoryQuery("github.com", "octocat/hello-world");
-    const readsOf = (): GitHubReads => new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const readsOf = (): GitHubReads => new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog());
     github.answer(FakeGitHub.json({ message: "Server Error" }, 500), reviewSearch([reviewItem("octocat/hello-world", 9, "Speed up the build", created)]),
       FakeGitHub.json({ message: "Server Error" }, 500), FakeGitHub.json({ message: "Server Error" }, 502));
 
@@ -1053,7 +1053,7 @@ describe("GitHubReads", () => {
     const unexpected = new RangeError("Unexpected.");
     github.fail(unexpected);
     github.answer(reviewSearch([]));
-    const reads = new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()));
+    const reads = new GitHubReads(new GitHubApi(github.fetch), new TwoAccounts(), new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog());
 
     await assert.rejects(reads.readReviewRequestsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal), unexpected);
   });

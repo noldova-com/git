@@ -43,7 +43,7 @@ export class PrToolsRig {
     this.token = new FakeToken(token);
     this.served.fake.beStrict();
     this.served.permissions.registerAnswerer("app", this.answerer, new FakeModuleLog());
-    new GitHubTools(new GitHubReads(new GitHubApi(this.github.fetch), this.token, new GitHubAvatars(this.github.fetch, new FakeModuleLog())), this.token, repositories ?? (() => this.repositories))
+    new GitHubTools(new GitHubReads(new GitHubApi(this.github.fetch), this.token, new GitHubAvatars(this.github.fetch, new FakeModuleLog()), new FakeModuleLog()), this.token, repositories ?? (() => this.repositories))
       .publish(this.served.fake);
     this.session = this.served.openSession("chat-1", bindings);
   }

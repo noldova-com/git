@@ -27,7 +27,7 @@ describe("GitHubTools", () => {
     const repositories = new FakeRepositories();
     const served = new ServedTools();
     served.fake.beStrict();
-    const tools = new GitHubTools(new GitHubReads(new GitHubApi(github.fetch), token, new GitHubAvatars(github.fetch, new FakeModuleLog())), token, () => repositories);
+    const tools = new GitHubTools(new GitHubReads(new GitHubApi(github.fetch), token, new GitHubAvatars(github.fetch, new FakeModuleLog()), new FakeModuleLog()), token, () => repositories);
     tools.publish(served.fake);
     const session = served.openSession("chat-1", { "git.folder": "/home/monalisa/hello-world" });
     const offered = session.listTools().map(t => t.name);
