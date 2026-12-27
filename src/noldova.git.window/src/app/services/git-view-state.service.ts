@@ -143,9 +143,10 @@ export class GitViewStateService {
       && (this.amending() ? this.canAmend() : this.staged() > 0 || status.operation?.commitsUnchanged === true);
   });
   // The operation in progress when it is out of conflict with nothing staged, so git makes no commit of it: a rebase goes on, any other is skipped or aborted.
+  // Null while the status is cut short, since a staged or conflicted path can be among those it leaves out.
   public readonly emptied: Signal<GitOperation | null> = computed(() => {
-    const operation: GitOperation | null = this.status()?.operation ?? null;
-    return this.conflicts() > 0 || this.staged() > 0 || operation?.commitsUnchanged === true ? null : operation;
+    const status: GitStatus | null = this.status();
+    return Object.isNull(status) || status.truncated || this.conflicts() > 0 || this.staged() > 0 || status.operation?.commitsUnchanged === true ? null : status.operation;
   });
 
   public constructor() {

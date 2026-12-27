@@ -671,6 +671,17 @@ describe("GitViewComponent", () => {
     expect(shown).toEqual([[text, [false, true, true]], [text, [false, true, true]], ["Nothing is in conflict. Commit the merge when you're ready.", [true, true]]]);
   });
 
+  it.each([OperationKind.CherryPick, OperationKind.Revert, OperationKind.Rebase])("doesn't call a %s emptied while the status is cut short, which can leave out a staged path", async kind => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], null,
+        { operation: new GitOperation(kind, "c".repeat(40), "Do it"), truncated: true }).toJson()
+    });
+    const buttons: readonly HTMLElement[] = view.all(".banner .banner-action");
+
+    expect(buttons.map(t => [t instanceof HTMLButtonElement && !t.disabled, t.classList.contains("nol-button-secondary")])).toEqual([[true, false], [true, true], [true, true]]);
+    expect([view.texts(".banner .muted").filter(t => t.includes("nothing is left")), view.texts(".hint").filter(t => t.includes("Nothing is staged"))]).toEqual([[], []]);
+  });
+
   it("holds Continue and Skip while a write runs", async () => {
     const answers: Readonly<Record<string, JsonValue>> = {
       ...GitFixtures.watching,
