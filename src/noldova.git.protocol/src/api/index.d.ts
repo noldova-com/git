@@ -4448,7 +4448,7 @@ export declare class GitPickParams {
 }
 
 /**
- * The parameters of `git.commitDetail` and `git.commitSignature`: the folder and the commit's full id.
+ * The parameters of `git.commitDetail`, `git.commitMessage` and `git.commitSignature`: the folder and the commit's full id.
  * @example
  * ```ts
  * import { GitCommitDetailParams } from "@noldova/git.protocol";
@@ -4558,6 +4558,70 @@ export declare class GitCommitDetail {
   /**
    * Writes the detail's JSON form, with the fields `id`, `body`, `committer`, `committerEmail`, `committedAt` and `truncated`.
    * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The answer of `git.commitMessage`: a commit's whole message, for a caller that writes it again, such as when it amends the commit.
+ * @example
+ * ```ts
+ * import { GitCommitMessage } from "@noldova/git.protocol";
+ *
+ * export const message: GitCommitMessage = new GitCommitMessage("0123456789abcdef0123456789abcdef01234567", "Fix the view\n\nWhy it changed.");
+ * ```
+ */
+export declare class GitCommitMessage {
+  /**
+   * The commit's full id.
+   */
+  public readonly id: string;
+
+  /**
+   * The whole message, untrusted, with its lines as written and without the line ends after its last line.
+   */
+  public readonly message: string;
+
+  /**
+   * Creates a commit's message.
+   * @param id The commit's full id.
+   * @param message The whole message; without NUL.
+   * @param reader The reader the values came from, whose path an exception names.
+   * @throws {ProtocolFieldException} When a value isn't allowed.
+   * @example
+   * ```ts
+   * import { GitCommitMessage } from "@noldova/git.protocol";
+   *
+   * export const message: GitCommitMessage = new GitCommitMessage("0123456789abcdef0123456789abcdef01234567", "Fix the view");
+   * ```
+   */
+  public constructor(id: string, message: string, reader?: JsonReader);
+
+  /**
+   * Reads a commit's message from JSON.
+   * @param value The JSON value; untrusted.
+   * @param path The value's path in its message, named by an exception.
+   * @returns The commit's message.
+   * @throws {ProtocolFieldException} When a value isn't allowed, or the value has an unknown field.
+   * @example
+   * ```ts
+   * import { GitCommitMessage } from "@noldova/git.protocol";
+   *
+   * export const message: GitCommitMessage = GitCommitMessage.fromJson({ id: "0123456789abcdef0123456789abcdef01234567", message: "Fix the view" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitCommitMessage;
+
+  /**
+   * Writes the commit's message as JSON.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { GitCommitMessage } from "@noldova/git.protocol";
+   *
+   * export const json: JsonObject = new GitCommitMessage("0123456789abcdef0123456789abcdef01234567", "Fix the view").toJson();
+   * ```
    */
   public toJson(): JsonObject;
 }
@@ -4959,6 +5023,12 @@ export declare class GitNames {
    * `git.commitDetail`: reads a commit's message after its subject and its committer as {@link GitCommitDetail}, with {@link GitCommitDetailParams}.
    */
   public static readonly commitDetailMethod: string;
+
+  /**
+   * `git.commitMessage`: reads a commit's whole message as {@link GitCommitMessage}, with {@link GitCommitDetailParams}; a message over 1 MiB fails as
+   * `TooLarge`.
+   */
+  public static readonly commitMessageMethod: string;
 
   /**
    * `git.commitSignature`: checks a commit's signature as {@link GitCommitSignature}, with {@link GitCommitDetailParams}.

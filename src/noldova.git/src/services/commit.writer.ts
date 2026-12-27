@@ -91,8 +91,12 @@ export class CommitWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const gitArguments = new GitArguments([...Resources.commitArguments, ...this.amend ? [Resources.amendOption] : [], Resources.formatMessageOption(this.message)]);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, CommitWriter.LIMITS, signal));
+    const isLong = this.message.length > Resources.messageArgumentLength;
+    const gitArguments = new GitArguments([
+      ...Resources.commitArguments, ...this.amend ? [Resources.amendOption] : [], isLong ? Resources.messageInputOption : Resources.formatMessageOption(this.message)
+    ]);
+    const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, CommitWriter.LIMITS, signal);
+    const result = await this.runner.runAsync(isLong ? run.withInput(Buffer.from(this.message, Resources.utf8Encoding)) : run);
     if (result.exit.code === 0)
       return;
     const output = { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };

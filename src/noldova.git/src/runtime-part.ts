@@ -123,6 +123,7 @@ import { WorktreeService } from "./services/worktree.service.ts";
 import { SharedReads } from "./services/shared-reads.ts";
 import { CommitPathReader } from "./services/commit-path.reader.ts";
 import { CommitDetailReader } from "./services/commit-detail.reader.ts";
+import { CommitMessageReader } from "./services/commit-message.reader.ts";
 import { CommitSignatureReader } from "./services/commit-signature.reader.ts";
 import { CommitSigningReader } from "./services/commit-signing.reader.ts";
 import { RepositoryItemsReader } from "./services/repository-items.reader.ts";
@@ -204,6 +205,7 @@ export class RuntimePart implements IRuntimePart {
     const worktrees = new WorktreesReader(runner);
     const items = new RepositoryItemsReader(runner);
     const details = new CommitDetailReader(runner);
+    const commitMessages = new CommitMessageReader(runner);
     const signatures = new CommitSignatureReader(runner);
     const signings = new CommitSigningReader(runner);
     const hooks = new HooksReader(runner, databases);
@@ -264,6 +266,7 @@ export class RuntimePart implements IRuntimePart {
     register(GitNames.worktreesMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => worktrees.readAsync(folders.top, signal));
     register(GitNames.repositoryItemsMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => items.readAsync(folders.top, signal));
     register(GitNames.commitDetailMethod, t => GitCommitDetailParams.fromJson(t), (folders, params, signal) => details.readAsync(folders.top, params.id, signal));
+    register(GitNames.commitMessageMethod, t => GitCommitDetailParams.fromJson(t), (folders, params, signal) => commitMessages.readAsync(folders.top, params.id, signal));
     register(GitNames.commitSignatureMethod, t => GitCommitDetailParams.fromJson(t), (folders, params, signal) => signatures.readAsync(folders.top, params.id, signal));
     register(GitNames.commitSigningMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => signings.readAsync(folders.top, signal));
     register(GitNames.pullHooksMethod, t => GitFolderParams.fromJson(t),

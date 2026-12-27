@@ -248,6 +248,15 @@ describe("CommitWriter", () => {
       await repository.runGitAsync(["show", "HEAD:a.txt"]), await repository.runGitAsync(["status", "--porcelain=v1"])], [before, "Start, reworded", "amended\n", ""]);
   });
 
+  test("amends with a message too long for a command line on any system, keeping all of it", async () => {
+    const message = `First line\nof the subject\n\n${"A \"quoted\" line of the body.\n".repeat(5_000)}Last line`;
+
+    await (await readAsync()).runAsync(new CommitWriter(runner, hooks, message, true));
+
+    assert.equal((await repository.runGitAsync(["log", "-1", "--format=%B"])).trimEnd(), message);
+    assert.ok(supervisor.requests.some(t => t.arguments.join(" ").endsWith(" commit --quiet --cleanup=whitespace --amend --file=-")));
+  });
+
   test("refuses to amend before the first commit or once the last commit is on the upstream, and allows it while it is ahead or the upstream is gone", async () => {
     const { folders, status } = await readAsync();
     const write = new CommitWriter(runner, hooks, "Amend", true);

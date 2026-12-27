@@ -31,6 +31,7 @@ import {
   GitCommitSignature,
   GitCommitSigning,
   GitCommitDetailParams,
+  GitCommitMessage,
   GitCommitParams,
   GitConflict,
   GitConflictParams,
@@ -163,6 +164,10 @@ export class GitRuntimeClient {
 
   public async commitDetailAsync(folder: string, id: string): Promise<GitCommitDetail> {
     return GitCommitDetail.fromJson(await this.context.requestAsync(GitNames.commitDetailMethod, new GitCommitDetailParams(folder, id).toJson()));
+  }
+
+  public async commitMessageAsync(folder: string, id: string): Promise<GitCommitMessage> {
+    return GitCommitMessage.fromJson(await this.context.requestAsync(GitNames.commitMessageMethod, new GitCommitDetailParams(folder, id).toJson()));
   }
 
   public async commitSignatureAsync(folder: string, id: string): Promise<GitCommitSignature> {

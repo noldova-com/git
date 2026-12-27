@@ -124,6 +124,7 @@ describe("GitNames", () => {
       GitNames.rebasePlanMethod,
       GitNames.rebaseCheckMethod,
       GitNames.rebaseMethod,
+      GitNames.commitMessageMethod,
       GitNames.commitSignatureMethod,
       GitNames.changedEvent
     ], [
@@ -184,6 +185,7 @@ describe("GitNames", () => {
       "git.rebasePlan",
       "git.rebaseCheck",
       "git.rebase",
+      "git.commitMessage",
       "git.commitSignature",
       "git.changed"
     ]);

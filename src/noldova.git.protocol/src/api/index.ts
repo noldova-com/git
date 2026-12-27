@@ -40,6 +40,7 @@ export { GitBranchAtParams } from "../models/git-branch-at-params.ts";
 export { GitPickParams } from "../models/git-pick-params.ts";
 export { GitCommitDetail } from "../models/git-commit-detail.ts";
 export { GitCommitDetailParams } from "../models/git-commit-detail-params.ts";
+export { GitCommitMessage } from "../models/git-commit-message.ts";
 export { GitCommitSignature } from "../models/git-commit-signature.ts";
 export { GitCommitSigning } from "../models/git-commit-signing.ts";
 export { GitCommit } from "../models/git-commit.ts";

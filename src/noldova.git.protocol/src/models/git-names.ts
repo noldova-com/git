@@ -22,6 +22,7 @@ export class GitNames {
   public static readonly worktreesMethod: string = "git.worktrees";
   public static readonly repositoryItemsMethod: string = "git.repositoryItems";
   public static readonly commitDetailMethod: string = "git.commitDetail";
+  public static readonly commitMessageMethod: string = "git.commitMessage";
   public static readonly commitSignatureMethod: string = "git.commitSignature";
   public static readonly commitSigningMethod: string = "git.commitSigning";
   public static readonly stageMethod: string = "git.stage";
