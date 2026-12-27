@@ -727,7 +727,7 @@ describe("LivePullRequests", () => {
     assert.deepEqual([reading.mock.calls.length, linesOf(setup.log)], [1, [on]]);
   });
 
-  it.each([["ends", false], ["is gone", true]])("makes no new subscription when the one of a closed pull request %s, has its views read it, and follows it again once it is reopened",
+  it.each([["ends", false], ["is gone", true]])("makes no new subscription when the one of a closed pull request %s, has its views read it, and follows it again once it is reopened while they show it",
     async (_name, isGone) => {
       const setup = new LiveSetup();
       setup.follow([1]);
@@ -740,12 +740,10 @@ describe("LivePullRequests", () => {
         await setup.github.endAsync("s1");
       } else
         await setup.github.sendAsync("s1", "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\",\"reason\":\"deleted\"}\n\n");
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(400_000);
       const closed = [setup.github.count("create"), setup.changed.splice(0), setup.lives.splice(0)];
-      setup.follow([]);
       setup.github.states.clear();
-      setup.follow([1]);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(300_000);
       const live = setup.follow([1]);
       setup.live.dispose();
 

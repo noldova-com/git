@@ -114,7 +114,8 @@ export class LivePullRequest {
         }
         if (this.isLost && await this.isClosedAsync(signal)) {
           this.changed(this.pullRequest, Resources.eventTellDelay);
-          break;
+          this.leavePlace();
+          await this.reopenedAsync(signal);
         }
         if (retryAfter > 0)
           this.leavePlace();
@@ -152,6 +153,12 @@ export class LivePullRequest {
     this.subscriptions?.giveBack(this.pullRequest.address);
     clearTimeout(this.lapse);
     this.live = false;
+  }
+
+  private async reopenedAsync(signal: AbortSignal): Promise<void> {
+    do
+      await timers.setTimeout(Resources.closedPlacesInterval, undefined, { signal });
+    while (await this.isClosedAsync(signal));
   }
 
   private leavePlace(): void {
