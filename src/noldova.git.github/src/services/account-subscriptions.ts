@@ -26,7 +26,6 @@ export class AccountSubscriptions {
   private readonly events: GitHubEvents;
   private readonly token: string;
   private readonly failed: (error: unknown) => void;
-  private readonly state: LiveState;
   private readonly known: Map<string, EventSubscription> = new Map();
   private readonly made: Set<string> = new Set();
   private readonly extras: Set<string> = new Set();
@@ -37,10 +36,13 @@ export class AccountSubscriptions {
   private readAt: number | null = null;
   private createdAt: number = 0;
   private refused: EventsRefusal = EventsRefusal.Unavailable;
+  private refusedReason: string | null = null;
   private refusedUntil: number = 0;
   private openedRefusedUntil: number = 0;
   private failures: number = 0;
   private readonly queue: StepQueue = new StepQueue();
+
+  public readonly state: LiveState;
 
   public constructor(events: GitHubEvents, token: string, failed: (error: unknown) => void, state: LiveState) {
     this.events = events;
@@ -100,7 +102,7 @@ export class AccountSubscriptions {
     const now: number = Date.now();
     const refusedUntil: number = isOpened() ? this.openedRefusedUntil : this.refusedUntil;
     if (now < refusedUntil)
-      throw new EventsRefusedException(this.refused, refusedUntil - now);
+      throw new EventsRefusedException(this.refused, refusedUntil - now, this.refusedReason);
     let made: EventSubscription | null;
     try {
       made = await this.finishAsync(this.makeAsync(address, signal, isOpened));
@@ -113,27 +115,18 @@ export class AccountSubscriptions {
     if (Object.isNull(made))
       throw this.refuse(EventsRefusal.Full, Resources.eventsFullWait, isOpened(), null);
     this.failures = 0;
-    if (!this.state.isSaid || this.hasPlace(false))
-      this.state.say(Resources.liveOnLine);
     return made;
   }
 
   private refuse(refusal: EventsRefusal, retryAfter: number | null, isForOpened: boolean, reason: string | null): EventsRefusedException {
-    this.sayRefused(refusal, reason);
     this.failures++;
     const wait: number = Math.max(retryAfter ?? 0, ReconnectWait.after(this.failures));
     this.refused = refusal;
+    this.refusedReason = reason;
     this.refusedUntil = Date.now() + wait;
     if (isForOpened)
       this.openedRefusedUntil = this.refusedUntil;
-    return new EventsRefusedException(refusal, wait);
-  }
-
-  private sayRefused(refusal: EventsRefusal, reason: string | null): void {
-    if (refusal === EventsRefusal.Full)
-      this.state.say(Resources.liveFullLine);
-    else if (refusal !== EventsRefusal.SignedOut)
-      this.state.say(Object.isNull(reason) ? Resources.liveUnansweredLine : Resources.formatLiveRefused(reason));
+    return new EventsRefusedException(refusal, wait, reason);
   }
 
   private async makeAsync(address: string, signal: AbortSignal, isOpened: () => boolean): Promise<EventSubscription | null> {

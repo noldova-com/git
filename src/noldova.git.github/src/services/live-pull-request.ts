@@ -30,7 +30,7 @@ export class LivePullRequest {
   private readonly liveChanged: () => void;
   private readonly placeChanged: () => void;
   private readonly isOpened: () => boolean;
-  private readonly isClosedAsync: (signal: AbortSignal) => Promise<boolean>;
+  private readonly isClosedAsync: (signal: AbortSignal) => Promise<boolean | null>;
   private readonly stopped: AbortController = new AbortController();
   private token: string | null = null;
   private subscriptions: AccountSubscriptions | null = null;
@@ -47,7 +47,7 @@ export class LivePullRequest {
 
   public constructor(pullRequest: FollowedPullRequest, events: GitHubEvents, tokens: IGitHubTokens, subscriptionsOf: (token: string) => AccountSubscriptions,
     changed: (pullRequest: FollowedPullRequest, delay: number) => void, liveChanged: () => void, placeChanged: () => void,
-    isOpened: () => boolean, isClosedAsync: (signal: AbortSignal) => Promise<boolean>) {
+    isOpened: () => boolean, isClosedAsync: (signal: AbortSignal) => Promise<boolean | null>) {
     this.pullRequest = pullRequest;
     this.events = events;
     this.tokens = tokens;
@@ -108,11 +108,13 @@ export class LivePullRequest {
             await this.tokens.refusedAsync(token);
             break;
           }
+          if (!this.isLost)
+            this.subscriptionsOf(token).state.refuse(this.pullRequest.address, error);
           failures++;
           retryAfter = error.retryAfter ?? 0;
           this.full = error.refusal === EventsRefusal.Full;
         }
-        if (this.isLost && await this.isClosedAsync(signal)) {
+        if (this.isLost && await this.isSurelyClosedAsync(signal)) {
           this.changed(this.pullRequest, Resources.eventTellDelay);
           this.leavePlace();
           await this.reopenedAsync(signal);
@@ -151,6 +153,7 @@ export class LivePullRequest {
   public stop(): void {
     this.stopped.abort();
     this.subscriptions?.giveBack(this.pullRequest.address);
+    this.subscriptions?.state.leave(this.pullRequest.address);
     clearTimeout(this.lapse);
     this.live = false;
   }
@@ -158,7 +161,16 @@ export class LivePullRequest {
   private async reopenedAsync(signal: AbortSignal): Promise<void> {
     do
       await timers.setTimeout(Resources.closedPlacesInterval, undefined, { signal });
-    while (await this.isClosedAsync(signal));
+    while (await this.isClosedAsync(signal) !== false);
+  }
+
+  private async isSurelyClosedAsync(signal: AbortSignal): Promise<boolean> {
+    let isClosed: boolean | null = await this.isClosedAsync(signal);
+    for (let failures: number = 1; Object.isNull(isClosed); failures++) {
+      await timers.setTimeout(ReconnectWait.after(failures), undefined, { signal });
+      isClosed = await this.isClosedAsync(signal);
+    }
+    return isClosed;
   }
 
   private leavePlace(): void {
@@ -179,6 +191,7 @@ export class LivePullRequest {
     try {
       const stream: ReadableStream<Uint8Array> = await this.openAsync(token, subscriptions, subscription, either);
       openedAt = Date.now();
+      subscriptions.state.opened(this.pullRequest.address);
       this.connected();
       for await (const event of EventStreamReader.readAsync(stream, either, () => void watch.refresh())) {
         if (event.name === Resources.streamEndEvent) {

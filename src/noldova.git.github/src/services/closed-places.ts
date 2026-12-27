@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { type HostItem, type HostReference, HostReferenceList, ReferenceState } from "@noldova/git.hosting.protocol";
+import { type HostItem, HostReferenceList, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import type { FollowedPullRequest } from "../models/followed-pull-request.ts";
 import { Resources } from "../resources.ts";
@@ -43,8 +43,8 @@ export class ClosedPlaces {
     clearTimeout(this.timer);
   }
 
-  public async isClosedAsync(pullRequest: FollowedPullRequest, signal: AbortSignal): Promise<boolean> {
-    return (await this.readClosedAsync([pullRequest], signal)).has(pullRequest.key);
+  public async isClosedAsync(pullRequest: FollowedPullRequest, signal: AbortSignal): Promise<boolean | null> {
+    return (await this.readAsync([pullRequest], signal)).get(pullRequest.key) ?? null;
   }
 
   private wait(): ReturnType<typeof setTimeout> {
@@ -71,7 +71,8 @@ export class ClosedPlaces {
       else
         this.noted.delete(pullRequest.key);
     }
-    const closed: ReadonlySet<string> = left.length > 0 ? await this.readClosedAsync(left, this.stopped.signal) : new Set();
+    const states: ReadonlyMap<string, boolean> = left.length > 0 ? await this.readAsync(left, this.stopped.signal) : new Map();
+    const closed: ReadonlySet<string> = new Set([...states].filter(([, isClosed]) => isClosed).map(([key]) => key));
     for (const pullRequest of left.filter(t => closed.has(t.key) && this.closedBefore.has(t.key) && !this.isFollowed(t.key))) {
       for (const account of this.accounts.values())
         account.giveBackMade(pullRequest.address);
@@ -79,16 +80,20 @@ export class ClosedPlaces {
     this.closedBefore = closed;
   }
 
-  private async readClosedAsync(pullRequests: readonly FollowedPullRequest[], signal: AbortSignal): Promise<ReadonlySet<string>> {
+  private async readAsync(pullRequests: readonly FollowedPullRequest[], signal: AbortSignal): Promise<ReadonlyMap<string, boolean>> {
     try {
       const { items } = await this.references.readAsync(new HostReferenceList(pullRequests.map(t => t.reference)), signal);
-      const closed: ReadonlySet<HostReference> = new Set(items.filter(t => ClosedPlaces.isClosed(t)).map(t => t.reference));
-      return new Set(pullRequests.filter(t => closed.has(t.reference)).map(t => t.key));
+      const states: Map<string, boolean> = new Map();
+      for (const pullRequest of pullRequests) {
+        for (const item of items.filter(t => t.reference === pullRequest.reference))
+          states.set(pullRequest.key, ClosedPlaces.isClosed(item));
+      }
+      return states;
     }
     catch (error) {
       if (!(error instanceof MethodFailureException))
         throw error;
-      return new Set();
+      return new Map();
     }
   }
 

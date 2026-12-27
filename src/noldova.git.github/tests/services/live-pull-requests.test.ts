@@ -712,6 +712,43 @@ describe("LivePullRequests", () => {
       [0, 1, 4, [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
 
+  it("logs a refused stream with GitHub's words, and that it is on again once the stream opens", async () => {
+    const setup = new LiveSetup();
+    setup.github.refuse("open", 403, {}, "Streams are paused.");
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const refused: readonly string[] = [...linesOf(setup.log)];
+    await vi.advanceTimersByTimeAsync(86_400_000);
+    setup.live.dispose();
+
+    assert.deepEqual([refused, linesOf(setup.log).slice(1)],
+      [["Live updates from GitHub: refused, so pull requests are read on a timer. GitHub's answer: HTTP 403, Streams are paused."], [on]]);
+  });
+
+  it("makes no new subscription for a closed pull request while its state can't be read, neither at first nor later, but does for an open one", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1, 2]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    setup.clear();
+    setup.github.states.set(1, "MERGED");
+    setup.github.failing.add("read");
+    setup.github.subscriptions.length = 0;
+    for (const id of ["s1", "s2"])
+      await setup.github.sendAsync(id, "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\",\"reason\":\"deleted\"}\n\n");
+    await vi.advanceTimersByTimeAsync(5_000);
+    const unread: number = setup.github.count("create");
+    setup.github.failing.clear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const known: readonly string[] = setup.github.requests.filter(t => t.startsWith("create"));
+    setup.github.failing.add("read");
+    await vi.advanceTimersByTimeAsync(300_000);
+    setup.github.failing.clear();
+    await vi.advanceTimersByTimeAsync(300_000);
+    setup.live.dispose();
+
+    assert.deepEqual([unread, known, setup.github.count("create"), linesOf(setup.log)], [0, ["create octocat/hello-world/pull/2"], 1, [on]]);
+  });
+
   it("checks nothing any more once it stopped, also while it reads", async () => {
     const setup = new LiveSetup();
     setup.follow([1]);

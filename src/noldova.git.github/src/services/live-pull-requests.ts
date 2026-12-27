@@ -53,7 +53,7 @@ export class LivePullRequests {
     this.log = log;
     this.publishChanged = publishChanged;
     this.publishLive = publishLive;
-    this.closedPlaces = new ClosedPlaces(references, this.accounts, t => this.entries.has(t), t => this.log.write(Resources.formatLiveBroken(String(t))));
+    this.closedPlaces = new ClosedPlaces(references, this.accounts, t => this.isShown(t), t => this.log.write(Resources.formatLiveBroken(String(t))));
   }
 
   public follow(connection: number, window: number | null, follow: PullRequestFollow): HostReferenceList {
@@ -254,6 +254,10 @@ export class LivePullRequests {
       if (references.references.length > 0)
         this.publishChanged(window.connection, window.window, references);
     }
+  }
+
+  private isShown(key: string): boolean {
+    return this.entries.has(key) || [...this.followers.values()].some(t => t.references.has(key));
   }
 
   private isAway(key: string): boolean {

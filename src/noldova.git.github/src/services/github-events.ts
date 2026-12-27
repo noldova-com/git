@@ -90,7 +90,7 @@ export class GitHubEvents {
     try {
       const text: string | null = await AnswerText.readAsync(response, Resources.maximumRefusalBytes);
       const message: string = JsonReader.parse(text ?? "").readNonBlankString(Resources.messageField);
-      const shown: string = message.replaceAll(Resources.controlCharacterPattern, " ").replaceAll(Resources.pathInReasonPattern, Resources.leftOutOfReason);
+      const shown: string = message.replaceAll(Resources.controlCharacterPattern, " ").replaceAll(Resources.nameInReasonPattern, Resources.leftOutOfReason);
       return `${status}, ${shown.trim().slice(0, Resources.maximumReasonLength)}`;
     }
     catch (error) {

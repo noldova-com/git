@@ -396,33 +396,14 @@ describe("AccountSubscriptions", () => {
     assert.deepEqual([again, holds, account.deletions, account.github.subscriptions.length], ["s1", [true, false], ["delete s1"], 1]);
   });
 
-  it("says once that it follows, that the places are used up, that GitHub refuses and why, and that GitHub doesn't answer", async () => {
-    const account = new FullAccount(74);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 1);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 2);
-    await SubscriptionTaking.openedAsync(account.subscriptions, 3);
-    await vi.advanceTimersByTimeAsync(600_000);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 2);
-    account.github.subscriptions.splice(0, 10);
-    await vi.advanceTimersByTimeAsync(600_000);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 2);
-    await vi.advanceTimersByTimeAsync(1_000);
+  it("gives GitHub's reason with a refusal, also to the pull requests that ask while the account waits", async () => {
+    const account = new FullAccount(0);
     account.github.refuse("create", 403, {}, "Event subscriptions are not enabled for this account.");
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
-    await vi.advanceTimersByTimeAsync(86_400_000);
-    vi.spyOn(account.events, "listAsync").mockRejectedValueOnce(new EventsRefusedException(EventsRefusal.Unavailable));
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
-    await vi.advanceTimersByTimeAsync(86_400_000);
-    account.github.refuse("list", 401);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
-    await vi.advanceTimersByTimeAsync(86_400_000);
-    await SubscriptionTaking.outcomeAsync(account.subscriptions, 4);
+    const reasons: unknown[] = [];
+    for (const number of [1, 2])
+      reasons.push(await account.subscriptions.takeAsync(SubscriptionTaking.addressOf(number), signal, () => false)
+        .catch((t: unknown) => t instanceof EventsRefusedException ? t.reason : t));
 
-    assert.deepEqual(account.lines, ["Live updates from GitHub: on.",
-      "Live updates from GitHub: no free place for more pull requests, so the others are read on a timer.",
-      "Live updates from GitHub: on.",
-      "Live updates from GitHub: refused, so pull requests are read on a timer. GitHub's answer: HTTP 403, Event subscriptions are not enabled for this account.",
-      "Live updates from GitHub: GitHub didn't answer, so pull requests are read on a timer.",
-      "Live updates from GitHub: on."]);
+    assert.deepEqual([reasons, account.lines], [Array(2).fill("HTTP 403, Event subscriptions are not enabled for this account."), []]);
   });
 });
