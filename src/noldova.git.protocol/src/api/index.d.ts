@@ -1772,26 +1772,31 @@ export declare abstract class GitRepositories {
   /**
    * Reads the messages of the commits a push brought to a remote branch, such as to find the issues they name: those the commit reaches and no other
    * remote branch of the repository does, newest first, at most 100.
+   * With `previous`, the commit the branch was at before the push, it leaves out what the branch had already, and a commit the push only copied, such as
+   * in a force push after a rebase: one with the author, the author's time and the whole message of a commit the branch lost, among the newest 100 it lost.
    * It reads what the repository already knows of its remotes and asks no host, so a commit that is on another remote branch too, such as after a merge, is left out.
    * @param folder The folder; absolute, at most 4096 characters, untrusted.
    * @param remote The remote's name, such as `origin`.
    * @param branch The branch's name on that remote, without the remote's name.
    * @param commit The pushed commit, as a full object id.
    * @param signal Stops the read, which then rejects with the signal's reason.
+   * @param previous The commit the remote branch was at before the push, as a full object id, such as from the branch's log; `null` or left out for a
+   * push that made the branch, or to read all the branch has of its own.
    * @returns The whole messages, untrusted, with their line ends as written, past 1 MiB of them without the rest; or `null` when the repository
-   * doesn't hold the commit, such as after git cleaned it up or in a partial clone, for which no host is asked.
+   * doesn't hold the commit or the previous one, such as after git cleaned it up or in a partial clone, for which no host is asked.
    * @throws {MethodFailureException} As {@link readStatusAsync} does; a commit that isn't a full object id, or a remote or branch that isn't a plain
    * name, such as a pattern, is refused as `InvalidParams`.
    * @example
    * ```ts
    * import type { GitRepositories } from "@noldova/git.protocol";
    *
-   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string): Promise<readonly string[] | null> {
-   *   return repositories.readPushedMessagesAsync(folder, "origin", branch, commit, new AbortController().signal);
+   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string, previous: string | null): Promise<readonly string[] | null> {
+   *   return repositories.readPushedMessagesAsync(folder, "origin", branch, commit, new AbortController().signal, previous);
    * }
    * ```
    */
-  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
+  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal,
+    previous?: string | null): Promise<readonly string[] | null>;
 }
 
 /**

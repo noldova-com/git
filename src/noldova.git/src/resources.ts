@@ -694,6 +694,9 @@ export class Resources {
   // commit where newer versions list it last, after a question mark.
   public static readonly pushedCommitsArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=print", Resources.formatMaxCount(Resources.pushedMessagesLimit)];
   public static readonly pushedMessagesArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%B%x00"];
+  public static readonly pushedAuthorsArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%at %an <%ae>"];
+  public static readonly givenCommitsArgument: string = "--no-walk=unsorted";
+  public static readonly authorsTooLong: string = "The authors of the commits are too long to compare.";
   public static readonly missingObjectPattern: RegExp = /^\?.*$/mu;
   public static readonly heldCommitArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=allow-any", "--ignore-missing", "--no-walk", "--stdin"];
   public static readonly pushedMessageEnd: string = "\0\n";
@@ -1486,6 +1489,10 @@ export class Resources {
 
   public static formatMissingObjects(objects: string): string {
     return `missing objects: ${objects}`;
+  }
+
+  public static formatExcludedRevision(commit: string): string {
+    return `^${commit}`;
   }
 
   public static formatOtherRemoteBranches(remote: string, branch: string): readonly string[] {
