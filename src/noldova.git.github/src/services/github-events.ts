@@ -108,9 +108,10 @@ export class GitHubEvents {
       return new EventsRefusedException(EventsRefusal.Missing, Resources.eventsMissingWait, reason);
     if (response.status === Resources.unprocessableStatus)
       return new EventsRefusedException(EventsRefusal.Full, Resources.eventsFullWait, reason);
-    if (response.status === Resources.forbiddenStatus && !GitHubApi.isRateLimited(response))
+    const isLimited: boolean = GitHubApi.isRateLimited(response) || response.status === Resources.forbiddenStatus && Resources.rateLimitedPattern.test(reason);
+    if (response.status === Resources.forbiddenStatus && !isLimited)
       return new EventsRefusedException(EventsRefusal.NotEnabled, Resources.eventsNotEnabledWait, reason);
-    const until: number | null = GitHubApi.isRateLimited(response) ? GitHubApi.limitedUntilOf(response) : GitHubApi.retryAtOf(response);
+    const until: number | null = isLimited ? GitHubApi.limitedUntilOf(response) ?? Date.now() + Resources.rateLimitedWait : GitHubApi.retryAtOf(response);
     return new EventsRefusedException(EventsRefusal.Unavailable, Object.isNull(until) ? null : Math.max(0, until - Date.now()), reason);
   }
 }

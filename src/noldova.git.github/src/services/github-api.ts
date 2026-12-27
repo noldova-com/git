@@ -10,8 +10,9 @@ import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { HostingNames, HostingProtocolException } from "@noldova/git.hosting.protocol";
+import { HostingProtocolException } from "@noldova/git.hosting.protocol";
 
+import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.exception.ts";
 import { GitHubUnreachableException } from "../exceptions/github-unreachable.exception.ts";
 import { CachedAnswer } from "../models/cached-answer.ts";
 import { GraphAnswer } from "../models/graph-answer.ts";
@@ -26,6 +27,7 @@ export class GitHubApi {
   private readonly limits: Map<string, RateLimitWindow> = new Map();
   private readonly graphLimits: Map<string, RateLimitWindow> = new Map();
   private readonly refusals: Map<string, number> = new Map();
+  private readonly sharedRefusals: Map<string, number> = new Map();
   private readonly outdated: Map<string, number> = new Map();
 
   public constructor(fetcher: Fetcher) {
@@ -44,20 +46,8 @@ export class GitHubApi {
     const isNearLimit: boolean = this.limits.get(token)?.isNearAt(now, Resources.nearLimitFloor) ?? false;
     if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && cached.readAt > this.outdatedAt(url)))
       return this.reuse(url, cached, cached.readAt, token);
-    if (path.startsWith(Resources.searchPath))
-      return await this.readAsync(url, token, cached, now, signal);
-    const refusedUntil: number = this.refusals.get(token) ?? 0;
-    if (now < refusedUntil)
-      throw GitHubApi.rateLimited(refusedUntil);
-    try {
-      return await this.readAsync(url, token, cached, now, signal);
-    }
-    catch (error) {
-      const until: number | null = GitHubApi.rateLimitedUntilOf(error);
-      if (!Object.isNull(until))
-        this.refusals.set(token, until);
-      throw error;
-    }
+    const isSearch: boolean = path.startsWith(Resources.searchPath);
+    return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal));
   }
 
   public getNowAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
@@ -74,7 +64,7 @@ export class GitHubApi {
     if (!isMoved && !GitHubApi.isRateLimited(response))
       return response;
     await GitHubApi.dropBodyAsync(response);
-    throw isMoved ? GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage) : GitHubApi.rateLimited(GitHubApi.limitedUntilOf(response));
+    throw isMoved ? GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage) : GitHubApi.rateLimited(response);
   }
 
   public async postAsync(host: string, path: string, token: string, body: Readonly<Record<string, string | boolean>>, signal: AbortSignal): Promise<JsonReader> {
@@ -125,19 +115,8 @@ export class GitHubApi {
     return this.graphLimits.get(token)?.isNearAt(Date.now(), Resources.nearLimitFloor) ?? false;
   }
 
-  public async queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal, host: string = Resources.host): Promise<JsonReader> {
-    const response: Response = await this.fetchAsync(Resources.formatGraphUrl(host), {
-      method: Resources.postMethod,
-      headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
-      body: JSON.stringify({ query, variables })
-    }, signal);
-    GitHubApi.noteLimit(this.graphLimits, token, response);
-    const until: number | null = GitHubApi.retryAtOf(response) ?? GitHubApi.resetAtOf(response);
-    const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
-    const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
-    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
-      throw GitHubApi.rateLimited(until);
-    return answer;
+  public queryAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal, host: string = Resources.host): Promise<JsonReader> {
+    return this.unlessRefusedAsync(token, null, () => this.askGraphAsync(token, query, variables, signal, host));
   }
 
   public keepOnly(isHeld: (token: string) => boolean): void {
@@ -145,7 +124,7 @@ export class GitHubApi {
       if (!isHeld(token))
         this.answers.delete(token);
     }
-    for (const limits of [this.limits, this.graphLimits, this.refusals]) {
+    for (const limits of [this.limits, this.graphLimits, this.refusals, this.sharedRefusals]) {
       for (const token of [...limits.keys()]) {
         if (!isHeld(token))
           limits.delete(token);
@@ -174,6 +153,39 @@ export class GitHubApi {
         throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
       throw error;
     }
+  }
+
+  private async unlessRefusedAsync<T>(token: string, own: Map<string, number> | null, askAsync: () => Promise<T>): Promise<T> {
+    const sharedUntil: number = this.sharedRefusals.get(token) ?? 0;
+    const until: number = Math.max(sharedUntil, own?.get(token) ?? 0);
+    if (Date.now() < until)
+      throw new GitHubRateLimitedException(until, until === sharedUntil);
+    try {
+      return await askAsync();
+    }
+    catch (error) {
+      if (error instanceof GitHubRateLimitedException)
+        (error.isShared ? this.sharedRefusals : own)?.set(token, error.until);
+      throw error;
+    }
+  }
+
+  private async askGraphAsync(token: string, query: string, variables: JsonObject, signal: AbortSignal, host: string): Promise<JsonReader> {
+    const response: Response = await this.fetchAsync(Resources.formatGraphUrl(host), {
+      method: Resources.postMethod,
+      headers: { ...GitHubApi.headersOf(token), [Resources.contentTypeHeader]: Resources.jsonType },
+      body: JSON.stringify({ query, variables })
+    }, signal);
+    GitHubApi.noteLimit(this.graphLimits, token, response);
+    const retryAt: number | null = GitHubApi.retryAtOf(response);
+    const resetAt: number | null = GitHubApi.resetAtOf(response);
+    const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
+    const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
+    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
+      throw new GitHubRateLimitedException(retryAt ?? resetAt, false);
+    if (GitHubApi.read(() => GraphAnswer.isSecondaryLimited(answer)))
+      throw new GitHubRateLimitedException(retryAt, true);
+    return answer;
   }
 
   private async readAsync(url: string, token: string, cached: CachedAnswer | undefined, now: number, signal: AbortSignal): Promise<JsonReader | null> {
@@ -291,7 +303,7 @@ export class GitHubApi {
 
   private static async forbiddenAsync(response: Response, signal: AbortSignal): Promise<MethodFailureException> {
     const reason: string = await GitHubApi.textOf(response, Resources.maximumRefusalBytes, signal) ?? "";
-    return Resources.rateLimitedPattern.test(reason) ? GitHubApi.rateLimited(null)
+    return Resources.rateLimitedPattern.test(reason) ? new GitHubRateLimitedException(null, true)
       : GitHubApi.failure(FailureCode.Unavailable, Resources.formatRefusedRequest(response.status));
   }
 
@@ -309,7 +321,7 @@ export class GitHubApi {
 
   private static refusalOf(response: Response): MethodFailureException | null {
     if (GitHubApi.isRateLimited(response))
-      return GitHubApi.rateLimited(GitHubApi.limitedUntilOf(response));
+      return GitHubApi.rateLimited(response);
     if (Resources.redirectStatuses.includes(response.status))
       return GitHubApi.failure(FailureCode.Unavailable, Resources.movedMessage);
     return response.ok ? null : GitHubApi.failure(FailureCode.Unavailable, Resources.formatRefusedRequest(response.status));
@@ -350,15 +362,8 @@ export class GitHubApi {
     return Number.isSafeInteger(reset) && reset > 0 ? reset * Resources.millisecondsPerSecond : null;
   }
 
-  private static rateLimitedUntilOf(error: unknown): number | null {
-    const until: unknown = error instanceof MethodFailureException ? error.failure.details?.[HostingNames.rateLimitedUntilDetail] : null;
-    return typeof until === "number" ? until : null;
-  }
-
-  private static rateLimited(named: number | null): MethodFailureException {
-    const until: number = named ?? Date.now() + Resources.rateLimitedWait;
-    return new MethodFailureException(new Failure(FailureCode.Unavailable, Resources.formatRateLimited(new Date(until).toISOString()),
-      { [HostingNames.rateLimitedUntilDetail]: until }));
+  private static rateLimited(response: Response): GitHubRateLimitedException {
+    return new GitHubRateLimitedException(GitHubApi.limitedUntilOf(response), response.headers.get(Resources.rateLimitRemainingHeader) !== Resources.noneRemaining);
   }
 
   private static readerOf(body: string): JsonReader {

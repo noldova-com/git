@@ -147,7 +147,7 @@ describe("AccountSubscriptions", () => {
     const first = [await SubscriptionTaking.outcomeAsync(subscriptions, 1), await SubscriptionTaking.outcomeAsync(subscriptions, 2)];
     await vi.advanceTimersByTimeAsync(4_000);
     github.failing.clear();
-    github.refuse("create", 429, { "Retry-After": "0" });
+    github.refuse("create", 503, { "Retry-After": "0" });
     const second = await SubscriptionTaking.outcomeAsync(subscriptions, 2);
     await vi.advanceTimersByTimeAsync(8_000);
     const made = await SubscriptionTaking.outcomeAsync(subscriptions, 2);

@@ -80,9 +80,12 @@ describe("GitHubEvents", () => {
       EventsOutcome.refusalOf(new Response(null, { status: 503, headers: { "Retry-After": "5", "x-ratelimit-reset": reset } })),
       EventsOutcome.refusalOf(new Response(null, { status: 500, headers: { "x-ratelimit-reset": reset } })),
       EventsOutcome.refusalOf(new Response(null, { status: 302 })),
-      EventsOutcome.refusalOf(new Response(null, { status: 429, headers: { "x-ratelimit-reset": "1" } }))
+      EventsOutcome.refusalOf(new Response(null, { status: 429, headers: { "x-ratelimit-reset": "1" } })),
+      EventsOutcome.refusalOf(new Response(null, { status: 429, headers: { "x-ratelimit-remaining": "4000", "x-ratelimit-reset": reset } })),
+      EventsOutcome.refusalOf(FakeGitHub.json({ message: "You have exceeded a secondary rate limit" }, 403, { "x-ratelimit-remaining": "4000", "x-ratelimit-reset": reset }))
     ]), [["SignedOut", null], ["NotEnabled", 86_400_000], ["Unavailable", 90_000], ["Missing", 3_600_000], ["Full", 600_000], ["Unavailable", 7_000],
-      ["Unavailable", 5_000], ["Unavailable", null], ["Unavailable", null], ["Unavailable", 0]]);
+      ["Unavailable", 5_000], ["Unavailable", null], ["Unavailable", null], ["Unavailable", 0], ["Unavailable", 60_000],
+      ["Unavailable", 60_000]]);
   });
 
   it("counts no network, a timeout, an answer it can't read and one that breaks off as unavailable, and passes on any other failure", async () => {

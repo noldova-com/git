@@ -595,7 +595,10 @@ GitHub also allows an account only 100 requests at the same time and 900 a minut
 The next free turn goes to a list that wasn't asked for by the timer alone, and to its pull requests, before all that waits of the timer's lists, which the window names with the query's `isQuiet`; so Try again never waits behind them.
 What else a window asks for, such as the pull request it shows, takes no turn at all.
 A list whose read fails gives up the turns it still waits for.
-After a refusal for a rate limit the part asks nothing more with that token until the time the refusal names, and fails such a read with the same message; a kept answer that may still be used is used, and the search for review requests, which has a limit of its own, goes on.
+After a refusal for a rate limit the part waits until the time the refusal names, and fails such a read with the same message; a kept answer that may still be used is used.
+When the hourly limit is used up, only the reads that count toward it wait: GraphQL and the search for review requests have limits of their own and go on.
+Any other rate limit is GitHub's secondary one, which all of an account's requests share, so reads, searches and GraphQL wait together, whichever of them was refused.
+What still goes out meanwhile: creating a pull request, running a run again or cancelling it, with the read just before, opening a step's log, and the requests for live updates, which keep a wait of their own, a minute at least when a rate limit names no time.
 Each sign-in change lets go of the answers of every token no account holds any more, and an answer that lands after its token was let go of is neither kept nor answered.
 A `HostItem` carries when it was opened, and when a merged pull request was merged or a closed one or an issue was closed, so an app can show either age.
 Its author's avatar reaches a window only as a base64 data address, never as GitHub's address for it, since a window's content policy allows only its own and data images.
