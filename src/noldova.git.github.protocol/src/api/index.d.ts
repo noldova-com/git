@@ -213,6 +213,28 @@ export declare class GitHubNames {
   public static readonly changeRunMethod: string;
 
   /**
+   * `git-github.readPullRequestActions`: takes a pull request's `HostReference` as JSON and answers what the signed-in account may do with it as
+   * `PullRequestActions` JSON. Each call asks GitHub again. Reviewing and merging take the right to write to a repository that isn't archived. The
+   * unmet rules come from the base branch's rulesets and its protection rule: each required check that failed, runs or hasn't reported, a missing
+   * approval, requested changes, open threads and a branch behind its base. When GitHub blocks the merge and none of these is unmet, or the branch has a
+   * rule this method can't check, such as signed commits, `Other` stands in the list too. While GitHub still works out whether the pull request can
+   * merge, the merge is blocked as `NotKnown`. Signed out, for another host, or for a pull request GitHub can't show, `null`; a 401 signs out with
+   * `Revoked` and fails with `Unauthorized`.
+   */
+  public static readonly readPullRequestActionsMethod: string;
+
+  /**
+   * `git-github.changePullRequest`: takes a `PullRequestActionRequest` as JSON, asks GitHub to approve, to request changes, to merge or to close, and
+   * answers a `PullRequestActionAnswer` as JSON. It fails with `Unauthorized` for any caller but the app's main process acting for a window. It reads
+   * what the account may do again first, and sends nothing when the head commit isn't the one the person saw or the action isn't allowed any more, as
+   * `Changed`, or when a merge would skip a rule the person didn't agree to skip, as `RulesChanged`, also when GitHub would let the account through.
+   * The request is sent once and never repeated, so a lost answer is `Unanswered`. `Refused` carries GitHub's reason in at most 300 characters, or null
+   * when GitHub only says that it finds nothing. Signed out, for another host, or for a pull request GitHub can't show, `null`. It fails as
+   * `readPullRequestActions` does only when GitHub didn't take the request.
+   */
+  public static readonly changePullRequestMethod: string;
+
+  /**
    * `git-github.readCommit`: takes a `HostActivityReference` of kind `Commit` as JSON and answers the commit as `HostCommit` JSON: its full hash,
    * its message's first line, its page, its author with their avatar, or the name its commit carries when GitHub knows no account for them, when
    * it was authored, and its added and deleted lines and changed files, the files left uncounted when GitHub's list of them is full, at 300.

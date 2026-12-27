@@ -208,6 +208,7 @@ export class Resources {
   public static readonly refusedPullRequestMessage: string = "GitHub refused the pull request: the branch may already have one, or have no commits the base lacks.";
   public static readonly otherHostMessage: string = "The repository isn't on github.com.";
   public static readonly notFromWindowMessage: string = "Only a person's click in a window opens a pull request.";
+  public static readonly actionNotFromWindowMessage: string = "Only a person's click in a window approves, merges or closes a pull request.";
   public static readonly runNotFromWindowMessage: string = "Only a person's click in a window runs a run again or cancels it.";
   public static readonly folderNotFromWindowMessage: string = "Only a window reads a folder's remote.";
   public static readonly readToolTitle: string = "Read a GitHub issue or pull request";
@@ -278,10 +279,14 @@ export class Resources {
   public static readonly notFoundStatus: number = 404;
   public static readonly unprocessableStatus: number = 422;
   public static readonly tooManyRequestsStatus: number = 429;
+  public static readonly conflictStatus: number = 409;
+  public static readonly firstRedirectStatus: number = 300;
   public static readonly firstServerErrorStatus: number = 500;
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly timeoutErrorName: string = "TimeoutError";
   public static readonly postMethod: string = "POST";
+  public static readonly putMethod: string = "PUT";
+  public static readonly patchMethod: string = "PATCH";
   public static readonly deleteMethod: string = "DELETE";
   public static readonly acceptHeader: string = "Accept";
   public static readonly authorizationHeader: string = "Authorization";
@@ -404,6 +409,104 @@ export class Resources {
   public static readonly graphPullRequestFragment: string = `fragment Read on PullRequest { number ${Resources.graphPullRequestFields} `
     + "latestOpinionatedReviews(first: 100) { nodes { state authorAssociation author { login } } } "
     + `commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${Resources.graphContextsSelection} } } } } } }`;
+  public static readonly graphRepositoryField: string = "repository";
+  public static readonly graphBaseField: string = "baseRef";
+  public static readonly graphRulesField: string = "rules";
+  public static readonly graphParametersField: string = "parameters";
+  public static readonly graphThreadsField: string = "reviewThreads";
+  public static readonly graphResolvedField: string = "isResolved";
+  public static readonly graphChecksVariable: string = "checks";
+  public static readonly graphThreadsVariable: string = "threads";
+  public static readonly graphChecksRule: string = "REQUIRED_STATUS_CHECKS";
+  public static readonly graphPullRequestRule: string = "PULL_REQUEST";
+  public static readonly graphLinearRule: string = "REQUIRED_LINEAR_HISTORY";
+  public static readonly graphStrictField: string = "strictRequiredStatusChecksPolicy";
+  public static readonly graphRuleChecksField: string = "requiredStatusChecks";
+  public static readonly graphRuleThreadsField: string = "requiredReviewThreadResolution";
+  public static readonly graphRuleMethodsField: string = "allowedMergeMethods";
+  public static readonly graphProtectionField: string = "branchProtectionRule";
+  public static readonly graphClassicStrictField: string = "requiresStrictStatusChecks";
+  public static readonly graphClassicAdminField: string = "isAdminEnforced";
+  public static readonly graphRulesetField: string = "repositoryRuleset";
+  public static readonly graphDatabaseIdField: string = "databaseId";
+  public static readonly graphAdminPermission: string = "ADMIN";
+  public static readonly bypassField: string = "current_user_can_bypass";
+  public static readonly bypassValues: readonly string[] = ["always", "pull_requests_only", "exempt"];
+  public static readonly graphUpdateRuleField: string = "refUpdateRule";
+  public static readonly graphClassicChecksField: string = "requiredStatusCheckContexts";
+  public static readonly graphClassicThreadsField: string = "requiresConversationResolution";
+  public static readonly graphClassicLinearField: string = "requiresLinearHistory";
+  public static readonly graphClassicSignaturesField: string = "requiresSignatures";
+  public static readonly graphContextField: string = "context";
+  public static readonly graphStartedAtField: string = "startedAt";
+  public static readonly graphRequiredField: string = "isRequired";
+  public static readonly graphNotStarted: string = "~";
+  public static readonly graphAdminMergeField: string = "viewerCanMergeAsAdmin";
+  public static readonly graphCanCloseField: string = "viewerCanClose";
+  public static readonly graphOpinionsField: string = "latestOpinionatedReviews";
+  public static readonly graphOwnField: string = "viewerDidAuthor";
+  public static readonly graphQueueField: string = "isMergeQueueEnabled";
+  public static readonly graphMergeableField: string = "mergeable";
+  public static readonly graphMergeStateField: string = "mergeStateStatus";
+  public static readonly graphDecisionField: string = "reviewDecision";
+  public static readonly graphReviewRequired: string = "REVIEW_REQUIRED";
+  public static readonly graphChangesRequested: string = "CHANGES_REQUESTED";
+  public static readonly graphArchivedField: string = "isArchived";
+  public static readonly graphPermissionField: string = "viewerPermission";
+  public static readonly graphUsualMethodField: string = "viewerDefaultMergeMethod";
+  public static readonly graphMergeAllowedField: string = "mergeCommitAllowed";
+  public static readonly graphSquashAllowedField: string = "squashMergeAllowed";
+  public static readonly graphRebaseAllowedField: string = "rebaseMergeAllowed";
+  public static readonly graphConflictingState: string = "CONFLICTING";
+  public static readonly graphDirtyState: string = "DIRTY";
+  public static readonly graphUnknownState: string = "UNKNOWN";
+  public static readonly graphBehindState: string = "BEHIND";
+  public static readonly graphCompareField: string = "compare";
+  public static readonly graphBehindField: string = "behindBy";
+  public static readonly sentMethodField: string = "merge_method";
+  public static readonly reviewCommitField: string = "commit_id";
+  public static readonly reviewEventField: string = "event";
+  public static readonly reviewBodyField: string = "body";
+  public static readonly approveEvent: string = "APPROVE";
+  public static readonly requestChangesEvent: string = "REQUEST_CHANGES";
+  public static readonly closedPullState: string = "closed";
+  public static readonly graphStandingPages: number = 20;
+  public static readonly graphWritePermissions: readonly string[] = ["ADMIN", "MAINTAIN", "WRITE"];
+  public static readonly graphMergeableStates: readonly string[] = ["CLEAN", "UNSTABLE", "HAS_HOOKS"];
+  public static readonly graphMetResults: readonly string[] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+  public static readonly graphWaitingResults: readonly string[] = ["PENDING", "EXPECTED"];
+  // Each is either checked, or can't block a merge; a rule of any other type, also one GitHub adds later, is named as one that can't be checked.
+  public static readonly graphKnownRules: readonly string[] = ["PULL_REQUEST", "REQUIRED_STATUS_CHECKS", "REQUIRED_REVIEW_THREAD_RESOLUTION", "REQUIRED_LINEAR_HISTORY",
+    "CREATION", "DELETION", "NON_FAST_FORWARD", "BRANCH_NAME_PATTERN", "TAG_NAME_PATTERN", "COPILOT_CODE_REVIEW"];
+  public static readonly graphThreadsRule: string = "REQUIRED_REVIEW_THREAD_RESOLUTION";
+  public static readonly graphBaseNameField: string = "baseRefName";
+  public static readonly graphErrorsField: string = "errors";
+  public static readonly graphLastPushField: string = "requireLastPushApproval";
+  public static readonly graphExtraApprovalField: string = "requireExtraApprovalForUnattributedChanges";
+  public static readonly graphRequiredReviewersField: string = "requiredReviewers";
+  public static readonly graphClassicPushField: string = "viewerCanPush";
+  public static readonly reasonSeparator: string = ": ";
+  public static readonly lastPushRuleName: string = "approval of the last push";
+  public static readonly extraApprovalRuleName: string = "extra approval for unattributed changes";
+  public static readonly requiredReviewersRuleName: string = "required reviewers";
+  public static readonly signaturesRuleName: string = "required signatures";
+  public static readonly pushRuleName: string = "restricted pushes";
+  public static readonly graphStandingStart: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
+    + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
+    + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin latestOpinionatedReviews(first: 100) { nodes { id viewerDidAuthor } } mergeable mergeStateStatus reviewDecision "
+    + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
+    + "baseRef { branchProtectionRule { requiresStrictStatusChecks isAdminEnforced } "
+    + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures viewerCanPush } "
+    + "rules(first: 100) { pageInfo { hasNextPage } nodes { type repositoryRuleset { databaseId } parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
+    + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods requireLastPushApproval ";
+  // An Enterprise server refuses a question that names a field its version doesn't have, so only github.com is asked for these.
+  public static readonly graphNewerRuleFields: string = "requireExtraApprovalForUnattributedChanges requiredReviewers { __typename } ";
+  public static readonly graphStandingEnd: string = "} } } } } "
+    + "statusCheckRollup { contexts(first: 100, after: $checks) { pageInfo { hasNextPage endCursor } nodes { __typename "
+    + "... on CheckRun { name conclusion startedAt isRequired(pullRequestNumber: $number) } "
+    + "... on StatusContext { context state createdAt isRequired(pullRequestNumber: $number) } } } } } } }";
+  public static readonly graphBehindQuery: string = "query ($owner: String!, $name: String!, $number: Int!, $commit: String!) { "
+    + "repository(owner: $owner, name: $name) { pullRequest(number: $number) { baseRef { compare(headRef: $commit) { behindBy } } } } }";
   public static readonly objectType: string = "object";
   public static readonly stringType: string = "string";
   public static readonly booleanType: string = "boolean";
@@ -416,6 +519,14 @@ export class Resources {
 
   public static formatOpenPullHeadsPath(page: number): string {
     return `pulls?state=open&sort=updated&direction=desc&per_page=100${page === 1 ? "" : `&page=${page}`}`;
+  }
+
+  public static formatStandingQuery(knowsNewerRules: boolean): string {
+    return `${Resources.graphStandingStart}${knowsNewerRules ? Resources.graphNewerRuleFields : ""}${Resources.graphStandingEnd}`;
+  }
+
+  public static formatRuleName(type: string): string {
+    return type.toLowerCase().replaceAll("_", " ");
   }
 
   public static formatSignInFailed(failure: string): string {
@@ -629,6 +740,18 @@ export class Resources {
 
   public static formatPullPath(number: number): string {
     return `${Resources.pullsPath}/${number}`;
+  }
+
+  public static formatRulesetPath(id: number): string {
+    return `rulesets/${id}`;
+  }
+
+  public static formatPullMergePath(number: number): string {
+    return `${Resources.formatPullPath(number)}/merge`;
+  }
+
+  public static formatPullReviewsPath(number: number): string {
+    return `${Resources.formatPullPath(number)}/reviews`;
   }
 
   public static formatBranchPullsPath(head: string, count: number): string {

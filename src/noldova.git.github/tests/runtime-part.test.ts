@@ -17,7 +17,7 @@ import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { AccountQuery, AuthorQuery, BranchPullRequest, BranchQuery, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry,
   HostAccountList, HostActivityReference, HostBranch, HostComment, HostCommit, HostCommitComments, HostItem, HostItemList, HostPerson, HostPullRequestBatch, HostPullRequestBatchEntry,
   HostPullRequestCommitIds, HostPullRequestHeads, HostPullRequestList, HostPullRequestThreads, HostReference, HostRepositoryList, HostRepositoryOrigin, HostReviewRequestList,
-  HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostStepLog, HostThread, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
+  HostReferenceList, HostRun, HostRunDetail, HostSignIn, HostStepLog, HostThread, PullRequestAction, PullRequestActionRequest, PullRequestActions, PullRequestBatchQuery, PullRequestDraft, PullRequestFollow, PullRequestHeadsQuery, PullRequestReadFailure, ReferenceKind,
   RepositoryAccount, RepositoryBranch, RepositoryListQuery, RepositoryQuery, RepositorySearch, RunAction, RunActionRequest, SignInFailure, StepLogQuery, ThreadStatus } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -192,7 +192,8 @@ describe("RuntimePart", () => {
 
     const waiting = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1_800_000_900_000)).toJson();
     assert.deepEqual([...context.methods.keys()], ["git-github.readSignIn", "git-github.startSignIn", "git-github.cancelSignIn", "git-github.signOut",
-      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.changeRun", "git-github.readCommit", "git-github.readBranch", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
+      "git-github.readReference", "git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.changeRun", "git-github.readPullRequestActions",
+      "git-github.changePullRequest", "git-github.readCommit", "git-github.readBranch", "git-github.readBranchPullRequest", "git-github.readAuthorAvatar",
       "git-github.readPullRequests", "git-github.readPullRequestHeads", "git-github.readPullRequestCommitIds",
       "git-github.readRepositoryOrigin", "git-github.readPullRequestBatch", "git-github.readReferences", "git-github.readRepositories",
       "git-github.searchRepositories", "git-github.readReviewRequests", "git-github.readCommitComments", "git-github.readPullRequest", "git-github.readPullRequestThreads", "git-github.readCommitPullRequest",
@@ -789,6 +790,40 @@ describe("RuntimePart", () => {
     assert.deepEqual([refusals, requestsBefore], [[refusal, refusal, refusal], 1]);
     assert.deepEqual([github.urls().at(-1), HostItem.fromJson(made).url],
       ["https://api.github.com/repos/octocat/hello-world/pulls", "https://github.com/octocat/hello-world/pull/2"]);
+  });
+
+  it("approves, merges or closes a pull request only for the app's main process acting for a window, and tells any caller what the account may do", async () => {
+    const github = new FakeGitHub();
+    const head = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+    const standing = { data: { repository: { isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "MERGE", mergeCommitAllowed: true, squashMergeAllowed: false,
+      rebaseMergeAllowed: false, pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, latestOpinionatedReviews: null,
+        mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, baseRef: null, statusCheckRollup: null,
+        reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
+    github.answer(FakeGitHub.json({ login: "octocat", name: "The Octocat", avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }), FakeGitHub.json(standing),
+      FakeGitHub.json(standing), FakeGitHub.json({}));
+    vi.stubGlobal("fetch", github.fetch);
+    const part = new RuntimePart();
+    const context = new RuntimeContext();
+    context.secrets.values.set("git-github.signIn", JSON.stringify({ token: "gho_token", account: account.toJson() }));
+    const pullRequest = new HostReference("git-github", "octocat", "hello-world", 7);
+    const request: JsonValue = new PullRequestActionRequest(pullRequest, head, "main", PullRequestAction.Close).toJson();
+
+    await context.activateAsync(part);
+    const refusals: (readonly string[] | null)[] = [];
+    for (const caller of [new Caller("cli", null), new Caller("chat", 1), new Caller(ShellClients.mainProcess, null)])
+      refusals.push(await Calls.callAsync(context, "git-github.changePullRequest", request, caller.client, caller.window).then(() => null, Calls.failureOf));
+    const requestsBefore = github.requests.length;
+    const actions = await Calls.callAsync(context, "git-github.readPullRequestActions", pullRequest.toJson());
+    const answer = await Calls.callAsync(context, "git-github.changePullRequest", request, ShellClients.mainProcess, 1);
+    const other = new HostReference("git-gitlab", "octocat", "hello-world", 7);
+    const elsewhere = [await Calls.callAsync(context, "git-github.readPullRequestActions", other.toJson()),
+      await Calls.callAsync(context, "git-github.changePullRequest", new PullRequestActionRequest(other, head, "main", PullRequestAction.Close).toJson(), ShellClients.mainProcess, 1)];
+    await part.deactivateAsync();
+
+    const refusal = [FailureCode.Unauthorized, "Only a person's click in a window approves, merges or closes a pull request."];
+    assert.deepEqual([refusals, requestsBefore], [[refusal, refusal, refusal], 1]);
+    assert.deepEqual([PullRequestActions.fromJson(actions).commitId, answer, elsewhere], [head, { outcome: "Accepted", reason: null }, [null, null]]);
+    assert.deepEqual([github.requests.length, github.requests.at(-1)?.init.method], [4, "PATCH"]);
   });
 
   it("runs a run again only for the app's main process acting for a window, so only a person's click reaches GitHub, and only for a request it can read", async () => {

@@ -83,9 +83,18 @@ describe("The hosting protocol package's API", () => {
       "HostingFieldException",
       "HostingNames",
       "HostingProtocolException",
+      "MergeMethod",
+      "MergeRule",
+      "MergeRuleKind",
       "PersonQuery",
       "PolicyState",
+      "PullRequestAction",
+      "PullRequestActionAnswer",
+      "PullRequestActionOutcome",
+      "PullRequestActionRequest",
+      "PullRequestActions",
       "PullRequestBatchQuery",
+      "PullRequestBlock",
       "PullRequestDraft",
       "PullRequestFollow",
       "PullRequestHeadsQuery",
@@ -137,6 +146,11 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.StepLogOutcome, { Read: "Read", End: "End", Missing: "Missing", TooLarge: "TooLarge", Elsewhere: "Elsewhere" });
     assert.deepEqual(api.RunAction, { RerunFailedJobs: "RerunFailedJobs", RerunAllJobs: "RerunAllJobs", RerunJob: "RerunJob", Cancel: "Cancel" });
     assert.deepEqual(api.RunActionOutcome, { Accepted: "Accepted", Changed: "Changed", Refused: "Refused", Unanswered: "Unanswered" });
+    assert.deepEqual(Object.entries(api.PullRequestAction), ["Approve", "RequestChanges", "Merge", "Close"].map(t => [t, t]));
+    assert.deepEqual(Object.entries(api.PullRequestActionOutcome), ["Accepted", "Changed", "RulesChanged", "Refused", "Unanswered"].map(t => [t, t]));
+    assert.deepEqual(Object.entries(api.PullRequestBlock), ["NotOpen", "NoRight", "Own", "Draft", "Conflict", "Queue", "NotKnown"].map(t => [t, t]));
+    assert.deepEqual(Object.entries(api.MergeMethod), ["Merge", "Squash", "Rebase"].map(t => [t, t]));
+    assert.deepEqual(Object.entries(api.MergeRuleKind), ["FailedCheck", "RunningCheck", "MissingCheck", "MissingReview", "ChangesRequested", "OpenThreads", "Behind", "Other"].map(t => [t, t]));
     assert.deepEqual(api.WorkItemScope, { Mine: "Mine", Ids: "Ids" });
   });
 });

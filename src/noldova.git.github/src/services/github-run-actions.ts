@@ -7,24 +7,25 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
 import { RunAction, RunActionAnswer, RunActionOutcome, type RunActionRequest } from "@noldova/git.hosting.protocol";
 
-import { GitHubUnreachableException } from "../exceptions/github-unreachable.exception.ts";
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { RunAnswer } from "../models/run-answer.ts";
+import type { SentAnswer } from "../models/sent-answer.ts";
 import { Resources } from "../resources.ts";
-import { AnswerText } from "./answer-text.ts";
 import { GitHubApi } from "./github-api.ts";
+import { GitHubChange } from "./github-change.ts";
 
 export class GitHubRunActions {
   private readonly api: GitHubApi;
   private readonly tokens: IGitHubTokens;
+  private readonly change: GitHubChange;
 
   public constructor(api: GitHubApi, tokens: IGitHubTokens) {
     this.api = api;
     this.tokens = tokens;
+    this.change = new GitHubChange(api);
   }
 
   public async sendAsync(request: RunActionRequest, signal: AbortSignal): Promise<RunActionAnswer | null> {
@@ -59,21 +60,10 @@ export class GitHubRunActions {
   }
 
   private async postAsync(repository: GitHubRepository, request: RunActionRequest, token: string, signal: AbortSignal): Promise<RunActionAnswer> {
-    try {
-      const response: Response = await this.api.sendAsync(repository.host, repository.pathOf(GitHubRunActions.pathOf(request)), token, signal);
-      if (!response.ok && response.status < Resources.firstServerErrorStatus)
-        return new RunActionAnswer(RunActionOutcome.Refused, await GitHubRunActions.reasonOf(response, signal));
-      await response.body?.cancel();
-      return new RunActionAnswer(response.ok ? RunActionOutcome.Accepted : RunActionOutcome.Unanswered);
-    }
-    catch (error) {
-      if (!(error instanceof GitHubUnreachableException))
-        throw error;
+    const answer: SentAnswer = await this.change.sendAsync(repository, GitHubRunActions.pathOf(request), token, signal);
+    if (!answer.isAnswered)
       return new RunActionAnswer(RunActionOutcome.Unanswered);
-    }
-    finally {
-      this.api.outdate(repository.host, repository.path);
-    }
+    return answer.isAccepted ? new RunActionAnswer(RunActionOutcome.Accepted) : new RunActionAnswer(RunActionOutcome.Refused, answer.reason);
   }
 
   private static pathOf(request: RunActionRequest): string {
@@ -83,25 +73,5 @@ export class GitHubRunActions {
     if (request.action === RunAction.Cancel)
       return Resources.formatRunCancelPath(run);
     return request.action === RunAction.RerunFailedJobs ? Resources.formatFailedJobsRerunPath(run) : Resources.formatRunRerunPath(run);
-  }
-
-  private static async reasonOf(response: Response, signal: AbortSignal): Promise<string | null> {
-    if (response.status === Resources.notFoundStatus) {
-      await response.body?.cancel();
-      return null;
-    }
-    let reason: string;
-    try {
-      const body: string | null = await AnswerText.readAsync(response, Resources.maximumRefusalBytes);
-      if (Object.isNull(body))
-        return null;
-      reason = JsonReader.parse(body).readString(Resources.messageField);
-    }
-    catch {
-      signal.throwIfAborted();
-      return null;
-    }
-    const plain: string = reason.replaceAll(Resources.controlCharacterPattern, " ").trim().slice(0, Resources.maximumReasonLength);
-    return plain.length === 0 ? null : plain;
   }
 }
