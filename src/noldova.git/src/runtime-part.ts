@@ -355,13 +355,15 @@ export class RuntimePart implements IRuntimePart {
             throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
           const params = parse(request.payload);
           const action = write(params);
-          let committed: string | null = null;
-          await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, action, null, request.signal, (after, status) => {
+          let answer: JsonValue = null;
+          await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, action, null, request.signal, (after, status, entry) => {
+            if (action instanceof DiscardWriter)
+              answer = entry.toJson();
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
-              committed = after.head;
+              answer = after.head;
           });
-          return committed;
+          return answer;
         })
       });
     const stageProgress = context.declareEvent(GitNames.stageProgressEvent);

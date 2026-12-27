@@ -5145,7 +5145,7 @@ export declare class GitNames {
 
   /**
    * `git.discard`: puts paths' working-folder changes back to the index, and removes untracked paths, with
-   * {@link GitPathsParams}.
+   * {@link GitPathsParams}. It answers the {@link GitJournalEntry} it recorded, whose id undoes this discard, or `null` when it recorded none.
    */
   public static readonly discardMethod: string;
 

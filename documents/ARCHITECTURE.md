@@ -298,6 +298,7 @@ It only reads: `readStatusAsync` reads a folder's status as `git.status` does, w
 
 Each write method takes a folder and `basedOn`, the fingerprint of the status the person saw, and normally answers `null`.
 For `git.commit` and `git.amend`, the runtime returns the commit id recorded after the write if HEAD agrees with the original branch's tip, or `null` if it cannot confirm that result.
+For `git.discard`, it returns the discard's own `GitJournalEntry`, so the Git view's banner offers to undo that discard, never one another window made since; the banner shows only while the view still has that repository open.
 The window reads the status again on the `git.changed` that follows.
 Commit and push sends the push only when the same repository, branch, remote and upstream are still in view and HEAD matches the recorded commit.
 They are the person's own clicks: each answers `Unauthorized` to any caller but the app's main process acting for a window, before it reads its parameters, and never asks; an agent writes only through its tools, which raise Noldova Desktop's permission requests, as [SECURITY-MODEL.md](SECURITY-MODEL.md) says.

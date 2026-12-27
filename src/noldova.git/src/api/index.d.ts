@@ -40,7 +40,8 @@ export declare class RuntimePart implements IRuntimePart {
    * a closed window or connection drops its watches, and deactivating stops every watch and withdraws the tools.
    * Each write is a person's own click: it answers `Unauthorized` to any caller but the app's main process acting for a window, and never asks.
    * It runs on the status its `basedOn` fingerprint names, one write at a time per repository.
-   * A write answers `null`, except that `git.commit` and `git.amend` return the recorded commit id when the runtime can confirm it.
+   * A write answers `null`, except that `git.commit` and `git.amend` return the recorded commit id when the runtime can confirm it, and `git.discard` returns its own `GitJournalEntry`
+   * when the runtime recorded one.
    * A status that moved since fails as `Conflict` with the `Stale` code. A write the status can't take fails with its Git code.
    * A write cancelled or out of time after git started fails with `OutcomeUnknown`.
    * `git.push` sends only the current branch, to its upstream or under its own name. Only `git.forcePush` can replace a remote tip, with a lease.
