@@ -39,9 +39,11 @@ export class FileTextsReader {
     this.databases = databases;
   }
 
-  public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal): Promise<GitFileTexts> {
+  public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
+    originalFile: string | null = null): Promise<GitFileTexts> {
     if (staged) {
-      const [original, modified] = await Promise.all([this.headTextAsync(folders.top, file, signal), this.indexTextAsync(folders.top, file, signal)]);
+      const [original, modified] = await Promise.all([this.headTextAsync(folders.top, originalFile ?? file, signal),
+        this.indexTextAsync(folders.top, file, signal)]);
       return FileTextsReader.textsOf(file, original, modified, false);
     }
     const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);

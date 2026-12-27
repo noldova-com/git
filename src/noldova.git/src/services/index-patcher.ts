@@ -22,6 +22,7 @@ import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class IndexPatcher {
+  private static readonly CHANGES: readonly FileChange[] = [FileChange.Modified, FileChange.Renamed];
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.diffOutputBytes, Resources.gitReadMilliseconds);
   private static readonly WRITE_LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private readonly runner: ProgramRunner;
@@ -34,17 +35,18 @@ export class IndexPatcher {
     this.path = path;
   }
 
-  // The file's changes with its every other line as context, so git gives them as one hunk.
-  public async readAsync(top: string, staged: boolean, signal?: AbortSignal): Promise<WholeFileDiff> {
+  // The file's changes with its every other line as context, so git gives them as one hunk. Git tells a staged rename only by both its paths.
+  public async readAsync(top: string, staged: boolean, signal?: AbortSignal, originalPath: string | null = null): Promise<WholeFileDiff> {
+    const paths = Object.isNull(originalPath) ? [this.path] : [originalPath, this.path];
     const filters = await this.filters.readAsync(top, signal);
     const options = [...Resources.trackedDiffArguments, Resources.wholeFileContextOption, ...(staged ? [Resources.cachedOption] : [])];
-    const read = ProgramRun.readGit(new GitArguments([...filters, ...options], [], [this.path]), top, IndexPatcher.READ_LIMITS, signal);
+    const read = ProgramRun.readGit(new GitArguments([...filters, ...options], [], paths), top, IndexPatcher.READ_LIMITS, signal);
     const result = await this.runner.runAsync(read);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const files = DiffParser.parse(result.output, result.isTruncated).files;
     const file = files[0];
-    if (files.length !== 1 || Object.isUndefined(file) || file.change !== FileChange.Modified || file.binary || file.truncated || !Object.isNull(file.submodule)
+    if (files.length !== 1 || Object.isUndefined(file) || !IndexPatcher.CHANGES.includes(file.change) || file.binary || file.truncated || !Object.isNull(file.submodule)
       || !Object.isUndefined(file.pathBytes) || file.oldMode !== file.newMode)
       throw new LinesRefusedException(Resources.linesUnsupported);
     const hunk = result.output.subarray(result.output.indexOf(Resources.firstHunkMark, result.output.indexOf(Resources.patchStartMark)) + 1);

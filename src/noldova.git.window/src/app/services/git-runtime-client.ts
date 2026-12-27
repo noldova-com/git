@@ -380,8 +380,9 @@ export class GitRuntimeClient {
     return GitConflict.fromJson(await this.context.requestAsync(GitNames.conflictMethod, new GitConflictParams(folder, path).toJson()));
   }
 
-  public async fileTextsAsync(folder: string, path: string, staged: boolean): Promise<GitFileTexts> {
-    return GitFileTexts.fromJson(await this.context.requestAsync(GitNames.fileTextsMethod, new GitFileTextsParams(folder, path, staged).toJson()));
+  public async fileTextsAsync(folder: string, path: string, staged: boolean, originalPath: string | null = null): Promise<GitFileTexts> {
+    return GitFileTexts.fromJson(await this.context.requestAsync(GitNames.fileTextsMethod,
+      new GitFileTextsParams(folder, path, staged, undefined, originalPath).toJson()));
   }
 
   public async saveFileAsync(folder: string, path: string, text: string, expected: string, basedOn: string): Promise<void> {

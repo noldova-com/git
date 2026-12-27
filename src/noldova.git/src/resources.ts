@@ -507,7 +507,7 @@ export class Resources {
   public static readonly oldFileMark: string = "--- ";
   public static readonly newFileMark: string = "+++ ";
   public static readonly linesUnsupported: string =
-    "Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.";
+    "Lines can be staged or unstaged only in a changed text file that keeps its mode. Stage or unstage the whole file. Nothing changed.";
   public static readonly linesNotChosen: string =
     "Not every chosen line is an added or removed line of that file's changes, so nothing changed. Choose the lines again.";
   public static readonly linesUnclear: string =

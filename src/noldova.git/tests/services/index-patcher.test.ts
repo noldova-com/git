@@ -79,7 +79,20 @@ describe("IndexPatcher", () => {
     assert.deepEqual(runs.map(t => t.arguments.includes("--cached")), [false, true]);
   });
 
-  test("refuses a file that isn't a changed text file of one name and mode", async () => {
+  test("reads a staged rename by both its paths, and refuses one that changes the mode too", async () => {
+    const renamed = (modes: string): Buffer => Buffer.from(`:${modes} ${OLD} ${NEW} R090\0old.txt\0a.txt\0\0diff --git a/old.txt b/a.txt\nsimilarity index 90%\n`
+      + "rename from old.txt\nrename to a.txt\n--- a/old.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n");
+    result = answer(renamed("100644 100644"));
+
+    const diff = await patcher.readAsync(folders.top, true, undefined, "old.txt");
+
+    assert.deepEqual(diff.rows, [" keep\n", "-old\n", "+new\n"]);
+    assert.deepEqual(runs.map(t => t.arguments.slice(-3)), [["--", "old.txt", "a.txt"]]);
+    result = answer(renamed("100644 100755"));
+    await assert.rejects(patcher.readAsync(folders.top, true, undefined, "old.txt"), t => t instanceof LinesRefusedException);
+  });
+
+  test("refuses a file that isn't a changed text file of one mode", async () => {
     const refused = [
       `${entry("100644 100755", "M")}\0diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 100755\n@@ -1 +1 @@\n-a\n+b\n`,
       `${entry("000000 100644", "A")}\0diff --git a/a.txt b/a.txt\nnew file mode 100644\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+a\n`,

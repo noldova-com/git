@@ -25,6 +25,11 @@ export class StatusPaths {
     return StatusPaths.isChanged(entry) && Object.isNull(entry.submodule);
   }
 
+  // The path a staged rename moved the file from, or null for any other change and for a path that isn't UTF-8, which its text doesn't name.
+  public static originalOf(status: GitStatus, path: string): string | null {
+    return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
+  }
+
   public static toUnstage(status: GitStatus, paths: readonly string[], all: boolean): readonly GitPath[] {
     const selected = new Set(StatusPaths.resolve(status, paths, all, StatusPaths.isStaged));
     const result = [...selected].map(t => new GitPath(t, undefined));

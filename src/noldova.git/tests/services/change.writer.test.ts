@@ -132,7 +132,7 @@ describe("ChangeWriter", () => {
   }
   const refused = (message: string) => (error: unknown): boolean =>
     error instanceof LinesRefusedException && error.code === FailureCode.Refused && Object.isNull(error.gitCode) && Object.isNull(error.output) && error.message === message;
-  const unsupported = refused("Lines can be staged or unstaged only in a changed text file that keeps its name and mode. Stage or unstage the whole file. Nothing changed.");
+  const unsupported = refused("Lines can be staged or unstaged only in a changed text file that keeps its mode. Stage or unstage the whole file. Nothing changed.");
   const changed = (error: unknown): boolean => error instanceof FileChangedException && error.code === FailureCode.Stale;
   const filtered = refused("A filter in your Git configuration changes this file's lines as Git stores them, so one change can't be staged or unstaged alone. "
     + "Stage or unstage the whole file. Nothing changed.");
@@ -268,6 +268,25 @@ describe("ChangeWriter", () => {
     await assert.rejects(writeAsync(changeOf("moved.txt", lines, "a\nB\nc\n", "p\na\nx\nc\n"), true), changed);
 
     assert.deepEqual([staged, await indexAsync("moved.txt")], ["a\nb\nc\n", "p\na\nx\nc\n"]);
+  });
+
+  test("unstages one change of a staged rename, which stays renamed, and refuses one of the texts it no longer has as stale", async () => {
+    const numbers: readonly string[] = Array.from({ length: 40 }, (_, index) => `${index + 1}\n`);
+    const [before, after] = [numbers.join(""), ["one\n", ...numbers.slice(1, 29), "thirty\n", ...numbers.slice(30)].join("")];
+    const kept: string = ["one\n", ...numbers.slice(1)].join("");
+    await commitAsync("old.txt", before);
+    await repository.runGitAsync(["mv", "old.txt", "new.txt"]);
+    await repository.writeAsync("new.txt", after);
+    await repository.runGitAsync(["add", "new.txt"]);
+    const change: GitChangeParams = changeOf("new.txt", new ChangedLines(29, 30, 29, 30), before, after);
+
+    await writeAsync(change, true);
+    const unstaged: string = await indexAsync("new.txt");
+    await assert.rejects(writeAsync(change, true), changed);
+
+    assert.deepEqual([unstaged, await indexAsync("new.txt")], [kept, kept]);
+    assert.match(await repository.runGitAsync(["diff", "--cached", "--name-status"]), /^R\d+\told\.txt\tnew\.txt\n$/u);
+    assert.equal(await readFile(path.join(repository.folder, "new.txt"), "utf8"), after);
   });
 
   test("leaves the index as another program wrote it between the read and the patch", async () => {

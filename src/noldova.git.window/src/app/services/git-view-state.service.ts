@@ -249,6 +249,11 @@ export class GitViewStateService {
     }
   }
 
+  // The path a staged rename moved the file from, or null for any other change and for a path that isn't UTF-8, which its text doesn't name.
+  public static originalPathOf(status: GitStatus | null, path: string): string | null {
+    return status?.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
+  }
+
   // Reads the one file's diff on this side, once for each status: a large status's whole diff would read every changed file to show one.
   public diffAsync(scope: DiffScopeKind, path: string): Promise<GitDiff> {
     const folder: string | null = this.folder();
@@ -259,9 +264,8 @@ export class GitViewStateService {
     const known: Promise<GitDiff> | undefined = this.diffs.get(key);
     if (!Object.isUndefined(known))
       return known;
-    const original = scope === DiffScopeKind.Staged
-      ? status.entries.find(t => t.path === path && t.index === FileState.Renamed)?.originalPath ?? null : null;
-    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope), path, original);
+    const originalPath: string | null = scope === DiffScopeKind.Staged ? GitViewStateService.originalPathOf(status, path) : null;
+    const diff: Promise<GitDiff> = this.client.diffAsync(folder, new DiffScope(scope), path, originalPath);
     this.diffs.set(key, diff);
     void diff.catch(() => this.diffs.delete(key));
     return diff;

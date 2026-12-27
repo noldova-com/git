@@ -38,6 +38,16 @@ describe("StatusPaths", () => {
     assert.deepEqual(StatusPaths.toUnstage(moved, ["docs/new", "old"], false).map(t => t.text), ["docs/new", "old"]);
   });
 
+  test("names the path a staged rename came from, and none for another change or for a path that isn't UTF-8", () => {
+    const moved = new GitStatus("main", null, null, [
+      new StatusEntry("new", undefined, "old", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),
+      new StatusEntry("copy", undefined, "source", undefined, FileState.Copied, FileState.Unmodified, null, null, null, null),
+      new StatusEntry("bytes", undefined, "a\uFFFDb", "Yf9i", FileState.Renamed, FileState.Unmodified, null, null, null, null)
+    ], false, "f1", null, null);
+
+    assert.deepEqual(["new", "copy", "bytes", "none"].map(t => StatusPaths.originalOf(moved, t)), ["old", null, null, null]);
+  });
+
   test("keeps distinct rename sources with the same readable name", () => {
     const moved = new GitStatus("main", null, null, [
       new StatusEntry("first", undefined, "a�b", "Yf9i", FileState.Renamed, FileState.Unmodified, null, null, null, null),
