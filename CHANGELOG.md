@@ -6,10 +6,11 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.79
 
-- A merge whose conflicts were all resolved to the branch's own content can be committed. Before, the Git view had nothing staged to commit and the merge couldn't end there. When a cherry-pick or a revert has nothing left to commit, the view says so and **Skip** is its main button, since Git can't continue it (#911).
+- **Commit** ends a merge whose conflicts were all resolved to the branch's own content. Before, the commit card refused it, since nothing was staged, and only **Commit the merge** in the banner ended it (#911).
+- When a cherry-pick or a revert has nothing left to commit, the view says so and **Skip this commit** is its main button, since Git can't continue it. For a rebase with no conflict and nothing staged, the commit card points to **Continue the rebase** (#911).
 - `GitOperation.commitsUnchanged` in `@noldova/git.protocol` tells whether the operation under way can be committed with nothing staged (#911).
-- A typed commit message is kept for each folder also when two folders' paths differ only in letter case or by a backslash, on macOS and Linux. Before, such folders shared one message (#912).
-- `GitRepositories.readPushedMessagesAsync` takes the commit the branch was at before the push, as a last, optional parameter, and then gives only the messages of the commits that push brought, without those a force push only copied. A class that extends `GitRepositories` needs no change (#947).
+- Two folders whose paths differ only in letter case no longer share a typed commit message on macOS, nor do two whose paths differ only by a backslash in a name on macOS and Linux (#912).
+- `GitRepositories.readPushedMessagesAsync` takes the commit the branch was at before the push, as a last, optional parameter, and then leaves out the messages of commits the branch had already. It also leaves out a commit that a force push only copied: one with the author, the author's time and the whole message of one of the newest 100 commits the branch lost. A class that extends `GitRepositories` needs no change (#947).
 
 ## 0.0.78
 
