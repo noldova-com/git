@@ -1710,7 +1710,7 @@ export declare abstract class GitRepositories {
    * @param signal Stops the read, which then rejects with the signal's reason.
    * @returns The status of the folder's worktree.
    * @throws {MethodFailureException} As `git.status` answers: refused parameters as `InvalidParams`, a folder outside a repository as
-   * `NotFound`, a missing or older git as `Unavailable` and any other failure of git as `Internal`, each with a `GitFailure` in its details;
+   * `NotFound`, a missing, older or failing git as `Unavailable` and any other failure as `Internal`, each with a `GitFailure` in its details;
    * it comes from `@noldova/desktop.runtime`.
    * @example
    * ```ts
@@ -1762,6 +1762,30 @@ export declare abstract class GitRepositories {
    * ```
    */
   public abstract readRemoteUserAsync(folder: string, name: string, signal: AbortSignal): Promise<string | null>;
+
+  /**
+   * Reads the messages of the commits a push brought to a remote branch, such as to find the issues they name: those the commit reaches and no other
+   * remote branch of the repository does, newest first, at most 100.
+   * It reads what the repository already knows of its remotes and asks no host, so a commit that is on another remote branch too, such as after a merge, is left out.
+   * @param folder The folder; absolute, at most 4096 characters, untrusted.
+   * @param remote The remote's name, such as `origin`.
+   * @param branch The branch's name on that remote, without the remote's name.
+   * @param commit The pushed commit, as a full object id.
+   * @param signal Stops the read, which then rejects with the signal's reason.
+   * @returns The whole messages, untrusted, with their line ends as written, past 1 MiB of them without the rest; or `null` when the repository
+   * doesn't hold the commit, such as after git cleaned it up or in a partial clone, for which no host is asked.
+   * @throws {MethodFailureException} As {@link readStatusAsync} does; a commit that isn't a full object id, or a remote or branch that isn't a plain
+   * name, such as a pattern, is refused as `InvalidParams`.
+   * @example
+   * ```ts
+   * import type { GitRepositories } from "@noldova/git.protocol";
+   *
+   * export function messagesOfAsync(repositories: GitRepositories, folder: string, branch: string, commit: string): Promise<readonly string[] | null> {
+   *   return repositories.readPushedMessagesAsync(folder, "origin", branch, commit, new AbortController().signal);
+   * }
+   * ```
+   */
+  public abstract readPushedMessagesAsync(folder: string, remote: string, branch: string, commit: string, signal: AbortSignal): Promise<readonly string[] | null>;
 }
 
 /**
