@@ -41,6 +41,24 @@ describe("ended test setup", () => {
     await expect(Wait.until(() => Promise.resolve(true))).rejects.toThrow(/^A wait's check must answer at once, but this one gave a promise: \(\) => /u);
   });
 
+  it("leaves nothing unhandled when a check it refused fails later", async () => {
+    const unhandled: unknown[] = [];
+    const listening: AbortController = new AbortController();
+    onTestFinished(() => listening.abort());
+    window.addEventListener("unhandledrejection", event => unhandled.push(event.reason), { signal: listening.signal });
+    let fail: (error: Error) => void = () => undefined;
+    const late: Promise<void> = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    let later: number = 0;
+
+    await expect(Wait.until(() => late)).rejects.toThrow(/^A wait's check must answer at once/u);
+    fail(new Error("too late"));
+    await Wait.until(() => expect(++later).toBeGreaterThan(5));
+
+    expect(unhandled).toEqual([]);
+  });
+
   it("lets go of a button the test leaves held, in the window's corner also when the page is scrolled", async () => {
     const button: HTMLButtonElement = document.createElement("button");
     const tall: HTMLElement = document.createElement("div");

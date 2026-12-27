@@ -33,4 +33,22 @@ describe("ended test setup", () => {
   it("refuses a check that gives a promise, which nothing could end", async () => {
     await expect(Wait.until(() => Promise.resolve(true))).rejects.toThrow(/^A wait's check must answer at once, but this one gave a promise: \(\) => /u);
   });
+
+  it("leaves nothing unhandled when a check it refused fails later", async () => {
+    const unhandled: unknown[] = [];
+    const listening: AbortController = new AbortController();
+    onTestFinished(() => listening.abort());
+    window.addEventListener("unhandledrejection", event => unhandled.push(event.reason), { signal: listening.signal });
+    let fail: (error: Error) => void = () => undefined;
+    const late: Promise<void> = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    let later: number = 0;
+
+    await expect(Wait.until(() => late)).rejects.toThrow(/^A wait's check must answer at once/u);
+    fail(new Error("too late"));
+    await Wait.until(() => expect(++later).toBeGreaterThan(5));
+
+    expect(unhandled).toEqual([]);
+  });
 });

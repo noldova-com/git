@@ -27,6 +27,7 @@ export class Wait {
   }
 
   // The check answers at once, since neither the limit nor the test's end could stop one that waits by itself.
+  // A refused promise may still fail later, which must not count as an unhandled error of whatever test runs then.
   public static async until<T>(check: () => T): Promise<T> {
     const turn: number = Wait.turn;
     for (;;) {
@@ -38,8 +39,10 @@ export class Wait {
         await Wait.pauseAsync(turn, check, error);
         continue;
       }
-      if (value instanceof Promise)
+      if (value instanceof Promise) {
+        value.catch(() => undefined);
         throw new Error(`A wait's check must answer at once, but this one gave a promise: ${check.toString()}`);
+      }
       return value;
     }
   }
