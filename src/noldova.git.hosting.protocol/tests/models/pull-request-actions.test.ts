@@ -1,0 +1,49 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+
+import { describe, it } from "vitest";
+
+import { MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestBlock } from "../../src/api/index.ts";
+
+const commit: string = "0123456789abcdef0123456789abcdef01234567";
+const behind: MergeRule = new MergeRule(MergeRuleKind.Behind);
+const open: PullRequestActions = new PullRequestActions(commit, PullRequestBlock.Own, null, [MergeMethod.Squash, MergeMethod.Merge], [behind], true, true);
+
+describe("PullRequestActions", () => {
+  it("keeps its parts as given and returns JSON that reads back the same", () => {
+    const blocked: PullRequestActions = new PullRequestActions(commit, null, PullRequestBlock.Draft, [], [], false, false);
+
+    assert.deepEqual(open.toJson(), { commitId: commit, reviewBlock: "Own", mergeBlock: null, mergeMethods: ["Squash", "Merge"],
+      unmetRules: [{ kind: "Behind", name: null }], canSkipRules: true, canClose: true });
+    for (const actions of [open, blocked])
+      assert.deepEqual(PullRequestActions.fromJson(JSON.parse(JSON.stringify(actions.toJson()))), actions);
+  });
+
+  it("names ways to merge, each once, exactly while nothing blocks a merge", () => {
+    for (const [block, methods] of [[null, []], [PullRequestBlock.Draft, [MergeMethod.Merge]], [null, [MergeMethod.Merge, MergeMethod.Merge]]] as const)
+      assert.throws(() => new PullRequestActions(commit, null, block, methods, [], false, false), { name: "HostingArgumentException", parameterName: "mergeMethods" });
+  });
+
+  it("names unmet rules, each once, only while nothing blocks a merge", () => {
+    assert.throws(() => new PullRequestActions(commit, null, PullRequestBlock.Draft, [], [behind], false, false),
+      { name: "HostingArgumentException", parameterName: "unmetRules" });
+    assert.throws(() => new PullRequestActions(commit, null, null, [MergeMethod.Merge], [behind, new MergeRule(MergeRuleKind.Behind)], false, false),
+      { name: "HostingArgumentException", parameterName: "unmetRules" });
+  });
+
+  it("refuses a short commit hash, and JSON with a part it can't take, naming the field", () => {
+    assert.throws(() => new PullRequestActions("0123456", null, null, [MergeMethod.Merge], [], false, false),
+      { name: "HostingArgumentException", parameterName: "commitId" });
+    assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), url: "x" }), { name: "HostingFieldException", field: "$.url" });
+    assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), mergeMethods: ["Octopus"] }), { name: "HostingFieldException", field: "$.mergeMethods" });
+    assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), unmetRules: [{ kind: "FailedCheck", name: null }] }),
+      { name: "HostingFieldException", field: "$.unmetRules.0.name" });
+  });
+});

@@ -45,6 +45,11 @@ describe("HostingNames", () => {
       ["git-github.readRun", "git-github.readRunDetail", "git-github.readStepLog", "git-github.readCommit", "git-github.readBranch", "git-github.changeRun"]);
   });
 
+  it("names the method that reads what may be done with a pull request, and the one that does it, after the host module's id", () => {
+    assert.deepEqual([HostingNames.readPullRequestActionsMethod, HostingNames.changePullRequestMethod].map(t => HostingNames.nameOf("git-github", t)),
+      ["git-github.readPullRequestActions", "git-github.changePullRequest"]);
+  });
+
   it("names the method that follows pull requests and its two events after the host module's id", () => {
     assert.deepEqual([HostingNames.followPullRequestsMethod, HostingNames.pullRequestsChangedEvent, HostingNames.livePullRequestsChangedEvent]
       .map(t => HostingNames.nameOf("git-github", t)), ["git-github.followPullRequests", "git-github.pullRequestsChanged", "git-github.livePullRequestsChanged"]);

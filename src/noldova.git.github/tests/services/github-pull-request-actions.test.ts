@@ -1,0 +1,286 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+
+import { FailureCode } from "@noldova/desktop.protocol";
+import { MethodFailureException } from "@noldova/desktop.runtime";
+import { HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction, PullRequestActionAnswer, PullRequestActionOutcome, PullRequestActionRequest,
+  type PullRequestActions } from "@noldova/git.hosting.protocol";
+import { describe, it } from "vitest";
+
+import { GitHubApi } from "../../src/services/github-api.ts";
+import { GitHubPullRequestActions } from "../../src/services/github-pull-request-actions.ts";
+import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
+import type { Fields } from "../fixtures/graph.fixture.ts";
+
+const head: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+const other: string = "7dcb09b5b57875f334f61aebed695e2e4193db5e";
+const reference: HostReference = new HostReference("git-github", "octocat", "hello-world", 7);
+const approve: PullRequestActionRequest = new PullRequestActionRequest(reference, head, PullRequestAction.Approve);
+const requestChanges: PullRequestActionRequest = new PullRequestActionRequest(reference, head, PullRequestAction.RequestChanges, "Please add a test.");
+const close: PullRequestActionRequest = new PullRequestActionRequest(reference, head, PullRequestAction.Close);
+
+const mergeWith = (skipped: readonly MergeRule[] = [], method: MergeMethod = MergeMethod.Merge): PullRequestActionRequest =>
+  new PullRequestActionRequest(reference, head, PullRequestAction.Merge, null, method, skipped);
+const connection = (nodes: readonly Fields[], cursor: string | null = null): Fields => ({ pageInfo: { hasNextPage: cursor !== null, endCursor: cursor }, nodes });
+const checks = (...nodes: readonly Fields[]): Fields => ({ statusCheckRollup: { contexts: connection(nodes) } });
+const check = (name: string, conclusion: string | null, startedAt: string | null = "2026-12-01T10:00:00Z", isRequired: boolean = true): Fields =>
+  ({ __typename: "CheckRun", name, conclusion, startedAt, isRequired });
+const status = (context: string, state: string, isRequired: boolean = true): Fields =>
+  ({ __typename: "StatusContext", context, state, createdAt: "2026-12-01T10:00:00Z", isRequired });
+const checksRule = (isStrict: boolean, ...names: readonly string[]): Fields => ({ type: "REQUIRED_STATUS_CHECKS",
+  parameters: { strictRequiredStatusChecksPolicy: isStrict, requiredStatusChecks: names.map(context => ({ context })) } });
+const pullRule = (requiredReviewThreadResolution: boolean, allowedMergeMethods: readonly string[] | null = null): Fields =>
+  ({ type: "PULL_REQUEST", parameters: { requiredReviewThreadResolution, allowedMergeMethods } });
+const base = (rules: readonly Fields[], refUpdateRule: Fields | null = null, branchProtectionRule: Fields | null = null): Fields =>
+  ({ baseRef: { branchProtectionRule, refUpdateRule, rules: { nodes: rules } } });
+const classic = (fields: Fields): Fields => ({ requiredStatusCheckContexts: null, requiresConversationResolution: false, requiresLinearHistory: false,
+  requiresSignatures: false, ...fields });
+const blocked = (...parts: readonly Fields[]): Fields => Object.assign({ mergeStateStatus: "BLOCKED" }, ...parts);
+const answerOf = (pull: Fields = {}, repository: Fields = {}): Response => FakeGitHub.json({ data: { repository: {
+  isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "SQUASH", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true,
+  pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, mergeable: "MERGEABLE",
+    mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, reviewThreads: connection([]), statusCheckRollup: null, ...base([]), ...pull },
+  ...repository } } });
+const behindBy = (count: number | null): Response => FakeGitHub.json({ data: { repository: { pullRequest: {
+  baseRef: count === null ? null : { compare: { behindBy: count } } } } } });
+
+class Rig {
+  private readonly aborter: AbortController = new AbortController();
+
+  public readonly github: FakeGitHub = new FakeGitHub();
+  public readonly signIn: FakeToken;
+  public readonly actions: GitHubPullRequestActions;
+
+  public constructor(token: string | null = "gho_token") {
+    this.signIn = new FakeToken(token);
+    this.actions = new GitHubPullRequestActions(new GitHubApi(this.github.fetch), this.signIn);
+  }
+
+  public static of(...answers: Response[]): Rig {
+    const rig = new Rig();
+    rig.github.answer(...answers);
+    return rig;
+  }
+
+  public get sent(): readonly unknown[] {
+    return this.github.requests.filter(t => !t.url.endsWith("/graphql")).map(t => [t.init.method, t.url, t.body]);
+  }
+
+  public readAsync(from: HostReference = reference): Promise<PullRequestActions | null> {
+    return this.actions.readAsync(from, this.aborter.signal);
+  }
+
+  public sendAsync(request: PullRequestActionRequest): Promise<PullRequestActionAnswer | null> {
+    return this.actions.sendAsync(request, this.aborter.signal);
+  }
+
+  public failAsync(request: PullRequestActionRequest): Promise<unknown> {
+    return this.sendAsync(request).then(() => null, (error: unknown) => error instanceof MethodFailureException ? error.failure.code : error);
+  }
+}
+
+const readAsync = async (pull: Fields = {}, repository: Fields = {}): Promise<PullRequestActions | null> => await Rig.of(answerOf(pull, repository)).readAsync();
+const rulesAsync = async (pull: Fields, ...more: Response[]): Promise<readonly string[]> =>
+  (await Rig.of(answerOf(pull), ...more).readAsync())?.unmetRules.map(t => Object.isNull(t.name) ? t.kind : `${t.kind}: ${t.name}`) ?? [];
+
+describe("GitHubPullRequestActions", () => {
+  it("lets a reviewer with the right to write review, merge and close, with the repository's usual way to merge first", async () => {
+    const rig = Rig.of(answerOf());
+
+    assert.deepEqual((await rig.readAsync())?.toJson(), { commitId: head, reviewBlock: null, mergeBlock: null, mergeMethods: ["Squash", "Merge", "Rebase"], unmetRules: [],
+      canSkipRules: false, canClose: true });
+    const [asked] = rig.github.requests;
+    const { variables } = JSON.parse(String(asked?.init.body));
+    assert.deepEqual([asked?.url, variables], ["https://api.github.com/graphql", { owner: "octocat", name: "hello-world", number: 7, checks: null, threads: null }]);
+  });
+
+  it("tells an author, a reader, an archived repository and an ended pull request apart", async () => {
+    const author = await readAsync({ viewerDidAuthor: true });
+    const reader = await readAsync({ viewerCanClose: false }, { viewerPermission: "READ" });
+    const stranger = await readAsync({ viewerCanClose: false }, { viewerPermission: null });
+    const archived = await readAsync({ viewerCanClose: false }, { isArchived: true, viewerPermission: "ADMIN" });
+    const merged = await readAsync({ state: "MERGED" });
+
+    assert.deepEqual([author, reader, stranger, archived, merged].map(t => [t?.reviewBlock, t?.mergeBlock, t?.canClose]), [["Own", null, true],
+      ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NoRight", "NoRight", false], ["NotOpen", "NotOpen", false]]);
+  });
+
+  it("says why a pull request can't merge, whatever its rules say", async () => {
+    const blocks: (string | null | undefined)[] = [];
+    for (const pull of [{ isDraft: true }, { isMergeQueueEnabled: true }, { mergeable: "CONFLICTING" }, { mergeStateStatus: "DIRTY" }, { mergeable: "UNKNOWN" },
+      { mergeStateStatus: "UNKNOWN" }])
+      blocks.push((await readAsync(pull))?.mergeBlock);
+
+    assert.deepEqual(blocks, ["Draft", "Queue", "Conflict", "Conflict", "NotKnown", "NotKnown"]);
+  });
+
+  it("offers only the ways to merge that the repository and the base branch's rules allow", async () => {
+    const methods: (readonly string[] | undefined)[] = [];
+    for (const answer of [answerOf({}, { rebaseMergeAllowed: false }), answerOf(base([pullRule(false, ["MERGE", "REBASE"])])), answerOf(base([{ type: "REQUIRED_LINEAR_HISTORY", parameters: null }])),
+      answerOf(base([], classic({ requiresLinearHistory: true }))), answerOf({ baseRef: null })])
+      methods.push((await Rig.of(answer).readAsync())?.mergeMethods);
+    const none = await readAsync(base([pullRule(false, [])]));
+
+    assert.deepEqual(methods, [["Squash", "Merge"], ["Merge", "Rebase"], ["Squash", "Rebase"], ["Squash", "Rebase"], ["Squash", "Merge", "Rebase"]]);
+    assert.deepEqual([none?.mergeBlock, none?.mergeMethods], ["NoRight", []]);
+  });
+
+  it("names each required check that failed, runs or hasn't reported, by the newest of its name", async () => {
+    const rules = base([checksRule(false, "Build", "Lint", "Docs", "Types")]);
+    const found = await rulesAsync(blocked(rules, checks(check("Build", "FAILURE"), check("Lint", null, null), check("Lint", "SUCCESS"), check("Types", "CANCELLED"),
+      check("Types", "SUCCESS", "2026-12-01T11:00:00Z"), check("Extra", "FAILURE", null, false), check("Skipped", "SKIPPED"), status("ci/deploy", "PENDING"),
+      status("ci/sign", "ERROR"), status("ci/ok", "SUCCESS"))));
+
+    assert.deepEqual(found, ["FailedCheck: Build", "RunningCheck: Lint", "RunningCheck: ci/deploy", "FailedCheck: ci/sign", "MissingCheck: Docs"]);
+  });
+
+  it("names a missing review, requested changes, an open thread and the checks of a branch protection rule", async () => {
+    const threads = { reviewThreads: connection([{ isResolved: true }, { isResolved: false }]) };
+
+    assert.deepEqual([await rulesAsync(blocked({ reviewDecision: "REVIEW_REQUIRED" })), await rulesAsync(blocked({ reviewDecision: "CHANGES_REQUESTED" })),
+      await rulesAsync(blocked(threads, base([pullRule(true)]))), await rulesAsync(blocked(threads, base([], classic({ requiresConversationResolution: true })))),
+      await rulesAsync(blocked(threads, base([pullRule(false)]))), await rulesAsync(blocked(base([], classic({ requiredStatusCheckContexts: ["Build"] }))))],
+    [["MissingReview"], ["ChangesRequested"], ["OpenThreads"], ["OpenThreads"], ["Other"], ["MissingCheck: Build"]]);
+  });
+
+  it("says that a rule it can't name or check is in the way, and names no rule when GitHub sees none", async () => {
+    assert.deepEqual([await rulesAsync(blocked()), await rulesAsync(blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([{ type: "REQUIRED_SIGNATURES", parameters: null }]))),
+      await rulesAsync(blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([], classic({ requiresSignatures: true })))),
+      await rulesAsync({ mergeStateStatus: "UNSTABLE", ...checks(check("Extra", "FAILURE", null, false)) })],
+    [["Other"], ["MissingReview", "Other"], ["MissingReview", "Other"], []]);
+  });
+
+  it("names a branch behind its base, also when a rule wants it up to date and GitHub only says that the merge is blocked", async () => {
+    const review = { reviewDecision: "REVIEW_REQUIRED" };
+    const strict = blocked(review, base([checksRule(true)]));
+    const strictClassic = blocked(review, base([], null, { requiresStrictStatusChecks: true }));
+
+    assert.deepEqual([await rulesAsync({ mergeStateStatus: "BEHIND" }), await rulesAsync(strict, behindBy(2)), await rulesAsync(strictClassic, behindBy(2)),
+      await rulesAsync(strict, behindBy(0)), await rulesAsync(strict, behindBy(null)), await rulesAsync(blocked(review, base([], null, { requiresStrictStatusChecks: false })))],
+    [["Behind"], ["MissingReview", "Behind"], ["MissingReview", "Behind"], ["MissingReview"], ["MissingReview"], ["MissingReview"]]);
+  });
+
+  it("reads every page of checks and threads, and calls the merge not known when a commit is pushed between two pages", async () => {
+    const first = blocked(base([pullRule(true)]), { statusCheckRollup: { contexts: connection([check("Build", "FAILURE")], "c1") }, reviewThreads: connection([{ isResolved: true }], "t1") });
+    const second = blocked(base([pullRule(true)]), { ...checks(check("Lint", "FAILURE")), reviewThreads: connection([{ isResolved: false }]) });
+    const rig = Rig.of(answerOf(first), answerOf(second));
+    const read = await rig.readAsync();
+    const moved = await Rig.of(answerOf(first), answerOf({ ...second, headRefOid: other })).readAsync();
+    const threadsOnly = Rig.of(answerOf(blocked(checks(), { reviewThreads: connection([], "t1") })), answerOf(blocked(checks())));
+    await threadsOnly.readAsync();
+    const checksOnly = Rig.of(answerOf(first), answerOf({ ...first, reviewThreads: connection([]) }), answerOf(second));
+    await checksOnly.readAsync();
+
+    const variablesOf = (from: Rig): readonly unknown[] => from.github.requests.map(t => JSON.parse(String(t.init.body)).variables).map(t => [t.checks, t.threads]);
+    assert.deepEqual(read?.unmetRules.map(t => t.name ?? t.kind), ["Build", "Lint", "OpenThreads"]);
+    assert.deepEqual([moved?.commitId, moved?.mergeBlock], [other, "NotKnown"]);
+    assert.deepEqual([variablesOf(rig), variablesOf(threadsOnly), variablesOf(checksOnly)],
+      [[[null, null], ["c1", "t1"]], [[null, null], [null, "t1"]], [[null, null], ["c1", "t1"], ["c1", "t1"]]]);
+  });
+
+  it("gives up on a pull request whose pages don't end", async () => {
+    const rig = Rig.of(...Array.from({ length: 21 }, () => answerOf({ reviewThreads: connection([], "again") })));
+
+    assert.deepEqual([await rig.failAsync(approve), rig.github.requests.length], [FailureCode.Unavailable, 20]);
+  });
+
+  it("sends each action once to its own address, naming the commit wherever GitHub takes one", async () => {
+    const pulls = "https://api.github.com/repos/octocat/hello-world/pulls/7";
+    const sent: unknown[] = [];
+    for (const request of [approve, requestChanges, mergeWith([], MergeMethod.Rebase), close]) {
+      const rig = Rig.of(answerOf(), FakeGitHub.json({}));
+      assert.deepEqual(await rig.sendAsync(request), new PullRequestActionAnswer(PullRequestActionOutcome.Accepted));
+      sent.push(...rig.sent);
+    }
+
+    assert.deepEqual(sent, [["POST", `${pulls}/reviews`, { commit_id: head, event: "APPROVE" }],
+      ["POST", `${pulls}/reviews`, { commit_id: head, event: "REQUEST_CHANGES", body: "Please add a test." }],
+      ["PUT", `${pulls}/merge`, { sha: head, merge_method: "rebase" }], ["PATCH", pulls, { state: "closed" }]]);
+  });
+
+  it("sends nothing for a pull request that isn't as the person saw it", async () => {
+    const rigs = [approve, requestChanges, mergeWith(), close].map(() => Rig.of(answerOf({ headRefOid: other })));
+    const later = [Rig.of(answerOf({ viewerDidAuthor: true })), Rig.of(answerOf({ isDraft: true })), Rig.of(answerOf({}, { mergeCommitAllowed: false })), Rig.of(answerOf({ state: "CLOSED" }))];
+    const requests = [approve, requestChanges, mergeWith(), close, approve, mergeWith(), mergeWith(), close];
+
+    const answers: (PullRequestActionAnswer | null)[] = [];
+    for (const [index, rig] of [...rigs, ...later].entries())
+      answers.push(await rig.sendAsync(requests[index] ?? approve));
+
+    assert.deepEqual(answers, requests.map(() => new PullRequestActionAnswer(PullRequestActionOutcome.Changed)));
+    assert.deepEqual([...rigs, ...later].flatMap(t => t.sent), []);
+  });
+
+  it("merges past an unmet rule only when the person agreed to each and the account may, also when GitHub would let it through", async () => {
+    const review = new MergeRule(MergeRuleKind.MissingReview);
+    const failed = new MergeRule(MergeRuleKind.FailedCheck, "Build");
+    const unmet = blocked({ viewerCanMergeAsAdmin: true, reviewDecision: "REVIEW_REQUIRED" }, checks(check("Build", "FAILURE")));
+    const outcomes: unknown[] = [];
+    for (const [skipped, pull] of [[[], unmet], [[review], unmet], [[review, new MergeRule(MergeRuleKind.FailedCheck, "Lint")], unmet],
+      [[review, failed], { ...unmet, viewerCanMergeAsAdmin: false }], [[review, failed], unmet], [[review, failed], {}]] as const) {
+      const rig = Rig.of(answerOf(pull), FakeGitHub.json({}));
+      outcomes.push([(await rig.sendAsync(mergeWith(skipped)))?.outcome, rig.sent.length]);
+    }
+
+    assert.deepEqual(outcomes, [["RulesChanged", 0], ["RulesChanged", 0], ["RulesChanged", 0], ["RulesChanged", 0], ["Accepted", 1], ["Accepted", 1]]);
+  });
+
+  it("answers a refusal with GitHub's reason, and a commit pushed at the last moment as a changed pull request", async () => {
+    const refused = Rig.of(answerOf(), FakeGitHub.json({ message: "Pull Request is not mergeable" }, 405));
+    const moved = Rig.of(answerOf(), FakeGitHub.json({ message: "Head branch was modified. Review and try the merge again." }, 409));
+    const closing = Rig.of(answerOf(), FakeGitHub.json({ message: "Conflict" }, 409));
+
+    assert.deepEqual([await refused.sendAsync(mergeWith()), await moved.sendAsync(mergeWith()), await closing.sendAsync(close)], [
+      new PullRequestActionAnswer(PullRequestActionOutcome.Refused, "Pull Request is not mergeable"), new PullRequestActionAnswer(PullRequestActionOutcome.Changed),
+      new PullRequestActionAnswer(PullRequestActionOutcome.Refused, "Conflict")]);
+  });
+
+  it("never sends again after a lost answer or a server error, and answers that it doesn't know", async () => {
+    const lost = Rig.of(answerOf());
+    lost.github.fail(new TypeError("fetch failed"));
+    const broken = Rig.of(answerOf(), FakeGitHub.json({}, 502));
+
+    assert.deepEqual([await lost.sendAsync(mergeWith()), await broken.sendAsync(approve)], [new PullRequestActionAnswer(PullRequestActionOutcome.Unanswered),
+      new PullRequestActionAnswer(PullRequestActionOutcome.Unanswered)]);
+    assert.deepEqual([lost.sent.length, broken.sent.length], [1, 1]);
+  });
+
+  it("answers null and sends nothing when signed out, for another host, without the pull request and when the account signs out meanwhile", async () => {
+    const signedOut = new Rig(null);
+    const elsewhere = new Rig();
+    const hidden = Rig.of(FakeGitHub.json({ data: { repository: null }, errors: [{ type: "NOT_FOUND" }] }));
+    const missing = Rig.of(FakeGitHub.json({ data: { repository: { pullRequest: null } } }));
+    const empty = Rig.of(FakeGitHub.json({ data: null }));
+    const leaving = new Rig();
+    const release = leaving.github.hold();
+
+    const answers = [await signedOut.sendAsync(approve), await elsewhere.readAsync(new HostReference("git-gitlab", "octocat", "hello-world", 7)), await hidden.sendAsync(approve),
+      await missing.readAsync(), await empty.readAsync()];
+    const sending = leaving.sendAsync(approve);
+    await leaving.github.askedAsync(1);
+    leaving.signIn.signOut("gho_token");
+    release(answerOf());
+
+    assert.deepEqual([...answers, await sending], [null, null, null, null, null, null]);
+    assert.deepEqual([signedOut, elsewhere, hidden, missing, leaving].flatMap(t => t.sent), []);
+  });
+
+  it("fails without sending when GitHub can't be read or its answer isn't understood, and signs out an account GitHub refuses", async () => {
+    const unread = new Rig();
+    unread.github.fail(new TypeError("fetch failed"));
+    const strange = Rig.of(answerOf({ state: 5 }));
+    const refused = Rig.of(FakeGitHub.json({}, 401));
+
+    assert.deepEqual([await unread.failAsync(approve), await strange.failAsync(approve), await refused.failAsync(approve)],
+      [FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unauthorized]);
+    assert.deepEqual([unread, strange, refused].flatMap(t => t.sent), []);
+    assert.deepEqual(refused.signIn.refused, ["gho_token"]);
+  });
+});
