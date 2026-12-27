@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.79
+
+- **Commit** ends a merge whose conflicts were all resolved to the branch's own content. Before, the commit card refused it, since nothing was staged, and only **Commit the merge** in the banner ended it (#911).
+- When a cherry-pick or a revert has nothing left to commit, the view says so and **Skip this commit** is its main button, since Git can't continue it. For a rebase with no conflict and nothing staged, the commit card points to **Continue the rebase** (#911).
+- `GitOperation.commitsUnchanged` in `@noldova/git.protocol` tells whether the operation under way can be committed with nothing staged (#911).
+- Two folders whose paths differ only in letter case no longer share a typed commit message on macOS, nor do two whose paths differ only by a backslash in a name on macOS and Linux (#912).
+- `GitRepositories.readPushedMessagesAsync` takes the commit the branch was at before the push, as a last, optional parameter, and then leaves out the messages of commits the branch had already. It also leaves out a commit that a force push only copied: one with the author, the author's time and the whole message of one of the newest 100 commits the branch lost. A class that extends `GitRepositories` needs no change (#947).
+
 ## 0.0.78
 
 - Unstaging a renamed file takes both of its paths out of the index, from its row, its folder or for all staged changes. Before, the old path stayed staged as deleted. A renamed file's inline diff shows its edits, not a whole new file (#913).
