@@ -54,6 +54,7 @@ import { GitWorkspacePullRequests } from "../../services/git-workspace-pull-requ
 import { GitWorkspaces } from "../../services/git-workspaces.ts";
 import { GitWorkspaceSorts } from "../../services/git-workspace-sorts.ts";
 import { GitWorkspaceSides } from "../../services/git-workspace-sides.ts";
+import { SteadyRefresh } from "../../services/steady-refresh.ts";
 import { GitBulkBranchDialogComponent } from "../git-bulk-branch-dialog/git-bulk-branch-dialog.component.ts";
 import { GitCloneDialogComponent } from "../git-clone-dialog/git-clone-dialog.component.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
@@ -192,6 +193,7 @@ export class GitWorkspaceComponent {
       this.focused();
       for (const row of this.allRows()) {
         const summary: GitRepositorySummary | null = row.summary();
+        this.pullRequests.changesOf(summary);
         untracked(() => this.pullRequests.refreshOnce(row.folder, summary));
       }
     });
@@ -202,6 +204,8 @@ export class GitWorkspaceComponent {
     effect(() => {
       this.focused();
       const summaries: readonly (GitRepositorySummary | null)[] = this.allRows().map(t => t.summary());
+      for (const summary of summaries)
+        this.pullRequests.changesOf(summary);
       untracked(() => this.pullRequests.refreshReviewsOnce(summaries));
     });
     const refresh = (): void => {
@@ -210,6 +214,7 @@ export class GitWorkspaceComponent {
       this.focused.update(t => t + 1);
     };
     window.addEventListener("focus", refresh);
+    SteadyRefresh.follow(inject(WindowPartTokens.shown), () => this.refreshPullRequests());
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     const acrossViews: GitDetailView<GitWorkspaceAcross> = GitWorkspaceAcrossViews.of(this.context);
     acrossViews.follow(this.across, active, inject(Injector));
@@ -438,6 +443,11 @@ export class GitWorkspaceComponent {
       this.watched.add(folder);
       this.summaries.watch(folder);
     }
+  }
+
+  private refreshPullRequests(): void {
+    this.pullRequests.refreshAgain(this.allRows().filter(t => this.watched.has(t.folder)));
+    this.pullRequests.refreshReviewsAgain(this.allRows().map(t => t.summary()));
   }
 
   private hasAgentsAtWork(folder: string): boolean {

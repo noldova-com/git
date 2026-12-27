@@ -4463,11 +4463,17 @@ export declare class RepositoryQuery {
   public readonly path: string;
 
   /**
+   * Whether only a timer asks, so a read the person asked for goes first. False by default.
+   */
+  public readonly isQuiet: boolean;
+
+  /**
    * Makes a query from its parts.
    *
    * @param host The host, which isn't blank.
    * @param path The repository's path: names of letters, digits, `.`, `_`, `-` and percent escapes such as `%20` but not of `/` or `\` joined by `/`, none of them `.` or `..`, `%2e` counting as a dot.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param isQuiet Whether only a timer asks. Left out, it is false.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter, such as `path`.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path, such as `$.path`.
    * @example
@@ -4477,12 +4483,12 @@ export declare class RepositoryQuery {
    * const query = new RepositoryQuery("dev.azure.com", "fabrikam/web/_git/site");
    * ```
    */
-  public constructor(host: string, path: string, reader?: JsonReader);
+  public constructor(host: string, path: string, reader?: JsonReader, isQuiet?: boolean);
 
   /**
    * Reads a query from its JSON.
    *
-   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param value The JSON, with exactly the fields `toJson` writes; without `isQuiet` it is false.
    * @param path The JSON's path, `$` by default.
    * @returns The query.
    * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.

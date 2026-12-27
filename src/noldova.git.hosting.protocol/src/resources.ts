@@ -213,6 +213,7 @@ export class Resources {
   public static readonly pushedAtField: string = "pushedAt";
   public static readonly isForkField: string = "isFork";
   public static readonly isFreshField: string = "isFresh";
+  public static readonly isQuietField: string = "isQuiet";
   public static readonly textField: string = "text";
   public static readonly capabilitiesField: string = "capabilities";
   public static readonly personField: string = "person";

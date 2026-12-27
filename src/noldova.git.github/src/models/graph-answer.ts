@@ -35,6 +35,11 @@ export class GraphAnswer {
       || errors.some(t => Resources.graphRateLimitedTypes.includes(GraphAnswer.typeOf(t) ?? ""));
   }
 
+  public static isSecondaryLimited(answer: JsonReader): boolean {
+    return GraphAnswer.errorsOf(answer).some(t => t.hasField(Resources.messageField)
+      && Resources.rateLimitedPattern.test(t.readNullableString(Resources.messageField) ?? ""));
+  }
+
   private static hasData(answer: JsonReader): boolean {
     return answer.hasField(Resources.dataField) && !Object.isNull(answer.readNullableObject(Resources.dataField));
   }

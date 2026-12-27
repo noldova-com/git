@@ -105,6 +105,7 @@ export class Resources {
   public static readonly originRemote: string = "origin";
   public static readonly freshFor: number = 60_000;
   public static readonly cacheSize: number = 500;
+  public static readonly keptAnswers: number = 1_000;
   public static readonly maximumKeptLength: number = 262_144;
   public static readonly maximumAnswerBytes: number = 8 * 1_024 * 1_024;
   public static readonly maximumSignInAnswerBytes: number = 65_536;
@@ -115,7 +116,10 @@ export class Resources {
   public static readonly noneRemaining: string = "0";
   public static readonly retryAfterHeader: string = "retry-after";
   public static readonly nearLimitFloor: number = 100;
-  public static readonly rateLimitedMessage: string = "GitHub's rate limit for this account is used up; try again later.";
+  public static readonly rateLimitedWait: number = 60_000;
+  public static readonly rateLimitedPattern: RegExp = /secondary rate limit/iu;
+  public static readonly searchPath: string = "/search/";
+  public static readonly listTurns: number = 5;
   public static readonly ifNoneMatchHeader: string = "If-None-Match";
   public static readonly tagHeader: string = "etag";
   public static readonly openState: string = "open";

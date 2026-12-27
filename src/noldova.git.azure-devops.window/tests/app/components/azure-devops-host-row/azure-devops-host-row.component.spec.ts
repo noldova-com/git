@@ -517,7 +517,7 @@ describe("AzureDevOpsHostRowComponent", () => {
       expect([hidden, page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length]).toEqual([2, 3]);
     });
 
-    it("says Azure DevOps didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
+    it("says Azure DevOps didn't answer when a fresh read fails with no pull request shown yet, still says so while it reads again 3 minutes later, and shows what answers", async () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(true);
       const page = new Page();
       page.requests.fail(AzureDevOpsNames.readBranchPullRequestMethod, new WindowFailure("Azure DevOps didn't answer."));
@@ -528,10 +528,17 @@ describe("AzureDevOpsHostRowComponent", () => {
 
       window.dispatchEvent(new Event("focus"));
       await page.requests.askedAsync(3);
-      await vi.advanceTimersByTimeAsync(120_000);
+      const release = page.requests.hold(AzureDevOpsNames.readBranchPullRequestMethod);
+      await vi.advanceTimersByTimeAsync(179_000);
+      const early: number = page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      await page.requests.askedAsync(4);
+      const failed: string[] = page.texts("[role=alert]");
+      release(finished.toJson());
+      await page.untilAsync(() => page.texts(".check").length === 1);
 
-      expect([page.requests.methods.filter(t => t === AzureDevOpsNames.readBranchPullRequestMethod).length, page.texts("[role=alert]")]).toEqual([2,
-        ["error Azure DevOps didn't answer. Try again to read this branch's pull request. Try again"]]);
+      expect([early, failed, page.texts("[role=alert]")]).toEqual([2,
+        ["error Azure DevOps didn't answer. Try again to read this branch's pull request. Try again"], []]);
     });
   });
 

@@ -228,12 +228,14 @@ export class AzureDevOpsHostRowComponent implements OnInit {
 
   private async readAsync(query: BranchQuery, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
-    this.failure.set(null);
+    if (!query.isFresh)
+      this.failure.set(null);
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(AzureDevOpsNames.readBranchPullRequestMethod, query.toJson()));
       if (!isCurrent())
         return null;
       this.answer.set(answer);
+      this.failure.set(null);
       return null;
     }
     catch (error) {

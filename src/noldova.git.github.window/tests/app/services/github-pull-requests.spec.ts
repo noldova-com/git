@@ -13,11 +13,11 @@ import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, DeviceCode, FolderQuery, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostCommitComments,
-  HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
+  HostItem, HostPullRequestList, HostPullRequestRow, HostReference, HostReferenceList, HostReviewRequest, HostReviewRequestList, HostSignIn, ReferenceKind, ReferenceState,
   RepositoryAccount, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHubAccountList } from "../../../src/app/services/github-account-list.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
@@ -168,6 +168,84 @@ describe("GitHubPullRequests", () => {
     expect([reading, list(), host.pullRequests.listFor(FOLDER, other)()]).toEqual([GitPullRequestList.reading([shown]), GitPullRequestList.ready([]), null]);
   });
 
+  it.each([
+    ["pull requests", GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson(), new HostPullRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.listFor(FOLDER, remote), (host: Host) => host.pullRequests.refresh(FOLDER, remote, true)],
+    ["review requests", GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([request], false).toJson(), new HostReviewRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.reviewsFor(remote), (host: Host) => host.pullRequests.refreshReviews(remote, true)]
+  ] as const)("reads the %s quietly: keeps what it shows until the answer and after a failure, but says when a rate limit is used up, and asks nothing until it resets",
+    async (_name, method, some, none, listOf, refresh) => {
+      const host = new Host();
+      const until: number = Date.now() + 3_600_000;
+      host.requests.fail(method, new WindowFailure("The runtime stopped."));
+      host.requests.answer(method, some);
+      const release = host.requests.hold(method);
+      host.requests.fail(method, new WindowFailure("The runtime stopped."));
+      host.requests.fail(method, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit is used up.", { rateLimitedUntil: until }));
+      const list = listOf(host);
+      const states: (GitPullRequestsState | undefined)[] = [];
+
+      refresh(host);
+      states.push(list()?.state);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      refresh(host);
+      states.push(list()?.state);
+      await Host.untilAsync(list, GitPullRequestsState.Ready);
+      refresh(host);
+      await host.readsAsync(3);
+      states.push(list()?.state);
+      const kept: number | undefined = list()?.rows.length;
+      release(none);
+      await Wait.until(() => expect(list()?.rows).toEqual([]));
+      refresh(host);
+      await Wait.until(() => expect(host.context.callsOf("log")).toHaveLength(2));
+      states.push(list()?.state);
+      refresh(host);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      refresh(host);
+
+      expect(states).toEqual([GitPullRequestsState.Reading, GitPullRequestsState.Failed, GitPullRequestsState.Ready, GitPullRequestsState.Ready]);
+      expect([kept, list()?.limitedUntil, host.reads.length]).toEqual([1, until, 5]);
+    });
+
+  it.each([
+    ["pull requests", GitHubNames.readPullRequestsMethod, new HostPullRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.listFor(FOLDER, remote), (host: Host) => host.pullRequests.refresh(FOLDER, remote)],
+    ["review requests", GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.reviewsFor(remote), (host: Host) => host.pullRequests.refreshReviews(remote)]
+  ] as const)("keeps saying that the limit is used up while the %s are read again before it resets, and shows that it reads once it did",
+    async (_name, method, some, listOf, refresh) => {
+      const host = new Host();
+      const until: number = Date.now() + 3_600_000;
+      host.requests.fail(method, new RuntimeRequestException(FailureCode.Unavailable, "Used up.", { rateLimitedUntil: until }));
+      host.requests.always(method, some);
+      const list = listOf(host);
+      refresh(host);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      const limited = list();
+
+      refresh(host);
+      const during = list();
+      const now = vi.spyOn(Date, "now").mockReturnValue(until);
+      onTestFinished(() => now.mockRestore());
+      refresh(host);
+      const after = list();
+
+      expect([limited?.limitedUntil, during === limited, after]).toEqual([until, true, GitPullRequestList.reading([])]);
+    });
+
+  it("tells the runtime when only the timer asks for the pull requests, so the person's own refresh goes first", async () => {
+    const host = new Host();
+    host.requests.always(GitHubNames.readPullRequestsMethod, new HostPullRequestList([], false).toJson());
+
+    host.pullRequests.refresh(FOLDER, remote, true);
+    await host.readsAsync(1);
+    host.pullRequests.refresh(FOLDER, remote);
+    await host.readsAsync(2);
+
+    expect(host.requests.payloads.filter((_, index) => host.requests.methods[index] === GitHubNames.readPullRequestsMethod)).toEqual([{ host: "github.com", path: "octocat/site", isQuiet: true }, { host: "github.com", path: "octocat/site" }]);
+  });
+
   it("says nobody is signed in when GitHub reads none for that reason", async () => {
     const host = new Host();
     host.requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson());
@@ -196,6 +274,15 @@ describe("GitHubPullRequests", () => {
     await Host.untilAsync(reviews, GitPullRequestsState.SignedOut);
 
     expect(waiting).toEqual([GitPullRequestList.reading([]), GitPullRequestList.reading([])]);
+  });
+
+  it("counts the changes an event tells of a remote's pull requests, and none of another's or of a remote without a host", () => {
+    const host = new Host();
+    const counts = [remote, other, new GitRemote("local", null, null, RemoteTransport.File)].map(t => host.pullRequests.changesOf(t));
+
+    host.context.raiseEvent(GitHubNames.pullRequestsChangedEvent, new HostReferenceList([reference]).toJson());
+
+    expect(counts.map(t => t())).toEqual([1, 0, 0]);
   });
 
   it("reads every list, review list, commit pull request and comment count again when someone signs in or out, but not while a sign-in waits or once it stops", async () => {
@@ -282,14 +369,16 @@ describe("GitHubPullRequests", () => {
     expect([host.pullRequests.commentsFor(FOLDER, remote, ids[4] ?? "") === counts[4], host.reads.length]).toEqual([true, 15]);
   });
 
-  it("keeps when a used-up rate limit resets from a failed pull request read", async () => {
+  it("keeps the pull requests it showed and when a used-up rate limit resets after a failed read", async () => {
     const host = new Host();
+    host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
     host.requests.fail(GitHubNames.readPullRequestsMethod, new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit is used up.",
       { rateLimitedUntil: 1_800_003_600_000 }));
 
+    await host.readAsync(remote, GitPullRequestsState.Ready);
     const list = await host.readAsync(remote, GitPullRequestsState.Failed);
 
-    expect([list()?.failure, list()?.limitedUntil]).toEqual(["GitHub's rate limit is used up.", 1_800_003_600_000]);
+    expect([list()?.failure, list()?.limitedUntil, list()?.rows]).toEqual(["GitHub's rate limit is used up.", 1_800_003_600_000, [shown]]);
   });
 
   it("shows the runtime's message for a failed read, says plainly that the window failed, and logs both", async () => {
@@ -401,11 +490,13 @@ describe("GitHubPullRequests", () => {
 
     for (const state of [GitPullRequestsState.Ready, GitPullRequestsState.Ready, GitPullRequestsState.Failed, GitPullRequestsState.Failed,
       GitPullRequestsState.SignedOut]) {
+      const before = reviews();
       host.pullRequests.refreshReviews(remote);
       if (states.length === 1) {
         states.push(reviews());
         release(new HostReviewRequestList([request], false).toJson());
       }
+      await Wait.until(() => expect(reviews()).not.toBe(before));
       await Host.untilAsync(reviews, state);
       states.push(reviews());
     }

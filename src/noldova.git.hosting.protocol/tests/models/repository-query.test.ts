@@ -20,6 +20,13 @@ describe("RepositoryQuery", () => {
     assert.deepEqual(RepositoryQuery.fromJson(JSON.parse(JSON.stringify(query.toJson()))), query);
   });
 
+  it("carries that only a timer asks when it does, and leaves it out otherwise", () => {
+    const quiet: RepositoryQuery = new RepositoryQuery("github.com", "octocat/hello-world", undefined, true);
+
+    assert.deepEqual(quiet.toJson(), { host: "github.com", path: "octocat/hello-world", isQuiet: true });
+    assert.deepEqual([RepositoryQuery.fromJson(quiet.toJson()), RepositoryQuery.fromJson({ ...quiet.toJson(), isQuiet: false }).isQuiet], [quiet, false]);
+  });
+
   it("refuses a blank host or a path with a '.' or '..' name, naming the parameter", () => {
     assert.throws(() => new RepositoryQuery(" ", "octocat/hello-world"), { name: "HostingArgumentException", parameterName: "host" });
     assert.throws(() => new RepositoryQuery("github.com", "octocat/.."), { name: "HostingArgumentException", parameterName: "path" });

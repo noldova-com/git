@@ -41,7 +41,7 @@ describe("GitPullRequestsComponent", () => {
     readonly handled: unknown[];
   }
 
-  const mount = async (host: Partial<IGitPullRequests> = {}): Promise<IMounted> => {
+  const mount = async (host: Partial<IGitPullRequests> = {}, isShown: WritableSignal<boolean> = signal(true)): Promise<IMounted> => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const list: WritableSignal<GitPullRequestList | null> = signal<GitPullRequestList | null>(null);
     const refreshed: string[] = [];
@@ -50,7 +50,7 @@ describe("GitPullRequestsComponent", () => {
       claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
       listFor: () => list, refresh: (folder, remote) => refreshed.push(`${folder} ${remote.path ?? ""}`), ...host
     }));
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: isShown }] });
     vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
     const fixture: ComponentFixture<GitPullRequestsComponent> = TestBed.createComponent(GitPullRequestsComponent);
     fixture.componentRef.setInput("folder", "/work/site");
@@ -122,6 +122,48 @@ describe("GitPullRequestsComponent", () => {
     ]);
   });
 
+  it("asks the host to read quietly every 3 minutes while the part and the section are open, and a read missed meanwhile once they are again", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const isShown: WritableSignal<boolean> = signal(true);
+    const quiet: boolean[] = [];
+    const mounted: IMounted = await mount({ refresh: (_folder, _remote, isQuiet) => quiet.push(isQuiet === true) }, isShown);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    window.dispatchEvent(new FocusEvent("focus"));
+    vi.advanceTimersByTime(180_000);
+    await click(mounted, ".nol-section-header-toggle");
+    vi.advanceTimersByTime(180_000);
+    const folded: number = quiet.length;
+    await click(mounted, ".nol-section-header-toggle");
+    const open: number = quiet.length;
+    isShown.set(false);
+    await mounted.fixture.whenStable();
+    vi.advanceTimersByTime(180_000);
+
+    expect([folded, open, quiet]).toEqual([3, 4, [false, false, true, true]]);
+  });
+
+  it("asks the host to read again each time the host counts a change in the shown repository, and reports a count that throws", async () => {
+    const changes: WritableSignal<number> = signal(4);
+    const mounted: IMounted = await mount({ changesOf: remote => {
+      if (remote.path === "example-owner/fork")
+        throw new RangeError("count broke");
+      return changes;
+    } });
+    changes.set(5);
+    await mounted.fixture.whenStable();
+    const counted: number = mounted.refreshed.length;
+    mounted.fixture.componentRef.setInput("remote", remoteOf("example-owner/fork"));
+    await mounted.fixture.whenStable();
+    changes.set(6);
+    await mounted.fixture.whenStable();
+
+    expect([counted, mounted.refreshed.length, mounted.handled.map(String)]).toEqual([2, 3, ["RangeError: count broke"]]);
+  });
+
   it("says the host reads until it answers, keeps the last rows while it reads again, says when there are none, and offers a signed-out host's sign-in in Settings", async () => {
     const mounted: IMounted = await mount();
     mounted.context.answer("runCommandAsync", () => Promise.resolve(null));
@@ -156,21 +198,81 @@ describe("GitPullRequestsComponent", () => {
     expect(texts(mounted.element, ".retry")).toEqual(["Try again"]);
   });
 
-  it("writes when a used-up rate limit resets by the date and time format setting, in the note and its tooltip, and again when it changes", async () => {
+  it("keeps the rows it has under why a read failed, and says neither that it reads nor that there are none when it has no rows", async () => {
+    const mounted: IMounted = await mount();
+    const shown = async (rows: readonly GitPullRequestRow[]): Promise<readonly string[]> => {
+      mounted.list.set(GitPullRequestList.failed("GitHub answered 502.", rows));
+      await mounted.fixture.whenStable();
+      return texts(mounted.element, ".note, .pull-request .title");
+    };
+
+    expect([await shown([rowOf(7)]), await shown([])]).toEqual([["GitHub answered 502.", "#7 · Change 7"], ["GitHub answered 502."]]);
+  });
+
+  const limitedList = (until: number, rows: readonly GitPullRequestRow[] = []): GitPullRequestList =>
+    GitPullRequestList.failedBy(new RuntimeRequestException(FailureCode.Unavailable, "Used up.", { rateLimitedUntil: until }), "No answer.", rows);
+
+  it("writes shortly when a used-up rate limit resets, the whole reason in the tooltip, both by the date and time format setting, and again when it changes", async () => {
     const until: number = 1_800_003_600_000;
     const mounted: IMounted = await mount();
-    mounted.list.set(GitPullRequestList.failedBy(new RuntimeRequestException(FailureCode.Unavailable, "GitHub's rate limit for this account is used up until 2027-01-15T09:00:00.000Z.",
-      { rateLimitedUntil: until }), "No answer."));
+    mounted.list.set(limitedList(until));
     await mounted.fixture.whenStable();
     const note = (): readonly unknown[] => [texts(mounted.element, ".failure .note"), mounted.element.querySelector(".failure .note")?.getAttribute("title")];
     const before: readonly unknown[] = note();
     onTestFinished(() => TimeFormatsFixture.reset());
     TimeFormatsFixture.use24Hour();
     await mounted.fixture.whenStable();
+    const written = (time: string, dateTime: string): readonly unknown[] => [[`Request limit used up until ${DatePattern.format(new Date(until), time)}`],
+      `GitHub's rate limit for this account is used up until ${DatePattern.format(new Date(until), dateTime)}.`];
 
-    const twelve: string = `GitHub's rate limit for this account is used up until ${DatePattern.format(new Date(until), TimeFormatsFixture.dateTime)}.`;
-    const day: string = `GitHub's rate limit for this account is used up until ${DatePattern.format(new Date(until), TimeFormatsFixture.dateTime24)}.`;
-    expect([before, note()]).toEqual([[[twelve], twelve], [[day], day]]);
+    expect([before, note()]).toEqual([written(TimeFormatsFixture.time, TimeFormatsFixture.dateTime), written(TimeFormatsFixture.time24, TimeFormatsFixture.dateTime24)]);
+  });
+
+  it.each([
+    ["shown", true, true, [true]], ["hidden", false, true, []], ["without the focus", true, false, []]
+  ] as const)("leaves Try again out until a used-up rate limit resets, and then offers it, reading again by itself only while the list can be seen (%s)",
+    async (_name, isShown, hasFocus, reads) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      vi.spyOn(document, "hasFocus").mockReturnValue(hasFocus);
+      onTestFinished(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      });
+      const quiet: boolean[] = [];
+      const mounted: IMounted = await mount({ refresh: (_folder, _remote, isQuiet) => quiet.push(isQuiet === true) }, signal(isShown));
+      quiet.length = 0;
+      const retriesOf = async (): Promise<number> => {
+        await mounted.fixture.whenStable();
+        return texts(mounted.element, ".retry").length;
+      };
+      mounted.list.set(limitedList(Date.now() + 60_000, [rowOf(7)]));
+      const limited: number = await retriesOf();
+      vi.advanceTimersByTime(59_000);
+      const before: readonly unknown[] = [await retriesOf(), quiet.length];
+      vi.advanceTimersByTime(1_000);
+
+      expect([limited, before, await retriesOf(), quiet, texts(mounted.element, ".pull-request .title")]).toEqual([0, [0, 0], 1, reads, ["#7 · Change 7"]]);
+    });
+
+  it("offers Try again at once for a rate limit that already reset, reads nothing by itself, and forgets a limit once a read worked", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    const mounted: IMounted = await mount();
+    const before: number = mounted.refreshed.length;
+    mounted.list.set(limitedList(Date.now() - 1));
+    await mounted.fixture.whenStable();
+    const retries: readonly string[] = texts(mounted.element, ".retry");
+    mounted.list.set(limitedList(Date.now() + 60_000));
+    await mounted.fixture.whenStable();
+    mounted.list.set(GitPullRequestList.ready([rowOf(7)]));
+    await mounted.fixture.whenStable();
+    vi.advanceTimersByTime(60_000);
+
+    expect([retries, mounted.refreshed.length - before]).toEqual([["Try again"], 0]);
   });
 
   it("opens a pull request in the host's own page by its key when the host opens it, and otherwise its page in the browser", async () => {

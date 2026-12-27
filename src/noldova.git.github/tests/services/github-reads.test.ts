@@ -113,12 +113,13 @@ function codeOf(error: unknown): string | null {
 
 class Rig {
   public readonly github: FakeGitHub = new FakeGitHub();
+  public readonly api: GitHubApi = new GitHubApi(this.github.fetch);
   public readonly signIn: FakeToken;
   public readonly reads: GitHubReads;
 
   public constructor(token: string | null = "gho_token") {
     this.signIn = new FakeToken(token);
-    this.reads = new GitHubReads(new GitHubApi(this.github.fetch), this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
+    this.reads = new GitHubReads(this.api, this.signIn, new GitHubAvatars(this.github.fetch, new FakeModuleLog()));
   }
 }
 
@@ -634,6 +635,88 @@ describe("GitHubReads", () => {
     assert.deepEqual([many.github.requests.length, missing.github.requests.length], [41, 1]);
   });
 
+  it("reads the lists of several repositories with ten requests at a time at most, while the shown pull request doesn't wait, and another account's list has turns of its own", async () => {
+    const rig = new Rig();
+    const out: (() => void)[] = [];
+    const busy: number[] = [];
+    let open: number = 0;
+    const pulls = Array.from({ length: 20 }, (_t, index) => ({ ...pull, number: index + 1 }));
+    const api = new GitHubApi((url: string) => new Promise<Response>(resolve => {
+      busy.push(++open);
+      out.push(() => {
+        open--;
+        resolve(url.includes("/four/") ? FakeGitHub.json([]) : url.includes("per_page=21") ? FakeGitHub.json(pulls) : FakeGitHub.json({}, 404));
+      });
+    }));
+    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()));
+    const lists = Promise.all(["one", "two", "three"].map(t => reads.readPullRequestsAsync(new RepositoryQuery("github.com", `octocat/${t}`), signal)));
+    const settle = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+    await settle();
+    for (const answer of out.splice(0))
+      answer();
+    await settle();
+    const atOnce: number = open;
+    const shown = reads.readBranchPullRequestAsync(new BranchQuery("github.com", "octocat/one", "fix-bug", null), signal);
+    await settle();
+    const withShown: number = open;
+    rig.signIn.answer("token", "gho_other");
+    const other = reads.readPullRequestsAsync(new RepositoryQuery("github.com", "octocat/four"), signal);
+    await settle();
+    const withOther: number = open;
+    rig.signIn.answer("token", "gho_token");
+    while (out.length > 0) {
+      for (const answer of out.splice(0))
+        answer();
+      await settle();
+    }
+
+    assert.deepEqual([(await lists).map(t => t.rows.length), atOnce, withShown, withOther, Math.max(...busy)], [[20, 20, 20], 10, 11, 12, 12]);
+    await Promise.all([shown, other]);
+  });
+
+  it("reads the list a person asked for, and its pull requests, before all that waits of the lists only the timer asked for", async () => {
+    const rig = new Rig();
+    const finished: string[] = [];
+    const out: (() => void)[] = [];
+    const api = new GitHubApi((url: string) => new Promise<Response>(resolve => {
+      out.push(() => resolve(url.includes("per_page=21") ? FakeGitHub.json(Array.from({ length: 5 }, (_t, index) => ({ ...pull, number: index + 1 }))) : FakeGitHub.json({}, 404)));
+    }));
+    const reads = new GitHubReads(api, rig.signIn, new GitHubAvatars(rig.github.fetch, new FakeModuleLog()));
+    const readAsync = async (name: string, isQuiet: boolean): Promise<void> => {
+      await reads.readPullRequestsAsync(new RepositoryQuery("github.com", `octocat/${name}`, undefined, isQuiet), signal);
+      finished.push(name);
+    };
+    const answerAsync = async (): Promise<void> => {
+      for (const answer of out.splice(0))
+        answer();
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    const timer: Promise<void>[] = Array.from({ length: 10 }, (_t, index) => readAsync(`timer-${index}`, true));
+    await new Promise(resolve => setImmediate(resolve));
+    await answerAsync();
+
+    const clicked: Promise<void> = readAsync("clicked", false);
+    for (let round = 0; round < 4; round++)
+      await answerAsync();
+    const early: readonly string[] = [...finished];
+    while (out.length > 0)
+      await answerAsync();
+    await Promise.all([clicked, ...timer]);
+
+    assert.deepEqual([early.includes("clicked"), early.length < 6, finished.length], [true, true, 11]);
+  });
+
+  it("asks for no more of a list once one of its reads is refused", async () => {
+    const rig = new Rig();
+    rig.github.answer(FakeGitHub.json(Array.from({ length: 20 }, (_t, index) => ({ ...pull, number: index + 1 }))),
+      ...Array.from({ length: 10 }, () => FakeGitHub.json({ message: "Too many requests" }, 429)));
+
+    const failure = await rig.reads.readPullRequestsAsync(new RepositoryQuery("github.com", "octocat/hello-world"), signal).then(() => null, codeOf);
+
+    assert.deepEqual([failure, rig.github.requests.length], [FailureCode.Unavailable, 11]);
+  });
+
   it("answers signed out without asking GitHub when signed out, for a host without an account or once the account changed, and none for a path outside GitHub's names", async () => {
     const signedOut = new Rig(null);
     const rig = new Rig();
@@ -1048,6 +1131,24 @@ describe("GitHubReads", () => {
         "https://github.com/noldova-com/desktop/pull/533", true, Date.parse("2026-11-20T09:00:00Z"))], false),
       new HostReviewRequestList([], false)]);
     assert.deepEqual(rig.github.urls(), [reviewSearchUrl]);
+  });
+
+  it("searches the review requests again within the minute once the asked repository is outdated, and not for another repository's", async () => {
+    const rig = new Rig();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-27T08:00:00Z") });
+    rig.github.answer(reviewSearch([reviewItem("octocat/hello-world", 7, "Tidy the README", created)]), reviewSearch([]));
+    const site = new RepositoryQuery("github.com", "octocat/hello-world");
+    const other = new RepositoryQuery("github.com", "octocat/spoon-knife");
+
+    const before = await rig.reads.readReviewRequestsAsync(site, signal);
+    vi.advanceTimersByTime(1_000);
+    rig.api.outdate("github.com", "/repos/octocat/hello-world");
+    vi.advanceTimersByTime(1_000);
+    await rig.reads.readReviewRequestsAsync(other, signal);
+    const held = rig.github.urls().length;
+    const after = [await rig.reads.readReviewRequestsAsync(site, signal), await rig.reads.readReviewRequestsAsync(site, signal)];
+
+    assert.deepEqual([before.rows.length, held, after.map(t => t.rows.length), rig.github.urls()], [1, 1, [0, 0], [reviewSearchUrl, reviewSearchUrl]]);
   });
 
   it("marks every repository's list as having more when the account's search was cut or incomplete, and reads an item without a draft flag as ready",

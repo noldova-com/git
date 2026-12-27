@@ -99,7 +99,7 @@ export class GitHubHostRowComponent implements OnInit {
 
   public constructor() {
     this.destroyRef.onDestroy(FocusKeeper.keep(this.element));
-    FollowedPullRequest.follow(this.open, () => this.poll.refresh());
+    const isLive: () => boolean = FollowedPullRequest.follow(this.open, () => this.poll.refresh());
     effect(() => {
       const run: HostActivityReference | null = this.changedRun();
       if (!Object.isNull(run) && ChangedRuns.hasCheckIn(run, untracked(this.answer)?.checks ?? []))
@@ -124,7 +124,7 @@ export class GitHubHostRowComponent implements OnInit {
         const folder: string = this.folder();
         const remote: GitRemote = this.remote();
         const fresh: BranchQuery = new BranchQuery(query.host, query.path, query.branch, query.headCommit, true);
-        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer());
+        this.poll.follow(isFresh => this.readAsync(folder, remote, isFresh ? fresh : query, () => isCurrent), () => this.answer(), isLive);
       });
     });
     effect(onCleanup => {
@@ -276,7 +276,8 @@ export class GitHubHostRowComponent implements OnInit {
 
   private async readAsync(folder: string, remote: GitRemote, query: BranchQuery, isCurrent: () => boolean): Promise<WindowException | null> {
     const done = this.tasks.add();
-    this.failure.set(null);
+    if (!query.isFresh)
+      this.failure.set(null);
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       if (!isCurrent())
@@ -285,6 +286,7 @@ export class GitHubHostRowComponent implements OnInit {
       if (!isCurrent())
         return null;
       this.answer.set(answer);
+      this.failure.set(null);
       return null;
     }
     catch (error) {

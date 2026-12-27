@@ -152,7 +152,7 @@ describe("GitHubApi", () => {
 
     const outcomes: unknown[] = [];
     for (let index = 0; index < 4; index++)
-      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, "gho_token", signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
+      outcomes.push(await api.getAsync("github.com", `/repos/octocat/hello-world/issues/${index + 2}`, `gho_${index}`, signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     for (let index = 0; index < 2; index++)
       outcomes.push(await api.postAsync("github.com", "/repos/octocat/hello-world/pulls", "gho_token", { title: "Fix" }, signal).then(t => t, (error: unknown) => ApiOutcome.codeOf(error)));
     outcomes.push(await api.getAsync("github.com", "/repos/octocat/hello-world/issues/9", "gho_token", signal));
@@ -176,25 +176,81 @@ describe("GitHubApi", () => {
     assert.deepEqual([read?.readString("body").length, github.requests.map(t => t.header("If-None-Match"))], [262_144, [null, "\"a\"", null]]);
   });
 
-  it("names when GitHub's rate limit resets, in its message and as data in its details, for a 403 with no requests left or a 429, and calls any other 403 a refusal", async () => {
+  it("names when GitHub's rate limit resets, in its message and as data in its details, for a 403 with no requests left or a 429, or a minute later when it names none, and calls any other 403 a refusal", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json({ message: "API rate limit exceeded" }, 403, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800003600" }),
       FakeGitHub.json({ message: "Too many requests" }, 429), FakeGitHub.json({ message: "Forbidden" }, 403, { "X-RateLimit-Remaining": "7699" }),
-      FakeGitHub.json({ message: "API rate limit exceeded" }, 429, { "X-RateLimit-Reset": "soon" }));
+      FakeGitHub.json({ message: "API rate limit exceeded" }, 429, { "X-RateLimit-Reset": "soon" }),
+      FakeGitHub.json({ message: "You have exceeded a secondary rate limit" }, 403, { "X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "1800003600" }),
+      FakeGitHub.json({ message: "Too many requests" }, 429, { "X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "1800003600" }),
+      FakeGitHub.json({ message: "x".repeat(65_536) }, 403));
     const api = new GitHubApi(github.fetch);
     const failures: unknown[] = [];
 
-    for (let index = 0; index < 4; index++)
-      failures.push(await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
+    for (let index = 0; index < 7; index++)
+      failures.push(await api.getAsync("github.com", `/items/${index}`, `gho_${index}`, signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
         ? [error.failure.code, error.failure.message, error.failure.details ?? null] : null));
 
+    const inAMinute = [FailureCode.Unavailable, "GitHub's rate limit for this account is used up until 2027-01-15T08:01:00.000Z.", { rateLimitedUntil: 1_800_000_060_000 }];
+    const refused = [FailureCode.Unavailable, "GitHub refused the request (403).", null];
     assert.deepEqual(failures, [
       [FailureCode.Unavailable, "GitHub's rate limit for this account is used up until 2027-01-15T09:00:00.000Z.", { rateLimitedUntil: 1_800_003_600_000 }],
-      [FailureCode.Unavailable, "GitHub's rate limit for this account is used up; try again later.", null],
-      [FailureCode.Unavailable, "GitHub refused the request (403).", null],
-      [FailureCode.Unavailable, "GitHub's rate limit for this account is used up; try again later.", null]
+      inAMinute, refused, inAMinute, inAMinute, inAMinute, refused
     ]);
   });
+
+  const outcomeOf = (asked: Promise<{ toJson(): unknown } | null>): Promise<unknown> => asked.then(t => t?.toJson(), (error: unknown) =>
+    error instanceof MethodFailureException ? error.failure.details : error);
+  const paths = (github: FakeGitHub): readonly string[] => github.urls().map(t => t.slice("https://api.github.com".length));
+
+  it("reads nothing more with a token whose hourly limit is used up until it resets, apart from a search, GraphQL and other tokens, and reads again then or once the token was let go of",
+    async () => {
+      const github = new FakeGitHub();
+      const spent = { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800000030" };
+      const data = { data: { viewer: null } };
+      github.answer(ApiOutcome.tagged(issue, "\"a\""), FakeGitHub.json({ message: "API rate limit exceeded" }, 403, spent), FakeGitHub.json(issue), FakeGitHub.json(data),
+        FakeGitHub.json(issue), FakeGitHub.json(issue), FakeGitHub.json({ message: "API rate limit exceeded" }, 403, { ...spent, "X-RateLimit-Reset": "1800000090" }),
+        FakeGitHub.json(issue));
+      const api = new GitHubApi(github.fetch);
+      const read = (path: string, token: string = "gho_token"): Promise<unknown> => outcomeOf(api.getAsync("github.com", path, token, signal));
+      const refused = { rateLimitedUntil: 1_800_000_030_000 };
+
+      const before = [await read("/items/1"), await read("/items/2")];
+      const during = [await read("/items/3"), await read("/items/1"), await read("/search/issues?q=1"), await outcomeOf(api.queryAsync("gho_token", "query", {}, signal)),
+        await read("/items/3", "gho_other")];
+      vi.advanceTimersByTime(30_000);
+      const after = [await read("/items/3"), await read("/items/4")];
+      api.keepOnly(() => false);
+      const anew = await read("/items/4");
+
+      assert.deepEqual([before, during, after, anew], [[issue, refused], [refused, issue, issue, data, issue], [issue, { rateLimitedUntil: 1_800_000_090_000 }], issue]);
+      assert.deepEqual(paths(github), ["/items/1", "/items/2", "/search/issues?q=1", "/graphql", "/items/3", "/items/3", "/items/4", "/items/4"]);
+    });
+
+  it.each([
+    ["a read", "/items/1", 403, { message: "You have exceeded a secondary rate limit" }], ["a search", "/search/issues?q=1", 429, { message: "Too many requests" }],
+    ["GraphQL, with a status", null, 403, { message: "You have exceeded a secondary rate limit" }],
+    ["GraphQL, in its answer", null, 200, { errors: [{ type: "OTHER" }, { message: null }, { message: "You have exceeded a secondary rate limit" }] }],
+    ["GraphQL, in its answer with a limit's type", null, 200, { errors: [{ type: "RATE_LIMITED", message: "You have exceeded a secondary rate limit" }] }]
+  ] as const)("asks nothing more with a token once GitHub refused %s for the limit all its requests share, neither reads, searches nor GraphQL, until a minute is over",
+    async (_name, path, status, body) => {
+      const github = new FakeGitHub();
+      const left = { "X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "1800003600" };
+      const data = { data: { viewer: null } };
+      github.answer(FakeGitHub.json(body, status, left), FakeGitHub.json(issue), FakeGitHub.json(issue), FakeGitHub.json(issue), FakeGitHub.json(data));
+      const api = new GitHubApi(github.fetch);
+      const query = (): Promise<unknown> => outcomeOf(api.queryAsync("gho_token", "query", {}, signal));
+      const read = (at: string, token: string = "gho_token"): Promise<unknown> => outcomeOf(api.getAsync("github.com", at, token, signal));
+      const all = async (): Promise<readonly unknown[]> => [await read("/items/2"), await read("/search/issues?q=2"), await query()];
+      const refused = { rateLimitedUntil: 1_800_000_060_000 };
+
+      const first = Object.isNull(path) ? await query() : await read(path);
+      const during = [await all(), await read("/items/2", "gho_other")];
+      vi.advanceTimersByTime(60_000);
+
+      assert.deepEqual([first, during, await all()], [refused, [[refused, refused, refused], issue], [issue, issue, data]]);
+      assert.equal(github.requests.length, 5);
+    });
 
   it("names the time a Retry-After asks for, for a 429 or a 403 that carries one, ahead of the rate limit's reset", async () => {
     const github = new FakeGitHub();
@@ -205,7 +261,7 @@ describe("GitHubApi", () => {
     const details: unknown[] = [];
 
     for (let index = 0; index < 3; index++)
-      details.push(await api.getAsync("github.com", `/items/${index}`, "gho_token", signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
+      details.push(await api.getAsync("github.com", `/items/${index}`, `gho_${index}`, signal).then(() => null, (error: unknown) => error instanceof MethodFailureException
         ? error.failure.details ?? null : null));
 
     assert.deepEqual(details, [{ rateLimitedUntil: 1_800_000_030_000 }, { rateLimitedUntil: 1_800_000_060_000 }, { rateLimitedUntil: 1_800_003_600_000 }]);
@@ -247,22 +303,22 @@ describe("GitHubApi", () => {
     ]);
   });
 
-  it("keeps the last 500 answers it read, dropping the one read longest ago", async () => {
+  it("keeps the last 1,000 answers it read, dropping the one read longest ago", async () => {
     const github = new FakeGitHub();
-    for (let index = 0; index <= 501; index++)
+    for (let index = 0; index <= 1_001; index++)
       github.answer(ApiOutcome.tagged({ number: index }, `"${index}"`));
     const api = new GitHubApi(github.fetch);
 
-    for (let index = 0; index < 500; index++)
+    for (let index = 0; index < 1_000; index++)
       await api.getAsync("github.com", `/items/${index}`, "gho_token", signal);
     await api.getAsync("github.com", "/items/0", "gho_token", signal);
-    await api.getAsync("github.com", "/items/500", "gho_token", signal);
+    await api.getAsync("github.com", "/items/1000", "gho_token", signal);
     const before: number = github.requests.length;
     await api.getAsync("github.com", "/items/0", "gho_token", signal);
     await api.getAsync("github.com", "/items/2", "gho_token", signal);
     await api.getAsync("github.com", "/items/1", "gho_token", signal);
 
-    assert.deepEqual([before, github.urls().slice(before)], [501, ["https://api.github.com/items/1"]]);
+    assert.deepEqual([before, github.urls().slice(before)], [1_001, ["https://api.github.com/items/1"]]);
   });
 
   it("answers a list as its items, and null for what GitHub can't show", async () => {

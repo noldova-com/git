@@ -316,11 +316,26 @@ export interface IGitPullRequests {
   listFor(folder: string, remote: GitRemote): Signal<GitPullRequestList | null>;
 
   /**
-   * Reads them again: the panel asks when the section first shows a folder or remote, when the window takes the focus, and on Try again.
+   * Reads them again: the panel asks when the section first shows a folder or remote, when the window takes the focus, when {@link changesOf}
+   * grows, on Try again, and about every 3 minutes while the list is shown and the window has the focus. The panel also asks, quietly, once the
+   * time the list's {@link GitPullRequestList.limitedUntil} names is over. The workspace page asks once for each host and path, however many of
+   * its folders share them.
    * @param folder The repository's folder.
    * @param remote The current branch's remote.
+   * @param isQuiet Whether only the timer asks. The host then keeps what it shows until the answer is there, and after a failure too, but may
+   * give the list a used-up rate limit as its failure, with the rows it had, and leave the read out until the limit resets. Left out, it is false.
    */
-  refresh(folder: string, remote: GitRemote): void;
+  refresh(folder: string, remote: GitRemote, isQuiet?: boolean): void;
+
+  /**
+   * A count that grows when the host heard that one of the repository's pull requests changed, such as one that was merged. The panel and the
+   * workspace page read what they show of the repository again each time it grows, so the host lets it grow at most about once a minute. They read
+   * it inside a computed signal, so the host answers the same signal for a remote each time. Left out, they read again only when the window takes
+   * the focus and about every 3 minutes.
+   * @param remote A shown repository's remote on this host.
+   * @returns The count, which starts at any number.
+   */
+  changesOf?(remote: GitRemote): Signal<number>;
 
   /**
    * A branch's newest pull request in any state, with its checks, or its head commit's checks when it has none; the workspace page reads it
@@ -335,13 +350,15 @@ export interface IGitPullRequests {
   branchFor?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): Signal<GitBranchPullRequest | null>;
 
   /**
-   * Reads a branch's pull request again: the workspace page asks when the branch's row first shows and when the window takes the focus.
+   * Reads a branch's pull request again: the workspace page asks when the branch's row first shows, when the window takes the focus, and about
+   * every 3 minutes while the row is on screen and the window has the focus.
    * @param folder The repository's folder.
    * @param remote The branch's remote.
    * @param branch The branch's name.
    * @param headCommit The branch's head commit, or `null` when it is unknown.
+   * @param isQuiet Whether only the timer asks, as for {@link refresh}.
    */
-  refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null): void;
+  refreshBranch?(folder: string, remote: GitRemote, branch: string, headCommit: string | null, isQuiet?: boolean): void;
 
   /**
    * The repository's open pull requests with their head and base branches, for finding stacks only, or null before the host has any answer or
@@ -387,11 +404,13 @@ export interface IGitPullRequests {
   reviewsFor?(remote: GitRemote): Signal<GitPullRequestList | null>;
 
   /**
-   * Reads the review requests again: the workspace page asks for each listed repository's remote when it lists them and when the window takes the
-   * focus. A host may answer from a read it holds, such as one search of the account a minute.
+   * Reads the review requests again: the workspace page asks for each listed repository's remote when it lists them, when the window takes the
+   * focus, and about every 3 minutes while the page is shown and the window has the focus. A host may answer from a read it holds, such as one
+   * search of the account a minute.
    * @param remote A listed repository's remote on this host.
+   * @param isQuiet Whether only the timer asks, as for {@link refresh}.
    */
-  refreshReviews?(remote: GitRemote): void;
+  refreshReviews?(remote: GitRemote, isQuiet?: boolean): void;
 
   /**
    * The host's page that opens a new pull request, which the history's branch drop opens in the browser. Left out, or answering null, the drop holds
@@ -1208,8 +1227,8 @@ export declare class FocusKeeper {
  * Reads a branch's pull request again while one of its checks is queued or running: 20 seconds after each answer, or 60 seconds while the window lacks
  * the focus, and on the window's focus once 20 seconds have passed since the last read. A read that comes due while the host element is out of the page waits
  * another interval, and one that comes due while the part is hidden waits until it is shown. A failed read, while a shown check still runs, waits the
- * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. A row whose host tells
- * it of a change calls `refresh`. Host modules' rows use it for the pull request they show.
+ * interval or until the time the failure's `rateLimitedUntil` detail names, whichever is later, and the window's focus reads no sooner. With `follow` it reads
+ * about every 3 minutes while no check runs, only while the window has the focus and the part is shown. A row whose host tells it of a change calls `refresh`. Host modules' rows use it for the pull request they show.
  */
 export declare class CheckPoll {
   /**
@@ -1220,9 +1239,11 @@ export declare class CheckPoll {
 
   /**
    * Reads the pull request now, then again while a shown check is queued or running: after the interval, on the window's focus, and once the part is
-   * shown again, never before a failure's `rateLimitedUntil`.
+   * shown again, never before a failure's `rateLimitedUntil`. While no check runs, or no pull request is shown, it reads again about every 3 minutes
+   * instead, only while the window has the focus and the part is shown.
    * @param read Reads the pull request, fresh when `isFresh` is true, and returns its failure, or null.
    * @param shown Returns the pull request the row shows.
+   * @param isLive Returns whether the host is told of the shown pull request's changes, so the read every 3 minutes isn't needed. Left out, it is never told.
    * @example
    * ```ts
    * import { Component, signal } from "@angular/core";
@@ -1243,7 +1264,7 @@ export declare class CheckPoll {
    * }
    * ```
    */
-  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null): void;
+  public follow(read: (isFresh: boolean) => Promise<WindowException | null>, shown: () => BranchPullRequest | null, isLive?: () => boolean): void;
 
   /**
    * Reads now as `follow` does, then again for as long as `isPending` says so after a read. A read that calls `stop` ends it, so the window's focus reads

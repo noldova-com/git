@@ -10,6 +10,8 @@ import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { GitBranchTrack, GitCommit, GitGraph, GitGraphCommit, GitRef, GitRemote, GitRepositoryItems, GitStash, GitTag, GitWorktrees, RefKind, RemoteTransport } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
@@ -60,7 +62,13 @@ class RepositoryLook {
     });
   }
 
-  public static async renderAsync(extra: Readonly<Record<string, JsonValue>> = {}): Promise<HTMLElement> {
+  public static readonly pullRequests: readonly GitPullRequestRow[] = [
+    new GitPullRequestRow("214", "#214", "Draw lanes on a canvas", "https://github.com/example-owner/example-repository/pull/214", false, 2, 1, 0, 0, "feature"),
+    new GitPullRequestRow("215", "#215", "Name each lane", "https://github.com/example-owner/example-repository/pull/215", false, 0, 1, 0, 0, "lanes")
+  ];
+
+  public static async renderAsync(extra: Readonly<Record<string, JsonValue>> = {},
+    list: GitPullRequestList = GitPullRequestList.ready(RepositoryLook.pullRequests)): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const answers: Readonly<Record<string, JsonValue>> = {
       ...GitFixtures.watching,
@@ -77,8 +85,7 @@ class RepositoryLook {
     context.allow("openDocument");
     onTestFinished(GitPullRequests.provide(context, {
       claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
-      listFor: () => signal(GitPullRequestList.ready([new GitPullRequestRow("214", "#214", "Draw lanes on a canvas", "https://github.com/example-owner/example-repository/pull/214",
-        false, 2, 1, 0, 0, "feature"), new GitPullRequestRow("215", "#215", "Name each lane", "https://github.com/example-owner/example-repository/pull/215", false, 0, 1, 0, 0, "lanes")])),
+      listFor: () => signal(list),
       refresh: () => undefined
     }));
     onTestFinished(GitRepositoryLinks.provide({ linksFor: () => [new GitRepositoryLink("sprint", "Sprint", "view_kanban", () => undefined)] }));
@@ -200,6 +207,23 @@ describe("GitRepositoryComponent in the kit's look", () => {
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest?.querySelector(".dot") ?? null).left - RepositoryLook.box(branch?.querySelector(".octicon") ?? null).left)).toBe(0);
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest?.querySelector(".title") ?? null).left - RepositoryLook.box(branch?.querySelector(".grow") ?? null).left)).toBe(0);
     expect(RepositoryLook.rem(RepositoryLook.box(pullRequest).left - RepositoryLook.box(branch).left)).toBe(0);
+  });
+
+  it.each(AppearanceFixture.modes)("draws why a read failed as a row above the pull requests it had, at their height and gap, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const until: Date = new Date();
+    until.setDate(until.getDate() + 1);
+    until.setHours(22, 42);
+    const element: HTMLElement = await RepositoryLook.renderAsync({}, GitPullRequestList.failedBy(new RuntimeRequestException(FailureCode.Unavailable, "Used up.",
+      { rateLimitedUntil: until.getTime() }), "No answer.", RepositoryLook.pullRequests));
+    await page.screenshot({ element, path: `${screenshots}/git-repository-pull-requests-failed-${mode}.png` });
+    const failure: DOMRect = RepositoryLook.box(element.querySelector("nol-git-pull-requests .failure"));
+    const note: Element | null = element.querySelector("nol-git-pull-requests .failure .note");
+    const [first, second] = [...element.querySelectorAll(".pull-request")].map(RepositoryLook.box);
+
+    expect([note?.textContent?.trim(), (note?.scrollWidth ?? 0) <= (note?.clientWidth ?? 0), element.querySelector(".retry")]).toEqual(["Request limit used up until 10:42 PM", true, null]);
+    expect([failure.height, failure.left].map(RepositoryLook.rem)).toEqual([first?.height ?? 0, first?.left ?? 0].map(RepositoryLook.rem));
+    expect(RepositoryLook.rem((first?.top ?? 0) - failure.top)).toBe(RepositoryLook.rem((second?.top ?? 0) - (first?.top ?? 0)));
   });
 
   it.each(AppearanceFixture.modes)("draws every section as the kit's header: 1.5rem high, its caret where a top-level row's icon starts, its label where that row's name starts, in %s mode", async mode => {

@@ -333,6 +333,10 @@ export class Resources {
     return `${hostName}'s rate limit for this account is used up until ${until}.`;
   }
 
+  public static formatRateLimitedNote(until: string): string {
+    return `Request limit used up until ${until}`;
+  }
+
   public static formatPullRequestsHost(hostName: string, count: number): string {
     return count > Resources.shownPullRequests ? `${hostName} · ${Resources.shownPullRequests}+` : hostName;
   }
@@ -1564,6 +1568,7 @@ export class Resources {
   public static readonly openingDiffHoldMilliseconds: number = 1_000;
   public static readonly checkPollInterval: number = 20_000;
   public static readonly backgroundCheckPollInterval: number = 60_000;
+  public static readonly steadyRefreshInterval: number = 180_000;
   public static readonly refreshRepositoriesLabel: string = "Refresh the list";
   public static readonly refreshIcon: IconName = "refresh";
   public static readonly forkLabel: string = "Fork";

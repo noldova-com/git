@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { HostActivityReference, HostStepLog, ReferenceKind, StepLogOutcome, StepLogQuery } from "@noldova/git.hosting.protocol";
-import { describe, it } from "vitest";
+import { describe, it, onTestFinished, vi } from "vitest";
 
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
@@ -218,6 +218,10 @@ describe("GitHubStepLogs", () => {
   });
 
   it("fails as Unavailable for an answer of GitHub's that isn't a redirect or names no address, a used-up limit and a refusal", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_800_000_000_000 });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const answers = [FakeGitHub.json({}), Rig.to(null), FakeGitHub.json({}, 403, { "X-RateLimit-Remaining": "0" }), FakeGitHub.json({}, 500)];
     const failures: unknown[] = [];
     for (const answer of answers) {
@@ -228,7 +232,7 @@ describe("GitHubStepLogs", () => {
 
     assert.deepEqual(failures.map(t => (t as readonly unknown[])[0]), answers.map(() => FailureCode.Unavailable));
     assert.deepEqual(failures.map(t => (t as readonly unknown[])[1]).filter((_, t) => t !== 1), ["GitHub's answer couldn't be read.",
-      "GitHub's rate limit for this account is used up; try again later.", "GitHub refused the request (500)."]);
+      "GitHub's rate limit for this account is used up until 2027-01-15T08:01:00.000Z.", "GitHub refused the request (500)."]);
   });
 
   it("fails as unreachable, without the log's address, when the storage server can't be reached or doesn't answer in time", async () => {

@@ -648,7 +648,26 @@ describe("GitHubHostRowComponent", () => {
       expect([page.texts(".check"), page.element.querySelector("[role=alert]")]).toEqual([["check_circle Linux x64 Passed"], null]);
     });
 
-    it("says GitHub didn't answer when a fresh read fails with no pull request shown yet, and reads no more until asked", async () => {
+    it("reads again every 3 minutes once every check has finished, and not while the pull request is live, whose events tell of its changes", async () => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const page = new Page();
+      page.requests.always(GitHubNames.readBranchPullRequestMethod, finished.toJson());
+      await page.openAsync(signedIn);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      await vi.advanceTimersByTimeAsync(20_000);
+      window.dispatchEvent(new Event("focus"));
+      await page.requests.askedAsync(4);
+      page.context.raiseEvent(GitHubNames.livePullRequestsChangedEvent, new HostReferenceList([pullRequest.reference]).toJson());
+      await vi.advanceTimersByTimeAsync(180_000);
+      const live: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      page.context.raiseEvent(GitHubNames.livePullRequestsChangedEvent, new HostReferenceList([]).toJson());
+      await vi.advanceTimersByTimeAsync(180_000);
+      await page.requests.askedAsync(5);
+
+      expect([live, page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length]).toEqual([2, 3]);
+    });
+
+    it("says GitHub didn't answer when a fresh read fails with no pull request shown yet, still says so while it reads again 3 minutes later, and shows what answers", async () => {
       vi.spyOn(document, "hasFocus").mockReturnValue(true);
       const page = new Page();
       page.requests.fail(GitHubNames.readBranchPullRequestMethod, new WindowFailure("GitHub didn't answer."));
@@ -659,10 +678,17 @@ describe("GitHubHostRowComponent", () => {
 
       window.dispatchEvent(new Event("focus"));
       await page.requests.askedAsync(4);
-      await vi.advanceTimersByTimeAsync(120_000);
+      const release = page.requests.hold(GitHubNames.readBranchPullRequestMethod);
+      await vi.advanceTimersByTimeAsync(179_000);
+      const early: number = page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      await page.requests.askedAsync(5);
+      const failed: string[] = page.texts("[role=alert]");
+      release(finished.toJson());
+      await page.untilAsync(() => page.texts(".check").length === 1);
 
-      expect([page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length, page.texts("[role=alert]")]).toEqual([2,
-        ["error GitHub didn't answer. Try again to read this branch's pull request. Try again"]]);
+      expect([early, failed, page.texts("[role=alert]")]).toEqual([2,
+        ["error GitHub didn't answer. Try again to read this branch's pull request. Try again"], []]);
     });
   });
 
