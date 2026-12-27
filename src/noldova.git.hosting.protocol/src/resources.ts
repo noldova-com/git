@@ -63,7 +63,7 @@ export class Resources {
   public static readonly reasonField: string = "reason";
   public static readonly isChangeableField: string = "isChangeable";
   public static readonly actionJobExpected: string = "a job exactly for the action that runs one job again";
-  public static readonly checkNameExpected: string = "a check's name exactly for a check";
+  public static readonly checkNameExpected: string = "a name for a check, none for another rule but Other";
   public static readonly rulesExpected: string = "each rule once";
   public static readonly mergeMethodsExpected: string = "ways to merge, each once, exactly when nothing blocks a merge";
   public static readonly unmetRulesExpected: string = "no rules while a merge is blocked";

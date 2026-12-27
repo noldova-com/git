@@ -11,6 +11,7 @@ import type { JsonReader } from "@noldova/context.json";
 import { MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
+import type { RepositoryAnswer } from "./repository-answer.ts";
 import { RequiredCheck } from "./required-check.ts";
 
 export class PullRequestStanding {
@@ -18,20 +19,27 @@ export class PullRequestStanding {
     [MergeMethod.Squash, Resources.graphSquashAllowedField], [MergeMethod.Rebase, Resources.graphRebaseAllowedField]]);
 
   private readonly pages: readonly JsonReader[];
+  private readonly isWhole: boolean;
   private readonly repository: JsonReader;
   private readonly pull: JsonReader;
   private readonly rules: readonly JsonReader[];
 
-  public constructor(repository: JsonReader, before: PullRequestStanding | null = null) {
-    this.repository = repository;
-    this.pull = repository.readObject(Resources.graphPullRequestField);
+  public constructor(answer: RepositoryAnswer, before: PullRequestStanding | null = null) {
+    this.repository = answer.repository;
+    this.pull = this.repository.readObject(Resources.graphPullRequestField);
     this.pages = [...before?.pages ?? [], this.pull];
-    const base: JsonReader | null = this.pull.readNullableObject(Resources.graphBaseField);
-    this.rules = base?.readNullableObject(Resources.graphRulesField)?.readObjectArray(Resources.graphNodesField) ?? [];
+    const rules: JsonReader | null = this.pull.readNullableObject(Resources.graphBaseField)?.readNullableObject(Resources.graphRulesField) ?? null;
+    this.rules = rules?.readObjectArray(Resources.graphNodesField) ?? [];
+    this.isWhole = answer.isWhole && (before?.isWhole ?? true) && !Object.isNull(rules)
+      && !rules.readObject(Resources.graphPageField).readBoolean(Resources.graphHasNextField);
   }
 
   public get commitId(): string {
     return this.pull.readString(Resources.graphHeadCommitField);
+  }
+
+  public get baseBranch(): string {
+    return this.pull.readString(Resources.graphBaseNameField);
   }
 
   public get checksCursor(): string | null {
@@ -48,9 +56,9 @@ export class PullRequestStanding {
       || (this.classicRule(Resources.graphProtectionField)?.readBoolean(Resources.graphClassicStrictField) ?? false));
   }
 
-  public actionsOf(isBehind: boolean): PullRequestActions {
+  public actionsOf(isBehind: boolean | null): PullRequestActions {
     const mergeBlock: PullRequestBlock | null = this.mergeBlock;
-    return new PullRequestActions(this.commitId, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
+    return new PullRequestActions(this.commitId, this.baseBranch, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
       Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.pull.readBoolean(Resources.graphAdminMergeField),
       this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField),
       this.pull.readNullableObject(Resources.graphOwnReviewField)?.readString(Resources.idField) ?? null);
@@ -93,7 +101,8 @@ export class PullRequestStanding {
       return PullRequestBlock.Queue;
     if (mergeable === Resources.graphConflictingState || this.status === Resources.graphDirtyState)
       return PullRequestBlock.Conflict;
-    const isSteady: boolean = this.pages.every(t => t.readString(Resources.graphHeadCommitField) === this.commitId);
+    const isSteady: boolean = this.pages.every(t => t.readString(Resources.graphHeadCommitField) === this.commitId
+      && t.readString(Resources.graphBaseNameField) === this.baseBranch);
     return !isSteady || mergeable === Resources.graphUnknownState || this.status === Resources.graphUnknownState ? PullRequestBlock.NotKnown : null;
   }
 
@@ -108,7 +117,7 @@ export class PullRequestStanding {
       .toSorted((a, b) => Number(b.toUpperCase() === usual) - Number(a.toUpperCase() === usual));
   }
 
-  private unmetRules(isBehind: boolean): readonly MergeRule[] {
+  private unmetRules(isBehind: boolean | null): readonly MergeRule[] {
     if (!this.isBlocked)
       return [];
     const decision: string | null = this.pull.readNullableString(Resources.graphDecisionField);
@@ -117,9 +126,10 @@ export class PullRequestStanding {
       ...decision === Resources.graphReviewRequired ? [new MergeRule(MergeRuleKind.MissingReview)] : [],
       ...decision === Resources.graphChangesRequested ? [new MergeRule(MergeRuleKind.ChangesRequested)] : [],
       ...this.needsThreads && this.hasOpenThread ? [new MergeRule(MergeRuleKind.OpenThreads)] : [],
-      ...isBehind || this.status === Resources.graphBehindState ? [new MergeRule(MergeRuleKind.Behind)] : []
+      ...isBehind === true || this.status === Resources.graphBehindState ? [new MergeRule(MergeRuleKind.Behind)] : [],
+      ...[...this.uncheckedRules].map(t => new MergeRule(MergeRuleKind.Other, t))
     ];
-    return found.length === 0 || this.hasUnreadRule ? [...found, new MergeRule(MergeRuleKind.Other)] : found;
+    return found.length === 0 || !this.isWhole || Object.isNull(isBehind) ? [...found, new MergeRule(MergeRuleKind.Other)] : found;
   }
 
   private unmetChecks(): readonly MergeRule[] {
@@ -145,7 +155,8 @@ export class PullRequestStanding {
   }
 
   private get needsThreads(): boolean {
-    return this.parametersOf(Resources.graphPullRequestRule).some(t => t.readBoolean(Resources.graphRuleThreadsField))
+    return this.rules.some(t => t.readString(Resources.typeField) === Resources.graphThreadsRule)
+      || this.parametersOf(Resources.graphPullRequestRule).some(t => t.readBoolean(Resources.graphRuleThreadsField))
       || (this.classicRule(Resources.graphUpdateRuleField)?.readBoolean(Resources.graphClassicThreadsField) ?? false);
   }
 
@@ -154,9 +165,17 @@ export class PullRequestStanding {
       .some(thread => !thread.readBoolean(Resources.graphResolvedField)));
   }
 
-  private get hasUnreadRule(): boolean {
-    return this.rules.some(t => Resources.graphUnreadRules.includes(t.readString(Resources.typeField)))
-      || (this.classicRule(Resources.graphUpdateRuleField)?.readBoolean(Resources.graphClassicSignaturesField) ?? false);
+  private get uncheckedRules(): ReadonlySet<string> {
+    const reviews: readonly JsonReader[] = this.parametersOf(Resources.graphPullRequestRule);
+    const classic: JsonReader | null = this.classicRule(Resources.graphUpdateRuleField);
+    return new Set([
+      ...this.rules.map(t => t.readString(Resources.typeField)).filter(t => !Resources.graphKnownRules.includes(t)).map(t => Resources.formatRuleName(t)),
+      ...reviews.some(t => t.readBoolean(Resources.graphLastPushField)) ? [Resources.lastPushRuleName] : [],
+      ...reviews.some(t => t.readBoolean(Resources.graphExtraApprovalField)) ? [Resources.extraApprovalRuleName] : [],
+      ...reviews.some(t => t.readObjectArray(Resources.graphRequiredReviewersField).length > 0) ? [Resources.requiredReviewersRuleName] : [],
+      ...classic?.readBoolean(Resources.graphClassicSignaturesField) === true ? [Resources.signaturesRuleName] : [],
+      ...classic?.readBoolean(Resources.graphClassicPushField) === false ? [Resources.pushRuleName] : []
+    ]);
   }
 
   private parametersOf(type: string): readonly JsonReader[] {

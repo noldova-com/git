@@ -22,7 +22,7 @@ export class MergeRule {
   public readonly name: string | null;
 
   public constructor(kind: MergeRuleKind, name: string | null = null, reader?: JsonReader) {
-    if (MergeRule.CHECKS.includes(kind) === Object.isNull(name))
+    if (kind !== MergeRuleKind.Other && MergeRule.CHECKS.includes(kind) === Object.isNull(name))
       FieldCheck.fail(Resources.nameField, Resources.checkNameExpected, reader);
     if (!Object.isNull(name))
       FieldCheck.requireText(name, Resources.nameField, reader);

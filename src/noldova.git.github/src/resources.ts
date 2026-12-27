@@ -467,16 +467,31 @@ export class Resources {
   public static readonly graphMergeableStates: readonly string[] = ["CLEAN", "UNSTABLE", "HAS_HOOKS"];
   public static readonly graphMetResults: readonly string[] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
   public static readonly graphWaitingResults: readonly string[] = ["PENDING", "EXPECTED"];
-  public static readonly graphUnreadRules: readonly string[] = ["REQUIRED_SIGNATURES", "REQUIRED_DEPLOYMENTS", "REQUIRED_WORKFLOW_STATUS_CHECKS", "WORKFLOWS", "CODE_SCANNING",
-    "CODE_QUALITY", "CODE_COVERAGE", "LICENSE_COMPLIANCE_SCANNING", "SECRET_SCANNING", "LOCK_BRANCH"];
+  // Each is either checked, or can't block a merge; a rule of any other type, also one GitHub adds later, is named as one that can't be checked.
+  public static readonly graphKnownRules: readonly string[] = ["PULL_REQUEST", "REQUIRED_STATUS_CHECKS", "REQUIRED_REVIEW_THREAD_RESOLUTION", "REQUIRED_LINEAR_HISTORY",
+    "CREATION", "DELETION", "NON_FAST_FORWARD", "BRANCH_NAME_PATTERN", "TAG_NAME_PATTERN", "COPILOT_CODE_REVIEW"];
+  public static readonly graphThreadsRule: string = "REQUIRED_REVIEW_THREAD_RESOLUTION";
+  public static readonly graphBaseNameField: string = "baseRefName";
+  public static readonly graphErrorsField: string = "errors";
+  public static readonly graphLastPushField: string = "requireLastPushApproval";
+  public static readonly graphExtraApprovalField: string = "requireExtraApprovalForUnattributedChanges";
+  public static readonly graphRequiredReviewersField: string = "requiredReviewers";
+  public static readonly graphClassicPushField: string = "viewerCanPush";
+  public static readonly reasonSeparator: string = ": ";
+  public static readonly lastPushRuleName: string = "approval of the last push";
+  public static readonly extraApprovalRuleName: string = "extra approval for unattributed changes";
+  public static readonly requiredReviewersRuleName: string = "required reviewers";
+  public static readonly signaturesRuleName: string = "required signatures";
+  public static readonly pushRuleName: string = "restricted pushes";
   public static readonly graphStandingQuery: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
     + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
-    + "pullRequest(number: $number) { state isDraft headRefOid viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin viewerLatestReview { id } mergeable mergeStateStatus reviewDecision "
+    + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin viewerLatestReview { id } mergeable mergeStateStatus reviewDecision "
     + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
     + "baseRef { branchProtectionRule { requiresStrictStatusChecks } "
-    + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures } "
-    + "rules(first: 100) { nodes { type parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
-    + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods } } } } } "
+    + "refUpdateRule { requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures viewerCanPush } "
+    + "rules(first: 100) { pageInfo { hasNextPage } nodes { type parameters { ... on RequiredStatusChecksParameters { strictRequiredStatusChecksPolicy requiredStatusChecks { context } } "
+    + "... on PullRequestParameters { requiredReviewThreadResolution allowedMergeMethods requireLastPushApproval "
+    + "requireExtraApprovalForUnattributedChanges requiredReviewers { __typename } } } } } } "
     + "statusCheckRollup { contexts(first: 100, after: $checks) { pageInfo { hasNextPage endCursor } nodes { __typename "
     + "... on CheckRun { name conclusion startedAt isRequired(pullRequestNumber: $number) } "
     + "... on StatusContext { context state createdAt isRequired(pullRequestNumber: $number) } } } } } } }";
@@ -494,6 +509,10 @@ export class Resources {
 
   public static formatOpenPullHeadsPath(page: number): string {
     return `pulls?state=open&sort=updated&direction=desc&per_page=100${page === 1 ? "" : `&page=${page}`}`;
+  }
+
+  public static formatRuleName(type: string): string {
+    return type.toLowerCase().replaceAll("_", " ");
   }
 
   public static formatSignInFailed(failure: string): string {

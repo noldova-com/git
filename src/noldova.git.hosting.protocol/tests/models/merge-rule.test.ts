@@ -19,16 +19,17 @@ const others: readonly MergeRuleKind[] = Object.values(MergeRuleKind).filter(t =
 describe("MergeRule", () => {
   it("keeps its parts as given and returns JSON that reads back the same, for each kind", () => {
     assert.deepEqual(failed.toJson(), { kind: "FailedCheck", name: "Build and test" });
-    for (const rule of [...checks.map(t => new MergeRule(t, "Lint")), ...others.map(t => new MergeRule(t))])
+    for (const rule of [...checks.map(t => new MergeRule(t, "Lint")), ...others.map(t => new MergeRule(t)), new MergeRule(MergeRuleKind.Other, "update")])
       assert.deepEqual(MergeRule.fromJson(JSON.parse(JSON.stringify(rule.toJson()))), rule);
   });
 
-  it("has a name that isn't blank exactly for a check", () => {
+  it("has a name that isn't blank for a check, and perhaps for a rule of the host's own", () => {
     for (const kind of checks)
       assert.throws(() => new MergeRule(kind), { name: "HostingArgumentException", parameterName: "name" }, kind);
-    for (const kind of others)
+    for (const kind of others.filter(t => t !== MergeRuleKind.Other))
       assert.throws(() => new MergeRule(kind, "x"), { name: "HostingArgumentException", parameterName: "name" }, kind);
-    assert.throws(() => new MergeRule(MergeRuleKind.FailedCheck, " "), { name: "HostingArgumentException", parameterName: "name" });
+    for (const kind of [MergeRuleKind.FailedCheck, MergeRuleKind.Other])
+      assert.throws(() => new MergeRule(kind, " "), { name: "HostingArgumentException", parameterName: "name" }, kind);
   });
 
   it("is the same as a rule of its kind and name only", () => {

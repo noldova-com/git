@@ -15,39 +15,40 @@ import { HostReference, MergeMethod, MergeRule, MergeRuleKind, PullRequestAction
 const commit: string = "0123456789abcdef0123456789abcdef01234567";
 const pullRequest: HostReference = new HostReference("git-github", "team", "repo", 7);
 const behind: MergeRule = new MergeRule(MergeRuleKind.Behind);
-const merge: PullRequestActionRequest = new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Merge, null, MergeMethod.Squash, [behind]);
+const merge: PullRequestActionRequest = new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Merge, null, MergeMethod.Squash, [behind]);
 
 describe("PullRequestActionRequest", () => {
   it("keeps its parts as given and returns JSON that reads back the same, for each action", () => {
-    assert.deepEqual(merge.toJson(), { pullRequest: pullRequest.toJson(), commitId: commit, action: "Merge", comment: null, mergeMethod: "Squash",
+    assert.deepEqual(merge.toJson(), { pullRequest: pullRequest.toJson(), commitId: commit, baseBranch: "main", action: "Merge", comment: null, mergeMethod: "Squash",
       skippedRules: [{ kind: "Behind", name: null }] });
-    for (const request of [merge, new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Approve),
-      new PullRequestActionRequest(pullRequest, commit, PullRequestAction.RequestChanges, "Please add a test."),
-      new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Close)])
+    for (const request of [merge, new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Approve),
+      new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.RequestChanges, "Please add a test."),
+      new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Close)])
       assert.deepEqual(PullRequestActionRequest.fromJson(JSON.parse(JSON.stringify(request.toJson()))), request);
   });
 
   it("has a comment exactly for the action that requests changes, neither blank nor longer than the host takes", () => {
     for (const action of [PullRequestAction.Approve, PullRequestAction.Close])
-      assert.throws(() => new PullRequestActionRequest(pullRequest, commit, action, "x"), { name: "HostingArgumentException", parameterName: "comment" }, action);
+      assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", action, "x"), { name: "HostingArgumentException", parameterName: "comment" }, action);
     for (const comment of [null, " ", "x".repeat(65_537)])
-      assert.throws(() => new PullRequestActionRequest(pullRequest, commit, PullRequestAction.RequestChanges, comment),
+      assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.RequestChanges, comment),
         { name: "HostingArgumentException", parameterName: "comment" });
-    assert.equal(new PullRequestActionRequest(pullRequest, commit, PullRequestAction.RequestChanges, "x".repeat(65_536)).comment?.length, 65_536);
+    assert.equal(new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.RequestChanges, "x".repeat(65_536)).comment?.length, 65_536);
   });
 
   it("has a way to merge exactly for a merge, and rules to skip, each once, only for a merge", () => {
-    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Merge), { name: "HostingArgumentException", parameterName: "mergeMethod" });
-    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Close, null, MergeMethod.Merge),
+    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Merge), { name: "HostingArgumentException", parameterName: "mergeMethod" });
+    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Close, null, MergeMethod.Merge),
       { name: "HostingArgumentException", parameterName: "mergeMethod" });
-    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Close, null, null, [behind]),
+    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Close, null, null, [behind]),
       { name: "HostingArgumentException", parameterName: "skippedRules" });
-    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, PullRequestAction.Merge, null, MergeMethod.Merge, [behind, behind]),
+    assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Merge, null, MergeMethod.Merge, [behind, behind]),
       { name: "HostingArgumentException", parameterName: "skippedRules" });
   });
 
   it("refuses a short commit hash, and JSON with a part it can't take, naming the field", () => {
-    assert.throws(() => new PullRequestActionRequest(pullRequest, "0123456", PullRequestAction.Close), { name: "HostingArgumentException", parameterName: "commitId" });
+    assert.throws(() => new PullRequestActionRequest(pullRequest, "0123456", "main", PullRequestAction.Close), { name: "HostingArgumentException", parameterName: "commitId" });
+    assert.throws(() => PullRequestActionRequest.fromJson({ ...merge.toJson(), baseBranch: "" }), { name: "HostingFieldException", field: "$.baseBranch" });
     assert.throws(() => PullRequestActionRequest.fromJson({ ...merge.toJson(), force: true }), { name: "HostingFieldException", field: "$.force" });
     assert.throws(() => PullRequestActionRequest.fromJson({ ...merge.toJson(), action: "Delete" }), { name: "JsonException", path: "$.action" });
     assert.throws(() => PullRequestActionRequest.fromJson({ ...merge.toJson(), pullRequest: { ...pullRequest.toJson(), number: 0 } }),

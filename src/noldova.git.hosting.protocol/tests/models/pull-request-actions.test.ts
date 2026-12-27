@@ -14,13 +14,13 @@ import { MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestB
 
 const commit: string = "0123456789abcdef0123456789abcdef01234567";
 const behind: MergeRule = new MergeRule(MergeRuleKind.Behind);
-const open: PullRequestActions = new PullRequestActions(commit, PullRequestBlock.Own, null, [MergeMethod.Squash, MergeMethod.Merge], [behind], true, true, "PRR_1");
+const open: PullRequestActions = new PullRequestActions(commit, "main", PullRequestBlock.Own, null, [MergeMethod.Squash, MergeMethod.Merge], [behind], true, true, "PRR_1");
 
 describe("PullRequestActions", () => {
   it("keeps its parts as given and returns JSON that reads back the same", () => {
-    const blocked: PullRequestActions = new PullRequestActions(commit, null, PullRequestBlock.Draft, [], [], false, false, null);
+    const blocked: PullRequestActions = new PullRequestActions(commit, "main", null, PullRequestBlock.Draft, [], [], false, false, null);
 
-    assert.deepEqual(open.toJson(), { commitId: commit, reviewBlock: "Own", mergeBlock: null, mergeMethods: ["Squash", "Merge"],
+    assert.deepEqual(open.toJson(), { commitId: commit, baseBranch: "main", reviewBlock: "Own", mergeBlock: null, mergeMethods: ["Squash", "Merge"],
       unmetRules: [{ kind: "Behind", name: null }], canSkipRules: true, canClose: true, ownReviewId: "PRR_1" });
     for (const actions of [open, blocked])
       assert.deepEqual(PullRequestActions.fromJson(JSON.parse(JSON.stringify(actions.toJson()))), actions);
@@ -28,23 +28,24 @@ describe("PullRequestActions", () => {
 
   it("names ways to merge, each once, exactly while nothing blocks a merge", () => {
     for (const [block, methods] of [[null, []], [PullRequestBlock.Draft, [MergeMethod.Merge]], [null, [MergeMethod.Merge, MergeMethod.Merge]]] as const)
-      assert.throws(() => new PullRequestActions(commit, null, block, methods, [], false, false, null), { name: "HostingArgumentException", parameterName: "mergeMethods" });
+      assert.throws(() => new PullRequestActions(commit, "main", null, block, methods, [], false, false, null), { name: "HostingArgumentException", parameterName: "mergeMethods" });
   });
 
   it("names unmet rules, each once, only while nothing blocks a merge", () => {
-    assert.throws(() => new PullRequestActions(commit, null, PullRequestBlock.Draft, [], [behind], false, false, null),
+    assert.throws(() => new PullRequestActions(commit, "main", null, PullRequestBlock.Draft, [], [behind], false, false, null),
       { name: "HostingArgumentException", parameterName: "unmetRules" });
-    assert.throws(() => new PullRequestActions(commit, null, null, [MergeMethod.Merge], [behind, new MergeRule(MergeRuleKind.Behind)], false, false, null),
+    assert.throws(() => new PullRequestActions(commit, "main", null, null, [MergeMethod.Merge], [behind, new MergeRule(MergeRuleKind.Behind)], false, false, null),
       { name: "HostingArgumentException", parameterName: "unmetRules" });
   });
 
   it("refuses a short commit hash, and JSON with a part it can't take, naming the field", () => {
-    assert.throws(() => new PullRequestActions("0123456", null, null, [MergeMethod.Merge], [], false, false, null),
+    assert.throws(() => new PullRequestActions("0123456", "main", null, null, [MergeMethod.Merge], [], false, false, null),
       { name: "HostingArgumentException", parameterName: "commitId" });
     assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), url: "x" }), { name: "HostingFieldException", field: "$.url" });
     assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), mergeMethods: ["Octopus"] }), { name: "HostingFieldException", field: "$.mergeMethods" });
     assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), unmetRules: [{ kind: "FailedCheck", name: null }] }),
       { name: "HostingFieldException", field: "$.unmetRules.0.name" });
     assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), ownReviewId: " " }), { name: "HostingFieldException", field: "$.ownReviewId" });
+    assert.throws(() => PullRequestActions.fromJson({ ...open.toJson(), baseBranch: " " }), { name: "HostingFieldException", field: "$.baseBranch" });
   });
 });

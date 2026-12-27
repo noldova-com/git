@@ -15,6 +15,7 @@ import { type HostReference, PullRequestAction, PullRequestActionAnswer, PullReq
 import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { PullRequestStanding } from "../models/pull-request-standing.ts";
+import { RepositoryAnswer } from "../models/repository-answer.ts";
 import type { SentAnswer } from "../models/sent-answer.ts";
 import { Resources } from "../resources.ts";
 import { GitHubApi } from "./github-api.ts";
@@ -64,7 +65,7 @@ export class GitHubPullRequestActions {
     let checks: string | null = null;
     let threads: string | null = null;
     for (let page: number = 0; page < Resources.graphStandingPages; page++) {
-      const answer: JsonReader | null = await this.askAsync(repository, token, Resources.graphStandingQuery,
+      const answer: RepositoryAnswer | null = await this.askAsync(repository, token, Resources.graphStandingQuery,
         { [Resources.numberField]: number, [Resources.graphChecksVariable]: checks, [Resources.graphThreadsVariable]: threads }, signal);
       if (Object.isNull(answer))
         return null;
@@ -73,7 +74,7 @@ export class GitHubPullRequestActions {
       const moreChecks: string | null = GitHubApi.read(() => read.checksCursor);
       const moreThreads: string | null = GitHubApi.read(() => read.threadsCursor);
       if (Object.isNull(moreChecks) && Object.isNull(moreThreads)) {
-        const isBehind: boolean = GitHubApi.read(() => read.mayHideBehind) && await this.isBehindAsync(repository, number, read.commitId, token, signal);
+        const isBehind: boolean | null = GitHubApi.read(() => read.mayHideBehind) && await this.isBehindAsync(repository, number, read.commitId, token, signal);
         return GitHubApi.read(() => read.actionsOf(isBehind));
       }
       checks = moreChecks ?? checks;
@@ -82,19 +83,23 @@ export class GitHubPullRequestActions {
     throw GitHubApi.failure(FailureCode.Unavailable, Resources.answerTooLargeMessage);
   }
 
-  private async isBehindAsync(repository: GitHubRepository, number: number, commitId: string, token: string, signal: AbortSignal): Promise<boolean> {
-    const answer: JsonReader | null = await this.askAsync(repository, token, Resources.graphBehindQuery,
+  private async isBehindAsync(repository: GitHubRepository, number: number, commitId: string, token: string, signal: AbortSignal): Promise<boolean | null> {
+    const answer: RepositoryAnswer | null = await this.askAsync(repository, token, Resources.graphBehindQuery,
       { [Resources.numberField]: number, [Resources.commitField]: commitId }, signal);
-    return GitHubApi.read(() => (answer?.readObject(Resources.graphPullRequestField).readNullableObject(Resources.graphBaseField)
-      ?.readNullableObject(Resources.graphCompareField)?.readInteger(Resources.graphBehindField) ?? 0) > 0);
+    return GitHubApi.read(() => {
+      const compared: JsonReader | null = answer?.repository.readObject(Resources.graphPullRequestField).readNullableObject(Resources.graphBaseField)
+        ?.readNullableObject(Resources.graphCompareField) ?? null;
+      return Object.isNull(compared) ? null : compared.readInteger(Resources.graphBehindField) > 0;
+    });
   }
 
-  private async askAsync(repository: GitHubRepository, token: string, query: string, variables: JsonObject, signal: AbortSignal): Promise<JsonReader | null> {
+  private async askAsync(repository: GitHubRepository, token: string, query: string, variables: JsonObject, signal: AbortSignal): Promise<RepositoryAnswer | null> {
     const answer: JsonReader = await this.api.queryAsync(token, query, { [Resources.ownerField]: repository.owner, [Resources.nameField]: repository.name, ...variables },
       signal, repository.host);
     return GitHubApi.read(() => {
       const found: JsonReader | null = answer.readNullableObject(Resources.dataField)?.readNullableObject(Resources.graphRepositoryField) ?? null;
-      return Object.isNull(found) || Object.isNull(found.readNullableObject(Resources.graphPullRequestField)) ? null : found;
+      return Object.isNull(found) || Object.isNull(found.readNullableObject(Resources.graphPullRequestField)) ? null
+        : new RepositoryAnswer(found, !answer.hasField(Resources.graphErrorsField));
     });
   }
 
@@ -124,7 +129,7 @@ export class GitHubPullRequestActions {
   }
 
   private static hindranceOf(request: PullRequestActionRequest, actions: PullRequestActions): PullRequestActionOutcome | null {
-    if (request.commitId !== actions.commitId)
+    if (request.commitId !== actions.commitId || request.baseBranch !== actions.baseBranch)
       return PullRequestActionOutcome.Changed;
     if (request.action === PullRequestAction.Close)
       return actions.canClose ? null : PullRequestActionOutcome.Changed;

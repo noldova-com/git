@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { GitHubUnreachableException } from "../exceptions/github-unreachable.exception.ts";
 import type { GitHubRepository } from "../models/github-repository.ts";
@@ -42,6 +42,16 @@ export class GitHubChange {
     }
   }
 
+  private static detailsOf(answer: JsonReader): readonly string[] {
+    if (!answer.hasField(Resources.graphErrorsField))
+      return [];
+    const errors: JsonValue = answer.readValue(Resources.graphErrorsField);
+    return (Array.isArray(errors) ? errors : [errors]).flatMap(t => {
+      const text: JsonValue | undefined = typeof t === "object" && !Object.isNull(t) && !Array.isArray(t) ? t[Resources.messageField] : t;
+      return typeof text === "string" ? [text] : [];
+    });
+  }
+
   private static async reasonOf(response: Response, signal: AbortSignal): Promise<string | null> {
     if (response.status === Resources.notFoundStatus) {
       await response.body?.cancel();
@@ -52,7 +62,8 @@ export class GitHubChange {
       const body: string | null = await AnswerText.readAsync(response, Resources.maximumRefusalBytes);
       if (Object.isNull(body))
         return null;
-      reason = JsonReader.parse(body).readString(Resources.messageField);
+      const answer: JsonReader = JsonReader.parse(body);
+      reason = [answer.readString(Resources.messageField), ...GitHubChange.detailsOf(answer)].join(Resources.reasonSeparator);
     }
     catch {
       signal.throwIfAborted();
