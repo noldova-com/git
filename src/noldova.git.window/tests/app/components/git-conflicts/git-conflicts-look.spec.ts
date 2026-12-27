@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitConflictsComponent } from "../../../../src/app/components/git-conflicts/git-conflicts.component.ts";
+import { GitResolvedBy } from "../../../../src/app/enums/git-resolved-by.ts";
 import { GitResolving } from "../../../../src/app/services/git-resolving.ts";
 import { ConflictLook } from "../../../fixtures/conflict-look.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -96,6 +97,38 @@ describe("GitConflictsComponent in the kit's look", () => {
         .toEqual([0, 0, 0, 0, true, true, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
+    });
+
+  it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, its text wrapped beside Abort and Skip, which stand with the icon on its first line, in %s mode",
+    async mode => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      GitFixtures.answerWith(context, {
+        ...GitFixtures.watching, "git.markerCheck": new GitMarkerCheck([]).toJson(), "git.status": GitFixtures.status([], null,
+          { operation: new GitOperation(OperationKind.CherryPick, "ab".repeat(20), "Read the notes once"), fingerprint: "f1" }).toJson()
+      });
+      GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }]);
+      onTestFinished(() => GitResolving.resolutions.set(new Map()));
+      GitResolving.record(GitFixtures.folder, "src/notes.ts", GitResolvedBy.Ours);
+      const fixture: ComponentFixture<GitConflictsComponent> = TestBed.createComponent(GitConflictsComponent);
+      fixture.componentRef.setInput("instance", GitFixtures.folder);
+      fixture.autoDetectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      element.style.width = "60rem";
+      element.style.height = "20rem";
+      await Wait.until(() => !Object.isNull(element.querySelector(".skip")));
+      await fixture.whenStable();
+
+      const text: HTMLElement = ConflictLook.find(element, ".operation-text");
+      const line: DOMRect | undefined = ConflictLook.find(element, ".operation-text .strong").getClientRects()[0];
+      const middle = (box: DOMRect | undefined): number => Geometry.rem(((box?.top ?? 0) + (box?.bottom ?? 0)) / 2);
+      const misses: readonly number[] = [".operation-icon", ".abort", ".skip"].map(t => Math.abs(middle(Geometry.box(ConflictLook.find(element, t))) - middle(line)));
+      await page.screenshot({ element, path: `${screenshots}/git-conflicts-emptied-${mode}.png` });
+
+      expect(misses.filter(t => t > 0.0625)).toEqual([]);
+      expect([text.scrollWidth <= text.clientWidth, ConflictLook.iconMarks(ConflictLook.find(element, ".skip"))]).toEqual([true, ["skip_next", 1, true]]);
+      expect([...element.querySelectorAll(".operation button")].map(t => t.classList.contains("nol-button-secondary"))).toEqual([true, false]);
+      expect(GitLayout.problemsOf(element)).toEqual([]);
     });
 
   it("gives each half of the gap between two conflicted files to the file beside it, so no click between them is lost", async () => {

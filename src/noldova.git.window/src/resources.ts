@@ -448,7 +448,7 @@ export class Resources {
 
   public static formatConflictText(files: number): string {
     return files === 0
-      ? "Every conflict is resolved. Commit to finish."
+      ? `${Resources.allResolvedText} Commit to finish.`
       : `${Resources.formatCountStart(files)} ${files === 1 ? "file has conflicts. Resolve it" : "files have conflicts. Resolve them"}, or abort.`;
   }
 
@@ -1126,6 +1126,7 @@ export class Resources {
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";
   public static readonly continueOperationIcon: IconName = "check";
+  public static readonly skipOperationIcon: IconName = "skip_next";
 
   public static readonly abortLabels: Readonly<Record<OperationKind, string>> = {
     Merge: "Abort merge", Rebase: "Abort rebase", CherryPick: "Abort cherry-pick", Revert: "Abort revert"
@@ -1149,6 +1150,7 @@ export class Resources {
     CherryPick: "Nothing is staged to commit. Skip this commit, or stage a change.", Revert: "Nothing is staged to commit. Skip this commit, or stage a change."
   };
 
+  public static readonly allResolvedText: string = "Every conflict is resolved.";
   public static readonly emptiedOperationText: string = "Nothing is in conflict, and nothing is left to commit. Skip this commit, or stage a change.";
 
   public static readonly continueLabels: Readonly<Record<OperationKind, string>> = {

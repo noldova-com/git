@@ -10,7 +10,7 @@ import { CdkVirtualScrollableElement } from "@angular/cdk/scrolling";
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, type Signal, signal, untracked, viewChildren,
   type WritableSignal } from "@angular/core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
-import { type GitOperation, type GitRepositoryScan, OperationKind } from "@noldova/git.protocol";
+import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
@@ -67,11 +67,6 @@ export class GitViewComponent {
   protected readonly linkFailed: WritableSignal<boolean> = signal(false);
   protected readonly firstConflict: Signal<string | null> = computed(() =>
     this.state.groups().filter(t => t.kind === GitFileGroupKind.Conflicts).flatMap(t => t.rows)[0]?.path ?? null);
-  // True while only a skip or an abort ends the operation, since git neither commits nor continues it.
-  protected readonly skipsOnly: Signal<boolean> = computed(() => {
-    const emptied: GitOperation | null = this.state.emptied();
-    return !Object.isNull(emptied) && emptied.kind !== OperationKind.Rebase;
-  });
   protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly offersGit: Signal<boolean> = computed(() => this.state.phase() === GitViewPhase.GitMissing || this.state.phase() === GitViewPhase.GitTooOld);
   protected readonly look: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);

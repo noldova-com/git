@@ -8,13 +8,17 @@ LICENSE file in the root directory of this source tree.
 
 @if (status(); as status) {
   @if (resolving()) {
-    <div class="operation" role="status">
+    <div class="operation" [class.emptied]="state.skipsOnly()" role="status">
       <span class="operation-icon warning material-symbols-rounded" aria-hidden="true">{{ resources.mergeIcon }}</span>
       @if (status.operation; as operation) {
-        <span class="operation-text"><span class="strong">{{ operationText(operation, status.branch) }}</span><span class="muted"> · {{ progress() }}</span></span>
+        <span class="operation-text"><span class="strong">{{ operationText(operation, status.branch) }}</span><span class="muted"> · {{ state.skipsOnly() ? resources.emptiedOperationText : progress() }}</span></span>
         <span class="operation-actions">
           <button nol-button type="button" class="abort" [variant]="secondary" [disabled]="state.busy()" (click)="abort()"><span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.abortOperationIcon }}</span>{{ resources.abortLabels[operation.kind] }}</button>
-          <button nol-button type="button" class="continue" [disabled]="state.busy() || conflicted().length > 0" (click)="continue()"><span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.continueOperationIcon }}</span>{{ resources.continueLabels[operation.kind] }}</button>
+          @if (state.skipsOnly()) {
+            <button nol-button type="button" class="skip" [disabled]="state.busy()" (click)="skip()"><span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.skipOperationIcon }}</span>{{ resources.skipLabels[operation.kind] }}</button>
+          } @else {
+            <button nol-button type="button" class="continue" [disabled]="state.busy() || conflicted().length > 0" (click)="continue()"><span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.continueOperationIcon }}</span>{{ resources.continueLabels[operation.kind] }}</button>
+          }
         </span>
       } @else {
         <span class="operation-text"><span class="strong">{{ resources.formatLooseConflicts(status.branch) }}</span><span class="muted"> · {{ progress() }}</span></span>
@@ -144,7 +148,7 @@ LICENSE file in the root directory of this source tree.
         } @else if (readFailure(); as failure) {
           <p class="failure" role="alert">{{ failure }}</p>
         } @else if (conflicted().length === 0) {
-          <p class="quiet">{{ resources.formatConflictText(0) }}</p>
+          <p class="quiet">{{ state.skipsOnly() ? resources.allResolvedText : resources.formatConflictText(0) }}</p>
         }
       </main>
     </div>
