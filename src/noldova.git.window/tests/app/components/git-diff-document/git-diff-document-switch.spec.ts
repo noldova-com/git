@@ -307,7 +307,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
 
     await mouse.pressAsync(shown.button("stage-file"));
     shown.unhide();
-    await Wait.until(() => Object.isNull(shown.picture) && Object.isNull(shown.element.querySelector("[inert]")));
+    await Wait.until(() => Object.isNull(shown.picture) && Object.isNull(shown.element.querySelector(".bar > .head[inert]")));
     await mouse.releaseAsync();
     await new Frames(shown).passAsync(3);
     expect(shown.requested("git.stage")).toEqual([]);
