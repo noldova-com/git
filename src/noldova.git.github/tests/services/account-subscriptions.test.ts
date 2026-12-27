@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import "@noldova/context.core";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
-import { EventsRefusal } from "../../src/enums/events-refusal.ts";
 import { EventsRefusedException } from "../../src/exceptions/events-refused.exception.ts";
 import { AccountSubscriptions } from "../../src/services/account-subscriptions.ts";
 import { GitHubEvents } from "../../src/services/github-events.ts";
