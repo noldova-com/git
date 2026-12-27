@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -156,6 +156,70 @@ describe("RepositoryStatuses", () => {
     assert.notEqual((await repository.runGitAsync(["rev-parse", `${rebased}~2`])).trim(), first);
     assert.deepEqual([await read(rebased, second), await read(rebased)],
       [["Third #5\n", "Second, now for #4\n"], ["Third #5\n", "Second, now for #4\n", "First #3\n"]]);
+  });
+
+  const commitLongAsync = async (length: number): Promise<string> => {
+    await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-F", "-"], `${"x".repeat(length - 1)}\n`);
+    return (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+  };
+
+  const rebaseAsync = async (start: string, ...commits: readonly string[]): Promise<void> => {
+    await repository.runGitAsync(["reset", "--quiet", "--hard", start]);
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", await commitAsync("On main")]);
+    await repository.runGitAsync(["cherry-pick", "--allow-empty", ...commits]);
+  };
+
+  test("knows a copied commit below lost ones whose messages are longer than what it reads at once", async () => {
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const first = await commitAsync("First #3");
+    for (const length of [600 * 1024, 600 * 1024, 1024 * 1024])
+      await commitLongAsync(length);
+    const previous = await commitAsync("Lost");
+    await rebaseAsync(start, first);
+    const pushed = await commitAsync("New #3");
+
+    assert.deepEqual(await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal, previous), ["New #3\n"]);
+  });
+
+  test("reads the longest message that fits with and without a previous commit, and knows its copy", async () => {
+    const length = 1024 * 1024 - 42;
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", start]);
+    const long = await commitLongAsync(length);
+    const read = async (commit: string, previous?: string | null): Promise<readonly number[] | undefined> =>
+      (await statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", commit, signal, previous))?.map(t => t.length);
+
+    assert.deepEqual([await read(long), await read(long, null), await read(long, start)], [[length], [length], [length]]);
+    await rebaseAsync(start, long);
+    const copy = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    assert.notEqual(copy, long);
+    assert.deepEqual([await read(copy), await read(copy, long)], [[length], []]);
+  });
+
+  test("gives no messages when a commit goes during the read, and fails when the authors can't be compared", async () => {
+    const start = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    const previous = await commitAsync("First #3");
+    await rebaseAsync(start, previous);
+    const pushed = await commitAsync("New #4");
+    const read = (): Promise<readonly string[] | null> => statuses.readPushedMessagesAsync(repository.folder, "origin", "fix", pushed, signal, previous);
+    assert.deepEqual(await read(), ["New #4\n"]);
+
+    const aside = path.join(repository.folder, "aside");
+    for (const [command, gone] of [["--no-walk --stdin", previous], ["--format=%H%B", previous], [`--format=%H%at %an <%ae> --end-of-options ${previous}`, previous],
+      [`--format=%H%at %an <%ae> --end-of-options ${previous}`, pushed]] as const) {
+      const object = path.join(repository.folder, ".git", "objects", gone.slice(0, 2), gone.slice(2));
+      runner.finishing = done => {
+        if (done.includes(command) && !existsSync(aside))
+          renameSync(object, aside);
+      };
+      assert.equal(await read(), null);
+      runner.finishing = () => {};
+      renameSync(aside, object);
+    }
+
+    assert.deepEqual(await read(), ["New #4\n"]);
+    runner.truncating = "--format=%H%at";
+    await assert.rejects(read(), failure(DesktopCode.Unavailable, FailureCode.Unavailable));
   });
 
   test("reads at most 100 pushed messages, and those of the default branch too", async () => {

@@ -6,18 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Resources } from "../resources.ts";
-
 export class PushedCommit {
   public readonly id: string;
-  public readonly content: string;
+  public readonly message: string;
 
-  public constructor(id: string, content: string) {
+  public constructor(id: string, message: string) {
     this.id = id;
-    this.content = content;
-  }
-
-  public get message(): string {
-    return this.content.slice(this.content.indexOf(Resources.lineFeed) + 1);
+    this.message = message;
   }
 }

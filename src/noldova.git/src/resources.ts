@@ -693,7 +693,10 @@ export class Resources {
   // Unlike log, rev-list with --missing never fetches a missing object from the host of a partial clone, also in git 2.39, which fails for a missing
   // commit where newer versions list it last, after a question mark.
   public static readonly pushedCommitsArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=print", Resources.formatMaxCount(Resources.pushedMessagesLimit)];
-  public static readonly pushedMessagesArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%an <%ae> %at%n%B%x00"];
+  public static readonly pushedMessagesArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%B%x00"];
+  public static readonly pushedAuthorsArguments: readonly string[] = [...Resources.pushedCommitsArguments, "--no-commit-header", "--encoding=UTF-8", "--format=%H%at %an <%ae>"];
+  public static readonly givenCommitsArgument: string = "--no-walk=unsorted";
+  public static readonly authorsTooLong: string = "The authors of the commits are too long to compare.";
   public static readonly missingObjectPattern: RegExp = /^\?.*$/mu;
   public static readonly heldCommitArguments: readonly string[] = ["--no-replace-objects", "rev-list", "--missing=allow-any", "--ignore-missing", "--no-walk", "--stdin"];
   public static readonly pushedMessageEnd: string = "\0\n";
