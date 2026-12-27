@@ -17,12 +17,15 @@ import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubEvents } from "../../src/services/github-events.ts";
+import { GitHubReferences } from "../../src/services/github-references.ts";
 import { LivePullRequests } from "../../src/services/live-pull-requests.ts";
 import { FakeEvents } from "../fixtures/fake-events.fixture.ts";
 import { FakeToken, linesOf } from "../fixtures/fake-github.fixture.ts";
 import { MockClock } from "../fixtures/mock-clock.fixture.ts";
 import { RefusedRequest } from "../fixtures/refused-request.fixture.ts";
 
+const on: string = "Live updates from GitHub: on.";
+const full: string = "Live updates from GitHub: no free place for more pull requests, so the others are read on a timer.";
 const headChanged: string = "event: com.github.pull_request.head.changed.v1\ndata: {}\n\n";
 
 class LiveSetup {
@@ -32,7 +35,8 @@ class LiveSetup {
   public readonly changed: string[] = [];
   public readonly lives: string[] = [];
   public readonly api: GitHubApi = new GitHubApi(this.github.fetch);
-  public readonly live: LivePullRequests = new LivePullRequests(new GitHubEvents(this.github.fetch), this.api, this.tokens, this.log,
+  public readonly references: GitHubReferences = new GitHubReferences(this.api, this.tokens);
+  public readonly live: LivePullRequests = new LivePullRequests(new GitHubEvents(this.github.fetch), this.api, this.tokens, this.references, this.log,
     (connection, window, t) => void this.changed.push(LiveSetup.lineOf(connection, window, t)),
     (connection, window, t) => void this.lives.push(LiveSetup.lineOf(connection, window, t)));
 
@@ -314,8 +318,8 @@ describe("LivePullRequests", () => {
     stopped.live.dispose();
     await vi.advanceTimersByTimeAsync(0);
 
-    assert.deepEqual([live, setup.github.requests, linesOf(stopped.log)], [[1], [], []]);
-    assert.deepEqual(linesOf(setup.log), ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]);
+    assert.deepEqual([live, setup.github.requests, linesOf(stopped.log)], [[1], [], [on]]);
+    assert.deepEqual(linesOf(setup.log), [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]);
   });
 
   it("follows 50, the first of each view before the others and those it follows before new ones", async () => {
@@ -335,7 +339,7 @@ describe("LivePullRequests", () => {
     assert.equal(setup.github.streams.size, 0);
   });
 
-  it("keeps a pull request nothing shows any more for two minutes, for one that comes back, and never deletes its subscription", async () => {
+  it("keeps a pull request nothing shows any more for two minutes, for one that comes back", async () => {
     const setup = new LiveSetup();
     setup.follow([1, 2]);
     await vi.advanceTimersByTimeAsync(12_000);
@@ -439,7 +443,7 @@ describe("LivePullRequests", () => {
     const live = setup.follow([1]);
     setup.live.dispose();
 
-    assert.deepEqual([live, linesOf(setup.log)], [[], ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
+    assert.deepEqual([live, linesOf(setup.log)], [[], [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
 
   it("logs a failure of its own and leaves that pull request to the timer", async () => {
@@ -457,7 +461,7 @@ describe("LivePullRequests", () => {
     setup.live.dispose();
 
     assert.deepEqual([live, refused.mock.calls.length], [[], 2]);
-    assert.deepEqual(new Set(linesOf(setup.log)), new Set(["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]));
+    assert.deepEqual(new Set(linesOf(setup.log)), new Set([on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]));
   });
 
   it("follows the pull request being looked at above 75, gives its place back as soon as another one is, and leaves the rest to the timer", async () => {
@@ -475,7 +479,7 @@ describe("LivePullRequests", () => {
 
     assert.deepEqual([none, second, third], [[], [2], [3]]);
     assert.deepEqual(setup.github.requests, ["list", "create octocat/hello-world/pull/2", "open s76", "delete s76", "create octocat/hello-world/pull/3", "open s77", "delete s77"]);
-    assert.deepEqual([setup.github.subscriptions.length, linesOf(setup.log)], [75, []]);
+    assert.deepEqual([setup.github.subscriptions.length, linesOf(setup.log)], [75, [full]]);
   });
 
   it("gives the place back at once when the window closes or the view hides, and not when another view's list changes", async () => {
@@ -515,20 +519,20 @@ describe("LivePullRequests", () => {
   });
 
   it("asks once and tells the window nothing when there is no place for the pull request being looked at, or GitHub refuses", async () => {
-    const full = LiveSetup.full(95);
-    full.open(1);
+    const crowded = LiveSetup.full(95);
+    crowded.open(1);
     await vi.advanceTimersByTimeAsync(60_000);
     const refused = LiveSetup.full(80);
     refused.github.refuse("create", 422);
     refused.open(1);
     await vi.advanceTimersByTimeAsync(60_000);
-    const lives = [full.open(1), refused.open(1)];
-    full.live.dispose();
+    const lives = [crowded.open(1), refused.open(1)];
+    crowded.live.dispose();
     refused.live.dispose();
 
-    assert.deepEqual([lives, full.changed, full.lives, refused.changed, refused.lives], [[[], []], [], [], [], []]);
-    assert.deepEqual([full.github.requests, refused.github.requests], [["list"], ["list", "create octocat/hello-world/pull/1"]]);
-    assert.deepEqual([linesOf(full.log), linesOf(refused.log)], [[], []]);
+    assert.deepEqual([lives, crowded.changed, crowded.lives, refused.changed, refused.lives], [[[], []], [], [], [], []]);
+    assert.deepEqual([crowded.github.requests, refused.github.requests], [["list"], ["list", "create octocat/hello-world/pull/1"]]);
+    assert.deepEqual([linesOf(crowded.log), linesOf(refused.log)], [[full], [full]]);
   });
 
   it("follows the pull request being looked at even when 50 others are followed", async () => {
@@ -632,6 +636,119 @@ describe("LivePullRequests", () => {
     setup.live.dispose();
     broken.live.dispose();
 
-    assert.deepEqual([setup.github.count("delete"), linesOf(broken.log)], [0, ["Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
+    assert.deepEqual([setup.github.count("delete"), linesOf(broken.log)], [0, [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
   });
+
+  it("gives back the place it made for a pull request once two checks in a row say it is merged or closed, and no other", async () => {
+    const setup = new LiveSetup();
+    setup.github.add("https://github.com/octocat/hello-world/pull/4");
+    setup.follow([1, 2, 3, 4, 5]);
+    await vi.advanceTimersByTimeAsync(100_000);
+    for (const number of [1, 4, 5])
+      setup.github.states.set(number, number === 5 ? "CLOSED" : "MERGED");
+    setup.follow([2]);
+    await vi.advanceTimersByTimeAsync(499_999);
+    const early: number = setup.github.count("delete");
+    await vi.advanceTimersByTimeAsync(1);
+    const given = setup.github.requests.filter(t => t.startsWith("delete"));
+    await vi.advanceTimersByTimeAsync(600_000);
+    const open: number = setup.github.streams.size;
+    setup.live.dispose();
+
+    assert.deepEqual([early, given.toSorted(), open], [0, ["delete s2", "delete s5"], 1]);
+    assert.deepEqual([setup.github.reads, setup.github.count("delete")], [["1 3 5", "1 3 5", "3", "3"], 2]);
+    assert.deepEqual(linesOf(setup.log), [on]);
+  });
+
+  it("keeps the place of one reopened before the second check or shown again meanwhile, and makes a new one for one reopened later", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1, 2]);
+    await vi.advanceTimersByTimeAsync(100_000);
+    setup.github.states.set(1, "CLOSED").set(2, "CLOSED");
+    setup.follow([]);
+    await vi.advanceTimersByTimeAsync(300_000);
+    setup.github.states.delete(1);
+    const answer = Promise.withResolvers<void>();
+    const { references } = setup;
+    const readAsync = references.readAsync.bind(references);
+    vi.spyOn(references, "readAsync").mockImplementationOnce(async (...values) => {
+      await answer.promise;
+      return await readAsync(...values);
+    });
+    await vi.advanceTimersByTimeAsync(200_000);
+    setup.follow([2]);
+    answer.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    const kept: number = setup.github.count("delete");
+    setup.follow([]);
+    await vi.advanceTimersByTimeAsync(900_000);
+    const given = setup.github.requests.filter(t => t.startsWith("delete"));
+    setup.github.states.clear();
+    setup.follow([1, 2]);
+    await vi.advanceTimersByTimeAsync(12_000);
+    const live = setup.follow([1, 2]);
+    setup.live.dispose();
+
+    assert.deepEqual([kept, given, live, setup.github.count("create")], [0, ["delete s2"], [1, 2], 3]);
+  });
+
+  it("gives nothing back while the states can't be read, logs a failure of its own, and checks again after both", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.github.states.set(1, "MERGED");
+    setup.follow([]);
+    setup.github.failing.add("read");
+    await vi.advanceTimersByTimeAsync(600_000);
+    setup.github.failing.clear();
+    vi.spyOn(setup.references, "readAsync").mockRejectedValueOnce(new RangeError("broken"));
+    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.advanceTimersByTimeAsync(300_000);
+    const before: number = setup.github.count("delete");
+    await vi.advanceTimersByTimeAsync(300_000);
+    setup.live.dispose();
+
+    assert.deepEqual([before, setup.github.count("delete"), linesOf(setup.log)],
+      [0, 1, [on, "Following a pull request's events stopped on an unexpected failure: RangeError: broken"]]);
+  });
+
+  it("checks nothing any more once it stopped, also while it reads", async () => {
+    const setup = new LiveSetup();
+    setup.follow([1]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    setup.follow([]);
+    const reading = vi.spyOn(setup.references, "readAsync").mockImplementationOnce((_list, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+    }));
+    await vi.advanceTimersByTimeAsync(300_000);
+    setup.live.dispose();
+    await vi.advanceTimersByTimeAsync(900_000);
+
+    assert.deepEqual([reading.mock.calls.length, linesOf(setup.log)], [1, [on]]);
+  });
+
+  it.each([["ends", false], ["is gone", true]])("makes no new subscription when the one of a closed pull request %s, has its views read it, and follows it again once it is reopened",
+    async (_name, isGone) => {
+      const setup = new LiveSetup();
+      setup.follow([1]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      setup.clear();
+      setup.github.states.set(1, "MERGED");
+
+      if (isGone) {
+        setup.github.refuse("open", 404);
+        await setup.github.endAsync("s1");
+      } else
+        await setup.github.sendAsync("s1", "event: github.stream.end\ndata: {\"outcome\":\"subscription_ended\",\"reason\":\"deleted\"}\n\n");
+      await vi.advanceTimersByTimeAsync(60_000);
+      const closed = [setup.github.count("create"), setup.changed.splice(0), setup.lives.splice(0)];
+      setup.follow([]);
+      setup.github.states.clear();
+      setup.follow([1]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const live = setup.follow([1]);
+      setup.live.dispose();
+
+      assert.deepEqual([closed, live, setup.github.count("create"), linesOf(setup.log)], [[0, ["1/1: 1"], ["1/1: "]], [1], 1, [on]]);
+    });
 });

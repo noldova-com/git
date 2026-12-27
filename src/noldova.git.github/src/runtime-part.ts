@@ -62,12 +62,12 @@ export class RuntimePart implements IRuntimePart {
       accountsChanged.publish(accounts.list.toJson());
       live.signInsChanged();
     }, () => accountsChanged.publish(accounts.list.toJson()));
-    const live: LivePullRequests = new LivePullRequests(new GitHubEvents(fetcher), api, accounts, context.log,
+    const references = new GitHubReferences(api, accounts);
+    const live: LivePullRequests = new LivePullRequests(new GitHubEvents(fetcher), api, accounts, references, context.log,
       (connection, window, t) => pullRequestsChanged.publishTo(connection, window, t.toJson()),
       (connection, window, t) => livePullRequestsChanged.publishTo(connection, window, t.toJson()));
     const reads = new GitHubReads(api, accounts, avatars);
     const batch = new GitHubPullRequestBatch(api, accounts);
-    const references = new GitHubReferences(api, accounts);
     const logs = new GitHubStepLogs(fetcher, api, accounts);
     const runActions = new GitHubRunActions(api, accounts);
     const methods: readonly SignInMethod[] = [

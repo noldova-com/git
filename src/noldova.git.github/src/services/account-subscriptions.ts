@@ -17,6 +17,7 @@ import type { EventSubscription } from "../models/event-subscription.ts";
 import type { EventSubscriptionList } from "../models/event-subscription-list.ts";
 import { Resources } from "../resources.ts";
 import type { GitHubEvents } from "./github-events.ts";
+import type { LiveState } from "./live-state.ts";
 import { ReconnectWait } from "./reconnect-wait.ts";
 import { StepQueue } from "./step-queue.ts";
 
@@ -25,7 +26,9 @@ export class AccountSubscriptions {
   private readonly events: GitHubEvents;
   private readonly token: string;
   private readonly failed: (error: unknown) => void;
+  private readonly state: LiveState;
   private readonly known: Map<string, EventSubscription> = new Map();
+  private readonly made: Set<string> = new Set();
   private readonly extras: Set<string> = new Set();
   private readonly leaving: Map<string, EventSubscription> = new Map();
   private readonly underWay: Set<Promise<unknown>> = new Set();
@@ -39,10 +42,11 @@ export class AccountSubscriptions {
   private failures: number = 0;
   private readonly queue: StepQueue = new StepQueue();
 
-  public constructor(events: GitHubEvents, token: string, failed: (error: unknown) => void) {
+  public constructor(events: GitHubEvents, token: string, failed: (error: unknown) => void, state: LiveState) {
     this.events = events;
     this.token = token;
     this.failed = failed;
+    this.state = state;
   }
 
   public async takeAsync(address: string, signal: AbortSignal, isOpened: () => boolean): Promise<EventSubscription> {
@@ -63,6 +67,16 @@ export class AccountSubscriptions {
       this.release(extra);
   }
 
+  public holdsMade(address: string): boolean {
+    return !Object.isNull(this.madeFor(address));
+  }
+
+  public giveBackMade(address: string): void {
+    const made: EventSubscription | null = this.madeFor(address);
+    if (!Object.isNull(made))
+      this.release(made);
+  }
+
   public async settledAsync(): Promise<void> {
     while (this.underWay.size > 0)
       await Promise.allSettled([...this.underWay]);
@@ -74,6 +88,7 @@ export class AccountSubscriptions {
 
   public forget(subscription: EventSubscription): void {
     this.known.delete(subscription.id);
+    this.made.delete(subscription.id);
     this.extras.delete(subscription.id);
   }
 
@@ -93,15 +108,18 @@ export class AccountSubscriptions {
     catch (error) {
       if (!(error instanceof EventsRefusedException) || error.refusal === EventsRefusal.Missing)
         throw error;
-      throw this.refuse(error.refusal, error.retryAfter, true);
+      throw this.refuse(error.refusal, error.retryAfter, true, error.reason);
     }
     if (Object.isNull(made))
-      throw this.refuse(EventsRefusal.Full, Resources.eventsFullWait, isOpened());
+      throw this.refuse(EventsRefusal.Full, Resources.eventsFullWait, isOpened(), null);
     this.failures = 0;
+    if (!this.state.isSaid || this.hasPlace(false))
+      this.state.say(Resources.liveOnLine);
     return made;
   }
 
-  private refuse(refusal: EventsRefusal, retryAfter: number | null, isForOpened: boolean): EventsRefusedException {
+  private refuse(refusal: EventsRefusal, retryAfter: number | null, isForOpened: boolean, reason: string | null): EventsRefusedException {
+    this.sayRefused(refusal, reason);
     this.failures++;
     const wait: number = Math.max(retryAfter ?? 0, ReconnectWait.after(this.failures));
     this.refused = refusal;
@@ -109,6 +127,13 @@ export class AccountSubscriptions {
     if (isForOpened)
       this.openedRefusedUntil = this.refusedUntil;
     return new EventsRefusedException(refusal, wait);
+  }
+
+  private sayRefused(refusal: EventsRefusal, reason: string | null): void {
+    if (refusal === EventsRefusal.Full)
+      this.state.say(Resources.liveFullLine);
+    else if (refusal !== EventsRefusal.SignedOut)
+      this.state.say(Object.isNull(reason) ? Resources.liveUnansweredLine : Resources.formatLiveRefused(reason));
   }
 
   private async makeAsync(address: string, signal: AbortSignal, isOpened: () => boolean): Promise<EventSubscription | null> {
@@ -137,8 +162,11 @@ export class AccountSubscriptions {
     const created: CreatedSubscription = await this.events.createAsync(this.token, address, isExtra ? AccountSubscriptions.unending : signal);
     const { subscription } = created;
     this.known.set(subscription.id, subscription);
-    if (this.leaving.delete(subscription.id) || isExtra && created.isNew)
-      this.extras.add(subscription.id);
+    if (this.leaving.delete(subscription.id) || created.isNew) {
+      this.made.add(subscription.id);
+      if (isExtra)
+        this.extras.add(subscription.id);
+    }
     if (this.extras.has(subscription.id) && (signal.aborted || !isOpened())) {
       this.release(subscription);
       signal.throwIfAborted();
@@ -156,6 +184,7 @@ export class AccountSubscriptions {
 
   private release(subscription: EventSubscription): void {
     this.known.delete(subscription.id);
+    this.made.delete(subscription.id);
     this.extras.delete(subscription.id);
     this.leaving.set(subscription.id, subscription);
     this.deleteAsync(subscription).catch(this.failed);
@@ -203,13 +232,18 @@ export class AccountSubscriptions {
     }
     catch (error) {
       if (error instanceof EventsRefusedException && error.refusal === EventsRefusal.Missing)
-        throw new EventsRefusedException(EventsRefusal.NotEnabled, error.retryAfter);
+        throw new EventsRefusedException(EventsRefusal.NotEnabled, error.retryAfter, error.reason);
       throw error;
     }
   }
 
   private extraFor(address: string): EventSubscription | null {
     return [...this.known.values()].find(t => this.extras.has(t.id) && t.covers(address)) ?? null;
+  }
+
+  private madeFor(address: string): EventSubscription | null {
+    const known: EventSubscription | null = this.activeFor(address);
+    return !Object.isNull(known) && this.made.has(known.id) ? known : null;
   }
 
   private activeFor(address: string): EventSubscription | null {

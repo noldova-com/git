@@ -82,20 +82,35 @@ export class GitHubEvents {
     }
     if (response.ok)
       return response;
-    await response.body?.cancel();
-    throw GitHubEvents.refusalOf(response);
+    throw GitHubEvents.refusalOf(response, await GitHubEvents.reasonOfAsync(response));
   }
 
-  private static refusalOf(response: Response): EventsRefusedException {
+  private static async reasonOfAsync(response: Response): Promise<string> {
+    const status: string = Resources.formatRefusalStatus(response.status);
+    try {
+      const text: string | null = await AnswerText.readAsync(response, Resources.maximumRefusalBytes);
+      const message: string = JsonReader.parse(text ?? "").readNonBlankString(Resources.messageField);
+      const shown: string = message.replace(Resources.unprintableInReasonPattern, " ").replace(Resources.pathInReasonPattern, Resources.leftOutOfReason);
+      return `${status}, ${shown.trim().slice(0, Resources.maximumReasonLength)}`;
+    }
+    catch (error) {
+      if (error instanceof TypeError || error instanceof SyntaxError || error instanceof JsonException
+        || error instanceof DOMException && error.name === Resources.timeoutErrorName)
+        return status;
+      throw error;
+    }
+  }
+
+  private static refusalOf(response: Response, reason: string): EventsRefusedException {
     if (response.status === Resources.unauthorizedStatus)
-      return new EventsRefusedException(EventsRefusal.SignedOut);
+      return new EventsRefusedException(EventsRefusal.SignedOut, null, reason);
     if (response.status === Resources.notFoundStatus)
-      return new EventsRefusedException(EventsRefusal.Missing, Resources.eventsMissingWait);
+      return new EventsRefusedException(EventsRefusal.Missing, Resources.eventsMissingWait, reason);
     if (response.status === Resources.unprocessableStatus)
-      return new EventsRefusedException(EventsRefusal.Full, Resources.eventsFullWait);
+      return new EventsRefusedException(EventsRefusal.Full, Resources.eventsFullWait, reason);
     if (response.status === Resources.forbiddenStatus && !GitHubApi.isRateLimited(response))
-      return new EventsRefusedException(EventsRefusal.NotEnabled, Resources.eventsNotEnabledWait);
+      return new EventsRefusedException(EventsRefusal.NotEnabled, Resources.eventsNotEnabledWait, reason);
     const until: number | null = GitHubApi.isRateLimited(response) ? GitHubApi.limitedUntilOf(response) : GitHubApi.retryAtOf(response);
-    return new EventsRefusedException(EventsRefusal.Unavailable, Object.isNull(until) ? null : Math.max(0, until - Date.now()));
+    return new EventsRefusedException(EventsRefusal.Unavailable, Object.isNull(until) ? null : Math.max(0, until - Date.now()), reason);
   }
 }

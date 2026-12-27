@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { vi } from "vitest";
 
 import { FakeGitHub } from "./fake-github.fixture.ts";
+import { Graph } from "./graph.fixture.ts";
 import { RefusedRequest } from "./refused-request.fixture.ts";
 
 interface ISubscriptionJson {
@@ -27,6 +28,8 @@ export class FakeEvents {
 
   public readonly subscriptions: ISubscriptionJson[] = [];
   public readonly requests: string[] = [];
+  public readonly reads: string[] = [];
+  public readonly states: Map<number, string> = new Map();
   public readonly failing: Set<string> = new Set();
   public readonly refusedTokens: Map<string, RefusedRequest> = new Map();
   public ending: string | null = null;
@@ -37,6 +40,8 @@ export class FakeEvents {
     "com.github.pull_request.merge_conflict.v1", "com.github.pull_request.review.submitted.v1", "com.github.pull_request.state.changed.v1"];
 
   public readonly fetch = (url: string, init: RequestInit): Promise<Response> => {
+    if (url === "https://api.github.com/graphql")
+      return Promise.resolve(this.read(JSON.parse(String(init.body)).variables));
     const path: string = url.slice("https://api.github.com/event-subscriptions".length);
     const token: string | null = new Headers(init.headers).get("Authorization");
     this.tokens.add(token);
@@ -71,8 +76,8 @@ export class FakeEvents {
     return subscription;
   }
 
-  public refuse(request: string, status: number, headers: Readonly<Record<string, string>> = {}): void {
-    this.refusals.push(new RefusedRequest(request, status, headers));
+  public refuse(request: string, status: number, headers: Readonly<Record<string, string>> = {}, message: string | null = null): void {
+    this.refusals.push(new RefusedRequest(request, status, headers, message));
   }
 
   public async sendAsync(id: string, text: string): Promise<void> {
@@ -88,6 +93,17 @@ export class FakeEvents {
 
   public count(request: string): number {
     return this.requests.filter(t => t.startsWith(request)).length;
+  }
+
+  private read(variables: Readonly<Record<string, string | number>>): Response {
+    const numbers: readonly number[] = Object.entries(variables).filter(([name]) => name.startsWith("number")).map(([, t]) => Number(t));
+    this.reads.push(numbers.join(" "));
+    if (this.failing.has("read"))
+      return new Response(null, { status: 500 });
+    return Graph.answer(...numbers.map(t => {
+      const { pullRequest } = Object(Graph.pull(t, { state: this.states.get(t) ?? "OPEN" }));
+      return { issueOrPullRequest: { __typename: "PullRequest", ...pullRequest } };
+    }));
   }
 
   private end(id: string): Response {
