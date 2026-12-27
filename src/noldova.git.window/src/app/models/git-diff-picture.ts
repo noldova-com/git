@@ -10,13 +10,16 @@ import { CodeEditorClasses } from "@noldova/code.editor.angular";
 
 import { Resources } from "../../resources.ts";
 
+// A still copy of a diff and of the bar above it.
 export class GitDiffPicture {
   private readonly element: HTMLElement;
+  private readonly bar: HTMLElement;
   private readonly offsets: readonly ScrollToOptions[];
   private readonly endsAt: number = performance.now() + Resources.diffPictureMilliseconds;
 
-  private constructor(element: HTMLElement, offsets: readonly ScrollToOptions[]) {
+  private constructor(element: HTMLElement, bar: HTMLElement, offsets: readonly ScrollToOptions[]) {
     this.element = element;
+    this.bar = bar;
     this.offsets = offsets;
   }
 
@@ -24,13 +27,11 @@ export class GitDiffPicture {
     return performance.now() >= this.endsAt;
   }
 
-  public static of(editor: HTMLElement): GitDiffPicture {
-    const element: HTMLElement = editor.ownerDocument.createElement("div");
-    for (const attribute of editor.attributes)
-      element.setAttribute(attribute.name, attribute.value);
-    element.append(...GitDiffPicture.stylesOf(editor), ...[...editor.childNodes].map(t => t.cloneNode(true)));
+  public static of(editor: HTMLElement, bar: HTMLElement): GitDiffPicture {
+    const element: HTMLElement = GitDiffPicture.copyOf(editor);
+    element.prepend(...GitDiffPicture.stylesOf(editor));
 
-    return new GitDiffPicture(element, GitDiffPicture.scrollersOf(editor).map(t => ({ top: t.scrollTop, left: t.scrollLeft })));
+    return new GitDiffPicture(element, GitDiffPicture.copyOf(bar), GitDiffPicture.scrollersOf(editor).map(t => ({ top: t.scrollTop, left: t.scrollLeft })));
   }
 
   // Whether each pane has lines in view, seen or still hidden until they are colored.
@@ -43,16 +44,27 @@ export class GitDiffPicture {
   }
 
   public renewed(): GitDiffPicture {
-    return new GitDiffPicture(this.element, this.offsets);
+    return new GitDiffPicture(this.element, this.bar, this.offsets);
   }
 
-  public showIn(host: HTMLElement): void {
+  public showIn(host: HTMLElement, barHost: HTMLElement): void {
     host.replaceChildren(this.element);
+    barHost.replaceChildren(this.bar);
     GitDiffPicture.scrollersOf(this.element).forEach((t, i) => t.scrollTo(this.offsets[i]));
   }
 
   public remove(): void {
     this.element.remove();
+    this.bar.remove();
+  }
+
+  private static copyOf(shown: HTMLElement): HTMLElement {
+    const copy: HTMLElement = shown.ownerDocument.createElement("div");
+    for (const attribute of shown.attributes)
+      copy.setAttribute(attribute.name, attribute.value);
+    copy.append(...[...shown.childNodes].map(t => t.cloneNode(true)));
+
+    return copy;
   }
 
   private static panesShow(editor: HTMLElement, opacityProperty: boolean): boolean {

@@ -15,6 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, FileState, GitFileTexts, GitFileTextsParams, type GitStatus, type JsonValue } from "@noldova/git.protocol";
 import { TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
@@ -23,6 +24,7 @@ import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitFailingRunner } from "../../../fixtures/git-failing-runner.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
+import { RealMouse } from "../../../fixtures/real-mouse.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitDiffDocumentComponent, from one file to the next", () => {
@@ -41,7 +43,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       const status: GitStatus = GitFixtures.status(["a", "b", "c"].map(t => GitFixtures.entry(`${t}.txt`, FileState.Unmodified, FileState.Modified)));
       this.context.answer("requestAsync", async (method, params) => method === "git.fileTexts"
         ? await this.answerOfAsync(GitFileTextsParams.fromJson(params).path)
-        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson() }, method));
+        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson(), "git.stage": null, "git.saveFile": null }, method));
       this.context.answer("documentGroupOf", () => signal(null));
       this.context.answer("openDocument", (...[, instance]) => this.show(String(instance)));
       GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce,
@@ -86,6 +88,44 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       return lines.find(t => t.checkVisibility({ opacityProperty: true }))?.textContent ?? "";
     }
 
+    // What a person sees of the bar: the file, the count and the buttons that aren't grey.
+    public bar(): string {
+      const head: Element | undefined = [...this.element.querySelectorAll(".head")].find(t => t.checkVisibility({ opacityProperty: true }));
+      const file: string = /[a-c]\.txt/.exec(head?.textContent ?? "")?.[0] ?? "";
+      const enabled: readonly Element[] = [...head?.querySelectorAll(":is(.previous, .next, .wrap, .stage-file):enabled") ?? []];
+      return `${file}, ${head?.querySelector(".count")?.textContent ?? "no count"}, ${enabled.length} buttons`;
+    }
+
+    public button(name: string): HTMLButtonElement {
+      const button: HTMLButtonElement | null = this.element.querySelector<HTMLButtonElement>(`.bar > .head .${name}`);
+      if (Object.isNull(button))
+        throw new Error(`The bar has no ${name} button.`);
+      return button;
+    }
+
+    public pathEnd(): HTMLElement {
+      const parts: readonly HTMLElement[] = [...this.element.querySelectorAll<HTMLElement>(".bar > .head .path button")].filter(t => t.textContent.includes(".txt"));
+      return parts.at(-1) ?? this.button("more");
+    }
+
+    // The live bar's and editor's controls, not those of the still copy.
+    public focusable(): readonly HTMLElement[] {
+      return [...this.element.querySelectorAll<HTMLElement>(":is(.bar > .head, .stage > .diff) :is(button, textarea, [tabindex], [contenteditable])")];
+    }
+
+    public async typeInModifiedAsync(mouse: RealMouse): Promise<void> {
+      const pane: Element | undefined = this.scrollers(".stage > .diff").at(-1);
+      if (Object.isUndefined(pane))
+        throw new Error("The diff has no pane.");
+      await mouse.clickAsync(pane);
+      await userEvent.keyboard("x");
+      await new Frames(this).passAsync(3);
+    }
+
+    public requested(method: string): readonly unknown[] {
+      return this.context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
+    }
+
     public atTop(): string {
       return this.scrollers(".stage > .diff").map(t => {
         const top: number = t.getBoundingClientRect().top;
@@ -117,17 +157,23 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
 
     // Hides the new lines after the document's own callback of the frame, as the editor does when their colors come right then.
     public async hideOnceDrawnAsync(): Promise<void> {
-      await new Promise<void>(resolve => {
+      let frame: number = 0;
+      onTestFinished(() => cancelAnimationFrame(frame));
+      await new Promise<void>((resolve, reject) => {
+        let left: number = 600;
         const hide = (): void => {
           const diff: HTMLElement | null = this.element.querySelector<HTMLElement>(".stage > .diff");
           if (Object.isNull(diff) || Object.isNull(diff.querySelector(".nol-code-editor-line"))) {
-            requestAnimationFrame(hide);
+            if (--left > 0)
+              frame = requestAnimationFrame(hide);
+            else
+              reject(new Error("The new diff drew no line."));
             return;
           }
           diff.style.opacity = "0";
           resolve();
         };
-        requestAnimationFrame(hide);
+        frame = requestAnimationFrame(hide);
       });
     }
 
@@ -219,6 +265,74 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     await frames.passAsync(2);
     expect(new Set(frames.end())).toEqual(new Set(["a", "b"]));
     expect(shown.seen()).toBe("b old 0");
+  });
+
+  it("changes the bar's file, count and buttons in one step, in the frame that shows the next file's diff", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const frames: Frames = new Frames(shown, () => `${shown.seen().slice(0, 1)}: ${shown.bar()}`);
+
+    shown.open("b");
+    await frames.passAsync(3);
+    shown.answer("b");
+    await Wait.until(() => Object.isNull(shown.picture));
+    await frames.passAsync(3);
+
+    expect(frames.end().filter((t, i, all) => t !== all[i - 1])).toEqual(["a: a.txt, 1 change, 4 buttons", "b: b.txt, 1 change, 4 buttons"]);
+  });
+
+  it("takes no press and no focus on the new file's bar before its diff is seen, nor a press that began before and ends after", async () => {
+    const shown: Window = new Window();
+    const mouse: RealMouse = new RealMouse();
+    await shown.openDrawnAsync("a");
+    shown.open("b");
+    const isHidden: Promise<void> = shown.hideOnceDrawnAsync();
+    shown.answer("b");
+    await isHidden;
+    await Wait.until(() => !Object.isNull(shown.element.querySelector(".bar > .head .stage-file:enabled")));
+    const wrapped: string | null = shown.button("wrap").getAttribute("aria-pressed");
+    const place: string = shown.atTop();
+
+    for (const name of ["next", "previous", "wrap", "stage-file", "more"])
+      await mouse.clickAsync(shown.button(name));
+    await mouse.clickAsync(shown.pathEnd());
+    const focused: readonly string[] = shown.focusable().filter(t => {
+      t.focus();
+      return document.activeElement === t;
+    }).map(t => t.className);
+    await new Frames(shown).passAsync(3);
+
+    expect([shown.requested("git.stage"), document.querySelector("button[nol-menu-item]"), focused, shown.button("wrap").getAttribute("aria-pressed"), shown.atTop(), shown.bar()])
+      .toEqual([[], null, [], wrapped, place, "a.txt, 1 change, 4 buttons"]);
+
+    await mouse.pressAsync(shown.button("stage-file"));
+    shown.unhide();
+    await Wait.until(() => Object.isNull(shown.picture) && Object.isNull(shown.element.querySelector(".bar > .head[inert]")));
+    await mouse.releaseAsync();
+    await new Frames(shown).passAsync(3);
+    expect(shown.requested("git.stage")).toEqual([]);
+
+    await mouse.clickAsync(shown.button("stage-file"));
+    await Wait.until(() => shown.requested("git.stage").length === 1);
+    expect(JSON.stringify(shown.requested("git.stage"))).toContain("b.txt");
+  });
+
+  it("shows a bar that waits, its buttons where they stay once the count comes, when the next file isn't read within the moment", async () => {
+    const shown: Window = new Window();
+    await shown.openDrawnAsync("a");
+    const placesOf = (): readonly number[] => [".previous", ".next", ".wrap", ".stage-file", ".more"]
+      .map(t => shown.element.querySelector(`.bar > .head ${t}`)?.getBoundingClientRect().left ?? 0);
+
+    shown.open("b");
+    vi.advanceTimersByTime(250);
+    await Wait.until(() => Object.isNull(shown.picture));
+    const waiting: string = shown.bar();
+    const places: readonly number[] = placesOf();
+    shown.answer("b");
+    await Wait.until(() => shown.bar() === "b.txt, 1 change, 4 buttons");
+
+    expect(waiting).toBe("b.txt, no count, 0 buttons");
+    expect(placesOf()).toEqual(places);
   });
 
   it("keeps the last file's diff when the next one's lines are hidden again in the frame that drew them, until they are seen", async () => {
@@ -346,22 +460,32 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     expect(shown.atTop()).toBe("a old 60|a new 60");
   });
 
-  it("shows a file's changes at its place before the texts are compared, and offers to stage or revert one only once they are", async () => {
+  it("shows a file's changes at its place after a moment when the texts still aren't compared, takes no edit before that, and offers to stage or revert one only once they are", async () => {
     const runner: GitHeldRunner = new GitHeldRunner();
+    const mouse: RealMouse = new RealMouse();
     const shown: Window = new Window(runner);
     runner.releaseAll();
     await shown.openWithManyChangesAsync();
     await shown.openDrawnAsync("b");
     runner.hold();
+    const frames: Frames = new Frames(shown);
 
     shown.open("a");
-    await Wait.until(() => Object.isNull(shown.picture) && shown.atTop() !== "");
+    await Wait.until(() => shown.atTop() !== "");
+    await frames.passAsync(3);
+    const covered: string = shown.atTop();
+    await shown.typeInModifiedAsync(mouse);
+    expect([new Set(frames.end()), shown.atTop(), shown.requested("git.saveFile")]).toEqual([new Set(["b"]), covered, []]);
+    vi.advanceTimersByTime(250);
+    await Wait.until(() => Object.isNull(shown.picture));
     const before: readonly unknown[] = [shown.atTop(), shown.actions(), shown.element.querySelector(".count")];
     runner.releaseAll();
     await Wait.until(() => shown.actions() > 0);
 
     expect(before).toEqual(["a old 60|a new 60", 0, null]);
     expect(shown.atTop()).toBe("a old 60|a new 60");
+    await shown.typeInModifiedAsync(mouse);
+    await Wait.until(() => shown.requested("git.saveFile").length === 1);
   });
 
   it("shows a file at its place when its comparison fails, and offers to stage or revert none of the changes it had", async () => {

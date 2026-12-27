@@ -17,10 +17,24 @@
   line-height: var(--nol-line-panel);
 }
 
+.bar {
+  position: relative;
+  flex: none;
+}
+
+.bar-picture {
+  position: absolute;
+  inset: 0;
+}
+
+/* Told by what the copy's place holds, so the bar is back in the frame the copy goes. */
+.bar:has(> .bar-picture:not(:empty)) > .head {
+  opacity: 0;
+}
+
 .head {
   display: flex;
   box-sizing: border-box;
-  flex: none;
   gap: 0.5rem;
   align-items: center;
   min-height: 2rem;
