@@ -230,7 +230,8 @@ describe("GitHubApi", () => {
   it.each([
     ["a read", "/items/1", 403, { message: "You have exceeded a secondary rate limit" }], ["a search", "/search/issues?q=1", 429, { message: "Too many requests" }],
     ["GraphQL, with a status", null, 403, { message: "You have exceeded a secondary rate limit" }],
-    ["GraphQL, in its answer", null, 200, { errors: [{ type: "OTHER" }, { message: null }, { message: "You have exceeded a secondary rate limit" }] }]
+    ["GraphQL, in its answer", null, 200, { errors: [{ type: "OTHER" }, { message: null }, { message: "You have exceeded a secondary rate limit" }] }],
+    ["GraphQL, in its answer with a limit's type", null, 200, { errors: [{ type: "RATE_LIMITED", message: "You have exceeded a secondary rate limit" }] }]
   ] as const)("asks nothing more with a token once GitHub refused %s for the limit all its requests share, neither reads, searches nor GraphQL, until a minute is over",
     async (_name, path, status, body) => {
       const github = new FakeGitHub();

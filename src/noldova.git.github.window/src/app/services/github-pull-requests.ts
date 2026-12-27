@@ -169,7 +169,7 @@ export class GitHubPullRequests implements IGitPullRequests {
     const read: number = (this.reviewReads.get(key) ?? 0) + 1;
     this.reviewReads.set(key, read);
     const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
-    if (!isQuiet || Object.isNull(list()))
+    if (Object.isNull(list()) || !isQuiet && !GitHubPullRequests.isLimited(list()))
       list.set(GitPullRequestList.reading(shown));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(GitHubNames.readReviewRequestsMethod, query.toJson()));
@@ -275,7 +275,7 @@ export class GitHubPullRequests implements IGitPullRequests {
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
     const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
-    if (!isQuiet || Object.isNull(list()))
+    if (Object.isNull(list()) || !isQuiet && !GitHubPullRequests.isLimited(list()))
       list.set(GitPullRequestList.reading(shown));
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);

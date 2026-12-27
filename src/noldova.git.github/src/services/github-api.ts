@@ -181,10 +181,10 @@ export class GitHubApi {
     const resetAt: number | null = GitHubApi.resetAtOf(response);
     const isLimitSpent: boolean = response.headers.get(Resources.rateLimitRemainingHeader) === Resources.noneRemaining;
     const answer: JsonReader = GitHubApi.readerOf(await GitHubApi.bodyOf(response, signal));
-    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
-      throw new GitHubRateLimitedException(retryAt ?? resetAt, false);
     if (GitHubApi.read(() => GraphAnswer.isSecondaryLimited(answer)))
       throw new GitHubRateLimitedException(retryAt, true);
+    if (GitHubApi.read(() => GraphAnswer.isRateLimited(answer, isLimitSpent)))
+      throw new GitHubRateLimitedException(retryAt ?? resetAt, false);
     return answer;
   }
 

@@ -17,7 +17,7 @@ import { BranchPullRequest, CheckState, CommitQuery, DeviceCode, FolderQuery, Ho
   RepositoryAccount, RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestState, GitPullRequestsState } from "@noldova/git.window";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHubAccountList } from "../../../src/app/services/github-account-list.ts";
 import { GitHubPullRequests } from "../../../src/app/services/github-pull-requests.ts";
@@ -206,6 +206,32 @@ describe("GitHubPullRequests", () => {
 
       expect(states).toEqual([GitPullRequestsState.Reading, GitPullRequestsState.Failed, GitPullRequestsState.Ready, GitPullRequestsState.Ready]);
       expect([kept, list()?.limitedUntil, host.reads.length]).toEqual([1, until, 5]);
+    });
+
+  it.each([
+    ["pull requests", GitHubNames.readPullRequestsMethod, new HostPullRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.listFor(FOLDER, remote), (host: Host) => host.pullRequests.refresh(FOLDER, remote)],
+    ["review requests", GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([], false).toJson(),
+      (host: Host) => host.pullRequests.reviewsFor(remote), (host: Host) => host.pullRequests.refreshReviews(remote)]
+  ] as const)("keeps saying that the limit is used up while the %s are read again before it resets, and shows that it reads once it did",
+    async (_name, method, some, listOf, refresh) => {
+      const host = new Host();
+      const until: number = Date.now() + 3_600_000;
+      host.requests.fail(method, new RuntimeRequestException(FailureCode.Unavailable, "Used up.", { rateLimitedUntil: until }));
+      host.requests.always(method, some);
+      const list = listOf(host);
+      refresh(host);
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+      const limited = list();
+
+      refresh(host);
+      const during = list();
+      const now = vi.spyOn(Date, "now").mockReturnValue(until);
+      onTestFinished(() => now.mockRestore());
+      refresh(host);
+      const after = list();
+
+      expect([limited?.limitedUntil, during === limited, after]).toEqual([until, true, GitPullRequestList.reading([])]);
     });
 
   it("tells the runtime when only the timer asks for the pull requests, so the person's own refresh goes first", async () => {
