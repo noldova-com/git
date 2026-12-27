@@ -44,6 +44,6 @@ export class GitCommitDrafts {
   }
 
   private static isOf(draft: GitCommitDraft, folder: string | null): boolean {
-    return !Object.isNull(folder) && GitFolderKeys.ofWindow.isSame(draft.folder, folder);
+    return !Object.isNull(folder) && GitFolderKeys.exact.isSame(draft.folder, folder);
   }
 }

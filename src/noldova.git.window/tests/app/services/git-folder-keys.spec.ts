@@ -40,4 +40,15 @@ describe("GitFolderKeys", () => {
   it("ignores letter case for the window on Windows and macOS only", () => {
     expect(GitFolderKeys.ofWindow.isSame("/work/Site", "/work/site")).toBe(/Windows|Macintosh/u.test(navigator.userAgent));
   });
+
+  it("never takes two folders for one when exact: letter case and a backslash tell folders apart everywhere but on Windows", () => {
+    const pairs: readonly Spellings[] = [
+      new Spellings("/work/site", "/work/site//"), new Spellings("/", "//"), new Spellings("/work/Site", "/work/site"),
+      new Spellings("/work/a\\b", "/work/a/b"), new Spellings("/work/a\\", "/work/a"), new Spellings("C:\\Work\\Site\\", "c:/work/site")
+    ];
+    const sameOn = (userAgent: string): boolean[] => pairs.map(t => GitFolderKeys.exactOn(userAgent).isSame(t.one, t.other));
+
+    expect(["Macintosh; Intel Mac OS X 10_15_7", "X11; Linux x86_64", "Windows NT 10.0; Win64; x64"].map(t => sameOn(t)))
+      .toEqual([[true, true, false, false, false, false], [true, true, false, false, false, false], [true, true, true, true, true, true]]);
+  });
 });
