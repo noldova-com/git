@@ -43,6 +43,14 @@ export class GitHubAccess implements IGitHubAccess {
     this.patience = patience;
   }
 
+  public static reasonOf(state: SignInState, isKeptUnreadable: boolean): string {
+    if (state === SignInState.Restoring)
+      return Resources.accessRestoringReason;
+    if (state === SignInState.Waiting)
+      return Resources.accessWaitingReason;
+    return isKeptUnreadable ? Resources.accessUnreadableReason : Resources.accessSignedOutReason;
+  }
+
   public async accessAsync(signal: AbortSignal): Promise<GitHubAccessGrant | GitHubAccessRefusal> {
     await KeyringWait.untilAsync(this.accounts.restored, this.patience, signal);
     return GitHubAccess.answerOf(this.accounts.first);
@@ -66,10 +74,6 @@ export class GitHubAccess implements IGitHubAccess {
     const token = signIn.token;
     if (!Object.isNull(current.account) && !Object.isNull(token))
       return new GitHubAccessGrant(token, current.account.login, Resources.host);
-    if (current.state === SignInState.Restoring)
-      return new GitHubAccessRefusal(Resources.accessRestoringReason);
-    if (current.state === SignInState.Waiting)
-      return new GitHubAccessRefusal(Resources.accessWaitingReason);
-    return new GitHubAccessRefusal(signIn.keptUnreadable ? Resources.accessUnreadableReason : Resources.accessSignedOutReason);
+    return new GitHubAccessRefusal(GitHubAccess.reasonOf(current.state, signIn.keptUnreadable));
   }
 }

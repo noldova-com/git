@@ -419,7 +419,7 @@ describe("RuntimePart", () => {
     assert.ok([...linesOf(signedIn.fake.log), ...linesOf(signedOut.fake.log)].every(t => !t.includes("gho_token")));
   });
 
-  it("publishes git-github.references, which reads an issue with the repository's account and nothing for a host without one", async () => {
+  it("publishes git-github.references, which reads an issue with the repository's account and sends nothing for a host without one", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json({ login: "octocat", name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
     vi.stubGlobal("fetch", github.fetch);
@@ -434,10 +434,12 @@ describe("RuntimePart", () => {
     github.answer(FakeGitHub.json({ message: "Not Found" }, 404));
     const missing = await references.readAsync("github.com", "octocat/hello-world", 7, new AbortController().signal);
     const asked = github.requests.length;
-    const elsewhere = await references.readAsync("github.example.com", "octocat/hello-world", 7, new AbortController().signal);
+    const elsewhere: unknown = await references.readAsync("github.example.com", "octocat/hello-world", 7, new AbortController().signal)
+      .then(() => null, (error: unknown) => error);
     await part.deactivateAsync();
 
-    assert.deepEqual([missing, elsewhere, asked, github.requests.length], [null, null, 2, 2]);
+    assert.ok(elsewhere instanceof MethodFailureException);
+    assert.deepEqual([missing, asked, github.requests.length], [null, 2, 2]);
   });
 
   it("lets git-github.access read a folder's remote through the Git module, so its user name chooses the account on the first call", async () => {

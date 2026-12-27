@@ -9,27 +9,38 @@
 import assert from "node:assert/strict";
 
 import "@noldova/context.core";
+import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { HostItem, HostReference, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { DeviceCode, HostItem, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubReferenceReader } from "../../src/services/github-reference-reader.ts";
 
+const restoringReason: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
+
 class FakeReads {
   public readonly asked: HostReference[] = [];
+  public isMissing: boolean = false;
+  public read: () => void = () => undefined;
 
   public readReferenceAsync(reference: HostReference): Promise<HostItem | null> {
     this.asked.push(reference);
-    return Promise.resolve(new HostItem(reference, ReferenceKind.Issue, ReferenceState.Open, "Found a bug", "https://github.com/octocat/hello-world/issues/7",
-      null, 1, null, 0, null));
+    this.read();
+    return Promise.resolve(this.isMissing ? null : new HostItem(reference, ReferenceKind.Issue, ReferenceState.Open, "Found a bug",
+      "https://github.com/octocat/hello-world/issues/7", null, 1, null, 0, null));
   }
+}
+
+class FakeSignIn {
+  public current: HostSignIn = HostSignIn.signedOut();
+  public keptUnreadable: boolean = false;
 }
 
 class FakeAccounts {
   public readonly restored: Promise<void>;
   public readonly hosts: string[];
-  public isRestoring: boolean = false;
+  public readonly first: FakeSignIn = new FakeSignIn();
 
   public constructor(hosts: string[], restored: Promise<void> = Promise.resolve()) {
     this.hosts = hosts;
@@ -43,39 +54,85 @@ class FakeAccounts {
 
 const signal: AbortSignal = new AbortController().signal;
 
+async function failureOf(reading: Promise<HostItem | null>): Promise<string> {
+  const failure: unknown = await reading.then(t => t?.title ?? "null", (error: unknown) => error);
+  assert.ok(failure instanceof MethodFailureException, String(failure));
+  return `${failure.failure.code}: ${failure.failure.message}`;
+}
+
 describe("GitHubReferenceReader", () => {
-  it("reads an issue on github.com and on a signed-in server, and reads nothing for another path or host", async () => {
+  it("reads an issue on github.com and on a signed-in server, and answers null only when GitHub has none", async () => {
     const reads = new FakeReads();
     const reader = new GitHubReferenceReader(reads, new FakeAccounts(["github.com", "github.example.com"]));
 
     const item = await reader.readAsync("GitHub.com", "octocat/hello-world", 7, signal);
     await reader.readAsync("github.example.com", "octocat/hello-world", 8, signal);
-    const others = [await reader.readAsync("github.com", "octocat", 7, signal), await reader.readAsync("gitlab.com", "octocat/hello-world", 7, signal)];
+    reads.isMissing = true;
+    const missing = await reader.readAsync("github.com", "octocat/hello-world", 9, signal);
 
     assert.equal(item?.title, "Found a bug");
+    assert.equal(missing, null);
     assert.deepEqual(reads.asked, [new HostReference("git-github", "octocat", "hello-world", 7),
-      new HostReference("git-github", "octocat", "hello-world", 8, undefined, "github.example.com")]);
-    assert.deepEqual(others, [null, null]);
+      new HostReference("git-github", "octocat", "hello-world", 8, undefined, "github.example.com"), new HostReference("git-github", "octocat", "hello-world", 9)]);
   });
 
-  it("waits for the kept sign-in before it reads, and says so rather than answer null when the keyring doesn't answer", async () => {
+  it("says why it can't read, without asking GitHub, for a path that is no owner and name and for a host nobody is signed in to", async () => {
+    const reads = new FakeReads();
+    const accounts = new FakeAccounts([]);
+    const reader = new GitHubReferenceReader(reads, accounts);
+
+    const path = await failureOf(reader.readAsync("github.com", "octocat", 7, signal));
+    const server = await failureOf(reader.readAsync("github.example.com", "octocat/hello-world", 7, signal));
+    const signedOut = await failureOf(reader.readAsync("github.com", "octocat/hello-world", 7, signal));
+    accounts.first.keptUnreadable = true;
+    const unreadable = await failureOf(reader.readAsync("github.com", "octocat/hello-world", 7, signal));
+    accounts.first.current = HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device", 1));
+    const waiting = await failureOf(reader.readAsync("github.com", "octocat/hello-world", 7, signal));
+
+    assert.deepEqual([path, server, signedOut, unreadable, waiting], [
+      `${FailureCode.InvalidParams}: Name the repository by its owner and name.`,
+      `${FailureCode.Unauthorized}: Nobody is signed in to that GitHub Enterprise server; sign in to it in Settings, GitHub.`,
+      `${FailureCode.Unauthorized}: Sign in to GitHub in Settings, GitHub.`,
+      `${FailureCode.Unauthorized}: The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.`,
+      `${FailureCode.Unauthorized}: The sign-in to GitHub isn't finished yet: enter its code at GitHub, or sign in again in Settings, GitHub.`
+    ]);
+    assert.deepEqual(reads.asked, []);
+  });
+
+  it("says why rather than call an issue missing when the account is signed out while it reads", async () => {
+    const reads = new FakeReads();
+    const accounts = new FakeAccounts(["github.com"]);
+    reads.isMissing = true;
+    reads.read = () => accounts.hosts.splice(0);
+
+    assert.equal(await failureOf(new GitHubReferenceReader(reads, accounts).readAsync("github.com", "octocat/hello-world", 7, signal)),
+      `${FailureCode.Unauthorized}: Sign in to GitHub in Settings, GitHub.`);
+  });
+
+  it("waits for the kept sign-in before it reads", async () => {
     const reads = new FakeReads();
     const restored = Promise.withResolvers<void>();
-    const late = new FakeAccounts([], restored.promise);
-    const silent = new FakeAccounts([], new Promise<void>(() => undefined));
-    silent.isRestoring = true;
+    const accounts = new FakeAccounts([], restored.promise);
 
-    const reading = new GitHubReferenceReader(reads, late).readAsync("github.com", "octocat/hello-world", 7, signal);
-    late.hosts.push("github.com");
+    const reading = new GitHubReferenceReader(reads, accounts).readAsync("github.com", "octocat/hello-world", 7, signal);
+    accounts.hosts.push("github.com");
     restored.resolve();
-    const item = await reading;
-    const failure: unknown = await new GitHubReferenceReader(reads, silent, 1).readAsync("github.com", "octocat/hello-world", 7, signal)
-      .then(() => null, (error: unknown) => error);
 
-    assert.equal(item?.title, "Found a bug");
-    assert.ok(failure instanceof MethodFailureException);
-    assert.equal(failure.message, "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.");
-    assert.equal(reads.asked.length, 1);
+    assert.equal((await reading)?.title, "Found a bug");
+  });
+
+  it("never calls an issue missing while the keyring hasn't answered for every account, and answers one the first account reads", async () => {
+    const reads = new FakeReads();
+    const reader = new GitHubReferenceReader(reads, new FakeAccounts(["github.com"], new Promise<void>(() => undefined)), 1);
+
+    const found = await reader.readAsync("github.com", "octocat/hello-world", 7, signal);
+    reads.isMissing = true;
+    const second = await failureOf(reader.readAsync("github.com", "octocat/private", 7, signal));
+    const server = await failureOf(reader.readAsync("github.example.com", "octocat/hello-world", 7, signal));
+
+    assert.equal(found?.title, "Found a bug");
+    assert.deepEqual([second, server], [`${FailureCode.Unavailable}: ${restoringReason}`, `${FailureCode.Unavailable}: ${restoringReason}`]);
+    assert.equal(reads.asked.length, 2);
   });
 
   it("asks nothing for a call withdrawn before it starts", async () => {

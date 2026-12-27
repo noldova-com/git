@@ -9,16 +9,17 @@
 import timers from "node:timers/promises";
 
 export class KeyringWait {
-  public static async untilAsync(restored: Promise<void>, patience: number, signal: AbortSignal): Promise<void> {
+  public static async untilAsync(restored: Promise<void>, patience: number, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
     const answered: AbortController = new AbortController();
     try {
-      await Promise.race([restored,
-        timers.setTimeout(patience, undefined, { signal: AbortSignal.any([signal, answered.signal]) }).catch(() => undefined)]);
+      const isAnswered: boolean = await Promise.race([restored.then(() => true),
+        timers.setTimeout(patience, false, { signal: AbortSignal.any([signal, answered.signal]) }).catch(() => false)]);
+      signal.throwIfAborted();
+      return isAnswered;
     }
     finally {
       answered.abort();
     }
-    signal.throwIfAborted();
   }
 }

@@ -622,13 +622,17 @@ export interface IGitHubReferences {
   /**
    * Reads the issue or pull request with this number, without its author's picture.
    *
+   * `null` says only that GitHub answered "not found". GitHub answers so too for a repository the account can't read, so tell the person that the issue
+   * isn't there or that no signed-in account can read it.
+   *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
    * @param number The issue's or pull request's number.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
-   * @returns The item, or `null` when it isn't there, when no signed-in account can read it, or when the path is no owner and name.
-   * @throws {MethodFailureException} Rejected when GitHub can't be reached or refuses the request, or when the system's keyring hasn't answered
-   * after three seconds, with the reason.
+   * @returns The item, or `null` when GitHub answered that it has none the account can see.
+   * @throws {MethodFailureException} Rejected with the reason when nobody is signed in to the host, when the kept sign-in can't be read, when the system's
+   * keyring hasn't answered for every account after three seconds and nothing was found, when the path is no owner and name, and when GitHub can't be
+   * reached or refuses the request.
    */
   readAsync(host: string, path: string, number: number, signal: AbortSignal): Promise<HostItem | null>;
 }

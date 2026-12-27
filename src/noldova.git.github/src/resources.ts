@@ -28,6 +28,8 @@ export class Resources {
   public static readonly accountsNotKept: string = "The GitHub accounts couldn't be kept on this computer; added accounts and chosen accounts last until the app closes.";
   public static readonly accessOtherHostReason: string = "The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet.";
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
+  public static readonly referenceServerSignedOutReason: string = "Nobody is signed in to that GitHub Enterprise server; sign in to it in Settings, GitHub.";
+  public static readonly referencePathMessage: string = "Name the repository by its owner and name.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
   public static readonly accessRestoringReason: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
   public static readonly keyringPatience: number = 3_000;

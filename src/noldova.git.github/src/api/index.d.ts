@@ -31,8 +31,8 @@ export declare class RuntimePart implements IRuntimePart {
   /**
    * Activates the part: it declares the `git-github.signInChanged` event, registers the sign-in's methods `git-github.readSignIn`,
    * `git-github.startSignIn`, `git-github.cancelSignIn` and `git-github.signOut`, and the methods `git-github.readReference`,
-   * `git-github.readBranchPullRequest` and `git-github.createPullRequest`, publishes the `git-github.access` service, restores the sign-in kept
-   * on this computer and then registers the agent tools `git_github_read`, `git_github_pr_checks` and `git_github_pr_create`.
+   * `git-github.readBranchPullRequest` and `git-github.createPullRequest`, publishes the `git-github.access` and `git-github.references` services, restores
+   * the sign-in kept on this computer and then registers the agent tools `git_github_read`, `git_github_pr_checks` and `git_github_pr_create`.
    *
    * @param context The runtime's context for this part, which the part keeps until it deactivates.
    * @returns A promise that resolves once the part is active and its tools are registered.
