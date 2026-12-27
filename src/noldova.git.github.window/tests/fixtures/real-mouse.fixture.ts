@@ -11,10 +11,24 @@ import "@noldova/context.core";
 import { cdp } from "vitest/browser";
 
 export class RealMouse {
+  private static used: RealMouse | null = null;
+
   private x: number = 0;
   private y: number = 0;
   private buttons: number = 0;
   private modifiers: number = 0;
+
+  // Moves the mouse a test used to a corner, away from what the next one draws, and lets go of a button it left held.
+  public static async leaveAsync(): Promise<void> {
+    const mouse: RealMouse | null = RealMouse.used;
+    if (Object.isNull(mouse))
+      return;
+    mouse.modifiers = 0;
+    await mouse.moveAsync(document.documentElement, window.innerWidth - 1, window.innerHeight - 1);
+    if (mouse.buttons === 1)
+      await mouse.releaseAsync();
+    RealMouse.used = null;
+  }
 
   public async moveAsync(element: Element, right: number, down: number): Promise<void> {
     const place: DOMRect = element.getBoundingClientRect();
@@ -49,6 +63,7 @@ export class RealMouse {
   }
 
   private async sendAsync(type: "mouseMoved" | "mousePressed" | "mouseReleased"): Promise<void> {
+    RealMouse.used = this;
     const isButton: boolean = type !== "mouseMoved" || this.buttons === 1;
     await cdp().send("Input.dispatchMouseEvent", { type, x: this.x, y: this.y, button: isButton ? "left" : "none", buttons: this.buttons,
       modifiers: this.modifiers, clickCount: type === "mouseMoved" ? 0 : 1 });
