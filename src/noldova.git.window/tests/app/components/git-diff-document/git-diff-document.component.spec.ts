@@ -1066,7 +1066,7 @@ describe("GitDiffDocumentComponent", () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, ["git.status"]);
     await screen.untilEditorAsync();
     screen.find(".nol-address-bar-crumbs .nol-address-bar-chevron").click();
-    const isLoading = (): boolean => !Object.isNull(document.querySelector("button[nol-menu-item] nol-spinner"));
+    const isLoading = (): boolean => !Object.isNull(document.querySelector("button[nol-menu-item][aria-label=Loading]"));
     await Wait.until(isLoading);
     await Wait.drainedAsync();
     const whileComing: boolean = isLoading();
