@@ -346,7 +346,7 @@ describe("GitHubHostRowComponent in the kit's look", () => {
         AppearanceFixture.expectPixels(card.right - button.getBoundingClientRect().right, px(0.625) + border);
 
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-${name}-${mode}.png` });
-      KitIcon.expectNeutral(root, ".notice-mark");
+      await KitIcon.expectNeutralAsync(root, ".notice-mark");
       fixture.destroy();
       TestBed.resetTestingModule();
     }

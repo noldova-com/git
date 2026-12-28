@@ -39,7 +39,8 @@ describe("GitBranchCardComponent look", () => {
     await page.screenshot({ element: card, path: `${screenshots}/git-branch-card-${item.kind}-${item.mode}.png` });
 
     expect(card.getBoundingClientRect().width).toBeGreaterThan(0);
-    KitIcon.expectNeutral(card, ".name .octicon", ".name .chevron");
+    await PointerFixture.hoverAsync(view.find(".name"));
+    await KitIcon.expectNeutralAsync(card, ".name .octicon", ".name .chevron");
   });
 
   it.each(AppearanceFixture.modes)("draws the name's icons in the text's colour under the pointer and while its list is open, and the list's in the icon colour, in %s mode", async mode => {
@@ -59,6 +60,6 @@ describe("GitBranchCardComponent look", () => {
 
     const text: string = AppearanceFixture.readColor(DefaultTheme.theme, mode, "text");
     expect([hovered, opened]).toEqual([[text, text], [text, text]]);
-    KitIcon.expectNeutral(view.element, ".item:not(.current, .active) .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(view.element, ".item:not(.current, .active) .material-symbols-rounded");
   });
 });

@@ -16,7 +16,9 @@ export class KitIcon {
   private static readonly SIZE: string = "23px";
 
   // The neutral icons each selector finds have the kit's color in both modes, and its size. The appearance is reset at the end.
-  public static expectNeutral(root: ParentNode, ...selectors: readonly string[]): void {
+  // The pointer goes off the page first: an earlier test's can rest where the icon is now, and an icon in a button under it takes the text's color.
+  public static async expectNeutralAsync(root: ParentNode, ...selectors: readonly string[]): Promise<void> {
+    (await AppearanceFixture.parkPointerAsync()).remove();
     const icons: readonly Element[] = KitIcon.find(root, selectors);
     try {
       for (const mode of AppearanceFixture.modes) {

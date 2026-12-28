@@ -77,7 +77,7 @@ describe("GitBranchDropComponent", () => {
       "Push feature to a remote whose host opens pull requests to open one into main"]);
     option(element, "merge").click();
     expect(events).toEqual(["merged"]);
-    KitIcon.expectNeutral(element, ".option .ms");
+    await KitIcon.expectNeutralAsync(element, ".option .ms");
     KitIcon.expectSize(element, ".heading .ms");
   });
 

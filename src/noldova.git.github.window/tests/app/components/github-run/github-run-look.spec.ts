@@ -118,7 +118,7 @@ describe("GitHubRunComponent in the kit's look", () => {
       .toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-error)")]);
     expect(find(fixture, ".steps").getBoundingClientRect().left).toBeGreaterThan(find(fixture, ".jobs").getBoundingClientRect().right);
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-failed-${mode}.png` });
-    KitIcon.expectNeutral(find(fixture, ".tab"), ".step .fold");
+    await KitIcon.expectNeutralAsync(find(fixture, ".tab"), ".step .fold");
     KitIcon.expectSize(find(fixture, ".tab"), ".mark");
   });
 

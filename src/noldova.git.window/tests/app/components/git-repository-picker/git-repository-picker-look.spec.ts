@@ -97,7 +97,7 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     expect([Math.round((branch.left - name.right) / rem * 100) / 100, Math.round((hint.left - branch.right) / rem * 100) / 100]).toEqual([0.25, 0.25]);
     expect([(whole?.scrollWidth ?? 1) <= (whole?.clientWidth ?? 0), (kept?.scrollWidth ?? 1) <= (kept?.clientWidth ?? 0), (shown?.scrollWidth ?? 0) > (shown?.clientWidth ?? 0), row.right <= host.right, getComputedStyle(shown ?? picker.element).color])
       .toEqual([true, true, true, true, getComputedStyle(picker.element.querySelector(".branch") ?? picker.element).color]);
-    KitIcon.expectNeutral(picker.element, ".icon", ".chevron");
+    await KitIcon.expectNeutralAsync(picker.element, ".icon", ".chevron");
   });
 
   it.each(AppearanceFixture.modes)("lists each repository on three lines, the name, then its branch, then its full path, muted in the small monospace size and truncated at the row's end, with the count and check on the name's line, in %s mode", async mode => {

@@ -63,7 +63,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(folderPlaces).toEqual(filePlaces);
     expect(folderPlaces.map(t => t.centreOffset)).toEqual([0, 0]);
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
-    KitIcon.expectNeutral(view.element, ".folder .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(view.element, ".folder .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("hides a row's long line "

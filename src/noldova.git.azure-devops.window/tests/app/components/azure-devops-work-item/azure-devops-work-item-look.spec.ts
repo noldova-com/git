@@ -261,7 +261,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(middle(text) - middle(button), 0);
       expect([text.left > mark.right, button.left > text.right, requests.methods]).toEqual([true, true, [AzureDevOpsNames.readWorkItemsMethod]]);
       await page.screenshot({ element: root, path: `${screenshots}/work-items-signed-out-${mode}.png` });
-      KitIcon.expectNeutral(root, ".signed-out .notice-mark");
+      await KitIcon.expectNeutralAsync(root, ".signed-out .notice-mark");
     });
 
   it.each(AppearanceFixture.modes)("says in the dock, 0.75rem in, that no work item is chosen before a document chooses one, in %s mode", async mode => {
@@ -351,7 +351,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(icon.left - chip.left, px(0.375));
     expect(Math.abs(chip.top + chip.height / 2 - (subject.top + subject.height / 2))).toBeLessThanOrEqual(1);
     expect([chip.right <= subject.right, getComputedStyle(find(commit, ".chip.ref")).boxShadow.includes("inset")]).toEqual([true, true]);
-    KitIcon.expectNeutral(root, ".chip.filter .chip-icon", ".line-icon");
+    await KitIcon.expectNeutralAsync(root, ".chip.filter .chip-icon", ".line-icon");
     KitIcon.expectSize(root, ".chip.ref .chip-icon", ".wi");
   });
 

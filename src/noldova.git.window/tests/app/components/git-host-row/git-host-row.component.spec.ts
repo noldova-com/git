@@ -87,6 +87,6 @@ describe("GitHostRowComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { remote }).toJson() }, ".plain");
 
     expect([...view.texts(".plain .material-symbols-rounded"), ...view.texts(".plain-text")]).toEqual(["dns", line]);
-    KitIcon.expectNeutral(view.element, ".plain .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(view.element, ".plain .material-symbols-rounded");
   });
 });

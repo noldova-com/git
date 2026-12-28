@@ -266,7 +266,7 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
         .toEqual(["solid", resolve("var(--nol-raised)"), resolve("var(--nol-icon-color)"), 0]);
 
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-${name}-${mode}.png` });
-      KitIcon.expectNeutral(root, ".notice-mark");
+      await KitIcon.expectNeutralAsync(root, ".notice-mark");
       fixture.destroy();
       TestBed.resetTestingModule();
     }

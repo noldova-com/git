@@ -115,7 +115,7 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     expect([RowLook.of(tab.querySelectorAll(".row")), RowLook.lostClicksOf([...tab.querySelectorAll(".row")].slice(0, 3))]).toEqual([RowLook.kit, 0]);
     expect(RowLook.underHeadersOf(tab)).toEqual([0.125]);
     await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });
-    KitIcon.expectNeutral(tab, ".row.folder .ms");
+    await KitIcon.expectNeutralAsync(tab, ".row.folder .ms");
   });
 
   it("keeps a deep file's letter in its row at the narrowest dock, and indents it by its whole depth in a wide page", async () => {

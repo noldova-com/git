@@ -121,7 +121,7 @@ describe("AzureDevOpsAddReviewerComponent", () => {
     expect([focused, asked, search.requests.methods, search.requests.payloads]).toEqual([true, 0, [AzureDevOpsNames.searchPeopleMethod],
       [{ reference: reference.toJson(), query: "mon" }]]);
     expect(search.texts(".person")).toEqual(["M Mona Lisa monalisa@fabrikam.test", "W Web Team groups Group [Web Site]\\Web Team"]);
-    KitIcon.expectNeutral(search.element, ".kind .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(search.element, ".kind .material-symbols-rounded");
   });
 
   it("says when no one matches, and shows nothing again below three characters", async () => {

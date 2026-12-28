@@ -216,7 +216,7 @@ describe("GitConflictsComponent in the kit's look", () => {
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-base-${mode}.png` });
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-merge-${mode}.png` });
-      KitIcon.expectNeutral(element, ".pane-icon");
+      await KitIcon.expectNeutralAsync(element, ".pane-icon");
     });
 
   it.each(AppearanceFixture.modes)("fits the app's narrowest window, 640 by 480 less the title bar and margins, with nothing clipped, outside it or overlapping, in %s mode", async mode => {

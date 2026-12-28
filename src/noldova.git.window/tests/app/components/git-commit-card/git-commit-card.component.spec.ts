@@ -317,7 +317,7 @@ describe("GitCommitCardComponent", () => {
     expect([off, view.texts(".suggest"), suggest.disabled, suggest.title]).toEqual([[0, 1], ["stars_2Suggest"], true, "Not built yet"]);
     expect(RightEdge.missesOf(view.element, RightEdge.insideOf(view.element, RightEdge.contentInset()), [".suggest"])).toEqual([]);
     await page.screenshot({ element: view.element, path: "../../../../../../_build/window/screenshots/git-commit-card-suggest.png" });
-    KitIcon.expectNeutral(view.element, ".suggest .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(view.element, ".suggest .material-symbols-rounded");
   });
   it.each([
     [SigningFormat.Ssh, "Signed with SSH key"],

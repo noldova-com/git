@@ -255,7 +255,7 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
       const release = page.requests.hold(AzureDevOpsNames.readWorkItemsMethod);
       await page.openAsync();
       const reading: readonly string[] = page.texts(".history .commit");
-      KitIcon.expectNeutral(page.element, ".history .chip-icon:not([style])");
+      await KitIcon.expectNeutralAsync(page.element, ".history .chip-icon:not([style])");
 
       release(listOf([new HostWorkItemDetail(itemOf(7699, bug, "Times drift past midnight", "Active", WorkItemCategory.InProgress, null), null, null, null, null,
         null, [], [], 0, [])]));

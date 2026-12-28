@@ -279,7 +279,7 @@ describe("GitViewComponent in the kit's look", () => {
     expect(rem(undo.height)).toBe(rem(dismiss.height));
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-discarded-${mode}.png` });
-    KitIcon.expectNeutral(view.element, ".discarded .banner-icon");
+    await KitIcon.expectNeutralAsync(view.element, ".discarded .banner-icon");
   });
 
   it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, Skip its one filled button, in %s mode", async mode => {

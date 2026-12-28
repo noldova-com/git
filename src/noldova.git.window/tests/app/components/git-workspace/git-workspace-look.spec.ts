@@ -240,7 +240,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect([atRepository, atFetched]).toEqual([[0.125, true, true, true], [0.125, true, true, 0, true, "hidden", "visible"]]);
 
     await page.screenshot({ element: element.querySelector<HTMLElement>(".th") ?? element, path: `${screenshots}/git-workspace-sorted-header-${mode}.png` });
-    KitIcon.expectNeutral(element, ".arrow:not(.unsorted)", ".toolbar .filter .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(element, ".arrow:not(.unsorted)", ".toolbar .filter .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("draws the Across repositories document across the middle's 60rem with no background of its own, its change card raised 0.75rem in, and its rows' icons in their states' colours, in %s mode",

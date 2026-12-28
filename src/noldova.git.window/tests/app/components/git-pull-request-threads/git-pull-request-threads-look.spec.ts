@@ -152,7 +152,7 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(title.getBoundingClientRect().left, box.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(threadsHead, "[nolSectionHeaderDetail]")), box.right);
     await page.screenshot({ element: find(root, "nol-git-pull-request-threads"), path: `${screenshots}/git-pull-request-threads-${mode}.png` });
-    KitIcon.expectNeutral(root, ".thread-icon", ".fold .material-symbols-rounded");
+    await KitIcon.expectNeutralAsync(root, ".thread-icon", ".fold .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("shows each comment author's picture from the host at the 1.5rem avatar's size, in its place, in %s mode", async mode => {

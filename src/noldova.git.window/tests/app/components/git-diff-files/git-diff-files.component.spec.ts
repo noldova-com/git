@@ -60,7 +60,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect(context.callsOf("requestAsync")).toEqual([["git.diff", new GitDiffParams(GitFixtures.folder, scope).toJson()]]);
     expect([...element.querySelectorAll(".file-row")].map(t => [t.classList.contains("folder"), t.getAttribute("title")])).toEqual([[true, "src"], [true, "src/app"], [false, "src/app/a.ts"], [false, "src/b.ts"]]);
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
-    KitIcon.expectNeutral(element, ".file-row.folder .ms");
+    await KitIcon.expectNeutralAsync(element, ".file-row.folder .ms");
   });
 
   it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {

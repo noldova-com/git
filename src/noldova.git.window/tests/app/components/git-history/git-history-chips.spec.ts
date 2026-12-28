@@ -92,7 +92,7 @@ describe("GitHistoryComponent ref chips", () => {
     const more: HTMLElement | null = second?.querySelector<HTMLElement>(".chip.more") ?? null;
     const name: HTMLElement | null = second?.querySelector<HTMLElement>(".chip .ellipsis") ?? null;
     expect([box(more).right <= cell.right, more?.scrollWidth === more?.clientWidth, (name?.scrollWidth ?? 0) > (name?.clientWidth ?? 0)]).toEqual([true, true, true]);
-    KitIcon.expectNeutral(element, ".chip-icon", ".field .ms");
+    await KitIcon.expectNeutralAsync(element, ".chip-icon", ".field .ms");
   });
 
   it.each(AppearanceFixture.modes)("shows one chip, readable to 8rem, and folds the rest into +N in a 30rem middle, in %s mode", async mode => {

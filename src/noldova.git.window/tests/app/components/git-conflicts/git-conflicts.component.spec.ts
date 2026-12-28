@@ -635,7 +635,7 @@ describe("GitConflictsComponent", () => {
     await Wait.until(() => screen.texts(".file.more").length > 0);
     const first: readonly string[] = [...screen.texts(".file.clean .name"), ...screen.texts(".file.more .name")];
 
-    KitIcon.expectNeutral(document, ".file.more .file-icon", ".file.clean .file-icon");
+    await KitIcon.expectNeutralAsync(document, ".file.more .file-icon", ".file.clean .file-icon");
     screen.find<HTMLButtonElement>(".file.more").click();
     await screen.untilAsync(() => screen.texts(".file.more").length === 0);
 
