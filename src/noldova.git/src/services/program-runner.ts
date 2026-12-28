@@ -27,11 +27,14 @@ import { ProgramRun } from "../models/program-run.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
+import { RunLanes } from "./run-lanes.ts";
 import { WriteQueue } from "./write-queue.ts";
 
 export class ProgramRunner {
   private static readonly FILE_CACHE: GitArguments = new GitArguments(Resources.fileCacheArguments);
   private static readonly FILE_CACHE_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
+  // One lane for each worktree's git status, whichever reader runs it, so two never read one worktree at once.
+  public readonly statusLanes: RunLanes = new RunLanes();
   private readonly context: Pick<IRuntimePartContext, "startProcessAsync">;
   private readonly writes: WriteQueue = new WriteQueue();
   private readonly commands: CommandLog | null;

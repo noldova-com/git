@@ -175,6 +175,7 @@ export class Resources {
   public static readonly gitCodeField: string = "gitCode";
   public static readonly folderField: string = "folder";
   public static readonly countedField: string = "counted";
+  public static readonly visibleField: string = "visible";
   public static readonly imageField: string = "image";
   public static readonly scopeField: string = "scope";
   public static readonly pathsField: string = "paths";

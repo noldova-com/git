@@ -121,6 +121,7 @@ describe("The protocol package's API", () => {
       "GitUndoCommitParams",
       "GitUndoParams",
       "GitUndoProgress",
+      "GitVisibleParams",
       "GitWorktree",
       "GitWorktrees",
       "LineCounts",

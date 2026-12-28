@@ -28,7 +28,9 @@ import {
 import { RuntimePart } from "../src/api/index.ts";
 import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
+import { ProgramTimedOutException } from "../src/exceptions/program-timed-out.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
+import { SystemClock } from "../src/models/system-clock.ts";
 import { Resources } from "../src/resources.ts";
 import { RepositoryFolders } from "../src/models/repository-folders.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
@@ -255,6 +257,7 @@ describe("RuntimePart", () => {
       GitNames.markerCheckMethod,
       GitNames.watchMethod,
       GitNames.unwatchMethod,
+      GitNames.visibleMethod,
       GitNames.journalMethod,
       GitNames.commandLogMethod,
       GitNames.stageMethod,
@@ -320,8 +323,8 @@ describe("RuntimePart", () => {
     const counted = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
     const held = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
-    const original = StatusReader.prototype.readAsync;
-    const reads = vi.spyOn(StatusReader.prototype, "readAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readAsync"]>) {
+    const original = StatusReader.prototype.countAsync;
+    const reads = vi.spyOn(StatusReader.prototype, "countAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["countAsync"]>) {
       started.resolve();
       await held.promise;
       return await original.apply(this, values);
@@ -547,7 +550,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.stageProgressEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.statusStoppedEvent, GitNames.stageProgressEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
     await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
@@ -567,6 +570,55 @@ describe("RuntimePart", () => {
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     await context.raiseClientClosedAsync(new ClientClosure(1, null));
     assert.equal(await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2), null);
+  });
+
+  it("checks a repository only while a window that watches it shows, as each says by git.visible", async () => {
+    const setVisible = vi.spyOn(ChangeMonitor.prototype, "setVisible");
+    onTestFinished(() => setVisible.mockRestore());
+    const shows = (): unknown => setVisible.mock.lastCall?.[1];
+    const seen: unknown[] = [];
+    assert.equal(await callFromAsync(GitNames.visibleMethod, { visible: false }, 2), null);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    seen.push(shows());
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 3);
+    seen.push(shows());
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 3);
+    seen.push(shows());
+    await callFromAsync(GitNames.visibleMethod, { visible: true }, 2);
+    seen.push(shows());
+
+    assert.deepEqual(seen, [false, true, false, true]);
+    await assert.rejects(callFromAsync(GitNames.visibleMethod, { visible: 1 }, 2), { name: "JsonException" });
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("tells each window watching a repository by git.statusStopped that git took too long to read its status", async () => {
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockRejectedValue(new ProgramTimedOutException("git", 30_000));
+    onTestFinished(() => read.mockRestore());
+    const recent = vi.spyOn(ChangeMonitor.prototype, "recentOf").mockReturnValue(null);
+    onTestFinished(() => recent.mockRestore());
+
+    await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2), (error: unknown) =>
+      error instanceof MethodFailureException && error.failure.details?.["code"] === FailureCode.TimedOut);
+
+    assert.deepEqual(supervisor.published.filter(t => t[0] === GitNames.statusStoppedEvent), [[GitNames.statusStoppedEvent, 1, 2, { folder: repository.folder }]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("answers the counted and uncounted reads a changed event starts by the run that found the change", async () => {
+    const clock = vi.spyOn(SystemClock.prototype, "now").mockReturnValue(1_000_000);
+    onTestFinished(() => clock.mockRestore());
+    await repository.writeAsync("a.txt", "changed\n");
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await supervisor.publishedToAsync(2);
+    const runs = (): number => supervisor.requests.filter(t => t.arguments.includes("status")).length;
+    const before = runs();
+
+    const answers = await Promise.all([true, false].map(async counted => GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted }, 2))));
+
+    assert.deepEqual([before, runs(), answers.map(t => t.entries.map(u => [u.path, Object.isNull(u.worktreeCounts)]))], [1, 1, [[["a.txt", false]], [["a.txt", true]]]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
   });
 
   it("closes none of Node's watches on macOS as a watch ends, since such a close can hold the runtime for as long as the system doesn't answer", async () => {

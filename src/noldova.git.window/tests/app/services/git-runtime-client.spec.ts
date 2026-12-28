@@ -24,6 +24,7 @@ import { RequestTooLargeException } from "../../../src/app/exceptions/request-to
 import { GitShownChange } from "../../../src/app/models/git-shown-change.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
+import { PageVisibility } from "../../fixtures/page-visibility.fixture.ts";
 
 class DetailedError extends Error {
   public readonly details: unknown;
@@ -497,6 +498,39 @@ describe("GitRuntimeClient", () => {
     expect(context.callsOf("log")).toEqual([
       ["The Git view ignored a change event it could not read: ProtocolFieldException: The field $.folder is invalid: expected an absolute path of at most 4096 characters."]
     ]);
+  });
+
+  it("holds the changed folders while the window is hidden and tells each once when it shows again, unless it stopped listening", () => {
+    const page: PageVisibility = new PageVisibility();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const changed: string[] = [];
+    const stop: () => void = new GitRuntimeClient(context).onChanged(t => changed.push(t));
+
+    page.set(false);
+    for (const name of [folder, "/work/other", folder])
+      context.raiseEvent("git.changed", { folder: name });
+    page.set(false);
+    const hidden: readonly string[] = [...changed];
+    page.set(true);
+    const shown: readonly string[] = [...changed];
+    page.set(true);
+    page.set(false);
+    context.raiseEvent("git.changed", { folder });
+    stop();
+    page.set(true);
+
+    expect([hidden, shown, changed]).toEqual([[], [folder, "/work/other"], [folder, "/work/other"]]);
+  });
+
+  it("passes each folder whose status git took too long to read to the listener until it stops listening", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const old: string[] = [];
+    const stop: () => void = new GitRuntimeClient(context).onStatusStopped(t => old.push(t));
+
+    context.raiseEvent("git.statusStopped", { folder });
+    stop();
+
+    expect([old, context.activeCallsOf("onEvent")]).toEqual([[folder], []]);
   });
 
   it("reads git's failure from a failed call's details, and nothing from any other error", () => {

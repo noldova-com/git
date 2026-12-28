@@ -214,7 +214,7 @@ export class WorktreeService {
     const head = await this.readAsync(record.path, headArguments);
     this.requireSuccess(headArguments, head);
     const filters = await this.filters.readAsync(record.path, context.signal);
-    const status = await this.readAsync(record.path, WorktreeService.STATUS.withSettings(filters));
+    const status = await this.runner.statusLanes.runAsync(record.path, false, undefined, () => this.readAsync(record.path, WorktreeService.STATUS.withSettings(filters)));
     this.requireSuccess(WorktreeService.STATUS, status);
     if (status.isTruncated)
       throw new ChangesTooLargeException();

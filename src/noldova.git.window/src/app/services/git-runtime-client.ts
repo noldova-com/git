@@ -83,6 +83,7 @@ import {
   GitUndoProgress,
   GitRemoteTracks,
   GitUndoCommitParams,
+  GitVisibleParams,
   GitRepositoryItems, GitWorktrees,
   type JsonValue,
   ProtocolException
@@ -473,12 +474,44 @@ export class GitRuntimeClient {
     });
   }
 
+  public async setVisibleAsync(visible: boolean): Promise<void> {
+    await this.context.requestAsync(GitNames.visibleMethod, new GitVisibleParams(visible).toJson());
+  }
+
   public async unwatchAsync(folder: string): Promise<void> {
     await this.context.requestAsync(GitNames.unwatchMethod, new GitFolderParams(folder).toJson());
   }
 
+  // While the window is hidden a changed folder is told once it shows again, so nothing is read for a window nobody sees.
   public onChanged(listener: (folder: string) => void): () => void {
-    return this.context.onEvent(GitNames.changedEvent, (payload: JsonValue) => {
+    const waiting: Set<string> = new Set<string>();
+    const show = (): void => {
+      if (document.hidden)
+        return;
+      const folders: readonly string[] = [...waiting];
+      waiting.clear();
+      folders.forEach(listener);
+    };
+    document.addEventListener(Resources.visibilityChangeEvent, show);
+    const unlisten: () => void = this.onFolder(GitNames.changedEvent, folder => {
+      if (document.hidden)
+        waiting.add(folder);
+      else
+        listener(folder);
+    });
+    return () => {
+      document.removeEventListener(Resources.visibilityChangeEvent, show);
+      unlisten();
+    };
+  }
+
+  // Hears that git took too long to read a watched folder's status, so its changes aren't followed for now.
+  public onStatusStopped(listener: (folder: string) => void): () => void {
+    return this.onFolder(GitNames.statusStoppedEvent, listener);
+  }
+
+  private onFolder(event: string, listener: (folder: string) => void): () => void {
+    return this.context.onEvent(event, (payload: JsonValue) => {
       let folder: string;
       try {
         folder = GitChanged.fromJson(payload).folder;
