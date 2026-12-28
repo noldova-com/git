@@ -109,6 +109,10 @@
   flex: none;
 }
 
+.notice-mark {
+  color: var(--nol-icon-color);
+}
+
 .check-icon {
   color: var(--nol-text-muted);
 }

@@ -31,6 +31,7 @@ import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -278,6 +279,7 @@ describe("GitViewComponent in the kit's look", () => {
     expect(rem(undo.height)).toBe(rem(dismiss.height));
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-discarded-${mode}.png` });
+    await KitIcon.expectNeutralAsync(view.element, ".discarded .banner-icon");
   });
 
   it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, Skip its one filled button, in %s mode", async mode => {
@@ -488,6 +490,7 @@ describe("GitViewComponent in the kit's look", () => {
 
     const edges: readonly number[] = view.all(".empty-icon, .heading, .text").map(t => rem(box(t).left));
     expect(view.texts(".heading")).toEqual([heading]);
+    expect(getComputedStyle(view.find(".empty-icon")).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
     expect([rem(box(view.find(".empty-icon")).width), new Set(edges).size, getComputedStyle(view.find(".heading")).fontSize, getComputedStyle(view.find(".text")).fontSize])
       .toEqual([1.25, 1, "13px", "13px"]);
 

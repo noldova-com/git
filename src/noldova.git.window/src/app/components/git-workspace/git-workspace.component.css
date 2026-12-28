@@ -118,10 +118,6 @@
   background: var(--nol-input);
 }
 
-.filter .material-symbols-rounded {
-  color: var(--nol-placeholder);
-}
-
 .filter input {
   flex: 1;
   min-width: 0;
@@ -244,10 +240,6 @@
 
 .sort:focus-visible {
   outline: var(--nol-border-width) solid var(--nol-accent);
-}
-
-.arrow {
-  font-size: 0.875rem;
 }
 
 /* An unsorted header keeps its arrow's space, so a right-aligned title doesn't move when its column is sorted. */

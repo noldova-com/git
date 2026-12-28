@@ -32,6 +32,7 @@ import { GitWorkspaces } from "../../../../src/app/services/git-workspaces.ts";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
@@ -207,7 +208,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-workspace-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the header's colour, an unsorted header keeping its hidden arrow's space so no title moves, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the icon colour, an unsorted header keeping its hidden arrow's space so no title moves, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync();
     const headers: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".th [role=columnheader]")];
@@ -227,7 +228,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     const fetchedBefore: number = rem(title(fetched).left - box(fetched).left);
     const hidden: string = getComputedStyle(fetched.querySelector<HTMLElement>(".arrow") ?? fetched).visibility;
     const placed = (header: HTMLElement, arrow: HTMLElement): readonly unknown[] => [rem(box(arrow).left - title(header).right),
-      Math.abs(box(arrow).top + box(arrow).bottom - title(header).top - title(header).bottom) / 2 < 1, getComputedStyle(arrow).color === getComputedStyle(header).color];
+      Math.abs(box(arrow).top + box(arrow).bottom - title(header).top - title(header).bottom) / 2 < 1, getComputedStyle(arrow).color === AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color")];
 
     const repositoryArrow: HTMLElement = await sortBy(repository);
     const atRepository: readonly unknown[] = [...placed(repository, repositoryArrow), rem(title(repository).left - box(repository).left) === before];
@@ -239,6 +240,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect([atRepository, atFetched]).toEqual([[0.125, true, true, true], [0.125, true, true, 0, true, "hidden", "visible"]]);
 
     await page.screenshot({ element: element.querySelector<HTMLElement>(".th") ?? element, path: `${screenshots}/git-workspace-sorted-header-${mode}.png` });
+    await KitIcon.expectNeutralAsync(element, ".arrow:not(.unsorted)", ".toolbar .filter .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("draws the Across repositories document across the middle's 60rem with no background of its own, its change card raised 0.75rem in, and its rows' icons in their states' colours, in %s mode",

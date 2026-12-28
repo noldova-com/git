@@ -15,6 +15,7 @@ import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { AzureDevOpsWorkItemTableComponent } from "../../../../src/app/components/azure-devops-work-item-table/azure-devops-work-item-table.component.ts";
 import { WorkItemRow } from "../../../../src/app/models/work-item-row.ts";
 
@@ -199,7 +200,8 @@ describe("AzureDevOpsWorkItemTableComponent", () => {
       [["7490", "7530"], [["1", "false", "Expand Markdown export", "chevron_right"], ["1", null, null, null]]], ["7490", "7521", "7522", "7530"], []]);
   });
 
-  it("keeps Enter and Space on a chevron from choosing its row, and sets an empty 1.25rem space in place of a chevron on a row without children", () => {
+  it("keeps Enter and Space on a chevron from choosing its row, and sets an empty 1.25rem space in place of a chevron on a row without children", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
     const fixture = Table.open(rows);
     const chosen: HostWorkItemDetail[] = [];
     fixture.componentInstance.chosen.subscribe(t => chosen.push(t));
@@ -212,6 +214,8 @@ describe("AzureDevOpsWorkItemTableComponent", () => {
 
     expect([chosen, spaces.map(t => Math.round(t ?? 0)), Table.rowsOf(fixture)[3]?.querySelector("span.toggle")?.getAttribute("aria-hidden")])
       .toEqual([[], [1.25, 1.25, 1.25, 1.25].map(t => Math.round(t * rem)), "true"]);
+    await KitIcon.expectNeutralAsync(document, ".toggle .material-symbols-rounded");
+    KitIcon.expectSize(document, ".wi");
   });
 
   it("names the grid by its label and says the empty text when it has no rows", () => {

@@ -61,6 +61,7 @@
 
 .chevron {
   flex: none;
+  color: var(--nol-icon-color);
 }
 
 .recent-actions {
@@ -90,6 +91,7 @@
   flex: none;
   width: var(--nol-icon);
   height: var(--nol-icon);
+  color: var(--nol-icon-color);
   fill: currentcolor;
 }
 
@@ -167,6 +169,7 @@
 .item.current,
 .item.active {
   --nol-text-muted: var(--nol-list-active-text);
+  --nol-icon-color: var(--nol-list-active-text);
 
   background-color: var(--nol-list-active);
   color: var(--nol-list-active-text);
@@ -184,6 +187,10 @@
     color: HighlightText;
     forced-color-adjust: none;
   }
+}
+
+.item .material-symbols-rounded {
+  color: var(--nol-icon-color);
 }
 
 .item .hidden {

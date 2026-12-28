@@ -989,6 +989,7 @@ describe("GitHistoryComponent", () => {
         const muted: string = getComputedStyle(probe).color;
         probe.remove();
 
+        expect(getComputedStyle(element.querySelector(".empty-icon") ?? element).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
         expect([element.querySelectorAll(".empty").length, element.querySelectorAll(".empty p, .empty h2").length, element.querySelectorAll(".header, [role=listbox], .note").length,
           [...element.querySelectorAll(".toolbar [data-action]")].map(t => t.getAttribute("data-action")), box(".field").width, getComputedStyle(element.querySelector(".empty .text") ?? element).color,
           (box(".empty").top - box(".toolbar").bottom) / rem, [box(".empty .heading").left, box(".empty .text").left].map(t => (t - element.getBoundingClientRect().left) / rem)])

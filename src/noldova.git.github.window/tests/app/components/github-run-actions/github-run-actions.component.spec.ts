@@ -12,6 +12,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, type HostRunDetail, RunAction, RunActionAnswer, RunActionOutcome, RunActionRequest } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { ChangedRuns } from "../../../../src/app/services/changed-runs.ts";
 import { RunPage } from "../../../fixtures/run-page.fixture.ts";
 import { RunSamples } from "../../../fixtures/run-samples.fixture.ts";
@@ -72,6 +73,7 @@ describe("The buttons that change a run", () => {
     expect(question).toEqual([["GitHub runs Windows x64 again, and the jobs that depend on it, on the same commit, 1a23b65.",
       "If one of them publishes or deploys something, it does so again."], ["Cancel", "Re-run"]]);
     expect([kept, page.dialogTexts(".text"), page.changes, isBusy(page)]).toEqual([0, [], [], false]);
+    KitIcon.expectSize(page.element, "button.change .more");
   });
 
   it("send a re-run once, stay busy until a read shows the new attempt, and tell the checks", async () => {

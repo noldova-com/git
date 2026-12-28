@@ -53,6 +53,7 @@
 
 .notice-mark {
   flex: none;
+  color: var(--nol-icon-color);
 }
 
 .page {
@@ -135,7 +136,7 @@
 }
 
 .chip-icon {
-  font-size: 0.875rem;
+  color: var(--nol-icon-color);
 }
 
 .muted {
