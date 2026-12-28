@@ -215,7 +215,7 @@ describe("AzureDevOpsWorkItemTableComponent", () => {
     expect([chosen, spaces.map(t => Math.round(t ?? 0)), Table.rowsOf(fixture)[3]?.querySelector("span.toggle")?.getAttribute("aria-hidden")])
       .toEqual([[], [1.25, 1.25, 1.25, 1.25].map(t => Math.round(t * rem)), "true"]);
     KitIcon.expectNeutral(document, ".toggle .material-symbols-rounded");
-    KitIcon.expectSize(document, ".wi:not(.type-image)");
+    KitIcon.expectSize(document, ".wi");
   });
 
   it("names the grid by its label and says the empty text when it has no rows", () => {

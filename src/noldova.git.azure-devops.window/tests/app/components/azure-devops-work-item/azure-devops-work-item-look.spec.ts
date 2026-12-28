@@ -352,7 +352,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     expect(Math.abs(chip.top + chip.height / 2 - (subject.top + subject.height / 2))).toBeLessThanOrEqual(1);
     expect([chip.right <= subject.right, getComputedStyle(find(commit, ".chip.ref")).boxShadow.includes("inset")]).toEqual([true, true]);
     KitIcon.expectNeutral(root, ".chip.filter .chip-icon", ".line-icon");
-    KitIcon.expectSize(root, ".chip.ref .chip-icon:not(.type-image)", ".wi:not(.type-image)");
+    KitIcon.expectSize(root, ".chip.ref .chip-icon", ".wi");
   });
 
   it.each(AppearanceFixture.modes)("sets the two filter chips 1.25rem high, 0.5rem apart, centred in the header between the title and the button, in %s mode",

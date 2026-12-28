@@ -41,7 +41,7 @@
 
 .wrow {
   display: grid;
-  grid-template-columns: 1.25rem 3.5rem minmax(6rem, 1fr) 6.5rem minmax(0, 7rem) minmax(0, 6rem);
+  grid-template-columns: calc(var(--nol-icon) + 0.25rem) 3.5rem minmax(6rem, 1fr) 6.5rem minmax(0, 7rem) minmax(0, 6rem);
   gap: var(--nol-space-2);
   align-items: center;
   height: var(--nol-row-height);
