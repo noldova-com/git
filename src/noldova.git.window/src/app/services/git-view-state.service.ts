@@ -86,6 +86,8 @@ export class GitViewStateService {
   public readonly pullHooks: WritableSignal<readonly string[] | null> = signal(null);
   public readonly failure: WritableSignal<string | null> = signal(null);
   public readonly watchFailure: WritableSignal<string | null> = signal(null);
+  // Whether git took too long to read the status since the shown one, which may be old by now.
+  public readonly isStatusOld: WritableSignal<boolean> = signal(false);
   public readonly readFolder: WritableSignal<string> = signal("");
   public readonly readFailure: WritableSignal<string> = signal("");
   public readonly gitVersion: WritableSignal<string | null> = signal(null);
@@ -176,6 +178,10 @@ export class GitViewStateService {
     destroyed.onDestroy(this.client.onChanged(t => {
       if (t === this.folder() && !this.isMoving)
         void this.refreshAsync();
+    }));
+    destroyed.onDestroy(this.client.onStatusStopped(t => {
+      if (t === this.folder() && this.phase() === GitViewPhase.Ready)
+        this.isStatusOld.set(true);
     }));
     const focused = (): void => void (this.phase() === GitViewPhase.NotRepository ? this.followAgainAsync() : this.loadSigningAsync());
     window.addEventListener("focus", focused);
@@ -671,6 +677,7 @@ export class GitViewStateService {
     this.pullHooks.set(null);
     this.failure.set(null);
     this.watchFailure.set(null);
+    this.isStatusOld.set(false);
     this.discarded.set(null);
     this.recentActions.set([]);
     this.endAmending();
@@ -737,6 +744,7 @@ export class GitViewStateService {
       if (read < this.shownRead)
         return;
       this.shownRead = read;
+      this.isStatusOld.set(false);
       if (this.phase() !== GitViewPhase.Ready)
         this.failure.set(null);
       this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
@@ -756,6 +764,9 @@ export class GitViewStateService {
       // Pages that kept moving, as while an agent edits files, leave the lists shown and read again; a write stays busy until that read answers.
       if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
         await this.refreshAsync();
+      // A status git took too long to read leaves the last one shown, as old, rather than none.
+      else if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.TimedOut)
+        this.isStatusOld.set(true);
       else
         this.showFailure(error);
     }

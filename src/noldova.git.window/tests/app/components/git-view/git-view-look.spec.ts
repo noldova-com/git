@@ -23,6 +23,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 
 import { GitViewComponent } from "../../../../src/app/components/git-view/git-view.component.ts";
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
+import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
 import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
@@ -452,10 +453,13 @@ describe("GitViewComponent in the kit's look", () => {
       expect(outlineOf(trigger)).toEqual(["solid", "2px", highlight, "-1px"]);
     });
 
-  it.each(AppearanceFixture.modes)("sets the unfollowed-changes notice's icon, text and Check again on the banner's insets, under the branch card, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes.flatMap(mode => ["unfollowed", "status-old"].map(notice => [notice, mode] as const)))("sets the %s notice's icon, text and Check again on the banner's insets, under the branch card, in %s mode", async (name, mode) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.watch": GitFixtures.lost("The folder has too many files to watch.") },
-      ".banner[role=status]");
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), ...name === "unfollowed" ? { "git.watch": GitFixtures.lost("The folder has too many files to watch.") } : {} });
+    await view.untilAsync(() => view.state.phase() === GitViewPhase.Ready);
+    if (name === "status-old")
+      view.context.raiseEvent("git.statusStopped", { folder: GitFixtures.folder });
+    await view.waitForAsync(".banner[role=status]");
     view.element.style.width = "25rem";
     view.element.style.height = "40rem";
     await view.fixture.whenStable();
@@ -470,7 +474,7 @@ describe("GitViewComponent in the kit's look", () => {
       .toEqual([0.625, 0.5, 0.5, 0.625]);
     expect(getComputedStyle(notice.querySelector(".banner-icon") ?? notice).color).toBe(resolve("var(--nol-warning)"));
 
-    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-unfollowed-${mode}.png` });
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-${name}-${mode}.png` });
   });
 
   const emptyStates = [

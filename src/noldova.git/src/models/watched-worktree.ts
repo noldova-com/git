@@ -24,6 +24,15 @@ export class WatchedWorktree {
   public generation: number = 0;
   public noticed: number = 0;
   public seen: SeenStatus | null = null;
+  // The status the last changed event was sent for, and when, for the reads that event starts.
+  public told: SeenStatus | null = null;
+  // When a check was last asked for that no noticed change stands for, as a poll's.
+  public askedAt: number = 0;
+  public restsUntil: number = 0;
+  // How long the last check of it ran.
+  public took: number = 0;
+  public pause: AbortController | null = null;
+  public isStopped: boolean = false;
   public start: WatchStart | null = null;
   public isWatchLost: boolean = false;
   public checking: number = 0;

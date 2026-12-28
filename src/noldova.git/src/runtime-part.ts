@@ -52,8 +52,10 @@ import {
   ResetMode,
   GitResolveParams,
   GitSaveFileParams,
+  type GitStatus,
   GitStatusEntriesParams,
   GitStatusParams,
+  GitVisibleParams,
   GitPredictParams,
   GitRebaseCheckParams,
   GitRebaseParams,
@@ -62,6 +64,7 @@ import {
 } from "@noldova/git.protocol";
 
 import { BranchExistsException } from "./exceptions/branch-exists.exception.ts";
+import { ProgramTimedOutException } from "./exceptions/program-timed-out.exception.ts";
 import { TagExistsException } from "./exceptions/tag-exists.exception.ts";
 import type { IFolderParams } from "./interfaces/i-folder-params.ts";
 import type { IGitWrite } from "./interfaces/i-git-write.ts";
@@ -72,6 +75,7 @@ import { HomeFolder } from "./models/home-folder.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
 import { StatusPages } from "./models/status-pages.ts";
 import { StepLog } from "./models/step-log.ts";
+import { SystemClock } from "./models/system-clock.ts";
 import { Resources } from "./resources.ts";
 import { AppDatabases } from "./services/app-databases.ts";
 import { BranchAtWriter } from "./services/branch-at.writer.ts";
@@ -216,14 +220,20 @@ export class RuntimePart implements IRuntimePart {
     const scans = new RepositoryScanReader(repositories, home);
     await new WorktreeService(context, runner, databases).reconcileAsync();
     const changed = context.declareEvent(GitNames.changedEvent);
+    const statusStopped = context.declareEvent(GitNames.statusStoppedEvent);
     const watches = new WatchTable();
     const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session, databases);
     const monitor = new ChangeMonitor(runner, databases, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
-    }, Resources.treeWatchOf(process.platform), home, FolderWatches.of(process.platform));
+    }, Resources.treeWatchOf(process.platform), home, FolderWatches.of(process.platform), new SystemClock(), top => {
+      for (const watch of watches.watchesOf(top))
+        statusStopped.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
+    });
+    const showWatched = (): void => watches.shown().forEach((isShown, top) => monitor.setVisible(top, isShown));
     this.monitor = monitor;
     const sharedReads = new SharedReads<IJsonAnswer>(this.reads);
+    const sharedStatuses = new SharedReads<GitStatus>(new KeyQueue());
     const pages = new StatusPages();
     this.pages = pages;
     const register = <T extends IFolderParams>(
@@ -240,11 +250,23 @@ export class RuntimePart implements IRuntimePart {
             signal => read(folders, params, signal))).toJson();
         })
       });
-    register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
+    const readStatusAsync = async (folders: RepositoryFolders, signal: AbortSignal): Promise<GitStatus> => {
       const mark = monitor.markOf(folders.top);
-      const status = await (params.counted ? statuses.readAsync(folders, signal) : statuses.readUncountedAsync(folders, signal));
-      monitor.observe(folders.top, mark.generation, status.fingerprint);
-      monitor.remember(folders.top, mark, status);
+      try {
+        const status = await statuses.readUncountedAsync(folders, signal);
+        monitor.observe(folders.top, mark.generation, status.fingerprint);
+        monitor.remember(folders.top, mark, status);
+        return status;
+      } catch (error) {
+        if (error instanceof ProgramTimedOutException)
+          monitor.noteTimedOut(folders.top);
+        throw error;
+      }
+    };
+    register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
+      const uncounted = await sharedStatuses.runAsync(folders.top, GitNames.statusMethod, signal,
+        async stop => monitor.recentOf(folders.top) ?? await readStatusAsync(folders, stop));
+      const status = params.counted ? await statuses.countAsync(folders, uncounted, signal) : uncounted;
 
       return pages.firstOf(folders.top, status, params.counted);
     }, (top, params) => params.counted ? top : `${top}\u0000${GitNames.statusMethod}`);
@@ -300,10 +322,9 @@ export class RuntimePart implements IRuntimePart {
           watches.abandon(watch);
           throw error;
         }
-        if (watches.complete(watch, folders.top)) {
+        if (watches.complete(watch, folders.top))
           monitor.watch(folders.top, folders.top, folders, isReftable);
-          monitor.setVisible(folders.top, true);
-        }
+        showWatched();
         try {
           await monitor.startedAsync(folders.top);
         } catch (error) {
@@ -321,12 +342,21 @@ export class RuntimePart implements IRuntimePart {
         const top = watches.remove(request.connection, request.window, params.folder);
         if (!Object.isNull(top))
           monitor.unwatch(top);
+        showWatched();
+        return null;
+      })
+    });
+    context.registerMethod(GitNames.visibleMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        watches.setVisible(request.connection, request.window, GitVisibleParams.fromJson(request.payload).visible);
+        showWatched();
         return null;
       })
     });
     context.onClientClosed(closure => {
       for (const top of watches.removeClient(closure.connection, closure.window))
         monitor.unwatch(top);
+      showWatched();
     });
     const snapshots = new RefSnapshotReader(runner);
     const journal = new Journal(() => new Date(), () => context.settings.read(Resources.undoHistorySetting));

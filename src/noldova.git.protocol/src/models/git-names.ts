@@ -56,6 +56,7 @@ export class GitNames {
   public static readonly scanRepositoriesMethod: string = "git.scanRepositories";
   public static readonly watchMethod: string = "git.watch";
   public static readonly unwatchMethod: string = "git.unwatch";
+  public static readonly visibleMethod: string = "git.visible";
   public static readonly conflictMethod: string = "git.conflict";
   public static readonly resolveConflictMethod: string = "git.resolveConflict";
   public static readonly fileTextsMethod: string = "git.fileTexts";
@@ -70,6 +71,7 @@ export class GitNames {
   public static readonly rebaseCheckMethod: string = "git.rebaseCheck";
   public static readonly rebaseMethod: string = "git.rebase";
   public static readonly changedEvent: string = "git.changed";
+  public static readonly statusStoppedEvent: string = "git.statusStopped";
   public static readonly folderBinding: string = "git.folder";
   public static readonly repositoriesService: string = "git.repositories";
   public static readonly statusTool: string = "git_status";

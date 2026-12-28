@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "
 import { ConflictKind, FailureCode, FileState, type GitStatus, OperationKind, RemoteTransport, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { RunYieldedException } from "../../src/exceptions/run-yielded.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
@@ -34,6 +35,25 @@ import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("StatusReader", () => {
+  test("gives way with a check of a worktree to a read of it, which runs alone", async () => {
+    const runner = new ProgramRunner(supervisor.context);
+    const own = new StatusReader(runner, AppDatabases.none);
+    const folders = await repositories.readAsync(repository.folder);
+    const gate = Promise.withResolvers<void>();
+    const lanes = vi.spyOn(runner.statusLanes, "runAsync");
+    const busy = runner.statusLanes.runAsync(folders.top, false, undefined, () => gate.promise);
+
+    const check = assert.rejects(own.checkAsync(folders, new AbortController().signal), RunYieldedException);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 2), 10_000);
+    const read = own.readUncountedAsync(folders);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 3), 10_000);
+    const before = supervisor.requests.filter(t => t.arguments.includes("status")).length;
+    gate.resolve();
+    await Promise.all([busy, check]);
+
+    assert.deepEqual([before, (await read).entries, supervisor.requests.filter(t => t.arguments.includes("status")).length], [0, [], 1]);
+  });
+
   let template: RepositoryFixture;
   let storage: DesktopStorage;
   let repository: RepositoryFixture;
