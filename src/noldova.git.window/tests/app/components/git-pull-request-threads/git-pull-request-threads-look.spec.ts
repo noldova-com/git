@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitPullRequestThreadsComponent } from "../../../../src/app/components/git-pull-request-threads/git-pull-request-threads.component.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
@@ -151,6 +152,7 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(title.getBoundingClientRect().left, box.left);
     AppearanceFixture.expectPixels(RightEdge.endOf(find(threadsHead, "[nolSectionHeaderDetail]")), box.right);
     await page.screenshot({ element: find(root, "nol-git-pull-request-threads"), path: `${screenshots}/git-pull-request-threads-${mode}.png` });
+    KitIcon.expectNeutral(root, ".thread-icon", ".fold .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("shows each comment author's picture from the host at the 1.5rem avatar's size, in its place, in %s mode", async mode => {

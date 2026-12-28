@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsWorkItemComponent } from "../../../../src/app/components/azure-devops-work-item/azure-devops-work-item.component.ts";
@@ -260,6 +261,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(middle(text) - middle(button), 0);
       expect([text.left > mark.right, button.left > text.right, requests.methods]).toEqual([true, true, [AzureDevOpsNames.readWorkItemsMethod]]);
       await page.screenshot({ element: root, path: `${screenshots}/work-items-signed-out-${mode}.png` });
+      KitIcon.expectNeutral(root, ".signed-out .notice-mark");
     });
 
   it.each(AppearanceFixture.modes)("says in the dock, 0.75rem in, that no work item is chosen before a document chooses one, in %s mode", async mode => {
@@ -334,7 +336,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/work-items-history-${mode}.png` });
     });
 
-  it.each(AppearanceFixture.modes)("draws a subject's work item as a 1.25rem chip centred on the subject's line, its type's 0.875rem icon 0.375rem in, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws a subject's work item as a 1.25rem chip centred on the subject's line, its type's 1rem icon 0.375rem in, in %s mode", async mode => {
     const fixture = await openAsync(mode, true);
     const root: HTMLElement = fixture.nativeElement;
     const commit = [...root.querySelectorAll<HTMLElement>(".history .commit")][1];
@@ -345,10 +347,12 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     const subject = boxOf(commit, ".subject");
 
     AppearanceFixture.expectPixels(chip.height, px(1.25));
-    AppearanceFixture.expectPixels(icon.width, px(0.875));
+    AppearanceFixture.expectPixels(icon.width, px(1));
     AppearanceFixture.expectPixels(icon.left - chip.left, px(0.375));
     expect(Math.abs(chip.top + chip.height / 2 - (subject.top + subject.height / 2))).toBeLessThanOrEqual(1);
     expect([chip.right <= subject.right, getComputedStyle(find(commit, ".chip.ref")).boxShadow.includes("inset")]).toEqual([true, true]);
+    KitIcon.expectNeutral(root, ".chip.filter .chip-icon", ".line-icon");
+    KitIcon.expectSize(root, ".chip.ref .chip-icon", ".wi");
   });
 
   it.each(AppearanceFixture.modes)("sets the two filter chips 1.25rem high, 0.5rem apart, centred in the header between the title and the button, in %s mode",

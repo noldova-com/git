@@ -19,6 +19,7 @@ import { page } from "vitest/browser";
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 
 describe("GitHistoryComponent ref chips", () => {
   const long: string = "sample/1234-a-branch-whose-name-is-far-too-long-for-the-column";
@@ -72,7 +73,7 @@ describe("GitHistoryComponent ref chips", () => {
     expect(rows[0]?.querySelector(".chip.more")?.classList.contains("ltag")).toBe(true);
   });
 
-  it.each(AppearanceFixture.modes)("lines the chips up a gap apart on one centre line, 1.25rem high with 0.875rem marks, and keeps +N whole beside long names, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("lines the chips up a gap apart on one centre line, 1.25rem high with 1rem marks, and keeps +N whole beside long names, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const element: HTMLElement = await mountAsync();
@@ -84,13 +85,14 @@ describe("GitHistoryComponent ref chips", () => {
 
     expect(geometry(first)).toEqual([1.25, 0, 0, 1.25, 0, 0.25, 1.25, 0, 0.25]);
     expect(geometry(second)).toEqual([1.25, 0, 0, 1.25, 0, 0.25, 1.25, 0, 0.25]);
-    expect([...first?.querySelectorAll(".chip-icon") ?? []].map(t => [rem(box(t).width), rem(box(t).height)])).toEqual([[0.875, 0.875], [0.875, 0.875]]);
+    expect([...first?.querySelectorAll(".chip-icon") ?? []].map(t => [rem(box(t).width), rem(box(t).height)])).toEqual([[1, 1], [1, 1]]);
     const [local, remote] = [...first?.querySelectorAll<HTMLElement>(".chip") ?? []].map(t => getComputedStyle(t));
     expect([remote?.backgroundColor, remote?.boxShadow, remote?.color]).toEqual([local?.backgroundColor, local?.boxShadow, local?.color]);
     const cell: DOMRect = box(second?.querySelector(".cell") ?? null);
     const more: HTMLElement | null = second?.querySelector<HTMLElement>(".chip.more") ?? null;
     const name: HTMLElement | null = second?.querySelector<HTMLElement>(".chip .ellipsis") ?? null;
     expect([box(more).right <= cell.right, more?.scrollWidth === more?.clientWidth, (name?.scrollWidth ?? 0) > (name?.clientWidth ?? 0)]).toEqual([true, true, true]);
+    KitIcon.expectNeutral(element, ".chip-icon", ".field .ms");
   });
 
   it.each(AppearanceFixture.modes)("shows one chip, readable to 8rem, and folds the rest into +N in a 30rem middle, in %s mode", async mode => {

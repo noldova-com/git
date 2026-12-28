@@ -21,6 +21,7 @@ import { GitDiffFilesComponent } from "../../../../src/app/components/git-diff-f
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -59,6 +60,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect(context.callsOf("requestAsync")).toEqual([["git.diff", new GitDiffParams(GitFixtures.folder, scope).toJson()]]);
     expect([...element.querySelectorAll(".file-row")].map(t => [t.classList.contains("folder"), t.getAttribute("title")])).toEqual([[true, "src"], [true, "src/app"], [false, "src/app/a.ts"], [false, "src/b.ts"]]);
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
+    KitIcon.expectNeutral(element, ".file-row.folder .ms");
   });
 
   it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {

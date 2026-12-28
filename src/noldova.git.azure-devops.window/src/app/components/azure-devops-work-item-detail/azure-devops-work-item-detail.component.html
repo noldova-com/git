@@ -85,13 +85,13 @@ LICENSE file in the root directory of this source tree.
       <nol-section-header class="section-head" [label]="resources.developmentTitle" [level]="3" />
       @for (branch of detail.branches; track branch) {
         <div class="line">
-          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.branchIcon }}</span>
+          <span class="material-symbols-rounded line-icon" aria-hidden="true">{{ resources.branchIcon }}</span>
           <span class="grow branch">{{ branch }}</span>
         </div>
       }
       @for (pullRequest of detail.pullRequests; track pullRequest.number) {
         <div class="line">
-          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.pullRequestIcon }}</span>
+          <span class="material-symbols-rounded line-icon" aria-hidden="true">{{ resources.pullRequestIcon }}</span>
           <span class="grow">{{ resources.formatPullRequestReference(pullRequest.number) }}@if (policiesOf(pullRequest); as policies) { · {{ policies }}}</span>
           @if (isBlocked(pullRequest)) {
             <span class="material-symbols-rounded warning" aria-hidden="true">{{ resources.policyWarningIcon }}</span>
@@ -100,7 +100,7 @@ LICENSE file in the root directory of this source tree.
       }
       @if (detail.commits > 0) {
         <div class="line">
-          <span class="material-symbols-rounded" aria-hidden="true">{{ resources.commitIcon }}</span>
+          <span class="material-symbols-rounded line-icon" aria-hidden="true">{{ resources.commitIcon }}</span>
           <span class="grow">{{ resources.formatBranchCommits(detail.commits) }}</span>
         </div>
       }

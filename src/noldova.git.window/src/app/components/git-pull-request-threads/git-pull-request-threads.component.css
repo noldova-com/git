@@ -56,7 +56,8 @@ nol-section-header:not(:last-child) {
   border-radius: var(--nol-radius-medium);
 }
 
-.thread-icon {
+.thread-icon,
+.fold .material-symbols-rounded {
   flex: none;
   color: var(--nol-icon-color);
 }

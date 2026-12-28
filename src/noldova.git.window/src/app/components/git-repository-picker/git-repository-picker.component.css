@@ -44,6 +44,12 @@
   }
 }
 
+.icon,
+.chevron {
+  flex: none;
+  color: var(--nol-icon-color);
+}
+
 .name {
   flex: none;
   max-width: 60%;

@@ -22,6 +22,11 @@
   color: var(--nol-text-muted);
 }
 
+.plain .material-symbols-rounded {
+  flex: none;
+  color: var(--nol-icon-color);
+}
+
 .plain-text {
   flex: 1;
   min-width: 0;

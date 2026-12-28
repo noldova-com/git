@@ -28,7 +28,7 @@ LICENSE file in the root directory of this source tree.
   </div>
   <div class="spacer"></div>
   <label #field class="field" [class.gone]="notRepository() !== null">
-    <span class="ms placeholder">filter_list</span>
+    <span class="ms">filter_list</span>
     <input #search type="search" [placeholder]="resources.filterPlaceholder" [value]="filter()" (input)="filter.set(search.value)" />
   </label>
 </div>

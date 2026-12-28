@@ -33,6 +33,7 @@ import { GitRepositoryLinks } from "../../../../src/app/services/git-repository-
 import { GitViewing } from "../../../../src/app/services/git-viewing.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -142,6 +143,7 @@ describe("GitRepositoryComponent in the kit's look", () => {
 
     expect([RepositoryLook.rem(below - (row.top - header().bottom)), RepositoryLook.rem(reading.height - row.height), RepositoryLook.rem(spinner.left - icon.left), RepositoryLook.rem(spinner.width - icon.width),
       RepositoryLook.rem(spinner.top + spinner.height / 2 - reading.top - reading.height / 2)]).toEqual([0, 0, 0, 0, 0]);
+    KitIcon.expectNeutral(element, ".row .octicon", ".row .ms:not(.current)");
   });
 
   it.each(AppearanceFixture.modes)("ends New branch's glyph where the Pull requests header's host label ends, and Fetch"

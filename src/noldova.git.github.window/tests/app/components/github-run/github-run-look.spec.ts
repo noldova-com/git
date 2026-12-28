@@ -20,6 +20,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { GitHubRunComponent } from "../../../../src/app/components/github-run/github-run.component.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RealMouse } from "../../../fixtures/real-mouse.fixture.ts";
@@ -115,9 +116,10 @@ describe("GitHubRunComponent in the kit's look", () => {
     expect(getComputedStyle(find(fixture, ".commit")).fontFamily).toBe(getComputedStyle(find(fixture, ".line")).fontFamily);
     expect([getComputedStyle(find(fixture, ".state .failed")).color, getComputedStyle(find(fixture, ".job .ok")).color, getComputedStyle(find(fixture, ".error .text")).color])
       .toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-error)")]);
-    expect(getComputedStyle(find(fixture, ".step .fold.material-symbols-rounded")).color).toBe(resolve("var(--nol-icon-color)"));
     expect(find(fixture, ".steps").getBoundingClientRect().left).toBeGreaterThan(find(fixture, ".jobs").getBoundingClientRect().right);
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-failed-${mode}.png` });
+    KitIcon.expectNeutral(find(fixture, ".tab"), ".step .fold");
+    KitIcon.expectSize(find(fixture, ".tab"), ".mark");
   });
 
   it.each(AppearanceFixture.modes)("draws a running run, in %s mode", async mode => {
@@ -253,10 +255,11 @@ describe("GitHubRunComponent in the kit's look", () => {
       colours.push(getComputedStyle(find(fixture, ".notice-mark")).color);
       expect([getComputedStyle(notice).borderTopWidth, button.right <= notice.getBoundingClientRect().right]).toEqual(["0px", true]);
       await page.elementLocator(notice).screenshot({ path: `${screenshots}/run-message-${index + 1}-${mode}.png` });
+      KitIcon.expectSize(notice, ".notice-mark");
       TestBed.resetTestingModule();
     }
 
-    expect(colours).toEqual(["var(--nol-text-muted)", "var(--nol-status-failed)", "var(--nol-text-muted)"].map(resolve));
+    expect(colours).toEqual(["var(--nol-icon-color)", "var(--nol-status-failed)", "var(--nol-icon-color)"].map(resolve));
     expect(texts).toEqual(["You're signed out of GitHub, so this run can't be read.", "GitHub didn't answer.",
       "GitHub doesn't show this run to monalisa. It may be deleted, or private."]);
   });

@@ -120,7 +120,7 @@
 }
 
 .notice-mark {
-  background-color: currentColor;
+  background-color: var(--nol-icon-color);
 }
 
 .title,

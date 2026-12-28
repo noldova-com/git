@@ -22,6 +22,7 @@ import { GitHostFeature } from "../../../../src/app/enums/git-host-feature.ts";
 import { GitHostCard } from "../../../../src/app/models/git-host-card.ts";
 import { GitHostAccounts } from "../../../../src/app/services/git-host-accounts.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 @Component({ selector: "nol-git-test-sign-in", template: "" })
@@ -115,6 +116,7 @@ describe("GitAccountsComponent in the kit's look", () => {
     expect(box(element.querySelector(".answer-text")).width).toBeLessThanOrEqual(1);
 
     await page.screenshot({ element, path: `${screenshots}/git-accounts-${mode}.png` });
+    KitIcon.expectSize(element, ".answer .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("stacks what each host can do under the cards on a narrow page, in %s mode", async mode => {

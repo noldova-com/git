@@ -25,6 +25,7 @@ import { ConflictLook } from "../../../fixtures/conflict-look.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { Geometry } from "../../../fixtures/geometry.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -97,6 +98,7 @@ describe("GitConflictsComponent in the kit's look", () => {
         .toEqual([0, 0, 0, 0, true, true, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
+      KitIcon.expectNeutral(element, ".pane-icon");
     });
 
   it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, its text wrapped beside Abort and Skip, which stand with the icon on its first line, in %s mode",

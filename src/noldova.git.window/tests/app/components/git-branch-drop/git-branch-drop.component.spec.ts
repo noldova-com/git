@@ -15,6 +15,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { GitBranchDropComponent } from "../../../../src/app/components/git-branch-drop/git-branch-drop.component.ts";
 import { GitBranchDrop } from "../../../../src/app/models/git-branch-drop.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 class RenderedDrop {
@@ -76,6 +77,8 @@ describe("GitBranchDropComponent", () => {
       "Push feature to a remote whose host opens pull requests to open one into main"]);
     option(element, "merge").click();
     expect(events).toEqual(["merged"]);
+    KitIcon.expectNeutral(element, ".option .ms");
+    KitIcon.expectSize(element, ".heading .ms");
   });
 
   it("offers the pull request into the target where its host has a page for it, and emits that page", async () => {

@@ -15,6 +15,7 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostPerson, HostReference, HostReviewer } from "@noldova/git.hosting.protocol";
 import { describe, expect, it } from "vitest";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { AzureDevOpsAddReviewerComponent } from "../../../../src/app/components/azure-devops-add-reviewer/azure-devops-add-reviewer.component.ts";
 import { ActionNotices } from "../../../fixtures/action-notices.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -120,6 +121,7 @@ describe("AzureDevOpsAddReviewerComponent", () => {
     expect([focused, asked, search.requests.methods, search.requests.payloads]).toEqual([true, 0, [AzureDevOpsNames.searchPeopleMethod],
       [{ reference: reference.toJson(), query: "mon" }]]);
     expect(search.texts(".person")).toEqual(["M Mona Lisa monalisa@fabrikam.test", "W Web Team groups Group [Web Site]\\Web Team"]);
+    KitIcon.expectNeutral(search.element, ".kind .material-symbols-rounded");
   });
 
   it("says when no one matches, and shows nothing again below three characters", async () => {

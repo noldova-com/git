@@ -17,6 +17,7 @@ import { GitHostRowComponent } from "../../../../src/app/components/git-host-row
 import { GitHostRows } from "../../../../src/app/services/git-host-rows.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 
 @Component({
   selector: "nol-git-test-host-row",
@@ -86,5 +87,6 @@ describe("GitHostRowComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([], null, { remote }).toJson() }, ".plain");
 
     expect([...view.texts(".plain .material-symbols-rounded"), ...view.texts(".plain-text")]).toEqual(["dns", line]);
+    KitIcon.expectNeutral(view.element, ".plain .material-symbols-rounded");
   });
 });

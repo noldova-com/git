@@ -31,6 +31,7 @@ import { GitViewStateService } from "../../../../src/app/services/git-view-state
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { IdlePage } from "../../../fixtures/idle-page.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -634,6 +635,7 @@ describe("GitConflictsComponent", () => {
     await Wait.until(() => screen.texts(".file.more").length > 0);
     const first: readonly string[] = [...screen.texts(".file.clean .name"), ...screen.texts(".file.more .name")];
 
+    KitIcon.expectNeutral(document, ".file.more .file-icon", ".file.clean .file-icon");
     screen.find<HTMLButtonElement>(".file.more").click();
     await screen.untilAsync(() => screen.texts(".file.more").length === 0);
 

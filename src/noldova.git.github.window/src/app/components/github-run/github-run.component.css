@@ -86,12 +86,13 @@
   color: var(--nol-text-muted);
 }
 
-.fold {
+.fold,
+.notice-mark {
   color: var(--nol-icon-color);
 }
 
 .mark {
-  font-size: 1rem;
+  font-size: var(--nol-icon);
 }
 
 .mark.ok {
@@ -229,8 +230,6 @@ button.row:hover {
 
 .fold {
   flex: none;
-  width: 1rem;
-  font-size: 1rem;
 }
 
 .log,

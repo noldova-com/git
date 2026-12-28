@@ -21,6 +21,7 @@ import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.c
 import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsHostRowComponent } from "../../../../src/app/components/azure-devops-host-row/azure-devops-host-row.component.ts";
@@ -262,9 +263,10 @@ describe("AzureDevOpsHostRowComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(card.bottom - text.bottom, px(0.5) + border);
       AppearanceFixture.expectPixels(find(root, ".dock").getBoundingClientRect().width - card.width, px(0.75 * 2));
       expect([style.borderTopStyle, style.backgroundColor, getComputedStyle(find(root, ".notice-mark")).color, all(root, "button:not(.board)").length])
-        .toEqual(["solid", resolve("var(--nol-raised)"), style.color, 0]);
+        .toEqual(["solid", resolve("var(--nol-raised)"), resolve("var(--nol-icon-color)"), 0]);
 
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-${name}-${mode}.png` });
+      KitIcon.expectNeutral(root, ".notice-mark");
       fixture.destroy();
       TestBed.resetTestingModule();
     }
