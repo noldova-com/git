@@ -144,7 +144,7 @@ describe("GitRebaseComponent in the kit's look", () => {
         .toEqual([0.75, 1, 0.75, 0.75, 0.75, 0.75, 0.75]);
       const ontoId: HTMLElement = inView(".after .onto-dot ~ .muted");
       expect([getComputedStyle(ontoId).fontFamily, view.scrollWidth <= view.clientWidth, getComputedStyle(view).backgroundColor, getComputedStyle(inView(".chip")).color,
-        getComputedStyle(inView(".caps")).color]).toEqual([getComputedStyle(element).fontFamily, true, "rgba(0, 0, 0, 0)", resolve("var(--nol-text-strong)"),
+        getComputedStyle(inView(".caps")).color]).toEqual([getComputedStyle(element).fontFamily, true, resolve("var(--nol-panel)"), resolve("var(--nol-text-strong)"),
         resolve("var(--nol-text-muted)")]);
 
       expect(RightEdge.missesOf(element, RightEdge.endOf(element.querySelector(".start-row .start") ?? element), [".title-row .tidy-up"])).toEqual([]);
@@ -240,9 +240,29 @@ describe("GitRebaseComponent in the kit's look", () => {
 
     expect([empty.textContent?.trim(), rem(box(empty).left - box(element).left), rem(box(empty).top - box(element).top), rem(box(element).right - box(empty).right),
       getComputedStyle(empty).color, getComputedStyle(element).backgroundColor])
-      .toEqual(["Open an interactive rebase to preview it.", 0.75, 0.75, 0.75, resolve("var(--nol-text-muted)"), "rgba(0, 0, 0, 0)"]);
+      .toEqual(["Open an interactive rebase to preview it.", 0.75, 0.75, 0.75, resolve("var(--nol-text-muted)"), resolve("var(--nol-panel)")]);
     await page.screenshot({ element, path: `${screenshots}/git-rebase-preview-empty-${mode}.png` });
   });
+
+  it.each(AppearanceFixture.modes)("keeps the Rebase preview view in the panel color in a dock of the window color, and lets the dock show through while the window is see-through, in %s mode",
+    async mode => {
+      const { view } = await renderAsync(mode);
+      const empty: ComponentFixture<GitRebasePreviewComponent> = TestBed.createComponent(GitRebasePreviewComponent);
+      empty.componentRef.setInput("instance", "none");
+      empty.autoDetectChanges();
+      const emptyView: HTMLElement = empty.nativeElement;
+      const dock: HTMLElement = document.body.appendChild(document.createElement("div"));
+      onTestFinished(() => dock.remove());
+      dock.style.backgroundColor = "var(--nol-window)";
+      dock.append(view, emptyView);
+      const colors = (): readonly string[] => [view, emptyView].map(t => getComputedStyle(t).backgroundColor);
+      const panel: string = resolve("var(--nol-panel)");
+
+      expect(getComputedStyle(dock).backgroundColor).not.toBe(panel);
+      expect(colors()).toEqual([panel, panel]);
+      dock.classList.add("nol-window-faded");
+      expect(colors()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+    });
 
   it("keeps a focused chip's ring whole in a step's message and in the preview's result", async () => {
     onTestFinished(FocusRing.provideChips("Read"));

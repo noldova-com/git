@@ -119,6 +119,14 @@ function untilAsync(done: () => boolean): Promise<void> {
   });
 }
 
+async function askToApproveAsync(root: HTMLElement): Promise<void> {
+  const approve = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")].find(t => t.innerText.trim() === "Approve");
+  find(root, ".vote-menu").click();
+  await untilAsync(() => !Object.isUndefined(approve()));
+  approve()?.click();
+  await untilAsync(() => !Object.isNull(root.querySelector(".vote-confirm")));
+}
+
 function px(rem: number): number {
   return AppearanceFixture.toPixels(rem);
 }
@@ -186,11 +194,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
   it.each(AppearanceFixture.modes)("asks before an approval in a line over the footer's vote, inside the page's insets, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
-    const approve = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>("button[nol-menu-item]")].find(t => t.innerText.trim() === "Approve");
-    find(root, ".vote-menu").click();
-    await untilAsync(() => !Object.isUndefined(approve()));
-    approve()?.click();
-    await untilAsync(() => !Object.isNull(root.querySelector(".vote-confirm")));
+    await askToApproveAsync(root);
     const main = boxOf(root, ".main");
     const vote = boxOf(root, ".vote-line");
     const line = boxOf(root, ".vote-confirm");
@@ -230,6 +234,30 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       expect([note.right <= approve.left, root.querySelector(".footer .cancel-auto-complete, .footer .set-auto-complete")]).toEqual([true, null]);
       await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-complete-${mode}.png` });
     });
+
+  it.each(AppearanceFixture.modes)("keeps the page and the footer's actions in reach in a short, narrow split while it asks before an approval, in %s mode", async mode => {
+    const root: HTMLElement = (await openAsync(mode, 18)).nativeElement;
+    const host = find(root, "nol-git-azure-devops-pull-request");
+    find(root, ".window").style.height = "8rem";
+    await askToApproveAsync(root);
+    const isShown = (selector: string): boolean => {
+      const element = find(root, selector);
+      element.scrollIntoView({ block: "nearest" });
+      const box = element.getBoundingClientRect();
+      const view = host.getBoundingClientRect();
+      return box.top >= view.top - 1 && box.bottom <= view.bottom + 1
+        && element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    };
+
+    expect(boxOf(root, ".footer").height).toBeGreaterThan(host.clientHeight - px(6));
+    AppearanceFixture.expectPixels(boxOf(root, ".main").height, px(6));
+    AppearanceFixture.expectPixels(boxOf(root, ".footer").top, boxOf(root, ".main").bottom);
+    const parts: readonly string[] = [".title-line", ".tabs", ".description .section-title", ".vote-confirm .cancel", ".vote-confirm .confirm", ".vote-split .approve"];
+    expect(parts.filter(t => !isShown(t))).toEqual([]);
+    find(root, ".tab:nth-child(2)").click();
+    await untilAsync(() => !Object.isNull(root.querySelector("nol-git-pull-request-files")));
+    expect([isShown(".tab:nth-child(2)"), isShown(".vote-confirm .confirm")]).toEqual([true, true]);
+  });
 
   it.each(["none", "active"])("paints no background, and shows nothing of the scrolled page under the footer, forced colours %s", async forced => {
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });

@@ -12,10 +12,16 @@
   height: 100%;
   min-width: 0;
   overflow: auto;
+  background-color: var(--nol-panel);
   color: var(--nol-text);
   font-family: var(--nol-font-sans);
   font-size: var(--nol-text-panel);
   line-height: var(--nol-line-panel);
+}
+
+/* In a see-through window the view's own color shows. */
+:host-context(.nol-window-faded) {
+  background-color: transparent;
 }
 
 .preview {
