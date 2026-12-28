@@ -98,7 +98,6 @@ describe("GitConflictsComponent in the kit's look", () => {
         .toEqual([0, 0, 0, 0, true, true, 0.75, 0.25]);
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-${mode}.png` });
-      KitIcon.expectNeutral(element, ".pane-icon");
     });
 
   it.each(AppearanceFixture.modes)("shows a cherry-pick with nothing left to commit whole, its text wrapped beside Abort and Skip, which stand with the icon on its first line, in %s mode",
@@ -217,6 +216,7 @@ describe("GitConflictsComponent in the kit's look", () => {
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-base-${mode}.png` });
 
       await page.screenshot({ element, path: `${screenshots}/git-conflicts-merge-${mode}.png` });
+      KitIcon.expectNeutral(element, ".pane-icon");
     });
 
   it.each(AppearanceFixture.modes)("fits the app's narrowest window, 640 by 480 less the title bar and margins, with nothing clipped, outside it or overlapping, in %s mode", async mode => {

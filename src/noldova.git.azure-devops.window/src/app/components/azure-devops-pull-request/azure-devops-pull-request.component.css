@@ -200,6 +200,11 @@
   white-space: nowrap;
 }
 
+.auto .material-symbols-rounded {
+  flex: none;
+  color: var(--nol-icon-color);
+}
+
 .tabs {
   display: flex;
   gap: var(--nol-space-1);

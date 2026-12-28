@@ -228,8 +228,10 @@ button.row:hover {
   min-width: 0;
 }
 
+/* A step that has no log keeps the arrow's space. */
 .fold {
   flex: none;
+  width: var(--nol-icon);
 }
 
 .log,
