@@ -12,6 +12,8 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostPolicy, HostPullRequest, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PolicyState, WorkItemCategory, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitCommit, GitGraph, GitGraphCommit, GitGraphParams, GitNames } from "@noldova/git.protocol";
 import { GitFolder, GitPart, GitViewOptions } from "@noldova/git.window";
+import { DefaultTheme } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
@@ -67,6 +69,8 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
   });
 
   it("draws the work item's type icon as Azure DevOps drew it, 0.875rem square inside the 1rem symbol it stands in for, before the type's name", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const svg: string = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#009CCC" d="M2 2h12v12H2z"/></svg>';
     const top = detailOf(new HostWorkItem(HOST, "fabrikam", PROJECT, 4900, new HostWorkItemType("User Story", "009CCC", "icon_book", svg), "Alone", "New",
       WorkItemCategory.Proposed, urlOf(4900), null, null, null, null));

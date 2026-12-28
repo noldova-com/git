@@ -201,6 +201,7 @@ describe("AzureDevOpsWorkItemTableComponent", () => {
   });
 
   it("keeps Enter and Space on a chevron from choosing its row, and sets an empty 1.25rem space in place of a chevron on a row without children", () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
     const fixture = Table.open(rows);
     const chosen: HostWorkItemDetail[] = [];
     fixture.componentInstance.chosen.subscribe(t => chosen.push(t));
@@ -214,7 +215,7 @@ describe("AzureDevOpsWorkItemTableComponent", () => {
     expect([chosen, spaces.map(t => Math.round(t ?? 0)), Table.rowsOf(fixture)[3]?.querySelector("span.toggle")?.getAttribute("aria-hidden")])
       .toEqual([[], [1.25, 1.25, 1.25, 1.25].map(t => Math.round(t * rem)), "true"]);
     KitIcon.expectNeutral(document, ".toggle .material-symbols-rounded");
-    KitIcon.expectSize(document, ".wi");
+    KitIcon.expectSize(document, ".wi:not(.type-image)");
   });
 
   it("names the grid by its label and says the empty text when it has no rows", () => {
