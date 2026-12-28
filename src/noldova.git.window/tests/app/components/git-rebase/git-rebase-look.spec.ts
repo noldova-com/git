@@ -125,7 +125,7 @@ describe("GitRebaseComponent in the kit's look", () => {
         rem(box(element).right - panel.right)]).toEqual([0.5, 0, 0.25, 0.25]);
       // A step has a line of a pixel under its 2.25rem.
       expect([rem(box(find(".step.columns")).height), rem(box(find(".steps .step")).height)]).toEqual([1.5, 2.313]);
-      expect(getComputedStyle(find(".title-icon")).color).toBe(resolve("var(--nol-icon-color)"));
+      expect([".title-icon", ".handle"].map(t => getComputedStyle(find(t)).color)).toEqual([".title-icon", ".handle"].map(() => resolve("var(--nol-icon-color)")));
 
       const tidy: DOMRect = box(find(".tidy-up"));
       const row: DOMRect = box(find(".title-row"));

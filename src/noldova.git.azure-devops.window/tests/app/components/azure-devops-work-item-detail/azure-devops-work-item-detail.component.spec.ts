@@ -12,6 +12,8 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostPolicy, HostPullRequest, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PolicyState, WorkItemCategory, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitCommit, GitGraph, GitGraphCommit, GitGraphParams, GitNames } from "@noldova/git.protocol";
 import { GitFolder, GitPart, GitViewOptions } from "@noldova/git.window";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
@@ -239,7 +241,7 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
       expect(page.requests.methods.filter(t => t === GitNames.graphMethod)).toHaveLength(1);
     });
 
-  it("draws each work item a subject names as a chip, its type's icon in its colour, reading one the page hasn't, and dates a commit past 30 days",
+  it("draws each work item a subject names as a chip, its type's icon in its colour, or a page in the icon colour while it reads one it hasn't, and dates a commit past 30 days",
     async () => {
       onTestFinished(GitFolder.provide(new FakeWindowPartContext(), signal("/work/garden-web")));
       const page = new Page().answerMine();
@@ -248,8 +250,12 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
         "Guard AB#7699 behind #7402"), "kim@fabrikam.test", [])], false).toJson());
       page.requests.answer(GitNames.messageReferencesMethod, noMessages);
       const release = page.requests.hold(AzureDevOpsNames.readWorkItemsMethod);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
       await page.openAsync();
       const reading: readonly string[] = page.texts(".history .commit");
+      const [waiting] = page.element.querySelectorAll<HTMLElement>(".history .chip-icon");
+      expect(getComputedStyle(waiting ?? page.element).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, ThemeMode.Light, "icon-color"));
 
       release(listOf([new HostWorkItemDetail(itemOf(7699, bug, "Times drift past midnight", "Active", WorkItemCategory.InProgress, null), null, null, null, null,
         null, [], [], 0, [])]));

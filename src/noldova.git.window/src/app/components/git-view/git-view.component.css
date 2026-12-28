@@ -148,7 +148,7 @@
 .empty-icon {
   width: var(--nol-empty-icon);
   height: var(--nol-empty-icon);
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-empty-icon);
 }
 

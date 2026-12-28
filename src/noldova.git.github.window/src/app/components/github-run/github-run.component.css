@@ -82,9 +82,12 @@
 .run-number,
 .muted,
 .time,
-.fold,
 .mark {
   color: var(--nol-text-muted);
+}
+
+.fold {
+  color: var(--nol-icon-color);
 }
 
 .mark {

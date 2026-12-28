@@ -32,6 +32,7 @@
 }
 
 .chip-icon {
+  color: var(--nol-icon-color);
   font-size: 0.875rem;
 }
 

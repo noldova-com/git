@@ -132,6 +132,7 @@ describe("GitPullRequestThreadsComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(box.right - head.right, inset);
     AppearanceFixture.expectPixels(head.top - box.top, inset);
     AppearanceFixture.expectPixels(icon.left, head.left);
+    expect(getComputedStyle(find(card, ".thread-icon")).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
     AppearanceFixture.expectPixels(place.left - icon.right, px(0.5));
     AppearanceFixture.expectPixels(state.left, place.left);
     const goToLine = find(card, ".go-to-line").getBoundingClientRect();

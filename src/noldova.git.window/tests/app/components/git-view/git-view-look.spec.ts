@@ -488,6 +488,7 @@ describe("GitViewComponent in the kit's look", () => {
 
     const edges: readonly number[] = view.all(".empty-icon, .heading, .text").map(t => rem(box(t).left));
     expect(view.texts(".heading")).toEqual([heading]);
+    expect(getComputedStyle(view.find(".empty-icon")).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
     expect([rem(box(view.find(".empty-icon")).width), new Set(edges).size, getComputedStyle(view.find(".heading")).fontSize, getComputedStyle(view.find(".text")).fontSize])
       .toEqual([1.25, 1, "13px", "13px"]);
 

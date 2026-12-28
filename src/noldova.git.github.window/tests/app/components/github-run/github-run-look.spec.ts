@@ -115,6 +115,7 @@ describe("GitHubRunComponent in the kit's look", () => {
     expect(getComputedStyle(find(fixture, ".commit")).fontFamily).toBe(getComputedStyle(find(fixture, ".line")).fontFamily);
     expect([getComputedStyle(find(fixture, ".state .failed")).color, getComputedStyle(find(fixture, ".job .ok")).color, getComputedStyle(find(fixture, ".error .text")).color])
       .toEqual([resolve("var(--nol-status-failed)"), resolve("var(--nol-status-ok)"), resolve("var(--nol-error)")]);
+    expect(getComputedStyle(find(fixture, ".step .fold.material-symbols-rounded")).color).toBe(resolve("var(--nol-icon-color)"));
     expect(find(fixture, ".steps").getBoundingClientRect().left).toBeGreaterThan(find(fixture, ".jobs").getBoundingClientRect().right);
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-failed-${mode}.png` });
   });
