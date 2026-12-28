@@ -144,7 +144,7 @@ describe("GitRebaseComponent in the kit's look", () => {
         .toEqual([0.75, 1, 0.75, 0.75, 0.75, 0.75, 0.75]);
       const ontoId: HTMLElement = inView(".after .onto-dot ~ .muted");
       expect([getComputedStyle(ontoId).fontFamily, view.scrollWidth <= view.clientWidth, getComputedStyle(view).backgroundColor, getComputedStyle(inView(".chip")).color,
-        getComputedStyle(inView(".caps")).color]).toEqual([getComputedStyle(element).fontFamily, true, resolve("var(--nol-panel)"), resolve("var(--nol-text-strong)"),
+        getComputedStyle(inView(".caps")).color]).toEqual([getComputedStyle(element).fontFamily, true, "rgba(0, 0, 0, 0)", resolve("var(--nol-text-strong)"),
         resolve("var(--nol-text-muted)")]);
 
       expect(RightEdge.missesOf(element, RightEdge.endOf(element.querySelector(".start-row .start") ?? element), [".title-row .tidy-up"])).toEqual([]);
@@ -240,7 +240,7 @@ describe("GitRebaseComponent in the kit's look", () => {
 
     expect([empty.textContent?.trim(), rem(box(empty).left - box(element).left), rem(box(empty).top - box(element).top), rem(box(element).right - box(empty).right),
       getComputedStyle(empty).color, getComputedStyle(element).backgroundColor])
-      .toEqual(["Open an interactive rebase to preview it.", 0.75, 0.75, 0.75, resolve("var(--nol-text-muted)"), resolve("var(--nol-panel)")]);
+      .toEqual(["Open an interactive rebase to preview it.", 0.75, 0.75, 0.75, resolve("var(--nol-text-muted)"), "rgba(0, 0, 0, 0)"]);
     await page.screenshot({ element, path: `${screenshots}/git-rebase-preview-empty-${mode}.png` });
   });
 

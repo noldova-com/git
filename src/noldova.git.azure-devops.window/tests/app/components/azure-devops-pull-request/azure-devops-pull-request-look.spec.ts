@@ -216,7 +216,8 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       const menu = boxOf(root, ".vote-split .vote-menu");
       const border = Number.parseFloat(getComputedStyle(find(root, ".footer")).borderTopWidth);
 
-      AppearanceFixture.expectPixels(host.bottom - footer.bottom, px(0.125));
+      AppearanceFixture.expectPixels(footer.bottom, host.bottom);
+      AppearanceFixture.expectPixels(footer.top, main.bottom);
       AppearanceFixture.expectPixels(footer.left, main.left);
       AppearanceFixture.expectPixels(footer.width, main.width);
       AppearanceFixture.expectPixels(note.left - main.left, px(0.75));
@@ -230,28 +231,24 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       await browser.screenshot({ element: find(root, ".window"), path: `${screenshots}/pull-request-complete-${mode}.png` });
     });
 
-  it.each(["none", "active"])("covers the scrolled page under the footer where the browser's rounding leaves a pixel between them, forced colours %s", async forced => {
+  it.each(["none", "active"])("paints no background, and shows nothing of the scrolled page under the footer, forced colours %s", async forced => {
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: forced }] });
     onTestFinished(async () => {
       await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
     });
     const root: HTMLElement = (await openAsync(ThemeMode.Light)).nativeElement;
     const host = find(root, "nol-git-azure-devops-pull-request");
-    const scroller = find(root, ".page");
+    const scroller = find(root, ".main");
     find(root, ".window").style.height = "10rem";
-    const bar = scroller.appendChild(document.createElement("i"));
-    bar.style.cssText = "position: absolute; width: var(--nol-scrollbar-size)";
-    const barWidth: string = getComputedStyle(bar).width;
-    bar.remove();
     scroller.scrollTop = px(1);
     expect(scroller.scrollTop).toBe(px(1));
-    const besideBar: string = getComputedStyle(host, "::after").right;
-    host.style.setProperty("--nol-scrollbar-size", `${scroller.offsetWidth - scroller.clientWidth}px`);
-    find(root, ".footer").style.bottom = "1px";
 
     expect([boxOf(root, ".body").bottom > host.getBoundingClientRect().bottom, matchMedia("(forced-colors: active)").matches]).toEqual([true, forced === "active"]);
-    expect(await PageEdge.shownBelowAsync(host, find(root, ".window"), ".main > :not(.footer)")).toEqual([]);
-    expect(besideBar).toBe(barWidth);
+    // The footer's own text has colored edges on some systems, so only what lies beneath it is counted.
+    for (const child of find(root, ".footer").querySelectorAll<HTMLElement>(":scope > *"))
+      child.style.visibility = "hidden";
+    expect(await PageEdge.shownBelowAsync(host, find(root, ".window"), ".main > *", find(root, ".footer").offsetHeight)).toEqual([]);
+    expect([host, find(root, ".footer")].map(t => /^rgba\(.*, 0\)$/u.test(getComputedStyle(t).backgroundColor))).toEqual([true, true]);
   });
 
   it.each(AppearanceFixture.modes)("ends the Pull request view with the Complete panel as wide as the view, a border over it, its rows and actions inside its insets,"

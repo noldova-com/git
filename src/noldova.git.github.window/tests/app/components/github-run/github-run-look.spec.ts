@@ -122,13 +122,14 @@ describe("GitHubRunComponent in the kit's look", () => {
     KitIcon.expectSize(find(fixture, ".tab"), ".mark");
   });
 
-  it.each(AppearanceFixture.modes)("draws a running run, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("draws a running run with no background behind it, in %s mode", async mode => {
     const fixture = await openAsync(mode, RunSamples.runningRun());
     find(fixture, ".steps button.step:has(.running)").click();
     await fixture.whenStable();
 
     expect([all(fixture, ".state nol-spinner").length, find(fixture, "p.note").textContent]).toEqual([1, "GitHub gives a step's log once the step has ended."]);
     expect(getComputedStyle(find(fixture, ".state .running")).color).toBe(resolve("var(--nol-warning)"));
+    expect(getComputedStyle(find(fixture, "nol-git-github-run")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     await page.elementLocator(find(fixture, ".tab")).screenshot({ path: `${screenshots}/run-running-${mode}.png` });
   });
 

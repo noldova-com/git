@@ -41,7 +41,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--nol-panel);
 }
 
 .grow {
@@ -139,8 +138,10 @@
 }
 
 .table {
+  --name-width: 8rem;
+
   display: grid;
-  grid-template-columns: 2.125rem 8rem minmax(8rem, 1fr) 5.5rem 5rem 8.5rem 5rem 6.5rem 6.25rem;
+  grid-template-columns: 2.125rem var(--name-width) minmax(8rem, 1fr) 5.5rem 5rem 8.5rem 5rem 6.5rem 6.25rem;
   align-content: start;
   gap: var(--nol-row-gap) 0.5rem;
   min-height: 0;
@@ -148,7 +149,6 @@
 }
 
 .tr {
-  --row-fill: transparent;
   --row-outset: calc(var(--nol-content-padding-inline) - 0.5rem);
 
   box-sizing: border-box;
@@ -178,15 +178,11 @@
 }
 
 .tr:not(.th):hover {
-  --row-fill: var(--nol-hover);
-
   background: var(--nol-hover);
 }
 
 .tr.selected,
 .tr.selected:hover {
-  --row-fill: var(--nol-selected);
-
   background: var(--nol-selected);
 }
 
@@ -201,7 +197,23 @@
   z-index: 1;
   margin-inline-start: -0.75rem;
   padding-inline-start: 0.75rem;
-  background: linear-gradient(var(--row-fill), var(--row-fill)), var(--nol-panel);
+}
+
+/* The name's cell has no background of its own, so each cell scrolled toward it ends at its edge. */
+.tr > :nth-child(n + 3) {
+  animation: end-at-name auto linear forwards;
+  animation-timeline: view(inline calc(var(--name-width) + 0.75rem) 0);
+  animation-range: exit-crossing 0% exit-crossing 100%;
+}
+
+@keyframes end-at-name {
+  from {
+    clip-path: inset(calc(-1 * var(--nol-space-1)) calc(-1 * var(--nol-space-1)) calc(-1 * var(--nol-space-1)) 0);
+  }
+
+  to {
+    clip-path: inset(calc(-1 * var(--nol-space-1)) 0 calc(-1 * var(--nol-space-1)) 100%);
+  }
 }
 
 .fetched-head,
@@ -361,7 +373,7 @@
 
 @container (width < 59rem) {
   .table {
-    grid-template-columns: 2.125rem 8rem minmax(8rem, 1fr) 5.5rem 5rem 8.5rem 5rem 6.25rem;
+    grid-template-columns: 2.125rem var(--name-width) minmax(8rem, 1fr) 5.5rem 5rem 8.5rem 5rem 6.25rem;
   }
 
   .open,
@@ -372,7 +384,7 @@
 
 @container (width < 52rem) {
   .table {
-    grid-template-columns: 2.125rem 8rem minmax(8rem, 1fr) 5.5rem 5rem 5rem 6.25rem;
+    grid-template-columns: 2.125rem var(--name-width) minmax(8rem, 1fr) 5.5rem 5rem 5rem 6.25rem;
   }
 
   .pull-request,
@@ -383,7 +395,7 @@
 
 @container (width < 43rem) {
   .table {
-    grid-template-columns: 2.125rem 8rem minmax(8rem, 1fr) 5.5rem 5rem 6.25rem;
+    grid-template-columns: 2.125rem var(--name-width) minmax(8rem, 1fr) 5.5rem 5rem 6.25rem;
   }
 
   .changes,
@@ -394,7 +406,7 @@
 
 @container (width < 37.5rem) {
   .table {
-    grid-template-columns: 2.125rem 8rem minmax(8rem, 1fr) 5rem 6.25rem;
+    grid-template-columns: 2.125rem var(--name-width) minmax(8rem, 1fr) 5rem 6.25rem;
   }
 
   .sync,
@@ -410,7 +422,9 @@
 
 @container (width < 31.5rem) {
   .table {
-    grid-template-columns: 2.125rem 6.5rem minmax(6rem, 1fr) 5rem 6.25rem;
+    --name-width: 6.5rem;
+
+    grid-template-columns: 2.125rem var(--name-width) minmax(6rem, 1fr) 5rem 6.25rem;
   }
 }
 
