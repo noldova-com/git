@@ -21,6 +21,7 @@ import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.c
 import { afterEach, describe, expect, it } from "vitest";
 import { cdp, page } from "vitest/browser";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
@@ -340,11 +341,12 @@ describe("GitHubHostRowComponent in the kit's look", () => {
       AppearanceFixture.expectPixels(text.left - mark.right, Number.parseFloat(style.columnGap));
       AppearanceFixture.expectPixels(mark.top + mark.height / 2, text.top + text.height / 2);
       expect([style.borderTopStyle, style.backgroundColor, getComputedStyle(find(root, ".notice-mark")).backgroundColor])
-        .toEqual(["solid", resolve("var(--nol-raised)"), style.color]);
+        .toEqual(["solid", resolve("var(--nol-raised)"), resolve("var(--nol-icon-color)")]);
       for (const button of all(root, "button"))
         AppearanceFixture.expectPixels(card.right - button.getBoundingClientRect().right, px(0.625) + border);
 
       await page.screenshot({ element: find(root, ".dock"), path: `${screenshots}/host-row-${name}-${mode}.png` });
+      await KitIcon.expectNeutralAsync(root, ".notice-mark");
       fixture.destroy();
       TestBed.resetTestingModule();
     }

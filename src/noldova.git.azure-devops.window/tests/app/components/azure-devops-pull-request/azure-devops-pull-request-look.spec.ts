@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { cdp, page as browser } from "vitest/browser";
 
 import { GitLayout } from "../../../../../noldova.git.window/tests/fixtures/git-layout.fixture.ts";
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../../../noldova.git.window/tests/fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../../../noldova.git.window/tests/fixtures/row-look.fixture.ts";
 import { AzureDevOpsPullRequestComponent } from "../../../../src/app/components/azure-devops-pull-request/azure-devops-pull-request.component.ts";
@@ -289,6 +290,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
     AppearanceFixture.expectPixels(auto.height, action.height);
     expect(abandon.left - panel.left).toBeGreaterThanOrEqual(px(0.75) - 1);
     expect(find(root, ".complete-panel .complete-merge").hasAttribute("disabled")).toBe(true);
+    await KitIcon.expectNeutralAsync(root, ".auto .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes)("ends the Reviewers heading with the add button and sets the search and its rows to the column's width, a group's mark after its name, in %s mode", async mode => {
@@ -438,6 +440,7 @@ describe("AzureDevOpsPullRequestComponent in the kit's look", () => {
       expect([text.left > mark.right, button.left > text.right, requests.methods.filter(t => t === AzureDevOpsNames.readPullRequestMethod).length])
         .toEqual([true, true, 1]);
       await browser.screenshot({ element: page, path: `${screenshots}/pull-request-signed-out-${mode}.png` });
+      await KitIcon.expectNeutralAsync(page, ".signed-out .notice-mark");
     });
 
   it.each(AppearanceFixture.modes)("says to open a pull request inside the view's insets once no pull request is shown, in %s mode", async mode => {

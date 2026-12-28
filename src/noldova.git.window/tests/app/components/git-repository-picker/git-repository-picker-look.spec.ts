@@ -16,6 +16,7 @@ import { page } from "vitest/browser";
 
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitPickerFixture } from "../../../fixtures/git-picker.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 describe("GitRepositoryPickerComponent in the kit's look", () => {
@@ -69,6 +70,8 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
 
     expect([(name?.scrollWidth ?? 0) > (name?.clientWidth ?? 0), (button?.getBoundingClientRect().right ?? Infinity) <= host.right]).toEqual([true, true]);
     expect([getComputedStyle(button ?? probe).backgroundColor, picker.items().length]).toEqual([getComputedStyle(probe).backgroundColor, 2]);
+    expect([".icon", ".chevron"].map(t => getComputedStyle(picker.element.querySelector(t) ?? probe).color))
+      .toEqual([".icon", ".chevron"].map(() => AppearanceFixture.readColor(DefaultTheme.theme, mode, "text")));
   });
 
   it.each(AppearanceFixture.modes)("shows a same-named clone's hint after its branch, centered on the row in the branch's muted color, keeps the name and a short branch whole and truncates a long hint, in %s mode", async mode => {
@@ -94,6 +97,7 @@ describe("GitRepositoryPickerComponent in the kit's look", () => {
     expect([Math.round((branch.left - name.right) / rem * 100) / 100, Math.round((hint.left - branch.right) / rem * 100) / 100]).toEqual([0.25, 0.25]);
     expect([(whole?.scrollWidth ?? 1) <= (whole?.clientWidth ?? 0), (kept?.scrollWidth ?? 1) <= (kept?.clientWidth ?? 0), (shown?.scrollWidth ?? 0) > (shown?.clientWidth ?? 0), row.right <= host.right, getComputedStyle(shown ?? picker.element).color])
       .toEqual([true, true, true, true, getComputedStyle(picker.element.querySelector(".branch") ?? picker.element).color]);
+    await KitIcon.expectNeutralAsync(picker.element, ".icon", ".chevron");
   });
 
   it.each(AppearanceFixture.modes)("lists each repository on three lines, the name, then its branch, then its full path, muted in the small monospace size and truncated at the row's end, with the count and check on the name's line, in %s mode", async mode => {

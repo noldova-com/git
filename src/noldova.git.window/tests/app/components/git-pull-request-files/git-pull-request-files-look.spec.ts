@@ -20,6 +20,7 @@ import { page } from "vitest/browser";
 import { GitPullRequestConflictsComponent } from "../../../../src/app/components/git-pull-request-conflicts/git-pull-request-conflicts.component.ts";
 import { GitPullRequestFilesComponent } from "../../../../src/app/components/git-pull-request-files/git-pull-request-files.component.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
@@ -114,6 +115,7 @@ describe("The pull request's Files and Conflicts tabs in the kit's look", () => 
     expect([RowLook.of(tab.querySelectorAll(".row")), RowLook.lostClicksOf([...tab.querySelectorAll(".row")].slice(0, 3))]).toEqual([RowLook.kit, 0]);
     expect(RowLook.underHeadersOf(tab)).toEqual([0.125]);
     await page.screenshot({ element: tab, path: `${screenshots}/git-pull-request-files-${mode}.png` });
+    await KitIcon.expectNeutralAsync(tab, ".row.folder .ms");
   });
 
   it("keeps a deep file's letter in its row at the narrowest dock, and indents it by its whole depth in a wide page", async () => {

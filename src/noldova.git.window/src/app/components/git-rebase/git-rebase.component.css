@@ -58,7 +58,8 @@
   font-size: var(--nol-icon);
 }
 
-.title-icon {
+.title-icon,
+.handle {
   color: var(--nol-icon-color);
 }
 
@@ -155,7 +156,6 @@
 }
 
 .handle {
-  color: var(--nol-text-muted);
   cursor: grab;
 }
 

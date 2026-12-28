@@ -64,6 +64,7 @@
 
 .notice-mark {
   flex: none;
+  color: var(--nol-icon-color);
 }
 
 .page {
@@ -197,6 +198,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.auto .material-symbols-rounded {
+  flex: none;
+  color: var(--nol-icon-color);
 }
 
 .tabs {

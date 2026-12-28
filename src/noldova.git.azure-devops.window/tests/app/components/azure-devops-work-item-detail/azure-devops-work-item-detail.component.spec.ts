@@ -12,8 +12,11 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostPolicy, HostPullRequest, HostSignIn, HostWorkItem, HostWorkItemDetail, HostWorkItemType, PolicyState, WorkItemCategory, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitCommit, GitGraph, GitGraphCommit, GitGraphParams, GitNames } from "@noldova/git.protocol";
 import { GitFolder, GitPart, GitViewOptions } from "@noldova/git.window";
+import { DefaultTheme } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -66,6 +69,8 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
   });
 
   it("draws the work item's type icon as Azure DevOps drew it, 0.875rem square inside the 1rem symbol it stands in for, before the type's name", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const svg: string = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#009CCC" d="M2 2h12v12H2z"/></svg>';
     const top = detailOf(new HostWorkItem(HOST, "fabrikam", PROJECT, 4900, new HostWorkItemType("User Story", "009CCC", "icon_book", svg), "Alone", "New",
       WorkItemCategory.Proposed, urlOf(4900), null, null, null, null));
@@ -239,7 +244,7 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
       expect(page.requests.methods.filter(t => t === GitNames.graphMethod)).toHaveLength(1);
     });
 
-  it("draws each work item a subject names as a chip, its type's icon in its colour, reading one the page hasn't, and dates a commit past 30 days",
+  it("draws each work item a subject names as a chip, its type's icon in its colour, or a page in the icon colour while it reads one it hasn't, and dates a commit past 30 days",
     async () => {
       onTestFinished(GitFolder.provide(new FakeWindowPartContext(), signal("/work/garden-web")));
       const page = new Page().answerMine();
@@ -250,6 +255,7 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
       const release = page.requests.hold(AzureDevOpsNames.readWorkItemsMethod);
       await page.openAsync();
       const reading: readonly string[] = page.texts(".history .commit");
+      await KitIcon.expectNeutralAsync(page.element, ".history .chip-icon:not([style])");
 
       release(listOf([new HostWorkItemDetail(itemOf(7699, bug, "Times drift past midnight", "Active", WorkItemCategory.InProgress, null), null, null, null, null,
         null, [], [], 0, [])]));

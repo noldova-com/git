@@ -17,6 +17,7 @@ import { GitAgentState } from "../../../../src/app/enums/git-agent-state.ts";
 import type { IGitAgents } from "../../../../src/app/interfaces/i-git-agents.ts";
 import { GitAgentRow } from "../../../../src/app/models/git-agent-row.ts";
 import { GitAgents } from "../../../../src/app/services/git-agents.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
 describe("GitAgentsComponent", () => {
@@ -69,6 +70,7 @@ describe("GitAgentsComponent", () => {
     // The gap under the header is the panel's, which isn't here.
     expect(RowLook.underHeadersOf(mounted.element)).toEqual([0]);
     expect(getComputedStyle(mounted.element.querySelector(".run") ?? mounted.element).borderTopLeftRadius).toBe(`${0.25 * parseFloat(getComputedStyle(document.documentElement).fontSize)}px`);
+    KitIcon.expectSize(mounted.element, ".run .agent", ".run .state");
   });
 
   it("folds the section closed and open, says one worktree in the singular, and says so when no agent works there", async () => {

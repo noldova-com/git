@@ -193,6 +193,8 @@ describe("GitRepositoryComponent", () => {
   });
 
   it("puts the folder icon, the name and the fetch button on one line and the path under the name", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const { element } = await renderAsync([], new Error("unused"));
     const head: HTMLElement | null = element.querySelector<HTMLElement>(".row.head");
     const boxOf = (selector: string): DOMRect => head?.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
@@ -422,6 +424,8 @@ describe("GitRepositoryComponent", () => {
   });
 
   it("puts local branches a level in from their section, in folders, folders first, each level stepping in, draws the branch icon at the icons' size, and switches to a branch inside one by its whole name, keeping the current branch in its place", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const { element } = await renderAsync(["git.switchBranch"], new Error("unused"), [], ["main", "feature", "team/a", "team/deep/x"]);
     const localRows = (): HTMLElement[] => [...element.querySelectorAll<HTMLElement>("button.row[style*='padding-left']")]
       .filter(t => !(t.getAttribute("title") ?? "").startsWith("origin/") && Object.isNull(t.querySelector(".current")));

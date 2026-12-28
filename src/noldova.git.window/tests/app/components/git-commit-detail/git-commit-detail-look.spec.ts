@@ -28,6 +28,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitLayout } from "../../../fixtures/git-layout.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 
 describe("GitCommitDetailComponent in the kit's look", () => {
@@ -87,12 +88,13 @@ describe("GitCommitDetailComponent in the kit's look", () => {
     const icon: DOMRect = box(signature.querySelector(".signature-icon"));
     const text: DOMRect = box(signature.querySelector(".signature-text"));
     expect([rem(box(signature).top - box(view.find(".author")).bottom), rem(icon.width), rem(icon.height), rem(text.left - icon.right), rem(icon.left - box(view.find(".author")).left)])
-      .toEqual([0.5, 0.875, 0.875, 0.375, 0]);
+      .toEqual([0.5, 1, 1, 0.375, 0]);
     expect([getComputedStyle(signature).fontSize, getComputedStyle(signature.querySelector(".signature-icon") ?? signature).color])
       .toEqual(["12px", resolve("var(--nol-status-ok)")]);
     expect(Math.abs(icon.top + icon.height / 2 - (text.top + text.height / 2))).toBeLessThan(1);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-commit-detail-${mode}.png` });
+    KitIcon.expectSize(view.element, ".signature-icon");
   });
 
   it.each(AppearanceFixture.modes)("draws no signature line for an unsigned commit, the parents one people gap under the author, in %s mode", async mode => {

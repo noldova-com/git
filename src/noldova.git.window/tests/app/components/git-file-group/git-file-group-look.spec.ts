@@ -19,6 +19,7 @@ import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -62,6 +63,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(folderPlaces).toEqual(filePlaces);
     expect(folderPlaces.map(t => t.centreOffset)).toEqual([0, 0]);
     expect([folderFill, folderFill === getComputedStyle(view.find("nol-git-file-group")).backgroundColor]).toEqual([fileFill, false]);
+    await KitIcon.expectNeutralAsync(view.element, ".folder .material-symbols-rounded");
   });
 
   it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("hides a row's long line "
