@@ -785,6 +785,18 @@ export class Resources {
   public static readonly reportedVersionPattern: RegExp = /^git version (\d{1,4}\.\d{1,4}(?:\.[0-9A-Za-z]{1,16}){0,4})(?:\s|$)/v;
   public static readonly oldestGitVersion: GitVersion = new GitVersion(2, 39);
   public static readonly indexFile: string = "index";
+  public static readonly indexLockFile: string = "index.lock";
+  public static readonly indexFileVariable: string = "GIT_INDEX_FILE";
+  // A private copy of a repository's index: the prefix, the computer's mark, the process that made it and an id.
+  public static readonly indexCopyPrefix: string = "noldova-index-";
+  public static readonly indexCopyPattern: RegExp = /^noldova-index-([0-9a-f]{8})-([1-9][0-9]*)-[0-9a-f-]+(?:\.lock)?$/;
+  public static readonly refreshIndexArguments: readonly string[] = ["update-index", "-q", "--refresh"];
+  // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
+  public static readonly refreshIndexExitCodes: readonly number[] = [0, 1];
+  public static readonly indexSignature: string = "DIRC";
+  // The parts of an index the module leaves to git: a split index, a sparse one, the untracked cache and the file system monitor's.
+  public static readonly unusualIndexParts: readonly string[] = ["link", "sdir", "UNTR", "FSMN"];
+  public static readonly indexPartHeaderBytes: number = 8;
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
   public static readonly missingFingerprint: string = "\0missing";
   public static readonly statusHeader: string = "#";
