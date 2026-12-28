@@ -138,7 +138,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/clone.writer.test.ts` | 1.0 s | 21 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
 | `src/noldova.git/tests/tools/git-write-tool.test.ts` | 1.2 s | 3 tests run a write tool through Noldova Desktop's tool registry and real git, and read the status after it. |
 | `src/noldova.git/tests/services/conflict.reader.test.ts` | 8.5 s | 17 tests read the stages and git's merge of real conflicts of every kind. |
-| `src/noldova.git.window/tests/app/components/git-workspace/git-workspace-look.spec.ts` | 8.0 s | 22 look tests draw the workspace in light, dark and forced colours and measure its panes. |
+| `src/noldova.git.window/tests/app/components/git-workspace/git-workspace-look.spec.ts` | 8.0 s | 27 look tests draw the workspace in light, dark and forced colours and measure its panes. |
 | `src/noldova.git/tests/services/fetch.writer.test.ts` | 7.6 s | 7 tests fetch from real remotes, one or all, and refuse a status that has moved. |
 | `src/noldova.git.window/tests/app/components/git-commit-document/git-commit-document-look.spec.ts` | 7.6 s | 6 look tests draw a commit's document in light, dark and forced colours and measure it. |
 | `src/noldova.git/tests/services/operation.writer.test.ts` | 7.5 s | 12 tests continue, skip and abort real merges, cherry-picks, reverts and rebases stopped on a conflict. |
@@ -149,7 +149,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/lines.writer.places.test.ts` | 6.3 s | 15 tests stage and unstage chosen lines among the lines of their block that stay, in both directions, and read the index's bytes after each. |
 | `src/noldova.git/tests/services/lines.writer.test.ts` | 3.5 s | 19 tests stage and unstage chosen lines of real changes, and refuse lines that don't match the file or that git can't write. |
 | `src/noldova.git/tests/services/pick.writer.test.ts` | 7.0 s | 10 tests cherry-pick and revert real commits, merges too, and stop on a conflict or abort a pick that changes nothing. |
-| `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request-look.spec.ts` | 6.7 s | 45 look tests draw the Azure DevOps pull request in light, dark and forced colours and measure it. |
+| `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-pull-request/azure-devops-pull-request-look.spec.ts` | 6.7 s | 47 look tests draw the Azure DevOps pull request in light, dark and forced colours and measure it. |
 | `src/noldova.git.window/tests/app/components/git-repository/git-repository-look.spec.ts` | 6.7 s | 27 look tests draw the Repository panel in light, dark and forced colours and measure it. |
 | `src/noldova.git/tests/services/log.reader.test.ts` | 6.4 s | 10 tests read real history, with merges and before the first commit. |
 | `src/noldova.git/tests/services/operation.reader.test.ts` | 6.4 s | 9 tests read the merge, cherry-pick, revert and rebase that real git stops in on a conflict. |
@@ -170,7 +170,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/resolve-conflict.writer.test.ts` | 3.8 s | 7 tests resolve real conflicts with a text, a side or a deletion, and stage it. |
 | `src/noldova.git/tests/services/prediction.reader.test.ts` | 3.8 s | 6 tests predict real merges, cherry-picks and reverts with git's merge-tree. |
 | `src/noldova.git/tests/services/worktrees.reader.test.ts` | 3.7 s | 4 tests list real worktrees, before the first commit and of a bare repository. |
-| `src/noldova.git.window/tests/app/components/git-rebase/git-rebase-look.spec.ts` | 3.7 s | 11 look tests draw the rebase plan in light, dark and forced colours and measure it. |
+| `src/noldova.git.window/tests/app/components/git-rebase/git-rebase-look.spec.ts` | 3.7 s | 15 look tests draw the rebase plan in light, dark and forced colours and measure it. |
 | `src/noldova.git.github.window/tests/app/components/github-run/github-run-look.spec.ts` | 5.8 s | 20 look tests draw a run's page in light and dark, failed, running, narrow, with a long log, with each notice and with the questions before a re-run and a cancel, measure it in rem, save screenshots and scroll it with a real mouse wheel. |
 | `src/noldova.git.github.window/tests/app/components/github-run/github-run.component.spec.ts` | 2.5 s | 18 tests open a run's page with its jobs, steps and logs, follow a run until it ends and press its buttons. |
 | `src/noldova.git.github.window/tests/app/components/github-run-actions/github-run-actions.component.spec.ts` | 1.2 s | 18 tests press Re-run and Cancel run, answer their questions and follow what GitHub does until the button is free again. |

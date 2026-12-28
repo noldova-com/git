@@ -244,6 +244,26 @@ describe("GitRebaseComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-rebase-preview-empty-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("keeps the Rebase preview view in the panel color in a dock of the window color, and lets the dock show through while the window is see-through, in %s mode",
+    async mode => {
+      const { view } = await renderAsync(mode);
+      const empty: ComponentFixture<GitRebasePreviewComponent> = TestBed.createComponent(GitRebasePreviewComponent);
+      empty.componentRef.setInput("instance", "none");
+      empty.autoDetectChanges();
+      const emptyView: HTMLElement = empty.nativeElement;
+      const dock: HTMLElement = document.body.appendChild(document.createElement("div"));
+      onTestFinished(() => dock.remove());
+      dock.style.backgroundColor = "var(--nol-window)";
+      dock.append(view, emptyView);
+      const colors = (): readonly string[] => [view, emptyView].map(t => getComputedStyle(t).backgroundColor);
+      const panel: string = resolve("var(--nol-panel)");
+
+      expect(getComputedStyle(dock).backgroundColor).not.toBe(panel);
+      expect(colors()).toEqual([panel, panel]);
+      dock.classList.add("nol-window-faded");
+      expect(colors()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+    });
+
   it("keeps a focused chip's ring whole in a step's message and in the preview's result", async () => {
     onTestFinished(FocusRing.provideChips("Read"));
     const { document: element, view } = await renderAsync(ThemeMode.Dark);

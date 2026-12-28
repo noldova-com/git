@@ -78,7 +78,7 @@ describe("GitHistoryComponent's rows", () => {
   });
 
   it.each(AppearanceFixture.modes)("draws a selected row's and a hovered row's background with the kit's height, gap and corners, as far inside the pane as the sidebar's rows, and the graph's lines"
-    + " on through the gaps, in %s mode", async mode => {
+    + " on through the gaps, with no background behind them, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await openAsync(branching);
     const rows: readonly HTMLElement[] = rowsOf(element);
@@ -103,7 +103,7 @@ describe("GitHistoryComponent's rows", () => {
 
     const inset: number = Geometry.rem(AppearanceFixture.measureLook("content-padding-inline")) - 0.5;
     expect([fillOf(selected), fillOf(hovered)]).toEqual([[...RowLook.kit, inset, inset, colorOf("var(--nol-selected)")], [...RowLook.kit, inset, inset, colorOf("var(--nol-hover)")]]);
-    expect(new Set(rows.map(t => getComputedStyle(t).backgroundColor))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+    expect(new Set([element, ...rows].map(t => getComputedStyle(t).backgroundColor))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
     expect(graphs.slice(1).map((t, i) => Geometry.rem(t.top - (graphs[i]?.bottom ?? 0)))).toEqual(graphs.slice(1).map(() => 0));
     expect(RowLook.lostClicksOf(rows)).toBe(0);
     await page.screenshot({ element, path: `${screenshots}/git-history-rows-${mode}.png` });

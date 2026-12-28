@@ -19,6 +19,11 @@
   line-height: var(--nol-line-panel);
 }
 
+/* In a see-through window the view's own color shows. */
+:host-context(.nol-window-faded) {
+  background-color: transparent;
+}
+
 .preview {
   display: flex;
   flex-direction: column;

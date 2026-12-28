@@ -11,12 +11,11 @@ import { page } from "vitest/browser";
 import "@noldova/context.core";
 
 export class PageEdge {
-  private static readonly depth: number = 4;
   private static readonly tint: number = 12;
   private static readonly zooms: readonly number[] = [1, 1.25];
   private static readonly offsets: readonly number[] = [0, 0.25, 0.5, 0.75];
 
-  public static async shownBelowAsync(scroller: HTMLElement, moved: HTMLElement, content: string): Promise<readonly string[]> {
+  public static async shownBelowAsync(scroller: HTMLElement, moved: HTMLElement, content: string, depth: number): Promise<readonly string[]> {
     const paint: HTMLStyleElement = document.head.appendChild(document.createElement("style"));
     paint.textContent = `${content} { background: rgb(255, 0, 0) !important; forced-color-adjust: none !important; }`;
     const shown: string[] = [];
@@ -25,7 +24,7 @@ export class PageEdge {
         for (const offset of PageEdge.offsets) {
           moved.style.zoom = String(zoom);
           moved.style.marginTop = `${offset}px`;
-          const count: number = await PageEdge.countAsync(scroller);
+          const count: number = await PageEdge.countAsync(scroller, Math.floor((depth - 1) * zoom));
           if (count > 0)
             shown.push(`${count} pixels at ${offset}px and a zoom of ${zoom}`);
         }
@@ -38,7 +37,7 @@ export class PageEdge {
     return shown;
   }
 
-  private static async countAsync(element: HTMLElement): Promise<number> {
+  private static async countAsync(element: HTMLElement, depth: number): Promise<number> {
     const picture: HTMLImageElement = new Image();
     picture.src = `data:image/png;base64,${await page.screenshot({ element, save: false })}`;
     await picture.decode();
@@ -47,7 +46,7 @@ export class PageEdge {
     if (Object.isNull(context))
       throw new Error("The browser gives no canvas.");
     context.drawImage(picture, 0, 0);
-    const lines: number = Math.ceil(PageEdge.depth * devicePixelRatio);
+    const lines: number = Math.ceil(depth * devicePixelRatio);
     const data: Uint8ClampedArray = context.getImageData(0, picture.height - lines, picture.width, lines).data;
     let count: number = 0;
     for (let index: number = 0; index < data.length; index += 4)

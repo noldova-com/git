@@ -173,7 +173,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     await page.screenshot({ element: find(root, ".detail"), path: `${screenshots}/work-item-assignee-picture-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("gives the list the document's whole width and height, and fills the dock with the chosen work item, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("gives the list the document's whole width and height with no background behind it, and fills the dock with the chosen work item, in %s mode", async mode => {
     const fixture = await openAsync(mode);
     const root: HTMLElement = fixture.nativeElement;
     const frame = boxOf(root, ".document");
@@ -182,6 +182,7 @@ describe("AzureDevOpsWorkItemComponent in the kit's look", () => {
     const detail = boxOf(root, ".detail");
 
     expect(find(root, ".document").querySelector(".detail, .history")).toBeNull();
+    expect(getComputedStyle(find(root, "nol-git-azure-devops-work-item")).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     AppearanceFixture.expectPixels(list.left, frame.left);
     AppearanceFixture.expectPixels(list.width, px(44));
     AppearanceFixture.expectPixels(list.height, px(40));

@@ -15,7 +15,7 @@ import { FileState, GitRemote, RemoteTransport, StatusUpstream } from "@noldova/
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitWorkspaceComponent } from "../../../../src/app/components/git-workspace/git-workspace.component.ts";
@@ -206,6 +206,31 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect(rem(textBox(element.querySelector<HTMLElement>(".toolbar .name") ?? element).left - box(element).left)).toBe(0.75);
 
     await page.screenshot({ element, path: `${screenshots}/git-workspace-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("paints no background but the rows' own, and ends each cell scrolled sideways at the edge of the repository's name, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync();
+    element.style.width = "14rem";
+    const table: HTMLElement = element.querySelector<HTMLElement>(".table") ?? element;
+    const rows: HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".tr")];
+    const cutOf = (cell: Element): number => Number(/([\d.]+)%/u.exec(getComputedStyle(cell).clipPath)?.[1] ?? 0) / 100;
+    const cells: readonly (readonly [Element, Element])[] = rows.flatMap(t => [...t.children].slice(2).filter(u => getComputedStyle(u).display !== "none")
+      .map(u => [t.children[1] ?? t, u] as const));
+    const coverOf = ([name, cell]: readonly [Element, Element]): number => Math.min(1, Math.max(0, (box(name).right - box(cell).left) / box(cell).width));
+    const misses = (): readonly number[] => cells.map(t => cutOf(t[1]) - coverOf(t)).filter(t => Math.abs(t) > 0.01);
+    const before: readonly number[] = cells.map(t => cutOf(t[1]));
+
+    for (const left of [5, 9, 13]) {
+      table.scrollLeft = AppearanceFixture.toPixels(left);
+      await vi.waitFor(() => expect(misses()).toEqual([]), { timeout: 10_000 });
+      expect([rem(table.scrollLeft), cells.some(t => cutOf(t[1]) > 0)]).toEqual([left, true]);
+      expect(new Set(rows.map(t => rem(box(t.children[1] ?? null).left - box(table).left)))).toEqual(new Set([0]));
+    }
+    await page.screenshot({ element, path: `${screenshots}/git-workspace-scrolled-${mode}.png` });
+
+    expect(new Set(before)).toEqual(new Set([0]));
+    expect(new Set([element, ...element.querySelectorAll(".page, .panel, .table, .tr, .tr > *")].map(t => getComputedStyle(t).backgroundColor))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
   });
 
   it.each(AppearanceFixture.modes)("draws the sorted header's arrow 0.125rem after its title, centred on it within a pixel in the icon colour, an unsorted header keeping its hidden arrow's space so no title moves, and right-aligned Fetched's arrow at the column's end, in %s mode", async mode => {
@@ -402,7 +427,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       const panel: CSSStyleDeclaration = getComputedStyle(element.querySelector("main") ?? element);
       expect([rem(main.width), rem(main.height), rem(main.left - box(element).left), rem(main.top - box(element).top), rem(toolbar.height) > 2])
         .toEqual([rem(box(element).width), rem(box(element).height), 0, 0, true]);
-      expect([panel.borderTopWidth, panel.borderLeftWidth, panel.borderTopLeftRadius, panel.backgroundColor]).toEqual(["0px", "0px", "0px", resolve("var(--nol-panel)")]);
+      expect([panel.borderTopWidth, panel.borderLeftWidth, panel.borderTopLeftRadius, panel.backgroundColor]).toEqual(["0px", "0px", "0px", "rgba(0, 0, 0, 0)"]);
       expect([filter.bottom <= toolbar.bottom, rem(box(element.querySelector(".table")).top - toolbar.bottom)]).toEqual([true, 0]);
     });
 
@@ -443,7 +468,7 @@ describe("GitWorkspaceComponent in the kit's look", () => {
       expect([GitLayout.problemsOf(element), element.scrollWidth <= element.clientWidth]).toEqual([[], true]);
     });
 
-  it.each(AppearanceFixture.modes)("keeps each row's repository, the header's too, at the table's left with the rows' inset while the rows and header scroll sideways under it, its fill clear of the checkboxes before, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("keeps each row's repository, the header's too, at the table's left with the rows' inset while the rows and header scroll sideways up to it, clear of the checkboxes before, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync();
     element.style.width = "26rem";
@@ -463,7 +488,6 @@ describe("GitWorkspaceComponent in the kit's look", () => {
     expect([inset, clear]).toEqual([0.75, checked.map(() => 0)]);
     expect(rows.map(t => [rem(box(t.children[1] ?? t).left - left), rem(start(t.children[1] ?? t) - left)])).toEqual(rows.map(() => [0, 0.75]));
     expect(rows.map((t, i) => rem((before[i] ?? 0) - box(t.children[2] ?? t).left))).toEqual(rows.map(() => rem(table.scrollLeft)));
-    expect(rows.map(t => getComputedStyle(t.children[1] ?? t).backgroundColor)).not.toContain("rgba(0, 0, 0, 0)");
     await page.screenshot({ element, path: `${screenshots}/git-workspace-narrow-scrolled-${mode}.png` });
   });
 

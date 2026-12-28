@@ -116,36 +116,36 @@ LICENSE file in the root directory of this source tree.
             [references]="referencesOf(pullRequest)" (linkOpen)="openLink(pullRequest, $event)" (goToLine)="goToLine(pullRequest, $event)" />
         </div>
       </div>
-      <footer class="footer">
-        @if (pendingVote(); as pending) {
-          <div class="vote-confirm" role="alert">
-            <span class="grow">{{ resources.autoCompleteVoteConfirm }}</span>
-            <button type="button" nol-button [variant]="secondary" class="cancel" (click)="cancelVote()">{{ resources.cancelAction }}</button>
-            <button type="button" nol-button class="confirm" (click)="confirmVote(pullRequest.item.reference, pending)">{{ resources.approveAnyway }}</button>
-          </div>
-        }
-        <div class="vote-line">
-          <span class="vote-note grow">{{ voteNoteOf(pullRequest) }}</span>
-          <span class="vote-split">
-            <button type="button" nol-button class="approve" [disabled]="isVoting()" (click)="chooseVote(pullRequest, resources.approveVote)">
-              <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.approveIcon }}</span>{{ resources.approveAction }}
-            </button>
-            <button type="button" nol-button class="vote-menu" [disabled]="isVoting()" [attr.aria-label]="resources.moreVotesLabel" [nolMenuTriggerFor]="voteChoices">
-              <span class="material-symbols-rounded" aria-hidden="true">{{ resources.moreVotesIcon }}</span>
-            </button>
-          </span>
-          <ng-template #voteChoices>
-            <nol-menu [attr.aria-label]="resources.voteMenuLabel">
-              @for (choice of resources.voteChoices; track choice.vote) {
-                <button nol-menu-item [label]="choice.label" (triggered)="chooseVote(pullRequest, choice.vote)"></button>
-              }
-              <nol-menu-separator />
-              <button nol-menu-item [label]="resources.resetVote.label" (triggered)="chooseVote(pullRequest, resources.resetVote.vote)"></button>
-            </nol-menu>
-          </ng-template>
-        </div>
-      </footer>
     </div>
+    <footer class="footer">
+      @if (pendingVote(); as pending) {
+        <div class="vote-confirm" role="alert">
+          <span class="grow">{{ resources.autoCompleteVoteConfirm }}</span>
+          <button type="button" nol-button [variant]="secondary" class="cancel" (click)="cancelVote()">{{ resources.cancelAction }}</button>
+          <button type="button" nol-button class="confirm" (click)="confirmVote(pullRequest.item.reference, pending)">{{ resources.approveAnyway }}</button>
+        </div>
+      }
+      <div class="vote-line">
+        <span class="vote-note grow">{{ voteNoteOf(pullRequest) }}</span>
+        <span class="vote-split">
+          <button type="button" nol-button class="approve" [disabled]="isVoting()" (click)="chooseVote(pullRequest, resources.approveVote)">
+            <span class="material-symbols-rounded" nolButtonIcon aria-hidden="true">{{ resources.approveIcon }}</span>{{ resources.approveAction }}
+          </button>
+          <button type="button" nol-button class="vote-menu" [disabled]="isVoting()" [attr.aria-label]="resources.moreVotesLabel" [nolMenuTriggerFor]="voteChoices">
+            <span class="material-symbols-rounded" aria-hidden="true">{{ resources.moreVotesIcon }}</span>
+          </button>
+        </span>
+        <ng-template #voteChoices>
+          <nol-menu [attr.aria-label]="resources.voteMenuLabel">
+            @for (choice of resources.voteChoices; track choice.vote) {
+              <button nol-menu-item [label]="choice.label" (triggered)="chooseVote(pullRequest, choice.vote)"></button>
+            }
+            <nol-menu-separator />
+            <button nol-menu-item [label]="resources.resetVote.label" (triggered)="chooseVote(pullRequest, resources.resetVote.vote)"></button>
+          </nol-menu>
+        </ng-template>
+      </div>
+    </footer>
   </article>
 } @else if (isMissing()) {
   <div class="notice">
