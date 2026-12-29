@@ -24,8 +24,10 @@ export class WatchedWorktree {
   public generation: number = 0;
   public noticed: number = 0;
   public seen: SeenStatus | null = null;
-  // The status the last changed event was sent for, and when, for the reads that event starts.
+  // The status the last changed event was sent for, or the first one read after the event of a write, and when, for the reads that event starts.
   public told: SeenStatus | null = null;
+  // Whether the last changed event has its status; the event of a write is sent before one is read.
+  public isTold: boolean = true;
   // The last status a view read or was told to read, for the read of its line counts.
   public read: SeenStatus | null = null;
   // The reads a person waits for that still run.
@@ -33,7 +35,7 @@ export class WatchedWorktree {
   // When a check was last asked for that no noticed change stands for, as a poll's.
   public askedAt: number = 0;
   public restsUntil: number = 0;
-  // How long the last check of it ran.
+  // How long the last status of it took, a check's or a view's.
   public took: number = 0;
   // The index git was last asked to refresh, or the one that came of it, so it is asked once for each.
   public refreshedIndex: string | null = null;

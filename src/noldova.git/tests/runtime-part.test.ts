@@ -26,6 +26,7 @@ import {
 } from "@noldova/git.protocol";
 
 import { RuntimePart } from "../src/api/index.ts";
+import { TreeWatch } from "../src/enums/tree-watch.ts";
 import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
 import { ProgramTimedOutException } from "../src/exceptions/program-timed-out.exception.ts";
@@ -644,6 +645,59 @@ describe("RuntimePart", () => {
 
     assert.deepEqual([runs() - before, answers.map(t => t.entries.map(u => [u.path, Object.isNull(u.indexCounts)]))], [1, [[["a.txt", true]], [["a.txt", false]]]]);
     await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("runs git status once for the lists and the line counts of two windows after a write, though the second asks while the first is read, and again after the next", async () => {
+    const treeWatch = vi.spyOn(Resources, "treeWatchOf").mockReturnValue(TreeWatch.None);
+    onTestFinished(() => treeWatch.mockRestore());
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
+    onTestFinished(() => check.mockRestore());
+    const clock = vi.spyOn(SystemClock.prototype, "now").mockReturnValue(1_000_000);
+    onTestFinished(() => clock.mockRestore());
+    const polled = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    cleanUps.add(() => polled.disposeAsync());
+    polled.context.answer("findService", () => null);
+    polled.context.settings.answer("read", () => null);
+    const other = new RuntimePart();
+    await other.activateAsync(polled.context);
+    cleanUps.add(() => other.deactivateAsync());
+    const callPolledAsync = async (name: string, payload: JsonValue, window: number): Promise<JsonValue> => {
+      const handler = polled.methods.get(name);
+      assert.ok(!Object.isUndefined(handler), name);
+      return await handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, window));
+    };
+    const readAsync = async (counted: boolean, window: number): Promise<GitStatus> =>
+      GitStatus.fromJson(await callPolledAsync(GitNames.statusMethod, { folder: repository.folder, counted }, window));
+    const runs = (): number => polled.requests.filter(t => t.arguments.includes("status")).length;
+    for (const window of [2, 3])
+      await callPolledAsync(GitNames.watchMethod, { folder: repository.folder }, window);
+    await repository.writeAsync("a.txt", "changed\n");
+    let shown = await readAsync(false, 2);
+    const original = StatusReader.prototype.readUncountedAsync;
+    const results: unknown[] = [];
+
+    for (const [method, isStaged] of [[GitNames.stageMethod, true], [GitNames.unstageMethod, false]] as const) {
+      await callPolledAsync(method, { folder: repository.folder, paths: ["a.txt"], basedOn: shown.fingerprint }, 2);
+      const started = Promise.withResolvers<void>();
+      const held = Promise.withResolvers<void>();
+      const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockImplementation(async function (this: StatusReader, ...values) {
+        started.resolve();
+        await held.promise;
+        return await original.apply(this, values);
+      });
+      const before = runs();
+      const first = readAsync(false, 2);
+      await started.promise;
+      const second = readAsync(false, 3);
+      held.resolve();
+      const lists = await Promise.all([first, second]);
+      const counts = await Promise.all([2, 3].map(t => readAsync(true, t)));
+      results.push([runs() - before, [...lists, ...counts].map(t => t.entries.map(u => !Object.isNull(isStaged ? u.indexCounts : u.worktreeCounts)).join())]);
+      read.mockRestore();
+      [shown] = lists;
+    }
+
+    assert.deepEqual(results, [[1, ["false", "false", "true", "true"]], [1, ["false", "false", "true", "true"]]]);
   });
 
   it("ends a check once the last window showing its repository closes, though a hidden one still watches it, and starts one as that one shows", async () => {

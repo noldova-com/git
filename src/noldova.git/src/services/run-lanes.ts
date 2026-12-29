@@ -19,19 +19,37 @@ export class RunLanes {
 
   public async runAsync<T>(lane: string, yields: boolean, signal: AbortSignal | undefined, work: (signal: AbortSignal | undefined) => Promise<T>): Promise<T> {
     if (yields)
-      return await this.runYieldingAsync(lane, signal, work);
-    for (const controller of this.yielding.get(lane) ?? [])
-      controller.abort(new RunYieldedException());
+      return await this.runYieldingAsync(lane, signal, () => Promise.resolve(), (_, stop) => work(stop));
+    this.stopYielding(lane);
     return await this.queue.runAsync(lane, () => RunLanes.startAsync(signal, work));
   }
 
-  private async runYieldingAsync<T>(lane: string, signal: AbortSignal | undefined, work: (signal: AbortSignal | undefined) => Promise<T>): Promise<T> {
+  // Runs work with what it prepares outside the lane, beside the lane's other work. Yielding work gives way from the start of its preparation, and to other work from the
+  // start of that one's.
+  public async runPreparedAsync<TPrepared, T>(lane: string, yields: boolean, signal: AbortSignal | undefined, prepare: (signal: AbortSignal | undefined) => Promise<TPrepared>,
+    work: (prepared: TPrepared, signal: AbortSignal | undefined) => Promise<T>): Promise<T> {
+    if (yields)
+      return await this.runYieldingAsync(lane, signal, prepare, work);
+    this.stopYielding(lane);
+    const prepared = await prepare(signal);
+    this.stopYielding(lane);
+    return await this.queue.runAsync(lane, () => RunLanes.startAsync(signal, stop => work(prepared, stop)));
+  }
+
+  private stopYielding(lane: string): void {
+    for (const controller of this.yielding.get(lane) ?? [])
+      controller.abort(new RunYieldedException());
+  }
+
+  private async runYieldingAsync<TPrepared, T>(lane: string, signal: AbortSignal | undefined, prepare: (signal: AbortSignal | undefined) => Promise<TPrepared>,
+    work: (prepared: TPrepared, signal: AbortSignal | undefined) => Promise<T>): Promise<T> {
     const controller = new AbortController();
     const controllers = this.yielding.get(lane) ?? new Set<AbortController>();
     this.yielding.set(lane, controllers.add(controller));
     try {
       const stop = Object.isUndefined(signal) ? controller.signal : AbortSignal.any([signal, controller.signal]);
-      return await this.queue.runAsync(lane, () => RunLanes.startAsync(stop, work));
+      const prepared = await RunLanes.startAsync(stop, prepare);
+      return await this.queue.runAsync(lane, () => RunLanes.startAsync(stop, t => work(prepared, t)));
     } finally {
       controllers.delete(controller);
       if (controllers.size === 0 && this.yielding.get(lane) === controllers)

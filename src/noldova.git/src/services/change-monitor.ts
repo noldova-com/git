@@ -157,6 +157,7 @@ export class ChangeMonitor {
     watched.fingerprint = null;
     watched.isStopped = false;
     watched.isOldShown = false;
+    watched.isTold = false;
     this.onChanged(watched.key, ++this.sequence);
   }
 
@@ -195,12 +196,18 @@ export class ChangeMonitor {
     if (Object.isUndefined(watched))
       return;
     watched.isStopped = false;
+    this.rest(watched, mark);
     const read = new SeenStatus(status, mark, this.clock.now());
     if (ChangeMonitor.isStill(watched, mark))
       watched.seen = read;
     if (mark.watch !== watched || watched.writing > 0 || watched.generation !== mark.generation)
       return;
     watched.read = read;
+    // The first read after a write answers the others its event starts, in each window that shows the worktree.
+    if (!watched.isTold) {
+      watched.told = read;
+      watched.isTold = true;
+    }
     if (watched.isOldShown)
       this.tell(watched, status, mark);
   }
@@ -580,14 +587,19 @@ export class ChangeMonitor {
   }
 
   private async debounceAsync(watched: WatchedWorktree): Promise<void> {
-    const pause = new AbortController();
-    watched.pause = pause;
-    await ChangeMonitor.waitAsync(Math.max(Resources.changeDebounceMilliseconds, watched.restsUntil - this.clock.now()), AbortSignal.any([watched.stop.signal, pause.signal]));
-    watched.pause = null;
-    while (watched.reads.size > 0 && !watched.stop.signal.aborted)
-      await Promise.race([...watched.reads].map(t => t.promise));
-    if (watched.stop.signal.aborted)
-      return;
+    let restsUntil: number;
+    do {
+      restsUntil = watched.restsUntil;
+      const pause = new AbortController();
+      watched.pause = pause;
+      await ChangeMonitor.waitAsync(Math.max(Resources.changeDebounceMilliseconds, restsUntil - this.clock.now()), AbortSignal.any([watched.stop.signal, pause.signal]));
+      watched.pause = null;
+      while (watched.reads.size > 0 && !watched.stop.signal.aborted)
+        await Promise.race([...watched.reads].map(t => t.promise));
+      if (watched.stop.signal.aborted)
+        return;
+      // A read that ended meanwhile sets a pause of its own, unless it answers the check.
+    } while (watched.restsUntil > restsUntil && !Object.isNull(this.checkPeriodOf(watched)) && Object.isNull(ChangeMonitor.answerOf(watched)));
     watched.isScheduled = false;
     const period = this.checkPeriodOf(watched);
     if (!Object.isNull(period))
@@ -599,7 +611,9 @@ export class ChangeMonitor {
       await ChangeMonitor.waitAsync(interval(), signal);
       if (signal.aborted)
         return;
-      this.ask(watched);
+      // A read or a check still to come finds what this one would, and asking anew would make a view's read too old to answer that check.
+      if (watched.reads.size === 0 && !watched.isScheduled)
+        this.ask(watched);
     }
   }
 
@@ -619,9 +633,9 @@ export class ChangeMonitor {
 
   // Checks a worktree while it shows: the signal ends as it hides, and showing again starts a check of its own.
   private async refreshAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<void> {
-    // A read another part of the module ran since the change says all this one would.
-    if (!Object.isNull(watched.seen) && ChangeMonitor.isStill(watched, watched.seen.mark) && watched.seen.mark.startedAt > watched.askedAt) {
-      this.tell(watched, watched.seen.status, watched.seen.mark);
+    const answer = ChangeMonitor.answerOf(watched);
+    if (!Object.isNull(answer)) {
+      this.tell(watched, answer.status, answer.mark);
       return;
     }
     const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
@@ -641,11 +655,10 @@ export class ChangeMonitor {
         this.log.write(Resources.formatRefreshFailed(watched.worktree, String(error)));
     } finally {
       watched.isRefreshing = false;
-      const now = this.clock.now();
-      const hasEnded = !hasYielded && !signal.aborted;
-      if (hasEnded)
-        watched.took = now - mark.startedAt;
-      watched.restsUntil = !hasEnded ? 0 : now + Math.min(Resources.changeLongestPauseMilliseconds, watched.took * Resources.changePauseFactor);
+      if (hasYielded || signal.aborted)
+        watched.restsUntil = 0;
+      else
+        this.rest(watched, mark);
     }
     if (hasYielded)
       this.schedule(watched);
@@ -676,12 +689,26 @@ export class ChangeMonitor {
     }
   }
 
+  // Lets the next check wait after a status, a check's or a view's, for longer the longer it took.
+  private rest(watched: WatchedWorktree, mark: ReadMark): void {
+    const now = this.clock.now();
+    watched.took = now - mark.startedAt;
+    watched.restsUntil = now + Math.min(Resources.changeLongestPauseMilliseconds, watched.took * Resources.changePauseFactor);
+  }
+
+  // Answers the status a read of another part of the module found since the last check was asked for, when it says all that check would.
+  private static answerOf(watched: WatchedWorktree): SeenStatus | null {
+    const { seen } = watched;
+    return !Object.isNull(seen) && ChangeMonitor.isStill(watched, seen.mark) && seen.mark.startedAt > watched.askedAt ? seen : null;
+  }
+
   private tell(watched: WatchedWorktree, status: GitStatus, mark: ReadMark): void {
     if (status.fingerprint === watched.fingerprint && !watched.isOldShown)
       return;
     watched.isOldShown = false;
     watched.fingerprint = status.fingerprint;
     watched.told = new SeenStatus(status, mark, this.clock.now());
+    watched.isTold = true;
     watched.read = watched.told;
     this.onChanged(watched.key, ++this.sequence);
   }
