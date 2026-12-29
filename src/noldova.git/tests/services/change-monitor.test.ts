@@ -1042,6 +1042,66 @@ describe("ChangeMonitor", () => {
       assert.deepEqual(counts, [1, 1, 1, 2, 2, 2]);
     });
 
+    test("tries a refresh that failed no second time while statuses stay as slow, also after quick ones", async () => {
+      const times = [500, 5_000, 5_000, 5_000];
+      let at = 0;
+      slowChecks(() => times[at++] ?? 0);
+      const refreshes = refreshesOf(() => Promise.reject(new Error("no room")));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set(times.map(t => 3 * t));
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const counts: number[] = [];
+      for (const took of times) {
+        const pause = await pausedAsync(3 * took);
+        counts.push(refreshes());
+        pause.fire();
+      }
+
+      assert.deepEqual([counts, lines.length], [[0, 1, 1, 1], 1]);
+    });
+
+    test.each<[string, boolean]>([
+      ["a check", false],
+      ["a view's read", true]
+    ])("has git refresh the same index again when %s took too long after a quick status, but not when the first one after a refresh did", async (_, isView) => {
+      let isStopping = true;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        if (isStopping)
+          throw new ProgramTimedOutException("git", 30_000);
+        const status = await originalCheck.apply(this, values);
+        now += 100;
+        return status;
+      });
+      const refreshes = refreshesOf(() => Promise.resolve(true));
+      const stopAsync = async (): Promise<void> => {
+        if (isView)
+          await monitor.readAsync(KEY, () => Promise.resolve(monitor.noteTimedOut(KEY)));
+        else {
+          monitor.setVisible(KEY, false);
+          monitor.setVisible(KEY, true);
+          await fireNextAsync(DEBOUNCE);
+        }
+      };
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(refreshes(), 1), 10_000);
+      isStopping = false;
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      isStopping = true;
+      await stopAsync();
+      await vi.waitFor(() => assert.equal(refreshes(), 2), 10_000);
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(stopped.length, 3), 10_000);
+      await monitor.disposeAsync();
+
+      assert.deepEqual([refreshes(), stopped.length, checks()], [2, 3, isView ? 3 : 4]);
+    });
+
     test("tries again for an index that changed while git refreshed a copy of it", async () => {
       slowChecks(() => 1_000);
       const refreshes = refreshesOf(async () => {

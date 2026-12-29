@@ -698,21 +698,24 @@ export class ChangeMonitor {
       const isRefreshed = await this.indexes.refreshAsync(watched.folders, signal);
       if (!isRefreshed && index !== await IndexCopies.markAsync(watched.folders.gitFolder))
         return null;
-      watched.refreshedIndex = index;
-      if (isRefreshed)
-        watched.tookRefreshed = 0;
+      ChangeMonitor.noteRefresh(watched, index);
       return isRefreshed;
     } catch (error) {
       if (error instanceof RunYieldedException || signal.aborted)
         return null;
-      watched.refreshedIndex = index;
+      ChangeMonitor.noteRefresh(watched, index);
       this.log.write(Resources.formatIndexNotRefreshed(watched.worktree, String(error)));
       return false;
     }
   }
 
-  // No check runs after git took too long, so the index is refreshed without one, and the checks go on once it is. A try that something came before is made again after the
-  // longest pause, while a window shows the worktree.
+  private static noteRefresh(watched: WatchedWorktree, index: string | null): void {
+    watched.refreshedIndex = index;
+    watched.tookRefreshed = 0;
+  }
+
+  // No check runs after git took too long, so the index is refreshed without one, and the checks go on once it is. An index that was refreshed before is refreshed again only
+  // when a status ended in time since. A try that something came before is made again after the longest pause, while a window shows the worktree.
   private async refreshStoppedAsync(watched: WatchedWorktree): Promise<void> {
     for (;;) {
       await ChangeMonitor.readsEndAsync(watched);
@@ -721,7 +724,7 @@ export class ChangeMonitor {
         return;
       const signal = AbortSignal.any([period, watched.stop.signal]);
       const index = await IndexCopies.markAsync(watched.folders.gitFolder);
-      const isRefreshed = index === watched.refreshedIndex ? false : await this.tryRefreshIndexAsync(watched, index, signal);
+      const isRefreshed = index === watched.refreshedIndex && watched.tookRefreshed === 0 ? false : await this.tryRefreshIndexAsync(watched, index, signal);
       if (isRefreshed === true && watched.isStopped) {
         watched.isStopped = false;
         watched.restsUntil = 0;
