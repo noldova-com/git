@@ -8,6 +8,7 @@
 
 import { GitRebaseCheck, GitRebaseStepCheck, RebaseAction, RebaseCheckOutcome, type RebaseStep } from "@noldova/git.protocol";
 
+import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { Resources } from "../resources.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { GitVersionReader } from "./git-version.reader.ts";
@@ -25,7 +26,17 @@ export class RebaseCheckReader {
 
   public async readAsync(top: string, onto: string, steps: readonly RebaseStep[], signal?: AbortSignal): Promise<GitRebaseCheck> {
     if (!await this.versions.atLeastAsync(top, Resources.mergeTreesVersion) || await this.merges.hasMergeDriversAsync(top, signal))
-      return new GitRebaseCheck(steps.map(() => new GitRebaseStepCheck(RebaseCheckOutcome.Unavailable, [])));
+      return RebaseCheckReader.unavailable(steps);
+    try {
+      return await this.checkAsync(top, onto, steps, signal);
+    } catch (error) {
+      if (error instanceof ContentMissingException)
+        return RebaseCheckReader.unavailable(steps);
+      throw error;
+    }
+  }
+
+  private async checkAsync(top: string, onto: string, steps: readonly RebaseStep[], signal?: AbortSignal): Promise<GitRebaseCheck> {
     let current = onto;
     const checks: GitRebaseStepCheck[] = [];
     for (const step of steps) {
@@ -40,5 +51,9 @@ export class RebaseCheckReader {
         merged.paths));
     }
     return new GitRebaseCheck(checks);
+  }
+
+  private static unavailable(steps: readonly RebaseStep[]): GitRebaseCheck {
+    return new GitRebaseCheck(steps.map(() => new GitRebaseStepCheck(RebaseCheckOutcome.Unavailable, [])));
   }
 }

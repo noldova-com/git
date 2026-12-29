@@ -41,12 +41,14 @@ class FetchRepository {
   private readonly runner: ScriptedRunnerFixture;
   private readonly folders: RepositoryFolders;
   private readonly remote: string;
+  private readonly supervisor: DesktopFixture;
 
-  public constructor(repository: RepositoryFixture, runner: ScriptedRunnerFixture, folders: RepositoryFolders, remote: string) {
+  public constructor(repository: RepositoryFixture, runner: ScriptedRunnerFixture, folders: RepositoryFolders, remote: string, supervisor: DesktopFixture) {
     this.repository = repository;
     this.runner = runner;
     this.folders = folders;
     this.remote = remote;
+    this.supervisor = supervisor;
   }
 
   public async trackAsync(): Promise<void> {
@@ -72,7 +74,7 @@ class FetchRepository {
   }
 
   public async fetchAsync(basedOn?: string, allRemotes: boolean = false): Promise<void> {
-    const writes: WriteRunner = new WriteRunner(new StatusReader(this.runner, AppDatabases.none), new RefSnapshotReader(this.runner), new Journal(), () => undefined, () => undefined,
+    const writes: WriteRunner = new WriteRunner(new StatusReader(this.runner, AppDatabases.none), new RefSnapshotReader(this.runner, this.supervisor.context), new Journal(), () => undefined, () => undefined,
       () => false, WriteWorks.unreported());
     await writes.runAsync(this.folders, Object.isUndefined(basedOn) ? await this.fingerprintAsync() : basedOn, new FetchWriter(this.runner, allRemotes), null);
   }
@@ -111,7 +113,7 @@ describe("FetchWriter", () => {
     runner.starting = command => commands.push(command);
     folders = new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
     remote = path.join(repository.root, "remote.git");
-    fetches = new FetchRepository(repository, runner, folders, remote);
+    fetches = new FetchRepository(repository, runner, folders, remote, supervisor);
   });
 
   afterEach(async () => {

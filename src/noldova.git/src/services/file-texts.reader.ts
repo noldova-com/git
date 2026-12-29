@@ -22,6 +22,7 @@ import { WorktreeText } from "../models/worktree-text.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
+import { BlobReader } from "./blob.reader.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { WorktreeFile } from "./worktree-file.ts";
@@ -33,10 +34,12 @@ export class FileTextsReader {
 
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
+  private readonly blobs: BlobReader;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
     this.databases = databases;
+    this.blobs = new BlobReader(runner, FileTextsReader.BLOB_LIMITS);
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
@@ -82,11 +85,7 @@ export class FileTextsReader {
       return "";
     if (!Resources.textModes.includes(entry.mode))
       return null;
-    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(Resources.blobArguments).withRevisions([entry.id]), top,
-      FileTextsReader.BLOB_LIMITS, signal));
-    if (result.exit.code !== 0 && !result.isTruncated)
-      throw new GitFailedException(Resources.catFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.isTruncated ? null : FileText.decode(result.output);
+    return await this.blobs.readTextAsync(top, entry.id, signal);
   }
 
   private async runGitAsync(top: string, gitArguments: GitArguments, command: string, signal?: AbortSignal): Promise<ProgramResult> {

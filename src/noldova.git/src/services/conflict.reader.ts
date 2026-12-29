@@ -26,6 +26,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
+import { BlobReader } from "./blob.reader.ts";
 import { FilePresence } from "./file-presence.ts";
 import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -47,10 +48,12 @@ export class ConflictReader {
 
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
+  private readonly blobs: BlobReader;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
     this.databases = databases;
+    this.blobs = new BlobReader(runner, ConflictReader.BLOB_LIMITS);
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, signal?: AbortSignal): Promise<GitConflict> {
@@ -93,11 +96,7 @@ export class ConflictReader {
   private async textAsync(top: string, stage: IStage | undefined, signal?: AbortSignal): Promise<string | null> {
     if (Object.isUndefined(stage) || !Resources.textModes.includes(stage.mode))
       return null;
-    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(Resources.blobArguments).withRevisions([stage.id]), top,
-      ConflictReader.BLOB_LIMITS, signal));
-    if (result.exit.code !== 0 && !result.isTruncated)
-      throw new GitFailedException(Resources.catFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.isTruncated ? null : FileText.decode(result.output);
+    return await this.blobs.readTextAsync(top, stage.id, signal);
   }
 
   private async mergeAsync(top: string, base: string | null, ours: string, theirs: string, labels: ConflictLabels, signal?: AbortSignal): Promise<string> {

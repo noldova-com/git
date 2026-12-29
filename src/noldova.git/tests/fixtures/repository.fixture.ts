@@ -91,10 +91,10 @@ export class RepositoryFixture {
     await writeFile(path.join(this.folder, file), content);
   }
 
-  public async runGitAsync(gitArguments: readonly string[], input: string = ""): Promise<string> {
+  public async runGitAsync(gitArguments: readonly string[], input: string = "", added: Readonly<Record<string, string>> = {}): Promise<string> {
     const running = promisify(execFile)(this.git, [...gitArguments], {
       cwd: this.folder,
-      env: this.isolatedEnvironment(),
+      env: { ...this.isolatedEnvironment(), ...added },
       maxBuffer: 64 * 1024 * 1024
     });
     let inputFailure: Error | null = null;

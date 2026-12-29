@@ -12,8 +12,11 @@ import timers from "node:timers";
 
 import "@noldova/context.core";
 import { type IRuntimePartContext, type OwnedProcess, ProgramNotFoundException } from "@noldova/desktop.runtime";
+import { UntrustedSource } from "@noldova/git.protocol";
 
+import { Access } from "../enums/access.ts";
 import { Program } from "../enums/program.ts";
+import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GhMissingException } from "../exceptions/gh-missing.exception.ts";
 import { GitMissingException } from "../exceptions/git-missing.exception.ts";
 import { IndexLockedException } from "../exceptions/index-locked.exception.ts";
@@ -101,6 +104,8 @@ export class ProgramRunner {
       const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors, run.onOutput).finally(() => this.throwIfStopped(run, request, limit.signal));
       if (ProgramRunner.isIndexLocked(run, result))
         throw new IndexLockedException();
+      if (ProgramRunner.isContentMissing(run, result))
+        throw new ContentMissingException({ text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
       return result;
     } finally {
       timers.clearTimeout(timer);
@@ -178,6 +183,11 @@ export class ProgramRunner {
       throw run.signal.reason;
     if (limit.aborted)
       throw new ProgramTimedOutException(request.program, run.limits.milliseconds);
+  }
+
+  private static isContentMissing(run: ProgramRun, result: ProgramResult): boolean {
+    return run.access === Access.Read && Object.isNull(run.gitFolder) && result.exit.code === Resources.gitFatalExitCode
+      && Resources.contentMissingPattern.test(result.errors.toString(Resources.utf8Encoding));
   }
 
   private static isIndexLocked(run: ProgramRun, result: ProgramResult): boolean {

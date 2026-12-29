@@ -12,9 +12,11 @@ import path from "node:path";
 import "@noldova/context.core";
 import { GitStatus, type StatusUpstream, UntrustedSource } from "@noldova/git.protocol";
 
+import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -33,6 +35,7 @@ import { StatusParser } from "./status.parser.ts";
 export class StatusReader {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
   private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.statusArguments);
+  private static readonly WITHOUT_RENAMES: GitArguments = new GitArguments([...Resources.statusArguments, Resources.noRenamesOption]);
   private static readonly UPSTREAM_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly UPSTREAM: GitArguments = new GitArguments(Resources.upstreamIdArguments);
   private static readonly SUBMODULE_HEAD: GitArguments = new GitArguments(Resources.headCommitCheckArguments);
@@ -74,7 +77,7 @@ export class StatusReader {
 
   private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal, yields: boolean = false): Promise<GitStatus> {
     const [filters, result] = await this.runner.statusLanes.runPreparedAsync(folders.top, yields, signal, stop => this.filters.readAsync(folders.top, stop),
-      async (settings, stop) => [settings, await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(settings), folders.top, StatusReader.LIMITS, stop))] as const);
+      async (settings, stop) => [settings, await this.runStatusAsync(folders.top, settings, stop)] as const);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);
@@ -91,6 +94,17 @@ export class StatusReader {
       StatusReader.readFetchedAtAsync(folders.gitFolder)
     ]);
     return parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt);
+  }
+
+  // Finding renames compares contents, so a partial clone that left some of them out has its status read without renames.
+  private async runStatusAsync(top: string, settings: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
+    try {
+      return await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(settings), top, StatusReader.LIMITS, signal));
+    } catch (error) {
+      if (!(error instanceof ContentMissingException))
+        throw error;
+      return await this.runner.runAsync(ProgramRun.readGit(StatusReader.WITHOUT_RENAMES.withSettings(settings), top, StatusReader.LIMITS, signal));
+    }
   }
 
   private async readFingerprintAsync(folders: RepositoryFolders, output: Buffer, parsed: ParsedStatus, signal?: AbortSignal): Promise<string> {

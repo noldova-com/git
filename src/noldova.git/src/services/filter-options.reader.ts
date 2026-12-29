@@ -48,6 +48,7 @@ export class FilterOptionsReader {
     return result.output.toString(Resources.utf8Encoding).trim() === Resources.configTrue ? await this.repositoriesAsync(top, signal) : [top];
   }
 
+  // Git LFS's filter counts as the repository's own, also when only the person's configuration has it, once the repository's names a command that filter runs.
   public async namesAsync(folder: string, kinds: readonly string[], signal?: AbortSignal): Promise<string[]> {
     const result = await this.runner.runAsync(ProgramRun.readGit(FilterOptionsReader.ARGUMENTS, folder, FilterOptionsReader.LIMITS, signal));
     if (result.exit.code === Resources.configNotFoundExitCode)
@@ -59,7 +60,11 @@ export class FilterOptionsReader {
       const tab = line.indexOf(Resources.tab);
       const key = line.slice(tab + 1);
       const end = key.lastIndexOf(Resources.keySeparator);
-      if (Resources.repositoryConfigScopes.has(line.slice(0, tab)) && kinds.includes(key.slice(end + 1)))
+      if (!Resources.repositoryConfigScopes.has(line.slice(0, tab)))
+        continue;
+      if (Resources.lfsCommandPattern.test(key))
+        names.add(Resources.lfsFilterName);
+      else if (key.startsWith(Resources.filterPrefix) && kinds.includes(key.slice(end + 1)))
         names.add(key.slice(Resources.filterPrefix.length, end));
     }
     return [...names];

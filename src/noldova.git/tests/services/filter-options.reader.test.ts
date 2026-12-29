@@ -93,6 +93,17 @@ describe("FilterOptionsReader", () => {
     ], [["a=b", "lfs", "crypt"], ["lfs"]]);
   });
 
+  test("counts the person's own Git LFS as the repository's once its configuration names a command Git LFS runs, in any case, and not for its other settings", async () => {
+    await repository.runGitAsync(["config", "lfs.url", "https://host.example/lfs"]);
+    const other = await reader.readAsync(repository.folder);
+    await repository.runGitAsync(["config", "lfs.Extension.a.clean", "extension-clean"]);
+    const extension = await reader.readAsync(repository.folder);
+    await repository.runGitAsync(["config", "--unset", "lfs.Extension.a.clean"]);
+    await repository.runGitAsync(["config", "lfs.customtransfer.a.path", "transfer"]);
+
+    assert.deepEqual([other, extension, await reader.namesAsync(repository.folder, Resources.checkoutFilterKinds)], [[], switchedOff("lfs"), ["lfs"]]);
+  });
+
   test("refuses to read a repository whose configuration names a driver that an option can't name", async () => {
     await repository.runGitAsync(["config", "filter.a=b.clean", "evil-filter"]);
 

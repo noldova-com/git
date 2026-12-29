@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, lstat, open, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, test, vi } from "vitest";
 
 import { FailureCode, FileState, GitCode, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
@@ -210,6 +210,14 @@ describe("LineCountsReader", () => {
       assert.match(error.output?.text ?? "", new RegExp(staged, "v"));
       return true;
     });
+  });
+
+  test("passes on a failure that isn't about contents left out of the clone", async () => {
+    const failure = new Error("broken");
+    const run = vi.spyOn(runner, "runAsync").mockRejectedValue(failure);
+    onTestFinished(() => run.mockRestore());
+
+    await assert.rejects(reader.countAsync(repository.folder, [entry("a.txt", FileState.Modified, FileState.Modified)], []), failure);
   });
 
   test("counts no lines of an untracked file that is one of the app's databases, and those of the others", async () => {

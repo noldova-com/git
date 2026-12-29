@@ -96,6 +96,17 @@ export class ProgramRun {
     return new ProgramRun(Program.Git, Access.Write, gitArguments.withLiteralPaths().values, workingFolder, gitFolder, commonGitFolder, limits, signal);
   }
 
+  // A run the module starts by itself that still writes in the git folder: it waits its turn as a write does, with a read's settings and environment.
+  public static ownGit(
+    gitArguments: GitArguments,
+    workingFolder: string,
+    gitFolder: string,
+    commonGitFolder: string,
+    limits: ProgramLimits,
+    signal?: AbortSignal): ProgramRun {
+    return new ProgramRun(Program.Git, Access.Read, gitArguments.values, workingFolder, gitFolder, commonGitFolder, limits, signal);
+  }
+
   public static writeGitPaths(
     gitArguments: GitArguments,
     paths: readonly (string | GitPath)[],

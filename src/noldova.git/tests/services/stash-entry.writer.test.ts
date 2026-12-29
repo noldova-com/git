@@ -151,7 +151,7 @@ describe("StashEntryWriter", () => {
     cleanUps.add(() => supervisor.disposeAsync());
     runner = new ScriptedRunnerFixture(supervisor.context);
     statuses = new StatusReader(runner, AppDatabases.none);
-    snapshots = new RefSnapshotReader(runner);
+    snapshots = new RefSnapshotReader(runner, supervisor.context);
     journal = new Journal();
     writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
