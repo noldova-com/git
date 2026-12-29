@@ -12,6 +12,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
+import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubRepositoryEvents } from "../../src/services/github-repository-events.ts";
 import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
@@ -127,6 +128,51 @@ describe("GitHubRepositoryEvents", () => {
     }
   });
 
+  it("answers not visible, without asking GitHub, for a server it doesn't serve and for what is no repository's path", async () => {
+    const rig = new Rig({});
+    rig.signIn.choose("git.example.com", "octocat/hello-world", new SignedInAccount(2, "octocat", "other"));
+
+    assert.deepEqual(await rig.events.readAsync("git.example.com", "octocat/hello-world", RepositoryEventKind.IssueOpened, since, signal), HostRepositoryEvents.unseen());
+    assert.deepEqual(await rig.events.readAsync("github.com", "octocat", RepositoryEventKind.IssueOpened, since, signal), HostRepositoryEvents.unseen());
+    assert.deepEqual(rig.asked, []);
+  });
+
+  it("answers no comment where nothing changed or GitHub shows none, and leaves out one that names no issue", async () => {
+    const quiet = new Rig({ "/issues": [] });
+    const hidden = new Rig({ "/issues": [item(7, "octocat", "2026-12-01T10:00:00Z")] });
+    const other = new Rig({ "/issues": [item(7, "octocat", "2026-12-01T10:00:00Z")], "/issues/comments": [comment(1, "monalisa", "2026-12-28T10:10:00Z", "wiki/Home")],
+      "/pulls/comments": [] });
+
+    for (const rig of [quiet, hidden, other])
+      assert.deepEqual(await rig.readAsync(RepositoryEventKind.Commented), new HostRepositoryEvents([], since));
+    assert.deepEqual(quiet.asked, ["/issues"]);
+  });
+
+  it("says that what a deleted account wrote is nobody's own and that its author can't write, also on an item it didn't read", async () => {
+    const rig = new Rig({ "/issues": [{ ...item(7, "octocat", "2026-12-28T10:10:00Z"), user: null }], "/pulls/comments": [],
+      "/issues/comments": [{ ...comment(1, "octocat", "2026-12-28T10:20:00Z", "issues/7#issuecomment-1"), user: null },
+        { ...comment(2, "octocat", "2026-12-28T10:25:00Z", "issues/9#issuecomment-2"), user: null }] });
+
+    for (const [kind, numbers] of [[RepositoryEventKind.IssueOpened, [7]], [RepositoryEventKind.Commented, [7, 9]]] as const)
+      assert.deepEqual((await rig.readAsync(kind)).rows.map(t => [t.number, t.canWrite, t.isOwn, t.isOnOwnItem]), numbers.map(t => [t, false, false, false]));
+  });
+
+  it("says nobody can write when GitHub doesn't tell what the signed-in account or the author may do", async () => {
+    const issues = [item(8, "monalisa", "2026-12-28T10:10:00Z")];
+
+    for (const answers of [{}, { "": {} }, { "": canPush }])
+      assert.deepEqual((await new Rig({ "/issues": issues, ...answers }).readAsync(RepositoryEventKind.IssueOpened)).rows.map(t => t.canWrite), [false]);
+  });
+
+  it("answers no pull request whose checks GitHub doesn't show, ends before their count, or were all skipped", async () => {
+    const pulls = [1, 2, 3].map(t => ({ number: t, user: { login: "octocat" }, head: { sha: `c${t}` } }));
+    const rig = new Rig({ "/pulls": pulls, "/commits/c2/check-runs": { total_count: 1, check_runs: [] },
+      "/commits/c3/check-runs": { total_count: 1, check_runs: [check("skipped", "2026-12-28T10:10:00Z")] } });
+
+    for (const kind of [RepositoryEventKind.ChecksPassed, RepositoryEventKind.ChecksFailed])
+      assert.deepEqual(await rig.readAsync(kind), new HostRepositoryEvents([], since));
+  });
+
   it("rejects with when it can ask again once GitHub's limit is used up, also while it asks who can write", async () => {
     const reset = { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4102444800" };
     for (const path of ["/issues", "", "/collaborators/monalisa/permission"]) {
@@ -154,7 +200,7 @@ describe("GitHubRepositoryEvents", () => {
     const rig = new Rig({});
     rig.refusals.set("/issues", () => {
       rig.signIn.answer("token", null);
-      return FakeGitHub.json([]);
+      return FakeGitHub.json([item(8, "monalisa", "2026-12-28T10:10:00Z")]);
     });
 
     assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened), HostRepositoryEvents.signedOut());
