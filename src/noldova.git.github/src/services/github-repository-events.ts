@@ -102,30 +102,31 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
           t => t.hasField(Resources.pullRequestField) ? null : GitHubRepositoryEvents.openedOf(t, false));
       case RepositoryEventKind.PullRequestOpened:
         return await this.pagesAsync(requests, Resources.newestPullsPath, from, t => GitHubRepositoryEvents.openedOf(t, true));
-      default:
-        return FoundEvents.joined(await Promise.all([Resources.issuesPath, Resources.pullsPath].map(path =>
-          this.pagesAsync(requests, Resources.formatNewestCommentsPath(path), from, t => GitHubRepositoryEvents.commentOf(path, t)))));
+      default: {
+        const parts: readonly FoundEvents[] = await Promise.all([Resources.issuesPath, Resources.pullsPath].map(path =>
+          this.pagesAsync(requests, Resources.formatNewestCommentsPath(path), from, t => GitHubRepositoryEvents.commentOf(path, t))));
+        return Object.isNull(from) ? FoundEvents.newestOf(parts) : FoundEvents.joined(parts);
+      }
     }
   }
 
   private async pagesAsync(requests: EventRequests, path: string, from: number | null, eventOf: (row: JsonReader) => FoundEvent | null): Promise<FoundEvents> {
     const events: FoundEvent[] = [];
     let newestAt: number = 0;
-    for (let page: number = 1; page <= Resources.eventPages; page++) {
+    for (let page: number = 1; ; page++) {
       const answer: JsonReader | null = await requests.readAsync(Resources.formatPagePath(path, page));
       if (Object.isNull(answer))
         return new FoundEvents([], EventsEnd.Missing);
-      const oldestAt: number = GitHubApi.read(() => {
-        const rows: readonly JsonReader[] = answer.readObjectArray(Resources.itemsField);
-        events.push(...rows.map(eventOf).filter(t => !Object.isNull(t)));
-        const times: readonly number[] = rows.map(t => Date.parse(t.readString(Resources.createdAtField)));
-        newestAt = Math.max(newestAt, ...times);
-        return rows.length < Resources.eventsPageSize ? Number.NEGATIVE_INFINITY : Math.min(...times);
-      });
-      if (oldestAt < (from ?? newestAt))
+      const rows: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(Resources.itemsField));
+      const times: readonly number[] = GitHubApi.read(() => rows.map(t => Date.parse(t.readString(Resources.createdAtField))));
+      newestAt = Math.max(newestAt, ...times);
+      const oldestRead: number = from ?? newestAt;
+      if (page > Resources.eventPages && times.some(t => t >= oldestRead))
+        return new FoundEvents([], EventsEnd.TooMany, newestAt);
+      events.push(...GitHubApi.read(() => rows.map(eventOf)).filter(t => !Object.isNull(t)));
+      if (rows.length < Resources.eventsPageSize || Math.min(...times) < oldestRead)
         return new FoundEvents(events, EventsEnd.Reached, newestAt);
     }
-    return new FoundEvents([], EventsEnd.TooMany, newestAt);
   }
 
   private async checksAsync(requests: EventRequests, kind: RepositoryEventKind, mark: EventMark): Promise<FoundEvents> {

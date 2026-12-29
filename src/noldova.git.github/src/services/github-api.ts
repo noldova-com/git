@@ -242,8 +242,11 @@ export class GitHubApi {
   private static noteLimit(limits: Map<string, RateLimitWindow>, token: string, response: Response): void {
     const remaining: number = Number(response.headers.get(Resources.rateLimitRemainingHeader) ?? "");
     const reset: number = Number(response.headers.get(Resources.rateLimitResetHeader) ?? "");
-    if (Number.isSafeInteger(remaining) && remaining >= 0 && Number.isSafeInteger(reset) && reset > 0)
-      limits.set(token, new RateLimitWindow(remaining, reset * Resources.millisecondsPerSecond));
+    if (!Number.isSafeInteger(remaining) || remaining < 0 || !Number.isSafeInteger(reset) || reset <= 0)
+      return;
+    const window: RateLimitWindow = new RateLimitWindow(remaining, reset * Resources.millisecondsPerSecond);
+    if (window.replaces(limits.get(token)))
+      limits.set(token, window);
   }
 
   private reuse(url: string, cached: CachedAnswer, readAt: number, token: string): JsonReader {

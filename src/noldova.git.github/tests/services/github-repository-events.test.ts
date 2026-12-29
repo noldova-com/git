@@ -38,7 +38,8 @@ class Rig {
   public readonly signIn: FakeToken;
   public events: GitHubRepositoryEvents;
   public remaining: number = 5000;
-  public resetAt: number = 4_102_444_800;
+  public resetAt: number = Rig.nextReset();
+  public late: readonly [string, number, number] | null = null;
   public isMoved: boolean = false;
   public mostAtOnce: number = 0;
   private readonly api: GitHubApi = new GitHubApi((url, init) => this.answerAsync(url, new Headers(init.headers).get("Authorization")));
@@ -97,7 +98,12 @@ class Rig {
 
   public later(): void {
     vi.setSystemTime(Date.now() + 61_000);
+    this.resetAt = Rig.nextReset();
     this.asked.length = 0;
+  }
+
+  private static nextReset(): number {
+    return Math.ceil(Date.now() / 1000) + 1;
   }
 
   private async answerAsync(url: string, authorization: string | null): Promise<Response> {
@@ -106,7 +112,11 @@ class Rig {
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.running);
     await Promise.resolve();
     this.running--;
-    const headers = { "X-RateLimit-Remaining": String(this.remaining), "X-RateLimit-Reset": String(this.resetAt) };
+    const [latePath, remaining, resetAt] = this.late ?? ["", this.remaining, this.resetAt];
+    const isLate = this.late !== null && path === latePath;
+    if (isLate)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    const headers = { "X-RateLimit-Remaining": String(isLate ? remaining : this.remaining), "X-RateLimit-Reset": String(isLate ? resetAt : this.resetAt) };
     if (this.isMoved && url.startsWith(repositoryUrl))
       return new Response(null, { status: 301, headers: { ...headers, Location: url.replace(repositoryUrl, movedUrl) } });
     if (authorization !== null && authorization === this.hiddenFrom)
@@ -259,6 +269,31 @@ describe("GitHubRepositoryEvents", () => {
 
     assert.deepEqual([restarted.rows, restarted.isRestarted], [[], true]);
     assert.deepEqual((await rig.nextAsync(RepositoryEventKind.IssueOpened, restarted.until ?? ""))[0], [2000]);
+  });
+
+  it("answers 999 events that came at once after one, which fill the pages it reads, and starts over with one more", async () => {
+    const cases: readonly (readonly [RepositoryEventKind, string, (id: number, createdAt: string) => Row])[] = [
+      [RepositoryEventKind.Commented, "/issues/comments", (t, createdAt) => comment(t, null, createdAt, `issues/${t}#issuecomment-${t}`)],
+      [RepositoryEventKind.Commented, "/pulls/comments", (t, createdAt) => comment(t, null, createdAt, `pull/${t}#discussion_r${t}`)],
+      [RepositoryEventKind.IssueOpened, "/issues", (t, createdAt) => item(t, null, createdAt)], [RepositoryEventKind.PullRequestOpened, "/pulls", (t, createdAt) => item(t, null, createdAt)]];
+    for (const [kind, path, rowOf] of cases) {
+      const rig = new Rig({ [path]: [rowOf(1, at(0))] });
+      const start = await rig.startAsync(kind);
+      rig.answers.set(path, [rowOf(1, at(0)), ...count(999, 2).map(t => rowOf(t, at(1, t % 60)))]);
+      const answered: number[] = [];
+      let place = start;
+      for (;;) {
+        const [numbers, next] = await rig.nextAsync(kind, place);
+        if (numbers.length === 0)
+          break;
+        answered.push(...numbers);
+        place = next;
+      }
+      rig.answers.set(path, [rowOf(1, at(0)), ...count(1000, 2).map(t => rowOf(t, at(1, t % 60)))]);
+
+      assert.deepEqual(answered.toSorted((a, b) => a - b), count(999, 2), path);
+      assert.equal((await rig.readAsync(kind, start)).isRestarted, true, path);
+    }
   });
 
   it("goes on after a rename, and starts over for another repository at the address and for a place it can't read", async () => {
@@ -559,13 +594,47 @@ describe("GitHubRepositoryEvents", () => {
 
   it("starts just after the newest time when more happened then than it reads or its place can hold", async () => {
     const commentOf = (id: number, minute: number): Row => comment(10_000_000_000 + id, null, at(minute), `issues/${id}#issuecomment-${id}`);
-    for (const length of [999, 1000]) {
+    for (const [length, isInBoth] of [[999, true], [1000, true], [1001, false]] as const) {
       const rows = count(length).map(t => commentOf(t, 0));
-      const rig = new Rig({ "/issues/comments": rows, "/pulls/comments": rows });
+      const rig = new Rig({ "/issues/comments": rows, "/pulls/comments": isInBoth ? rows : [] });
       const [unchanged, next] = await rig.nextAsync(RepositoryEventKind.Commented, await rig.startAsync(RepositoryEventKind.Commented));
       rig.answers.set("/issues/comments", [commentOf(length + 1, 1), ...rows]);
 
       assert.deepEqual([unchanged, (await rig.nextAsync(RepositoryEventKind.Commented, next))[0]], [[], [length + 1]]);
+    }
+  });
+
+  it("holds the newest time of one list of comments beside an older one with more than it reads", async () => {
+    for (const since of [null, "lost"]) {
+      const commentAt = (id: number): Row => comment(id, null, at(1), `pull/${id}#discussion_r${id}`);
+      const rig = new Rig({ "/issues/comments": count(1001).map(t => comment(t, null, at(0), `issues/${t}#issuecomment-${t}`)), "/pulls/comments": [commentAt(2001)] });
+      const { until } = await rig.readAsync(RepositoryEventKind.Commented, since);
+      rig.later();
+      rig.answers.set("/pulls/comments", [commentAt(2001), commentAt(2002)]);
+
+      assert.deepEqual((await rig.nextAsync(RepositoryEventKind.Commented, until ?? ""))[0], [2002]);
+    }
+  });
+
+  it("heeds the lowest limit GitHub told for a time, whichever answer arrives last", async () => {
+    for (const path of ["/issues/comments", "/pulls/comments"]) {
+      for (const [remaining, sooner] of [[100, 0], [5000, 10]] as const) {
+        const rig = new Rig();
+        const start = await rig.startAsync(RepositoryEventKind.Commented);
+        rig.answers.set("/issues/comments", [comment(1, null, at(1), "issues/1#issuecomment-1")]);
+        rig.resetAt += 30;
+        rig.late = [path, remaining, rig.resetAt - sooner];
+        const other = path === "/issues/comments" ? "/pulls/comments" : "/issues/comments";
+        const answer = rig.answers.get(other);
+        rig.refusals.set(other, () => FakeGitHub.json(answer, 200, { "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": String(rig.resetAt) }));
+        const waiting = await rig.readAsync(RepositoryEventKind.Commented, start);
+
+        assert.deepEqual([waiting, rig.asked.toSorted()], [new HostRepositoryEvents([], start), ["", "/issues/comments", "/pulls/comments"]]);
+        rig.later();
+        rig.late = null;
+        rig.refusals.clear();
+        assert.deepEqual((await rig.nextAsync(RepositoryEventKind.Commented, start))[0], [1]);
+      }
     }
   });
 
