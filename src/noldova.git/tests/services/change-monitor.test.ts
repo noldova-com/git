@@ -516,17 +516,41 @@ describe("ChangeMonitor", () => {
       assert.deepEqual([hidden, checks()], [[0, 1], 2]);
     });
 
-    test("runs no check for a pause that ends once the worktree is hidden", async () => {
+    test.each<[string, () => void]>([
+      ["is hidden", () => monitor.setVisible(KEY, false)],
+      ["took too long to read", () => monitor.noteTimedOut(KEY)]
+    ])("runs no check for a pause that ends once the worktree %s", async (_, end) => {
       const checks = checksOf(originalCheck);
       monitor.watch(KEY, repository.folder, folders());
       await startedAsync();
       monitor.setVisible(KEY, true);
       const pause = await nextWaitAsync(DEBOUNCE);
-      monitor.setVisible(KEY, false);
+      end();
       pause.fire();
-      await monitor.disposeAsync();
+      // Everything the pause's end starts has started by then.
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
 
       assert.equal(checks(), 0);
+    });
+
+    test("tells nothing after a check that finds what the last one found", async () => {
+      const checks = checksOf(originalCheck);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      await fireNextAsync(POLL);
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(checks(), 2), 10_000);
+      await fireNextAsync(POLL);
+      // The next check's wait starts only once the one before has ended.
+      await nextWaitAsync(DEBOUNCE);
+
+      assert.deepEqual([checks(), changes.length], [2, 1]);
     });
 
     test("stops checking once git takes too long, saying so once, until a read ends in time, the module writes or it shows again", async () => {
