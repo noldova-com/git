@@ -177,11 +177,12 @@ describe("GitFileGroupComponent in the kit's look", () => {
       more.click();
     await view.fixture.whenStable();
     const rows: readonly HTMLElement[] = view.all(".file, .folder-row");
+    const body: HTMLElement = view.find(".body");
     const places = (row: HTMLElement): string => {
-      const { left, top, height } = row.getBoundingClientRect();
-      const parts: readonly DOMRect[] = [...row.querySelectorAll("nol-file-badge, .material-symbols-rounded, .path, .counts, .kind, .state")]
-        .filter(t => Object.isNull(t.closest(".actions"))).map(t => t.getBoundingClientRect());
-      return JSON.stringify([height, top - (rows[0]?.getBoundingClientRect().top ?? 0), parts.map(t => [t.left - left, t.top - top, t.right - left, t.bottom - top])]);
+      const { left, top }: DOMRect = body.getBoundingClientRect();
+      const parts: readonly Element[] = [...row.querySelectorAll("nol-file-badge, .material-symbols-rounded, .path, .counts, .kind, .state")]
+        .filter(t => Object.isNull(t.closest(".actions")));
+      return JSON.stringify([row, ...parts].map(t => t.getBoundingClientRect()).map(t => [t.left - left, t.top - top, t.width, t.height]));
     };
     const covered = (row: HTMLElement): readonly string[] => {
       const start: number = Math.min(...[...row.querySelectorAll(".actions button")].map(t => t.getBoundingClientRect().left));
@@ -193,17 +194,18 @@ describe("GitFileGroupComponent in the kit's look", () => {
     const buttons: Map<string, Set<number>> = new Map(widths.map(t => [t, new Set()]));
     const faults: string[] = [];
     const note = (width: string, row: HTMLElement, found: readonly string[]): void => void faults.push(...found.map(t => `${width}, ${row.textContent}: ${t}`));
+    const clipped = (): readonly string[] => getComputedStyle(conflict).clipPath === "none" ? [] : ["the conflict's text is hidden"];
     const resting: ReadonlyMap<string, readonly string[]> = new Map(widths.map(width => {
       view.element.style.width = width;
       for (const row of rows.filter(t => !t.contains(conflict) && GitFileRows.partOf(t, ".path").getBoundingClientRect().width < 8))
         note(width, row, ["no room for its name"]);
+      note(width, conflict, clipped());
       return [width, rows.map(places)];
     }));
     const check = (width: string, index: number, row: HTMLElement): void => {
       const isShown: boolean = GitFileRows.actionsShownOf(row);
       buttons.get(width)?.add(isShown ? row.querySelectorAll(".actions button").length : 0);
-      note(width, row, [...isShown ? [] : ["no buttons"], ...places(row) === resting.get(width)?.[index] ? [] : ["moved"], ...covered(row),
-        ...getComputedStyle(conflict).clipPath === "none" ? [] : ["the conflict's text is hidden"]]);
+      note(width, row, [...isShown ? [] : ["no buttons"], ...places(row) === resting.get(width)?.[index] ? [] : ["moved"], ...covered(row), ...clipped()]);
     };
     for (const [index, row] of rows.entries())
       for (const width of widths) {
