@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 
+import { MethodFailureException } from "@noldova/desktop.runtime";
 import { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 import { describe, it } from "vitest";
 
@@ -23,6 +24,7 @@ class Rig {
   private readonly answers: ReadonlyMap<string, unknown>;
 
   public readonly asked: string[] = [];
+  public readonly refusals: Map<string, () => Response> = new Map();
   public readonly signIn: FakeToken;
   public readonly events: GitHubRepositoryEvents;
 
@@ -39,6 +41,9 @@ class Rig {
   private answerAsync(url: string): Promise<Response> {
     const path = url.slice(repositoryUrl.length).split("?")[0] ?? "";
     this.asked.push(path);
+    const refusal = this.refusals.get(path);
+    if (refusal !== undefined)
+      return Promise.resolve(refusal());
     return Promise.resolve(this.answers.has(path) ? FakeGitHub.json(this.answers.get(path)) : FakeGitHub.json({}, 404));
   }
 }
@@ -120,5 +125,38 @@ describe("GitHubRepositoryEvents", () => {
       assert.deepEqual(await new Rig({}).readAsync(kind), HostRepositoryEvents.unseen());
       assert.deepEqual(await new Rig({}).readAsync(kind, null), HostRepositoryEvents.unseen());
     }
+  });
+
+  it("rejects with when it can ask again once GitHub's limit is used up, also while it asks who can write", async () => {
+    const reset = { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4102444800" };
+    for (const path of ["/issues", "", "/collaborators/monalisa/permission"]) {
+      const rig = new Rig({ "/issues": [item(8, "monalisa", "2026-12-28T10:10:00Z")], "": canPush });
+      rig.refusals.set(path, () => FakeGitHub.json({ message: "API rate limit exceeded" }, 403, reset));
+
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened), (error: unknown) => {
+        assert.ok(error instanceof MethodFailureException);
+        assert.deepEqual(error.failure.details, { rateLimitedUntil: 4_102_444_800_000 });
+        return true;
+      });
+      assert.deepEqual(rig.signIn.refused, []);
+    }
+  });
+
+  it("rejects and tells the accounts of a sign-in GitHub refuses", async () => {
+    const rig = new Rig({});
+    rig.refusals.set("/issues", () => FakeGitHub.json({ message: "Bad credentials" }, 401));
+
+    await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened));
+    assert.deepEqual(rig.signIn.refused, ["gho_token"]);
+  });
+
+  it("answers signed out when the account signs out during the read", async () => {
+    const rig = new Rig({});
+    rig.refusals.set("/issues", () => {
+      rig.signIn.answer("token", null);
+      return FakeGitHub.json([]);
+    });
+
+    assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened), HostRepositoryEvents.signedOut());
   });
 });
