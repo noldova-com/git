@@ -12,3 +12,4 @@ export { GitHubAccessRefusal } from "../models/github-access-refusal.ts";
 export { GitHubNames } from "../models/github-names.ts";
 export type { IGitHubAccess } from "../interfaces/i-github-access.ts";
 export type { IGitHubReferences } from "../interfaces/i-github-references.ts";
+export type { IGitHubRepositoryEvents } from "../interfaces/i-github-repository-events.ts";

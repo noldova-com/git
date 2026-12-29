@@ -136,6 +136,7 @@ A change to any of these is risky in review:
 - a new write;
 - which modules can read the GitHub tokens through `git-github.access`, which account it answers for a repository, or what it answers;
 - which modules can read issues and pull requests through `git-github.references`, with which account, or what it answers;
+- which modules can read what happened in a repository through `git-github.repositoryEvents`, with which account, what it answers, or how it finds out who can write;
 - how the GitHub module chooses the account for a repository, what that check sends, or how the picks and the other accounts' secrets are kept;
 - how the Azure DevOps module chooses the account for a repository or a reference's read or write, or how its picks and the other accounts' secrets are kept;
 - which hosts the GitHub or GitHub Enterprise tokens go to, who may give the module an Enterprise token, whether GitHub's sign-in and API follow a redirect, how much of an answer they read, or what the avatar read sends, follows or takes;
@@ -226,6 +227,9 @@ Picks match a repository's host and path without case.
 An added account that signs in as a login another account already holds keeps no token: the module forgets it and ends that account signed out with `AlreadyKept`, so no login is held twice.
 `git-github.access` answers `accessAsync` with the first account's token and login, and `accessForAsync` with the token and login of the account chosen for the repository it names, so another module's runtime part gets only the account the GitHub module would read that repository with; it refuses a repository on any host but github.com, so no GitHub Enterprise token reaches another module yet; a folder it gives lets the module read that checkout's remote user name, which stays in the main process like the window's, and counts only for that call and only when the remote is the repository named; a folder Git can't read adds nothing.
 `git-github.references` gives another module's runtime part one issue or pull request of any repository the signed-in accounts can read, on a GitHub Enterprise server too, read with the account the GitHub module would read that repository with, and never a token.
+`git-github.repositoryEvents` gives another module's runtime part what happened in any repository the signed-in accounts can read, read with the account the GitHub module would read that repository with, and never a token.
+It answers no title, text or name, since anyone can write those in a public repository, and says of each event whether the person who caused it can write there; what it can't find out counts as no.
+It asks GitHub for that anew with every answer that holds events, after making sure that the address still leads to the same repository, so a person who lost access isn't taken for one who can write.
 A GitHub Enterprise account's token goes only to its own server's API, `https://<server>/api/v3`, and a github.com account's only to `api.github.com`; an answer's link to another origin is never followed with it.
 The API's answer cache is kept apart for each token, so one account never gets an answer read with another's token, and the cache of a token no account holds any more is let go of.
 

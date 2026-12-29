@@ -416,7 +416,8 @@ describe("RuntimePart", () => {
     release(FakeGitHub.json({ message: "Bad credentials" }, 401));
 
     assert.deepEqual(answers, [new GitHubAccessGrant("gho_token", "octocat"), new GitHubAccessRefusal("Sign in to GitHub in Settings, GitHub.")]);
-    assert.deepEqual([...signedIn.publishedNames(), ...signedOut.publishedNames()], ["git-github.access", "git-github.references", "git-github.access", "git-github.references"]);
+    assert.deepEqual([...signedIn.publishedNames(), ...signedOut.publishedNames()], ["git-github.access", "git-github.references", "git-github.repositoryEvents",
+      "git-github.access", "git-github.references", "git-github.repositoryEvents"]);
     assert.ok([...linesOf(signedIn.fake.log), ...linesOf(signedOut.fake.log)].every(t => !t.includes("gho_token")));
   });
 

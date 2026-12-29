@@ -62,6 +62,7 @@ describe("GitHubNames", () => {
     assert.deepEqual(contributes.readStringArray("tools"), [GitHubNames.readTool, GitHubNames.prChecksTool, GitHubNames.prCreateTool]);
     assert.equal(GitHubNames.accessService, "git-github.access");
     assert.equal(GitHubNames.referencesService, "git-github.references");
+    assert.equal(GitHubNames.repositoryEventsService, "git-github.repositoryEvents");
     assert.equal(GitHubNames.manageAccessUrl, `https://github.com/settings/connections/applications/${GitHubNames.clientId}`);
   });
   it("declares what the module does today: sign-in, reading an item and a branch's pull request with its checks, opening a pull request, showing authors' pictures and listing pull requests", () => {
