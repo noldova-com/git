@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.87
+
+- Git's diffs, a new or deleted file's too, have no background of their own, so the view's color shows behind them, solid or see-through. Changed lines, the selection and found words keep their colors, and the merge view's editors stay solid, as they stand in cards (#1040).
+- Another module can read what happened in a repository through the service `git-github.repositoryEvents`: issues and pull requests opened, comments made, and pull requests whose checks passed or failed, each with whether the person who caused it can write to the repository. It gives no title, text, name or token (#1028).
+- `@noldova/git.github.protocol` has the new interface `IGitHubRepositoryEvents` and `GitHubNames.repositoryEventsService`, and `@noldova/git.hosting.protocol` has the new `RepositoryEventKind`, `HostRepositoryEvent` and `HostRepositoryEvents` (#1028).
+
 ## 0.0.86
 
 - Every Git command the module starts by itself, without a person's click, runs none of the commands a repository's own configuration or hooks folder names: no hook, filter or other program. A person's own commit, switch, pull or push keeps its hooks and filters, as before (#1033).
