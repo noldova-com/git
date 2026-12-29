@@ -67,8 +67,8 @@ describe("GitFileGroupComponent in the kit's look", () => {
   });
 
   it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("hides a row's long line "
-    + "counts and status letter whole while its two or three buttons show, for the pointer or the keyboard, and cuts its name only where they begin, in %s "
-    + "mode at a dock's %s width", async (mode, size, width) => {
+    + "counts and status letter whole while its two or three buttons show, for the pointer or the keyboard, with its name keeping its place and ending before "
+    + "them, in %s mode at a dock's %s width", async (mode, size, width) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const long: string = "a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
     const counts: LineCounts = new LineCounts(12345, 6789);
@@ -80,7 +80,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     await view.leavePointerAsync();
     const rows: readonly HTMLElement[] = view.all(".file");
     const boxOf = (row: HTMLElement, selector: string): DOMRect => GitFileRows.partOf(row, selector).getBoundingClientRect();
-    const places = (row: HTMLElement): readonly number[] => [boxOf(row, "nol-file-badge").left, boxOf(row, ".path").left];
+    const places = (row: HTMLElement): readonly number[] => [boxOf(row, "nol-file-badge").left, boxOf(row, ".path").left, boxOf(row, ".path").right];
     const starts: readonly (readonly number[])[] = rows.map(places);
     const resting: readonly unknown[] = rows.map(t => [GitFileRows.detailsShownOf(t), places(t)]);
     const pointed: unknown[] = [];
@@ -110,7 +110,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(left).toEqual(resting);
     expect(pointed).toEqual(starts.map((t, i) => [i < 2 ? 2 : 3, [false, false], t]));
     expect(focused).toEqual(pointed);
-    expect(pointedGaps.map(t => Math.abs(t) < 1)).toEqual([true, true, true, true]);
+    expect(pointedGaps.map(t => t > -0.05)).toEqual([true, true, true, true]);
   });
 
   it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row clicked before it that still holds focus, so one row looks hovered at a "
@@ -157,6 +157,58 @@ describe("GitFileGroupComponent in the kit's look", () => {
     probe.remove();
     expect([...lowest].filter(([, ratio]) => ratio < 3), GitContrast.format(lowest)).toEqual([]);
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
+  });
+
+  it.each(["var(--nol-dock-min-size)", "17.5rem", "25rem"])("moves no name, badge, count or conflict in a row under the pointer or with the keyboard focus, and "
+    + "lays its buttons on none of the name or conflict, with long and short names in a dock %s wide", async width => {
+    AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
+    const long: string = "docs/a-folder-whose-name-runs-on-past-where-the-row-actions-begin/a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
+    const changed = (path: string, counts: LineCounts | null, staged: FileState = FileState.Unmodified): StatusEntry =>
+      GitFixtures.entry(path, staged, FileState.Modified, counts);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([changed(long, new LineCounts(2, 2), FileState.Modified), changed("docs/b.ts", new LineCounts(1284, 367), FileState.Modified),
+        changed("module", null), GitFixtures.entry("c.ts", FileState.Unmodified, FileState.Untracked, new LineCounts(8, 0)),
+        GitFixtures.entry("d.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem)]).toJson()
+    });
+    view.element.style.width = width;
+    await view.leavePointerAsync();
+    for (const more of view.all(".more"))
+      more.click();
+    await view.fixture.whenStable();
+    const rows: readonly HTMLElement[] = view.all(".file, .folder-row");
+    const places = (row: HTMLElement): readonly (readonly number[])[] => [...row.querySelectorAll("nol-file-badge, .material-symbols-rounded, .path, .counts, .kind, .state")]
+      .filter(t => Object.isNull(t.closest(".actions"))).map(t => t.getBoundingClientRect()).map(t => [t.left, t.top, t.right, t.bottom]);
+    const covered = (row: HTMLElement): readonly string[] => {
+      const start: number = Math.min(...[...row.querySelectorAll(".actions button")].map(t => t.getBoundingClientRect().left));
+      return [...row.querySelectorAll(".path, .kind")].filter(t => t.getBoundingClientRect().width > 0 && t.getBoundingClientRect().right > start).map(t => t.className);
+    };
+    const pointed: unknown[] = [];
+    const focused: unknown[] = [];
+    const buttons: number[] = [];
+    const faults: unknown[] = [];
+    for (const row of rows) {
+      row.scrollIntoView({ block: "nearest" });
+      const top: number = row.getBoundingClientRect().top;
+      const before: readonly (readonly number[])[] = places(row);
+      await PointerFixture.hoverAsync(row);
+      buttons.push(GitFileRows.actionsShownOf(row) ? row.querySelectorAll(".actions button").length : 0);
+      pointed.push([row.getBoundingClientRect().top === top, places(row).toString() === before.toString()]);
+      faults.push(...covered(row));
+    }
+    await view.leavePointerAsync();
+    await userEvent.keyboard("{Shift}");
+    for (const row of rows) {
+      const before: readonly (readonly number[])[] = places(row);
+      row.querySelector<HTMLElement>(".name, .folder")?.focus({ preventScroll: true });
+      focused.push([GitFileRows.actionsShownOf(row), places(row).toString() === before.toString()]);
+    }
+
+    expect(rows).toHaveLength(11);
+    expect(new Set(buttons)).toEqual(new Set([1, 2, 3]));
+    expect(pointed).toEqual(rows.map(() => [true, true]));
+    expect(focused).toEqual(rows.map(() => [true, true]));
+    expect(faults).toEqual([]);
   });
 
   it("keeps a deep file's counts and status letter whole and in its row at the narrowest dock, with its badge in place while its buttons show, and indents it "

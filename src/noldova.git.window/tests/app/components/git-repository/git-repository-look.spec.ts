@@ -314,11 +314,11 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const wrap: HTMLElement = element.querySelector<HTMLElement>(".remote") ?? element;
       const row: HTMLElement = wrap.querySelector<HTMLElement>(".row") ?? wrap;
       const actions: HTMLElement = wrap.querySelector<HTMLElement>(".actions") ?? wrap;
-      const start = (): number => RepositoryLook.rem(RepositoryLook.box(row.querySelector(".grow")).left);
+      const start = (): string => [...row.querySelectorAll(".grow, .count")].map(t => RepositoryLook.box(t)).map(t => `${t.left} ${t.right}`).join();
       const shown = (): readonly string[] => [getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, getComputedStyle(row).backgroundColor,
         getComputedStyle(row.querySelector(".count") ?? row).clipPath];
       const isNamed = (): boolean => page.getByRole("button", { name: /next.*2.*1/u }).elements().includes(row);
-      const rest: number = start();
+      const rest: string = start();
       const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).clipPath];
       const named: boolean[] = [isNamed()];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
@@ -385,14 +385,14 @@ describe("GitRepositoryComponent in the kit's look", () => {
     await PointerFixture.hoverAsync(clicked);
     actions.querySelector<HTMLElement>(".switch")?.focus();
     await PointerFixture.hoverAsync(hovered);
-    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
+    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks(), places()];
     const strip: DOMRect = actions.getBoundingClientRect();
     const cut: DOMRect = name.getBoundingClientRect();
     const clips = (counts: string): readonly string[] => counted === "with" ? ["none", counts] : ["none"];
 
     expect(rowFocused).toEqual([true, rest, "none", rest, clips("none"), resting]);
     expect(hoveredLook).toEqual([false, "flex"]);
-    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)")]);
+    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)"), resting]);
     expect(cut.left).toBe(resting[0]);
     expect(Math.abs(cut.right - strip.left)).toBeLessThan(1);
   });
