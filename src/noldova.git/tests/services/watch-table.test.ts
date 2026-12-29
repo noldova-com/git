@@ -50,6 +50,34 @@ describe("WatchTable", () => {
     assert.equal(add(table, 1, 2, "/repo", "/repo"), true);
   });
 
+  test("shows a repository while one of the windows watching it shows, and forgets a closed window's or connection's hiding", () => {
+    const table = new WatchTable();
+    add(table, 1, 2, "/repo", "/repo");
+    add(table, 1, 3, "/repo/src", "/repo");
+    add(table, 1, 3, "/other", "/other");
+    const shown = (): unknown[] => [...table.shown()];
+    const all = shown();
+
+    table.setVisible(1, 3, false);
+    const oneHidden = shown();
+    table.setVisible(1, 2, false);
+    const bothHidden = shown();
+    table.setVisible(1, 3, true);
+    const oneBack = shown();
+
+    assert.deepEqual([all, oneHidden, bothHidden, oneBack], [
+      [["/repo", true], ["/other", true]], [["/repo", true], ["/other", false]], [["/repo", false], ["/other", false]], [["/repo", true], ["/other", true]]
+    ]);
+    table.setVisible(12, 2, false);
+    table.removeClient(1, 2);
+    add(table, 1, 2, "/again", "/again");
+    add(table, 12, 2, "/twelve", "/twelve");
+    table.setVisible(1, 3, false);
+    table.removeClient(1, null);
+    add(table, 1, 3, "/third", "/third");
+    assert.deepEqual(shown(), [["/twelve", false], ["/third", true]]);
+  });
+
   test("changes nothing when a folder no window watches is taken back", () => {
     const table = new WatchTable();
     add(table, 1, 2, "/repo", "/repo");

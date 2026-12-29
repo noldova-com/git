@@ -769,6 +769,21 @@ describe("GitViewComponent", () => {
     expect(view.all("[role=status]")).toHaveLength(0);
   });
 
+  it("shows a notice over a status git took too long to read again, and reads it on Check again", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+    await view.untilAsync(() => view.state.phase() === GitViewPhase.Ready);
+    view.context.raiseEvent("git.statusStopped", { folder: GitFixtures.folder });
+    await view.waitForAsync(".status-old");
+    const notice: readonly string[] = view.texts(".status-old > *");
+    const reads: number = view.uncountedReads();
+
+    await view.clickAsync(".status-old .banner-action");
+    await view.untilAsync(() => view.all(".status-old").length === 0);
+
+    expect(notice).toEqual(["history", "Git took too long to read the changes, so these may be old.", "Check again"]);
+    expect(view.uncountedReads()).toBe(reads + 1);
+  });
+
   it("offers to undo a discard kept in a checkpoint until it is undone, dismissed or another write starts", async () => {
     const discard = (paths: readonly string[]): GitJournalEntry =>
       new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", paths);

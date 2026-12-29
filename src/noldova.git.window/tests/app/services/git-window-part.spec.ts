@@ -65,6 +65,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
     context.allow("registerView");
@@ -89,7 +90,7 @@ describe("GitWindowPart", () => {
     expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
       "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
-      "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "provideUndo", "onEvent"]);
+      "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "requestAsync", "provideUndo", "onEvent"]);
     expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length]).toEqual([0, 0, 0]);
   });
 
@@ -113,6 +114,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -147,6 +149,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -186,6 +189,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -221,6 +225,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -264,6 +269,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -292,6 +298,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -319,6 +326,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -346,6 +354,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -373,6 +382,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -401,6 +411,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -429,6 +440,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -500,6 +512,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -533,6 +546,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
     onTestFinished(() => localStorage.clear());
@@ -571,6 +585,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -635,6 +650,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -714,6 +730,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 
@@ -739,6 +756,7 @@ describe("GitWindowPart", () => {
     context.allow("onViewClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
+    context.answer("requestAsync", async () => null);
     context.beStrict();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
 

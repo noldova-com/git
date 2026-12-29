@@ -17,13 +17,14 @@ import type { GitStatus } from "@noldova/git.protocol";
 
 import { TreeWatch } from "../enums/tree-watch.ts";
 import { WatchStart } from "../enums/watch-start.ts";
+import { ProgramTimedOutException } from "../exceptions/program-timed-out.exception.ts";
+import { RunYieldedException } from "../exceptions/run-yielded.exception.ts";
 import type { IClock } from "../interfaces/i-clock.ts";
 import type { IFolderWatches } from "../interfaces/i-folder-watches.ts";
 import type { HomeFolder } from "../models/home-folder.ts";
 import { ReadMark } from "../models/read-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { SeenStatus } from "../models/seen-status.ts";
-import { SystemClock } from "../models/system-clock.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
 import { Resources } from "../resources.ts";
@@ -45,6 +46,7 @@ export class ChangeMonitor {
   private readonly log: IModuleLog;
   private readonly clock: IClock;
   private readonly onChanged: (key: string, sequence: number) => void;
+  private readonly onStopped: (key: string) => void;
   private readonly worktrees: Map<string, WatchedWorktree> = new Map();
   private readonly running: Set<Promise<void>> = new Set();
   private readonly cookies: Set<string> = new Set();
@@ -52,7 +54,7 @@ export class ChangeMonitor {
   private isDisposed: boolean = false;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
-    home: HomeFolder, watches: IFolderWatches, clock: IClock = new SystemClock()) {
+    home: HomeFolder, watches: IFolderWatches, clock: IClock, onStopped: (key: string) => void) {
     this.statuses = new StatusReader(runner, databases);
     this.ignored = new IgnoredPaths(runner);
     this.gitlinks = new IndexGitlinks(runner);
@@ -62,6 +64,7 @@ export class ChangeMonitor {
     this.log = log;
     this.clock = clock;
     this.onChanged = onChanged;
+    this.onStopped = onStopped;
   }
 
   public watch(key: string, worktree: string, folders: RepositoryFolders, isReftable: boolean = false): void {
@@ -99,6 +102,8 @@ export class ChangeMonitor {
       return;
     this.worktrees.delete(key);
     watched.stop.abort();
+    for (const read of watched.reads)
+      read.resolve();
     ChangeMonitor.endTreeWaits(watched);
     ChangeMonitor.stopFolderTree(watched);
     for (const watcher of watched.watchers)
@@ -120,13 +125,16 @@ export class ChangeMonitor {
     if (!isVisible)
       return;
     watched.poll = new AbortController();
+    watched.isStopped = false;
+    watched.restsUntil = 0;
+    watched.pause?.abort();
     if (this.home.asksForAccess(watched.worktree))
       return;
     if (this.treeWatch === TreeWatch.Folders && !this.home.isWithin(watched.worktree))
       this.startFolderTree(watched);
-    this.schedule(watched);
+    this.ask(watched);
     this.track(this.pollAsync(watched, AbortSignal.any([watched.poll.signal, watched.stop.signal]),
-      () => watched.isTreeWatched ? Resources.backstopPollMilliseconds : Resources.changePollMilliseconds));
+      () => watched.isTreeWatched ? Math.max(Resources.backstopPollMilliseconds, watched.took * Resources.backstopPollFactor) : Resources.changePollMilliseconds));
   }
 
   public notifyWriting(key: string): void {
@@ -144,6 +152,9 @@ export class ChangeMonitor {
     watched.writing = Math.max(0, watched.writing - 1);
     watched.generation += 1;
     watched.fingerprint = null;
+    watched.isStopped = false;
+    watched.isOldShown = false;
+    watched.isTold = false;
     this.onChanged(watched.key, ++this.sequence);
   }
 
@@ -162,11 +173,71 @@ export class ChangeMonitor {
     return new ReadMark(watched ?? null, watched?.generation ?? 0, watched?.noticed ?? 0, this.clock.now());
   }
 
-  // Keeps a status read that began at the mark, when no write ran and the watch noticed nothing while it was read.
+  // Runs a read of a worktree's status that a person waits for. No check starts before it ends, as what it read, or that git took too long, may answer the check.
+  public async readAsync<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const reads = this.worktrees.get(key)?.reads;
+    const ended = Promise.withResolvers<void>();
+    reads?.add(ended);
+    try {
+      return await read();
+    } finally {
+      reads?.delete(ended);
+      ended.resolve();
+    }
+  }
+
+  // Keeps a status read that began at the mark, when no write ran and the watch noticed nothing while it was read. The first one after git took too long is told, as the
+  // views still show the status from before as old.
   public remember(key: string, mark: ReadMark, status: GitStatus): void {
     const watched = this.worktrees.get(key);
-    if (!Object.isUndefined(watched) && ChangeMonitor.isStill(watched, mark))
-      watched.seen = new SeenStatus(status, mark, this.clock.now());
+    if (Object.isUndefined(watched))
+      return;
+    watched.isStopped = false;
+    this.rest(watched, mark);
+    const read = new SeenStatus(status, mark, this.clock.now());
+    if (ChangeMonitor.isStill(watched, mark))
+      watched.seen = read;
+    if (mark.watch !== watched || watched.writing > 0 || watched.generation !== mark.generation)
+      return;
+    watched.read = read;
+    // The first read after a write answers the others its event starts, in each window that shows the worktree.
+    if (!watched.isTold) {
+      watched.told = read;
+      watched.isTold = true;
+    }
+    if (watched.isOldShown)
+      this.tell(watched, status, mark);
+  }
+
+  // Answers the status just read for a worktree in place of reading it again: the one the last changed event was sent for, for a second though more has changed since, as that
+  // starts a check and an event of its own, or one that the watch of its files has noticed nothing since, for as long as reading it took.
+  public recentOf(key: string): GitStatus | null {
+    const watched = this.worktrees.get(key);
+    if (Object.isUndefined(watched) || watched.writing > 0)
+      return null;
+    const { told, seen } = watched;
+    if (watched.isTreeWatched && !Object.isNull(seen) && ChangeMonitor.isStill(watched, seen.mark) && this.isRecent(watched, seen, true))
+      return seen.status;
+    return !Object.isNull(told) && this.isRecent(watched, told, watched.isTreeWatched) ? told.status : null;
+  }
+
+  // Answers the status a view just showed, for the read of its line counts that follows it, also in a worktree whose files aren't watched: the counts belong to that status,
+  // and what has changed since comes by a check of its own.
+  public shownOf(key: string): GitStatus | null {
+    const watched = this.worktrees.get(key);
+    const read = watched?.read ?? null;
+    return !Object.isUndefined(watched) && !Object.isNull(read) && watched.writing === 0 && this.isRecent(watched, read, true) ? read.status : this.recentOf(key);
+  }
+
+  // Ends the checks of a worktree whose status git took too long to read, until a read of it ends in time, the module writes to it or it shows again.
+  public noteTimedOut(key: string): void {
+    const watched = this.worktrees.get(key);
+    if (Object.isUndefined(watched) || watched.isStopped)
+      return;
+    watched.isStopped = true;
+    watched.isOldShown = true;
+    this.log.write(Resources.formatStatusStopped(watched.worktree));
+    this.onStopped(watched.key);
   }
 
   // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
@@ -238,6 +309,12 @@ export class ChangeMonitor {
   private coversWhole(watched: WatchedWorktree): boolean {
     return this.treeWatch === TreeWatch.Whole && watched.isTreeWatched && watched.start === WatchStart.Seen && !watched.isPolledAlways
       && !watched.isWatchLost && !Object.isNull(watched.poll);
+  }
+
+  // True for a second after a read no write came after, and, where a longer reuse is allowed, for as long as it took while the watch noticed nothing since it began.
+  private isRecent(watched: WatchedWorktree, read: SeenStatus, isLonger: boolean): boolean {
+    const longest = isLonger && ChangeMonitor.isStill(watched, read.mark) ? Math.max(Resources.statusReuseMilliseconds, read.took) : Resources.statusReuseMilliseconds;
+    return read.mark.generation === watched.generation && this.clock.now() - read.readAt <= longest;
   }
 
   private static isStill(watched: WatchedWorktree, mark: ReadMark): boolean {
@@ -330,8 +407,11 @@ export class ChangeMonitor {
     this.log.write(line);
   }
 
+  // A watch of the whole tree stays open while its worktree is hidden, so only the folders' own watch ends here.
   private static stopFolderTree(watched: WatchedWorktree): void {
-    watched.folderTree?.close();
+    if (Object.isNull(watched.folderTree))
+      return;
+    watched.folderTree.close();
     watched.folderTree = null;
     watched.isTreeWatched = false;
   }
@@ -476,8 +556,20 @@ export class ChangeMonitor {
     this.track(this.pollAsync(watched, watched.stop.signal, () => Resources.changePollMilliseconds));
   }
 
+  // Checks the worktree though nothing was noticed in it, by a read that begins from now on.
+  private ask(watched: WatchedWorktree): void {
+    watched.askedAt = this.clock.now();
+    this.schedule(watched);
+  }
+
+  // Answers the visible period a check may run in now, or null when none may: while a write runs, after git took too long, while no window shows the worktree, or for the
+  // home folder macOS asks about. Every check passes here as it is scheduled and again as its pause and the reads before it end.
+  private checkPeriodOf(watched: WatchedWorktree): AbortSignal | null {
+    return watched.writing > 0 || watched.isStopped || Object.isNull(watched.poll) || this.home.asksForAccess(watched.worktree) ? null : watched.poll.signal;
+  }
+
   private schedule(watched: WatchedWorktree): void {
-    if (watched.writing > 0 || watched.isScheduled || this.home.asksForAccess(watched.worktree))
+    if (watched.isScheduled || Object.isNull(this.checkPeriodOf(watched)))
       return;
     watched.isScheduled = true;
     watched.running = watched.running.then(() => this.debounceAsync(watched));
@@ -491,11 +583,24 @@ export class ChangeMonitor {
   }
 
   private async debounceAsync(watched: WatchedWorktree): Promise<void> {
-    await ChangeMonitor.waitAsync(Resources.changeDebounceMilliseconds, watched.stop.signal);
-    if (watched.stop.signal.aborted)
-      return;
+    let restsUntil: number;
+    do {
+      // An answer that is there already waits for no rest, but a change that comes before it is told does.
+      restsUntil = Object.isNull(ChangeMonitor.answerOf(watched)) ? watched.restsUntil : 0;
+      const pause = new AbortController();
+      watched.pause = pause;
+      await ChangeMonitor.waitAsync(Math.max(Resources.changeDebounceMilliseconds, restsUntil - this.clock.now()), AbortSignal.any([watched.stop.signal, pause.signal]));
+      watched.pause = null;
+      while (watched.reads.size > 0 && !watched.stop.signal.aborted)
+        await Promise.race([...watched.reads].map(t => t.promise));
+      if (watched.stop.signal.aborted)
+        return;
+      // A read that ended meanwhile sets a pause of its own, unless it answers the check.
+    } while (watched.restsUntil > restsUntil && !Object.isNull(this.checkPeriodOf(watched)) && Object.isNull(ChangeMonitor.answerOf(watched)));
     watched.isScheduled = false;
-    await this.refreshAsync(watched);
+    const period = this.checkPeriodOf(watched);
+    if (!Object.isNull(period))
+      await this.refreshAsync(watched, AbortSignal.any([period, watched.stop.signal]));
   }
 
   private async pollAsync(watched: WatchedWorktree, signal: AbortSignal, interval: () => number): Promise<void> {
@@ -503,7 +608,9 @@ export class ChangeMonitor {
       await ChangeMonitor.waitAsync(interval(), signal);
       if (signal.aborted)
         return;
-      this.schedule(watched);
+      // A read or a check still to come finds what this one would, and asking anew would make a view's read too old to answer that check.
+      if (watched.reads.size === 0 && !watched.isScheduled)
+        this.ask(watched);
     }
   }
 
@@ -521,25 +628,59 @@ export class ChangeMonitor {
     });
   }
 
-  private async refreshAsync(watched: WatchedWorktree): Promise<void> {
-    if (watched.writing > 0)
+  // Checks a worktree while it shows: the signal ends as it hides, and showing again starts a check of its own.
+  private async refreshAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<void> {
+    const answer = ChangeMonitor.answerOf(watched);
+    if (!Object.isNull(answer)) {
+      this.tell(watched, answer.status, answer.mark);
       return;
+    }
     const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
     watched.isRefreshing = true;
+    let hasYielded: boolean = false;
     try {
-      const status = await this.statuses.readUncountedAsync(watched.folders, watched.stop.signal);
-      const { fingerprint } = status;
-      if (!watched.stop.signal.aborted && ChangeMonitor.isStill(watched, mark))
+      const status = await this.statuses.checkAsync(watched.folders, signal);
+      if (!signal.aborted && ChangeMonitor.isStill(watched, mark))
         watched.seen = new SeenStatus(status, mark, this.clock.now());
-      if (watched.stop.signal.aborted || watched.generation !== mark.generation || fingerprint === watched.fingerprint)
-        return;
-      watched.fingerprint = fingerprint;
-      this.onChanged(watched.key, ++this.sequence);
+      if (!signal.aborted && watched.generation === mark.generation)
+        this.tell(watched, status, mark);
     } catch (error) {
-      if (!watched.stop.signal.aborted)
+      hasYielded = error instanceof RunYieldedException;
+      if (error instanceof ProgramTimedOutException)
+        this.noteTimedOut(watched.key);
+      else if (!hasYielded && !signal.aborted)
         this.log.write(Resources.formatRefreshFailed(watched.worktree, String(error)));
     } finally {
       watched.isRefreshing = false;
+      // A check that didn't end sets no pause, and leaves the one a view's read has set since.
+      if (!hasYielded && !signal.aborted)
+        this.rest(watched, mark);
     }
+    if (hasYielded)
+      this.schedule(watched);
+  }
+
+  // Lets the next check wait after a status, a check's or a view's, for longer the longer it took.
+  private rest(watched: WatchedWorktree, mark: ReadMark): void {
+    const now = this.clock.now();
+    watched.took = now - mark.startedAt;
+    watched.restsUntil = now + Math.min(Resources.changeLongestPauseMilliseconds, watched.took * Resources.changePauseFactor);
+  }
+
+  // Answers the status a read of another part of the module found since the last check was asked for, when it says all that check would.
+  private static answerOf(watched: WatchedWorktree): SeenStatus | null {
+    const { seen } = watched;
+    return !Object.isNull(seen) && ChangeMonitor.isStill(watched, seen.mark) && seen.mark.startedAt > watched.askedAt ? seen : null;
+  }
+
+  private tell(watched: WatchedWorktree, status: GitStatus, mark: ReadMark): void {
+    if (status.fingerprint === watched.fingerprint && !watched.isOldShown)
+      return;
+    watched.isOldShown = false;
+    watched.fingerprint = status.fingerprint;
+    watched.told = new SeenStatus(status, mark, this.clock.now());
+    watched.isTold = true;
+    watched.read = watched.told;
+    this.onChanged(watched.key, ++this.sequence);
   }
 }

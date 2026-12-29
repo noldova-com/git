@@ -79,6 +79,13 @@ LICENSE file in the root directory of this source tree.
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="followAgain()">{{ resources.checkAgainLabel }}</button>
       </div>
     }
+    @if (state.isStatusOld()) {
+      <div class="banner status-old" role="status">
+        <span class="banner-icon warning material-symbols-rounded" aria-hidden="true">{{ resources.statusOldIcon }}</span>
+        <span class="banner-text">{{ resources.statusOldText }}</span>
+        <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="checkAgain()">{{ resources.checkAgainLabel }}</button>
+      </div>
+    }
     @if (state.failure(); as failure) {
       <div class="banner" role="alert">
         <span class="banner-icon failed material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>

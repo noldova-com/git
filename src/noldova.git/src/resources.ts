@@ -321,6 +321,13 @@ export class Resources {
   public static readonly longWriteMilliseconds: number = 300_000;
   public static readonly changeDebounceMilliseconds: number = 200;
   public static readonly changePollMilliseconds: number = 5_000;
+  // The pause after a check of a worktree, in times the check's own length, so checks take at most a quarter of the time while files keep changing.
+  public static readonly changePauseFactor: number = 3;
+  // The time between the checks of a worktree whose files are watched, in times the last check's length, when that is longer than the backstop's.
+  public static readonly backstopPollFactor: number = 10;
+  public static readonly changeLongestPauseMilliseconds: number = 60_000;
+  // How long a status answers the reads that follow the event it caused, as each part of a window asks for it.
+  public static readonly statusReuseMilliseconds: number = 1_000;
   // How long a vouch waits at the click for the events of changes made before it: about twice the slowest delivery measured on Windows and macOS, 256 ms.
   public static readonly eventDeliveryMilliseconds: number = 500;
   public static readonly vouchAgeMilliseconds: number = 5_000;
@@ -780,6 +787,7 @@ export class Resources {
   public static readonly highSurrogateStart: number = 0xd800;
   public static readonly highSurrogateEnd: number = 0xdbff;
   public static readonly statusCommand: string = "status";
+  public static readonly runYielded: string = "The run gave way to another one.";
   public static readonly statusArguments: readonly string[] = ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--ignore-submodules=none", "--renames"];
   public static readonly versionArguments: readonly string[] = ["version"];
   public static readonly versionCommand: string = "version";
@@ -1128,6 +1136,10 @@ export class Resources {
 
   public static formatGitFailed(command: string): string {
     return `git ${command} failed; its output comes with the failure as untrusted text.`;
+  }
+
+  public static formatStatusStopped(folder: string): string {
+    return `Stopped checking the worktree at ${folder} for changes, as git took too long to read its status.`;
   }
 
   public static formatRefreshFailed(folder: string, failure: string): string {

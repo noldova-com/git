@@ -26,9 +26,12 @@ import {
 } from "@noldova/git.protocol";
 
 import { RuntimePart } from "../src/api/index.ts";
+import { TreeWatch } from "../src/enums/tree-watch.ts";
 import { WatchStart } from "../src/enums/watch-start.ts";
 import { ColumnInvalidException } from "../src/exceptions/column-invalid.exception.ts";
+import { ProgramTimedOutException } from "../src/exceptions/program-timed-out.exception.ts";
 import { GitVersion } from "../src/models/git-version.ts";
+import { SystemClock } from "../src/models/system-clock.ts";
 import { Resources } from "../src/resources.ts";
 import { RepositoryFolders } from "../src/models/repository-folders.ts";
 import { ChangeMonitor } from "../src/services/change-monitor.ts";
@@ -255,6 +258,7 @@ describe("RuntimePart", () => {
       GitNames.markerCheckMethod,
       GitNames.watchMethod,
       GitNames.unwatchMethod,
+      GitNames.visibleMethod,
       GitNames.journalMethod,
       GitNames.commandLogMethod,
       GitNames.stageMethod,
@@ -320,8 +324,8 @@ describe("RuntimePart", () => {
     const counted = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
     const held = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
-    const original = StatusReader.prototype.readAsync;
-    const reads = vi.spyOn(StatusReader.prototype, "readAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readAsync"]>) {
+    const original = StatusReader.prototype.countAsync;
+    const reads = vi.spyOn(StatusReader.prototype, "countAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["countAsync"]>) {
       started.resolve();
       await held.promise;
       return await original.apply(this, values);
@@ -547,7 +551,7 @@ describe("RuntimePart", () => {
     });
     onTestFinished(() => spy.mockRestore());
 
-    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.stageProgressEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
+    assert.deepEqual(context.callsOf("declareEvent").map(t => t[0]), [GitNames.changedEvent, GitNames.statusStoppedEvent, GitNames.stageProgressEvent, GitNames.undoProgressEvent, GitNames.cloneProgressEvent]);
     await FileEventsFixture.requireTimelyAsync(path.join(repository.root, "file-events"));
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     order.push("answered");
@@ -567,6 +571,159 @@ describe("RuntimePart", () => {
     assert.equal(await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2), null);
     await context.raiseClientClosedAsync(new ClientClosure(1, null));
     assert.equal(await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2), null);
+  });
+
+  it("checks a repository only while a window that watches it shows, as each says by git.visible", async () => {
+    const setVisible = vi.spyOn(ChangeMonitor.prototype, "setVisible");
+    onTestFinished(() => setVisible.mockRestore());
+    const shows = (): unknown => setVisible.mock.lastCall?.[1];
+    const seen: unknown[] = [];
+    assert.equal(await callFromAsync(GitNames.visibleMethod, { visible: false }, 2), null);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    seen.push(shows());
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 3);
+    seen.push(shows());
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 3);
+    seen.push(shows());
+    await callFromAsync(GitNames.visibleMethod, { visible: true }, 2);
+    seen.push(shows());
+
+    assert.deepEqual(seen, [false, true, false, true]);
+    await assert.rejects(callFromAsync(GitNames.visibleMethod, { visible: 1 }, 2), { name: "JsonException" });
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("tells each window watching a repository by git.statusStopped that git took too long to read its status, but not that the read failed otherwise", async () => {
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockRejectedValue(new ProgramTimedOutException("git", 30_000));
+    onTestFinished(() => read.mockRestore());
+    const recent = vi.spyOn(ChangeMonitor.prototype, "recentOf").mockReturnValue(null);
+    onTestFinished(() => recent.mockRestore());
+
+    await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2), (error: unknown) =>
+      error instanceof MethodFailureException && error.failure.details?.["code"] === FailureCode.TimedOut);
+    read.mockRejectedValue(new Error("broken"));
+    await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2));
+
+    assert.deepEqual(supervisor.published.filter(t => t[0] === GitNames.statusStoppedEvent), [[GitNames.statusStoppedEvent, 1, 2, { folder: repository.folder }]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("answers the counted and uncounted reads a changed event starts by the run that found the change", async () => {
+    const clock = vi.spyOn(SystemClock.prototype, "now").mockReturnValue(1_000_000);
+    onTestFinished(() => clock.mockRestore());
+    await repository.writeAsync("a.txt", "changed\n");
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await supervisor.publishedToAsync(2);
+    const runs = (): number => supervisor.requests.filter(t => t.arguments.includes("status")).length;
+    const before = runs();
+
+    const answers = await Promise.all([true, false].map(async counted => GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted }, 2))));
+
+    assert.deepEqual([before, runs(), answers.map(t => t.entries.map(u => [u.path, Object.isNull(u.worktreeCounts)]))], [1, 1, [[["a.txt", false]], [["a.txt", true]]]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("runs git status once for the lists and their line counts after a write, in a worktree whose files aren't watched", async () => {
+    const recent = vi.spyOn(ChangeMonitor.prototype, "recentOf").mockReturnValue(null);
+    onTestFinished(() => recent.mockRestore());
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
+    onTestFinished(() => check.mockRestore());
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await repository.writeAsync("a.txt", "changed\n");
+    const shown = GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted: false }, 2));
+    const stage = supervisor.methods.get(GitNames.stageMethod);
+    assert.ok(!Object.isUndefined(stage));
+    await stage.handleAsync(new RequestContext(ShellClients.mainProcess, { folder: repository.folder, paths: ["a.txt"], basedOn: shown.fingerprint },
+      new AbortController().signal, 1, 2));
+    const runs = (): number => supervisor.requests.filter(t => t.arguments.includes("status")).length;
+    const before = runs();
+
+    const answers: GitStatus[] = [];
+    for (const counted of [false, true])
+      answers.push(GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted }, 2)));
+
+    assert.deepEqual([runs() - before, answers.map(t => t.entries.map(u => [u.path, Object.isNull(u.indexCounts)]))], [1, [[["a.txt", true]], [["a.txt", false]]]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("runs git status once for the lists and the line counts of two windows after a write, though the second asks while the first is read, and again after the next", async () => {
+    const treeWatch = vi.spyOn(Resources, "treeWatchOf").mockReturnValue(TreeWatch.None);
+    onTestFinished(() => treeWatch.mockRestore());
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
+    onTestFinished(() => check.mockRestore());
+    const clock = vi.spyOn(SystemClock.prototype, "now").mockReturnValue(1_000_000);
+    onTestFinished(() => clock.mockRestore());
+    const polled = await DesktopFixture.createAsync(repository.supervisorEnvironment());
+    cleanUps.add(() => polled.disposeAsync());
+    polled.context.answer("findService", () => null);
+    polled.context.settings.answer("read", () => null);
+    const other = new RuntimePart();
+    await other.activateAsync(polled.context);
+    cleanUps.add(() => other.deactivateAsync());
+    const callPolledAsync = async (name: string, payload: JsonValue, window: number): Promise<JsonValue> => {
+      const handler = polled.methods.get(name);
+      assert.ok(!Object.isUndefined(handler), name);
+      return await handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, window));
+    };
+    const readAsync = async (counted: boolean, window: number): Promise<GitStatus> =>
+      GitStatus.fromJson(await callPolledAsync(GitNames.statusMethod, { folder: repository.folder, counted }, window));
+    const runs = (): number => polled.requests.filter(t => t.arguments.includes("status")).length;
+    for (const window of [2, 3])
+      await callPolledAsync(GitNames.watchMethod, { folder: repository.folder }, window);
+    await repository.writeAsync("a.txt", "changed\n");
+    let shown = await readAsync(false, 2);
+    const original = StatusReader.prototype.readUncountedAsync;
+    const results: unknown[] = [];
+
+    for (const [method, isStaged] of [[GitNames.stageMethod, true], [GitNames.unstageMethod, false]] as const) {
+      await callPolledAsync(method, { folder: repository.folder, paths: ["a.txt"], basedOn: shown.fingerprint }, 2);
+      const started = Promise.withResolvers<void>();
+      const held = Promise.withResolvers<void>();
+      const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockImplementation(async function (this: StatusReader, ...values) {
+        started.resolve();
+        await held.promise;
+        return await original.apply(this, values);
+      });
+      cleanUps.add(() => {
+        held.resolve();
+        read.mockRestore();
+      });
+      const before = runs();
+      const first = readAsync(false, 2);
+      await Promise.race([started.promise, first.then(() => assert.fail("The first list was answered without a read."))]);
+      const second = readAsync(false, 3);
+      held.resolve();
+      const lists = await Promise.all([first, second]);
+      const counts = await Promise.all([2, 3].map(t => readAsync(true, t)));
+      results.push([runs() - before, [...lists, ...counts].map(t => t.entries.map(u => !Object.isNull(isStaged ? u.indexCounts : u.worktreeCounts)).join())]);
+      read.mockRestore();
+      [shown] = lists;
+    }
+
+    assert.deepEqual(results, [[1, ["false", "false", "true", "true"]], [1, ["false", "false", "true", "true"]]]);
+  });
+
+  it("ends a check once the last window showing its repository closes, though a hidden one still watches it, and starts one as that one shows", async () => {
+    const signals: AbortSignal[] = [];
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation((_folders, signal) => new Promise((_, reject) => {
+      signals.push(signal);
+      signal.addEventListener("abort", () => reject(new Error("The check ended.")));
+    }));
+    onTestFinished(() => check.mockRestore());
+    await callFromAsync(GitNames.visibleMethod, { visible: false }, 3);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 3);
+    await vi.waitFor(() => assert.equal(signals.length, 1), 10_000);
+    const whileShown = signals[0]?.aborted;
+
+    await context.raiseClientClosedAsync(new ClientClosure(1, 2));
+    const whileHidden = [signals.length, signals[0]?.aborted];
+    await callFromAsync(GitNames.visibleMethod, { visible: true }, 3);
+    await vi.waitFor(() => assert.equal(signals.length, 2), 10_000);
+
+    assert.deepEqual([whileShown, whileHidden, signals[1]?.aborted], [false, [1, true], false]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 3);
   });
 
   it("closes none of Node's watches on macOS as a watch ends, since such a close can hold the runtime for as long as the system doesn't answer", async () => {

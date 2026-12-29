@@ -82,6 +82,7 @@ export { GitStatusEntries } from "../models/git-status-entries.ts";
 export { GitStatusEntriesParams } from "../models/git-status-entries-params.ts";
 export { GitStatusParams } from "../models/git-status-params.ts";
 export { GitWorktree } from "../models/git-worktree.ts";
+export { GitVisibleParams } from "../models/git-visible-params.ts";
 export { GitWorktrees } from "../models/git-worktrees.ts";
 export { LineCounts } from "../models/line-counts.ts";
 export { StatusEntry } from "../models/status-entry.ts";

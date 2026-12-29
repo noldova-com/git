@@ -134,6 +134,7 @@ export class Resources {
   public static readonly gitMissingIcon: IconName = "error";
   public static readonly gitTooOldIcon: IconName = "warning";
   public static readonly watchFailedIcon: IconName = "sync_problem";
+  public static readonly statusOldIcon: IconName = "history";
   public static readonly openLinkIcon: IconName = "open_in_new";
   public static readonly createBranchIcon: IconName = "add";
   public static readonly currentBranchIcon: IconName = "check";
@@ -196,6 +197,8 @@ export class Resources {
   public static readonly folderFailedHeading: string = "The app's folder couldn't be read";
   public static readonly getGitLabel: string = "Get Git";
   public static readonly checkAgainLabel: string = "Check again";
+  public static readonly statusOldText: string = "Git took too long to read the changes, so these may be old.";
+  public static readonly visibilityChangeEvent: string = "visibilitychange";
 
   public static readonly ssh: string = "SSH";
   public static readonly https: string = "HTTPS";
@@ -281,6 +284,10 @@ export class Resources {
 
   public static formatWatchFailed(reason: string): string {
     return `Changes made outside the Git view aren't followed, since the folder couldn't be watched: ${reason}`;
+  }
+
+  public static formatVisibilityFailed(reason: string): string {
+    return `The Git runtime couldn't be told whether the window shows: ${reason}`;
   }
 
   public static formatStatusBarWatchFailed(folder: string, reason: string): string {
