@@ -71,6 +71,10 @@ describe("ProgramRequest", () => {
     const files = [run, run.withInput(Buffer.from("x")), run.watchingOutput(() => undefined), run.unlogged(), run.withIndex(null)]
       .map(t => new ProgramRequest(t, signal).environment["GIT_INDEX_FILE"]);
 
+    const optionsOf = (index: string | null): readonly string[] => new ProgramRequest(run.withIndex(index), signal).arguments.filter(t => t.endsWith("=false"));
+
+    assert.deepEqual([optionsOf("/copies/index"), optionsOf(null)],
+      [["core.fsmonitor=false", "log.showSignature=false", "core.splitIndex=false", "index.sparse=false"], ["core.fsmonitor=false", "log.showSignature=false"]]);
     assert.deepEqual(files, ["/copies/index", "/copies/index", "/copies/index", "/copies/index", undefined]);
   });
 });

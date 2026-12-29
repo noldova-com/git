@@ -20,7 +20,7 @@ export class ProgramRequest extends ProcessRequest {
     const isGit = run.program === Program.Git;
     super(
       isGit ? Resources.gitProgram : Resources.ghProgram,
-      isGit ? [...(run.access === Access.Read ? Resources.gitReadOptions : Resources.gitWriteOptions), ...settings, ...run.arguments] : run.arguments,
+      isGit ? [...(run.access === Access.Read ? Resources.gitReadOptions : Resources.gitWriteOptions), ...(Object.isNull(run.indexFile) ? [] : Resources.indexFileOptions), ...settings, ...run.arguments] : run.arguments,
       run.workingFolder,
       ProgramRequest.environmentOf(run),
       Resources.inheritedEnvironment,
