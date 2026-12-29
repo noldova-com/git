@@ -167,6 +167,7 @@ export class GitDiffFilesComponent {
   }
 
   protected reload(): void {
+    this.missing.set(null);
     void this.readAsync(this.folder(), this.scope());
   }
 
@@ -175,12 +176,15 @@ export class GitDiffFilesComponent {
     this.diff.set(null);
     this.files.set([]);
     this.failure.set(null);
-    this.missing.set(null);
+    // The same diff read again keeps its offer, with a load that runs.
+    if (this.missing()?.equals(new GitMissingContent(folder, scope)) !== true)
+      this.missing.set(null);
     this.open.set(new Set());
     this.marked.set(null);
     try {
       const diff: GitDiff = await this.client.diffAsync(folder, scope);
       if (reading === this.reading) {
+        this.missing.set(null);
         this.diff.set(diff);
         this.files.set(diff.files);
       }

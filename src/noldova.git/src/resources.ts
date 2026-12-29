@@ -870,6 +870,9 @@ export class Resources {
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";
   public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.";
+  public static readonly contentRefused: string = "The repository's remote no longer has this content, or doesn't give it out, so it can't be loaded.";
+  public static readonly contentNotLoaded: string = "Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again.";
+  public static readonly contentRefusedPattern: RegExp = /not our ref|remote error:/v;
   public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote|transport '[^']+' not allowed/v;
   public static readonly blobUnreadablePattern: RegExp = /: bad file$/mv;
   public static readonly partialCloneArguments: readonly string[] = ["config", "-z", "--type=bool-or-str", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$"];

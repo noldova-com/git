@@ -320,6 +320,34 @@ describe("GitFileGroupComponent", () => {
     expect(view.requested("git.loadDiff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }]);
   });
 
+  it.each([[null], ["The host can't be reached."]])("keeps a row's load through a status that reads its diff again, and shows what came of it (failure: %s)", async failure => {
+    let fingerprint: string = "f1";
+    let isLoaded: boolean = false;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson() });
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.loadDiff"], {
+      ...GitFixtures.watching, "git.status": () => GitFixtures.status(entries, null, { fingerprint }).toJson(),
+      "git.diff": () => isLoaded ? GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Added, "x")).toJson() : GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing)
+    });
+    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
+    const button = (): HTMLButtonElement | null => row.querySelector<HTMLButtonElement>("nol-git-content-missing button");
+
+    GitFileRows.partOf(row, ".expand").click();
+    await view.untilAsync(() => !Object.isNull(button()));
+    button()?.click();
+    await view.untilAsync(() => button()?.disabled === true);
+    fingerprint = "f2";
+    view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    await view.untilAsync(() => view.requested("git.diff").length === 2);
+    await view.fixture.whenStable();
+    const during: unknown = button()?.disabled;
+    isLoaded = Object.isNull(failure);
+    await held.answerAsync("git.loadDiff", Object.isNull(failure) ? null : GitFixtures.lost(failure));
+    await view.untilAsync(() => !Object.isNull(row.querySelector(".diff .added-line, [role=alert]")));
+
+    expect([during, row.querySelector("[role=alert]")?.textContent ?? null, row.querySelectorAll(".diff .added-line").length]).toEqual([true, failure, isLoaded ? 1 : 0]);
+    expect(view.requested("git.loadDiff").length).toBe(1);
+  });
+
   it("passes a diff read that fails other than as the window's failure to the error handler, without showing it as the diff's failure", async () => {
     const bug = new TypeError("Not a function.");
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson(), "git.diff": bug });

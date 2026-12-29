@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ErrorHandler, inject, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type WritableSignal } from "@angular/core";
+import { Component, computed, effect, ErrorHandler, inject, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -28,7 +28,6 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 export class GitContentMissingComponent {
   private readonly client: GitRuntimeClient = new GitRuntimeClient(inject<IWindowPartContext>(WindowPartTokens.context));
   private readonly errors: ErrorHandler = inject(ErrorHandler);
-  private readonly destroy: DestroyRef = inject(DestroyRef);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -36,27 +35,43 @@ export class GitContentMissingComponent {
   public readonly content: InputSignal<GitMissingContent> = input.required<GitMissingContent>();
   public readonly loaded: OutputEmitterRef<void> = output<void>();
 
+  // The diff offered, the same one also after the view that shows it read it again.
+  private readonly offered: Signal<GitMissingContent> = computed(() => this.content(), { equal: (a, b) => a.equals(b) });
+  private stop: AbortController = new AbortController();
+
   // Belongs to the diff it was asked for: another one starts afresh.
   protected readonly load: WritableSignal<GitContentLoad> = linkedSignal<GitMissingContent, GitContentLoad>({
-    source: this.content, computation: () => GitContentLoad.none
+    source: this.offered, computation: () => GitContentLoad.none
   });
+
+  public constructor() {
+    // A load ends with its offer: once another diff is offered or the view goes.
+    effect(onCleanup => {
+      this.offered();
+      onCleanup(() => this.stop.abort());
+    });
+  }
 
   protected async loadAsync(): Promise<void> {
     const running: GitContentLoad = new GitContentLoad(true, null);
+    const stop: AbortController = new AbortController();
+    this.stop = stop;
     this.load.set(running);
     let ended: GitContentLoad = GitContentLoad.none;
     let isLoaded: boolean = false;
     try {
-      await this.client.loadDiffAsync(this.content());
+      await this.client.loadDiffAsync(this.offered(), stop.signal);
       isLoaded = true;
     }
     catch (error) {
+      if (stop.signal.aborted)
+        return;
       if (GitRuntimeClient.isFailure(error))
         ended = new GitContentLoad(false, GitViewStateService.messageOf(error));
       else
         this.errors.handleError(error);
     }
-    if (this.destroy.destroyed || this.load() !== running)
+    if (stop.signal.aborted || this.load() !== running)
       return;
     this.load.set(ended);
     if (isLoaded)

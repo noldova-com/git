@@ -222,8 +222,8 @@ export class GitRuntimeClient {
     return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path, undefined, originalPath).toJson()));
   }
 
-  public async loadDiffAsync(content: GitMissingContent): Promise<void> {
-    await this.context.requestAsync(GitNames.loadDiffMethod, new GitDiffParams(content.folder, content.scope, content.path, undefined, content.originalPath).toJson());
+  public async loadDiffAsync(content: GitMissingContent, signal: AbortSignal): Promise<void> {
+    await this.context.requestAsync(GitNames.loadDiffMethod, new GitDiffParams(content.folder, content.scope, content.path, undefined, content.originalPath).toJson(), signal);
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null): Promise<void> {

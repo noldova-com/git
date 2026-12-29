@@ -1213,4 +1213,32 @@ describe("GitDiffDocumentComponent", () => {
     expect([offered, screen.element.querySelector("nol-git-content-missing"), screen.sides().slice(0, 2)]).toEqual([[[], null], null, ["one\ntwo\n", "one\n2\n"]]);
     expect(screen.context.callsOf("requestAsync").filter(t => t[0] === "git.loadDiff").map(t => t[1])).toEqual([{ folder: GitFixtures.folder, scope: { kind }, path: "src/a.ts" }]);
   });
+
+  it.each([[null], ["The host can't be reached."]])("keeps its load through a status that reads the file again, and shows what came of it (failure: %s)", async failure => {
+    let isLoaded: boolean = false;
+    let fingerprint: string = "f1";
+    const screen: Screen = Screen.render({
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint }).toJson(),
+      "git.fileTexts": () => isLoaded ? changed.toJson() : GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing)
+    }, false, ["git.loadDiff"]);
+    const button = (): HTMLButtonElement | null => screen.element.querySelector<HTMLButtonElement>("nol-git-content-missing button");
+    const countOf = (method: string): number => screen.context.callsOf("requestAsync").filter(t => t[0] === method).length;
+    await Wait.until(() => !Object.isNull(button()) && !Object.isNull(screen.state.status()));
+    await Wait.drainedAsync();
+
+    button()?.click();
+    await Wait.until(() => button()?.disabled === true);
+    const reads: number = countOf("git.fileTexts");
+    fingerprint = "f2";
+    await screen.state.refreshAsync();
+    await Wait.until(() => countOf("git.fileTexts") > reads);
+    await Wait.drainedAsync();
+    const during: unknown = button()?.disabled;
+    isLoaded = Object.isNull(failure);
+    await screen.held.answerAsync("git.loadDiff", Object.isNull(failure) ? null : GitFixtures.lost(failure));
+    await Wait.until(() => !Object.isNull(screen.element.querySelector(".nol-diff-editor-pane, nol-git-content-missing [role=alert]")));
+
+    expect([during, screen.texts("nol-git-content-missing [role=alert]"), Object.isNull(screen.editor())]).toEqual([true, Object.isNull(failure) ? [] : [failure], !isLoaded]);
+    expect(countOf("git.loadDiff")).toBe(1);
+  });
 });

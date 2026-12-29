@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { DiffScope, DiffScopeKind, FailureCode, GitCode } from "@noldova/git.protocol";
 
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { DiffReader } from "../../src/services/diff.reader.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
@@ -119,16 +120,49 @@ describe("DiffReader", () => {
     assert.equal((await diffs.readAsync(clone, scope, [])).files.length, 2);
   });
 
-  test.each<[string, GitCode | null]>([
-    ["Host key verification failed.", GitCode.HostKeyUnknown],
-    ["git@example.invalid: Permission denied (publickey).", GitCode.KeyRefused],
-    ["ssh: Could not resolve hostname example.invalid: Name or service not known", GitCode.HostUnreachable],
-    ["Something else went wrong.", null]
-  ])("tells a load the remote's connection refused with %s", async (errors, gitCode) => {
+  test.each<[string, GitCode | null, string]>([
+    ["Host key verification failed.", GitCode.HostKeyUnknown, Resources.pushHostKeyUnknown],
+    ["git@example.invalid: Permission denied (publickey).", GitCode.KeyRefused, Resources.pushKeyRefused],
+    ["ssh: Could not resolve hostname example.invalid: Name or service not known", GitCode.HostUnreachable, Resources.cloneHostUnreachable],
+    ["Something else went wrong.", null, Resources.contentNotLoaded]
+  ])("tells a load the remote's connection refused with %s", async (errors, gitCode, message) => {
     await repository.runGitAsync(["-C", clone, "remote", "set-url", "origin", "git@example.invalid:team/repo.git"]);
     await repository.runGitAsync(["-C", clone, "config", "core.sshCommand", `echo '${errors}' >&2; exit 255; :`]);
 
-    await assert.rejects(diffs.loadAsync(clone, new DiffScope(DiffScopeKind.Range, from, to), []), { gitCode });
+    await assert.rejects(diffs.loadAsync(clone, new DiffScope(DiffScopeKind.Range, from, to), []), { gitCode, message });
     assert.equal(await missingCountAsync(), 4);
+  });
+
+  test("says that the remote no longer has the content when it lost it", async () => {
+    const id = (await repository.runGitAsync(["rev-parse", `${from}:b.txt`])).trim();
+    await rename(path.join(repository.folder, ".git", "objects", id.slice(0, 2), id.slice(2)), path.join(repository.root, "lost"));
+
+    await assert.rejects(diffs.loadAsync(clone, new DiffScope(DiffScopeKind.Range, from, to), ["b.txt"]), { gitCode: null, message: Resources.contentRefused });
+  });
+
+  test("loads both sides of a staged file for its document, where they are the same, moved or the only one", async () => {
+    const texts = new FileTextsReader(runner, AppDatabases.none);
+    const stageAsync = async (commit: string, name: string): Promise<string> => await repository.runGitAsync(["-C", clone, "update-index", "--add", "--cacheinfo",
+      `100644,${(await repository.runGitAsync(["rev-parse", `${commit}:b.txt`])).trim()},${name}`], "", { GIT_NO_LAZY_FETCH: "1" });
+    await repository.runGitAsync(["-C", clone, "reset", "--quiet", "--soft", from]);
+    await stageAsync(from, "b.txt");
+    await diffs.loadAsync(clone, new DiffScope(DiffScopeKind.Staged), ["b.txt"]);
+    await assert.rejects(texts.readAsync(folders(), "b.txt", true), missing);
+    await texts.loadAsync(clone, "b.txt", true);
+    const same = await texts.readAsync(folders(), "b.txt", true);
+    await stageAsync(to, "moved.txt");
+    await assert.rejects(texts.readAsync(folders(), "moved.txt", true, undefined, "b.txt"), missing);
+    await texts.loadAsync(clone, "moved.txt", true, undefined, "b.txt");
+    const moved = await texts.readAsync(folders(), "moved.txt", true, undefined, "b.txt");
+    const only = path.join(repository.root, "only");
+    await repository.runGitAsync(["clone", "--quiet", "--no-local", "--no-checkout", "--filter=blob:none", repository.folder, only]);
+    await repository.runGitAsync(["-C", only, "read-tree", to]);
+    await repository.runGitAsync(["-C", only, "symbolic-ref", "HEAD", "refs/heads/unborn"]);
+    const unborn = new RepositoryFolders(only, path.join(only, ".git"), path.join(only, ".git"));
+    await assert.rejects(texts.readAsync(unborn, "b.txt", true), missing);
+    await texts.loadAsync(only, "b.txt", true);
+    const first = await texts.readAsync(unborn, "b.txt", true);
+
+    assert.deepEqual([same, moved, first].map(t => [t.original, t.modified]), [["b.txt one\n", "b.txt one\n"], ["b.txt one\n", "b.txt two\n"], ["", "b.txt two\n"]]);
   });
 });

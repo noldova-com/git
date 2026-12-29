@@ -1121,6 +1121,21 @@ describe("RuntimePart", () => {
         && error instanceof MethodFailureException && error.failure.details?.["gitCode"] === GitCode.ContentMissing);
       assert.equal(await writeAsync(GitNames.loadDiffMethod, query), null);
       assert.deepEqual(GitDiff.fromJson(await callAsync(GitNames.diffMethod, query)).files.map(t => t.path), ["a.txt"]);
+      await repository.runGitAsync(["-C", partial, "reset", "--quiet", "--soft", "HEAD~3"]);
+      const id = (await repository.runGitAsync(["rev-parse", "HEAD~3:a.txt"])).trim();
+      await repository.runGitAsync(["-C", partial, "update-index", "--cacheinfo", `100644,${id},a.txt`], "", { GIT_NO_LAZY_FETCH: "1" });
+      const texts = { folder: partial, path: "a.txt", staged: true };
+      const staged = { folder: partial, scope: { kind: DiffScopeKind.Staged }, path: "a.txt" };
+      const remote = (await repository.runGitAsync(["-C", partial, "remote", "get-url", "origin"])).trim();
+      const says = (message: string) => (error: unknown): boolean => error instanceof MethodFailureException && error.failure.message === message;
+      await assert.rejects(callAsync(GitNames.fileTextsMethod, texts), MethodFailureException);
+      await repository.runGitAsync(["-C", partial, "config", "core.sshCommand", "echo 'Something else went wrong at /srv/secret.' >&2; exit 255; :"]);
+      await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", "git@example.invalid:team/repo.git"]);
+      await assert.rejects(writeAsync(GitNames.loadDiffMethod, staged), says("Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again."));
+      await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", remote]);
+      assert.equal(await writeAsync(GitNames.loadDiffMethod, staged), null);
+      const read = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, texts));
+      assert.equal(read.original, read.modified);
     });
 
     it("predicts a merge of a branch as a fast-forward, merges it for a person's click and answers null, then predicts it up to date", async () => {

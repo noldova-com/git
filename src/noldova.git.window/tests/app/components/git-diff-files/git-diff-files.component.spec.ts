@@ -21,6 +21,7 @@ import { GitDiffFilesComponent } from "../../../../src/app/components/git-diff-f
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -88,7 +89,38 @@ describe("GitDiffFilesComponent outside the Git view", () => {
 
     const params: JsonValue = new GitDiffParams(GitFixtures.folder, scope).toJson();
     expect([offered, element.querySelector("nol-git-content-missing")]).toEqual([[null, 0], null]);
-    expect(context.callsOf("requestAsync")).toEqual([["git.diff", params], ["git.loadDiff", params], ["git.diff", params]]);
+    expect(context.callsOf("requestAsync").map(t => t.slice(0, 2))).toEqual([["git.diff", params], ["git.loadDiff", params], ["git.diff", params]]);
+  });
+
+  it("keeps a load that runs when the same diff is read again, and drops its offer once that read has the contents", async () => {
+    const context = new FakeWindowPartContext();
+    const held = new GitHeldRequests(context, ["git.diff", "git.loadDiff"]);
+    const scope = (): DiffScope => new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40));
+    const missing = (): Error => GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(GitDiffFilesComponent);
+    fixture.componentRef.setInput("folder", GitFixtures.folder);
+    fixture.componentRef.setInput("scope", scope());
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const button = (): HTMLButtonElement | null => element.querySelector<HTMLButtonElement>("nol-git-content-missing button");
+    await held.answerAsync("git.diff", missing());
+    await Wait.until(() => !Object.isNull(button()));
+
+    button()?.click();
+    await Wait.until(() => button()?.disabled === true);
+    fixture.componentRef.setInput("scope", scope());
+    await fixture.whenStable();
+    const during: unknown = button()?.disabled;
+    await held.answerAsync("git.diff", missing());
+    await Wait.drainedAsync();
+    const after: unknown = button()?.disabled;
+    fixture.componentRef.setInput("scope", scope());
+    await held.answerAsync("git.diff", GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson());
+    await Wait.until(() => !Object.isNull(element.querySelector(".file-row")));
+
+    expect([during, after, button()]).toEqual([true, true, null]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.loadDiff").map(t => t[2]?.aborted)).toEqual([true]);
   });
 
   it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {

@@ -21,4 +21,10 @@ export class GitMissingContent {
     this.path = path;
     this.originalPath = originalPath;
   }
+
+  // Tells whether both are the same diff, so a view that reads it again keeps the load it shows.
+  public equals(other: GitMissingContent): boolean {
+    return this.folder === other.folder && this.path === other.path && this.originalPath === other.originalPath && this.scope.kind === other.scope.kind
+      && this.scope.from === other.scope.from && this.scope.to === other.scope.to;
+  }
 }
