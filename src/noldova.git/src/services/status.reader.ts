@@ -10,7 +10,7 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { type GitStatus, type StatusUpstream, UntrustedSource } from "@noldova/git.protocol";
+import { GitStatus, type StatusUpstream, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -60,9 +60,21 @@ export class StatusReader {
     return await this.readCountingAsync(folders, false, signal);
   }
 
-  private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal): Promise<GitStatus> {
-    const filters = await this.filters.readAsync(folders.top, signal);
-    const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(filters), folders.top, StatusReader.LIMITS, signal));
+  // Reads as readUncountedAsync does, and gives way to any other read of the worktree, with a RunYieldedException.
+  public async checkAsync(folders: RepositoryFolders, signal: AbortSignal): Promise<GitStatus> {
+    return await this.readCountingAsync(folders, false, signal, true);
+  }
+
+  // Adds the line counts to a status read without them.
+  public async countAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<GitStatus> {
+    const entries = await this.counts.countAsync(folders.top, status.entries, await this.filters.readAsync(folders.top, signal), signal);
+    return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote, status.uncheckedLfsFiles,
+      status.fetchedAt, status.more);
+  }
+
+  private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal, yields: boolean = false): Promise<GitStatus> {
+    const [filters, result] = await this.runner.statusLanes.runPreparedAsync(folders.top, yields, signal, stop => this.filters.readAsync(folders.top, stop),
+      async (settings, stop) => [settings, await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(settings), folders.top, StatusReader.LIMITS, stop))] as const);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);

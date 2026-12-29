@@ -2030,6 +2030,43 @@ export declare class GitStatusParams {
 }
 
 /**
+ * The parameters of `git.visible`: whether the calling window shows.
+ * @example
+ * ```ts
+ * import { GitVisibleParams } from "@noldova/git.protocol";
+ * export const params: GitVisibleParams = new GitVisibleParams(false);
+ * ```
+ */
+export declare class GitVisibleParams {
+  /**
+   * Whether the window shows; false while it is hidden or minimized.
+   */
+  public readonly visible: boolean;
+
+  /**
+   * Creates the parameters.
+   * @param visible Whether the window shows.
+   */
+  public constructor(visible: boolean);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object or the field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field.
+   */
+  public static fromJson(value: unknown, path?: string): GitVisibleParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `visible`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A page of a status's changed paths, as `git.statusEntries` answers it.
  * @example
  * ```ts
@@ -5205,9 +5242,21 @@ export declare class GitNames {
   public static readonly unwatchMethod: string;
 
   /**
+   * `git.visible`: says whether the calling window shows, with {@link GitVisibleParams}. A repository whose windows are all hidden isn't checked for changes; it is
+   * checked once when one of them shows again. A window that says nothing counts as shown.
+   */
+  public static readonly visibleMethod: string;
+
+  /**
    * `git.changed`: the event a watched folder's change sends, with {@link GitChanged}.
    */
   public static readonly changedEvent: string;
+
+  /**
+   * `git.statusStopped`: the event a watched folder sends when git took too long to read its status, with {@link GitChanged}. The folder isn't checked for changes again
+   * until its status is read, the module writes to it, or its window shows again, so what a window shows of it may be old.
+   */
+  public static readonly statusStoppedEvent: string;
 
   /**
    * `git.folder`: the binding by which an app gives an agent session its working folder, read with {@link GitFolderBinding}; the

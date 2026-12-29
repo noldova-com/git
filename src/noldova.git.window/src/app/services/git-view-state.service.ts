@@ -86,6 +86,8 @@ export class GitViewStateService {
   public readonly pullHooks: WritableSignal<readonly string[] | null> = signal(null);
   public readonly failure: WritableSignal<string | null> = signal(null);
   public readonly watchFailure: WritableSignal<string | null> = signal(null);
+  // Whether git took too long to read the status since the shown one, which may be old by now.
+  public readonly isStatusOld: WritableSignal<boolean> = signal(false);
   public readonly readFolder: WritableSignal<string> = signal("");
   public readonly readFailure: WritableSignal<string> = signal("");
   public readonly gitVersion: WritableSignal<string | null> = signal(null);
@@ -177,6 +179,12 @@ export class GitViewStateService {
       if (t === this.folder() && !this.isMoving)
         void this.refreshAsync();
     }));
+    destroyed.onDestroy(this.client.onStatusStopped(t => {
+      if (t === this.folder() && this.phase() === GitViewPhase.Ready)
+        this.isStatusOld.set(true);
+    }));
+    // Line counts still to be read, as while the window is hidden, are for no view then.
+    destroyed.onDestroy(() => this.reads++);
     const focused = (): void => void (this.phase() === GitViewPhase.NotRepository ? this.followAgainAsync() : this.loadSigningAsync());
     window.addEventListener("focus", focused);
     destroyed.onDestroy(() => window.removeEventListener("focus", focused));
@@ -671,6 +679,7 @@ export class GitViewStateService {
     this.pullHooks.set(null);
     this.failure.set(null);
     this.watchFailure.set(null);
+    this.isStatusOld.set(false);
     this.discarded.set(null);
     this.recentActions.set([]);
     this.endAmending();
@@ -737,6 +746,7 @@ export class GitViewStateService {
       if (read < this.shownRead)
         return;
       this.shownRead = read;
+      this.isStatusOld.set(false);
       if (this.phase() !== GitViewPhase.Ready)
         this.failure.set(null);
       this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
@@ -756,6 +766,9 @@ export class GitViewStateService {
       // Pages that kept moving, as while an agent edits files, leave the lists shown and read again; a write stays busy until that read answers.
       if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
         await this.refreshAsync();
+      // A status git took too long to read leaves the last one shown, as old, rather than none.
+      else if (this.phase() === GitViewPhase.Ready && GitRuntimeClient.failureOf(error)?.code === FailureCode.TimedOut)
+        this.isStatusOld.set(true);
       else
         this.showFailure(error);
     }
@@ -836,16 +849,20 @@ export class GitViewStateService {
   }
 
   // Reads the shown status again with its line counts, which on a large status take most of a read's time, so the lists show before them.
-  // One counted read runs at a time: those asked for while it runs give way to the last of them, which runs once it ends.
+  // One counted read runs at a time: those asked for while it runs, or while the window is hidden, give way to the last of them, which runs once it ends or the window shows.
   private async countAsync(folder: string, read: number): Promise<void> {
     this.countWanted = { folder, read };
     if (this.isCounting)
       return;
     this.isCounting = true;
     try {
-      for (let wanted: ICountWanted | null = this.countWanted; !Object.isNull(wanted); wanted = this.countWanted) {
+      while (!Object.isNull(this.countWanted)) {
+        await this.client.shownAsync();
+        const { folder: wanted, read: wantedRead }: ICountWanted = this.countWanted;
         this.countWanted = null;
-        await this.countOnceAsync(wanted.folder, wanted.read);
+        // A read begun since, as by a change told as the window shows, is counted for itself.
+        if (wantedRead === this.reads)
+          await this.countOnceAsync(wanted, wantedRead);
       }
     }
     finally {

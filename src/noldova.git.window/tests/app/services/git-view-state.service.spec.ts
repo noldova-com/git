@@ -77,6 +77,33 @@ describe("GitViewStateService", () => {
     ]);
   });
 
+  it("keeps the lists shown as old once git takes too long to read them, by its event or a read, until a read ends in time or the folder changes", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let isSlow: boolean = false;
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": () => isSlow ? GitFixtures.failure(FailureCode.TimedOut) : GitFixtures.status().toJson() });
+    const { state, chosen } = start(context);
+    context.raiseEvent("git.statusStopped", { folder });
+    const seen: boolean[] = [state.isStatusOld()];
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    context.raiseEvent("git.statusStopped", { folder: "/work/other" });
+    seen.push(state.isStatusOld());
+    context.raiseEvent("git.statusStopped", { folder });
+    seen.push(state.isStatusOld());
+    await state.refreshAsync();
+    seen.push(state.isStatusOld());
+    isSlow = true;
+    await state.refreshAsync();
+    seen.push(state.isStatusOld());
+    const kept: readonly unknown[] = [state.phase(), state.failure(), Object.isNull(state.status())];
+    chosen.set("/work/other");
+    TestBed.tick();
+    seen.push(state.isStatusOld());
+    await GitFixtures.untilAsync(() => state.phase() !== GitViewPhase.Loading);
+
+    expect(seen).toEqual([false, false, true, false, true, false]);
+    expect([kept, state.phase()]).toEqual([[GitViewPhase.Ready, null, false], GitViewPhase.Failed]);
+  });
+
   it("shows and logs a watch the runtime refuses, and logs an unwatch it refuses", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.watch": GitFixtures.lost("no watch"), "git.unwatch": GitFixtures.lost("no unwatch"), "git.status": GitFixtures.status().toJson() });

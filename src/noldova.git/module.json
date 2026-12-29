@@ -31,6 +31,7 @@
       "git.scanRepositories",
       "git.watch",
       "git.unwatch",
+      "git.visible",
       "git.stage",
       "git.unstage",
       "git.discard",
@@ -81,7 +82,7 @@
       "git.cancelUndo",
       "git.cancelStage"
     ],
-    "events": ["git.changed", "git.cloneProgress", "git.undoProgress", "git.stageProgress"],
+    "events": ["git.changed", "git.statusStopped", "git.cloneProgress", "git.undoProgress", "git.stageProgress"],
     "notifications": ["git.actionFailed", "git.actionWarning", "git.actionDone"],
     "views": ["git.view", "git.repository", "git.workspaces", "git.commands", "git.commitView", "git.conflictDetail", "git.rebasePreview"],
     "documents": ["git.history", "git.commitDocument", "git.conflicts", "git.diffDocument", "git.interactiveRebase", "git.workspace", "git.workspaceAcross"],

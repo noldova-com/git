@@ -15,6 +15,7 @@ import { FailureCode, FileState, LineCounts } from "@noldova/git.protocol";
 import { Gate } from "../../fixtures/gate.fixture.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../fixtures/git-view.fixture.ts";
+import { PageVisibility } from "../../fixtures/page-visibility.fixture.ts";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 
@@ -84,6 +85,42 @@ describe("GitViewStateService's line counts", () => {
     await view.fixture.whenStable();
 
     expect([whileHeld, countedReads(view), counts(view), view.state.status()?.fingerprint]).toEqual([2, 3, ["+3−0", "+3−0"], "f4"]);
+  });
+
+  it("reads the line counts of a status shown while the window is hidden once it shows, only for the last one", async () => {
+    const page: PageVisibility = new PageVisibility();
+    let reads: number = 1;
+    const view: GitViewFixture = await renderAsync(async counted => counted ? statusOf(`f${reads}`, new LineCounts(reads, 0)) : statusOf(`f${++reads}`, null));
+
+    page.set(false);
+    await view.state.refreshAsync();
+    await view.state.refreshAsync();
+    await view.fixture.whenStable();
+    const hidden: readonly unknown[] = [view.state.status()?.fingerprint, countedReads(view)];
+    page.set(true);
+    await Wait.until(() => counts(view).length === 2);
+    const shown: readonly unknown[] = [countedReads(view), counts(view)];
+    page.set(false);
+    await view.state.refreshAsync();
+    view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+    page.set(true);
+    await Wait.until(() => counts(view)[0] === "+5−0");
+    await view.fixture.whenStable();
+
+    expect([hidden, shown, countedReads(view), view.state.status()?.fingerprint]).toEqual([["f3", 1], [2, ["+3−0", "+3−0"]], 3, "f5"]);
+  });
+
+  it("reads no line counts for a view closed while the window is hidden", async () => {
+    const page: PageVisibility = new PageVisibility();
+    const view: GitViewFixture = await renderAsync(async () => statusOf("f2", null));
+
+    page.set(false);
+    await view.state.refreshAsync();
+    view.fixture.destroy();
+    page.set(true);
+    await Wait.drainedAsync();
+
+    expect(countedReads(view)).toBe(1);
   });
 
   it("keeps the uncounted lists, with no failure shown, when the counted read fails, and leaves an unexpected error unhandled", async () => {

@@ -20,4 +20,8 @@ export class SeenStatus {
     this.mark = mark;
     this.readAt = readAt;
   }
+
+  public get took(): number {
+    return this.readAt - this.mark.startedAt;
+  }
 }

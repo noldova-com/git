@@ -20,6 +20,8 @@ import { FileState, GitOperation, GitStatus, OperationKind, StatusEntry, Submodu
 
 import { TreeWatch } from "../../src/enums/tree-watch.ts";
 import { WatchStart } from "../../src/enums/watch-start.ts";
+import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
+import { RunYieldedException } from "../../src/exceptions/run-yielded.exception.ts";
 import type { IFolderWatches } from "../../src/interfaces/i-folder-watches.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
 import { HomeFolder } from "../../src/models/home-folder.ts";
@@ -90,6 +92,8 @@ describe("ChangeMonitor", () => {
   let heard: IHearing[];
   let now: number;
   let holdsDelivery: boolean;
+  let stopped: string[];
+  let pauses: Set<number>;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -118,6 +122,8 @@ describe("ChangeMonitor", () => {
     heard = [];
     now = 1_000_000;
     holdsDelivery = false;
+    stopped = [];
+    pauses = new Set();
     home = new HomeFolder(path.join(repository.root, "elsewhere"), new Set());
     const original = timers.setTimeout;
     const originalClear = timers.clearTimeout;
@@ -126,7 +132,7 @@ describe("ChangeMonitor", () => {
       // A slow test machine may take longer than the wait for the event of the file a vouch writes, so a wait no test holds gets a margin.
       if (delay === DELIVERY && !holdsDelivery)
         return original(handler, DELIVERY_MARGIN);
-      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY)
+      if (delay !== DEBOUNCE && delay !== POLL && delay !== TOUCH && delay !== DELIVERY && !(Object.isNumber(delay) && pauses.has(delay)))
         return original(...values);
       const wait: IHeldWait = { milliseconds: delay, fire: (): void => handler(), timer: original(() => undefined, 2_147_483_647), isCleared: false, isTaken: false };
       waits.push(wait);
@@ -157,7 +163,7 @@ describe("ChangeMonitor", () => {
     monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), AppDatabases.none, log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
-    }, treeWatch, home, watches, { now: () => now, after: () => () => undefined });
+    }, treeWatch, home, watches, { now: () => now, after: () => () => undefined }, key => stopped.push(key));
     monitor = monitorOf(TreeWatch.None);
     cleanUps.add(() => monitor.disposeAsync());
   });
@@ -282,6 +288,9 @@ describe("ChangeMonitor", () => {
     const [own, branches, packed] = watchersOf(earlier);
     assert.ok(!Object.isUndefined(own) && !Object.isUndefined(branches) && !Object.isUndefined(packed));
     assert.equal(await startedAsync(), WatchStart.Seen);
+    monitor.setVisible(KEY, true);
+    await fireNextAsync(DEBOUNCE);
+    await untilChangesAsync(1);
     const lock = seenAsync(branches, t => t === "feature.lock");
     await writeFile(path.join(repository.gitFolder, "refs", "heads", "feature.lock"), "lock\n");
     await lock;
@@ -290,11 +299,12 @@ describe("ChangeMonitor", () => {
     await other;
     const before = waits.filter(t => t.milliseconds === DEBOUNCE).length;
 
+    await repository.writeAsync("a.txt", "changed\n");
     await writeFile(path.join(repository.gitFolder, "packed-refs"), "# pack-refs with: peeled fully-peeled sorted\n");
     await fireNextAsync(DEBOUNCE);
-    await untilChangesAsync(1);
+    await untilChangesAsync(2);
 
-    assert.deepEqual([before, changes], [0, [{ key: KEY, sequence: 1 }]]);
+    assert.deepEqual([before, changes], [1, [{ key: KEY, sequence: 1 }, { key: KEY, sequence: 2 }]]);
   });
 
   test("makes the ignore check forget the worktree's answers when its index changes, but not for another file in the git folder", async () => {
@@ -323,12 +333,16 @@ describe("ChangeMonitor", () => {
     const [own] = watchersOf(earlier);
     assert.ok(!Object.isUndefined(own));
     await startedAsync();
-
-    own.emit("change", "rename", null);
+    monitor.setVisible(KEY, true);
     await fireNextAsync(DEBOUNCE);
     await untilChangesAsync(1);
 
-    assert.deepEqual(changes, [{ key: KEY, sequence: 1 }]);
+    await repository.writeAsync("a.txt", "changed\n");
+    own.emit("change", "rename", null);
+    await fireNextAsync(DEBOUNCE);
+    await untilChangesAsync(2);
+
+    assert.deepEqual(changes, [{ key: KEY, sequence: 1 }, { key: KEY, sequence: 2 }]);
   });
 
   test("announces the module's own write at once without reading the status, and holds back the refreshes its changes start while it runs", async () => {
@@ -351,8 +365,8 @@ describe("ChangeMonitor", () => {
     await startedAsync();
     monitor.notifyWriting(OTHER);
     monitor.notifyWritten(OTHER);
-    const original = StatusReader.prototype.readUncountedAsync;
-    const reads = vi.spyOn(StatusReader.prototype, "readUncountedAsync");
+    const original = StatusReader.prototype.checkAsync;
+    const reads = vi.spyOn(StatusReader.prototype, "checkAsync");
     monitor.setVisible(KEY, true);
     const held = await nextWaitAsync(DEBOUNCE);
     monitor.notifyWriting(KEY);
@@ -361,7 +375,7 @@ describe("ChangeMonitor", () => {
     const skipped = reads.mock.calls.length;
     monitor.notifyWritten(KEY);
     const hooked = Promise.withResolvers<void>();
-    reads.mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["readUncountedAsync"]>) {
+    reads.mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["checkAsync"]>) {
       monitor.notifyWriting(KEY);
       try {
         return await original.apply(this, values);
@@ -429,6 +443,519 @@ describe("ChangeMonitor", () => {
     const statuses = supervisor.requests.filter(t => t.arguments.includes("status"));
     assert.equal(statuses.length, 3);
     assert.ok(statuses.every(t => t.arguments.includes("--no-optional-locks")));
+  });
+
+  describe("checking a slow repository", () => {
+    type Check = (this: StatusReader, folders: RepositoryFolders, signal: AbortSignal) => Promise<GitStatus>;
+    const originalCheck: Check = StatusReader.prototype.checkAsync;
+    const checksOf = (check: Check): (() => number) => {
+      const spied = vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation(check);
+      return () => spied.mock.calls.length;
+    };
+    const debounces = (): number => waits.filter(t => t.milliseconds === DEBOUNCE).length;
+
+    test("pauses three times as long as the last check took, a minute at most, and checks at once when it shows again", async () => {
+      pauses = new Set([30_000, 60_000]);
+      let took = 10_000;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        const status = await originalCheck.apply(this, values);
+        now += took;
+        return status;
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      await repository.writeAsync("a.txt", "changed once\n");
+      await fireNextAsync(POLL);
+      const pause = await nextWaitAsync(30_000);
+      await fireNextAsync(POLL);
+      const during = checks();
+      took = 40_000;
+      pause.fire();
+      await untilChangesAsync(2);
+      await repository.writeAsync("a.txt", "changed twice, longer\n");
+      await fireNextAsync(POLL);
+      const longest = await nextWaitAsync(60_000);
+      monitor.setVisible(KEY, false);
+      monitor.setVisible(KEY, true);
+      await untilChangesAsync(3);
+
+      assert.deepEqual([during, checks(), debounces(), longest.isCleared], [1, 3, 1, true]);
+    });
+
+    test("starts no check while hidden for a change in the git folder, and one when it shows again", async () => {
+      const checks = checksOf(originalCheck);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      monitor.setVisible(KEY, false);
+      const noticed = monitor.markOf(KEY).noticed;
+      const earlier = debounces();
+
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Hidden"]);
+      await vi.waitFor(() => assert.notEqual(monitor.markOf(KEY).noticed, noticed), 10_000);
+      const hidden = [debounces() - earlier, checks()];
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
+
+      assert.deepEqual([hidden, checks()], [[0, 1], 2]);
+    });
+
+    test.each<[string, () => void]>([
+      ["is hidden", () => monitor.setVisible(KEY, false)],
+      ["took too long to read", () => monitor.noteTimedOut(KEY)]
+    ])("runs no check for a pause that ends once the worktree %s", async (_, end) => {
+      const checks = checksOf(originalCheck);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      const pause = await nextWaitAsync(DEBOUNCE);
+      end();
+      pause.fire();
+      // Everything the pause's end starts has started by then.
+      await new Promise<void>(resolve => {
+        setImmediate(resolve);
+      });
+
+      assert.equal(checks(), 0);
+    });
+
+    test("tells nothing after a check that finds what the last one found", async () => {
+      const checks = checksOf(originalCheck);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      await fireNextAsync(POLL);
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(checks(), 2), 10_000);
+      await fireNextAsync(POLL);
+      // The next check's wait starts only once the one before has ended.
+      await nextWaitAsync(DEBOUNCE);
+
+      assert.deepEqual([checks(), changes.length], [2, 1]);
+    });
+
+    test("stops checking once git takes too long, saying so once, until a read ends in time, the module writes or it shows again", async () => {
+      let isSlow = true;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        if (isSlow)
+          throw new ProgramTimedOutException("git", 30_000);
+        return await originalCheck.apply(this, values);
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilLinesAsync(1);
+      monitor.noteTimedOut(KEY);
+      monitor.noteTimedOut(OTHER);
+      await fireNextAsync(POLL);
+      await fireNextAsync(POLL);
+      const whileStopped = [debounces(), checks(), [...stopped], [...lines]];
+
+      monitor.setVisible(KEY, false);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilLinesAsync(2);
+      isSlow = false;
+      const mark = monitor.markOf(KEY);
+      now += 1;
+      monitor.remember(KEY, mark, await new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none).readUncountedAsync(folders()));
+      now += 1;
+      await fireNextAsync(POLL);
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(checks(), 3), 10_000);
+      monitor.noteTimedOut(KEY);
+      monitor.notifyWriting(KEY);
+      monitor.notifyWritten(KEY);
+      await fireNextAsync(POLL);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(3);
+
+      const line = `Stopped checking the worktree at ${repository.folder} for changes, as git took too long to read its status.`;
+      assert.deepEqual([whileStopped, checks(), stopped, lines], [[1, 1, [KEY], [line]], 4, [KEY, KEY, KEY], [line, line, line]]);
+    });
+
+    test("checks again after a check gave way to a person's read, by that read when nothing changed since it began", async () => {
+      const checks = checksOf(async () => {
+        throw new RunYieldedException();
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const again = await nextWaitAsync(DEBOUNCE);
+      now += 1;
+      const mark = monitor.markOf(KEY);
+      const read = await new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none).readUncountedAsync(folders());
+      monitor.remember(KEY, mark, read);
+      again.fire();
+      await untilChangesAsync(1);
+
+      assert.deepEqual([checks(), monitor.recentOf(KEY) === read, lines], [1, true, []]);
+    });
+
+    const settleAsync = (): Promise<void> => new Promise<void>(resolve => {
+      setImmediate(resolve);
+    });
+    const readUncountedAsync = (): Promise<GitStatus> => new StatusReader(new ProgramRunner(supervisor.context), AppDatabases.none).readUncountedAsync(folders());
+    const showAsync = async (): Promise<void> => {
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+    };
+
+    test.each<[string, boolean]>([["ends in time", false], ["takes too long", true]])("starts no check while the read it gave way to runs, nor after one that %s", async (_, isLate) => {
+      const checks = checksOf(async () => {
+        throw new RunYieldedException();
+      });
+      await showAsync();
+      const again = await nextWaitAsync(DEBOUNCE);
+      const status = await readUncountedAsync();
+      now += 1;
+      const held = Promise.withResolvers<void>();
+      const reading = monitor.readAsync(KEY, async () => {
+        const mark = monitor.markOf(KEY);
+        await held.promise;
+        if (isLate)
+          monitor.noteTimedOut(KEY);
+        else
+          monitor.remember(KEY, mark, status);
+      });
+      again.fire();
+      await settleAsync();
+      const during = checks();
+      held.resolve();
+      await reading;
+      await settleAsync();
+
+      assert.deepEqual([during, checks(), changes.length, stopped], [1, 1, isLate ? 0 : 1, isLate ? [KEY] : []]);
+    });
+
+    test.each([
+      ["ends before the check's own pause", false],
+      ["goes on past the check's own pause", true]
+    ])("answers a check by the slow read it gave way to, though the poll came round meanwhile, and rests after it, when the read %s", async (_, isPastPause) => {
+      pauses = new Set([59_999]);
+      let isYielding = true;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        if (isYielding)
+          throw new RunYieldedException();
+        return await originalCheck.apply(this, values);
+      });
+      await showAsync();
+      const again = await nextWaitAsync(DEBOUNCE);
+      isYielding = false;
+      const status = await readUncountedAsync();
+      now += 1;
+      const held = Promise.withResolvers<void>();
+      const reading = monitor.readAsync(KEY, async () => {
+        const mark = monitor.markOf(KEY);
+        await held.promise;
+        monitor.remember(KEY, mark, status);
+      });
+      if (isPastPause)
+        again.fire();
+      for (let i = 0; i < 3; i++) {
+        now += 5_000;
+        await fireNextAsync(POLL);
+      }
+      now += 5_000;
+      held.resolve();
+      await reading;
+      if (!isPastPause) {
+        await fireNextAsync(POLL);
+        again.fire();
+      }
+      await untilChangesAsync(1);
+      const answered = checks();
+      now += 1;
+      await fireNextAsync(POLL);
+      const pause = await nextWaitAsync(59_999);
+      const resting = checks();
+      pause.fire();
+      await vi.waitFor(() => assert.equal(checks(), 2), 10_000);
+
+      assert.deepEqual([answered, resting, changes.length], [1, 1, 1]);
+    });
+
+    test("rests after a view's slow read before the check of a change that came while it ran", async () => {
+      pauses = new Set([60_000]);
+      const checks = checksOf(originalCheck);
+      await showAsync();
+      await untilChangesAsync(1);
+      const status = await readUncountedAsync();
+      const held = Promise.withResolvers<void>();
+      const reading = monitor.readAsync(KEY, async () => {
+        const mark = monitor.markOf(KEY);
+        await held.promise;
+        monitor.remember(KEY, mark, status);
+      });
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Meanwhile"]);
+      await fireNextAsync(DEBOUNCE);
+      await settleAsync();
+      now += 20_000;
+      held.resolve();
+      await reading;
+      const pause = await nextWaitAsync(60_000);
+      const resting = checks();
+      pause.fire();
+      await untilChangesAsync(2);
+
+      assert.deepEqual([resting, checks()], [1, 2]);
+    });
+
+    test.each([
+      ["the check of a change that came while it ran", true, false],
+      ["the check of a change that came right after it", false, true],
+      ["the next poll's check, when nothing changed", false, false]
+    ])("rests after a view's slow read, though the check that gives way to it ends later, before %s", async (_, isChangedMeanwhile, isChangedAfter) => {
+      pauses = new Set([59_999, 60_000]);
+      const yielded = Promise.withResolvers<void>();
+      cleanUps.add(() => yielded.resolve());
+      let isFirst = true;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        if (!isFirst)
+          return await originalCheck.apply(this, values);
+        isFirst = false;
+        await yielded.promise;
+        throw new RunYieldedException();
+      });
+      const changeAsync = async (): Promise<void> => {
+        const { noticed } = monitor.markOf(KEY);
+        await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Meanwhile"]);
+        await vi.waitFor(() => assert.notEqual(monitor.markOf(KEY).noticed, noticed), 10_000);
+      };
+      const status = await readUncountedAsync();
+      await showAsync();
+      await vi.waitFor(() => assert.equal(checks(), 1), 10_000);
+      now += 1;
+      await monitor.readAsync(KEY, async () => {
+        const mark = monitor.markOf(KEY);
+        if (isChangedMeanwhile)
+          await changeAsync();
+        now += 20_000;
+        monitor.remember(KEY, mark, status);
+      });
+      yielded.resolve();
+      if (!isChangedMeanwhile) {
+        const answering = await nextWaitAsync(DEBOUNCE);
+        if (isChangedAfter)
+          await changeAsync();
+        answering.fire();
+      }
+      const isChanged = isChangedMeanwhile || isChangedAfter;
+      if (!isChanged) {
+        await untilChangesAsync(1);
+        now += 1;
+        await fireNextAsync(POLL);
+      }
+      const pause = await nextWaitAsync(isChanged ? 60_000 : 59_999);
+      const resting = checks();
+      pause.fire();
+      await vi.waitFor(() => assert.equal(checks(), 2), 10_000);
+      await untilChangesAsync(1);
+
+      assert.deepEqual([resting, changes.length], [1, 1]);
+    });
+
+    test("answers the reads that follow a write for a second by the first of them, in a worktree whose files aren't watched, until the next write", async () => {
+      await showAsync();
+      await untilChangesAsync(1);
+      const answers: boolean[] = [];
+      const status = await readUncountedAsync();
+      const writeAndRead = (): void => {
+        monitor.notifyWriting(KEY);
+        monitor.notifyWritten(KEY);
+        answers.push(Object.isNull(monitor.recentOf(KEY)));
+        monitor.remember(KEY, monitor.markOf(KEY), status);
+        answers.push(monitor.recentOf(KEY) === status);
+      };
+
+      writeAndRead();
+      writeAndRead();
+      now += Resources.statusReuseMilliseconds + 1;
+      answers.push(Object.isNull(monitor.recentOf(KEY)));
+      monitor.remember(KEY, monitor.markOf(KEY), status);
+      answers.push(Object.isNull(monitor.recentOf(KEY)));
+
+      assert.deepEqual(answers, [true, true, true, true, true, true]);
+    });
+
+    test("ends with its worktrees without waiting for a read that still runs, of a watched worktree or another", async () => {
+      const checks = checksOf(originalCheck);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      const pause = await nextWaitAsync(DEBOUNCE);
+      const held = Promise.withResolvers<string>();
+      const readings = [KEY, OTHER].map(t => monitor.readAsync(t, () => held.promise));
+      pause.fire();
+      await settleAsync();
+      await monitor.disposeAsync();
+      held.resolve("read");
+
+      assert.deepEqual([await Promise.all(readings), checks()], [["read", "read"], 0]);
+    });
+
+    test.each([
+      ["after", true],
+      ["before", false]
+    ])("ends a check once its worktree is hidden, logging nothing, and starts one without a pause when it shows again %s that check ended", async (_, hasEnded) => {
+      const signals: AbortSignal[] = [];
+      const checks = checksOf(async function (this: StatusReader, at, signal) {
+        signals.push(signal);
+        if (signals.length > 1)
+          return await originalCheck.call(this, at, signal);
+        return await new Promise<GitStatus>((_, reject) => {
+          signal.addEventListener("abort", () => {
+            now += 40_000;
+            reject(new Error("The check ended."));
+          });
+        });
+      });
+      await showAsync();
+      await vi.waitFor(() => assert.equal(checks(), 1), 10_000);
+      monitor.setVisible(KEY, false);
+      if (hasEnded)
+        await settleAsync();
+      const hidden = [signals[0]?.aborted, checks(), changes.length];
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      assert.deepEqual([hidden, checks(), signals[1]?.aborted, lines], [[true, 1, 0], 2, false, []]);
+    });
+
+    test.each<[string, () => Promise<void>]>([
+      ["a read", async () => {
+        const mark = monitor.markOf(KEY);
+        monitor.remember(KEY, mark, await readUncountedAsync());
+      }],
+      ["a check", async () => {
+        now += 1;
+        monitor.setVisible(KEY, false);
+        monitor.setVisible(KEY, true);
+        await fireNextAsync(DEBOUNCE);
+      }]
+    ])("tells once that %s ended in time after git took too long, though it found what was shown before, with the status it found", async (_, recoverAsync) => {
+      await showAsync();
+      await untilChangesAsync(1);
+      now += 2_000;
+      monitor.noteTimedOut(KEY);
+      const old = monitor.recentOf(KEY);
+      await recoverAsync();
+      await untilChangesAsync(2);
+      const found = monitor.recentOf(KEY);
+      monitor.remember(KEY, monitor.markOf(KEY), await readUncountedAsync());
+
+      assert.deepEqual([old, found instanceof GitStatus, changes.length], [null, true, 2]);
+    });
+
+    test("tells a write after git took too long once, not again for the read that write starts", async () => {
+      await showAsync();
+      await untilChangesAsync(1);
+      monitor.noteTimedOut(KEY);
+      const before = monitor.markOf(KEY);
+      const during = await readUncountedAsync();
+      monitor.notifyWriting(KEY);
+      monitor.remember(KEY, before, during);
+      const writing = changes.length;
+      monitor.notifyWritten(KEY);
+      monitor.remember(KEY, before, during);
+      monitor.remember(KEY, monitor.markOf(KEY), await readUncountedAsync());
+
+      assert.deepEqual([writing, changes.length], [1, 2]);
+    });
+
+    test("answers the read of a shown status's line counts with that status, in a worktree whose files aren't watched, for as long as reading it took", async () => {
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.notifyWriting(KEY);
+      monitor.notifyWritten(KEY);
+      const unread = monitor.shownOf(KEY);
+      const status = await readUncountedAsync();
+      const mark = monitor.markOf(KEY);
+      now += 20_000;
+      monitor.remember(KEY, mark, status);
+      const other = monitor.recentOf(KEY);
+      now += 20_000;
+      const later = monitor.recentOf(KEY);
+      const kept = monitor.shownOf(KEY);
+      now += 1;
+      const old = monitor.shownOf(KEY);
+      now -= 20_001;
+      monitor.notifyWriting(KEY);
+      const writing = monitor.shownOf(KEY);
+      monitor.notifyWritten(KEY);
+
+      assert.deepEqual([unread, other === status, later, kept === status, old, writing, monitor.shownOf(KEY), monitor.shownOf(OTHER)], [null, true, null, true, null, null, null, null]);
+    });
+
+    test("answers the read of a shown status's line counts with that status for a second once the watch noticed a change", async () => {
+      await showAsync();
+      await untilChangesAsync(1);
+      now += 2_000;
+      const mark = monitor.markOf(KEY);
+      const status = await readUncountedAsync();
+      now += 20_000;
+      monitor.remember(KEY, mark, status);
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Meanwhile"]);
+      await vi.waitFor(() => assert.notEqual(monitor.markOf(KEY).noticed, mark.noticed), 10_000);
+      now += 1_000;
+      const lasting = monitor.shownOf(KEY);
+      now += 1;
+
+      assert.deepEqual([lasting === status, monitor.shownOf(KEY)], [true, null]);
+    });
+
+    test("answers the read of a shown status's line counts with the one a changed event was sent for, not with an earlier read's", async () => {
+      await showAsync();
+      await untilChangesAsync(1);
+      const status = await readUncountedAsync();
+      monitor.remember(KEY, monitor.markOf(KEY), status);
+      await repository.writeAsync("a.txt", "changed\n");
+      now += 1;
+      await fireNextAsync(POLL);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(2);
+
+      const shown = monitor.shownOf(KEY);
+
+      assert.deepEqual([shown === monitor.recentOf(KEY), shown?.entries.map(t => t.path)], [true, ["a.txt"]]);
+    });
+
+    test("answers the reads a changed event starts with the status it was sent for, for a second and until a write", async () => {
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      const unread = monitor.recentOf(KEY);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      const told = monitor.recentOf(KEY);
+      now += 1_000;
+      const lasting = monitor.recentOf(KEY);
+      now += 1;
+      const old = monitor.recentOf(KEY);
+      now -= 1;
+      monitor.notifyWriting(KEY);
+      const writing = monitor.recentOf(KEY);
+      monitor.notifyWritten(KEY);
+
+      assert.ok(told instanceof GitStatus);
+      assert.deepEqual([unread, lasting === told, old, writing, monitor.recentOf(KEY), monitor.recentOf(OTHER)], [null, true, null, null, null, null]);
+    });
   });
 
   test("forgets an unwatched worktree and ends its waits", async () => {
@@ -542,12 +1069,15 @@ describe("ChangeMonitor", () => {
 
     const start = await startedAsync();
     const left = await cookiesAsync();
+    monitor.setVisible(KEY, true);
+    await fireNextAsync(DEBOUNCE);
+    await untilChangesAsync(1);
     await repository.writeAsync("a.txt", "changed right after the start");
     await repository.runGitAsync(["commit", "--quiet", "-am", "Changed"]);
     await fireNextAsync(DEBOUNCE);
-    await untilChangesAsync(1);
+    await untilChangesAsync(2);
 
-    assert.deepEqual([start, heard.sort(), left, changes, lines], [WatchStart.Seen, ["branches", "git folder"], [[], []], [{ key: KEY, sequence: 1 }], []]);
+    assert.deepEqual([start, heard.sort(), left, changes, lines], [WatchStart.Seen, ["branches", "git folder"], [[], []], [{ key: KEY, sequence: 1 }, { key: KEY, sequence: 2 }], []]);
   });
 
   test("counts a watch whose cookie it never hears as started at the poll's first tick and logs the folder, leaving the live cookie out of git's status and another watch's cleanup", async () => {
@@ -1081,6 +1611,8 @@ describe("ChangeMonitor", () => {
       monitor.remember(KEY, mark, read);
       return read;
     };
+    // The pause the monitor makes after such a read.
+    const READ_PAUSE = (Resources.eventDeliveryMilliseconds + 1) * Resources.changePauseFactor;
     const noticedAsync = (from: number): Promise<void> => boundedAsync(() => monitor.markOf(KEY).noticed !== from, "The watch noticed no change.");
     // Keeps the file each vouch writes at the click from the disk, so its event never comes unless a test sends it, and holds the wait for
     // it; answers their names.
@@ -1111,6 +1643,71 @@ describe("ChangeMonitor", () => {
       answers.push(await monitor.vouchAsync(KEY, quick.fingerprint));
 
       assert.deepEqual(answers.map(t => t === status || t === quick), [true, false, false, true, false, false]);
+    });
+
+    test("waits ten times as long as the last check took between the checks of a watched worktree nothing changes in, a minute at least", async () => {
+      pauses = new Set([60_000, 75_000, 250_000]);
+      const original = StatusReader.prototype.checkAsync;
+      vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["checkAsync"]>) {
+        const status = await original.apply(this, values);
+        now += 25_000;
+        return status;
+      });
+      await shownAsync();
+
+      (await nextWaitAsync(60_000)).fire();
+      const next = await nextWaitAsync(250_000);
+
+      assert.equal(next.isCleared, false);
+    });
+
+    test("answers a read with one that took long for as long as it took, until the watch notices a change", async () => {
+      await shownAsync();
+      now += 60_000;
+      const status = await rememberAsync(undefined, 20_000);
+      now += 20_000;
+      const kept = monitor.recentOf(KEY);
+      now += 1;
+      const old = monitor.recentOf(KEY);
+      now -= 1;
+      const { noticed } = monitor.markOf(KEY);
+      await repository.writeAsync("a.txt", "changed\n");
+      await noticedAsync(noticed);
+
+      assert.deepEqual([kept === status, old, monitor.recentOf(KEY)], [true, null, null]);
+    });
+
+    test("answers a read with the status a slow check told for a second only, once the watch noticed a change since", async () => {
+      const original = StatusReader.prototype.checkAsync;
+      vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["checkAsync"]>) {
+        const status = await original.apply(this, values);
+        now += 20_000;
+        return status;
+      });
+      await shownAsync();
+      now += 1_000;
+      const { noticed } = monitor.markOf(KEY);
+      await repository.writeAsync("a.txt", "changed\n");
+      await noticedAsync(noticed);
+      const lasting = monitor.recentOf(KEY);
+      now += 1;
+
+      assert.deepEqual([lasting instanceof GitStatus, monitor.recentOf(KEY)], [true, null]);
+    });
+
+    test("checks a worktree whose whole tree is still watched each minute after it was hidden, and one whose watch failed every few seconds", async () => {
+      pauses = new Set([60_000]);
+      const tree = await shownAsync();
+      const showAgain = (): number[] => {
+        const from = waits.length;
+        monitor.setVisible(KEY, false);
+        monitor.setVisible(KEY, true);
+        return waits.slice(from).map(t => t.milliseconds).filter(t => t !== DEBOUNCE);
+      };
+      const watched = showAgain();
+      tree.emit("error", new Error("The watch failed."));
+
+      assert.deepEqual([watched, showAgain()], [[60_000], [POLL]]);
     });
 
     test("hears a commit, vouches for a status and stops at a change on macOS without one of Node's watches", async context => {
@@ -1280,6 +1877,7 @@ describe("ChangeMonitor", () => {
     });
 
     test("vouches for nothing after a write, after a change event without a file name, or while the folder is hidden", async () => {
+      pauses = new Set([READ_PAUSE]);
       const tree = await shownAsync();
       const status = await rememberAsync();
       const answers: (GitStatus | null)[] = [await monitor.vouchAsync(KEY, status.fingerprint)];
@@ -1290,7 +1888,7 @@ describe("ChangeMonitor", () => {
       answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
       tree.emit("change", "rename", null);
       answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
-      await fireNextAsync(DEBOUNCE);
+      await fireNextAsync(READ_PAUSE);
       await quietAsync();
       await rememberAsync(status);
       answers.push(await monitor.vouchAsync(KEY, status.fingerprint));
@@ -1301,8 +1899,10 @@ describe("ChangeMonitor", () => {
     });
 
     test("vouches for nothing while an ignore check or a refresh it started is still running", async () => {
+      pauses = new Set([READ_PAUSE]);
       const tree = await shownAsync();
       const checks = Promise.withResolvers<boolean>();
+      cleanUps.add(() => checks.resolve(false));
       const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync").mockReturnValueOnce(checks.promise);
       tree.emit("change", "change", "a.txt");
       await boundedAsync(() => checking.mock.calls.length > 0, "The watch started no ignore check.");
@@ -1312,13 +1912,14 @@ describe("ChangeMonitor", () => {
       await sleepAsync(0);
       const checked = await monitor.vouchAsync(KEY, status.fingerprint);
       const refreshes = Promise.withResolvers<void>();
-      const original = StatusReader.prototype.readUncountedAsync;
-      const reading = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockImplementationOnce(async function (this: StatusReader, ...values) {
+      cleanUps.add(() => refreshes.resolve());
+      const original = StatusReader.prototype.checkAsync;
+      const reading = vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementationOnce(async function (this: StatusReader, ...values) {
         await refreshes.promise;
         return await original.apply(this, values);
       });
       tree.emit("change", "rename", null);
-      await fireNextAsync(DEBOUNCE);
+      await fireNextAsync(READ_PAUSE);
       await boundedAsync(() => reading.mock.calls.length > 0, "The refresh read no status.");
       const again = await rememberAsync();
       const whileRefreshing = await monitor.vouchAsync(KEY, again.fingerprint);
@@ -1436,17 +2037,21 @@ describe("ChangeMonitor", () => {
       assert.ok(!Object.isUndefined(own) && !Object.isUndefined(branches) && !Object.isUndefined(packed));
       const debounces = (): number => waits.filter(t => t.milliseconds === DEBOUNCE).length;
 
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      await repository.writeAsync("a.txt", "changed\n");
       branches.onStarted();
       packed.onStarted();
       await fireNextAsync(DEBOUNCE);
-      await untilChangesAsync(1);
+      await untilChangesAsync(2);
       const together = debounces();
       await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Before the watch ran"]);
       own.onStarted();
       await fireNextAsync(DEBOUNCE);
-      await untilChangesAsync(2);
+      await untilChangesAsync(3);
 
-      assert.deepEqual([together, debounces(), monitor.markOf(KEY).noticed, changes.length], [1, 2, 3, 2]);
+      assert.deepEqual([together, debounces(), monitor.markOf(KEY).noticed, changes.length], [2, 3, 3, 3]);
     });
 
     test("asks git again what it ignores after an event without a name, in the git folder and in the tree", async () => {

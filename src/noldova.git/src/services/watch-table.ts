@@ -14,6 +14,7 @@ import { PendingWatch } from "../models/pending-watch.ts";
 export class WatchTable {
   private readonly repositories: Map<string, Map<string, ClientWatch>> = new Map();
   private readonly pending: Set<PendingWatch> = new Set();
+  private readonly hidden: Set<string> = new Set();
 
   public begin(connection: number, window: number | null, folder: string): PendingWatch {
     const watch = new PendingWatch(connection, window, folder);
@@ -35,6 +36,19 @@ export class WatchTable {
     else
       counted.count += 1;
     return isNew;
+  }
+
+  public setVisible(connection: number, window: number | null, isVisible: boolean): void {
+    const key = WatchTable.windowOf(connection, window);
+    if (isVisible)
+      this.hidden.delete(key);
+    else
+      this.hidden.add(key);
+  }
+
+  // Each watched repository, and whether a window that watches it shows.
+  public shown(): ReadonlyMap<string, boolean> {
+    return new Map([...this.repositories].map(([top, clients]) => [top, [...clients.values()].some(t => !this.hidden.has(WatchTable.windowOf(t.connection, t.window)))]));
   }
 
   public drop(top: string): void {
@@ -63,6 +77,9 @@ export class WatchTable {
   }
 
   public removeClient(connection: number, window: number | null): string[] {
+    for (const key of [...this.hidden])
+      if (Object.isNull(window) ? key.startsWith(WatchTable.connectionOf(connection)) : key === WatchTable.windowOf(connection, window))
+        this.hidden.delete(key);
     for (const watch of this.pending)
       if (WatchTable.isOf(watch, connection, window))
         watch.isCancelled = true;
@@ -90,6 +107,14 @@ export class WatchTable {
 
   private static isOf(watch: IWatchOwner, connection: number, window: number | null): boolean {
     return watch.connection === connection && (Object.isNull(window) || watch.window === window);
+  }
+
+  private static connectionOf(connection: number): string {
+    return `${connection}:`;
+  }
+
+  private static windowOf(connection: number, window: number | null): string {
+    return `${WatchTable.connectionOf(connection)}${String(window)}`;
   }
 
   private static keyOf(connection: number, window: number | null, folder: string): string {

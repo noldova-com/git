@@ -35,6 +35,7 @@ import { GitStatusFollower } from "./git-status-follower.ts";
 import { GitViewCommands } from "./git-view-commands.ts";
 import { GitViewOptions } from "./git-view-options.ts";
 import { GitWindowContext } from "./git-window-context.ts";
+import { GitWindowVisibility } from "./git-window-visibility.ts";
 import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
 import { GitWorkspaces } from "./git-workspaces.ts";
@@ -45,6 +46,7 @@ export class GitWindowPart implements IWindowPart {
   private withdrawGravatars: (() => void) | null = null;
   private withdrawStatusBar: (() => void) | null = null;
   private unfollowStatus: (() => void) | null = null;
+  private unfollowVisibility: (() => void) | null = null;
   private withdrawDetailViews: (() => void) | null = null;
   private unfollowAccounts: (() => void) | null = null;
   private withdrawUndo: (() => void) | null = null;
@@ -180,6 +182,7 @@ export class GitWindowPart implements IWindowPart {
       context.registerStatusBarItem(new StatusBarItemContribution(Resources.fetchedItemName, StatusBarSide.Left, GitStatusBar.fetchedStateOf(null, null, new Date(), context.timeFormats))),
       context.registerStatusBarItem(new StatusBarItemContribution(Resources.commandItemName, StatusBarSide.Right, GitStatusBar.commandStateOf(null, null))));
     this.unfollowStatus = GitStatusFollower.follow(context);
+    this.unfollowVisibility = GitWindowVisibility.follow(context);
     this.withdrawUndo = GitLastWriteUndo.provide(context);
   }
 
@@ -192,6 +195,8 @@ export class GitWindowPart implements IWindowPart {
     this.withdrawGravatars = null;
     this.unfollowStatus?.();
     this.unfollowStatus = null;
+    this.unfollowVisibility?.();
+    this.unfollowVisibility = null;
     this.withdrawStatusBar?.();
     this.withdrawStatusBar = null;
     this.withdrawDetailViews?.();
