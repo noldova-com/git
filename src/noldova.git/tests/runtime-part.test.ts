@@ -598,15 +598,18 @@ describe("RuntimePart", () => {
     const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
     onTestFinished(() => check.mockRestore());
     await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
-    const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockRejectedValue(new ProgramTimedOutException("git", 30_000));
+    const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockRejectedValue(new Error("broken"));
     onTestFinished(() => read.mockRestore());
+    const stopped = (): unknown[] => supervisor.published.filter(t => t[0] === GitNames.statusStoppedEvent);
 
+    // The other failure comes first, since a watch that has stopped tells no second stop.
+    await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2));
+    assert.deepEqual(stopped(), []);
+
+    read.mockRejectedValue(new ProgramTimedOutException("git", 30_000));
     await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2), (error: unknown) =>
       error instanceof MethodFailureException && error.failure.details?.["code"] === FailureCode.TimedOut);
-    read.mockRejectedValue(new Error("broken"));
-    await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2));
-
-    assert.deepEqual(supervisor.published.filter(t => t[0] === GitNames.statusStoppedEvent), [[GitNames.statusStoppedEvent, 1, 2, { folder: repository.folder }]]);
+    assert.deepEqual(stopped(), [[GitNames.statusStoppedEvent, 1, 2, { folder: repository.folder }]]);
     await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
   });
 
