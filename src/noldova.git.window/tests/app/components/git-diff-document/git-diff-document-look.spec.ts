@@ -49,7 +49,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     element.style.height = "20rem";
     document.body.append(element);
     fixture.autoDetectChanges();
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0 && !Object.isNull(element.querySelector(".count")));
     if (changed) {
       const editor: DebugElement = fixture.debugElement.query(By.directive(DiffEditorComponent));
       await Wait.until(() => !Object.isNull(fixture.debugElement.injector.get(GitViewStateService).status()));
@@ -101,6 +101,19 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("paints no background but the changed lines' own, so the view's color shows behind the diff, solid or see-through, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false);
+    const colorsOf = (selector: string): readonly string[] => [...element.querySelectorAll(selector)].map(t => getComputedStyle(t).backgroundColor);
+    const clear: string = "rgba(0, 0, 0, 0)";
+    const areas: readonly string[] = [".head", ".stage", ".diff", ".nol-diff-editor-header", ".nol-diff-editor-pane", ".nol-code-editor-line-number:not(.nol-code-editor-row-spacer)"];
+
+    expect(areas.map(t => [t, [...new Set(colorsOf(t))]])).toEqual(areas.map(t => [t, [clear]]));
+    expect(getComputedStyle(element).backgroundColor).toBe(clear);
+    expect(new Set(colorsOf(".nol-code-editor-row > .nol-code-editor-paint")).size).toBe(2);
+    expect(colorsOf(".nol-code-editor-row > .nol-code-editor-paint")).not.toContain(clear);
+  });
+
   it.each(AppearanceFixture.modes)("draws the path's folders muted and the file's name in the strong text color, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
@@ -125,7 +138,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
-    await Wait.until(() => !Object.isNull(element.querySelector(".count")) && !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
     const current: HTMLElement | undefined = labels.at(-1);
