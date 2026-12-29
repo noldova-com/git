@@ -194,6 +194,8 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.window/tests/app/components/git-history/git-history.component.spec.ts` | 1.7 s | 45 specs render the history in a browser, draw its graph, read its pages and show the commit a click or the arrow keys choose. |
 | `src/noldova.git/tests/tools/tool-text.test.ts` | 1.5 s | 3 tests cut long reads to the agent's limit, item by item. |
 | `src/noldova.git/tests/services/file-texts.reader.test.ts` | 1.5 s | 7 tests read the real index's texts against the worktree's files, with line-ending conversion, folder links and large files. |
+| `src/noldova.git/tests/services/hooks.reader.test.ts` | 1.8 s | 17 tests read the hooks real git runs, from the hooks folder and the configuration. |
+| `src/noldova.git/tests/services/blob.reader.test.ts` | 1.2 s | 1 test reads a missing blob with real git under each setting that names a partial clone, and each spelling of false. |
 | `src/noldova.git.window/tests/app/components/git-file-group/git-file-group-focus.spec.ts` | 2.2 s | 9 specs focus the file rows in a browser by mouse, script and keyboard, in forced colours too. |
 | `src/noldova.git.window/tests/app/components/git-pull-request-files/git-pull-request-files-look.spec.ts` | 1.4 s | 5 look tests draw a pull request's folder, file and conflict rows in both modes, and a deep file's row at the narrowest dock. |
 | `src/noldova.git.window/tests/app/components/git-commit-detail/git-commit-detail.component.spec.ts` | 1.4 s | 37 specs render a commit's details in a browser, its message, files, parents and their diffs. |
