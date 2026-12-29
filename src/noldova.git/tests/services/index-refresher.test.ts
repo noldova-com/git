@@ -191,6 +191,35 @@ describe("IndexRefresher", () => {
     assert.deepEqual([await refreshAsync(), (await readdir(repository.folder)).filter(t => t.endsWith("ran"))], [true, []]);
   });
 
+  // A clean filter of the repository's configuration that leaves a file in the git folder, for two files git has to read: one changed at the same size, one with another time.
+  const filterAsync = async (): Promise<() => Promise<boolean>> => {
+    await repository.writeAsync("b.txt", "b\n");
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.writeAsync("b.txt", "c\n");
+    await Promise.all([touchAsync(), touchAsync("b.txt")]);
+    await repository.runGitAsync(["config", "filter.own.clean", "echo ran > .git/filter-ran; cat"]);
+    await mkdir(inGit("info"), { recursive: true });
+    await writeFile(inGit("info/attributes"), "*.txt filter=own\n");
+    return async () => (await readdir(repository.gitFolder)).includes("filter-ran");
+  };
+
+  test("refreshes with the repository's own filters off", async () => {
+    const hasRunAsync = await filterAsync();
+
+    assert.deepEqual([await refreshAsync(), await hasRunAsync()], [true, false]);
+  });
+
+  test("reads the status and its line counts from the copy with the repository's own filters off", async () => {
+    const hasRunAsync = await filterAsync();
+    await refreshAsync();
+    const runs = runsOf();
+    const { entries } = await new StatusReader(runner, AppDatabases.none).readAsync(folders());
+
+    assert.deepEqual(entries.map(t => [t.path, t.worktreeCounts?.toJson()]), [["b.txt", { added: 1, removed: 1 }]]);
+    assert.deepEqual([runs.filter(t => !Object.isNull(t.indexFile)).map(t => t.arguments.find(u => u === "status" || u === "diff")), await hasRunAsync()],
+      [["status", "diff", "diff"], false]);
+  });
+
   test("still shows a file that changed to the same size in the moment its index was written", async () => {
     const moment = 1_500_000_000.5;
     // Only the size and the time to the second tell a file apart, as on a disk that keeps no more.
