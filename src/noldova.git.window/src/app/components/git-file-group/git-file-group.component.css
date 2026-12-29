@@ -8,6 +8,7 @@
 
 :host {
   --git-row-outset: 0.5rem;
+  --git-name-room: 1.5rem;
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -190,11 +191,11 @@ nol-git-file-layout-button {
   }
 }
 
-/* A row indents by its depth only as far as leaves room for its badge, its own counts or conflict and its letter, so they stay in the row, and a row with
-   less to show keeps more of its indent. They are measured in the row's own digits, since fonts differ: their text is smaller than
+/* A row indents by its depth only as far as leaves room for its badge, the start of its name and its own counts or conflict and its letter, or its actions where
+   they are wider, so they stay in the row, no action covers the badge or the name, and a row with less to show keeps more of its indent. They are measured in the row's own digits, since fonts differ: their text is smaller than
    the row's, so a character takes a little less than one, and a sign, which can be wider, a little more. */
 .name {
-  --git-row-room: calc(2 * var(--nol-icon) + 2 * var(--nol-space-2) + var(--git-detail-room, 0px));
+  --git-row-room: calc(var(--nol-icon) + var(--nol-space-2) + var(--git-name-room) + max(var(--nol-icon) + var(--nol-space-2) + var(--git-detail-room, 0px), var(--git-strip)));
 }
 
 .name:has(> :is(.counts, .kind)) {
@@ -209,9 +210,14 @@ nol-git-file-layout-button {
   --git-sign-room: calc(2.4ch + var(--nol-count-gap));
 }
 
-/* A folder's row has its two icons, the gaps after them and its end. */
+/* A folder's row has its two icons, the gaps after them, the start of its name and its end, where its actions show. */
 .folder {
-  --git-row-room: calc(2 * var(--nol-icon) + 2 * 0.375rem + 0.25rem);
+  --git-folder-end: 0.25rem;
+  --git-row-room: calc(2 * var(--nol-icon) + 2 * 0.375rem + var(--git-name-room) + var(--git-folder-end));
+}
+
+.folder-row:has(> .actions) > .folder {
+  --git-folder-end: var(--git-strip);
 }
 
 :is(.name, .folder) {
@@ -241,7 +247,7 @@ nol-git-file-layout-button {
   box-sizing: border-box;
   min-width: 0;
   height: var(--nol-row-height);
-  padding: 0 0.25rem 0 var(--git-row-start);
+  padding: 0 var(--git-folder-end) 0 var(--git-row-start);
   border: 0;
   border-radius: var(--nol-row-radius);
   background: none;
@@ -281,13 +287,8 @@ nol-git-file-layout-button {
   }
 }
 
-/* The actions show on the place of the counts and the letter, which is at least as wide as they are, so the name never moves and nothing covers it. The place
-   narrows to what the counts and the letter need where the row has no more of its name to give. */
-.folder-row:has(> .actions) > .folder {
-  padding-inline-end: var(--git-strip);
-}
-
-/* While a row shows its actions, its counts and letter are hidden whole, never cut; a screen reader still reads them. */
+/* The actions show on the place of the counts and the letter, which is at least as wide as they are, so the name never moves and nothing covers it. While a row
+   shows its actions, its counts and letter are hidden whole, never cut; a screen reader still reads them. */
 :is(.file, .folder-row):is(:hover, :focus-within, .open):has(> .actions):not(:not(:hover, .open):has(> :is(.name, .folder):focus:not(:focus-visible)))
   > .name > :is(.counts, .state) {
   clip-path: inset(50%);

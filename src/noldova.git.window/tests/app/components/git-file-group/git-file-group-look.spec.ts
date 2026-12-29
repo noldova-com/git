@@ -159,15 +159,16 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
   });
 
-  it.each(["var(--nol-dock-min-size)", "17.5rem", "25rem"])("moves no name, badge, count or conflict in a row under the pointer or with the keyboard focus, and "
-    + "lays its buttons on none of the name or conflict, with long and short names in a dock %s wide", async width => {
+  it.each(["var(--nol-dock-min-size)", "17.5rem", "25rem"])("moves nothing in a row under the pointer or with the keyboard focus, keeps a conflict's text "
+    + "shown and room for every name, and lays its buttons on no icon, name or conflict, in a dock %s wide", async width => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     const long: string = "docs/a-folder-whose-name-runs-on-past-where-the-row-actions-begin/a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
     const changed = (path: string, counts: LineCounts | null, staged: FileState = FileState.Unmodified): StatusEntry =>
       GitFixtures.entry(path, staged, FileState.Modified, counts);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
-      "git.status": GitFixtures.status([changed(long, new LineCounts(2, 2), FileState.Modified), changed("docs/b.ts", new LineCounts(1284, 367), FileState.Modified),
+      "git.status": GitFixtures.status([...DeepRows.paths.map(t => changed(t, new LineCounts(3, 1))),
+        changed(long, new LineCounts(2, 2), FileState.Modified), changed("docs/b.ts", new LineCounts(1284, 367), FileState.Modified),
         changed("module", null), GitFixtures.entry("c.ts", FileState.Unmodified, FileState.Untracked, new LineCounts(8, 0)),
         GitFixtures.entry("d.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem)]).toJson()
     });
@@ -181,8 +182,14 @@ describe("GitFileGroupComponent in the kit's look", () => {
       .filter(t => Object.isNull(t.closest(".actions"))).map(t => t.getBoundingClientRect()).map(t => [t.left, t.top, t.right, t.bottom]);
     const covered = (row: HTMLElement): readonly string[] => {
       const start: number = Math.min(...[...row.querySelectorAll(".actions button")].map(t => t.getBoundingClientRect().left));
-      return [...row.querySelectorAll(".path, .kind")].filter(t => t.getBoundingClientRect().width > 0 && t.getBoundingClientRect().right > start).map(t => t.className);
+      return [...row.querySelectorAll("nol-file-badge, .folder > .material-symbols-rounded, .path, .kind")].map(t => [t.className, t.getBoundingClientRect()] as const)
+        .filter(([, t]) => t.width > 0 && t.right > start).map(([t]) => t);
     };
+    const nameless = (): readonly string[] => rows.filter(t => Object.isNull(t.querySelector(".kind")) && GitFileRows.partOf(t, ".path").getBoundingClientRect().width < 8)
+      .map(t => t.textContent ?? "");
+    const conflict: HTMLElement = GitFileRows.partOf(view.element, ".kind");
+    const clips: string[] = [getComputedStyle(conflict).clipPath];
+    const squeezed: readonly string[] = nameless();
     const pointed: unknown[] = [];
     const focused: unknown[] = [];
     const buttons: number[] = [];
@@ -195,6 +202,8 @@ describe("GitFileGroupComponent in the kit's look", () => {
       buttons.push(GitFileRows.actionsShownOf(row) ? row.querySelectorAll(".actions button").length : 0);
       pointed.push([row.getBoundingClientRect().top === top, places(row).toString() === before.toString()]);
       faults.push(...covered(row));
+      if (row.contains(conflict))
+        clips.push(getComputedStyle(conflict).clipPath);
     }
     await view.leavePointerAsync();
     await userEvent.keyboard("{Shift}");
@@ -202,9 +211,14 @@ describe("GitFileGroupComponent in the kit's look", () => {
       const before: readonly (readonly number[])[] = places(row);
       row.querySelector<HTMLElement>(".name, .folder")?.focus({ preventScroll: true });
       focused.push([GitFileRows.actionsShownOf(row), places(row).toString() === before.toString()]);
+      faults.push(...covered(row));
+      if (row.contains(conflict))
+        clips.push(getComputedStyle(conflict).clipPath);
     }
 
-    expect(rows).toHaveLength(11);
+    expect(clips).toEqual(["none", "none", "none"]);
+    expect(squeezed).toEqual([]);
+    expect(rows).toHaveLength(21);
     expect(new Set(buttons)).toEqual(new Set([1, 2, 3]));
     expect(pointed).toEqual(rows.map(() => [true, true]));
     expect(focused).toEqual(rows.map(() => [true, true]));
@@ -251,8 +265,8 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([pointed, starts.every((t, i) => i === 0 || t <= (starts[i - 1] ?? 0))]).toEqual([starts, true]);
   });
 
-  it.each(AppearanceFixture.modes)("keeps the whole indent of the rows that fit with it at the narrowest dock, beside a deep file whose long counts take its "
-    + "indent, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("keeps the indent of the rows as far as their names and buttons fit with it at the narrowest dock, beside a deep "
+    + "file whose long counts take its indent, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const small: LineCounts = new LineCounts(3, 1);
     const changed = (path: string, counts: LineCounts | null): StatusEntry => GitFixtures.entry(path, FileState.Unmodified, FileState.Modified, counts);
@@ -272,8 +286,8 @@ describe("GitFileGroupComponent in the kit's look", () => {
     const folders: readonly number[] = view.all(".folder").map(t => view.rem(parseFloat(getComputedStyle(t).paddingInlineStart)));
     await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-mixed-${mode}.png` });
 
-    expect(starts.slice(3)).toEqual([3.25, 3.25, 1.875, 1.875, 0.5]);
-    expect(folders).toEqual([0.5, 1.875, 3.25, 4.625, 6]);
+    expect(starts.slice(3)).toEqual([0.875, 0.875, 0.875, 0.875, 0.5]);
+    expect(folders).toEqual([0.5, 1.5, 1.5, 1.5, 1.5]);
     expect([(starts[0] ?? Number.NaN) < 1.875, files.flatMap(t => DeepRows.cutOf(t, ".counts, .state"))]).toEqual([true, []]);
   });
 
