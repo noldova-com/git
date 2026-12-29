@@ -9,5 +9,5 @@
 import type { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 export interface IGitHubRepositoryEvents {
-  readAsync(host: string, path: string, kind: RepositoryEventKind, since: number | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
+  readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
 }

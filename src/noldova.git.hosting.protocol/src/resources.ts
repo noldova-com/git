@@ -96,8 +96,12 @@ export class Resources {
   public static readonly hasMoreExpected: string = "more only after 20 pull requests";
   public static readonly maximumPullRequestHeads: number = 100;
   public static readonly maximumRepositoryEvents: number = 100;
-  public static readonly repositoryEventsExpected: string = "at most 100 events, and none without the time they reach";
-  public static readonly untilExpected: string = "a time once the repository was read, and null while signed out or without the repository";
+  public static readonly repositoryEventsExpected: string = "at most 100 events, and none without the place they reach";
+  public static readonly untilExpected: string = "a place once the repository was read, and null while signed out or without the repository";
+  public static readonly maximumUntilLength: number = 100_000;
+  public static readonly untilTextExpected: string = "a text of at most 100,000 characters";
+  public static readonly restartedExpected: string = "a new place without events";
+  public static readonly isRestartedField: string = "isRestarted";
   public static readonly untilField: string = "until";
   public static readonly isPullRequestField: string = "isPullRequest";
   public static readonly happenedAtField: string = "happenedAt";

@@ -191,7 +191,19 @@ export class Resources {
   public static readonly permissionsField: string = "permissions";
   public static readonly permissionField: string = "permission";
   public static readonly writingPermissions: readonly string[] = ["admin", "maintain", "write"];
-  public static readonly eventPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=30";
+  public static readonly eventsPageSize: number = 100;
+  public static readonly eventPages: number = 10;
+  public static readonly eventRequests: number = 200;
+  public static readonly checksReserve: number = 100;
+  public static readonly seenEvents: number = 150;
+  public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly fromField: string = "from";
+  public static readonly readToField: string = "readTo";
+  public static readonly seenField: string = "seen";
+  public static readonly atField: string = "at";
+  public static readonly newestIssuesPath: string = `issues?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  public static readonly newestPullsPath: string = `pulls?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  public static readonly eventPullsPath: string = `pulls?state=open&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
   public static readonly itemUrlPattern: RegExp = /\/(?:issues|pull)\/(\d+)(?:[#?]|$)/u;
   public static readonly pullUrlPattern: RegExp = /\/pull\/\d+(?:[#?]|$)/u;
   public static readonly pushField: string = "push";
@@ -796,13 +808,12 @@ export class Resources {
     return Resources.formatPagePath(`${Resources.pullsPath}/${number}/reviews?per_page=${Resources.reviewsPageSize}`, page);
   }
 
-  public static formatChangedItemsPath(since: number | null): string {
-    const path: string = "issues?state=all&sort=updated&direction=desc&per_page=";
-    return Object.isNull(since) ? `${path}1` : `${path}100&since=${new Date(since).toISOString()}`;
+  public static formatNewestCommentsPath(path: string): string {
+    return `${path}/comments?sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
   }
 
-  public static formatCommentsSincePath(path: string, since: number): string {
-    return `${path}/comments?sort=created&direction=desc&per_page=100&since=${new Date(since).toISOString()}`;
+  public static formatIssueReadPath(number: number): string {
+    return `${Resources.issuesPath}/${number}`;
   }
 
   public static formatPermissionPath(login: string): string {

@@ -16,48 +16,54 @@ import { HostRepositoryEvent } from "./host-repository-event.ts";
 export class HostRepositoryEvents {
   public static readonly maximumRows: number = Resources.maximumRepositoryEvents;
 
-  private static readonly FIELDS: readonly string[] = [Resources.rowsField, Resources.untilField, Resources.isSignedInField, Resources.isVisibleField];
+  private static readonly FIELDS: readonly string[] = [Resources.rowsField, Resources.untilField, Resources.isRestartedField, Resources.isSignedInField, Resources.isVisibleField];
 
   public readonly rows: readonly HostRepositoryEvent[];
-  public readonly until: number | null;
+  public readonly until: string | null;
+  public readonly isRestarted: boolean;
   public readonly isSignedIn: boolean;
   public readonly isVisible: boolean;
 
-  public constructor(rows: readonly HostRepositoryEvent[], until: number | null, isSignedIn: boolean = true, isVisible: boolean = true, reader?: JsonReader) {
+  public constructor(rows: readonly HostRepositoryEvent[], until: string | null, isRestarted: boolean = false, isSignedIn: boolean = true, isVisible: boolean = true,
+    reader?: JsonReader) {
     if (rows.length > Resources.maximumRepositoryEvents || Object.isNull(until) && rows.length > 0)
       FieldCheck.fail(Resources.rowsField, Resources.repositoryEventsExpected, reader);
-    if (!Object.isNull(until))
-      FieldCheck.requireCount(until, Resources.untilField, reader);
+    if (!Object.isNull(until) && (until.trim().length === 0 || until.length > Resources.maximumUntilLength))
+      FieldCheck.fail(Resources.untilField, Resources.untilTextExpected, reader);
     if (Object.isNull(until) === (isSignedIn && isVisible))
       FieldCheck.fail(Resources.untilField, Resources.untilExpected, reader);
+    if (isRestarted && (Object.isNull(until) || rows.length > 0))
+      FieldCheck.fail(Resources.isRestartedField, Resources.restartedExpected, reader);
     if (!isSignedIn && !isVisible)
       FieldCheck.fail(Resources.isVisibleField, Resources.visibleWhileSignedOutExpected, reader);
 
     this.rows = [...rows];
     this.until = until;
+    this.isRestarted = isRestarted;
     this.isSignedIn = isSignedIn;
     this.isVisible = isVisible;
   }
 
   public static signedOut(): HostRepositoryEvents {
-    return new HostRepositoryEvents([], null, false);
+    return new HostRepositoryEvents([], null, false, false);
   }
 
   public static unseen(): HostRepositoryEvents {
-    return new HostRepositoryEvents([], null, true, false);
+    return new HostRepositoryEvents([], null, false, true, false);
   }
 
   public static fromJson(value: unknown, path?: string): HostRepositoryEvents {
     const reader = JsonReader.fromValue(value, path);
     FieldCheck.refuseUnknownFields(reader, HostRepositoryEvents.FIELDS);
     return new HostRepositoryEvents(reader.readObjectArray(Resources.rowsField).map(t => HostRepositoryEvent.fromJson(t.toJson(), t.path)),
-      reader.readNullableInteger(Resources.untilField), reader.readBoolean(Resources.isSignedInField), reader.readBoolean(Resources.isVisibleField), reader);
+      reader.readNullableString(Resources.untilField), reader.readBoolean(Resources.isRestartedField), reader.readBoolean(Resources.isSignedInField), reader.readBoolean(Resources.isVisibleField), reader);
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.rowsField]: this.rows.map(t => t.toJson()),
       [Resources.untilField]: this.until,
+      [Resources.isRestartedField]: this.isRestarted,
       [Resources.isSignedInField]: this.isSignedIn,
       [Resources.isVisibleField]: this.isVisible
     };

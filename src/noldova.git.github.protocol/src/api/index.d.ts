@@ -677,7 +677,7 @@ export interface IGitHubReferences {
 }
 
 /**
- * Reads what happened in a repository since a time for another module's runtime part, published as `git-github.repositoryEvents`: issues and pull requests
+ * Reads what happened in a repository since the last read for another module's runtime part, published as `git-github.repositoryEvents`: issues and pull requests
  * opened, comments made, and pull requests whose checks ended. It answers which one and whether the person who caused it can write to the repository,
  * never a title, a text or a name, and never gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can
  * find it, with `context.findService` and a guard of its own, since it takes only types from this package.
@@ -689,7 +689,7 @@ export interface IGitHubReferences {
  *
  * const isEvents = (t: object): t is IGitHubRepositoryEvents => "readAsync" in t && typeof t.readAsync === "function";
  *
- * export async function readOpenedAsync(context: IRuntimePartContext, since: number | null, signal: AbortSignal): Promise<readonly number[]> {
+ * export async function readOpenedAsync(context: IRuntimePartContext, since: string | null, signal: AbortSignal): Promise<readonly number[]> {
  *   const events = await context.findService(GitHubNames.repositoryEventsService, isEvents)?.readAsync("github.com", "octocat/hello-world", "IssueOpened",
  *     since, signal);
  *   return events?.rows.filter(t => t.canWrite).map(t => t.number) ?? [];
@@ -698,20 +698,24 @@ export interface IGitHubReferences {
  */
 export interface IGitHubRepositoryEvents {
   /**
-   * Reads what happened later than a time, at most the newest 100 events.
+   * Reads what happened since the last read, at most the 100 oldest events of it; the next read answers the rest. Each event is answered once, also when
+   * several have the same time or one shows only later.
    *
-   * For checks it reads the check runs of the 30 open pull requests updated last, and no commit statuses. An answer GitHub repeats unchanged doesn't count
-   * against its limit. Whether a person can write is asked only for people who caused an event, and only when the signed-in account can write itself;
-   * otherwise `canWrite` is false.
+   * A read asks GitHub at most about 200 times. For checks it reads the check runs of open pull requests, no commit statuses, and with too many of them
+   * for one read, the next goes on with the others; a pull request whose checks GitHub doesn't answer in full waits for a later read. Whether a person can
+   * write is asked of GitHub again for each answer that holds events, and only when the signed-in account can write itself; otherwise `canWrite` is false.
+   * While GitHub's request limit is nearly used up, the events wait for a later read.
    *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
    * @param kind What happened.
-   * @param since The `until` of the read before, or null for a first read, which answers no event but the time to go on from.
+   * @param since The `until` of the read before for the same repository and kind, unchanged, or null for a first read, which answers no event but the place
+   * to go on from. When it belongs to another repository, such as a new one at the old address, or more than about 1,000 events were missed, the answer
+   * starts over with `isRestarted` and no events. A renamed repository goes on.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
    * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the
    * request; the same `since` then answers the same events later.
    */
-  readAsync(host: string, path: string, kind: RepositoryEventKind, since: number | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
+  readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
 }

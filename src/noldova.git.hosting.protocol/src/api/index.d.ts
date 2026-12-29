@@ -4812,18 +4812,18 @@ export declare class HostRepositoryEvent {
 }
 
 /**
- * What happened in a repository since a time, the oldest first, and the time the next read goes on from.
+ * What happened in a repository since the last read, the oldest first, and the place the next read goes on from.
  *
  * @example
  * ```ts
  * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
  *
- * const events = new HostRepositoryEvents([], 1_790_000_000_000);
+ * const events = new HostRepositoryEvents([], "place-1");
  * ```
  */
 export declare class HostRepositoryEvents {
   /**
-   * The most events an answer holds: 100, the newest ones.
+   * The most events an answer holds: 100, the oldest ones.
    */
   public static readonly maximumRows: number;
 
@@ -4833,9 +4833,15 @@ export declare class HostRepositoryEvents {
   public readonly rows: readonly HostRepositoryEvent[];
 
   /**
-   * The time the read reached, to give as the next read's `since`, in milliseconds since 1970; null while signed out or for a repository the host doesn't show.
+   * The place the read reached, to give unchanged as the next read's `since`, at most 100,000 characters whose content only the host's module reads; null
+   * while signed out or for a repository the host doesn't show.
    */
-  public readonly until: number | null;
+  public readonly until: string | null;
+
+  /**
+   * Whether the read started over, since the place it was given belongs to another repository or lies too far back; events in between aren't answered.
+   */
+  public readonly isRestarted: boolean;
 
   /**
    * Whether an account was signed in to read them.
@@ -4850,8 +4856,9 @@ export declare class HostRepositoryEvents {
   /**
    * Makes an answer from its parts.
    *
-   * @param rows The events, at most 100, and none without a time.
-   * @param until The time the read reached, or null while signed out or for a repository the host doesn't show.
+   * @param rows The events, at most 100, and none without a place.
+   * @param until The place the read reached, or null while signed out or for a repository the host doesn't show.
+   * @param isRestarted Whether the read started over, which only an answer with a place and no events can; false by default.
    * @param isSignedIn Whether an account was signed in; true by default.
    * @param isVisible Whether the host shows the repository; true by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
@@ -4861,10 +4868,10 @@ export declare class HostRepositoryEvents {
    * ```ts
    * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
    *
-   * const events = new HostRepositoryEvents([], 1_790_000_000_000);
+   * const events = new HostRepositoryEvents([], "place-1");
    * ```
    */
-  public constructor(rows: readonly HostRepositoryEvent[], until: number | null, isSignedIn?: boolean, isVisible?: boolean, reader?: JsonReader);
+  public constructor(rows: readonly HostRepositoryEvent[], until: string | null, isRestarted?: boolean, isSignedIn?: boolean, isVisible?: boolean, reader?: JsonReader);
 
   /**
    * The answer while signed out.

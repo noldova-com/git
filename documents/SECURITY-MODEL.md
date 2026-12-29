@@ -226,6 +226,7 @@ An added account that signs in as a login another account already holds keeps no
 `git-github.references` gives another module's runtime part one issue or pull request of any repository the signed-in accounts can read, on a GitHub Enterprise server too, read with the account the GitHub module would read that repository with, and never a token.
 `git-github.repositoryEvents` gives another module's runtime part what happened in any repository the signed-in accounts can read, read with the account the GitHub module would read that repository with, and never a token.
 It answers no title, text or name, since anyone can write those in a public repository, and says of each event whether the person who caused it can write there; what it can't find out counts as no.
+It asks GitHub for that anew with every answer that holds events, after making sure that the address still leads to the same repository, so a person who lost access isn't taken for one who can write.
 A GitHub Enterprise account's token goes only to its own server's API, `https://<server>/api/v3`, and a github.com account's only to `api.github.com`; an answer's link to another origin is never followed with it.
 The API's answer cache is kept apart for each token, so one account never gets an answer read with another's token, and the cache of a token no account holds any more is let go of.
 

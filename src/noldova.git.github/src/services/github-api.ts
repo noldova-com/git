@@ -51,6 +51,15 @@ export class GitHubApi {
     return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal, isSearch));
   }
 
+  public confirmAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
+    const url: string = Resources.formatApiUrl(host) + path;
+    return this.unlessRefusedAsync(token, this.refusals, () => this.readAsync(url, token, this.answers.get(token)?.get(url), Date.now(), signal));
+  }
+
+  public isNearLimit(token: string): boolean {
+    return this.limits.get(token)?.isNearAt(Date.now(), Resources.nearLimitFloor) ?? false;
+  }
+
   public getNowAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
     return this.readAsync(Resources.formatApiUrl(host) + path, token, undefined, Date.now(), signal);
   }
