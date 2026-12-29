@@ -27,6 +27,7 @@ import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 
 describe("GitFileGroupComponent", () => {
   // A folding group's name is its header's label, and the Conflicts group's, which doesn't fold, is its heading.
@@ -337,7 +338,7 @@ describe("GitFileGroupComponent", () => {
     await view.untilAsync(() => button()?.disabled === true);
     fingerprint = "f2";
     view.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await view.untilAsync(() => view.requested("git.diff").length === 2);
+    await Wait.until(() => view.requested("git.diff").length === 2);
     await view.fixture.whenStable();
     const during: unknown = button()?.disabled;
     isLoaded = Object.isNull(failure);
