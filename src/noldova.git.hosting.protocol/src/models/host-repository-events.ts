@@ -15,6 +15,7 @@ import { HostRepositoryEvent } from "./host-repository-event.ts";
 
 export class HostRepositoryEvents {
   public static readonly maximumRows: number = Resources.maximumRepositoryEvents;
+  public static readonly maximumUntilLength: number = Resources.maximumUntilLength;
 
   private static readonly FIELDS: readonly string[] = [Resources.rowsField, Resources.untilField, Resources.isRestartedField, Resources.isSignedInField, Resources.isVisibleField];
 

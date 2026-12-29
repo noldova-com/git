@@ -4812,7 +4812,7 @@ export declare class HostRepositoryEvent {
 }
 
 /**
- * What happened in a repository since the last read, the oldest first, and the place the next read goes on from.
+ * What happened in a repository since the last read and the place the next read goes on from.
  *
  * @example
  * ```ts
@@ -4823,12 +4823,17 @@ export declare class HostRepositoryEvent {
  */
 export declare class HostRepositoryEvents {
   /**
-   * The most events an answer holds: 100, the oldest ones.
+   * The most events an answer holds: 100.
    */
   public static readonly maximumRows: number;
 
   /**
-   * The events, the oldest first.
+   * The most characters the place an answer reached holds: 100,000.
+   */
+  public static readonly maximumUntilLength: number;
+
+  /**
+   * The events, the oldest first within this answer; for checks, a later answer can hold an older one.
    */
   public readonly rows: readonly HostRepositoryEvent[];
 
@@ -4839,7 +4844,8 @@ export declare class HostRepositoryEvents {
   public readonly until: string | null;
 
   /**
-   * Whether the read started over, since the place it was given belongs to another repository or lies too far back; events in between aren't answered.
+   * Whether the read started over, since the place it was given belongs to another repository, lies too far back or got too long; events in between aren't
+   * answered.
    */
   public readonly isRestarted: boolean;
 

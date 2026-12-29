@@ -13,12 +13,14 @@ export class FoundEvents {
   public readonly events: readonly FoundEvent[];
   public readonly end: EventsEnd;
   public readonly newestAt: number;
+  public readonly page: number;
   public readonly readTo: number;
 
-  public constructor(events: readonly FoundEvent[], end: EventsEnd, newestAt: number = 0, readTo: number = 0) {
+  public constructor(events: readonly FoundEvent[], end: EventsEnd, newestAt: number = 0, page: number = 1, readTo: number = 0) {
     this.events = events;
     this.end = end;
     this.newestAt = newestAt;
+    this.page = page;
     this.readTo = readTo;
   }
 

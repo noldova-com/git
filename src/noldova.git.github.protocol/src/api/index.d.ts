@@ -698,20 +698,22 @@ export interface IGitHubReferences {
  */
 export interface IGitHubRepositoryEvents {
   /**
-   * Reads what happened since the last read, at most the 100 oldest events of it; the next read answers the rest. Each event is answered once, also when
-   * several have the same time or one shows only later.
+   * Reads what happened since the last read, at most 100 events of it, the oldest first; the next read answers the rest. Each event is answered once, also
+   * when several have the same time. An opened item or a comment that GitHub shows late is answered while fewer than 150 newer ones were answered before it.
    *
-   * A read asks GitHub at most about 200 times. For checks it reads the check runs of open pull requests, no commit statuses, and with too many of them
-   * for one read, the next goes on with the others; a pull request whose checks GitHub doesn't answer in full waits for a later read. Whether a person can
-   * write is asked of GitHub again for each answer that holds events, and only when the signed-in account can write itself; otherwise `canWrite` is false.
-   * While GitHub's request limit is nearly used up, the events wait for a later read.
+   * A read asks GitHub at most 200 times, redirects included. For checks it reads the check runs of open pull requests, no commit statuses, in the order the
+   * pull requests were opened. With too many of them for one read, the next goes on with the others, so only the results within one answer are ordered by
+   * time: a later answer can hold an older one. A pull request whose checks GitHub doesn't answer in full waits until its turn comes again. Whether a person
+   * can write is asked of GitHub again for each answer that holds events, and only when the signed-in account can write itself; otherwise `canWrite` is
+   * false. While GitHub's request limit is nearly used up, or once it gets so during a read, the events wait for a later read.
    *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
    * @param kind What happened.
    * @param since The `until` of the read before for the same repository and kind, unchanged, or null for a first read, which answers no event but the place
-   * to go on from. When it belongs to another repository, such as a new one at the old address, or more than about 1,000 events were missed, the answer
-   * starts over with `isRestarted` and no events. A renamed repository goes on.
+   * to go on from. When it belongs to another repository, such as a new one at the old address, when more than about 1,000 events were missed, or when it
+   * would get longer than a place can be, after about 2,000 results of checks, the answer starts over with `isRestarted` and no events. A renamed repository
+   * goes on.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
    * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the

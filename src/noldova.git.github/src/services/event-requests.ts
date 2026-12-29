@@ -19,38 +19,49 @@ export class EventRequests {
   private readonly repository: GitHubRepository;
   private readonly token: string;
   private readonly signal: AbortSignal;
+  private readonly canWait: boolean;
   private left: number = Resources.eventRequests;
+  private hasWithheld: boolean = false;
 
-  public constructor(api: GitHubApi, turns: ReadTurns, repository: GitHubRepository, token: string, signal: AbortSignal) {
+  public constructor(api: GitHubApi, turns: ReadTurns, repository: GitHubRepository, token: string, signal: AbortSignal, canWait: boolean) {
     this.api = api;
     this.turns = turns;
     this.repository = repository;
     this.token = token;
     this.signal = signal;
+    this.canWait = canWait;
   }
 
-  public get remaining(): number {
-    return this.left;
+  public get readsLeft(): number {
+    return Math.floor(this.left / Resources.requestsPerRead);
   }
 
-  public get isNearLimit(): boolean {
-    return this.api.isNearLimit(this.token);
+  public get isCut(): boolean {
+    return this.hasWithheld;
   }
 
-  public getAsync(rest: string): Promise<JsonReader | null> {
-    return this.takeAsync(() => this.api.getAsync(this.repository.host, this.repository.pathOf(rest), this.token, this.signal));
+  public readRepositoryAsync(): Promise<JsonReader | null> {
+    return this.takeAsync(this.repository.path);
   }
 
-  public confirmRepositoryAsync(): Promise<JsonReader | null> {
-    return this.takeAsync(() => this.api.confirmAsync(this.repository.host, this.repository.path, this.token, this.signal));
+  public readAsync(rest: string): Promise<JsonReader | null> {
+    return this.takeAsync(this.repository.pathOf(rest));
   }
 
-  public confirmAsync(rest: string): Promise<JsonReader | null> {
-    return this.takeAsync(() => this.api.confirmAsync(this.repository.host, this.repository.pathOf(rest), this.token, this.signal));
-  }
-
-  private takeAsync(readAsync: () => Promise<JsonReader | null>): Promise<JsonReader | null> {
-    this.left--;
-    return this.turns.takeAsync(false, this.signal, readAsync);
+  private takeAsync(path: string): Promise<JsonReader | null> {
+    return this.turns.takeAsync(false, this.signal, async () => {
+      if (this.canWait && this.api.isNearLimit(this.token) || this.left < Resources.requestsPerRead) {
+        this.hasWithheld = true;
+        return null;
+      }
+      this.left -= Resources.requestsPerRead;
+      let asked: number = 0;
+      try {
+        return await this.api.confirmAsync(this.repository.host, path, this.token, this.signal, () => asked++);
+      }
+      finally {
+        this.left += Resources.requestsPerRead - asked;
+      }
+    });
   }
 }

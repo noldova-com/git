@@ -194,16 +194,18 @@ export class Resources {
   public static readonly eventsPageSize: number = 100;
   public static readonly eventPages: number = 10;
   public static readonly eventRequests: number = 200;
-  public static readonly checksReserve: number = 100;
+  public static readonly requestsPerRead: number = 1 + Resources.apiRedirects;
+  public static readonly checksKeyLength: number = 12;
   public static readonly seenEvents: number = 150;
   public static readonly repositoryIdField: string = "repositoryId";
   public static readonly fromField: string = "from";
+  public static readonly pageField: string = "page";
   public static readonly readToField: string = "readTo";
   public static readonly seenField: string = "seen";
   public static readonly atField: string = "at";
   public static readonly newestIssuesPath: string = `issues?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
   public static readonly newestPullsPath: string = `pulls?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
-  public static readonly eventPullsPath: string = `pulls?state=open&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  public static readonly eventPullsPath: string = `pulls?state=open&sort=created&direction=asc&per_page=${Resources.eventsPageSize}`;
   public static readonly itemUrlPattern: RegExp = /\/(?:issues|pull)\/(\d+)(?:[#?]|$)/u;
   public static readonly pullUrlPattern: RegExp = /\/pull\/\d+(?:[#?]|$)/u;
   public static readonly pushField: string = "push";
@@ -826,6 +828,10 @@ export class Resources {
 
   public static formatCommentEventId(path: string, id: number): string {
     return `${path}-comment-${id}`;
+  }
+
+  public static formatChecksKey(number: number, commit: string): string {
+    return `${number}:${commit.slice(0, Resources.checksKeyLength)}`;
   }
 
   public static formatChecksEventId(number: number, commit: string, finishedAt: number): string {

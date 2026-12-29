@@ -22,6 +22,7 @@ type Answer = Row | readonly Row[] | ((query: URLSearchParams) => unknown);
 
 const signal: AbortSignal = new AbortController().signal;
 const repositoryUrl = "https://api.github.com/repos/octocat/hello-world";
+const movedUrl = "https://api.github.com/repositories/42";
 const shown = { id: 42, permissions: { push: true } };
 const kinds = Object.values(RepositoryEventKind);
 
@@ -32,6 +33,8 @@ class Rig {
   public readonly signIn: FakeToken;
   public readonly events: GitHubRepositoryEvents;
   public remaining: number = 5000;
+  public resetAt: number = 4_102_444_800;
+  public isMoved: boolean = false;
   public mostAtOnce: number = 0;
   private running: number = 0;
 
@@ -54,8 +57,9 @@ class Rig {
   }
 
   public async nextAsync(kind: RepositoryEventKind, since: string): Promise<readonly [readonly number[], string]> {
-    const { rows, until } = await this.readAsync(kind, since);
+    const { rows, until } = HostRepositoryEvents.fromJson((await this.readAsync(kind, since)).toJson());
     assert.ok(until !== null);
+    assert.ok(this.asked.length <= 200);
     this.later();
     return [rows.map(t => t.number), until];
   }
@@ -66,24 +70,28 @@ class Rig {
   }
 
   private async answerAsync(url: string): Promise<Response> {
-    const [path = "", query = ""] = url.slice(repositoryUrl.length).split("?");
+    const [path = "", query = ""] = url.replace(repositoryUrl, "").replace(movedUrl, "").split("?");
     this.asked.push(path);
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.running);
     await Promise.resolve();
     this.running--;
+    if (this.isMoved && url.startsWith(repositoryUrl))
+      return new Response(null, { status: 301, headers: { Location: url.replace(repositoryUrl, movedUrl) } });
     const refusal = this.refusals.get(path);
     if (refusal !== undefined)
       return refusal();
     const answer = this.answers.get(path);
-    const headers = { "X-RateLimit-Remaining": String(this.remaining), "X-RateLimit-Reset": "4102444800" };
+    const headers = { "X-RateLimit-Remaining": String(this.remaining), "X-RateLimit-Reset": String(this.resetAt) };
     const value = typeof answer === "function" ? answer(new URLSearchParams(query)) : Array.isArray(answer) ? Rig.pageOf(answer, new URLSearchParams(query)) : answer;
     return value === undefined ? FakeGitHub.json({}, 404, headers) : FakeGitHub.json(value, 200, headers);
   }
 
   private static pageOf(rows: readonly Row[], query: URLSearchParams): readonly Row[] {
-    assert.deepEqual([query.get("sort"), query.get("direction"), query.get("per_page")], ["created", "desc", "100"]);
+    const isOldestFirst = query.get("state") === "open";
+    assert.deepEqual([query.get("sort"), query.get("direction"), query.get("per_page")], ["created", isOldestFirst ? "asc" : "desc", "100"]);
     const page = Number(query.get("page") ?? 1);
-    return rows.toSorted((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"]))).slice((page - 1) * 100, page * 100);
+    const newestFirst = rows.toSorted((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"])));
+    return (isOldestFirst ? newestFirst.toReversed() : newestFirst).slice((page - 1) * 100, page * 100);
   }
 }
 
@@ -100,11 +108,15 @@ function comment(id: number, login: string | null, createdAt: string, place: str
 }
 
 function pull(number: number, login: string = "octocat"): Row {
-  return { number, user: { login }, created_at: at(0, number % 60), head: { sha: `c${number}` } };
+  return { number, user: { login }, created_at: at(0, number), head: { sha: `c${number}` } };
 }
 
 function check(id: number, conclusion: string | null, completedAt: string | null): Row {
   return { id, status: conclusion === null ? "in_progress" : "completed", conclusion, completed_at: completedAt };
+}
+
+function passed(numbers: readonly number[], finishedAt: string): Readonly<Record<string, Row>> {
+  return Object.fromEntries(numbers.map(t => [`/commits/c${t}/check-runs`, checks(check(t, "success", finishedAt))]));
 }
 
 function checks(...runs: readonly Row[]): Row {
@@ -267,17 +279,17 @@ describe("GitHubRepositoryEvents", () => {
     const rig = new Rig({ "/collaborators/monalisa/permission": { permission: "write" } });
     const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
     rig.answers.set("/issues", [item(1, "monalisa", at(1))]);
-    await rig.readAsync(RepositoryEventKind.IssueOpened, start);
-    rig.later();
-    rig.answers.set("/collaborators/monalisa/permission", { permission: "none" });
     rig.remaining = 50;
+    rig.resetAt = Date.now() / 1000 + 30;
     const waiting = await rig.readAsync(RepositoryEventKind.IssueOpened, start);
     const asked = [...rig.asked];
+    const stillWaiting = await rig.readAsync(RepositoryEventKind.IssueOpened, start);
+    rig.answers.set("/collaborators/monalisa/permission", { permission: "none" });
+
+    assert.deepEqual([waiting, stillWaiting], [new HostRepositoryEvents([], start), new HostRepositoryEvents([], start)]);
+    assert.deepEqual([asked, rig.asked], [[""], [""]]);
     rig.later();
     rig.remaining = 5000;
-
-    assert.deepEqual(waiting, new HostRepositoryEvents([], start));
-    assert.equal(asked.includes("/collaborators/monalisa/permission"), false);
     assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, start)).rows.map(t => [t.number, t.canWrite]), [[1, false]]);
   });
 
@@ -352,18 +364,15 @@ describe("GitHubRepositoryEvents", () => {
   });
 
   it("asks at most 200 times in a read and five at a time over all reads, and reaches every pull request in the next ones", async () => {
-    const rig = new Rig({ "/pulls": count(250).map(t => pull(t)), ...Object.fromEntries(count(250).map(t => [`/commits/c${t}/check-runs`, checks(check(t, "success", at(10)))])) });
+    const rig = new Rig({ "/pulls": count(250).map(t => pull(t)), ...passed(count(250), at(10)) });
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const other = since;
     const answered: number[] = [];
-    for (let read = 0; read < 3; read++) {
+    for (let read = 0; read < 12; read++) {
       const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
       answered.push(...numbers);
       since = until;
     }
-    await rig.readAsync(RepositoryEventKind.ChecksPassed, other);
-    assert.ok(rig.asked.length <= 200);
-    rig.later();
     await Promise.all([other, other, other].map(t => rig.readAsync(RepositoryEventKind.ChecksPassed, t)));
 
     assert.deepEqual(answered.toSorted((a, b) => a - b), count(250));
@@ -374,13 +383,141 @@ describe("GitHubRepositoryEvents", () => {
     const rig = new Rig();
     const start = await rig.startAsync(RepositoryEventKind.Commented);
     rig.answers.set("/issues/comments", count(100).map(t => comment(t, `author-${t}`, at(1, t % 60), `issues/${t}#issuecomment-${t}`)));
-    const first = await rig.readAsync(RepositoryEventKind.Commented, start);
-    assert.ok(rig.asked.length <= 200);
-    rig.later();
-    const [second] = await rig.nextAsync(RepositoryEventKind.Commented, first.until ?? "");
+    for (const isMoved of [false, true]) {
+      rig.isMoved = isMoved;
+      const answered: number[] = [];
+      let since = start;
+      for (const isAll of [false, false, true]) {
+        const [numbers, until] = await rig.nextAsync(RepositoryEventKind.Commented, since);
+        answered.push(...numbers);
+        since = until;
+        assert.equal(answered.length === 100, isAll);
+      }
+      assert.deepEqual(answered.toSorted((a, b) => a - b), count(100));
+    }
+  });
 
-    assert.ok(first.rows.length < 100);
-    assert.deepEqual([...first.rows.map(t => t.number), ...second].toSorted((a, b) => a - b), count(100));
+  it("goes on from the place of a reader that has ended, as after the app started again", async () => {
+    const start = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const next = new Rig({ "/issues": [item(1, null, at(1))] });
+
+    assert.deepEqual((await next.nextAsync(RepositoryEventKind.IssueOpened, start))[0], [1]);
+  });
+
+  it("answers no issue from before a second first read, although the first one was a moment ago", async () => {
+    const rig = new Rig({ "/issues": [item(1, null, at(0))] });
+    await rig.readAsync(RepositoryEventKind.IssueOpened, null);
+    rig.answers.set("/issues", [item(1, null, at(0)), item(2, null, at(1))]);
+    const { until } = await rig.readAsync(RepositoryEventKind.IssueOpened, null);
+    rig.later();
+
+    assert.deepEqual((await rig.nextAsync(RepositoryEventKind.IssueOpened, until ?? ""))[0], []);
+  });
+
+  it("answers a comment with the time of over 150 answered ones once", async () => {
+    const rig = new Rig();
+    let since = await rig.startAsync(RepositoryEventKind.Commented);
+    const many = count(151).map(t => comment(t, null, at(10), `issues/7#issuecomment-${t}`));
+    const lengths: number[] = [];
+    for (const rows of [many, many, many, [...many, comment(152, null, at(10), "issues/8#issuecomment-152")], [...many, comment(152, null, at(10), "issues/8#issuecomment-152")]]) {
+      rig.answers.set("/issues/comments", rows);
+      const [numbers, until] = await rig.nextAsync(RepositoryEventKind.Commented, since);
+      lengths.push(numbers.length);
+      since = until;
+    }
+
+    assert.deepEqual(lengths, [100, 51, 0, 1, 0]);
+  });
+
+  it("answers 990 comments of a conversation and 990 of code, each once, with a place that stays short enough", async () => {
+    const rig = new Rig({ "/issues/7": item(7, "octocat", at(0)), "/collaborators/monalisa/permission": { permission: "write" } });
+    let since = await rig.startAsync(RepositoryEventKind.Commented);
+    for (const [path, place] of [["/issues/comments", "pull/7#issuecomment-"], ["/pulls/comments", "pull/7#discussion_r"]] as const)
+      rig.answers.set(path, count(990).map(t => comment(4_000_000_000 + t, "monalisa", at(1, t), `${place}${t}`)));
+    const answered = new Set<string>();
+    for (let read = 0; read < 20; read++) {
+      const { rows, until, isRestarted } = HostRepositoryEvents.fromJson((await rig.readAsync(RepositoryEventKind.Commented, since)).toJson());
+      assert.deepEqual([isRestarted, rows.some(t => answered.has(t.id))], [false, false]);
+      for (const row of rows)
+        answered.add(row.id);
+      since = until ?? "";
+      rig.later();
+    }
+
+    assert.equal(answered.size, 1980);
+  });
+
+  it("answers a check's result once after over 150 later ones, with their time or an earlier one", async () => {
+    const rig = new Rig({ "/pulls": count(160).map(t => pull(t)), ...passed(count(158, 3), at(10)), "/commits/c1/check-runs": { total_count: 2, check_runs: [check(1, "success", at(5))] } });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const readAllAsync = async (): Promise<readonly number[]> => {
+      const answered: number[] = [];
+      for (let read = 0; read < 8; read++) {
+        const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+        answered.push(...numbers);
+        since = until;
+      }
+      return answered.toSorted((a, b) => a - b);
+    };
+    const early = await readAllAsync();
+    rig.answers.set("/commits/c1/check-runs", checks(check(1, "success", at(5)), check(2, "success", at(5))));
+    rig.answers.set("/commits/c2/check-runs", checks(check(2, "success", at(10))));
+
+    assert.deepEqual([early, await readAllAsync(), await readAllAsync()], [count(158, 3), [1, 2], []]);
+  });
+
+  it("reaches a result on the eleventh page of open pull requests, and one on the first page again after it", async () => {
+    const rig = new Rig({ "/pulls": count(1001).map(t => pull(t)), ...Object.fromEntries(count(1001).map(t => [`/commits/c${t}/check-runs`, checks()])), ...passed([1001], at(10)) });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const answered: number[] = [];
+    for (let read = 0; read < 26; read++) {
+      const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+      answered.push(...numbers);
+      since = until;
+      if (numbers.length > 0)
+        rig.answers.set("/commits/c1/check-runs", checks(check(1, "success", at(20))));
+    }
+
+    assert.deepEqual(answered, [1001, 1]);
+  });
+
+  it("answers a pull request once that moves to the next page during the read", async () => {
+    const rig = new Rig({ "/pulls": query => query.get("page") === "2" ? [pull(95)] : count(100).map(t => pull(t)),
+      ...Object.fromEntries(count(100).map(t => [`/commits/c${t}/check-runs`, checks()])), ...passed([95], at(10)) });
+    const start = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const [first, between] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, start);
+
+    assert.deepEqual([first, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, between))[0]], [[], [95]]);
+  });
+
+  it("starts over and says so when the place would get too long", async () => {
+    const rig = new Rig({ "/pulls": [pull(1)], ...passed([1], at(10)) });
+    const start = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const place = JSON.parse(start);
+    const full = JSON.stringify({ ...place, seen: count(2200, 1000).map(t => ({ id: `${t}:${"c".repeat(16)}`, at: place.from })) });
+
+    const { rows, until, isRestarted } = await rig.readAsync(RepositoryEventKind.ChecksPassed, full);
+
+    assert.deepEqual([rows, isRestarted, (until ?? "").length < 200], [[], true, true]);
+  });
+
+  it("stops asking and keeps its place once the request limit gets low during a read", async () => {
+    const comments = count(100).map(t => comment(t, `author-${t}`, at(1, t % 60), `issues/${t}#issuecomment-${t}`));
+    const cases: readonly (readonly [RepositoryEventKind, string, number])[] = [[RepositoryEventKind.ChecksPassed, "/pulls", 10], [RepositoryEventKind.ChecksPassed, "/commits/c1/check-runs", 10],
+      [RepositoryEventKind.Commented, "/issues/1", 10], [RepositoryEventKind.Commented, "/collaborators/author-1/permission", 60]];
+    for (const [kind, path, most] of cases) {
+      const rig = new Rig({ "/pulls": count(90).map(t => pull(t)), ...passed(count(90), at(10)) });
+      const start = await rig.startAsync(kind);
+      rig.answers.set("/issues/comments", comments);
+      const answer = rig.answers.get(path);
+      rig.answers.set(path, query => {
+        rig.remaining = 50;
+        return typeof answer === "object" && Array.isArray(answer) ? answer.slice(0, Number(query.get("per_page"))) : answer ?? { permission: "write", user: null };
+      });
+
+      assert.deepEqual(await rig.readAsync(kind, start), new HostRepositoryEvents([], start));
+      assert.ok(rig.asked.length <= most, `${path}: ${rig.asked.length}`);
+    }
   });
 
   it("answers signed out without asking GitHub, and not visible for a repository or a list it doesn't show", async () => {

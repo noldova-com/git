@@ -16,8 +16,10 @@ export class FoundEvent {
   public readonly happenedAt: number;
   public readonly actor: string | null;
   public readonly opener: string | null;
+  public readonly key: string;
 
-  public constructor(kind: RepositoryEventKind, id: string, number: number, isPullRequest: boolean, happenedAt: number, actor: string | null, opener: string | null) {
+  public constructor(kind: RepositoryEventKind, id: string, number: number, isPullRequest: boolean, happenedAt: number, actor: string | null, opener: string | null,
+    key: string = id) {
     this.kind = kind;
     this.id = id;
     this.number = number;
@@ -25,5 +27,6 @@ export class FoundEvent {
     this.happenedAt = happenedAt;
     this.actor = actor;
     this.opener = opener;
+    this.key = key;
   }
 }
