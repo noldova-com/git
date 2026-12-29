@@ -25,7 +25,6 @@ import type { HomeFolder } from "../models/home-folder.ts";
 import { ReadMark } from "../models/read-mark.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { SeenStatus } from "../models/seen-status.ts";
-import { SystemClock } from "../models/system-clock.ts";
 import { WatchCookie } from "../models/watch-cookie.ts";
 import { WatchedWorktree } from "../models/watched-worktree.ts";
 import { Resources } from "../resources.ts";
@@ -57,7 +56,7 @@ export class ChangeMonitor {
   private isDisposed: boolean = false;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
-    home: HomeFolder, watches: IFolderWatches, clock: IClock = new SystemClock(), onStopped: (key: string) => void = () => undefined) {
+    home: HomeFolder, watches: IFolderWatches, clock: IClock, onStopped: (key: string) => void) {
     this.statuses = new StatusReader(runner, databases);
     this.indexes = new IndexRefresher(runner);
     this.ignored = new IgnoredPaths(runner);
