@@ -318,9 +318,9 @@ describe("GitHubRepositoryEvents", () => {
         const [numbers, next] = await rig.nextAsync(kind, place);
         if (numbers.length === 0)
           break;
-        const repeated = numbers.filter(t => answered.has(t));
+        const before = answered.size;
         numbers.forEach(t => answered.add(t));
-        assert.deepEqual([repeated, answered.size <= 999], [[], true], `${path}, batch ${batch}`);
+        assert.deepEqual([answered.size - before, answered.size <= 999], [numbers.length, true], `${path}, batch ${batch}`);
         place = next;
       }
       rig.answers.set(path, [rowOf(1, at(0)), ...count(1000, 2).map(t => rowOf(t, at(1, t % 60)))]);
