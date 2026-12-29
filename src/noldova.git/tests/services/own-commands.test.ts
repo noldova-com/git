@@ -14,9 +14,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import {
-  DiffScope, DiffScopeKind, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
-  GitMessageReferencesParams, GitNames, GitPredictParams, GitRebaseCheckParams, GitRebasePlanParams, GitStatusEntriesParams, GitStatusParams, type JsonValue,
-  PredictionAction, RebaseAction, RebaseStep
+  DiffScope, DiffScopeKind, FileState, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
+  GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
+  GitStatusParams, GitVisibleParams, type JsonValue, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep
 } from "@noldova/git.protocol";
 
 import { RuntimePart } from "../../src/api/index.ts";
@@ -141,6 +141,7 @@ describe("The module's own git commands", () => {
       [GitNames.predictMethod, Object.values(PredictionAction).map(t => new GitPredictParams(folder, side, t).toJson())],
       [GitNames.rebasePlanMethod, [new GitRebasePlanParams(folder, side).toJson()]],
       [GitNames.rebaseCheckMethod, [new GitRebaseCheckParams(folder, side, [new RebaseStep(to, RebaseAction.Pick, null)]).toJson()]],
+      [GitNames.visibleMethod, [new GitVisibleParams(false).toJson(), new GitVisibleParams(true).toJson()]],
       [GitNames.unwatchMethod, [{ folder }]]
     ]);
   };
@@ -255,9 +256,44 @@ describe("The module's own git commands", () => {
     const { failed } = await readAllAsync(readsOf(from, to, start, "old.txt"));
 
     assert.deepEqual(await ranAsync(), []);
+    assert.ok(!failed.some(t => t[0] === GitNames.statusMethod), JSON.stringify(failed));
     assert.ok(failed.some(([name, message]) => name === GitNames.diffMethod && message === Resources.contentMissing), JSON.stringify(failed));
     await repository.runGitAsync(["cat-file", "-p", old], "", { GIT_ALLOW_PROTOCOL: "file:ssh:git:ext" }).catch(() => "");
     assert.deepEqual(await ranAsync(), ["external-transport", "git-proxy", "ssh-command", "upload-pack"]);
+  });
+
+  test("read the status of a real partial clone without the renames and line counts that need what it left out, and answer a prediction as unavailable", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    await repository.runGitAsync(["config", "uploadpack.allowFilter", "true"]);
+    await repository.writeAsync("old.txt", lines.join("\n"));
+    await repository.runGitAsync(["add", "old.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Old"]);
+    await repository.runGitAsync(["switch", "--quiet", "--create", "side"]);
+    await repository.writeAsync("a.txt", "side\n");
+    await repository.runGitAsync(["commit", "--quiet", "-am", "Side"]);
+    await repository.runGitAsync(["switch", "--quiet", "main"]);
+    await repository.runGitAsync(["mv", "old.txt", "new.txt"]);
+    await repository.writeAsync("new.txt", ["changed", ...lines].join("\n"));
+    await repository.writeAsync("a.txt", "main\n");
+    await repository.runGitAsync(["commit", "--quiet", "-am", "New"]);
+    const [from, to, side] = [await idOf("main~1"), await idOf("main"), await idOf("side")];
+    const folder = path.join(repository.root, "clone");
+    await repository.runGitAsync(["clone", "--quiet", "--no-local", "--filter=blob:none", repository.folder, folder]);
+    await repository.runGitAsync(["-C", folder, "reset", "--quiet", "--soft", from]);
+    const callAsync = async (name: string, payload: JsonValue): Promise<JsonValue> =>
+      await supervisor.methods.get(name)?.handleAsync(new RequestContext("test", payload, new AbortController().signal, 1, 1)) ?? null;
+
+    const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, new GitStatusParams(folder).toJson()));
+    await repository.runGitAsync(["-C", folder, "reset", "--quiet", "--soft", to]);
+    const prediction = GitPrediction.fromJson(await callAsync(GitNames.predictMethod, new GitPredictParams(folder, side, PredictionAction.Merge).toJson()));
+    const steps = [new RebaseStep(to, RebaseAction.Pick, null)];
+    const check = GitRebaseCheck.fromJson(await callAsync(GitNames.rebaseCheckMethod, new GitRebaseCheckParams(folder, side, steps).toJson()));
+
+    assert.deepEqual(status.entries.map(t => [t.path, t.index, t.indexCounts]),
+      [["a.txt", FileState.Modified, null], ["new.txt", FileState.Added, null], ["old.txt", FileState.Deleted, null]]);
+    assert.deepEqual([prediction.outcome, check.steps.map(t => t.outcome)], [PredictionOutcome.Unavailable, [RebaseCheckOutcome.Unavailable]]);
+    await assert.rejects(callAsync(GitNames.diffMethod, new GitDiffParams(folder, new DiffScope(DiffScopeKind.Range, from, to)).toJson()),
+      (error: unknown) => error instanceof MethodFailureException && error.failure.message === Resources.contentMissing);
   });
 
   test("cover every setting of this git that names a command, so a new one is looked at before the module meets it", async () => {

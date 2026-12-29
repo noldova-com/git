@@ -857,7 +857,7 @@ export class Resources {
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";
   public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.";
-  public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote/v;
+  public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote|transport '[^']+' not allowed/v;
   public static readonly ghProgram: string = "gh";
   public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
     aix: [], android: [], darwin: [], freebsd: [], haiku: [], linux: [], openbsd: [], sunos: [], win32: ["-c", "core.fscache=true"], cygwin: [], netbsd: []

@@ -31,7 +31,7 @@ describe("ProgramRequest", () => {
       GCM_INTERACTIVE: "never",
       GIT_PAGER: "cat"
     });
-    assert.deepEqual(read.environment, { ...request.environment, GIT_LITERAL_PATHSPECS: "1" });
+    assert.deepEqual(read.environment, { ...request.environment, GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" });
     assert.deepEqual(request.inherit, [
       "HOME",
       "HOMEDRIVE",
