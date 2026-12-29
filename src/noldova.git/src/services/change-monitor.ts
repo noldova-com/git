@@ -200,7 +200,7 @@ export class ChangeMonitor {
     if (Object.isUndefined(watched))
       return;
     watched.isStopped = false;
-    this.rest(watched, mark);
+    this.rest(watched, mark, true);
     // A check has git refresh the index, and finds its answer in this read when nothing changed.
     if (watched.took >= Resources.slowStatusMilliseconds)
       this.schedule(watched);
@@ -658,8 +658,10 @@ export class ChangeMonitor {
     const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
     watched.isRefreshing = true;
     let hasYielded: boolean = false;
+    let hasEnded: boolean = false;
     try {
       const status = await this.statuses.checkAsync(watched.folders, signal);
+      hasEnded = true;
       if (!signal.aborted && ChangeMonitor.isStill(watched, mark))
         watched.seen = new SeenStatus(status, mark, this.clock.now());
       if (!signal.aborted && watched.generation === mark.generation)
@@ -674,11 +676,11 @@ export class ChangeMonitor {
       watched.isRefreshing = false;
       // A check that didn't end sets no pause, and leaves the one a view's read has set since.
       if (!hasYielded && !signal.aborted)
-        this.rest(watched, mark);
+        this.rest(watched, mark, hasEnded);
     }
     if (hasYielded)
       this.schedule(watched);
-    else if (!watched.isStopped)
+    else if (hasEnded && !watched.isStopped)
       await this.refreshIndexAsync(watched, signal);
   }
 
@@ -741,11 +743,12 @@ export class ChangeMonitor {
       await Promise.race([...watched.reads].map(t => t.promise));
   }
 
-  // Lets the next check wait after a status, a check's or a view's, for longer the longer it took.
-  private rest(watched: WatchedWorktree, mark: ReadMark): void {
+  // Lets the next check wait after a status, a check's or a view's, for longer the longer it took. Only one that ended says how long a status takes since the last refresh:
+  // one that was stopped or failed would have the index refreshed again and again.
+  private rest(watched: WatchedWorktree, mark: ReadMark, hasEnded: boolean): void {
     const now = this.clock.now();
     watched.took = now - mark.startedAt;
-    if (watched.tookRefreshed === 0)
+    if (hasEnded && watched.tookRefreshed === 0)
       watched.tookRefreshed = watched.took;
     watched.restsUntil = now + Math.min(Resources.changeLongestPauseMilliseconds, watched.took * Resources.changePauseFactor);
   }

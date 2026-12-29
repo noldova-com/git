@@ -1071,8 +1071,10 @@ describe("ChangeMonitor", () => {
     ])("has git refresh the same index again when %s took too long after a quick status, but not when the first one after a refresh did", async (_, isView) => {
       let isStopping = true;
       const checks = checksOf(async function (this: StatusReader, ...values) {
-        if (isStopping)
+        if (isStopping) {
+          now += 30_000;
           throw new ProgramTimedOutException("git", 30_000);
+        }
         const status = await originalCheck.apply(this, values);
         now += 100;
         return status;
@@ -1103,6 +1105,31 @@ describe("ChangeMonitor", () => {
       await monitor.disposeAsync();
 
       assert.deepEqual([refreshes(), stopped.length, checks()], [2, 3, isView ? 3 : 4]);
+    });
+
+    test("has git refresh no index after a check that failed, however long it took, before a refresh and after one", async () => {
+      const ends = [false, true, false, false];
+      let at = 0;
+      checksOf(async function (this: StatusReader, ...values) {
+        now += 5_000;
+        if (ends[at++] !== true)
+          throw new Error("no status");
+        return await originalCheck.apply(this, values);
+      });
+      const refreshes = refreshesOf(() => Promise.resolve(true));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([15_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const counts: number[] = [];
+      for (const _ of ends) {
+        const pause = await pausedAsync(15_000);
+        counts.push(refreshes());
+        pause.fire();
+      }
+
+      assert.deepEqual(counts, [0, 1, 1, 1]);
     });
 
     test("tries again for an index that changed while git refreshed a copy of it", async () => {
