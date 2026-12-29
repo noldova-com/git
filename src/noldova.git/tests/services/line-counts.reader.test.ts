@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, t
 import { FailureCode, FileState, GitCode, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { LineCountsReader } from "../../src/services/line-counts.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -59,6 +60,7 @@ describe("LineCountsReader", () => {
 
   const entry = (file: string, index: FileState, worktree: FileState, pathBytes?: string): StatusEntry =>
     new StatusEntry(file, pathBytes, null, undefined, index, worktree, null, null, null, null);
+  const folders = (): RepositoryFolders => new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
   const counts = (entries: readonly StatusEntry[]): unknown[] => entries.map(t => [t.indexCounts?.toJson() ?? null, t.worktreeCounts?.toJson() ?? null]);
   const unreadable = { name: "UnreadableOutputException", code: FailureCode.Git, gitCode: GitCode.UnreadableOutput, message: "git diff --numstat printed line counts that the module can't read." };
 
@@ -71,7 +73,7 @@ describe("LineCountsReader", () => {
     await repository.writeAsync("bin.dat", Buffer.from([0, 3, 4]));
     await repository.runGitAsync(["mv", "old.txt", "new.txt"]);
 
-    const entries = await reader.countAsync(repository.folder, [
+    const entries = await reader.countAsync(folders(), [
       entry("a.txt", FileState.Unmodified, FileState.Modified),
       entry("bin.dat", FileState.Unmodified, FileState.Modified),
       new StatusEntry("new.txt", undefined, "old.txt", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null)
@@ -83,13 +85,13 @@ describe("LineCountsReader", () => {
   test("reads a last record that ends without its NUL", async () => {
     runner.answering = ["--numstat", "1\t2\tlast.txt"];
 
-    assert.deepEqual(counts(await reader.countAsync(repository.folder, [entry("last.txt", FileState.Modified, FileState.Unmodified)], [])), [[{ added: 1, removed: 2 }, null]]);
+    assert.deepEqual(counts(await reader.countAsync(folders(), [entry("last.txt", FileState.Modified, FileState.Unmodified)], [])), [[{ added: 1, removed: 2 }, null]]);
   });
 
   test("fails as unreadable on a record without both counts, on counts that aren't numbers and on a rename without its paths", async () => {
     for (const output of ["a.txt\0", "1\ta.txt\0", "x\t1\ta.txt\0", "1\t-\ta.txt\0", "1\t1\t\0old.txt\0"]) {
       runner.answering = ["--numstat", output];
-      await assert.rejects(reader.countAsync(repository.folder, [entry("a.txt", FileState.Modified, FileState.Unmodified)], []), unreadable, JSON.stringify(output));
+      await assert.rejects(reader.countAsync(folders(), [entry("a.txt", FileState.Modified, FileState.Unmodified)], []), unreadable, JSON.stringify(output));
     }
   });
 
@@ -102,7 +104,7 @@ describe("LineCountsReader", () => {
     await repository.writeAsync("empty.txt", "");
     await repository.writeAsync("binary.txt", Buffer.from([0x61, 0, 0x62]));
 
-    const entries = await reader.countAsync(repository.folder, [
+    const entries = await reader.countAsync(folders(), [
       entry("a.txt", FileState.Modified, FileState.Modified),
       entry("lines.txt", FileState.Untracked, FileState.Untracked),
       entry("ended.txt", FileState.Untracked, FileState.Untracked),
@@ -126,7 +128,7 @@ describe("LineCountsReader", () => {
     const commands: string[] = [];
     runner.starting = command => commands.push(command);
 
-    const entries = await reader.countAsync(repository.folder, [
+    const entries = await reader.countAsync(folders(), [
       entry("caf\u00e9.txt", FileState.Untracked, FileState.Untracked, Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString("base64")),
       entry(".git", FileState.Untracked, FileState.Untracked),
       entry("gone.txt", FileState.Untracked, FileState.Untracked),
@@ -148,7 +150,7 @@ describe("LineCountsReader", () => {
       vi.mocked(lstat).mockReset();
     });
 
-    const entries = await reader.countAsync(repository.folder, [entry("pipe", FileState.Untracked, FileState.Untracked), entry("link", FileState.Untracked, FileState.Untracked)], []);
+    const entries = await reader.countAsync(folders(), [entry("pipe", FileState.Untracked, FileState.Untracked), entry("link", FileState.Untracked, FileState.Untracked)], []);
 
     assert.deepEqual(counts(entries), [[null, null], [null, null]]);
   });
@@ -162,13 +164,13 @@ describe("LineCountsReader", () => {
       vi.mocked(lstat).mockReset();
     });
 
-    const entries = await reader.countAsync(repository.folder, [entry("gone.txt", FileState.Untracked, FileState.Untracked), entry("grown.txt", FileState.Untracked, FileState.Untracked)], []);
+    const entries = await reader.countAsync(folders(), [entry("gone.txt", FileState.Untracked, FileState.Untracked), entry("grown.txt", FileState.Untracked, FileState.Untracked)], []);
 
     assert.deepEqual(counts(entries), [[null, null], [null, null]]);
   });
 
   test("fails on an untracked path it can't even ask the file system about, rather than counting none", async () => {
-    await assert.rejects(reader.countAsync(repository.folder, [entry("a\0b.txt", FileState.Untracked, FileState.Untracked)], []), { code: "ERR_INVALID_ARG_VALUE" });
+    await assert.rejects(reader.countAsync(folders(), [entry("a\0b.txt", FileState.Untracked, FileState.Untracked)], []), { code: "ERR_INVALID_ARG_VALUE" });
   });
 
   test("fails when a file it sized then fails to open for a reason other than its being unreadable, rather than counting none", async () => {
@@ -178,13 +180,13 @@ describe("LineCountsReader", () => {
       vi.mocked(open).mockReset();
     });
 
-    await assert.rejects(reader.countAsync(repository.folder, [entry("plain.txt", FileState.Untracked, FileState.Untracked)], []), { name: "TypeError", message: "refused" });
+    await assert.rejects(reader.countAsync(folders(), [entry("plain.txt", FileState.Untracked, FileState.Untracked)], []), { name: "TypeError", message: "refused" });
   });
 
   test("stops counting untracked files once it has read 32 MiB", async () => {
     await repository.writeAsync("mebibyte.txt", "x\n".repeat(512 * 1024));
 
-    const entries = await reader.countAsync(repository.folder, Array.from({ length: 33 }, () => entry("mebibyte.txt", FileState.Untracked, FileState.Untracked)), []);
+    const entries = await reader.countAsync(folders(), Array.from({ length: 33 }, () => entry("mebibyte.txt", FileState.Untracked, FileState.Untracked)), []);
 
     assert.deepEqual(entries.map(t => t.worktreeCounts?.added ?? null), [...Array.from({ length: 32 }, () => 512 * 1024), null]);
   });
@@ -196,14 +198,14 @@ describe("LineCountsReader", () => {
     const changed = [entry("a.txt", FileState.Modified, FileState.Modified)];
     runner.truncating = "--numstat";
 
-    assert.deepEqual(counts(await reader.countAsync(repository.folder, changed, [])), [[null, null]]);
+    assert.deepEqual(counts(await reader.countAsync(folders(), changed, [])), [[null, null]]);
 
     runner.truncating = null;
     const staged = (await repository.runGitAsync(["rev-parse", ":a.txt"])).trim();
     const object = path.join(repository.gitFolder, "objects", staged.slice(0, 2), staged.slice(2));
     await chmod(object, 0o644);
     await rm(object);
-    await assert.rejects(reader.countAsync(repository.folder, changed, []), (error: unknown) => {
+    await assert.rejects(reader.countAsync(folders(), changed, []), (error: unknown) => {
       assert.ok(error instanceof GitFailedException);
       assert.deepEqual([error.code, error.message, error.output?.source], [FailureCode.Unavailable, "git diff --numstat failed; its output comes with the failure as untrusted text.",
         UntrustedSource.Repository]);
@@ -217,7 +219,7 @@ describe("LineCountsReader", () => {
     const run = vi.spyOn(runner, "runAsync").mockRejectedValue(failure);
     onTestFinished(() => run.mockRestore());
 
-    await assert.rejects(reader.countAsync(repository.folder, [entry("a.txt", FileState.Modified, FileState.Modified)], []), failure);
+    await assert.rejects(reader.countAsync(folders(), [entry("a.txt", FileState.Modified, FileState.Modified)], []), failure);
   });
 
   test("counts no lines of an untracked file that is one of the app's databases, and those of the others", async () => {
@@ -225,7 +227,7 @@ describe("LineCountsReader", () => {
     await linked.linkAsync(repository.folder, "linked.txt");
     await repository.writeAsync("other.txt", "x\n");
 
-    const entries = await new LineCountsReader(runner, linked.databases).countAsync(repository.folder,
+    const entries = await new LineCountsReader(runner, linked.databases).countAsync(folders(),
       [entry("linked.txt", FileState.Untracked, FileState.Untracked), entry("other.txt", FileState.Untracked, FileState.Untracked)], []);
 
     assert.deepEqual(counts(entries), [[null, null], [null, { added: 1, removed: 0 }]]);

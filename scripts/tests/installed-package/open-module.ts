@@ -46,6 +46,7 @@ class OpenModule {
   private static contextOf(database: ModuleDatabase, moduleFolder: string): FakeRuntimePartContext {
     const context: FakeRuntimePartContext = new FakeRuntimePartContext();
     context.answer("moduleFolder", moduleFolder);
+    context.answer("getWorkFolderAsync", () => Promise.resolve(path.join(moduleFolder, InstalledPackageResources.workFolder)));
     context.answer("declareEvent", () => new EventChannel(() => undefined, () => undefined));
     context.database.answer("read", database.read.bind(database));
     context.database.answer("readAll", database.readAll.bind(database));

@@ -21,6 +21,7 @@ import { LimitedMap } from "../models/limited-map.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { ReadBudget } from "../models/read-budget.ts";
+import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Required } from "../models/required.ts";
 import { UntrackedFile } from "../models/untracked-file.ts";
 import { Resources } from "../resources.ts";
@@ -40,13 +41,13 @@ export class LineCountsReader {
     this.databases = databases;
   }
 
-  public async countAsync(top: string, entries: readonly StatusEntry[], filters: readonly string[], signal?: AbortSignal): Promise<StatusEntry[]> {
+  public async countAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], filters: readonly string[], signal?: AbortSignal): Promise<StatusEntry[]> {
     const hasIndex = entries.some(t => LineCountsReader.isCounted(t.index));
     const hasWorktree = entries.some(t => LineCountsReader.isCounted(t.worktree));
     const [index, worktree, untracked] = await Promise.all([
-      hasIndex ? this.readAsync(top, LineCountsReader.INDEX.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
-      hasWorktree ? this.readAsync(top, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
-      this.countUntrackedAsync(top, entries)
+      hasIndex ? this.readAsync(folders, LineCountsReader.INDEX.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
+      hasWorktree ? this.readAsync(folders, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
+      this.countUntrackedAsync(folders.top, entries)
     ]);
     const counted: StatusEntry[] = [];
     for (const entry of entries) {
@@ -175,8 +176,9 @@ export class LineCountsReader {
   }
 
   // Contents a partial clone left out leave the lines uncounted, as a list cut at its limit does.
-  private async readAsync(top: string, gitArguments: GitArguments, signal?: AbortSignal): Promise<Map<string, LineCounts | null>> {
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, LineCountsReader.LIMITS, signal)).catch((error: unknown) => {
+  private async readAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<Map<string, LineCounts | null>> {
+    const result = await this.runner.indexCopies.readAsync(folders.gitFolder,
+      indexFile => this.runner.runAsync(ProgramRun.readGit(gitArguments, folders.top, LineCountsReader.LIMITS, signal).withIndex(indexFile))).catch((error: unknown) => {
       if (error instanceof ContentMissingException)
         return null;
       throw error;

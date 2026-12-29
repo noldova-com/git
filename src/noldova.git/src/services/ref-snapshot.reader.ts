@@ -5,9 +5,6 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { mkdir } from "node:fs/promises";
-import path from "node:path";
-
 import "@noldova/context.core";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
 import { UntrustedSource } from "@noldova/git.protocol";
@@ -20,8 +17,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
-import { ConfiguredHooksReader } from "./configured-hooks.reader.ts";
-import { FilePresence } from "./file-presence.ts";
+import { HooksOffReader } from "./hooks-off.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class RefSnapshotReader {
@@ -33,13 +29,11 @@ export class RefSnapshotReader {
   private static readonly TREE: GitArguments = new GitArguments(Resources.writeTreeArguments);
   private static readonly SETTINGS: GitArguments = new GitArguments(Resources.snapshotSettingsArguments);
   private readonly runner: ProgramRunner;
-  private readonly context: Pick<IRuntimePartContext, "getWorkFolderAsync">;
-  private readonly hooks: ConfiguredHooksReader;
+  private readonly hooks: HooksOffReader;
 
   public constructor(runner: ProgramRunner, context: Pick<IRuntimePartContext, "getWorkFolderAsync">) {
     this.runner = runner;
-    this.context = context;
-    this.hooks = new ConfiguredHooksReader(runner);
+    this.hooks = new HooksOffReader(runner, context);
   }
 
   public async readAsync(folders: RepositoryFolders, withIndex: boolean, signal?: AbortSignal): Promise<RefSnapshot> {
@@ -63,30 +57,16 @@ export class RefSnapshotReader {
       settings.isTruncated ? null : settings.exit.code === 0 ? RefSnapshotReader.settingsOf(settings.output.toString(Resources.utf8Encoding)) : new Set());
   }
 
-  // git writes the index as it writes the tree, which would run post-index-change, so every hook is off: those of the configuration one by one, those of a folder
-  // by naming the module's own empty one. An index whose hooks can't all be switched off is left unread, so the write still runs and only its undo is missing.
+  // git writes the index as it writes the tree, which would run post-index-change, so every hook is off. An index whose hooks can't all be switched off is left unread, so the
+  // write still runs and only its undo is missing.
   private async readIndexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<string | null> {
-    const off = (await this.hooks.readAsync(folders.top, signal))?.toOffOptions() ?? null;
-    const noHooks = Object.isNull(off) ? null : await this.makeNoHooksAsync();
-    if (Object.isNull(off) || Object.isNull(noHooks))
+    const off = await this.hooks.readAsync(folders.top, signal);
+    if (Object.isNull(off))
       return null;
-    const gitArguments = RefSnapshotReader.TREE.withSettings([...off, Resources.configOption, Resources.formatSetting(Resources.hooksPathSetting, noHooks)]);
+    const gitArguments = RefSnapshotReader.TREE.withSettings(off);
     const tree = await this.runner.runAsync(
       ProgramRun.ownGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, RefSnapshotReader.LINE_LIMITS, signal).unlogged());
     return tree.exit.code === 0 ? RefSnapshotReader.lineOf(tree) : null;
-  }
-
-  // Makes the empty hooks folder, or answers null when the system can't.
-  private async makeNoHooksAsync(): Promise<string | null> {
-    try {
-      const folder = path.join(await this.context.getWorkFolderAsync(), Resources.noHooksFolder);
-      await mkdir(folder, { recursive: true });
-      return folder;
-    } catch (error) {
-      if (FilePresence.isUnreadable(error))
-        return null;
-      throw error;
-    }
   }
 
   private static require(result: ProgramResult, allowed: number, gitArguments: GitArguments): void {
