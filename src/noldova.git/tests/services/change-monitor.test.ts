@@ -722,6 +722,7 @@ describe("ChangeMonitor", () => {
     ])("rests after a view's slow read, though the check that gives way to it ends later, before %s", async (_, isChangedMeanwhile, isChangedAfter) => {
       pauses = new Set([59_999, 60_000]);
       const yielded = Promise.withResolvers<void>();
+      cleanUps.add(() => yielded.resolve());
       let isFirst = true;
       const checks = checksOf(async function (this: StatusReader, ...values) {
         if (!isFirst)
@@ -1901,6 +1902,7 @@ describe("ChangeMonitor", () => {
       pauses = new Set([READ_PAUSE]);
       const tree = await shownAsync();
       const checks = Promise.withResolvers<boolean>();
+      cleanUps.add(() => checks.resolve(false));
       const checking = vi.spyOn(IgnoredPaths.prototype, "hasShownAsync").mockReturnValueOnce(checks.promise);
       tree.emit("change", "change", "a.txt");
       await boundedAsync(() => checking.mock.calls.length > 0, "The watch started no ignore check.");
@@ -1910,6 +1912,7 @@ describe("ChangeMonitor", () => {
       await sleepAsync(0);
       const checked = await monitor.vouchAsync(KEY, status.fingerprint);
       const refreshes = Promise.withResolvers<void>();
+      cleanUps.add(() => refreshes.resolve());
       const original = StatusReader.prototype.checkAsync;
       const reading = vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementationOnce(async function (this: StatusReader, ...values) {
         await refreshes.promise;
