@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type FSWatcher, type PathLike, type WatchListener, watch } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import timers from "node:timers";
 
@@ -35,6 +35,7 @@ import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
 import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
 import { MacFolderWatches } from "../../src/services/mac-folder-watches.ts";
 import { NodeFolderWatches } from "../../src/services/node-folder-watches.ts";
+import { IndexRefresher } from "../../src/services/index-refresher.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -160,7 +161,8 @@ describe("ChangeMonitor", () => {
       lines.push(line);
       hear();
     });
-    monitorOf = treeWatch => new ChangeMonitor(new ProgramRunner(supervisor.context), AppDatabases.none, log, (key, sequence) => {
+    const runner = new ProgramRunner(supervisor.context);
+    monitorOf = treeWatch => new ChangeMonitor(runner, AppDatabases.none, new IndexRefresher(runner, supervisor.context), log, (key, sequence) => {
       changes.push({ key, sequence });
       hear();
     }, treeWatch, home, watches, { now: () => now, after: () => () => undefined }, key => stopped.push(key));
@@ -453,6 +455,14 @@ describe("ChangeMonitor", () => {
       return () => spied.mock.calls.length;
     };
     const debounces = (): number => waits.filter(t => t.milliseconds === DEBOUNCE).length;
+    const refreshesOf = (refresh: () => Promise<boolean>): (() => number) => {
+      const spied = vi.spyOn(IndexRefresher.prototype, "refreshAsync").mockImplementation(refresh);
+      return () => spied.mock.calls.length;
+    };
+
+    beforeEach(() => {
+      refreshesOf(() => Promise.resolve(false));
+    });
 
     test("pauses three times as long as the last check took, a minute at most, and checks at once when it shows again", async () => {
       pauses = new Set([30_000, 60_000]);
@@ -955,6 +965,236 @@ describe("ChangeMonitor", () => {
 
       assert.ok(told instanceof GitStatus);
       assert.deepEqual([unread, lasting === told, old, writing, monitor.recentOf(KEY), monitor.recentOf(OTHER)], [null, true, null, null, null, null]);
+    });
+
+    // Waits until the check that runs has ended, with what follows it: a poll's check waits for that, and then for the pause.
+    const pausedAsync = async (pause: number): Promise<IHeldWait> => {
+      await fireNextAsync(POLL);
+      return await nextWaitAsync(pause);
+    };
+    const slowChecks = (took: () => number): (() => number) => checksOf(async function (this: StatusReader, ...values) {
+      const status = await originalCheck.apply(this, values);
+      now += took();
+      return status;
+    });
+
+    test("has git refresh a copy of the index after a check of a second or more, and once for each index", async () => {
+      let took = 999;
+      const checks = slowChecks(() => took);
+      const refreshes = refreshesOf(() => Promise.resolve(false));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([2_997, 3_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const quick = await pausedAsync(2_997);
+      const counts = [refreshes()];
+      took = 1_000;
+      quick.fire();
+      const slow = await pausedAsync(3_000);
+      counts.push(refreshes());
+      slow.fire();
+      const again = await pausedAsync(3_000);
+      counts.push(refreshes());
+      await repository.writeAsync("b.txt", "b\n");
+      await repository.runGitAsync(["add", "b.txt"]);
+      again.fire();
+      await pausedAsync(3_000);
+      counts.push(refreshes());
+
+      assert.deepEqual([counts, checks()], [[0, 1, 1, 2], 4]);
+    });
+
+    test("tries again for the same index after the refresh gave way to a read, but not after it failed, which it logs", async () => {
+      slowChecks(() => 1_000);
+      const answers: readonly Error[] = [new RunYieldedException(), new Error("no room")];
+      let asked = 0;
+      const refreshes = refreshesOf(() => Promise.reject(answers[asked++] ?? new Error("asked once too often")));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([3_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      (await pausedAsync(3_000)).fire();
+      (await pausedAsync(3_000)).fire();
+      await pausedAsync(3_000);
+
+      assert.deepEqual([refreshes(), lines], [2, [`Couldn't refresh a copy of the index of the worktree at ${repository.folder}, so its status stays slow: Error: no room`]]);
+    });
+
+    test("has git refresh the same index again once a status takes over twice as long as the first after the refresh", async () => {
+      const times = [5_000, 1_500, 3_000, 3_001, 1_200, 1_200];
+      let at = 0;
+      slowChecks(() => times[at++] ?? 0);
+      const refreshes = refreshesOf(() => Promise.resolve(true));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set(times.map(t => 3 * t));
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const counts: number[] = [];
+      for (const took of times) {
+        const pause = await pausedAsync(3 * took);
+        counts.push(refreshes());
+        pause.fire();
+      }
+
+      assert.deepEqual(counts, [1, 1, 1, 2, 2, 2]);
+    });
+
+    test("tries again for an index that changed while git refreshed a copy of it", async () => {
+      slowChecks(() => 1_000);
+      const refreshes = refreshesOf(async () => {
+        if (refreshes() === 1) {
+          await repository.writeAsync("b.txt", "b\n");
+          await repository.runGitAsync(["add", "b.txt"]);
+        }
+        return false;
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([3_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const counts: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const pause = await pausedAsync(3_000);
+        counts.push(refreshes());
+        pause.fire();
+      }
+
+      assert.deepEqual(counts, [1, 2, 2]);
+    });
+
+    test("has git refresh the index after a view's slow read that answers the check, with no check of its own", async () => {
+      const checks = checksOf(originalCheck);
+      const refreshes = refreshesOf(() => Promise.resolve(false));
+      await showAsync();
+      await untilChangesAsync(1);
+      const status = await readUncountedAsync();
+      now += 1;
+      for (const took of [999, 1_000, 1_000]) {
+        await monitor.readAsync(KEY, () => {
+          const mark = monitor.markOf(KEY);
+          now += took;
+          monitor.remember(KEY, mark, status);
+          return Promise.resolve();
+        });
+        if (took === 1_000)
+          await fireNextAsync(DEBOUNCE);
+      }
+      await vi.waitFor(() => assert.equal(refreshes(), 1), 10_000);
+      await settleAsync();
+
+      assert.deepEqual([checks(), refreshes()], [1, 1]);
+    });
+
+    test("has git refresh the index once a view's read took too long, again after a minute when a read came first, and checks once more after it", async () => {
+      const checks = checksOf(() => Promise.reject(new ProgramTimedOutException("git", 30_000)));
+      const answers = [new RunYieldedException(), new RunYieldedException(), true];
+      let asked = 0;
+      const refreshes = refreshesOf(() => {
+        const answer = answers[asked++] ?? false;
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([60_000]);
+      const held = Promise.withResolvers<void>();
+      cleanUps.add(() => held.resolve());
+      const reading = monitor.readAsync(KEY, async () => {
+        await held.promise;
+        monitor.noteTimedOut(KEY);
+      });
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      held.resolve();
+      await reading;
+      const counts: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const pause = await nextWaitAsync(60_000);
+        counts.push(refreshes());
+        pause.fire();
+      }
+      await vi.waitFor(() => assert.equal(refreshes(), 3), 10_000);
+      const before = checks();
+      await fireNextAsync(DEBOUNCE);
+      await vi.waitFor(() => assert.equal(stopped.length, 2), 10_000);
+      await monitor.disposeAsync();
+
+      assert.deepEqual([counts, before, checks(), refreshes(), stopped], [[1, 2], 0, 1, 3, [KEY, KEY]]);
+    });
+
+    test.each<[string, () => void]>([
+      ["is hidden", () => monitor.setVisible(KEY, false)],
+      ["shows again", () => {
+        monitor.setVisible(KEY, false);
+        monitor.setVisible(KEY, true);
+      }]
+    ])("waits no longer to refresh the index of a stopped worktree that %s", async (_, end) => {
+      checksOf(originalCheck);
+      const refreshes = refreshesOf(() => Promise.reject(new RunYieldedException()));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([60_000]);
+      monitor.setVisible(KEY, true);
+      monitor.noteTimedOut(KEY);
+      const pause = await nextWaitAsync(60_000);
+      end();
+      await settleAsync();
+
+      assert.deepEqual([pause.isCleared, refreshes(), waits.filter(t => t.milliseconds === 60_000).length], [true, 1, 1]);
+    });
+
+    test("leaves the index alone once the worktree is hidden, or while the module writes", async () => {
+      const refreshes = refreshesOf(() => Promise.resolve(false));
+      const during = [(): void => monitor.setVisible(KEY, false), (): void => monitor.notifyWriting(KEY)];
+      const ended = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      let count = 0;
+      checksOf(async function (this: StatusReader, ...values) {
+        const status = await originalCheck.apply(this, values);
+        now += 1_000;
+        during[count]?.();
+        ended[count++]?.resolve();
+        return status;
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      for (const { promise } of ended) {
+        monitor.setVisible(KEY, true);
+        await fireNextAsync(DEBOUNCE);
+        await promise;
+        await new Promise<void>(resolve => timers.setImmediate(resolve));
+      }
+      await monitor.disposeAsync();
+
+      assert.equal(refreshes(), 0);
+    });
+
+    test("reads the status of a worktree whose check was stopped from a refreshed copy, leaving its index as it was, and drops the copy with the watch", async () => {
+      vi.mocked(IndexRefresher.prototype.refreshAsync).mockRestore();
+      let isStopping = true;
+      checksOf(async function (this: StatusReader, ...values) {
+        if (!isStopping)
+          return await originalCheck.apply(this, values);
+        isStopping = false;
+        now += 30_000;
+        throw new ProgramTimedOutException("git", 30_000);
+      });
+      await utimes(path.join(repository.folder, "a.txt"), 1_000_000_000, 1_000_000_000);
+      const index = await readFile(path.join(repository.gitFolder, "index"));
+      const copies = path.join(await supervisor.context.getWorkFolderAsync(), "index-copies");
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+      const kept = (await readdir(copies)).length;
+      await monitor.disposeAsync();
+
+      assert.deepEqual([stopped, kept, await readdir(copies)], [[KEY], 1, []]);
+      assert.deepEqual(await readFile(path.join(repository.gitFolder, "index")), index);
     });
   });
 

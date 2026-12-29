@@ -323,6 +323,9 @@ export class Resources {
   public static readonly changePollMilliseconds: number = 5_000;
   // The pause after a check of a worktree, in times the check's own length, so checks take at most a quarter of the time while files keep changing.
   public static readonly changePauseFactor: number = 3;
+  // How long a status takes at least for git to refresh a copy of the index after it, and how many times as long as the first one after a refresh to do so again.
+  public static readonly slowStatusMilliseconds: number = 1_000;
+  public static readonly staleStatusFactor: number = 2;
   // The time between the checks of a worktree whose files are watched, in times the last check's length, when that is longer than the backstop's.
   public static readonly backstopPollFactor: number = 10;
   public static readonly changeLongestPauseMilliseconds: number = 60_000;
@@ -795,6 +798,14 @@ export class Resources {
   public static readonly reportedVersionPattern: RegExp = /^git version (\d{1,4}\.\d{1,4}(?:\.[0-9A-Za-z]{1,16}){0,4})(?:\s|$)/v;
   public static readonly oldestGitVersion: GitVersion = new GitVersion(2, 39);
   public static readonly indexFile: string = "index";
+  public static readonly indexFileVariable: string = "GIT_INDEX_FILE";
+  // The folder in the module's work folder that holds the refreshed copies of indexes.
+  public static readonly indexCopiesFolder: string = "index-copies";
+  public static readonly refreshIndexCommand: string = "update-index";
+  // A setting that splits the index would write shared parts into the repository's own git folder.
+  public static readonly refreshIndexArguments: readonly string[] = ["-c", "core.splitIndex=false", Resources.refreshIndexCommand, "-q", "--refresh"];
+  // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
+  public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
   public static readonly missingFingerprint: string = "\0missing";
   public static readonly statusHeader: string = "#";
@@ -1144,6 +1155,10 @@ export class Resources {
 
   public static formatStatusStopped(folder: string): string {
     return `Stopped checking the worktree at ${folder} for changes, as git took too long to read its status.`;
+  }
+
+  public static formatIndexNotRefreshed(folder: string, failure: string): string {
+    return `Couldn't refresh a copy of the index of the worktree at ${folder}, so its status stays slow: ${failure}`;
   }
 
   public static formatRefreshFailed(folder: string, failure: string): string {

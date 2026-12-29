@@ -31,6 +31,8 @@ export class ProgramRun {
   public readonly isLogged: boolean;
   public readonly onErrors: ((chunk: Buffer) => void) | null;
   public readonly onOutput: ((chunk: Buffer) => void) | null;
+  // The file git takes for the repository's index, or null for its own.
+  public readonly indexFile: string | null;
 
   private constructor(
     program: Program,
@@ -44,7 +46,8 @@ export class ProgramRun {
     input: Buffer = Buffer.alloc(0),
     isLogged: boolean = true,
     onErrors: ((chunk: Buffer) => void) | null = null,
-    onOutput: ((chunk: Buffer) => void) | null = null) {
+    onOutput: ((chunk: Buffer) => void) | null = null,
+    indexFile: string | null = null) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -61,6 +64,7 @@ export class ProgramRun {
     this.isLogged = isLogged;
     this.onErrors = onErrors;
     this.onOutput = onOutput;
+    this.indexFile = indexFile;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
@@ -69,17 +73,22 @@ export class ProgramRun {
 
   public withInput(input: Buffer): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
-      this.isLogged, this.onErrors, this.onOutput);
+      this.isLogged, this.onErrors, this.onOutput, this.indexFile);
+  }
+
+  public withIndex(indexFile: string | null): ProgramRun {
+    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
+      this.isLogged, this.onErrors, this.onOutput, indexFile);
   }
 
   public watchingOutput(onOutput: (chunk: Buffer) => void): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      this.isLogged, this.onErrors, onOutput);
+      this.isLogged, this.onErrors, onOutput, this.indexFile);
   }
 
   public unlogged(): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      false, this.onErrors, this.onOutput);
+      false, this.onErrors, this.onOutput, this.indexFile);
   }
 
   public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {

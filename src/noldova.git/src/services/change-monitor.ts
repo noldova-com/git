@@ -32,12 +32,16 @@ import type { AppDatabases } from "./app-databases.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FolderTreeWatch } from "./folder-tree-watch.ts";
 import { IgnoredPaths } from "./ignored-paths.ts";
+import { IndexCopies } from "./index-copies.ts";
 import { IndexGitlinks } from "./index-gitlinks.ts";
+import type { IndexRefresher } from "./index-refresher.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { StatusReader } from "./status.reader.ts";
 
 export class ChangeMonitor {
   private readonly statuses: StatusReader;
+  private readonly copies: IndexCopies;
+  private readonly indexes: IndexRefresher;
   private readonly ignored: IgnoredPaths;
   private readonly gitlinks: IndexGitlinks;
   private readonly treeWatch: TreeWatch;
@@ -53,9 +57,11 @@ export class ChangeMonitor {
   private sequence: number = 0;
   private isDisposed: boolean = false;
 
-  public constructor(runner: ProgramRunner, databases: AppDatabases, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
+  public constructor(runner: ProgramRunner, databases: AppDatabases, indexes: IndexRefresher, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
     home: HomeFolder, watches: IFolderWatches, clock: IClock, onStopped: (key: string) => void) {
     this.statuses = new StatusReader(runner, databases);
+    this.copies = runner.indexCopies;
+    this.indexes = indexes;
     this.ignored = new IgnoredPaths(runner);
     this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;
@@ -108,6 +114,7 @@ export class ChangeMonitor {
     ChangeMonitor.stopFolderTree(watched);
     for (const watcher of watched.watchers)
       watcher[Symbol.dispose]();
+    this.track(this.copies.removeAsync(watched.folders.gitFolder));
   }
 
   public setVisible(key: string, isVisible: boolean): void {
@@ -194,6 +201,9 @@ export class ChangeMonitor {
       return;
     watched.isStopped = false;
     this.rest(watched, mark);
+    // A check has git refresh the index, and finds its answer in this read when nothing changed.
+    if (watched.took >= Resources.slowStatusMilliseconds)
+      this.schedule(watched);
     const read = new SeenStatus(status, mark, this.clock.now());
     if (ChangeMonitor.isStill(watched, mark))
       watched.seen = read;
@@ -238,6 +248,12 @@ export class ChangeMonitor {
     watched.isOldShown = true;
     this.log.write(Resources.formatStatusStopped(watched.worktree));
     this.onStopped(watched.key);
+    if (watched.isRefreshingStopped)
+      return;
+    watched.isRefreshingStopped = true;
+    this.track(this.refreshStoppedAsync(watched).finally(() => {
+      watched.isRefreshingStopped = false;
+    }));
   }
 
   // Answers the status a write may use in place of reading it again: the one the click was based on, when the watch has covered the whole
@@ -565,7 +581,11 @@ export class ChangeMonitor {
   // Answers the visible period a check may run in now, or null when none may: while a write runs, after git took too long, while no window shows the worktree, or for the
   // home folder macOS asks about. Every check passes here as it is scheduled and again as its pause and the reads before it end.
   private checkPeriodOf(watched: WatchedWorktree): AbortSignal | null {
-    return watched.writing > 0 || watched.isStopped || Object.isNull(watched.poll) || this.home.asksForAccess(watched.worktree) ? null : watched.poll.signal;
+    return watched.isStopped ? null : this.shownPeriodOf(watched);
+  }
+
+  private shownPeriodOf(watched: WatchedWorktree): AbortSignal | null {
+    return watched.writing > 0 || Object.isNull(watched.poll) || this.home.asksForAccess(watched.worktree) ? null : watched.poll.signal;
   }
 
   private schedule(watched: WatchedWorktree): void {
@@ -591,8 +611,7 @@ export class ChangeMonitor {
       watched.pause = pause;
       await ChangeMonitor.waitAsync(Math.max(Resources.changeDebounceMilliseconds, restsUntil - this.clock.now()), AbortSignal.any([watched.stop.signal, pause.signal]));
       watched.pause = null;
-      while (watched.reads.size > 0 && !watched.stop.signal.aborted)
-        await Promise.race([...watched.reads].map(t => t.promise));
+      await ChangeMonitor.readsEndAsync(watched);
       if (watched.stop.signal.aborted)
         return;
       // A read that ended meanwhile sets a pause of its own, unless it answers the check.
@@ -633,6 +652,7 @@ export class ChangeMonitor {
     const answer = ChangeMonitor.answerOf(watched);
     if (!Object.isNull(answer)) {
       this.tell(watched, answer.status, answer.mark);
+      await this.refreshIndexAsync(watched, signal);
       return;
     }
     const mark = new ReadMark(watched, watched.generation, watched.noticed, this.clock.now());
@@ -658,12 +678,72 @@ export class ChangeMonitor {
     }
     if (hasYielded)
       this.schedule(watched);
+    else if (!watched.isStopped)
+      await this.refreshIndexAsync(watched, signal);
+  }
+
+  // Has git refresh a copy of the index after a slow status, which the next ones read, so they are quick. Once for each index, and again when a status takes over twice as long
+  // as the first after a refresh, as when the files' times moved once more.
+  private async refreshIndexAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<void> {
+    if (watched.took < Resources.slowStatusMilliseconds || watched.writing > 0 || signal.aborted)
+      return;
+    const index = await IndexCopies.markAsync(watched.folders.gitFolder);
+    if (index !== watched.refreshedIndex || watched.took > Resources.staleStatusFactor * watched.tookRefreshed)
+      await this.tryRefreshIndexAsync(watched, index, signal);
+  }
+
+  // Answers whether git reads a refreshed copy now, or null when a read came first or the index changed, so it is worth another try.
+  private async tryRefreshIndexAsync(watched: WatchedWorktree, index: string | null, signal: AbortSignal): Promise<boolean | null> {
+    try {
+      const isRefreshed = await this.indexes.refreshAsync(watched.folders, signal);
+      if (!isRefreshed && index !== await IndexCopies.markAsync(watched.folders.gitFolder))
+        return null;
+      watched.refreshedIndex = index;
+      if (isRefreshed)
+        watched.tookRefreshed = 0;
+      return isRefreshed;
+    } catch (error) {
+      if (error instanceof RunYieldedException || signal.aborted)
+        return null;
+      watched.refreshedIndex = index;
+      this.log.write(Resources.formatIndexNotRefreshed(watched.worktree, String(error)));
+      return false;
+    }
+  }
+
+  // No check runs after git took too long, so the index is refreshed without one, and the checks go on once it is. A try that something came before is made again after the
+  // longest pause, while a window shows the worktree.
+  private async refreshStoppedAsync(watched: WatchedWorktree): Promise<void> {
+    for (;;) {
+      await ChangeMonitor.readsEndAsync(watched);
+      const period = this.shownPeriodOf(watched);
+      if (!watched.isStopped || Object.isNull(period))
+        return;
+      const signal = AbortSignal.any([period, watched.stop.signal]);
+      const index = await IndexCopies.markAsync(watched.folders.gitFolder);
+      const isRefreshed = index === watched.refreshedIndex ? false : await this.tryRefreshIndexAsync(watched, index, signal);
+      if (isRefreshed === true && watched.isStopped) {
+        watched.isStopped = false;
+        watched.restsUntil = 0;
+        this.ask(watched);
+      }
+      if (!Object.isNull(isRefreshed))
+        return;
+      await ChangeMonitor.waitAsync(Resources.changeLongestPauseMilliseconds, signal);
+    }
+  }
+
+  private static async readsEndAsync(watched: WatchedWorktree): Promise<void> {
+    while (watched.reads.size > 0 && !watched.stop.signal.aborted)
+      await Promise.race([...watched.reads].map(t => t.promise));
   }
 
   // Lets the next check wait after a status, a check's or a view's, for longer the longer it took.
   private rest(watched: WatchedWorktree, mark: ReadMark): void {
     const now = this.clock.now();
     watched.took = now - mark.startedAt;
+    if (watched.tookRefreshed === 0)
+      watched.tookRefreshed = watched.took;
     watched.restsUntil = now + Math.min(Resources.changeLongestPauseMilliseconds, watched.took * Resources.changePauseFactor);
   }
 
