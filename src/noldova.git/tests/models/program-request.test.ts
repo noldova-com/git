@@ -74,7 +74,7 @@ describe("ProgramRequest", () => {
     const optionsOf = (index: string | null): readonly string[] => new ProgramRequest(run.withIndex(index), signal).arguments.filter(t => t.endsWith("=false"));
 
     assert.deepEqual([optionsOf("/copies/index"), optionsOf(null)],
-      [["core.fsmonitor=false", "log.showSignature=false", "core.splitIndex=false", "index.sparse=false"], ["core.fsmonitor=false", "log.showSignature=false"]]);
+      [["core.fsmonitor=false", "log.showSignature=false", "core.splitIndex=false"], ["core.fsmonitor=false", "log.showSignature=false"]]);
     assert.deepEqual(files, ["/copies/index", "/copies/index", "/copies/index", "/copies/index", undefined]);
   });
 });
