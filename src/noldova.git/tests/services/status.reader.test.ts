@@ -13,16 +13,18 @@ import { chmod, lstat, mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, test, vi } from "vitest";
 
 import { ConflictKind, FailureCode, FileState, type GitStatus, OperationKind, RemoteTransport, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
 import { RunYieldedException } from "../../src/exceptions/run-yielded.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { KeyQueue } from "../../src/services/key-queue.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
@@ -40,13 +42,14 @@ describe("StatusReader", () => {
     const own = new StatusReader(runner, AppDatabases.none);
     const folders = await repositories.readAsync(repository.folder);
     const gate = Promise.withResolvers<void>();
-    const lanes = vi.spyOn(runner.statusLanes, "runAsync");
+    const lanes = vi.spyOn(KeyQueue.prototype, "runAsync");
+    onTestFinished(() => lanes.mockRestore());
     const busy = runner.statusLanes.runAsync(folders.top, false, undefined, () => gate.promise);
 
     const check = assert.rejects(own.checkAsync(folders, new AbortController().signal), RunYieldedException);
-    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 2), 10_000);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.filter(t => t[0] === folders.top).length, 2), 10_000);
     const read = own.readUncountedAsync(folders);
-    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 3), 10_000);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.filter(t => t[0] === folders.top).length, 3), 10_000);
     const before = supervisor.requests.filter(t => t.arguments.includes("status")).length;
     gate.resolve();
     await Promise.all([busy, check]);
@@ -54,18 +57,50 @@ describe("StatusReader", () => {
     assert.deepEqual([before, (await read).entries, supervisor.requests.filter(t => t.arguments.includes("status")).length], [0, [], 1]);
   });
 
+  test.each([
+    ["ends in time", false],
+    ["takes too long", true]
+  ])("runs no git status for a check that still reads the filters as a read of its worktree starts, which %s", async (_, isLate) => {
+    const runner = new ProgramRunner(supervisor.context);
+    const own = new StatusReader(runner, AppDatabases.none);
+    const folders = await repositories.readAsync(repository.folder);
+    const original = runner.runAsync.bind(runner);
+    const gate = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    let isHeld = true;
+    vi.spyOn(runner, "runAsync").mockImplementation(async run => {
+      if (isHeld) {
+        isHeld = false;
+        asked.resolve();
+        await gate.promise;
+      } else if (isLate && run.arguments.includes("status"))
+        throw new ProgramTimedOutException("git", 30_000);
+      return await original(run);
+    });
+
+    const check = assert.rejects(own.checkAsync(folders, new AbortController().signal), RunYieldedException);
+    await asked.promise;
+    const read = own.readUncountedAsync(folders);
+    const ended = await read.then(t => t.entries.length, (error: unknown) => error instanceof ProgramTimedOutException);
+    gate.resolve();
+    await check;
+
+    assert.deepEqual([ended, supervisor.requests.filter(t => t.arguments.includes("status")).length], isLate ? [true, 0] : [0, 1]);
+  });
+
   test("runs no git status for a check stopped while it waits for another read of its worktree", async () => {
     const runner = new ProgramRunner(supervisor.context);
     const own = new StatusReader(runner, AppDatabases.none);
     const folders = await repositories.readAsync(repository.folder);
     const gate = Promise.withResolvers<void>();
-    const lanes = vi.spyOn(runner.statusLanes, "runAsync");
+    const lanes = vi.spyOn(KeyQueue.prototype, "runAsync");
+    onTestFinished(() => lanes.mockRestore());
     const busy = runner.statusLanes.runAsync(folders.top, false, undefined, () => gate.promise);
     const stop = new AbortController();
     const reason = new Error("The worktree is hidden.");
 
     const check = assert.rejects(own.checkAsync(folders, stop.signal), (error: unknown) => error === reason);
-    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 2), 10_000);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.filter(t => t[0] === folders.top).length, 2), 10_000);
     stop.abort(reason);
     gate.resolve();
     await Promise.all([busy, check]);

@@ -73,9 +73,8 @@ export class StatusReader {
   }
 
   private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal, yields: boolean = false): Promise<GitStatus> {
-    const filters = await this.filters.readAsync(folders.top, signal);
-    const result = await this.runner.statusLanes.runAsync(folders.top, yields, signal, stop => this.runner.runAsync(
-      ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(filters), folders.top, StatusReader.LIMITS, stop)));
+    const [filters, result] = await this.runner.statusLanes.runPreparedAsync(folders.top, yields, signal, stop => this.filters.readAsync(folders.top, stop),
+      async (settings, stop) => [settings, await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(settings), folders.top, StatusReader.LIMITS, stop))] as const);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);

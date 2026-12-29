@@ -58,6 +58,22 @@ describe("RunLanes", () => {
     assert.equal(await lanes.runAsync("a", true, undefined, async () => "next check"), "next check");
   });
 
+  test("stops yielding work while it prepares, as other work in its lane starts to prepare and as that one is ready", async () => {
+    const lanes = new RunLanes();
+    const events: string[] = [];
+    const ready = Promise.withResolvers<string>();
+    const check = lanes.runPreparedAsync("a", true, undefined, untilStopped, async () => events.push("check"));
+    const read = lanes.runPreparedAsync("a", false, undefined, () => ready.promise, async t => events.push(t));
+
+    await assert.rejects(check, RunYieldedException);
+    const late = lanes.runPreparedAsync("a", true, undefined, untilStopped, async () => events.push("late check"));
+    ready.resolve("read");
+    await assert.rejects(late, RunYieldedException);
+    await read;
+
+    assert.deepEqual(events, ["read"]);
+  });
+
   test("lets no yielding work stop other work, and stops each by its own signal", async () => {
     const lanes = new RunLanes();
     const gate = Promise.withResolvers<string>();
