@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
-  ConflictKind, ConflictResolution, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
+  ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
   GitRemote, GitStatus, LineKind, OperationKind, RemoteTransport, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -24,6 +24,7 @@ import { GitDiscardOutcome } from "../../../src/app/enums/git-discard-outcome.ts
 import { GitViewPhase } from "../../../src/app/enums/git-view-phase.ts";
 import { StatusMissingException } from "../../../src/app/exceptions/status-missing.exception.ts";
 import { GitForcePushOffer } from "../../../src/app/models/git-force-push-offer.ts";
+import { GitMissingContent } from "../../../src/app/models/git-missing-content.ts";
 import { GitCommitDrafts } from "../../../src/app/services/git-commit-drafts.ts";
 import { GitCommitPrefixes } from "../../../src/app/services/git-commit-prefixes.ts";
 import { GitFolder } from "../../../src/app/services/git-folder.ts";
@@ -53,6 +54,21 @@ describe("GitViewStateService", () => {
   };
 
   const methods = (context: FakeWindowPartContext): readonly unknown[] => context.callsOf("requestAsync").map(t => t[0]);
+
+  it("names what a file's missing contents are loaded by, a staged moved file with its old path, and nothing without a folder", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const moved: StatusEntry = new StatusEntry("new.ts", undefined, "old.ts", undefined, FileState.Renamed, FileState.Modified, null, null, null, null);
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status([moved]).toJson() });
+    const { state, chosen } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+
+    const named: readonly unknown[] = [DiffScopeKind.Staged, DiffScopeKind.Worktree].map(t => state.missingContentOf(t, "new.ts"));
+    chosen.set(null);
+
+    expect(named).toEqual([new GitMissingContent(folder, new DiffScope(DiffScopeKind.Staged), "new.ts", "old.ts"),
+      new GitMissingContent(folder, new DiffScope(DiffScopeKind.Worktree), "new.ts")]);
+    expect(state.missingContentOf(DiffScopeKind.Staged, "new.ts")).toBeNull();
+  });
 
   it("watches the folder, shows its status, and moves the watch when the folder changes or goes", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();

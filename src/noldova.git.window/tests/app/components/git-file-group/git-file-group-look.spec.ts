@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ConflictKind, FileState, LineCounts, type StatusEntry } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitCode, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -17,7 +17,7 @@ import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
-import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
@@ -367,5 +367,37 @@ describe("GitFileGroupComponent in the kit's look", () => {
     view.element.style.setProperty("--nol-row-height", "2rem");
 
     expect([look, kit, under, heights()]).toEqual([RowLook.kit, [1.5, 1.5], [0.125], [2, 2]]);
+  });
+
+  it.each(AppearanceFixture.modes)("draws the offer to load a row's missing contents in the frame its diff takes once loaded, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    let isLoaded: boolean = false;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("c.md", FileState.Unmodified, FileState.Modified)]).toJson(),
+      "git.diff": () => isLoaded ? GitFixtures.diff("c.md", new FixtureLine(LineKind.Added, "x")).toJson() : GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing),
+      "git.loadDiff": () => {
+        isLoaded = true;
+        return null;
+      }
+    });
+    const frameOf = (selector: string): readonly unknown[] => {
+      const box: DOMRect = view.find(selector).getBoundingClientRect();
+      const row: DOMRect = view.find(".file").getBoundingClientRect();
+      const style: CSSStyleDeclaration = getComputedStyle(view.find(selector));
+      return [view.rem(box.left - row.left), view.rem(row.right - box.right), view.rem(box.top - row.bottom), style.borderTopColor, style.borderTopWidth, style.borderTopLeftRadius,
+        style.backgroundColor];
+    };
+
+    view.find(".expand").click();
+    await view.untilAsync(() => view.all("nol-git-content-missing").length === 1);
+    const offer: DOMRect = view.find("nol-git-content-missing").getBoundingClientRect();
+    const text: DOMRect = view.find("nol-git-content-missing .text").getBoundingClientRect();
+    const offered: readonly unknown[] = frameOf("nol-git-content-missing");
+    await page.screenshot({ element: view.find("nol-git-file-group"), path: `${screenshots}/git-file-group-content-missing-${mode}.png` });
+    view.find("nol-git-content-missing button").click();
+    await view.untilAsync(() => view.all(".diff .added-line").length === 1);
+
+    expect(offered).toEqual(frameOf(".diff"));
+    expect(Math.abs(view.rem(text.left - offer.left) - 0.75)).toBeLessThan(0.1);
   });
 });

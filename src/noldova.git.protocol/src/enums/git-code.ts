@@ -38,7 +38,8 @@ export const GitCode = {
   HostUnreachable: "HostUnreachable",
   RepositoryNotFound: "RepositoryNotFound",
   FolderNotEmpty: "FolderNotEmpty",
-  AlreadyRepository: "AlreadyRepository"
+  AlreadyRepository: "AlreadyRepository",
+  ContentMissing: "ContentMissing"
 } as const;
 
 export type GitCode = (typeof GitCode)[keyof typeof GitCode];

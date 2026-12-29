@@ -134,3 +134,7 @@
 .quiet {
   color: var(--nol-text-muted);
 }
+
+.content-missing {
+  padding: 0.5rem 0.75rem;
+}

@@ -169,6 +169,9 @@ export class Resources {
   public static readonly binaryDiff: string = "Binary file: no lines to show.";
   public static readonly diffCut: string = "The diff is cut short here.";
   public static readonly loadingDiff: string = "Reading the diff…";
+  public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it.";
+  public static readonly loadContentLabel: string = "Load it";
+  public static readonly loadingContent: string = "Loading…";
   public static readonly noStatus: string = "The Git view has no status to read a diff against.";
   public static readonly noNewlineAtEnd: string = "\\ No newline at end of file";
   public static readonly addedPrefix: string = "+";

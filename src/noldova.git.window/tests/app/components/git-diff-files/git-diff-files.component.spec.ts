@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { DiffFile, DiffHunk, DiffLine, DiffScope, DiffScopeKind, DiffTotals, FileChange, GitDiff, GitDiffParams, LineKind } from "@noldova/git.protocol";
+import { DiffFile, DiffHunk, DiffLine, DiffScope, DiffScopeKind, DiffTotals, FailureCode, FileChange, GitCode, GitDiff, GitDiffParams, LineKind } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -21,6 +21,7 @@ import { GitDiffFilesComponent } from "../../../../src/app/components/git-diff-f
 import { GitFileLayout } from "../../../../src/app/enums/git-file-layout.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { KitIcon } from "../../../fixtures/kit-icon.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -61,6 +62,65 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     expect([...element.querySelectorAll(".file-row")].map(t => [t.classList.contains("folder"), t.getAttribute("title")])).toEqual([[true, "src"], [true, "src/app"], [false, "src/app/a.ts"], [false, "src/b.ts"]]);
     expect(element.querySelector("nol-git-file-layout-button")).toBeNull();
     await KitIcon.expectNeutralAsync(element, ".file-row.folder .ms");
+  });
+
+  it("offers to load contents a partial clone left out in place of the files, and reads the diff again once they are loaded", async () => {
+    const context = new FakeWindowPartContext();
+    const scope = new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40));
+    let isLoaded: boolean = false;
+    GitFixtures.answerWith(context, {
+      "git.diff": () => isLoaded ? GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson() : GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing),
+      "git.loadDiff": () => {
+        isLoaded = true;
+        return null;
+      }
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(GitDiffFilesComponent);
+    fixture.componentRef.setInput("folder", GitFixtures.folder);
+    fixture.componentRef.setInput("scope", scope);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    await Wait.until(() => !Object.isNull(element.querySelector("nol-git-content-missing")));
+    const offered: readonly unknown[] = [element.querySelector(".note.error"), element.querySelectorAll(".file-row").length];
+
+    element.querySelector<HTMLElement>("nol-git-content-missing button")?.click();
+    await Wait.until(() => !Object.isNull(element.querySelector(".file-row")));
+
+    const params: JsonValue = new GitDiffParams(GitFixtures.folder, scope).toJson();
+    expect([offered, element.querySelector("nol-git-content-missing")]).toEqual([[null, 0], null]);
+    expect(context.callsOf("requestAsync").map(t => t.slice(0, 2))).toEqual([["git.diff", params], ["git.loadDiff", params], ["git.diff", params]]);
+  });
+
+  it("keeps a load that runs when the same diff is read again, and drops its offer once that read has the contents", async () => {
+    const context = new FakeWindowPartContext();
+    const held = new GitHeldRequests(context, ["git.diff", "git.loadDiff"]);
+    const scope = (): DiffScope => new DiffScope(DiffScopeKind.Range, "0".repeat(40), "9".repeat(40));
+    const missing = (): Error => GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    const fixture = TestBed.createComponent(GitDiffFilesComponent);
+    fixture.componentRef.setInput("folder", GitFixtures.folder);
+    fixture.componentRef.setInput("scope", scope());
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const button = (): HTMLButtonElement | null => element.querySelector<HTMLButtonElement>("nol-git-content-missing button");
+    await held.answerAsync("git.diff", missing());
+    await Wait.until(() => !Object.isNull(button()));
+
+    button()?.click();
+    await Wait.until(() => button()?.disabled === true);
+    fixture.componentRef.setInput("scope", scope());
+    await fixture.whenStable();
+    const during: unknown = button()?.disabled;
+    await held.answerAsync("git.diff", missing());
+    await Wait.drainedAsync();
+    const after: unknown = button()?.disabled;
+    fixture.componentRef.setInput("scope", scope());
+    await held.answerAsync("git.diff", GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")).toJson());
+    await Wait.until(() => !Object.isNull(element.querySelector(".file-row")));
+
+    expect([during, after, button()]).toEqual([true, true, null]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.loadDiff").map(t => t[2] instanceof AbortSignal && t[2].aborted)).toEqual([true]);
   });
 
   it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {

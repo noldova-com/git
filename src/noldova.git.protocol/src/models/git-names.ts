@@ -12,6 +12,7 @@ export class GitNames {
   public static readonly statusEntriesMethod: string = "git.statusEntries";
   public static readonly diffMethod: string = "git.diff";
   public static readonly diffTotalsMethod: string = "git.diffTotals";
+  public static readonly loadDiffMethod: string = "git.loadDiff";
   public static readonly branchesMethod: string = "git.branches";
   public static readonly logMethod: string = "git.log";
   public static readonly graphMethod: string = "git.graph";

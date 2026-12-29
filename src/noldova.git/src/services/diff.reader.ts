@@ -21,6 +21,7 @@ import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
+import { ContentLoader } from "./content-loader.ts";
 import { DiffParser } from "./diff.parser.ts";
 import { FilterOptionsReader } from "./filter-options.reader.ts";
 import { LineCountsReader } from "./line-counts.reader.ts";
@@ -34,18 +35,18 @@ export class DiffReader {
   private static readonly LIST: GitArguments = new GitArguments(Resources.untrackedListArguments);
   private readonly runner: ProgramRunner;
   private readonly filters: FilterOptionsReader;
+  private readonly loader: ContentLoader;
 
   public constructor(runner: ProgramRunner) {
     this.runner = runner;
     this.filters = new FilterOptionsReader(runner);
+    this.loader = new ContentLoader(runner);
   }
 
   public async readAsync(worktree: string, scope: DiffScope, paths: readonly string[], signal?: AbortSignal): Promise<GitDiff> {
     const budget = new DiffBudget(Resources.diffFileBytes, Resources.diffTotalBytes);
-    const options = scope.kind === DiffScopeKind.Staged ? [...Resources.trackedDiffArguments, Resources.cachedOption] : Resources.trackedDiffArguments;
-    const revisions = Object.isUndefined(scope.from) || Object.isUndefined(scope.to) ? [] : [scope.from, scope.to];
     const filters = await this.filters.readAsync(worktree, signal);
-    const result = await this.runAsync(new GitArguments([...filters, ...options], revisions, paths), worktree, DiffReader.LIMITS, Resources.diffCommand, signal);
+    const result = await this.runAsync(DiffReader.argumentsOf(scope, paths, filters), worktree, DiffReader.LIMITS, Resources.diffCommand, signal);
     budget.addParsed(DiffParser.parse(result.output, result.isTruncated));
     if (scope.kind === DiffScopeKind.Worktree)
       await this.addUntrackedAsync(budget, worktree, paths, filters, signal);
@@ -53,6 +54,12 @@ export class DiffReader {
     if (!diff.truncated || scope.kind === DiffScopeKind.Worktree)
       return diff;
     return new GitDiff(diff.files, diff.totalBytes, diff.omittedFiles, true, await this.countFilteredAsync(worktree, scope, paths, filters, signal));
+  }
+
+  // Loads what a partial clone left out of this diff's contents, by running the diff with git allowed to load it.
+  public async loadAsync(worktree: string, scope: DiffScope, paths: readonly string[], signal?: AbortSignal): Promise<void> {
+    const filters = await this.filters.readAsync(worktree, signal);
+    await this.loader.runAsync(DiffReader.argumentsOf(scope, paths, filters), worktree, signal);
   }
 
   public async countAsync(worktree: string, scope: DiffScope, signal?: AbortSignal, paths: readonly string[] = []): Promise<DiffTotals> {
@@ -111,6 +118,12 @@ export class DiffReader {
     if (result.exit.code !== 0)
       throw DiffReader.failure(command, result);
     return result;
+  }
+
+  private static argumentsOf(scope: DiffScope, paths: readonly string[], filters: readonly string[]): GitArguments {
+    const options = scope.kind === DiffScopeKind.Staged ? [...Resources.trackedDiffArguments, Resources.cachedOption] : Resources.trackedDiffArguments;
+    const revisions = Object.isUndefined(scope.from) || Object.isUndefined(scope.to) ? [] : [scope.from, scope.to];
+    return new GitArguments([...filters, ...options], revisions, paths);
   }
 
   private static failure(command: string, result: ProgramResult): GitFailureException {

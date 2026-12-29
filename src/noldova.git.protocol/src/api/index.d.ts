@@ -252,6 +252,10 @@ export declare const GitCode: {
    * An init's folder is already inside a Git repository.
    */
   readonly AlreadyRepository: "AlreadyRepository";
+  /**
+   * A diff or a file's text needs content that a partial clone left out; `git.loadDiff` loads it.
+   */
+  readonly ContentMissing: "ContentMissing";
 };
 
 /**
@@ -5005,6 +5009,12 @@ export declare class GitNames {
    * view can show a large range's counts cheaply; the worktree's counts leave out its untracked files.
    */
   public static readonly diffTotalsMethod: string;
+
+  /**
+   * `git.loadDiff`: loads what a partial clone left out of a diff's contents from the repository's remote, with the diff's {@link GitDiffParams}, and answers null once
+   * `git.diff` and `git.fileTexts` can read them; for the app's main process only.
+   */
+  public static readonly loadDiffMethod: string;
 
   /**
    * `git.branches`: reads a folder's {@link GitBranches}, with {@link GitFolderParams}.

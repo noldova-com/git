@@ -213,7 +213,8 @@ describe("The protocol package's API", () => {
       HostUnreachable: "HostUnreachable",
       RepositoryNotFound: "RepositoryNotFound",
       FolderNotEmpty: "FolderNotEmpty",
-      AlreadyRepository: "AlreadyRepository"
+      AlreadyRepository: "AlreadyRepository",
+      ContentMissing: "ContentMissing"
     });
     assert.deepEqual({ ...api.RiskLevel }, {
       Read: "Read",

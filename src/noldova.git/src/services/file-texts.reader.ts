@@ -23,6 +23,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import { BlobReader } from "./blob.reader.ts";
+import { ContentLoader } from "./content-loader.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { WorktreeFile } from "./worktree-file.ts";
@@ -35,11 +36,13 @@ export class FileTextsReader {
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
   private readonly blobs: BlobReader;
+  private readonly loader: ContentLoader;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
     this.databases = databases;
     this.blobs = new BlobReader(runner, FileTextsReader.BLOB_LIMITS);
+    this.loader = new ContentLoader(runner);
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
@@ -51,6 +54,20 @@ export class FileTextsReader {
     }
     const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);
     return FileTextsReader.textsOf(file, original, worktree.text, worktree.missing);
+  }
+
+  // Loads the contents a partial clone left out of the sides of a file that git keeps, also where they are the same and a diff compares nothing.
+  public async loadAsync(top: string, file: string, staged: boolean, signal?: AbortSignal, originalFile: string | null = null): Promise<void> {
+    const index = await this.loader.runAsync(new GitArguments(Resources.indexEntryArguments).withPaths([file]), top, signal);
+    const entries = [FileTextsReader.entryOf(index, Resources.indexEntryPattern, file)];
+    if (staged && await this.hasHeadAsync(top, signal)) {
+      const original = originalFile ?? file;
+      const head = await this.loader.runAsync(new GitArguments(Resources.headEntryArguments).withPaths([original]), top, signal);
+      entries.push(FileTextsReader.entryOf(head, Resources.headEntryPattern, original));
+    }
+    const ids = entries.filter(t => !Object.isNull(t)).filter(t => Resources.textModes.includes(t.mode)).map(t => t.id);
+    for (const id of new Set(ids))
+      await this.loader.runAsync(new GitArguments(Resources.blobArguments).withRevisions([id]), top, signal);
   }
 
   private static textsOf(file: string, original: string | null, modified: string | null, missing: boolean): GitFileTexts {

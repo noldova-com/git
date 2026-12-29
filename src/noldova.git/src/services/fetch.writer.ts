@@ -12,12 +12,14 @@ import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/gi
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { FetchNoUpstreamException } from "../exceptions/fetch-no-upstream.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { HostKeyUnknownException } from "../exceptions/host-key-unknown.exception.ts";
 import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { UnsafeRepositoryException } from "../exceptions/unsafe-repository.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
@@ -50,19 +52,23 @@ export class FetchWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
     const gitArguments = this.allRemotes ? FetchWriter.FETCH_ALL : FetchWriter.FETCH;
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, FetchWriter.LIMITS, signal));
-    if (result.exit.code === 0)
-      return;
+    if (result.exit.code !== 0)
+      throw FetchWriter.failureOf(result);
+  }
+
+  // Tells why git couldn't reach a remote or read from it.
+  public static failureOf(result: ProgramResult): GitFailureException {
     const errors = result.errors.toString(Resources.utf8Encoding);
     const output = { text: errors, source: UntrustedSource.Repository };
     const unsafe = Resources.unsafeRepositoryPattern.exec(errors)?.groups?.[Resources.folderGroup];
     if (!Object.isUndefined(unsafe))
-      throw new UnsafeRepositoryException(LogReader.toLine(unsafe), output);
+      return new UnsafeRepositoryException(LogReader.toLine(unsafe), output);
     if (Resources.hostKeyFailedPattern.test(errors))
-      throw new HostKeyUnknownException(output);
+      return new HostKeyUnknownException(output);
     if (Resources.keyRefusedPattern.test(errors))
-      throw new KeyRefusedException(output);
+      return new KeyRefusedException(output);
     if (Resources.credentialsPattern.test(errors))
-      throw new CredentialsNeededException(output);
-    throw new GitFailedException(Resources.fetchCommand, output);
+      return new CredentialsNeededException(output);
+    return new GitFailedException(Resources.fetchCommand, output);
   }
 }

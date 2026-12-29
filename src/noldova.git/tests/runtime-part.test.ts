@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@nol
 import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -261,6 +261,7 @@ describe("RuntimePart", () => {
       GitNames.visibleMethod,
       GitNames.journalMethod,
       GitNames.commandLogMethod,
+      GitNames.loadDiffMethod,
       GitNames.stageMethod,
       GitNames.cancelStageMethod,
       GitNames.unstageMethod,
@@ -994,11 +995,12 @@ describe("RuntimePart", () => {
       assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
     });
 
-    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo and git.cancelStage from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo, git.cancelStage and git.loadDiff from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
         new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" }),
-        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" })];
+        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" }),
+        new NewWriteCase(GitNames.loadDiffMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree } })];
 
       for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);
@@ -1101,6 +1103,39 @@ describe("RuntimePart", () => {
 
       assert.equal(await writeAsync(GitNames.fetchMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
       assert.equal(await writeAsync(GitNames.pullMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
+    });
+
+    it("loads what a partial clone left out of one path's diff for a person's click and answers null, and the diff reads then", async () => {
+      const partial = path.join(repository.root, "partial");
+      for (const text of ["one\n", "two\n", "three\n"]) {
+        await repository.writeAsync("a.txt", text);
+        await repository.runGitAsync(["commit", "--quiet", "--all", "-m", "Change a"]);
+      }
+      await repository.runGitAsync(["config", "uploadpack.allowFilter", "true"]);
+      await repository.runGitAsync(["config", "uploadpack.allowAnySHA1InWant", "true"]);
+      await repository.runGitAsync(["clone", "--quiet", "--no-local", "--filter=blob:none", repository.folder, partial]);
+      const [from, to] = (await repository.runGitAsync(["rev-parse", "HEAD~2", "HEAD~1"])).trim().split("\n");
+      const query = { folder: partial, scope: { kind: DiffScopeKind.Range, from: from ?? "", to: to ?? "" }, path: "a.txt" };
+
+      await assert.rejects(callAsync(GitNames.diffMethod, query), (error: unknown) => failure(DesktopCode.Unavailable, FailureCode.Unavailable)(error)
+        && error instanceof MethodFailureException && error.failure.details?.["gitCode"] === GitCode.ContentMissing);
+      assert.equal(await writeAsync(GitNames.loadDiffMethod, query), null);
+      assert.deepEqual(GitDiff.fromJson(await callAsync(GitNames.diffMethod, query)).files.map(t => t.path), ["a.txt"]);
+      await repository.runGitAsync(["-C", partial, "reset", "--quiet", "--soft", "HEAD~3"]);
+      const id = (await repository.runGitAsync(["rev-parse", "HEAD~3:a.txt"])).trim();
+      await repository.runGitAsync(["-C", partial, "update-index", "--cacheinfo", `100644,${id},a.txt`], "", { GIT_NO_LAZY_FETCH: "1" });
+      const texts = { folder: partial, path: "a.txt", staged: true };
+      const staged = { folder: partial, scope: { kind: DiffScopeKind.Staged }, path: "a.txt" };
+      const remote = (await repository.runGitAsync(["-C", partial, "remote", "get-url", "origin"])).trim();
+      const says = (message: string) => (error: unknown): boolean => error instanceof MethodFailureException && error.failure.message === message;
+      await assert.rejects(callAsync(GitNames.fileTextsMethod, texts), MethodFailureException);
+      await repository.runGitAsync(["-C", partial, "config", "core.sshCommand", "echo 'Something else went wrong at /srv/secret.' >&2; exit 255; :"]);
+      await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", "git@example.invalid:team/repo.git"]);
+      await assert.rejects(writeAsync(GitNames.loadDiffMethod, staged), says("Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again."));
+      await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", remote]);
+      assert.equal(await writeAsync(GitNames.loadDiffMethod, staged), null);
+      const read = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, texts));
+      assert.equal(read.original, read.modified);
     });
 
     it("predicts a merge of a branch as a fast-forward, merges it for a person's click and answers null, then predicts it up to date", async () => {

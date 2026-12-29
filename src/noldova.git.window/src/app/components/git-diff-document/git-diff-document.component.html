@@ -50,7 +50,9 @@ LICENSE file in the root directory of this source tree.
     <button nol-button type="button" class="reload" [variant]="secondary" (click)="reload()">{{ resources.reloadLabel }}</button>
   </div>
 }
-@if (readFailure(); as failure) {
+@if (missingContent(); as content) {
+  <nol-git-content-missing class="content-missing" [content]="content" (loaded)="reload()" />
+} @else if (readFailure(); as failure) {
   <p class="failure" role="alert">{{ failure }}</p>
 } @else if (binary()) {
   <p class="quiet">{{ resources.binaryDiffNote }}</p>

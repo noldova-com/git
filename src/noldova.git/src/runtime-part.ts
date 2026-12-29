@@ -10,6 +10,7 @@ import { CheckpointsNames, CheckpointsService } from "@noldova/checkpoints.proto
 import { Failure, FailureCode as DesktopCode, ShellClients } from "@noldova/desktop.protocol";
 import { type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration } from "@noldova/desktop.runtime";
 import {
+  DiffScopeKind,
   GitAvatar,
   GitAvatarParams,
   GitBranchAtParams,
@@ -379,6 +380,18 @@ export class RuntimePart implements IRuntimePart {
         throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
       return window;
     };
+    context.registerMethod(GitNames.loadDiffMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        const params = GitDiffParams.fromJson(request.payload);
+        const { top } = await repositories.readAsync(params.folder);
+        await diffs.loadAsync(top, params.scope, pathsOf(params), request.signal);
+        // A document of the file reads its two sides whole.
+        if (!Object.isNull(params.path) && params.scope.kind !== DiffScopeKind.Range)
+          await fileTexts.loadAsync(top, params.path, params.scope.kind === DiffScopeKind.Staged, request.signal, params.originalPath);
+        return null;
+      })
+    });
     const registerWrite = <T extends IWriteParams>(
       name: string,
       parse: (payload: unknown) => T,

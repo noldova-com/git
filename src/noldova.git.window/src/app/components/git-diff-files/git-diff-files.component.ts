@@ -19,17 +19,20 @@ import { GitFileLayout } from "../../enums/git-file-layout.ts";
 import type { GitCommitFileRow } from "../../models/git-commit-file-row.ts";
 import { GitCodeSpan } from "../../models/git-code-span.ts";
 import { GitDiffRow } from "../../models/git-diff-row.ts";
+import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitCommitFiles } from "../../services/git-commit-files.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { Resources } from "../../../resources.ts";
+import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitMarkedLine } from "../../models/git-marked-line.ts";
 
 @Component({
   selector: "nol-git-diff-files",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective],
+  imports: [FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+    SectionHeaderDetailDirective],
   templateUrl: "./git-diff-files.component.html",
   styleUrl: "./git-diff-files.component.css"
 })
@@ -49,6 +52,7 @@ export class GitDiffFilesComponent {
   protected readonly diff: WritableSignal<GitDiff | null> = signal<GitDiff | null>(null);
   private readonly files: WritableSignal<readonly DiffFile[]> = signal<readonly DiffFile[]>([]);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly missing: WritableSignal<GitMissingContent | null> = signal<GitMissingContent | null>(null);
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   protected readonly rows: Signal<readonly GitCommitFileRow[]> = computed(() => GitCommitFiles.rowsOf(this.files(), this.chosen()?.() ?? GitFileLayout.Tree, this.closed()));
@@ -162,16 +166,25 @@ export class GitDiffFilesComponent {
     this.open.set(open);
   }
 
+  protected reload(): void {
+    this.missing.set(null);
+    void this.readAsync(this.folder(), this.scope());
+  }
+
   private async readAsync(folder: string, scope: DiffScope): Promise<void> {
     const reading: number = ++this.reading;
     this.diff.set(null);
     this.files.set([]);
     this.failure.set(null);
+    // The same diff read again keeps its offer, with a load that runs.
+    if (this.missing()?.equals(new GitMissingContent(folder, scope)) !== true)
+      this.missing.set(null);
     this.open.set(new Set());
     this.marked.set(null);
     try {
       const diff: GitDiff = await this.client.diffAsync(folder, scope);
       if (reading === this.reading) {
+        this.missing.set(null);
         this.diff.set(diff);
         this.files.set(diff.files);
       }
@@ -183,6 +196,7 @@ export class GitDiffFilesComponent {
         this.errors.handleError(error);
         return;
       }
+      this.missing.set(GitRuntimeClient.isContentMissing(error) ? new GitMissingContent(folder, scope) : null);
       this.failure.set(GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed);
     }
   }

@@ -71,6 +71,11 @@ export class ProgramRun {
     return new ProgramRun(Program.Git, Access.Read, gitArguments.values, workingFolder, null, null, limits, signal);
   }
 
+  // A read that may load what a partial clone left out from the repository's remote, for the person's own click.
+  public static loadGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
+    return new ProgramRun(Program.Git, Access.Load, gitArguments.values, workingFolder, null, null, limits, signal);
+  }
+
   public withInput(input: Buffer): ProgramRun {
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
       this.isLogged, this.onErrors, this.onOutput, this.indexFile);

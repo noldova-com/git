@@ -25,7 +25,9 @@ import type { GitFileItem } from "../../models/git-file-item.ts";
 import { GitFileSegment } from "../../models/git-file-segment.ts";
 import type { GitFileGroup } from "../../models/git-file-group.ts";
 import type { GitFileRow } from "../../models/git-file-row.ts";
+import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { Resources } from "../../../resources.ts";
+import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
 import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
@@ -48,8 +50,8 @@ interface IDiscardAsk {
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet, ScrollingModule,
-    SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
+  imports: [FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet,
+    ScrollingModule, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
 })
@@ -75,6 +77,7 @@ export class GitFileGroupComponent {
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly wrapped: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly diffs: WritableSignal<ReadonlyMap<string, readonly GitDiffRow[]>> = signal(new Map<string, readonly GitDiffRow[]>());
+  protected readonly missing: WritableSignal<ReadonlyMap<string, GitMissingContent>> = signal<ReadonlyMap<string, GitMissingContent>>(new Map());
   protected readonly hunks: WritableSignal<ReadonlyMap<string, readonly DiffHunk[]>> = signal(new Map<string, readonly DiffHunk[]>());
   protected readonly chosen: WritableSignal<ReadonlyMap<string, ReadonlySet<number>>> = signal(new Map<string, ReadonlySet<number>>());
   protected readonly showsAll: WritableSignal<boolean> = signal(false);
@@ -295,7 +298,7 @@ export class GitFileGroupComponent {
     return this.group().rows.filter(t => t.path.startsWith(prefix));
   }
 
-  private load(row: GitFileRow): void {
+  protected load(row: GitFileRow): void {
     this.loadAsync(row).catch((error: unknown) => this.errors.handleError(error));
   }
 
@@ -304,6 +307,7 @@ export class GitFileGroupComponent {
     this.requests.set(row.key, request);
     let rows: readonly GitDiffRow[];
     let hunks: readonly DiffHunk[] = [];
+    let missing: GitMissingContent | null = null;
     try {
       const diff: GitDiff = await this.state.diffAsync(row.scope, row.path);
       const file: DiffFile | undefined = diff.files.find(t => t.path === row.path);
@@ -313,12 +317,15 @@ export class GitFileGroupComponent {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
+      missing = GitRuntimeClient.isContentMissing(error) ? this.state.missingContentOf(row.scope, row.path) : null;
       rows = [new GitDiffRow(GitDiffRowKind.Meta, GitViewStateService.messageOf(error))];
     }
     if (this.requests.get(row.key) !== request)
       return;
     this.diffs.update(t => new Map([...t, [row.key, rows]]));
     this.hunks.update(t => new Map([...t, [row.key, hunks]]));
+    const left: ReadonlyMap<string, GitMissingContent> = new Map([...this.missing()].filter(([key]) => key !== row.key));
+    this.missing.set(Object.isNull(missing) ? left : new Map([...left, [row.key, missing]]));
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
   }
 
