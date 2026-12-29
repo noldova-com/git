@@ -250,7 +250,7 @@ export class RuntimePart implements IRuntimePart {
             signal => read(folders, params, signal))).toJson();
         })
       });
-    const readStatusAsync = async (folders: RepositoryFolders, signal: AbortSignal): Promise<GitStatus> => {
+    const readStatusAsync = (folders: RepositoryFolders, signal: AbortSignal): Promise<GitStatus> => monitor.readAsync(folders.top, async () => {
       const mark = monitor.markOf(folders.top);
       try {
         const status = await statuses.readUncountedAsync(folders, signal);
@@ -262,9 +262,9 @@ export class RuntimePart implements IRuntimePart {
           monitor.noteTimedOut(folders.top);
         throw error;
       }
-    };
+    });
     register(GitNames.statusMethod, t => GitStatusParams.fromJson(t), async (folders, params, signal) => {
-      const uncounted = await sharedStatuses.runAsync(folders.top, GitNames.statusMethod, signal,
+      const uncounted = (params.counted ? monitor.shownOf(folders.top) : null) ?? await sharedStatuses.runAsync(folders.top, GitNames.statusMethod, signal,
         async stop => monitor.recentOf(folders.top) ?? await readStatusAsync(folders, stop));
       const status = params.counted ? await statuses.countAsync(folders, uncounted, signal) : uncounted;
 

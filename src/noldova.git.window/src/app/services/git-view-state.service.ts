@@ -183,6 +183,8 @@ export class GitViewStateService {
       if (t === this.folder() && this.phase() === GitViewPhase.Ready)
         this.isStatusOld.set(true);
     }));
+    // Line counts still to be read, as while the window is hidden, are for no view then.
+    destroyed.onDestroy(() => this.reads++);
     const focused = (): void => void (this.phase() === GitViewPhase.NotRepository ? this.followAgainAsync() : this.loadSigningAsync());
     window.addEventListener("focus", focused);
     destroyed.onDestroy(() => window.removeEventListener("focus", focused));
@@ -847,16 +849,20 @@ export class GitViewStateService {
   }
 
   // Reads the shown status again with its line counts, which on a large status take most of a read's time, so the lists show before them.
-  // One counted read runs at a time: those asked for while it runs give way to the last of them, which runs once it ends.
+  // One counted read runs at a time: those asked for while it runs, or while the window is hidden, give way to the last of them, which runs once it ends or the window shows.
   private async countAsync(folder: string, read: number): Promise<void> {
     this.countWanted = { folder, read };
     if (this.isCounting)
       return;
     this.isCounting = true;
     try {
-      for (let wanted: ICountWanted | null = this.countWanted; !Object.isNull(wanted); wanted = this.countWanted) {
+      while (!Object.isNull(this.countWanted)) {
+        await this.client.shownAsync();
+        const { folder: wanted, read: wantedRead }: ICountWanted = this.countWanted;
         this.countWanted = null;
-        await this.countOnceAsync(wanted.folder, wanted.read);
+        // A read begun since, as by a change told as the window shows, is counted for itself.
+        if (wantedRead === this.reads)
+          await this.countOnceAsync(wanted, wantedRead);
       }
     }
     finally {

@@ -18,7 +18,7 @@ import {
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 
 import { RequestTooLargeException } from "../../../src/app/exceptions/request-too-large.exception.ts";
 import { GitShownChange } from "../../../src/app/models/git-shown-change.ts";
@@ -520,6 +520,26 @@ describe("GitRuntimeClient", () => {
     page.set(true);
 
     expect([hidden, shown, changed]).toEqual([[], [folder, "/work/other"], [folder, "/work/other"]]);
+  });
+
+  it("waits until the window shows, and for nothing while it does", async () => {
+    const page: PageVisibility = new PageVisibility();
+    const client: GitRuntimeClient = new GitRuntimeClient(new FakeWindowPartContext());
+    const removed: MockInstance<typeof document.removeEventListener> = vi.spyOn(document, "removeEventListener");
+    onTestFinished(() => removed.mockRestore());
+    await client.shownAsync();
+    page.set(false);
+    let isShown: boolean = false;
+    const shown: Promise<void> = client.shownAsync().then(() => {
+      isShown = true;
+    });
+    page.set(false);
+    await Promise.resolve();
+    const whileHidden: readonly unknown[] = [isShown, removed.mock.calls.length];
+    page.set(true);
+    await shown;
+
+    expect([whileHidden, isShown, removed.mock.calls.length]).toEqual([[false, 0], true, 1]);
   });
 
   it("passes each folder whose status git took too long to read to the listener until it stops listening", () => {

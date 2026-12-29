@@ -623,6 +623,51 @@ describe("RuntimePart", () => {
     await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
   });
 
+  it("runs git status once for the lists and their line counts after a write, in a worktree whose files aren't watched", async () => {
+    const recent = vi.spyOn(ChangeMonitor.prototype, "recentOf").mockReturnValue(null);
+    onTestFinished(() => recent.mockRestore());
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
+    onTestFinished(() => check.mockRestore());
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await repository.writeAsync("a.txt", "changed\n");
+    const shown = GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted: false }, 2));
+    const stage = supervisor.methods.get(GitNames.stageMethod);
+    assert.ok(!Object.isUndefined(stage));
+    await stage.handleAsync(new RequestContext(ShellClients.mainProcess, { folder: repository.folder, paths: ["a.txt"], basedOn: shown.fingerprint },
+      new AbortController().signal, 1, 2));
+    const runs = (): number => supervisor.requests.filter(t => t.arguments.includes("status")).length;
+    const before = runs();
+
+    const answers: GitStatus[] = [];
+    for (const counted of [false, true])
+      answers.push(GitStatus.fromJson(await callFromAsync(GitNames.statusMethod, { folder: repository.folder, counted }, 2)));
+
+    assert.deepEqual([runs() - before, answers.map(t => t.entries.map(u => [u.path, Object.isNull(u.indexCounts)]))], [1, [[["a.txt", true]], [["a.txt", false]]]]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 2);
+  });
+
+  it("ends a check once the last window showing its repository closes, though a hidden one still watches it, and starts one as that one shows", async () => {
+    const signals: AbortSignal[] = [];
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation((_folders, signal) => new Promise((_, reject) => {
+      signals.push(signal);
+      signal.addEventListener("abort", () => reject(new Error("The check ended.")));
+    }));
+    onTestFinished(() => check.mockRestore());
+    await callFromAsync(GitNames.visibleMethod, { visible: false }, 3);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
+    await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 3);
+    await vi.waitFor(() => assert.equal(signals.length, 1), 10_000);
+    const whileShown = signals[0]?.aborted;
+
+    await context.raiseClientClosedAsync(new ClientClosure(1, 2));
+    const whileHidden = [signals.length, signals[0]?.aborted];
+    await callFromAsync(GitNames.visibleMethod, { visible: true }, 3);
+    await vi.waitFor(() => assert.equal(signals.length, 2), 10_000);
+
+    assert.deepEqual([whileShown, whileHidden, signals[1]?.aborted], [false, [1, true], false]);
+    await callFromAsync(GitNames.unwatchMethod, { folder: repository.folder }, 3);
+  });
+
   it("closes none of Node's watches on macOS as a watch ends, since such a close can hold the runtime for as long as the system doesn't answer", async () => {
     const own = watch(repository.root, { persistent: false });
     const prototype: Pick<FSWatcher, "close"> = Object.getPrototypeOf(own);
