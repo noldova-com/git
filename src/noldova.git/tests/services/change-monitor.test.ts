@@ -1080,11 +1080,12 @@ describe("ChangeMonitor", () => {
           monitor.remember(KEY, mark, status);
           return Promise.resolve();
         });
-        if (took === 1_000)
+        if (took === 1_000) {
           await fireNextAsync(DEBOUNCE);
+          await vi.waitFor(() => assert.equal(refreshes(), 1), 10_000);
+          await settleAsync();
+        }
       }
-      await vi.waitFor(() => assert.equal(refreshes(), 1), 10_000);
-      await settleAsync();
 
       assert.deepEqual([checks(), refreshes()], [1, 1]);
     });
@@ -1130,7 +1131,8 @@ describe("ChangeMonitor", () => {
       ["shows again", () => {
         monitor.setVisible(KEY, false);
         monitor.setVisible(KEY, true);
-      }]
+      }],
+      ["is no longer watched", () => monitor.unwatch(KEY)]
     ])("waits no longer to refresh the index of a stopped worktree that %s", async (_, end) => {
       checksOf(originalCheck);
       const refreshes = refreshesOf(() => Promise.reject(new RunYieldedException()));

@@ -717,7 +717,7 @@ export class ChangeMonitor {
     for (;;) {
       await ChangeMonitor.readsEndAsync(watched);
       const period = this.shownPeriodOf(watched);
-      if (!watched.isStopped || Object.isNull(period))
+      if (!watched.isStopped || watched.stop.signal.aborted || Object.isNull(period))
         return;
       const signal = AbortSignal.any([period, watched.stop.signal]);
       const index = await IndexCopies.markAsync(watched.folders.gitFolder);

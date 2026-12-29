@@ -84,7 +84,7 @@ describe("IndexRefresher", () => {
   // The files whose times an index doesn't know, which diff-files names without reading them.
   const unknownAsync = async (): Promise<string> => {
     const [copy = ""] = await copiesAsync();
-    return (await repository.runGitAsync(["diff-files", "--name-only"], "", { GIT_INDEX_FILE: path.join(copies, copy) })).trim();
+    return (await repository.runGitAsync(["--no-optional-locks", "diff-files", "--name-only"], "", { GIT_INDEX_FILE: path.join(copies, copy) })).trim();
   };
   const runsOf = (): readonly ProgramRun[] => {
     const runs: ProgramRun[] = [];

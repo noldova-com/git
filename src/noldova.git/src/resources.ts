@@ -802,8 +802,8 @@ export class Resources {
   // The folder in the module's work folder that holds the refreshed copies of indexes.
   public static readonly indexCopiesFolder: string = "index-copies";
   public static readonly refreshIndexCommand: string = "update-index";
-  // A setting that splits the index would write shared parts into the repository's own git folder.
-  public static readonly refreshIndexArguments: readonly string[] = ["-c", "core.splitIndex=false", Resources.refreshIndexCommand, "-q", "--refresh"];
+  // A split index would write its shared parts, and a sparse one the trees it names, into the repository's own git folder.
+  public static readonly refreshIndexArguments: readonly string[] = ["-c", "core.splitIndex=false", "-c", "index.sparse=false", Resources.refreshIndexCommand, "-q", "--refresh"];
   // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
   public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
