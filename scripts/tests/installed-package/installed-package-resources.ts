@@ -51,6 +51,7 @@ export class InstalledPackageResources {
   public static readonly runtimeMissing: string = "Name the module package's runtime export to open, such as @noldova/git/runtime.";
   public static readonly openWorkPrefix: string = "noldova-git-open-";
   public static readonly databaseName: string = "fixture";
+  public static readonly workFolder: string = "work";
   public static readonly expectedStates: string = "false,true,false";
   public static readonly logSeparator: string = " | ";
   public static readonly noMethods: string = "no methods";
