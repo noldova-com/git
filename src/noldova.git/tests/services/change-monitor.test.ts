@@ -1042,11 +1042,14 @@ describe("ChangeMonitor", () => {
       assert.deepEqual(counts, [1, 1, 1, 2, 2, 2]);
     });
 
-    test("tries a refresh that failed no second time while statuses stay as slow, also after quick ones", async () => {
+    test.each<[string, () => Promise<boolean>, number]>([
+      ["failed", () => Promise.reject(new Error("no room")), 1],
+      ["was refused", () => Promise.resolve(false), 0]
+    ])("tries a refresh that %s no second time while statuses stay as slow, also after a quick one", async (_, refresh, logged) => {
       const times = [500, 5_000, 5_000, 5_000];
       let at = 0;
       slowChecks(() => times[at++] ?? 0);
-      const refreshes = refreshesOf(() => Promise.reject(new Error("no room")));
+      const refreshes = refreshesOf(refresh);
       monitor.watch(KEY, repository.folder, folders());
       await startedAsync();
       pauses = new Set(times.map(t => 3 * t));
@@ -1059,7 +1062,7 @@ describe("ChangeMonitor", () => {
         pause.fire();
       }
 
-      assert.deepEqual([counts, lines.length], [[0, 1, 1, 1], 1]);
+      assert.deepEqual([counts, lines.length], [[0, 1, 1, 1], logged]);
     });
 
     test.each<[string, boolean]>([

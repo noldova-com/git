@@ -91,6 +91,23 @@ describe("IndexCopies", () => {
     assert.deepEqual([read, failed.exit.code, await readdir(gitFolder)], [[failing, null, lost, null, cut, cut], 0, ["cut", "index"]]);
   });
 
+  test.each<[string, boolean, (index: string) => Promise<void>]>([
+    ["changes", false, async index => await writeFile(index, "changed")],
+    ["changes, for an answer cut at its limit", true, async index => await writeFile(index, "changed")],
+    ["is gone", false, async index => await rm(index)]
+  ])("reads the index itself, and drops the copy, when the index %s during a read with the copy", async (_, isTruncated, changeAsync) => {
+    const file = await saveAsync("copy");
+    const again = result(0);
+    const answer = await readAsync(async t => {
+      if (Object.isNull(t))
+        return again;
+      await changeAsync(path.join(gitFolder, "index"));
+      return result(isTruncated ? 1 : 0, isTruncated);
+    });
+
+    assert.deepEqual([read, answer === again, (await readdir(gitFolder)).includes("copy")], [[file, null], true, false]);
+  });
+
   test("keeps a newer copy that came while a read lost the one before", async () => {
     const before = await saveAsync("before");
     let after = "";

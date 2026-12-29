@@ -29,17 +29,17 @@ export class IndexCopies {
   // The copy that stands for the index as it is now, or null when git has to read the index itself.
   public async findAsync(gitFolder: string): Promise<IndexCopy | null> {
     const copy = this.copies.get(gitFolder) ?? null;
-    return !Object.isNull(copy) && copy.mark === await IndexCopies.markAsync(gitFolder) && await IndexCopies.isThereAsync(copy) ? copy : null;
+    return !Object.isNull(copy) && await IndexCopies.isCurrentAsync(gitFolder, copy) ? copy : null;
   }
 
   // Runs a read of git with the file it takes for the index, or null for the repository's own. Git takes an index file that is gone for an empty one, so a read whose copy
-  // went meanwhile runs again, and so does one that failed with a copy.
+  // went meanwhile runs again, and so does one that failed with a copy or during which the index changed.
   public async readAsync(gitFolder: string, run: (indexFile: string | null) => Promise<ProgramResult>): Promise<ProgramResult> {
     const copy = await this.findAsync(gitFolder);
     if (Object.isNull(copy))
       return await run(null);
     const result = await run(copy.file);
-    if ((result.exit.code === 0 || result.isTruncated) && await IndexCopies.isThereAsync(copy))
+    if ((result.exit.code === 0 || result.isTruncated) && await IndexCopies.isCurrentAsync(gitFolder, copy))
       return result;
     if (this.copies.get(gitFolder) === copy)
       await this.removeAsync(gitFolder);
@@ -66,7 +66,7 @@ export class IndexCopies {
     await rm(file, { force: true }).catch(() => undefined);
   }
 
-  private static async isThereAsync(copy: IndexCopy): Promise<boolean> {
-    return await FilePresence.existsAsync(copy.file).catch(() => false);
+  private static async isCurrentAsync(gitFolder: string, copy: IndexCopy): Promise<boolean> {
+    return copy.mark === await IndexCopies.markAsync(gitFolder) && await FilePresence.existsAsync(copy.file).catch(() => false);
   }
 }
