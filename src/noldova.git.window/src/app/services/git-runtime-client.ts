@@ -15,6 +15,7 @@ import {
   type DiffHunk,
   type DiffScope,
   FailureCode,
+  GitCode,
   GitAvatar,
   GitAvatarParams,
   GitBranches,
@@ -90,6 +91,7 @@ import {
 } from "@noldova/git.protocol";
 
 import { RequestTooLargeException } from "../exceptions/request-too-large.exception.ts";
+import type { GitMissingContent } from "../models/git-missing-content.ts";
 import type { GitShownChange } from "../models/git-shown-change.ts";
 import { Resources } from "../../resources.ts";
 
@@ -120,6 +122,11 @@ export class GitRuntimeClient {
 
   public static isFailure(error: unknown): boolean {
     return error instanceof WindowException || error instanceof RequestTooLargeException || GitRuntimeClient.isUnreadable(error);
+  }
+
+  // Tells whether a partial clone left out what a read needs, so the person can have it loaded.
+  public static isContentMissing(error: unknown): boolean {
+    return GitRuntimeClient.failureOf(error)?.gitCode === GitCode.ContentMissing;
   }
 
   public static isCancelled(error: unknown): boolean {
@@ -213,6 +220,10 @@ export class GitRuntimeClient {
   // Reads the diff of every changed file, or of the one file at the path.
   public async diffAsync(folder: string, scope: DiffScope, path: string | null = null, originalPath: string | null = null): Promise<GitDiff> {
     return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path, undefined, originalPath).toJson()));
+  }
+
+  public async loadDiffAsync(content: GitMissingContent): Promise<void> {
+    await this.context.requestAsync(GitNames.loadDiffMethod, new GitDiffParams(content.folder, content.scope, content.path, undefined, content.originalPath).toJson());
   }
 
   public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null): Promise<void> {

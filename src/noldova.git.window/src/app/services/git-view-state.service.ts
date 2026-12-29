@@ -25,6 +25,7 @@ import { GitViewPhase } from "../enums/git-view-phase.ts";
 import { StatusMissingException } from "../exceptions/status-missing.exception.ts";
 import { GitFileGroup } from "../models/git-file-group.ts";
 import { GitForcePushOffer } from "../models/git-force-push-offer.ts";
+import { GitMissingContent } from "../models/git-missing-content.ts";
 import { GitRunningUndo } from "../models/git-running-undo.ts";
 import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
@@ -282,6 +283,13 @@ export class GitViewStateService {
     this.diffs.set(key, diff);
     void diff.catch(() => this.diffs.delete(key));
     return diff;
+  }
+
+  // The file's diff on this side as git.loadDiff takes it, or null without a folder.
+  public missingContentOf(scope: DiffScopeKind, path: string): GitMissingContent | null {
+    const folder: string | null = this.folder();
+    const originalPath: string | null = scope === DiffScopeKind.Staged ? GitViewStateService.originalPathOf(this.status(), path) : null;
+    return Object.isNull(folder) ? null : new GitMissingContent(folder, new DiffScope(scope), path, originalPath);
   }
 
   public conflictAsync(path: string): Promise<GitConflict> {

@@ -1,0 +1,30 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.text {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.text.error {
+  color: var(--nol-status-failed);
+}
+
+.load {
+  flex: none;
+}

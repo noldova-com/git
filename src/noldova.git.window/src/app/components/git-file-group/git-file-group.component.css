@@ -501,3 +501,8 @@ button.line {
   background-color: var(--nol-code-header);
   color: var(--nol-text-muted);
 }
+
+.content-missing {
+  margin: 0.25rem var(--git-row-outset);
+  padding: 0.5rem 0.75rem;
+}

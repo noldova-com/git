@@ -1,0 +1,14 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (load().failure; as failure) {
+  <p class="text error" role="alert">{{ failure }}</p>
+} @else {
+  <p class="text">{{ resources.contentMissing }}</p>
+}
+<button nol-button type="button" class="load" [variant]="secondary" [disabled]="load().isRunning" (click)="loadAsync()">{{ load().isRunning ? resources.loadingContent : resources.loadContentLabel }}</button>

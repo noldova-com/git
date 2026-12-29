@@ -6,7 +6,9 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (failure(); as message) {
+@if (missing(); as content) {
+  <nol-git-content-missing [content]="content" (loaded)="reload()" />
+} @else if (failure(); as message) {
   <p class="note error" role="alert">{{ message }}</p>
 } @else if (diff(); as diff) {
   <div class="files">

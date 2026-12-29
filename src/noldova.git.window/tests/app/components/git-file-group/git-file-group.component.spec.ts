@@ -12,7 +12,7 @@ import { By } from "@angular/platform-browser";
 import { TextMateTokenizer } from "@noldova/code.editor.textmate";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ConflictKind, FailureCode, FileState, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitCode, GitJournal, LineCounts, LineKind, type StatusEntry } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -296,6 +296,28 @@ describe("GitFileGroupComponent", () => {
     expect(view.requested("git.diff")).toEqual([
       { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }, { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }
     ]);
+  });
+
+  it("offers to load a row's contents a partial clone left out in place of its diff, and shows the lines once they are loaded", async () => {
+    let isLoaded: boolean = false;
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson(),
+      "git.diff": () => isLoaded ? GitFixtures.diff("src/b.ts", new FixtureLine(LineKind.Added, "x")).toJson() : GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing),
+      "git.loadDiff": () => {
+        isLoaded = true;
+        return null;
+      }
+    });
+    const row: HTMLElement = view.find("nol-git-file-group:nth-of-type(2) li:has(.file)");
+
+    GitFileRows.partOf(row, ".expand").click();
+    await view.untilAsync(() => !Object.isNull(row.querySelector("nol-git-content-missing")));
+    const offered: Element | null = row.querySelector(".diff");
+    GitFileRows.partOf(row, "nol-git-content-missing button").click();
+    await view.untilAsync(() => !Object.isNull(row.querySelector(".diff .added-line")));
+
+    expect([offered, row.querySelector("nol-git-content-missing")]).toEqual([null, null]);
+    expect(view.requested("git.loadDiff")).toEqual([{ folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }]);
   });
 
   it("passes a diff read that fails other than as the window's failure to the error handler, without showing it as the diff's failure", async () => {
