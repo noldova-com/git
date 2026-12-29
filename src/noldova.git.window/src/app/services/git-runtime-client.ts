@@ -505,6 +505,21 @@ export class GitRuntimeClient {
     };
   }
 
+  // Ends once the window shows, at once when it does already.
+  public shownAsync(): Promise<void> {
+    if (!document.hidden)
+      return Promise.resolve();
+    return new Promise<void>((resolve: () => void) => {
+      const show = (): void => {
+        if (document.hidden)
+          return;
+        document.removeEventListener(Resources.visibilityChangeEvent, show);
+        resolve();
+      };
+      document.addEventListener(Resources.visibilityChangeEvent, show);
+    });
+  }
+
   // Hears that git took too long to read a watched folder's status, so its changes aren't followed for now.
   public onStatusStopped(listener: (folder: string) => void): () => void {
     return this.onFolder(GitNames.statusStoppedEvent, listener);

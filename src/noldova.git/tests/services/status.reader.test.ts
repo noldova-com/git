@@ -54,6 +54,25 @@ describe("StatusReader", () => {
     assert.deepEqual([before, (await read).entries, supervisor.requests.filter(t => t.arguments.includes("status")).length], [0, [], 1]);
   });
 
+  test("runs no git status for a check stopped while it waits for another read of its worktree", async () => {
+    const runner = new ProgramRunner(supervisor.context);
+    const own = new StatusReader(runner, AppDatabases.none);
+    const folders = await repositories.readAsync(repository.folder);
+    const gate = Promise.withResolvers<void>();
+    const lanes = vi.spyOn(runner.statusLanes, "runAsync");
+    const busy = runner.statusLanes.runAsync(folders.top, false, undefined, () => gate.promise);
+    const stop = new AbortController();
+    const reason = new Error("The worktree is hidden.");
+
+    const check = assert.rejects(own.checkAsync(folders, stop.signal), (error: unknown) => error === reason);
+    await vi.waitFor(() => assert.equal(lanes.mock.calls.length, 2), 10_000);
+    stop.abort(reason);
+    gate.resolve();
+    await Promise.all([busy, check]);
+
+    assert.equal(supervisor.requests.filter(t => t.arguments.includes("status")).length, 0);
+  });
+
   let template: RepositoryFixture;
   let storage: DesktopStorage;
   let repository: RepositoryFixture;

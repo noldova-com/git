@@ -26,6 +26,10 @@ export class WatchedWorktree {
   public seen: SeenStatus | null = null;
   // The status the last changed event was sent for, and when, for the reads that event starts.
   public told: SeenStatus | null = null;
+  // The last status a view read or was told to read, for the read of its line counts.
+  public read: SeenStatus | null = null;
+  // The reads a person waits for that still run.
+  public readonly reads: Set<PromiseWithResolvers<void>> = new Set();
   // When a check was last asked for that no noticed change stands for, as a poll's.
   public askedAt: number = 0;
   public restsUntil: number = 0;
@@ -33,6 +37,8 @@ export class WatchedWorktree {
   public took: number = 0;
   public pause: AbortController | null = null;
   public isStopped: boolean = false;
+  // Whether the views were told that git took too long, and not since that a read ended in time.
+  public isOldShown: boolean = false;
   public start: WatchStart | null = null;
   public isWatchLost: boolean = false;
   public checking: number = 0;
