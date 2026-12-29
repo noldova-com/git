@@ -32,6 +32,7 @@ import { ChangeMonitor } from "../../src/services/change-monitor.ts";
 import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
 import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
+import { IndexCopies } from "../../src/services/index-copies.ts";
 import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
 import { MacFolderWatches } from "../../src/services/mac-folder-watches.ts";
 import { NodeFolderWatches } from "../../src/services/node-folder-watches.ts";
@@ -1100,11 +1101,15 @@ describe("ChangeMonitor", () => {
       isStopping = true;
       await stopAsync();
       await vi.waitFor(() => assert.equal(refreshes(), 2), 10_000);
+      const marks = vi.spyOn(IndexCopies, "markAsync");
       await fireNextAsync(DEBOUNCE);
       await vi.waitFor(() => assert.equal(stopped.length, 3), 10_000);
-      await monitor.disposeAsync();
+      // The stop looks at the index once, and decides on it at once.
+      await vi.waitFor(() => assert.equal(marks.mock.settledResults.filter(t => t.type === "fulfilled").length, 1), 10_000);
+      await settleAsync();
+      const next = waits.filter(t => t.milliseconds === DEBOUNCE && !t.isTaken && !t.isCleared).length;
 
-      assert.deepEqual([refreshes(), stopped.length, checks()], [2, 3, isView ? 3 : 4]);
+      assert.deepEqual([refreshes(), stopped.length, checks(), next], [2, 3, isView ? 3 : 4, 0]);
     });
 
     test("has git refresh no index after a check that failed, however long it took, before a refresh and after one", async () => {
