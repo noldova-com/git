@@ -426,14 +426,15 @@ A module that acts on what happens in a repository needs no token either: the ru
 Each event holds its number, its time, whether the person who caused it can write to the repository, and whether that person, or the one who opened the issue or pull request, is the signed-in account; it holds no title, text or name.
 The person who caused ended checks is the one who opened the pull request.
 Whether a person can write is asked of GitHub again for each answer that holds events, never taken from a kept answer, and only when the signed-in account can write itself; otherwise the answer is no.
-While GitHub's request limit is nearly used up, or once it gets so during a read, the read stops asking and the events wait for a later one.
+The read looks at GitHub's request limit before every request, the ones that choose the account and the ones after a redirect included: once it is nearly used up, the read stops asking and the events wait for a later one, and a first read rejects with when to ask again.
 A first read, with no `since`, answers no event, only the place to go on from, so a module never acts on what happened before it asked.
+That place holds everything with the newest time; when that is over 1,000 entries or too long a text, it lies just after that time.
 That place is a text the module keeps and gives back unchanged: it holds the repository's id, the time events count from, and the events answered since then, so each is answered once.
 For opened items and comments it keeps the last 150 answered ones and every one with the time of the oldest of these, and never moves past one that still waits.
 For checks it keeps every answered result, by pull request and commit, since a result can show long after later ones, and the page of open pull requests the next read goes on with.
 A renamed repository goes on; when another repository stands at the address, a list is over 1,000 entries behind, or the text would get over 100,000 characters, after about 2,000 results of checks, the read starts over and says so.
 A read asks GitHub about everything anew, with the tags of the kept answers, so neither the place it starts from nor an answer rests on an old list.
-It makes at most 200 requests, redirects included, five at a time over all reads, and a list GitHub doesn't answer in full leaves the place where it was.
+It makes at most 200 requests, redirects and the choice of the account included, five at a time over all reads, and a list GitHub doesn't answer in full leaves the place where it was.
 Checks are read from the check runs of the open pull requests, without commit statuses, in the order the pull requests were opened; when they don't all fit in one read, the next goes on with the others, so results are ordered by time only within one answer.
 A commit counts only once all its check runs were read.
 Without an account on the host it answers signed out, and for a repository GitHub doesn't show the account, unseen; a request that fails rejects with its reason, and the same `since` then answers the same events later.

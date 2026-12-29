@@ -23,6 +23,7 @@ import type { RemoteUser } from "../models/remote-user.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
 import type { TokenConnect } from "../models/token-connect.ts";
 import { Resources } from "../resources.ts";
+import type { MayAsk } from "../types/may-ask.ts";
 import { GitHubApi } from "./github-api.ts";
 import type { GitHubDeviceFlow } from "./github-device-flow.ts";
 import { GitHubSignIn } from "./github-sign-in.ts";
@@ -38,7 +39,7 @@ export class GitHubAccounts implements IGitHubTokens {
   private readonly changed: (id: number, signIn: HostSignIn) => void;
   private readonly listChanged: () => void;
   private readonly entries: Map<number, GitHubSignIn> = new Map();
-  private readonly found: Map<string, Promise<number>> = new Map();
+  private readonly found: Map<string, Promise<number | null>> = new Map();
   private readonly users: Map<string, string> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
@@ -193,7 +194,7 @@ export class GitHubAccounts implements IGitHubTokens {
       this.users.delete(old);
   }
 
-  public async accountForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<number | null> {
+  public async accountForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null, mayAsk?: MayAsk): Promise<number | null> {
     const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
     const first: SignedInAccount | undefined = signedIn[0];
     if (Object.isUndefined(first))
@@ -207,19 +208,19 @@ export class GitHubAccounts implements IGitHubTokens {
     if (signedIn.length === 1)
       return first.id;
     const key: string = GitHubAccounts.keyOf(host, path);
-    let found: Promise<number> | undefined = this.found.get(key);
-    if (Object.isUndefined(found)) {
-      found = this.probeAsync(key, host, path, signedIn, first.id);
-      this.found.set(key, found);
-    }
-    const id: number = await found;
+    const running: Promise<number | null> | undefined = this.found.get(key);
+    const found: Promise<number | null> = running ?? this.probeAsync(key, host, path, signedIn, first.id, mayAsk);
+    this.found.set(key, found);
+    const id: number | null = await found;
     signal.throwIfAborted();
+    if (Object.isNull(id))
+      return Object.isUndefined(running) ? null : await this.accountForAsync(host, path, signal, user, mayAsk);
     const now: readonly SignedInAccount[] = this.signedInOn(host);
     return now.some(t => t.id === id) ? id : now[0]?.id ?? null;
   }
 
-  public async tokenForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null): Promise<string | null> {
-    const id: number | null = await this.accountForAsync(host, path, signal, user);
+  public async tokenForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null, mayAsk?: MayAsk): Promise<string | null> {
+    const id: number | null = await this.accountForAsync(host, path, signal, user, mayAsk);
     return Object.isNull(id) ? null : this.signInOf(id).token;
   }
 
@@ -311,15 +312,25 @@ export class GitHubAccounts implements IGitHubTokens {
     this.picks = this.picks.filter(t => t.account !== id);
   }
 
-  private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], first: number): Promise<number> {
+  private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], first: number,
+    mayAsk?: MayAsk): Promise<number | null> {
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
     if (Object.isNull(repository))
       return first;
     let isSure: boolean = true;
+    let isWithheld: boolean = false;
+    const asking: MayAsk = t => {
+      isWithheld = !(mayAsk?.(t) ?? true);
+      return !isWithheld;
+    };
     for (const account of signedIn) {
       try {
-        if (!Object.isNull(await this.api.getAsync(repository.host, repository.path, account.token, new AbortController().signal)))
+        if (!Object.isNull(await this.api.getAsync(repository.host, repository.path, account.token, new AbortController().signal, false, asking)))
           return account.id;
+        if (isWithheld) {
+          this.found.delete(key);
+          return null;
+        }
       }
       catch (error) {
         if (!GitHubApi.isAnswered(error)) {

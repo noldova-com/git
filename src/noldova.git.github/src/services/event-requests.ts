@@ -9,35 +9,33 @@
 import type { JsonReader } from "@noldova/context.json";
 
 import type { GitHubRepository } from "../models/github-repository.ts";
-import { Resources } from "../resources.ts";
+import type { EventBudget } from "./event-budget.ts";
 import type { GitHubApi } from "./github-api.ts";
 import type { ReadTurns } from "./read-turns.ts";
 
 export class EventRequests {
   private readonly api: GitHubApi;
   private readonly turns: ReadTurns;
+  private readonly budget: EventBudget;
   private readonly repository: GitHubRepository;
   private readonly token: string;
   private readonly signal: AbortSignal;
-  private readonly canWait: boolean;
-  private left: number = Resources.eventRequests;
-  private hasWithheld: boolean = false;
 
-  public constructor(api: GitHubApi, turns: ReadTurns, repository: GitHubRepository, token: string, signal: AbortSignal, canWait: boolean) {
+  public constructor(api: GitHubApi, turns: ReadTurns, budget: EventBudget, repository: GitHubRepository, token: string, signal: AbortSignal) {
     this.api = api;
     this.turns = turns;
+    this.budget = budget;
     this.repository = repository;
     this.token = token;
     this.signal = signal;
-    this.canWait = canWait;
   }
 
   public get readsLeft(): number {
-    return Math.floor(this.left / Resources.requestsPerRead);
+    return this.budget.readsLeft;
   }
 
   public get isCut(): boolean {
-    return this.hasWithheld;
+    return this.budget.isCut;
   }
 
   public readRepositoryAsync(): Promise<JsonReader | null> {
@@ -49,19 +47,7 @@ export class EventRequests {
   }
 
   private takeAsync(path: string): Promise<JsonReader | null> {
-    return this.turns.takeAsync(false, this.signal, async () => {
-      if (this.canWait && this.api.isNearLimit(this.token) || this.left < Resources.requestsPerRead) {
-        this.hasWithheld = true;
-        return null;
-      }
-      this.left -= Resources.requestsPerRead;
-      let asked: number = 0;
-      try {
-        return await this.api.confirmAsync(this.repository.host, path, this.token, this.signal, () => asked++);
-      }
-      finally {
-        this.left += Resources.requestsPerRead - asked;
-      }
-    });
+    return this.turns.takeAsync(false, this.signal,
+      () => this.api.confirmAsync(this.repository.host, path, this.token, this.signal, t => this.budget.mayAsk(t)));
   }
 }

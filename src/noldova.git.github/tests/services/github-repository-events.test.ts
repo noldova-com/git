@@ -9,13 +9,18 @@
 import assert from "node:assert/strict";
 
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
+import { HostAccount, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import { GitHubRateLimitedException } from "../../src/exceptions/github-rate-limited.exception.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
+import { GitHubAccounts } from "../../src/services/github-accounts.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
+import { GitHubAvatars } from "../../src/services/github-avatars.ts";
+import { GitHubDeviceFlow } from "../../src/services/github-device-flow.ts";
 import { GitHubRepositoryEvents } from "../../src/services/github-repository-events.ts";
-import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
+import { FakeGitHub, FakeToken, KeptSecrets } from "../fixtures/fake-github.fixture.ts";
 
 type Row = Readonly<Record<string, unknown>>;
 type Answer = Row | readonly Row[] | ((query: URLSearchParams) => unknown);
@@ -31,28 +36,54 @@ class Rig {
   public readonly asked: string[] = [];
   public readonly refusals: Map<string, () => Response> = new Map();
   public readonly signIn: FakeToken;
-  public readonly events: GitHubRepositoryEvents;
+  public events: GitHubRepositoryEvents;
   public remaining: number = 5000;
   public resetAt: number = 4_102_444_800;
   public isMoved: boolean = false;
   public mostAtOnce: number = 0;
+  private readonly api: GitHubApi = new GitHubApi((url, init) => this.answerAsync(url, new Headers(init.headers).get("Authorization")));
+  private hiddenFrom: string | null = null;
   private running: number = 0;
 
   public constructor(answers: Readonly<Record<string, Answer>> = {}, token: string | null = "gho_token") {
     this.answers = new Map(Object.entries({ "": shown, "/issues": [], "/pulls": [], "/issues/comments": [], "/pulls/comments": [], ...answers }));
     this.signIn = new FakeToken(token);
-    this.events = new GitHubRepositoryEvents(new GitHubApi(url => this.answerAsync(url)), this.signIn);
+    this.events = new GitHubRepositoryEvents(this.api, this.signIn);
+  }
+
+  public async useAccountsAsync(): Promise<GitHubAccounts> {
+    const github = new FakeGitHub();
+    const secrets = new FakeModuleSecrets();
+    const { values } = new KeptSecrets(secrets);
+    const keptOf = (login: string): string => JSON.stringify({ token: `gho_${login}`, account: new HostAccount(login, null, null, ["repo"]).toJson() });
+    values.set("git-github.signIn", keptOf("octocat"));
+    values.set("git-github.account2", keptOf("hubot"));
+    values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] }));
+    github.answer(...["octocat", "hubot"].map(login => FakeGitHub.json({ login, name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" })));
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let changes = 0;
+    const accounts = new GitHubAccounts(new GitHubDeviceFlow(github.fetch, new GitHubAvatars(github.fetch, new FakeModuleLog())), secrets, new FakeAppWindows(),
+      new FakeModuleLog(), this.api, () => {
+        if (++changes === 4)
+          resolve();
+      }, () => undefined);
+    await accounts.restoreAsync();
+    await promise;
+    this.hiddenFrom = "Bearer gho_octocat";
+    this.events = new GitHubRepositoryEvents(this.api, accounts);
+    return accounts;
   }
 
   public async readAsync(kind: RepositoryEventKind, since: string | null): Promise<HostRepositoryEvents> {
     return await this.events.readAsync("github.com", "octocat/hello-world", kind, since, signal);
   }
 
-  public async startAsync(kind: RepositoryEventKind): Promise<string> {
+  public async startAsync(kind: RepositoryEventKind, isLater: boolean = true): Promise<string> {
     const { rows, until, isRestarted } = await this.readAsync(kind, null);
     assert.deepEqual([rows, isRestarted], [[], false]);
     assert.ok(until !== null);
-    this.later();
+    if (isLater)
+      this.later();
     return until;
   }
 
@@ -69,19 +100,21 @@ class Rig {
     this.asked.length = 0;
   }
 
-  private async answerAsync(url: string): Promise<Response> {
+  private async answerAsync(url: string, authorization: string | null): Promise<Response> {
     const [path = "", query = ""] = url.replace(repositoryUrl, "").replace(movedUrl, "").split("?");
     this.asked.push(path);
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.running);
     await Promise.resolve();
     this.running--;
+    const headers = { "X-RateLimit-Remaining": String(this.remaining), "X-RateLimit-Reset": String(this.resetAt) };
     if (this.isMoved && url.startsWith(repositoryUrl))
-      return new Response(null, { status: 301, headers: { Location: url.replace(repositoryUrl, movedUrl) } });
+      return new Response(null, { status: 301, headers: { ...headers, Location: url.replace(repositoryUrl, movedUrl) } });
+    if (authorization !== null && authorization === this.hiddenFrom)
+      return FakeGitHub.json({}, 404, headers);
     const refusal = this.refusals.get(path);
     if (refusal !== undefined)
       return refusal();
     const answer = this.answers.get(path);
-    const headers = { "X-RateLimit-Remaining": String(this.remaining), "X-RateLimit-Reset": String(this.resetAt) };
     const value = typeof answer === "function" ? answer(new URLSearchParams(query)) : Array.isArray(answer) ? Rig.pageOf(answer, new URLSearchParams(query)) : answer;
     return value === undefined ? FakeGitHub.json({}, 404, headers) : FakeGitHub.json(value, 200, headers);
   }
@@ -490,15 +523,103 @@ describe("GitHubRepositoryEvents", () => {
     assert.deepEqual([first, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, between))[0]], [[], [95]]);
   });
 
-  it("starts over and says so when the place would get too long", async () => {
-    const rig = new Rig({ "/pulls": [pull(1)], ...passed([1], at(10)) });
-    const start = await rig.startAsync(RepositoryEventKind.ChecksPassed);
-    const place = JSON.parse(start);
-    const full = JSON.stringify({ ...place, seen: count(2200, 1000).map(t => ({ id: `${t}:${"c".repeat(16)}`, at: place.from })) });
+  it("starts over and says so once new results make a full place too long, and goes on from there", async () => {
+    const rig = new Rig({ "/pulls": count(3).map(t => pull(t)), ...passed(count(3), at(0, 30)) });
+    const place = JSON.parse(await rig.startAsync(RepositoryEventKind.ChecksPassed));
+    const seen = count(3000, 1000).map(t => ({ id: `${t}:${"c".repeat(12)}`, at: place.from }));
+    while (JSON.stringify({ ...place, seen }).length > HostRepositoryEvents.maximumUntilLength)
+      seen.pop();
+    const full = HostRepositoryEvents.fromJson(new HostRepositoryEvents([], JSON.stringify({ ...place, seen })).toJson()).until ?? "";
+    assert.ok(full.length > HostRepositoryEvents.maximumUntilLength - 100);
 
-    const { rows, until, isRestarted } = await rig.readAsync(RepositoryEventKind.ChecksPassed, full);
+    const { rows, until, isRestarted } = HostRepositoryEvents.fromJson((await rig.readAsync(RepositoryEventKind.ChecksPassed, full)).toJson());
+    rig.later();
+    rig.answers.set("/pulls", count(4).map(t => pull(t)));
+    rig.answers.set("/commits/c4/check-runs", checks(check(4, "success", at(10))));
 
-    assert.deepEqual([rows, isRestarted, (until ?? "").length < 200], [[], true, true]);
+    assert.deepEqual([rows, isRestarted, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, until ?? ""))[0]], [[], true, [4]]);
+  });
+
+  it("answers nothing old after a start or a restart with over a page at the newest time, and then one new at that time", async () => {
+    const cases: readonly (readonly [RepositoryEventKind, string, (id: number) => Row])[] = [
+      [RepositoryEventKind.Commented, "/pulls/comments", t => comment(t, null, at(0), `pull/${t}#discussion_r${t}`)],
+      [RepositoryEventKind.IssueOpened, "/issues", t => item(t, null, at(0))], [RepositoryEventKind.PullRequestOpened, "/pulls", t => item(t, null, at(0))]];
+    for (const [kind, path, rowOf] of cases) {
+      for (const since of [null, "lost"]) {
+        const rig = new Rig({ [path]: count(101).map(rowOf) });
+        const { until, isRestarted } = await rig.readAsync(kind, since);
+        rig.later();
+        const [unchanged, next] = await rig.nextAsync(kind, until ?? "");
+        rig.answers.set(path, count(102).map(rowOf));
+
+        assert.deepEqual([isRestarted, unchanged, (await rig.nextAsync(kind, next))[0]], [since !== null, [], [102]]);
+      }
+    }
+  });
+
+  it("starts just after the newest time when more happened then than it reads or its place can hold", async () => {
+    const commentOf = (id: number, minute: number): Row => comment(10_000_000_000 + id, null, at(minute), `issues/${id}#issuecomment-${id}`);
+    for (const length of [999, 1000]) {
+      const rows = count(length).map(t => commentOf(t, 0));
+      const rig = new Rig({ "/issues/comments": rows, "/pulls/comments": rows });
+      const [unchanged, next] = await rig.nextAsync(RepositoryEventKind.Commented, await rig.startAsync(RepositoryEventKind.Commented));
+      rig.answers.set("/issues/comments", [commentOf(length + 1, 1), ...rows]);
+
+      assert.deepEqual([unchanged, (await rig.nextAsync(RepositoryEventKind.Commented, next))[0]], [[], [length + 1]]);
+    }
+  });
+
+  it("rejects a first read with when to ask again while the request limit is low, asking no more until then", async () => {
+    for (const kind of kinds) {
+      const rig = new Rig();
+      rig.remaining = 50;
+      rig.resetAt = Date.now() / 1000 + 30;
+      const until = rig.resetAt * 1000;
+      if (kind === RepositoryEventKind.ChecksPassed || kind === RepositoryEventKind.ChecksFailed)
+        await rig.startAsync(kind === RepositoryEventKind.ChecksPassed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed, false);
+      else
+        await assert.rejects(rig.readAsync(kind, null), t => t instanceof GitHubRateLimitedException && t.until === until);
+      await assert.rejects(rig.readAsync(kind, null), t => t instanceof GitHubRateLimitedException && t.until === until);
+
+      assert.deepEqual(rig.asked, [""]);
+      rig.later();
+      rig.remaining = 5000;
+      await rig.startAsync(kind);
+    }
+  });
+
+  it("follows no redirect that says the request limit got low, and keeps its place", async () => {
+    const rig = new Rig();
+    const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+    rig.isMoved = true;
+    rig.remaining = 50;
+
+    assert.deepEqual([await rig.readAsync(RepositoryEventKind.IssueOpened, start), rig.asked], [new HostRepositoryEvents([], start), [""]]);
+  });
+
+  it("chooses among several accounts within the same requests and the same five at a time", async () => {
+    const start = await new Rig().startAsync(RepositoryEventKind.Commented);
+    const rig = new Rig({ "/issues/comments": count(99).map(t => comment(t, `author-${t}`, at(1, t % 60), `issues/${t}#issuecomment-${t}`)) });
+    await rig.useAccountsAsync();
+    rig.isMoved = true;
+    const [numbers] = await rig.nextAsync(RepositoryEventKind.Commented, start);
+    await Promise.all(count(6).map(t => rig.events.readAsync("github.com", `octocat/other-${t}`, RepositoryEventKind.IssueOpened, null, signal)));
+
+    assert.deepEqual([numbers.length > 0, rig.asked.length, rig.mostAtOnce], [true, 18, 5]);
+  });
+
+  it("waits with the choice of the account once the request limit gets low, without a wrong choice for any other read", async () => {
+    const rig = new Rig();
+    const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+    const accounts = await rig.useAccountsAsync();
+    rig.isMoved = true;
+    rig.remaining = 50;
+    rig.resetAt = Date.now() / 1000 + 30;
+    const [first, next, other] = await Promise.allSettled([rig.readAsync(RepositoryEventKind.IssueOpened, null), rig.readAsync(RepositoryEventKind.IssueOpened, start),
+      accounts.accountForAsync("github.com", "octocat/hello-world", signal)]);
+
+    assert.ok(first.status === "rejected" && first.reason instanceof GitHubRateLimitedException && first.reason.until === rig.resetAt * 1000);
+    assert.deepEqual([next, other], [{ status: "fulfilled", value: new HostRepositoryEvents([], start) }, { status: "fulfilled", value: 2 }]);
   });
 
   it("stops asking and keeps its place once the request limit gets low during a read", async () => {

@@ -19,6 +19,7 @@ import { GraphAnswer } from "../models/graph-answer.ts";
 import { RateLimitWindow } from "../models/rate-limit-window.ts";
 import { Resources } from "../resources.ts";
 import type { Fetcher } from "../types/fetcher.ts";
+import type { MayAsk } from "../types/may-ask.ts";
 import { AnswerText } from "./answer-text.ts";
 import { PartReader } from "./part-reader.ts";
 
@@ -35,7 +36,8 @@ export class GitHubApi {
     this.fetcher = fetcher;
   }
 
-  public async getAsync(host: string, path: string, token: string, signal: AbortSignal, isFresh: boolean = false): Promise<JsonReader | null> {
+  public async getAsync(host: string, path: string, token: string, signal: AbortSignal, isFresh: boolean = false,
+    mayAsk?: MayAsk): Promise<JsonReader | null> {
     const url: string = Resources.formatApiUrl(host) + path;
     const cached: CachedAnswer | undefined = this.answersOf(token).get(url);
     const now: number = Date.now();
@@ -43,17 +45,18 @@ export class GitHubApi {
     if (!Object.isUndefined(cached) && (isNearLimit || !isFresh && now - cached.readAt < Resources.freshFor && cached.readAt > this.outdatedAt(url)))
       return this.reuse(url, cached, cached.readAt, token);
     const isSearch: boolean = path.startsWith(Resources.searchPath);
-    return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal, isSearch));
+    return await this.unlessRefusedAsync(token, isSearch ? null : this.refusals, () => this.readAsync(url, token, cached, now, signal, isSearch, mayAsk));
   }
 
-  public confirmAsync(host: string, path: string, token: string, signal: AbortSignal, asking: () => void): Promise<JsonReader | null> {
+  public confirmAsync(host: string, path: string, token: string, signal: AbortSignal, mayAsk: MayAsk): Promise<JsonReader | null> {
     const url: string = Resources.formatApiUrl(host) + path;
     const cached: CachedAnswer | undefined = this.answersOf(token).get(url);
-    return this.unlessRefusedAsync(token, this.refusals, () => this.readAsync(url, token, cached, Date.now(), signal, false, asking));
+    return this.unlessRefusedAsync(token, this.refusals, () => this.readAsync(url, token, cached, Date.now(), signal, false, mayAsk));
   }
 
-  public isNearLimit(token: string): boolean {
-    return this.limits.get(token)?.isNearAt(Date.now(), Resources.nearLimitFloor) ?? false;
+  public lowUntil(token: string): number | null {
+    const limit: RateLimitWindow | undefined = this.limits.get(token);
+    return limit?.isNearAt(Date.now(), Resources.nearLimitFloor) ? limit.resetAt : null;
   }
 
   public getNowAsync(host: string, path: string, token: string, signal: AbortSignal): Promise<JsonReader | null> {
@@ -206,14 +209,14 @@ export class GitHubApi {
   }
 
   private async readAsync(url: string, token: string, cached: CachedAnswer | undefined, now: number, signal: AbortSignal,
-    isSearch: boolean = false, asking?: () => void): Promise<JsonReader | null> {
+    isSearch: boolean = false, mayAsk?: MayAsk): Promise<JsonReader | null> {
     const headers: Record<string, string> = GitHubApi.headersOf(token);
     const tag: string | null = cached?.tag ?? null;
     if (!Object.isNull(tag))
       headers[Resources.ifNoneMatchHeader] = tag;
-    const response: Response = await this.followAsync(url, { headers }, signal, asking);
-    if (!isSearch)
-      GitHubApi.noteLimit(this.limits, token, response);
+    const response: Response | null = await this.followAsync(url, token, { headers }, signal, isSearch, mayAsk);
+    if (Object.isNull(response))
+      return null;
     if (response.status === Resources.notModifiedStatus && !Object.isUndefined(cached))
       return this.reuse(url, cached, now, token);
     if (response.status === Resources.notFoundStatus) {
@@ -279,11 +282,15 @@ export class GitHubApi {
     return response;
   }
 
-  private async followAsync(first: string, init: RequestInit, signal: AbortSignal, asking?: () => void): Promise<Response> {
+  private async followAsync(first: string, token: string, init: RequestInit, signal: AbortSignal, isSearch: boolean,
+    mayAsk?: MayAsk): Promise<Response | null> {
     let url: string = first;
     for (let hop: number = 0; hop <= Resources.apiRedirects; hop++) {
-      asking?.();
+      if (!(mayAsk?.(token) ?? true))
+        return null;
       const response: Response = await this.fetchAsync(url, init, signal);
+      if (!isSearch)
+        GitHubApi.noteLimit(this.limits, token, response);
       if (!Resources.redirectStatuses.includes(response.status))
         return response;
       await GitHubApi.dropBodyAsync(response);

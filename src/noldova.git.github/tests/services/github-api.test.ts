@@ -477,14 +477,16 @@ describe("GitHubApi", () => {
         "https://api.github.com/repositories/1296269/pulls?state=open"], [0, 1, 2, 3].map(() => ["manual", "Bearer gho_token"])]);
   });
 
-  it("asks GitHub each time it confirms an answer, with the tag of the one before, and tells of every request it makes", async () => {
+  it("asks GitHub each time it confirms an answer, with the tag of the one before, and only while it may, the request after a redirect included", async () => {
     const github = new FakeGitHub();
     github.answer(FakeGitHub.json(issue, 200, { ETag: "\"a\"" }), FakeGitHub.json({}, 301, { Location: "/repositories/1296269" }), new Response(null, { status: 304 }));
     const api = new GitHubApi(github.fetch);
-    let asked = 0;
-    const confirmAsync = async (): Promise<unknown> => (await api.confirmAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal, () => asked++))?.toJson();
+    const asked: string[] = [];
+    const confirmAsync = async (most: number): Promise<unknown> => (await api.confirmAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal,
+      t => asked.length < most && asked.push(t) > 0))?.toJson();
 
-    assert.deepEqual([await confirmAsync(), asked, await confirmAsync(), asked], [issue, 1, issue, 3]);
+    assert.deepEqual([await confirmAsync(1), await confirmAsync(3), await confirmAsync(3)], [issue, issue, undefined]);
+    assert.deepEqual(asked, ["gho_token", "gho_token", "gho_token"]);
     assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, "\"a\"", "\"a\""]);
   });
 

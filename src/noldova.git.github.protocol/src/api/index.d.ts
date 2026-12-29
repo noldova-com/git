@@ -701,11 +701,13 @@ export interface IGitHubRepositoryEvents {
    * Reads what happened since the last read, at most 100 events of it, the oldest first; the next read answers the rest. Each event is answered once, also
    * when several have the same time. An opened item or a comment that GitHub shows late is answered while fewer than 150 newer ones were answered before it.
    *
-   * A read asks GitHub at most 200 times, redirects included. For checks it reads the check runs of open pull requests, no commit statuses, in the order the
-   * pull requests were opened. With too many of them for one read, the next goes on with the others, so only the results within one answer are ordered by
-   * time: a later answer can hold an older one. A pull request whose checks GitHub doesn't answer in full waits until its turn comes again. Whether a person
-   * can write is asked of GitHub again for each answer that holds events, and only when the signed-in account can write itself; otherwise `canWrite` is
-   * false. While GitHub's request limit is nearly used up, or once it gets so during a read, the events wait for a later read.
+   * A read asks GitHub at most 200 times, redirects and the choice of the account included.
+   *
+   * For checks it reads the check runs of open pull requests, no commit statuses, in the order the pull requests were opened. With too many of them for one
+   * read, the next goes on with the others, so only the results within one answer are ordered by time: a later answer can hold an older one. A pull request
+   * whose checks GitHub doesn't answer in full waits until its turn comes again. Whether a person can write is asked of GitHub again for each answer that
+   * holds events, and only when the signed-in account can write itself; otherwise `canWrite` is false. While GitHub's request limit is nearly used up, or
+   * once it gets so during a read, the events wait for a later read, and a first read rejects with when to ask again.
    *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
@@ -717,7 +719,7 @@ export interface IGitHubRepositoryEvents {
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
    * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the
-   * request; the same `since` then answers the same events later.
+   * request, or for a first read while its request limit is nearly used up; the same `since` then answers the same events later.
    */
   readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
 }
