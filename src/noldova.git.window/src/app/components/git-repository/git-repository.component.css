@@ -174,18 +174,38 @@ button.row::before {
   background: var(--nol-hover);
 }
 
-/* While a remote shows its Switch, its name ends where the Switch begins, and its counts are hidden whole; a screen reader still reads them. */
-.remote:is(:hover, :focus-within):not(:not(:hover):has(> .row:focus:not(:focus-visible))) > .row {
-  padding-inline-end: calc(0.5rem + (var(--nol-icon) - var(--nol-icon-button-target)) / 2 + 0.375rem + var(--nol-icon-button-target));
+/* A remote's Switch shows on the place of its counts, which is at least as wide as the Switch, so the name never moves and nothing covers it. */
+.remote {
+  --git-switch: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2 + var(--nol-icon-button-target));
+  --git-remote-end: var(--git-switch);
+}
 
-  > .count {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+/* Room for a count's arrow and four digits. */
+.remote:has(> .row > .count) {
+  --git-remote-end: 2.25rem;
+}
+
+.remote:has(> .row > .count + .count) {
+  --git-remote-end: 4.875rem;
+}
+
+/* A remote indents by its depth only as far as leaves room for its icon, the start of its name and its counts or its Switch. */
+.remote > .row {
+  padding-inline-start: max(0.5rem, min(var(--git-remote-inset), 100% - (var(--nol-icon) + 0.375rem + 1.5rem + 0.375rem + var(--git-remote-end) + 0.5rem)));
+}
+
+.remote > .row > .grow:last-child {
+  margin-inline-end: calc(var(--git-switch) + 0.375rem);
+}
+
+.remote > .row > .grow + .count:last-child {
+  min-width: var(--git-switch);
+  text-align: end;
+}
+
+/* While a remote shows its Switch, its counts are hidden whole; a screen reader still reads them. */
+.remote:is(:hover, :focus-within):not(:not(:hover):has(> .row:focus:not(:focus-visible))) > .row > .count {
+  clip-path: inset(50%);
 }
 
 /* A remote clicked and left keeps the focus but not the hover look, so only the row under the pointer looks hovered. A focused Switch stays shown. */

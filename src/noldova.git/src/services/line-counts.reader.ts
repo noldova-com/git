@@ -11,6 +11,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { FileState, LineCounts, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
+import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import { DatabaseFiles } from "../models/database-files.ts";
@@ -173,8 +174,15 @@ export class LineCountsReader {
     }
   }
 
+  // Contents a partial clone left out leave the lines uncounted, as a list cut at its limit does.
   private async readAsync(top: string, gitArguments: GitArguments, signal?: AbortSignal): Promise<Map<string, LineCounts | null>> {
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, LineCountsReader.LIMITS, signal));
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, LineCountsReader.LIMITS, signal)).catch((error: unknown) => {
+      if (error instanceof ContentMissingException)
+        return null;
+      throw error;
+    });
+    if (Object.isNull(result))
+      return new Map();
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.numstatCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     return result.isTruncated ? new Map() : LineCountsReader.parse(result.output);

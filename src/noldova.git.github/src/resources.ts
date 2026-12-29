@@ -189,6 +189,25 @@ export class Resources {
   public static readonly stepsField: string = "steps";
   public static readonly runIdField: string = "run_id";
   public static readonly permissionsField: string = "permissions";
+  public static readonly permissionField: string = "permission";
+  public static readonly writingPermissions: readonly string[] = ["admin", "maintain", "write"];
+  public static readonly eventsPageSize: number = 100;
+  public static readonly eventPages: number = 10;
+  public static readonly eventRequests: number = 200;
+  public static readonly requestsPerRead: number = 1 + Resources.apiRedirects;
+  public static readonly checksKeyLength: number = 12;
+  public static readonly seenEvents: number = 150;
+  public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly fromField: string = "from";
+  public static readonly pageField: string = "page";
+  public static readonly readToField: string = "readTo";
+  public static readonly seenField: string = "seen";
+  public static readonly atField: string = "at";
+  public static readonly newestIssuesPath: string = `issues?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  public static readonly newestPullsPath: string = `pulls?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  public static readonly eventPullsPath: string = `pulls?state=open&sort=created&direction=asc&per_page=${Resources.eventsPageSize}`;
+  public static readonly itemUrlPattern: RegExp = /\/(?:issues|pull)\/(\d+)(?:[#?]|$)/u;
+  public static readonly pullUrlPattern: RegExp = /\/pull\/\d+(?:[#?]|$)/u;
   public static readonly pushField: string = "push";
   public static readonly archivedField: string = "archived";
   public static readonly displayTitleField: string = "display_title";
@@ -321,6 +340,7 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly forkBranchPattern: RegExp = /^([^/:]+)\/[^/:]+:(.+)$/;
   public static readonly pullsPath: string = "pulls";
+  public static readonly issuesPath: string = "issues";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
@@ -788,6 +808,34 @@ export class Resources {
 
   public static formatReviewsPath(number: number, page: number): string {
     return Resources.formatPagePath(`${Resources.pullsPath}/${number}/reviews?per_page=${Resources.reviewsPageSize}`, page);
+  }
+
+  public static formatNewestCommentsPath(path: string): string {
+    return `${path}/comments?sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
+  }
+
+  public static formatIssueReadPath(number: number): string {
+    return `${Resources.issuesPath}/${number}`;
+  }
+
+  public static formatPermissionPath(login: string): string {
+    return `collaborators/${encodeURIComponent(login)}/permission`;
+  }
+
+  public static formatItemEventId(number: number): string {
+    return `item-${number}`;
+  }
+
+  public static formatCommentEventId(path: string, id: number): string {
+    return `${path}-comment-${id}`;
+  }
+
+  public static formatChecksKey(number: number, commit: string): string {
+    return `${number}:${commit.slice(0, Resources.checksKeyLength)}`;
+  }
+
+  public static formatChecksEventId(number: number, commit: string, finishedAt: number): string {
+    return `checks-${number}-${commit}-${finishedAt}`;
   }
 
   public static formatCheckRunsPath(commit: string, page: number): string {

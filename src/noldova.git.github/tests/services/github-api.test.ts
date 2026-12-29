@@ -477,6 +477,19 @@ describe("GitHubApi", () => {
         "https://api.github.com/repositories/1296269/pulls?state=open"], [0, 1, 2, 3].map(() => ["manual", "Bearer gho_token"])]);
   });
 
+  it("asks GitHub each time it confirms an answer, with the tag of the one before, and only while it may, the request after a redirect included", async () => {
+    const github = new FakeGitHub();
+    github.answer(FakeGitHub.json(issue, 200, { ETag: "\"a\"" }), FakeGitHub.json({}, 301, { Location: "/repositories/1296269" }), new Response(null, { status: 304 }));
+    const api = new GitHubApi(github.fetch);
+    const asked: string[] = [];
+    const confirmAsync = async (most: number): Promise<unknown> => (await api.confirmAsync("github.com", "/repos/octocat/hello-world", "gho_token", signal,
+      t => asked.length < most && asked.push(t) > 0))?.toJson();
+
+    assert.deepEqual([await confirmAsync(1), await confirmAsync(3), await confirmAsync(3)], [issue, issue, undefined]);
+    assert.deepEqual(asked, ["gho_token", "gho_token", "gho_token"]);
+    assert.deepEqual(github.requests.map(t => t.header("If-None-Match")), [null, "\"a\"", "\"a\""]);
+  });
+
   it("refuses a read's redirect to another host, to plain HTTP, with credentials or without a target, so the token stays on GitHub's API, and says the repository moved", async () => {
     const targets = [{ Location: "https://api.fabrikam.test/repos/octocat/hello-world" }, { Location: "http://api.github.com/repositories/1296269" },
       { Location: "https://monalisa@api.github.com/repositories/1296269" },

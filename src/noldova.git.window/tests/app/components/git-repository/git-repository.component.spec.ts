@@ -161,6 +161,8 @@ describe("GitRepositoryComponent", () => {
   });
 
   it("opens a remote, a level in from its section like a local branch, into its folders and branches, each level stepping in by an icon and its gap, and closes it again", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    onTestFinished(() => AppearanceFixture.reset());
     const { element } = await renderAsync([], new Error("unused"), ["origin/main", "origin/team/a", "origin/team/b"]);
     const click = (selector: string): void => {
       const target: HTMLElement | null = element.querySelector<HTMLElement>(selector);

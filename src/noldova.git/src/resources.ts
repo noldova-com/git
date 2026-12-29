@@ -326,8 +326,6 @@ export class Resources {
   // The time between the checks of a worktree whose files are watched, in times the last check's length, when that is longer than the backstop's.
   public static readonly backstopPollFactor: number = 10;
   public static readonly changeLongestPauseMilliseconds: number = 60_000;
-  // How long a check of a worktree takes at least for git to refresh its index after it.
-  public static readonly slowStatusMilliseconds: number = 1_000;
   // How long a status answers the reads that follow the event it caused, as each part of a window asks for it.
   public static readonly statusReuseMilliseconds: number = 1_000;
   // How long a vouch waits at the click for the events of changes made before it: about twice the slowest delivery measured on Windows and macOS, 256 ms.
@@ -389,6 +387,8 @@ export class Resources {
   public static readonly checkAttrCommand: string = "check-attr";
   public static readonly nulCharacter: string = "\u0000";
   public static readonly lfsFilterName: string = "lfs";
+  // The settings whose command Git LFS's filter runs; Git LFS reads their names in any case.
+  public static readonly lfsCommandPattern: RegExp = /^lfs\.(?:extension|customtransfer)\./iv;
   public static readonly catFileCommand: string = "cat-file";
   public static readonly lfsAttributeArguments: readonly string[] = ["check-attr", "--stdin", "-z", "filter"];
   public static readonly lfsIndexArguments: readonly string[] = ["cat-file", "--batch-check=%(objectname) %(objectsize)", "-z"];
@@ -402,7 +402,7 @@ export class Resources {
   public static readonly lfsPointerBytes: number = 1024;
   public static readonly lfsHashBytes: number = 1024 * 1024 * 1024;
   public static readonly lfsCacheEntries: number = 10_000;
-  public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|smudge|process)$"];
+  public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"];
   public static readonly stageIndexArguments: readonly string[] = ["ls-files", "-z", "--stage"];
   public static readonly repositoryItemsLimit: number = 500;
   public static readonly tagListArguments: readonly string[] = ["for-each-ref", "--sort=-creatordate", "--format=%(refname:strip=2)%00%(*objectname)%00%(objectname)"];
@@ -795,23 +795,6 @@ export class Resources {
   public static readonly reportedVersionPattern: RegExp = /^git version (\d{1,4}\.\d{1,4}(?:\.[0-9A-Za-z]{1,16}){0,4})(?:\s|$)/v;
   public static readonly oldestGitVersion: GitVersion = new GitVersion(2, 39);
   public static readonly indexFile: string = "index";
-  public static readonly indexLockFile: string = "index.lock";
-  public static readonly indexFileVariable: string = "GIT_INDEX_FILE";
-  // A private copy of a repository's index: the prefix, the computer's mark, the process that made it and an id.
-  public static readonly indexCopyPrefix: string = "noldova-index-";
-  public static readonly indexCopyPattern: RegExp = /^noldova-index-([0-9a-f]{8})-([1-9][0-9]*)-[0-9a-f-]+(?:\.lock)?$/;
-  public static readonly refreshIndexArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "update-index", "-q", "--refresh"];
-  // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
-  public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
-  public static readonly indexSignature: string = "DIRC";
-  // The parts of an index the module leaves to git: a split index, a sparse one, the untracked cache and the file system monitor's.
-  public static readonly unusualIndexParts: readonly string[] = ["link", "sdir", "UNTR", "FSMN"];
-  public static readonly indexRemoveTries: number = 5;
-  public static readonly indexRemoveMilliseconds: number = 50;
-  public static readonly indexPartHeaderBytes: number = 8;
-  public static readonly indexPartLengthAt: number = 4;
-  // The checksum an index ends with, by the repository's hash: SHA-1 or SHA-256.
-  public static readonly indexChecksumBytes: readonly number[] = [20, 32];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
   public static readonly missingFingerprint: string = "\0missing";
   public static readonly statusHeader: string = "#";
@@ -869,17 +852,22 @@ export class Resources {
   public static readonly pathBatchBytes: number = 24_000;
   public static readonly pathQuotingCost: number = 3;
   public static readonly programEnvironment: Readonly<Record<string, string>> = { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GCM_INTERACTIVE: "never", GIT_PAGER: "cat" };
-  public static readonly readEnvironment: Readonly<Record<string, string>> = { ...Resources.programEnvironment, GIT_LITERAL_PATHSPECS: "1" };
+  public static readonly readEnvironment: Readonly<Record<string, string>> = { ...Resources.programEnvironment, GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" };
   public static readonly literalPathMagic: string = ":(literal)";
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";
+  public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.";
+  public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote|transport '[^']+' not allowed/v;
+  public static readonly blobUnreadablePattern: RegExp = /: bad file$/mv;
+  public static readonly partialCloneArguments: readonly string[] = ["config", "-z", "--type=bool-or-str", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$"];
+  public static readonly promisorSuffix: string = ".promisor";
   public static readonly ghProgram: string = "gh";
   public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
     aix: [], android: [], darwin: [], freebsd: [], haiku: [], linux: [], openbsd: [], sunos: [], win32: ["-c", "core.fscache=true"], cygwin: [], netbsd: []
   };
   public static readonly gitWriteOptions: readonly string[] = ["-c", "core.fsmonitor=false"];
   public static readonly fileCacheArguments: readonly string[] = ["config", "--type=bool", "--get", "core.fscache"];
-  public static readonly gitReadOptions: readonly string[] = [...Resources.gitWriteOptions, "--no-optional-locks"];
+  public static readonly gitReadOptions: readonly string[] = [...Resources.gitWriteOptions, "-c", "log.showSignature=false", "--no-optional-locks"];
   public static readonly utf8Label: string = "utf-8";
   public static readonly workingFolderName: string = "working folder";
   public static readonly gitFolderName: string = "git folder";
@@ -939,7 +927,15 @@ export class Resources {
   public static readonly branchSettingsPrefix: string = "branch.";
   public static readonly settingsKeySeparator: string = ".";
   public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
-  public static readonly writeTreeArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "write-tree"];
+  public static readonly writeTreeArguments: readonly string[] = ["write-tree"];
+  public static readonly hookSettingsArguments: readonly string[] = ["config", "-z", "--get-regexp", "^hook\\."];
+  public static readonly hookEnabledArguments: readonly string[] = ["config", "-z", "--type=bool-or-str", "--get-regexp", "^hook\\..*\\.enabled$"];
+  public static readonly configuredHooksVersion: GitVersion = new GitVersion(2, 54);
+  public static readonly hookPrefix: string = "hook.";
+  public static readonly hookEventSetting: string = "event";
+  public static readonly hookEnabledSetting: string = "enabled";
+  public static readonly hooksPathSetting: string = "core.hooksPath";
+  public static readonly noHooksFolder: string = "no-hooks";
   public static readonly readTreeArguments: readonly string[] = ["read-tree"];
   public static readonly resetArguments: readonly string[] = ["reset", "--quiet"];
   public static readonly resetCommand: string = "reset";
@@ -1148,10 +1144,6 @@ export class Resources {
 
   public static formatStatusStopped(folder: string): string {
     return `Stopped checking the worktree at ${folder} for changes, as git took too long to read its status.`;
-  }
-
-  public static formatIndexNotSaved(folder: string, failure: string): string {
-    return `Couldn't refresh the index of the worktree at ${folder}, which stays as it was: ${failure}`;
   }
 
   public static formatRefreshFailed(folder: string, failure: string): string {
@@ -1490,6 +1482,10 @@ export class Resources {
 
   public static formatRenamedLine(letter: string, from: string, to: string): string {
     return `${letter} ${from} → ${to}`;
+  }
+
+  public static formatHookEnabledKey(name: string): string {
+    return `${Resources.hookPrefix}${name}.${Resources.hookEnabledSetting}`;
   }
 
   public static formatFilterOverrides(name: string): string[] {

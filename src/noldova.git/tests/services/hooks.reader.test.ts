@@ -103,6 +103,44 @@ describe("HooksReader", () => {
     assert.deepEqual(await hooks.readAsync(repository.folder, names), ["pre-commit"]);
   });
 
+  test("names the hooks the configuration gives a command too, each event once, and not one that is disabled, only for a git that runs them", async () => {
+    await hookAsync(path.join(repository.gitFolder, "hooks"), "commit-msg", "#!/bin/sh\nexit 0\n", 0o755);
+    for (const [name, event] of [["a", "pre-commit"], ["b", "commit-msg"], ["c", "post-commit"]] as const) {
+      await repository.runGitAsync(["config", `hook.${name}.event`, event]);
+      await repository.runGitAsync(["config", `hook.${name}.command`, "exit 0"]);
+    }
+    await repository.runGitAsync(["config", "hook.c.enabled", "false"]);
+
+    const found: unknown[] = [];
+    for (const version of ["2.53.9", "2.54.0", "3.0.0"]) {
+      runner.answering = ["version", `git version ${version}\n`];
+      found.push(await new HooksReader(runner, AppDatabases.none).readAsync(repository.folder, names));
+    }
+
+    assert.deepEqual(found, [["commit-msg"], ["pre-commit", "commit-msg"], ["pre-commit", "commit-msg"]]);
+  });
+
+  test("takes a hook as disabled in each form git reads as false, and in no other, and keeps an empty event's meaning", async () => {
+    const on = ["enabled", "enabled = true", "enabled = 01", "enabled = 0\n\tenabled = 1"];
+    const off = ["enabled = false", "enabled = No", "enabled =", "enabled = 0", "enabled = 00", "enabled = +0", "enabled = 0x0", "enabled = 1\n\tenabled = 00", "event ="];
+    const settings = [...on, ...off];
+    await appendFile(path.join(repository.gitFolder, "config"), settings.map((t, i) => `[hook "h${i}"]\n\tevent = event-${i}\n\t${t}\n`).join(""));
+    runner.answering = ["version", "git version 2.54.0\n"];
+
+    const found = await hooks.readAsync(repository.folder, settings.map((_, i) => `event-${i}`));
+
+    assert.deepEqual(found?.map(t => settings[Number(t.slice("event-".length))]), on);
+  });
+
+  test.each(["-z --get-regexp ^hook", "bool-or-str --get-regexp ^hook"])("answers the hooks as unknown when their settings can't be read or are cut short (%s)", async setting => {
+    runner.truncating = setting;
+    const cut = await hooks.readAsync(repository.folder, names);
+    runner.failing = setting;
+    runner.failingCode = 3;
+
+    assert.deepEqual([cut, await hooks.readAsync(repository.folder, names)], [null, null]);
+  });
+
   test("reads the folder core.hooksPath names, relative to the worktree", async () => {
     await repository.runGitAsync(["config", "core.hooksPath", "tools/hooks"]);
     await hookAsync(path.join(repository.folder, "tools", "hooks"), "pre-commit", "#!/bin/sh\nexit 0\n", 0o755);

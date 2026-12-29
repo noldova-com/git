@@ -31,8 +31,6 @@ export class ProgramRun {
   public readonly isLogged: boolean;
   public readonly onErrors: ((chunk: Buffer) => void) | null;
   public readonly onOutput: ((chunk: Buffer) => void) | null;
-  // The file git takes for the repository's index in place of its own, which it may write.
-  public readonly indexFile: string | null;
 
   private constructor(
     program: Program,
@@ -46,8 +44,7 @@ export class ProgramRun {
     input: Buffer = Buffer.alloc(0),
     isLogged: boolean = true,
     onErrors: ((chunk: Buffer) => void) | null = null,
-    onOutput: ((chunk: Buffer) => void) | null = null,
-    indexFile: string | null = null) {
+    onOutput: ((chunk: Buffer) => void) | null = null) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -64,16 +61,10 @@ export class ProgramRun {
     this.isLogged = isLogged;
     this.onErrors = onErrors;
     this.onOutput = onOutput;
-    this.indexFile = indexFile;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
     return new ProgramRun(Program.Git, Access.Read, gitArguments.values, workingFolder, null, null, limits, signal);
-  }
-
-  // Reads the worktree as any read does, but writes what it learns to the index file given, never to the repository's own.
-  public static refreshIndex(gitArguments: GitArguments, workingFolder: string, indexFile: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
-    return new ProgramRun(Program.Git, Access.Read, gitArguments.values, workingFolder, null, null, limits, signal, Buffer.alloc(0), false, null, null, indexFile);
   }
 
   public withInput(input: Buffer): ProgramRun {
@@ -103,6 +94,17 @@ export class ProgramRun {
     limits: ProgramLimits,
     signal?: AbortSignal): ProgramRun {
     return new ProgramRun(Program.Git, Access.Write, gitArguments.withLiteralPaths().values, workingFolder, gitFolder, commonGitFolder, limits, signal);
+  }
+
+  // A run the module starts by itself that still writes in the git folder: it waits its turn as a write does, with a read's settings and environment.
+  public static ownGit(
+    gitArguments: GitArguments,
+    workingFolder: string,
+    gitFolder: string,
+    commonGitFolder: string,
+    limits: ProgramLimits,
+    signal?: AbortSignal): ProgramRun {
+    return new ProgramRun(Program.Git, Access.Read, gitArguments.values, workingFolder, gitFolder, commonGitFolder, limits, signal);
   }
 
   public static writeGitPaths(

@@ -123,8 +123,8 @@ LICENSE file in the root directory of this source tree.
           } @else {
             @let local = localNameOf(row.branch);
             <div class="remote">
-              <button type="button" class="row" [class.sel]="isViewed(row.branch, true)" [style.padding-left.rem]="indentOf(row)" [title]="row.key" (click)="view(path, row.branch, true)"
-                (dblclick)="switchTo(path, local)" [nolContextMenuTriggerFor]="remoteMenu">
+              <button type="button" class="row" [class.sel]="isViewed(row.branch, true)" [style.--git-remote-inset.rem]="indentOf(row)" [title]="row.key"
+                (click)="view(path, row.branch, true)" (dblclick)="switchTo(path, local)" [nolContextMenuTriggerFor]="remoteMenu">
                 <svg class="octicon" viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="resources.branchIconPath" /></svg><span class="grow">{{ row.name }}</span>
                 @let remoteCounts = remoteCountsOf(row.branch);
                 @if (remoteCounts.ahead > 0) {

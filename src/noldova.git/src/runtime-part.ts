@@ -358,7 +358,7 @@ export class RuntimePart implements IRuntimePart {
         monitor.unwatch(top);
       showWatched();
     });
-    const snapshots = new RefSnapshotReader(runner);
+    const snapshots = new RefSnapshotReader(runner, context);
     const journal = new Journal(() => new Date(), () => context.settings.read(Resources.undoHistorySetting));
     const steps = new StepLog(() => performance.now(), line => context.log.write(line));
     const checkpoints = new CheckpointStore(() => context.findService(CheckpointsNames.service, t => CheckpointsService.is(t)));

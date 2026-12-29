@@ -324,7 +324,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.checkoutFilterKinds, ["smudge", "process"]);
     assert.equal(Resources.configCommand, "config");
     assert.equal(Resources.lsFilesCommand, "ls-files");
-    assert.deepEqual(Resources.filterNamesArguments, ["config", "--show-scope", "--name-only", "--get-regexp", "^filter\\..+\\.(clean|smudge|process)$"]);
+    assert.deepEqual(Resources.filterNamesArguments, ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"]);
     assert.deepEqual(Resources.stageIndexArguments, ["ls-files", "-z", "--stage"]);
     assert.deepEqual(Resources.submoduleRecurseArguments, ["config", "--type=bool", "--get", "submodule.recurse"]);
     assert.equal(Resources.configTrue, "true");
@@ -522,7 +522,10 @@ describe("Resources", () => {
     assert.equal(Resources.pathBatchBytes, 24_000);
     assert.equal(Resources.pathQuotingCost, 3);
     assert.deepEqual(Resources.programEnvironment, { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GCM_INTERACTIVE: "never", GIT_PAGER: "cat" });
-    assert.deepEqual(Resources.readEnvironment, { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GCM_INTERACTIVE: "never", GIT_PAGER: "cat", GIT_LITERAL_PATHSPECS: "1" });
+    assert.deepEqual(Resources.readEnvironment, { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GCM_INTERACTIVE: "never", GIT_PAGER: "cat", GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1",
+      GIT_ALLOW_PROTOCOL: "none" });
+    assert.equal(Resources.contentMissing,
+      "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.");
     assert.equal(Resources.literalPathMagic, ":(literal)");
     assert.deepEqual(Resources.inheritedEnvironment, ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"]);
     assert.equal(Resources.gitProgram, "git");
@@ -532,7 +535,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.gitWriteOptions, ["-c", "core.fsmonitor=false"]);
     assert.deepEqual(Resources.fileCacheArguments, ["config", "--type=bool", "--get", "core.fscache"]);
     assert.equal(Resources.configFalse, "false");
-    assert.deepEqual(Resources.gitReadOptions, [...Resources.gitWriteOptions, "--no-optional-locks"]);
+    assert.deepEqual(Resources.gitReadOptions, [...Resources.gitWriteOptions, "-c", "log.showSignature=false", "--no-optional-locks"]);
     assert.equal(Resources.utf8Label, "utf-8");
     assert.equal(Resources.workingFolderName, "working folder");
     assert.equal(Resources.gitFolderName, "git folder");

@@ -29,6 +29,7 @@ import { GitHubFolderUsers } from "./services/github-folder-users.ts";
 import { GitHubPullRequestActions } from "./services/github-pull-request-actions.ts";
 import { GitHubPullRequestBatch } from "./services/github-pull-request-batch.ts";
 import { GitHubReads } from "./services/github-reads.ts";
+import { GitHubRepositoryEvents } from "./services/github-repository-events.ts";
 import { GitHubReferenceReader } from "./services/github-reference-reader.ts";
 import { GitHubReferences } from "./services/github-references.ts";
 import { GitHubRunActions } from "./services/github-run-actions.ts";
@@ -211,6 +212,7 @@ export class RuntimePart implements IRuntimePart {
     context.publishService(GitHubNames.accessService, new GitHubAccess(accounts,
       new GitHubFolderUsers(() => context.getService(GitNames.repositoriesService, GitRepositories))));
     context.publishService(GitHubNames.referencesService, new GitHubReferenceReader(reads, accounts));
+    context.publishService(GitHubNames.repositoryEventsService, new GitHubRepositoryEvents(api, accounts));
     const tools = new GitHubTools(reads, accounts, () => context.getService(GitNames.repositoriesService, GitRepositories));
     this.context = context;
     this.accounts = accounts;

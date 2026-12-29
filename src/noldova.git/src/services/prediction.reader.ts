@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { GitPrediction, PredictionAction, PredictionOutcome } from "@noldova/git.protocol";
 
+import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -34,7 +35,13 @@ export class PredictionReader {
   public async readAsync(top: string, id: string, action: PredictionAction, signal?: AbortSignal): Promise<GitPrediction> {
     if (await this.merges.hasMergeDriversAsync(top, signal))
       return PredictionReader.UNAVAILABLE;
-    return action === PredictionAction.Merge ? await this.mergeAsync(top, id, signal) : await this.pickAsync(top, id, action === PredictionAction.Revert, signal);
+    try {
+      return action === PredictionAction.Merge ? await this.mergeAsync(top, id, signal) : await this.pickAsync(top, id, action === PredictionAction.Revert, signal);
+    } catch (error) {
+      if (error instanceof ContentMissingException)
+        return PredictionReader.UNAVAILABLE;
+      throw error;
+    }
   }
 
   private async mergeAsync(top: string, id: string, signal?: AbortSignal): Promise<GitPrediction> {

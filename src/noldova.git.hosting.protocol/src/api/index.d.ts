@@ -4668,6 +4668,275 @@ export declare class PullRequestHeadsQuery {
 }
 
 /**
+ * What can happen in a repository that a read of its events answers.
+ *
+ * @example
+ * ```ts
+ * import { RepositoryEventKind } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(RepositoryEventKind.ChecksFailed);
+ * ```
+ */
+export declare const RepositoryEventKind: {
+  /**
+   * A pull request was opened.
+   */
+  readonly PullRequestOpened: "PullRequestOpened";
+
+  /**
+   * An issue was opened.
+   */
+  readonly IssueOpened: "IssueOpened";
+
+  /**
+   * An issue or a pull request got a comment in its conversation or on its code.
+   */
+  readonly Commented: "Commented";
+
+  /**
+   * Every check of an open pull request's newest commit ended, and none failed.
+   */
+  readonly ChecksPassed: "ChecksPassed";
+
+  /**
+   * Every check of an open pull request's newest commit ended, and at least one failed.
+   */
+  readonly ChecksFailed: "ChecksFailed";
+};
+
+/**
+ * What can happen in a repository that a read of its events answers.
+ */
+export type RepositoryEventKind = (typeof RepositoryEventKind)[keyof typeof RepositoryEventKind];
+
+/**
+ * One thing that happened in a repository: where, when, and what the person who caused it may do there. It holds no title, text or name, since anyone can
+ * write those in a public repository.
+ *
+ * @example
+ * ```ts
+ * import { HostRepositoryEvent } from "@noldova/git.hosting.protocol";
+ *
+ * const event = new HostRepositoryEvent("issue-7", 7, false, 1_790_000_000_000, true, false, false);
+ * ```
+ */
+export declare class HostRepositoryEvent {
+  /**
+   * What tells the event from every other one of the repository, the same each time it's read.
+   */
+  public readonly id: string;
+
+  /**
+   * The issue's or the pull request's number.
+   */
+  public readonly number: number;
+
+  /**
+   * Whether the number is a pull request's.
+   */
+  public readonly isPullRequest: boolean;
+
+  /**
+   * When it happened, by the host's clock, in milliseconds since 1970.
+   */
+  public readonly happenedAt: number;
+
+  /**
+   * Whether the person who caused it can write to the repository: the item's author, the comment's, or for checks the pull request's. False when the signed-in
+   * account can't tell, since only an account that can write itself may ask.
+   */
+  public readonly canWrite: boolean;
+
+  /**
+   * Whether the signed-in account caused it.
+   */
+  public readonly isOwn: boolean;
+
+  /**
+   * Whether the signed-in account opened the issue or the pull request.
+   */
+  public readonly isOnOwnItem: boolean;
+
+  /**
+   * Makes an event from its parts.
+   *
+   * @param id What tells the event from every other one, which isn't blank.
+   * @param number The number, a whole number above zero.
+   * @param isPullRequest Whether the number is a pull request's.
+   * @param happenedAt When it happened, a whole number above zero.
+   * @param canWrite Whether the person who caused it is known to be able to write to the repository.
+   * @param isOwn Whether the signed-in account caused it.
+   * @param isOnOwnItem Whether the signed-in account opened the issue or the pull request.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvent } from "@noldova/git.hosting.protocol";
+   *
+   * const event = new HostRepositoryEvent("issue-7", 7, false, 1_790_000_000_000, true, false, false);
+   * ```
+   */
+  public constructor(id: string, number: number, isPullRequest: boolean, happenedAt: number, canWrite: boolean, isOwn: boolean, isOnOwnItem: boolean,
+    reader?: JsonReader);
+
+  /**
+   * Reads an event from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The event.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvent } from "@noldova/git.hosting.protocol";
+   *
+   * const event = HostRepositoryEvent.fromJson(new HostRepositoryEvent("issue-7", 7, false, 1_790_000_000_000, true, false, false).toJson());
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRepositoryEvent;
+
+  /**
+   * Writes the event as JSON, every field by its name.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvent } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(new HostRepositoryEvent("issue-7", 7, false, 1_790_000_000_000, true, false, false).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What happened in a repository since the last read and the place the next read goes on from.
+ *
+ * @example
+ * ```ts
+ * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+ *
+ * const events = new HostRepositoryEvents([], "place-1");
+ * ```
+ */
+export declare class HostRepositoryEvents {
+  /**
+   * The most events an answer holds: 100.
+   */
+  public static readonly maximumRows: number;
+
+  /**
+   * The most characters the place an answer reached holds: 100,000.
+   */
+  public static readonly maximumUntilLength: number;
+
+  /**
+   * The events, the oldest first within this answer; for checks, a later answer can hold an older one.
+   */
+  public readonly rows: readonly HostRepositoryEvent[];
+
+  /**
+   * The place the read reached, to give unchanged as the next read's `since`, at most 100,000 characters whose content only the host's module reads; null
+   * while signed out or for a repository the host doesn't show.
+   */
+  public readonly until: string | null;
+
+  /**
+   * Whether the read started over, since the place it was given belongs to another repository, lies too far back or got too long; events in between aren't
+   * answered.
+   */
+  public readonly isRestarted: boolean;
+
+  /**
+   * Whether an account was signed in to read them.
+   */
+  public readonly isSignedIn: boolean;
+
+  /**
+   * Whether the host shows the repository to the account that read it; always true while signed out.
+   */
+  public readonly isVisible: boolean;
+
+  /**
+   * Makes an answer from its parts.
+   *
+   * @param rows The events, at most 100, and none without a place.
+   * @param until The place the read reached, or null while signed out or for a repository the host doesn't show.
+   * @param isRestarted Whether the read started over, which only an answer with a place and no events can; false by default.
+   * @param isSignedIn Whether an account was signed in; true by default.
+   * @param isVisible Whether the host shows the repository; true by default.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
+   * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+   *
+   * const events = new HostRepositoryEvents([], "place-1");
+   * ```
+   */
+  public constructor(rows: readonly HostRepositoryEvent[], until: string | null, isRestarted?: boolean, isSignedIn?: boolean, isVisible?: boolean, reader?: JsonReader);
+
+  /**
+   * The answer while signed out.
+   *
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostRepositoryEvents.signedOut().toJson();
+   * ```
+   */
+  public static signedOut(): HostRepositoryEvents;
+
+  /**
+   * The answer for a repository the host doesn't show.
+   *
+   * @returns The answer.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+   *
+   * const answer = HostRepositoryEvents.unseen().toJson();
+   * ```
+   */
+  public static unseen(): HostRepositoryEvents;
+
+  /**
+   * Reads an answer from its JSON.
+   *
+   * @param value The JSON, with exactly the fields `toJson` writes.
+   * @param path The JSON's path, `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {HostingFieldException} When the value holds an unknown field, or a field is out of its range.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+   *
+   * const events = HostRepositoryEvents.fromJson({ rows: [], until: 0, isSignedIn: true, isVisible: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HostRepositoryEvents;
+
+  /**
+   * Writes the answer as JSON, every field by its name.
+   *
+   * @returns The JSON.
+   * @example
+   * ```ts
+   * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
+   *
+   * console.log(HostRepositoryEvents.signedOut().toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * A branch of a repository on a host, as a read of many branches' pull requests names it.
  *
  * @example

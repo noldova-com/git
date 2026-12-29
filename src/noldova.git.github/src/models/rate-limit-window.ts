@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 export class RateLimitWindow {
   public readonly remaining: number;
   public readonly resetAt: number;
@@ -13,6 +15,10 @@ export class RateLimitWindow {
   public constructor(remaining: number, resetAt: number) {
     this.remaining = remaining;
     this.resetAt = resetAt;
+  }
+
+  public replaces(known: RateLimitWindow | undefined): boolean {
+    return Object.isUndefined(known) || this.resetAt > known.resetAt || this.resetAt === known.resetAt && this.remaining < known.remaining;
   }
 
   public isNearAt(now: number, floor: number): boolean {

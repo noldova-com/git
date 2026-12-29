@@ -37,8 +37,6 @@ export class WatchedWorktree {
   public restsUntil: number = 0;
   // How long the last status of it took, a check's or a view's.
   public took: number = 0;
-  // The index git was last asked to refresh, or the one that came of it, so it is asked once for each.
-  public refreshedIndex: string | null = null;
   public pause: AbortController | null = null;
   public isStopped: boolean = false;
   // Whether the views were told that git took too long, and not since that a read ended in time.

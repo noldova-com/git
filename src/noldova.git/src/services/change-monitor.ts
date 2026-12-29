@@ -33,13 +33,11 @@ import { FilePresence } from "./file-presence.ts";
 import { FolderTreeWatch } from "./folder-tree-watch.ts";
 import { IgnoredPaths } from "./ignored-paths.ts";
 import { IndexGitlinks } from "./index-gitlinks.ts";
-import { IndexRefresher } from "./index-refresher.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { StatusReader } from "./status.reader.ts";
 
 export class ChangeMonitor {
   private readonly statuses: StatusReader;
-  private readonly indexes: IndexRefresher;
   private readonly ignored: IgnoredPaths;
   private readonly gitlinks: IndexGitlinks;
   private readonly treeWatch: TreeWatch;
@@ -58,7 +56,6 @@ export class ChangeMonitor {
   public constructor(runner: ProgramRunner, databases: AppDatabases, log: IModuleLog, onChanged: (key: string, sequence: number) => void, treeWatch: TreeWatch,
     home: HomeFolder, watches: IFolderWatches, clock: IClock, onStopped: (key: string) => void) {
     this.statuses = new StatusReader(runner, databases);
-    this.indexes = new IndexRefresher(runner);
     this.ignored = new IgnoredPaths(runner);
     this.gitlinks = new IndexGitlinks(runner);
     this.treeWatch = treeWatch;
@@ -477,7 +474,6 @@ export class ChangeMonitor {
   private async startAsync(watched: WatchedWorktree, cookies: readonly WatchCookie[]): Promise<WatchStart> {
     for (const cookie of cookies)
       await this.removeLeftoversAsync(cookie.folder, cookie.name.endsWith(Resources.lockExtension));
-    await IndexRefresher.removeLeftoversAsync(watched.folders.gitFolder);
     const tick = new AbortController();
     const ended = AbortSignal.any([tick.signal, watched.stop.signal]);
     let touching: Promise<void> = Promise.resolve();
@@ -662,31 +658,6 @@ export class ChangeMonitor {
     }
     if (hasYielded)
       this.schedule(watched);
-    else if (watched.took >= Resources.slowStatusMilliseconds)
-      await this.refreshIndexAsync(watched, signal);
-  }
-
-  // Lets git save what a slow check learned again of files that haven't changed, once for each index, so the next check is quick. A check that was stopped is tried again then.
-  private async refreshIndexAsync(watched: WatchedWorktree, signal: AbortSignal): Promise<void> {
-    if (signal.aborted || watched.writing > 0)
-      return;
-    const index = await IndexRefresher.markAsync(watched.folders.gitFolder);
-    if (Object.isNull(index) || index === watched.refreshedIndex)
-      return;
-    try {
-      const isReplaced = await this.indexes.refreshAsync(watched.folders, signal);
-      watched.refreshedIndex = isReplaced ? await IndexRefresher.markAsync(watched.folders.gitFolder) : index;
-      if (!isReplaced || !watched.isStopped)
-        return;
-      watched.isStopped = false;
-      watched.restsUntil = 0;
-      this.ask(watched);
-    } catch (error) {
-      if (error instanceof RunYieldedException || signal.aborted)
-        return;
-      watched.refreshedIndex = index;
-      this.log.write(Resources.formatIndexNotSaved(watched.worktree, String(error)));
-    }
   }
 
   // Lets the next check wait after a status, a check's or a view's, for longer the longer it took.

@@ -79,13 +79,15 @@ class PullRepository {
   private readonly runner: ScriptedRunnerFixture;
   private readonly folders: RepositoryFolders;
   private readonly remote: string;
+  private readonly supervisor: DesktopFixture;
   private readonly call: AgentCall = new AgentCall();
 
-  public constructor(repository: RepositoryFixture, runner: ScriptedRunnerFixture, folders: RepositoryFolders, remote: string) {
+  public constructor(repository: RepositoryFixture, runner: ScriptedRunnerFixture, folders: RepositoryFolders, remote: string, supervisor: DesktopFixture) {
     this.repository = repository;
     this.runner = runner;
     this.folders = folders;
     this.remote = remote;
+    this.supervisor = supervisor;
   }
 
   public async trackAsync(): Promise<void> {
@@ -129,7 +131,7 @@ class PullRepository {
   }
 
   public async pullAsync(through: ProgramRunner = this.runner, signal?: AbortSignal, basedOn?: string): Promise<void> {
-    const writes: WriteRunner = new WriteRunner(new StatusReader(through, AppDatabases.none), new RefSnapshotReader(through), new Journal(), () => undefined, () => undefined, () => false,
+    const writes: WriteRunner = new WriteRunner(new StatusReader(through, AppDatabases.none), new RefSnapshotReader(through, this.supervisor.context), new Journal(), () => undefined, () => undefined, () => false,
       WriteWorks.unreported());
     const write: PullWriter = new PullWriter(through, new CheckoutRisksReader(new HooksReader(through, AppDatabases.none), new FilterOptionsReader(through)));
     await writes.runAsync(this.folders, Object.isUndefined(basedOn) ? await this.fingerprintAsync() : basedOn, write, null, signal);
@@ -198,7 +200,7 @@ describe("PullWriter", () => {
     runner.starting = command => commands.push(command);
     folders = new RepositoryFolders(repository.folder, repository.gitFolder, repository.gitFolder);
     remote = path.join(repository.root, "remote.git");
-    pulls = new PullRepository(repository, runner, folders, remote);
+    pulls = new PullRepository(repository, runner, folders, remote, supervisor);
   });
 
   afterEach(async () => {

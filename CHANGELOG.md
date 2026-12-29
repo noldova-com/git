@@ -4,6 +4,23 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.86
+
+- Every Git command the module starts by itself, without a person's click, runs none of the commands a repository's own configuration or hooks folder names: no hook, filter or other program. A person's own commit, switch, pull or push keeps its hooks and filters, as before (#1033).
+- An agent's request, and `git.pullHooks`, also name the hooks set as `hook.<name>` in the configuration, which Git runs since 2.54 (#1033).
+- In a partial clone, a read no longer loads content that was left out. A diff or a file's text that needs it says that the content isn't on the computer yet. A status there leaves out renames and line counts, and `git.predict` can answer `Unavailable` (#1033).
+- In a large repository, where one `git status` takes many seconds, the module runs it less often, and never twice at once in one worktree. The pause before the next check grows with the time the last status took, up to a minute, so a change made outside the app can show that much later there. A write in the app, and showing the window again, still read at once (#1023).
+- A repository isn't checked while no window that watches it shows, and is checked once when one shows again (#1023).
+- When a status is stopped at its time limit, the Git view keeps its lists, with a notice that they may be old and **Check again** (#1023).
+- `@noldova/git.protocol` has the new method `git.visible`, with `GitVisibleParams`, and the new event `git.statusStopped`, which carries `GitChanged` (#1023).
+- Pointing at a changed file, a folder or a remote branch no longer moves or shortens its name: its buttons show in the place of its counts and letter. A long name can be cut a little earlier than before, and a conflict's text stays shown beside its button (#1024).
+- Git's own pages have no background of their own, so the view's color shows, solid or see-through: the history, the workspace, the GitHub run, and the Azure DevOps pull request and work item (#1019).
+- The footer of an Azure DevOps pull request stands below the part that scrolls, and no longer over it (#1019).
+- The neutral icons in Git's, GitHub's and Azure DevOps's views have the shared components' icon color and size, so the small ones in chips, the signature line and the sorted column are a little larger (#1017).
+- The three modules need Noldova Desktop 0.0.96 or later instead of 0.0.90, and the packages take the `@noldova/desktop` packages from 0.0.96 (#974, #1011, #1015).
+- `@noldova/git.window` needs the packages of `@noldova/code.editor` from 0.0.22 instead of 0.0.20 (#1003, #1035).
+- The window packages depend on the UI kit, `@noldova/ui.components.angular`, 0.0.140 instead of 0.0.135 (#1009, #1013, #1017).
+
 ## 0.0.85
 
 - `git-github.readPullRequest` reads a pull request again when one of its check runs ends before it starts. GitHub sends some skipped check runs so, with an end one second before the start, and earlier versions then couldn't read the pull request at all. Such a check run now shows as one that took no time (#995).

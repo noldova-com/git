@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { HostCapabilities, HostItem } from "@noldova/git.hosting.protocol";
+import type { HostCapabilities, HostItem, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 /**
  * The names the GitHub module's parts share.
@@ -348,6 +348,12 @@ export declare class GitHubNames {
   public static readonly referencesService: string;
 
   /**
+   * `git-github.repositoryEvents`: the service the GitHub runtime part publishes as an `IGitHubRepositoryEvents`, through which another module's
+   * runtime part reads what happened in a repository since a time without a token.
+   */
+  public static readonly repositoryEventsService: string;
+
+  /**
    * The event that carries the sign-in as `HostSignIn` JSON each time it changes.
    *
    * @example
@@ -668,4 +674,52 @@ export interface IGitHubReferences {
    * @throws {MethodFailureException} Rejected with the reason in the same cases as `readAsync`.
    */
   canReadAsync(host: string, path: string, signal: AbortSignal): Promise<boolean>;
+}
+
+/**
+ * Reads what happened in a repository since the last read for another module's runtime part, published as `git-github.repositoryEvents`: issues and pull requests
+ * opened, comments made, and pull requests whose checks ended. It answers which one and whether the person who caused it can write to the repository,
+ * never a title, a text or a name, and never gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can
+ * find it, with `context.findService` and a guard of its own, since it takes only types from this package.
+ *
+ * @example
+ * ```ts
+ * import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+ * import { GitHubNames, type IGitHubRepositoryEvents } from "@noldova/git.github.protocol";
+ *
+ * const isEvents = (t: object): t is IGitHubRepositoryEvents => "readAsync" in t && typeof t.readAsync === "function";
+ *
+ * export async function readOpenedAsync(context: IRuntimePartContext, since: string | null, signal: AbortSignal): Promise<readonly number[]> {
+ *   const events = await context.findService(GitHubNames.repositoryEventsService, isEvents)?.readAsync("github.com", "octocat/hello-world", "IssueOpened",
+ *     since, signal);
+ *   return events?.rows.filter(t => t.canWrite).map(t => t.number) ?? [];
+ * }
+ * ```
+ */
+export interface IGitHubRepositoryEvents {
+  /**
+   * Reads what happened since the last read, at most 100 events of it, the oldest first; the next read answers the rest. Each event is answered once, also
+   * when several have the same time. An opened item or a comment that GitHub shows late is answered while fewer than 150 newer ones were answered before it.
+   *
+   * A read asks GitHub at most 200 times, redirects and the choice of the account included.
+   *
+   * For checks it reads the check runs of open pull requests, no commit statuses, in the order the pull requests were opened. With too many of them for one
+   * read, the next goes on with the others, so only the results within one answer are ordered by time: a later answer can hold an older one. A pull request
+   * whose checks GitHub doesn't answer in full waits until its turn comes again. Whether a person can write is asked of GitHub again for each answer that
+   * holds events, and only when the signed-in account can write itself; otherwise `canWrite` is false. While GitHub's request limit is nearly used up, or
+   * once it gets so during a read, the events wait for a later read, and a first read rejects with when to ask again.
+   *
+   * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
+   * @param path The repository's path on it, its owner and name.
+   * @param kind What happened.
+   * @param since The `until` of the read before for the same repository and kind, unchanged, or null for a first read, which answers no event but the place
+   * to go on from. When it belongs to another repository, such as a new one at the old address, when more than about 1,000 events were missed, or when it
+   * would get longer than a place can be, after about 2,000 results of checks, the answer starts over with `isRestarted` and no events. A renamed repository
+   * goes on.
+   * @param signal Withdraws the call: an aborted signal rejects with its reason.
+   * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
+   * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the
+   * request, or for a first read while its request limit is nearly used up; the same `since` then answers the same events later.
+   */
+  readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
 }
