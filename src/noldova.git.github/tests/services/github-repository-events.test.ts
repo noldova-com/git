@@ -31,7 +31,39 @@ const movedUrl = "https://api.github.com/repositories/42";
 const shown = { id: 42, permissions: { push: true } };
 const kinds = Object.values(RepositoryEventKind);
 
+class LateAnswer {
+  private readonly gate: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public readonly path: string;
+  public readonly remaining: number;
+  public readonly resetAt: number;
+
+  public constructor(path: string, remaining: number, resetAt: number) {
+    this.path = path;
+    this.remaining = remaining;
+    this.resetAt = resetAt;
+  }
+
+  public get released(): Promise<void> {
+    return this.gate.promise;
+  }
+
+  public release(): void {
+    this.gate.resolve();
+  }
+
+  public afterReading(body: unknown, headers: Readonly<Record<string, string>>): Response {
+    return new Response(new ReadableStream({
+      pull: controller => {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+        controller.close();
+        this.release();
+      }
+    }, { highWaterMark: 0 }), { headers });
+  }
+}
+
 class Rig {
+  private static readonly sorted: WeakMap<readonly Row[], readonly Row[]> = new WeakMap();
   public readonly answers: Map<string, Answer>;
   public readonly asked: string[] = [];
   public readonly refusals: Map<string, () => Response> = new Map();
@@ -39,7 +71,7 @@ class Rig {
   public events: GitHubRepositoryEvents;
   public remaining: number = 5000;
   public resetAt: number = Rig.nextReset();
-  public late: readonly [string, number, number] | null = null;
+  public late: LateAnswer | null = null;
   public isMoved: boolean = false;
   public mostAtOnce: number = 0;
   private readonly api: GitHubApi = new GitHubApi((url, init) => this.answerAsync(url, new Headers(init.headers).get("Authorization")));
@@ -112,11 +144,10 @@ class Rig {
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.running);
     await Promise.resolve();
     this.running--;
-    const [latePath, remaining, resetAt] = this.late ?? ["", this.remaining, this.resetAt];
-    const isLate = this.late !== null && path === latePath;
-    if (isLate)
-      await new Promise(resolve => setTimeout(resolve, 5));
-    const headers = { "X-RateLimit-Remaining": String(isLate ? remaining : this.remaining), "X-RateLimit-Reset": String(isLate ? resetAt : this.resetAt) };
+    const late = this.late?.path === path ? this.late : null;
+    await late?.released;
+    const { remaining, resetAt } = late ?? this;
+    const headers = { "X-RateLimit-Remaining": String(remaining), "X-RateLimit-Reset": String(resetAt) };
     if (this.isMoved && url.startsWith(repositoryUrl))
       return new Response(null, { status: 301, headers: { ...headers, Location: url.replace(repositoryUrl, movedUrl) } });
     if (authorization !== null && authorization === this.hiddenFrom)
@@ -133,8 +164,9 @@ class Rig {
     const isOldestFirst = query.get("state") === "open";
     assert.deepEqual([query.get("sort"), query.get("direction"), query.get("per_page")], ["created", isOldestFirst ? "asc" : "desc", "100"]);
     const page = Number(query.get("page") ?? 1);
-    const newestFirst = rows.toSorted((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"])));
-    return (isOldestFirst ? newestFirst.toReversed() : newestFirst).slice((page - 1) * 100, page * 100);
+    const newestFirst = Rig.sorted.get(rows) ?? rows.toSorted((a, b) => Date.parse(String(b["created_at"])) - Date.parse(String(a["created_at"])));
+    Rig.sorted.set(rows, newestFirst);
+    return isOldestFirst ? newestFirst.toReversed().slice((page - 1) * 100, page * 100) : newestFirst.slice((page - 1) * 100, page * 100);
   }
 }
 
@@ -280,18 +312,20 @@ describe("GitHubRepositoryEvents", () => {
       const rig = new Rig({ [path]: [rowOf(1, at(0))] });
       const start = await rig.startAsync(kind);
       rig.answers.set(path, [rowOf(1, at(0)), ...count(999, 2).map(t => rowOf(t, at(1, t % 60)))]);
-      const answered: number[] = [];
+      const answered = new Set<number>();
       let place = start;
-      for (;;) {
+      for (let batch = 1; ; batch++) {
         const [numbers, next] = await rig.nextAsync(kind, place);
         if (numbers.length === 0)
           break;
-        answered.push(...numbers);
+        const repeated = numbers.filter(t => answered.has(t));
+        numbers.forEach(t => answered.add(t));
+        assert.deepEqual([repeated, answered.size <= 999], [[], true], `${path}, batch ${batch}`);
         place = next;
       }
       rig.answers.set(path, [rowOf(1, at(0)), ...count(1000, 2).map(t => rowOf(t, at(1, t % 60)))]);
 
-      assert.deepEqual(answered.toSorted((a, b) => a - b), count(999, 2), path);
+      assert.deepEqual([...answered].toSorted((a, b) => a - b), count(999, 2), path);
       assert.equal((await rig.readAsync(kind, start)).isRestarted, true, path);
     }
   });
@@ -623,11 +657,12 @@ describe("GitHubRepositoryEvents", () => {
         const start = await rig.startAsync(RepositoryEventKind.Commented);
         rig.answers.set("/issues/comments", [comment(1, null, at(1), "issues/1#issuecomment-1")]);
         rig.resetAt += 30;
-        rig.late = [path, remaining, rig.resetAt - sooner];
+        const late = new LateAnswer(path, remaining, rig.resetAt - sooner);
+        rig.late = late;
         const other = path === "/issues/comments" ? "/pulls/comments" : "/issues/comments";
         const answer = rig.answers.get(other);
-        rig.refusals.set(other, () => FakeGitHub.json(answer, 200, { "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": String(rig.resetAt) }));
-        const waiting = await rig.readAsync(RepositoryEventKind.Commented, start);
+        rig.refusals.set(other, () => late.afterReading(answer, { "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": String(rig.resetAt) }));
+        const waiting = await rig.readAsync(RepositoryEventKind.Commented, start).finally(() => late.release());
 
         assert.deepEqual([waiting, rig.asked.toSorted()], [new HostRepositoryEvents([], start), ["", "/issues/comments", "/pulls/comments"]]);
         rig.later();
