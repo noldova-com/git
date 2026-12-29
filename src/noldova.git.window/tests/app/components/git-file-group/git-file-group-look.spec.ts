@@ -159,8 +159,8 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect([...lowest].filter(([, ratio]) => ratio < 4.5).map(([key]) => key), GitContrast.format(lowest)).toEqual(GitContrast.belowText[mode]);
   });
 
-  it.each(["var(--nol-dock-min-size)", "17.5rem", "25rem"])("moves nothing in a row under the pointer or with the keyboard focus, keeps a conflict's text "
-    + "shown and room for every name, and lays its buttons on no icon, name or conflict, in a dock %s wide", async width => {
+  it("moves nothing in a row under the pointer or with the keyboard focus, keeps a conflict's text "
+    + "shown and room for every name, and lays its buttons on no icon, name or conflict, in a dock at its narrowest, 17.5rem and 25rem wide", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, AppearanceFixture.modes[0]);
     const long: string = "docs/a-folder-whose-name-runs-on-past-where-the-row-actions-begin/a-file-whose-name-runs-on-past-where-the-row-actions-begin.ts";
     const changed = (path: string, counts: LineCounts | null, staged: FileState = FileState.Unmodified): StatusEntry =>
@@ -172,57 +172,60 @@ describe("GitFileGroupComponent in the kit's look", () => {
         changed("module", null), GitFixtures.entry("c.ts", FileState.Unmodified, FileState.Untracked, new LineCounts(8, 0)),
         GitFixtures.entry("d.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.DeletedByThem)]).toJson()
     });
-    view.element.style.width = width;
     await view.leavePointerAsync();
     for (const more of view.all(".more"))
       more.click();
     await view.fixture.whenStable();
     const rows: readonly HTMLElement[] = view.all(".file, .folder-row");
-    const places = (row: HTMLElement): readonly (readonly number[])[] => [...row.querySelectorAll("nol-file-badge, .material-symbols-rounded, .path, .counts, .kind, .state")]
-      .filter(t => Object.isNull(t.closest(".actions"))).map(t => t.getBoundingClientRect()).map(t => [t.left, t.top, t.right, t.bottom]);
+    const places = (row: HTMLElement): string => {
+      const { left, top, height } = row.getBoundingClientRect();
+      const parts: readonly DOMRect[] = [...row.querySelectorAll("nol-file-badge, .material-symbols-rounded, .path, .counts, .kind, .state")]
+        .filter(t => Object.isNull(t.closest(".actions"))).map(t => t.getBoundingClientRect());
+      return JSON.stringify([height, top - (rows[0]?.getBoundingClientRect().top ?? 0), parts.map(t => [t.left - left, t.top - top, t.right - left, t.bottom - top])]);
+    };
     const covered = (row: HTMLElement): readonly string[] => {
       const start: number = Math.min(...[...row.querySelectorAll(".actions button")].map(t => t.getBoundingClientRect().left));
       return [...row.querySelectorAll("nol-file-badge, .folder > .material-symbols-rounded, .path, .kind")].map(t => [t.className, t.getBoundingClientRect()] as const)
-        .filter(([, t]) => t.width > 0 && t.right > start).map(([t]) => t);
+        .filter(([, t]) => t.width > 0 && t.right > start).map(([t]) => `its buttons lie on ${t}`);
     };
-    const nameless = (): readonly string[] => rows.filter(t => Object.isNull(t.querySelector(".kind")) && GitFileRows.partOf(t, ".path").getBoundingClientRect().width < 8)
-      .map(t => t.textContent ?? "");
     const conflict: HTMLElement = GitFileRows.partOf(view.element, ".kind");
-    const clips: string[] = [getComputedStyle(conflict).clipPath];
-    const squeezed: readonly string[] = nameless();
-    const pointed: unknown[] = [];
-    const focused: unknown[] = [];
-    const buttons: number[] = [];
-    const faults: unknown[] = [];
-    for (const row of rows) {
-      row.scrollIntoView({ block: "nearest" });
-      const top: number = row.getBoundingClientRect().top;
-      const before: readonly (readonly number[])[] = places(row);
-      await PointerFixture.hoverAsync(row);
-      buttons.push(GitFileRows.actionsShownOf(row) ? row.querySelectorAll(".actions button").length : 0);
-      pointed.push([row.getBoundingClientRect().top === top, places(row).toString() === before.toString()]);
-      faults.push(...covered(row));
-      if (row.contains(conflict))
-        clips.push(getComputedStyle(conflict).clipPath);
-    }
+    const widths: readonly string[] = ["var(--nol-dock-min-size)", "17.5rem", "25rem"];
+    const buttons: Map<string, Set<number>> = new Map(widths.map(t => [t, new Set()]));
+    const faults: string[] = [];
+    const note = (width: string, row: HTMLElement, found: readonly string[]): void => void faults.push(...found.map(t => `${width}, ${row.textContent}: ${t}`));
+    const resting: ReadonlyMap<string, readonly string[]> = new Map(widths.map(width => {
+      view.element.style.width = width;
+      for (const row of rows.filter(t => !t.contains(conflict) && GitFileRows.partOf(t, ".path").getBoundingClientRect().width < 8))
+        note(width, row, ["no room for its name"]);
+      return [width, rows.map(places)];
+    }));
+    const check = (width: string, index: number, row: HTMLElement): void => {
+      const isShown: boolean = GitFileRows.actionsShownOf(row);
+      buttons.get(width)?.add(isShown ? row.querySelectorAll(".actions button").length : 0);
+      note(width, row, [...isShown ? [] : ["no buttons"], ...places(row) === resting.get(width)?.[index] ? [] : ["moved"], ...covered(row),
+        ...getComputedStyle(conflict).clipPath === "none" ? [] : ["the conflict's text is hidden"]]);
+    };
+    for (const [index, row] of rows.entries())
+      for (const width of widths) {
+        view.element.style.width = width;
+        row.scrollIntoView({ block: "nearest" });
+        if (!row.matches(":hover"))
+          await PointerFixture.hoverAsync(row);
+        check(width, index, row);
+      }
     await view.leavePointerAsync();
     await userEvent.keyboard("{Shift}");
-    for (const row of rows) {
-      const before: readonly (readonly number[])[] = places(row);
-      row.querySelector<HTMLElement>(".name, .folder")?.focus({ preventScroll: true });
-      focused.push([GitFileRows.actionsShownOf(row), places(row).toString() === before.toString()]);
-      faults.push(...covered(row));
-      if (row.contains(conflict))
-        clips.push(getComputedStyle(conflict).clipPath);
+    for (const width of widths) {
+      view.element.style.width = width;
+      for (const [index, row] of rows.entries()) {
+        row.querySelector<HTMLElement>(".name, .folder")?.focus({ preventScroll: true });
+        check(width, index, row);
+      }
     }
 
-    expect(clips).toEqual(["none", "none", "none"]);
-    expect(squeezed).toEqual([]);
-    expect(rows).toHaveLength(21);
-    expect(new Set(buttons)).toEqual(new Set([1, 2, 3]));
-    expect(pointed).toEqual(rows.map(() => [true, true]));
-    expect(focused).toEqual(rows.map(() => [true, true]));
     expect(faults).toEqual([]);
+    expect(rows).toHaveLength(21);
+    expect([...buttons.values()]).toEqual(widths.map(() => new Set([1, 2, 3])));
   });
 
   it("keeps a deep file's counts and status letter whole and in its row at the narrowest dock, with its badge in place while its buttons show, and indents it "
