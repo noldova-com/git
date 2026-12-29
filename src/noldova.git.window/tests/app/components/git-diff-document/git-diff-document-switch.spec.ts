@@ -177,6 +177,11 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       });
     }
 
+    public visibility(): string {
+      const line: Element | null = this.element.querySelector(".stage > .diff .nol-code-editor-line");
+      return Object.isNull(line) ? "" : getComputedStyle(line).visibility;
+    }
+
     public actions(): number {
       return this.element.querySelectorAll(".nol-code-editor-strip-action").length;
     }
@@ -474,6 +479,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     await Wait.until(() => shown.atTop() !== "");
     await frames.passAsync(3);
     const covered: string = shown.atTop();
+    const seenThrough: string = shown.visibility();
     await shown.typeInModifiedAsync(mouse);
     expect([new Set(frames.end()), shown.atTop(), shown.requested("git.saveFile")]).toEqual([new Set(["b"]), covered, []]);
     vi.advanceTimersByTime(250);
@@ -482,6 +488,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     runner.releaseAll();
     await Wait.until(() => shown.actions() > 0);
 
+    expect([seenThrough, shown.visibility()]).toEqual(["hidden", "visible"]);
     expect(before).toEqual(["a old 60|a new 60", 0, null]);
     expect(shown.atTop()).toBe("a old 60|a new 60");
     await shown.typeInModifiedAsync(mouse);

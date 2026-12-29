@@ -101,6 +101,19 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("paints no background but the changed lines' own, so the view's color shows behind the diff, solid or see-through, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false);
+    const colorsOf = (selector: string): readonly string[] => [...element.querySelectorAll(selector)].map(t => getComputedStyle(t).backgroundColor);
+    const clear: string = "rgba(0, 0, 0, 0)";
+    const areas: readonly string[] = [".head", ".stage", ".diff", ".nol-diff-editor-header", ".nol-diff-editor-pane", ".nol-code-editor-line-number:not(.nol-code-editor-row-spacer)"];
+
+    expect(areas.map(t => [t, [...new Set(colorsOf(t))]])).toEqual(areas.map(t => [t, [clear]]));
+    expect(getComputedStyle(element).backgroundColor).toBe(clear);
+    expect(new Set(colorsOf(".nol-code-editor-row > .nol-code-editor-paint")).size).toBe(2);
+    expect(colorsOf(".nol-code-editor-row > .nol-code-editor-paint")).not.toContain(clear);
+  });
+
   it.each(AppearanceFixture.modes)("draws the path's folders muted and the file's name in the strong text color, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false);
