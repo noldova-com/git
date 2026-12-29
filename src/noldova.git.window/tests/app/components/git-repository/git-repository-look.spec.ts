@@ -314,11 +314,11 @@ describe("GitRepositoryComponent in the kit's look", () => {
       const wrap: HTMLElement = element.querySelector<HTMLElement>(".remote") ?? element;
       const row: HTMLElement = wrap.querySelector<HTMLElement>(".row") ?? wrap;
       const actions: HTMLElement = wrap.querySelector<HTMLElement>(".actions") ?? wrap;
-      const start = (): number => RepositoryLook.rem(RepositoryLook.box(row.querySelector(".grow")).left);
+      const start = (): string => [...row.querySelectorAll(".grow, .count")].map(t => RepositoryLook.box(t)).map(t => `${t.left} ${t.right}`).join();
       const shown = (): readonly string[] => [getComputedStyle(actions).display, getComputedStyle(actions).backgroundColor, getComputedStyle(row).backgroundColor,
         getComputedStyle(row.querySelector(".count") ?? row).clipPath];
       const isNamed = (): boolean => page.getByRole("button", { name: /next.*2.*1/u }).elements().includes(row);
-      const rest: number = start();
+      const rest: string = start();
       const atRest: readonly string[] = [getComputedStyle(actions).display, getComputedStyle(row.querySelector(".count") ?? row).clipPath];
       const named: boolean[] = [isNamed()];
       const end: number = RightEdge.endOf(row.querySelector(".count.behind") ?? row);
@@ -348,6 +348,43 @@ describe("GitRepositoryComponent in the kit's look", () => {
       expect(selected[1]).not.toBe(hovered[2]);
       expect(missed).toEqual([]);
     });
+
+  it.each([[0, 0], [2, 0], [2, 1], [1284, 3671]])("keeps a nested remote's icon, name and counts in place and clear of its Switch at the narrowest dock, "
+    + "%s ahead and %s behind", async (ahead, behind) => {
+    AppearanceFixture.apply(DefaultTheme.theme);
+    const name: string = "origin/a/b/c/topic";
+    const element: HTMLElement = await RepositoryLook.renderAsync({
+      "git.branches": GitFixtures.branches("main", ["feature", "main"], [name]).toJson(),
+      "git.remoteTracks": { tracks: ahead + behind > 0 ? [{ branch: name, ahead, behind }] : [] }
+    });
+    element.style.width = "var(--nol-dock-min-size)";
+    [...element.querySelectorAll<HTMLElement>("button.nol-section-header-toggle")].find(t => t.textContent?.includes("Remotes"))?.click();
+    for (const folder of ["origin/", "origin/a/", "origin/a/b/", "origin/a/b/c/"]) {
+      await RepositoryLook.untilAsync(() => !Object.isNull(element.querySelector(`[title='${folder}']`)));
+      element.querySelector<HTMLElement>(`[title='${folder}']`)?.click();
+    }
+    await RepositoryLook.untilAsync(() => element.querySelectorAll(`[title='${name}'] .count`).length === [ahead, behind].filter(t => t > 0).length
+      && !Object.isNull(element.querySelector(`[title='${name}']`)));
+    const row: HTMLElement = element.querySelector<HTMLElement>(`[title='${name}']`) ?? element;
+    const wrap: HTMLElement = row.parentElement ?? element;
+    const parts: readonly Element[] = [...row.querySelectorAll(".octicon, .grow, .count")];
+    const places = (): readonly number[] => parts.map(t => t.getBoundingClientRect()).flatMap(t => [t.left, t.top, t.right, t.bottom]);
+    const gap = (): number => RepositoryLook.box(wrap.querySelector(".switch")).left - RepositoryLook.box(row.querySelector(".grow")).right;
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    row.scrollIntoView({ block: "center" });
+    const resting: readonly number[] = places();
+
+    await PointerFixture.hoverAsync(row);
+    const hovered: readonly unknown[] = [places(), gap() >= 0];
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    await userEvent.keyboard("{Shift}");
+    row.focus({ preventScroll: true });
+
+    expect(hovered).toEqual([resting, true]);
+    expect([places(), gap() >= 0]).toEqual([resting, true]);
+    expect(RepositoryLook.box(row.querySelector(".grow")).width).toBeGreaterThan(16);
+    expect(Math.max(...parts.map(t => t.getBoundingClientRect().right))).toBeLessThanOrEqual(row.getBoundingClientRect().right - 7.5);
+  });
 
   it.each(AppearanceFixture.modes.flatMap(t => [[t, "with"], [t, "without"]]))("fills only the remote row under the pointer, not a remote clicked before it "
     + "whose row or Switch still holds focus, so one row looks hovered at a time, and cuts a long name where a focused Switch begins, in %s mode, %s counts",
@@ -383,16 +420,18 @@ describe("GitRepositoryComponent in the kit's look", () => {
     const hoveredLook: readonly unknown[] = [getComputedStyle(hovered).backgroundColor === rest,
       getComputedStyle(hovered.parentElement?.querySelector(".actions") ?? hovered).display];
     await PointerFixture.hoverAsync(clicked);
+    const pointed: readonly unknown[] = [places(), Math.abs(name.getBoundingClientRect().right - actions.getBoundingClientRect().left) < 1];
     actions.querySelector<HTMLElement>(".switch")?.focus();
     await PointerFixture.hoverAsync(hovered);
-    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks()];
+    const switchFocused: readonly unknown[] = [document.activeElement === actions.querySelector(".switch"), ...looks(), places()];
     const strip: DOMRect = actions.getBoundingClientRect();
     const cut: DOMRect = name.getBoundingClientRect();
     const clips = (counts: string): readonly string[] => counted === "with" ? ["none", counts] : ["none"];
 
     expect(rowFocused).toEqual([true, rest, "none", rest, clips("none"), resting]);
     expect(hoveredLook).toEqual([false, "flex"]);
-    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)")]);
+    expect(pointed).toEqual([resting, true]);
+    expect(switchFocused).toEqual([true, rest, "flex", rest, clips("inset(50%)"), resting]);
     expect(cut.left).toBe(resting[0]);
     expect(Math.abs(cut.right - strip.left)).toBeLessThan(1);
   });
