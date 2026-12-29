@@ -715,6 +715,59 @@ describe("ChangeMonitor", () => {
       assert.deepEqual([resting, checks()], [1, 2]);
     });
 
+    test.each([
+      ["the check of a change that came while it ran", true, false],
+      ["the check of a change that came right after it", false, true],
+      ["the next poll's check, when nothing changed", false, false]
+    ])("rests after a view's slow read, though the check that gives way to it ends later, before %s", async (_, isChangedMeanwhile, isChangedAfter) => {
+      pauses = new Set([59_999, 60_000]);
+      const yielded = Promise.withResolvers<void>();
+      let isFirst = true;
+      const checks = checksOf(async function (this: StatusReader, ...values) {
+        if (!isFirst)
+          return await originalCheck.apply(this, values);
+        isFirst = false;
+        await yielded.promise;
+        throw new RunYieldedException();
+      });
+      const changeAsync = async (): Promise<void> => {
+        const { noticed } = monitor.markOf(KEY);
+        await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Meanwhile"]);
+        await vi.waitFor(() => assert.notEqual(monitor.markOf(KEY).noticed, noticed), 10_000);
+      };
+      const status = await readUncountedAsync();
+      await showAsync();
+      await vi.waitFor(() => assert.equal(checks(), 1), 10_000);
+      now += 1;
+      await monitor.readAsync(KEY, async () => {
+        const mark = monitor.markOf(KEY);
+        if (isChangedMeanwhile)
+          await changeAsync();
+        now += 20_000;
+        monitor.remember(KEY, mark, status);
+      });
+      yielded.resolve();
+      if (!isChangedMeanwhile) {
+        const answering = await nextWaitAsync(DEBOUNCE);
+        if (isChangedAfter)
+          await changeAsync();
+        answering.fire();
+      }
+      const isChanged = isChangedMeanwhile || isChangedAfter;
+      if (!isChanged) {
+        await untilChangesAsync(1);
+        now += 1;
+        await fireNextAsync(POLL);
+      }
+      const pause = await nextWaitAsync(isChanged ? 60_000 : 59_999);
+      const resting = checks();
+      pause.fire();
+      await vi.waitFor(() => assert.equal(checks(), 2), 10_000);
+      await untilChangesAsync(1);
+
+      assert.deepEqual([resting, changes.length], [1, 1]);
+    });
+
     test("answers the reads that follow a write for a second by the first of them, in a worktree whose files aren't watched, until the next write", async () => {
       await showAsync();
       await untilChangesAsync(1);
