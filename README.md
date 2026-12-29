@@ -123,6 +123,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/status.reader.test.ts` | 6.0 s | 28 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |
 | `src/noldova.git.window/tests/app/components/git-view/git-view-look.spec.ts` | 23.2 s | 49 look tests draw the Git view in a 25rem dock in light, dark and forced colours, measure its cards, rows and diff in rem and save screenshots. |
 | `src/noldova.git/tests/services/diff.reader.test.ts` | 19.5 s | 19 tests read real diffs of the worktree, the index, a range, conflicts and submodules. |
+| `src/noldova.git/tests/services/diff-load.test.ts` | 1.8 s | 8 tests load what real partial clones left out of a diff, and fail on a remote that is gone or refuses. |
 | `src/noldova.git.github.window/tests/app/components/github-enterprise/github-enterprise-look.spec.ts` | 2.9 s | 12 look tests draw a GitHub Enterprise account's sign-in in Settings in light and dark, also while the system's keyring is silent, and measure its edges in rem. |
 | `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 17 tests commit for real, with hooks that pass and refuse. |
 | `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 13 tests stash real changes, untracked files and submodules, and read git's refusals. |

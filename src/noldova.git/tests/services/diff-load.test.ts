@@ -118,4 +118,17 @@ describe("DiffReader", () => {
 
     assert.equal((await diffs.readAsync(clone, scope, [])).files.length, 2);
   });
+
+  test.each<[string, GitCode | null]>([
+    ["Host key verification failed.", GitCode.HostKeyUnknown],
+    ["git@example.invalid: Permission denied (publickey).", GitCode.KeyRefused],
+    ["ssh: Could not resolve hostname example.invalid: Name or service not known", GitCode.HostUnreachable],
+    ["Something else went wrong.", null]
+  ])("tells a load the remote's connection refused with %s", async (errors, gitCode) => {
+    await repository.runGitAsync(["-C", clone, "remote", "set-url", "origin", "git@example.invalid:team/repo.git"]);
+    await repository.runGitAsync(["-C", clone, "config", "core.sshCommand", `echo '${errors}' >&2; exit 255; :`]);
+
+    await assert.rejects(diffs.loadAsync(clone, new DiffScope(DiffScopeKind.Range, from, to), []), { gitCode });
+    assert.equal(await missingCountAsync(), 4);
+  });
 });
