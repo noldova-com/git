@@ -859,7 +859,8 @@ export class Resources {
   public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.";
   public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote|transport '[^']+' not allowed/v;
   public static readonly blobUnreadablePattern: RegExp = /: bad file$/mv;
-  public static readonly partialCloneArguments: readonly string[] = ["config", "--name-only", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.promisor)$"];
+  public static readonly partialCloneArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$"];
+  public static readonly promisorSuffix: string = ".promisor";
   public static readonly ghProgram: string = "gh";
   public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
     aix: [], android: [], darwin: [], freebsd: [], haiku: [], linux: [], openbsd: [], sunos: [], win32: ["-c", "core.fscache=true"], cygwin: [], netbsd: []

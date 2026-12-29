@@ -44,6 +44,15 @@ export class BlobReader {
 
   private async isPartialCloneAsync(top: string, signal?: AbortSignal): Promise<boolean> {
     const result = await this.runner.runAsync(ProgramRun.readGit(BlobReader.PARTIAL_CLONE, top, BlobReader.SETTING_LIMITS, signal));
-    return result.exit.code === 0;
+    return result.exit.code === 0 && result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter).some(t => BlobReader.namesPromisor(t));
+  }
+
+  // As git reads them: a remote's promisor setting counts when it is true, also without a value, and the extension and a remote's filter count as they are.
+  private static namesPromisor(record: string): boolean {
+    const valueAt = record.indexOf(Resources.lineEnd);
+    const key = valueAt < 0 ? record : record.slice(0, valueAt);
+    if (!key.endsWith(Resources.promisorSuffix))
+      return key.length > 0;
+    return valueAt < 0 || !Resources.falseValues.has(record.slice(valueAt + 1).toLowerCase());
   }
 }

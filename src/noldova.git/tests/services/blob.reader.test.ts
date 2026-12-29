@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, test } from "vitest";
@@ -46,7 +46,19 @@ describe("BlobReader", () => {
     await assert.rejects(reader.readTextAsync(repository.folder, id), (error: unknown) => error instanceof GitFailedException);
 
     await repository.runGitAsync(["config", "core.repositoryFormatVersion", "1"]);
-    await repository.runGitAsync(["config", "remote.origin.promisor", "true"]);
-    await assert.rejects(reader.readTextAsync(repository.folder, id), (error: unknown) => error instanceof ContentMissingException);
+    const settings = path.join(repository.gitFolder, "config");
+    const plain = await readFile(settings, "utf8");
+    const failures: [string, boolean][] = [];
+    for (const setting of [
+      "[remote \"origin\"]\n\tpromisor = true", "[remote \"origin\"]\n\tpromisor", "[remote \"origin\"]\n\tpartialCloneFilter = blob:none",
+      "[extensions]\n\tpartialClone = origin", "[remote \"origin\"]\n\tpromisor = false", "[remote \"origin\"]\n\tpromisor = No"
+    ]) {
+      await writeFile(settings, `${plain}${setting}\n`);
+      await assert.rejects(reader.readTextAsync(repository.folder, id), (error: unknown) => {
+        failures.push([setting, error instanceof ContentMissingException]);
+        return error instanceof ContentMissingException || error instanceof GitFailedException;
+      });
+    }
+    assert.deepEqual(failures.map(t => t[1]), [true, true, true, true, false, false], JSON.stringify(failures));
   });
 });
