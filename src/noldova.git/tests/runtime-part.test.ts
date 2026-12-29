@@ -594,11 +594,12 @@ describe("RuntimePart", () => {
   });
 
   it("tells each window watching a repository by git.statusStopped that git took too long to read its status, but not that the read failed otherwise", async () => {
+    // The watch's own check would answer the reads below with the status it found.
+    const check = vi.spyOn(StatusReader.prototype, "checkAsync").mockRejectedValue(new Error("no check"));
+    onTestFinished(() => check.mockRestore());
     await callFromAsync(GitNames.watchMethod, { folder: repository.folder }, 2);
     const read = vi.spyOn(StatusReader.prototype, "readUncountedAsync").mockRejectedValue(new ProgramTimedOutException("git", 30_000));
     onTestFinished(() => read.mockRestore());
-    const recent = vi.spyOn(ChangeMonitor.prototype, "recentOf").mockReturnValue(null);
-    onTestFinished(() => recent.mockRestore());
 
     await assert.rejects(callFromAsync(GitNames.statusMethod, { folder: repository.folder }, 2), (error: unknown) =>
       error instanceof MethodFailureException && error.failure.details?.["code"] === FailureCode.TimedOut);
