@@ -302,6 +302,21 @@ describe("IndexRefresher", () => {
       assert.deepEqual((await ownFilesAsync()).toSorted(), [...kept, "index.lock"].toSorted());
     });
 
+    test("leaves a copy it can't remove for the next start, and removes the others", async context => {
+      context.skip(process.platform === "win32" || process.getuid?.() === 0, "The system lets this person remove it anyway.");
+      const stuck = `noldova-index-${computer}-${endedProcess()}-${id}`;
+      await mkdir(inGit(stuck));
+      await writeFile(path.join(inGit(stuck), "file"), "");
+      await chmod(inGit(stuck), 0o555);
+      for (const last of ["1", "f"])
+        await writeFile(inGit(`${stuck.slice(0, -1)}${last}`), "copy");
+      await IndexRefresher.removeLeftoversAsync(repository.gitFolder);
+      const left = await ownFilesAsync();
+      await chmod(inGit(stuck), 0o755);
+
+      assert.deepEqual(left, [stuck]);
+    });
+
     test("finds nothing in a folder that is gone", async () => {
       await IndexRefresher.removeLeftoversAsync(path.join(repository.root, "gone"));
 
