@@ -658,7 +658,10 @@ describe("ChangeMonitor", () => {
       assert.deepEqual([await Promise.all(readings), checks()], [["read", "read"], 0]);
     });
 
-    test("ends a check once its worktree is hidden, logging nothing, and starts one without a pause when it shows again", async () => {
+    test.each([
+      ["after", true],
+      ["before", false]
+    ])("ends a check once its worktree is hidden, logging nothing, and starts one without a pause when it shows again %s that check ended", async (_, hasEnded) => {
       const signals: AbortSignal[] = [];
       const checks = checksOf(async function (this: StatusReader, at, signal) {
         signals.push(signal);
@@ -674,7 +677,8 @@ describe("ChangeMonitor", () => {
       await showAsync();
       await vi.waitFor(() => assert.equal(checks(), 1), 10_000);
       monitor.setVisible(KEY, false);
-      await settleAsync();
+      if (hasEnded)
+        await settleAsync();
       const hidden = [signals[0]?.aborted, checks(), changes.length];
       monitor.setVisible(KEY, true);
       await fireNextAsync(DEBOUNCE);
