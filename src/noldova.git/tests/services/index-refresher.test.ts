@@ -71,8 +71,8 @@ describe("IndexRefresher", () => {
   const refreshAsync = async (signal: AbortSignal = new AbortController().signal): Promise<boolean> => await refresher.refreshAsync(folders(), signal);
   const copiesAsync = async (): Promise<readonly string[]> => await readdir(copies).catch(() => []);
   // Every file of the repository's git folder with its bytes and times, submodules' too. Any read of git marks a split index's shared part as used by its time.
-  const gitFilesAsync = async (): Promise<ReadonlyMap<string, unknown>> => {
-    const files = new Map<string, unknown>();
+  const gitFilesAsync = async (): Promise<ReadonlyMap<string, readonly [string, number | null]>> => {
+    const files = new Map<string, readonly [string, number | null]>();
     for (const entry of await readdir(repository.gitFolder, { recursive: true, withFileTypes: true }))
       if (entry.isFile()) {
         const file = path.join(entry.parentPath, entry.name);
@@ -80,6 +80,21 @@ describe("IndexRefresher", () => {
         files.set(file, [(await readFile(file)).toString("base64"), entry.name.startsWith("sharedindex.") ? null : mtimeMs]);
       }
     return files;
+  };
+  // The files of the git folder that the runs with a copy changed, each run looked at by itself.
+  const changesByCopies = (): readonly string[] => {
+    const changes: string[] = [];
+    const original = runner.runAsync.bind(runner);
+    vi.spyOn(runner, "runAsync").mockImplementation(async run => {
+      if (Object.isNull(run.indexFile))
+        return await original(run);
+      const before = await gitFilesAsync();
+      const result = await original(run);
+      const after = await gitFilesAsync();
+      changes.push(...[...new Set([...before.keys(), ...after.keys()])].filter(t => JSON.stringify(before.get(t)) !== JSON.stringify(after.get(t))));
+      return result;
+    });
+    return changes;
   };
   // The files whose times an index doesn't know, which diff-files names without reading them.
   const unknownAsync = async (): Promise<string> => {
@@ -151,13 +166,17 @@ describe("IndexRefresher", () => {
     await touchAsync();
     const statuses = new StatusReader(runner, AppDatabases.none);
     const plain = await statuses.readAsync(folders());
+    // The search for submodules reads the index itself, and git marks the trees of a sparse one as used by their times, so those count only for the runs with a copy.
+    const withoutObjectTimes = (files: ReadonlyMap<string, readonly [string, number | null]>): readonly unknown[] =>
+      [...files].map(([file, [bytes, time]]) => [file, bytes, file.startsWith(inGit("objects")) ? null : time]);
     const before = await gitFilesAsync();
+    const changes = changesByCopies();
     const isRefreshed = await refreshAsync();
     const unknown = await unknownAsync();
     const status = await statuses.readAsync(folders());
 
-    assert.deepEqual([isRefreshed, unknown.includes("a.txt"), status.toJson()], [true, false, plain.toJson()]);
-    assert.deepEqual(await gitFilesAsync(), before);
+    assert.deepEqual([isRefreshed, unknown.includes("a.txt"), status.toJson(), changes], [true, false, plain.toJson(), []]);
+    assert.deepEqual(withoutObjectTimes(await gitFilesAsync()), withoutObjectTimes(before));
   });
 
   test("runs no hook, neither the hooks folder's nor the configuration's", async () => {
