@@ -49,7 +49,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     element.style.height = "20rem";
     document.body.append(element);
     fixture.autoDetectChanges();
-    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0);
+    await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0 && !Object.isNull(element.querySelector(".count")));
     if (changed) {
       const editor: DebugElement = fixture.debugElement.query(By.directive(DiffEditorComponent));
       await Wait.until(() => !Object.isNull(fixture.debugElement.injector.get(GitViewStateService).status()));
@@ -138,7 +138,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     const path: string = "src/noldova.ui.components.angular/src/app/components/navigation/tab-strip/tab/tab.component.css";
     const texts: GitFileTexts = new GitFileTexts(path, original, modified, false, false);
     const element: HTMLElement = await renderAsync(false, false, [FileState.Unmodified, FileState.Modified], texts, "36rem");
-    await Wait.until(() => !Object.isNull(element.querySelector(".count")) && !Object.isNull(element.querySelector(".nol-address-bar-more")));
+    await Wait.until(() => !Object.isNull(element.querySelector(".nol-address-bar-more")));
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const labels: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-address-bar-crumbs .nol-address-bar-segment-label")];
     const current: HTMLElement | undefined = labels.at(-1);
