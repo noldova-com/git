@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -228,6 +230,27 @@ describe("WriteRunner", () => {
     assert.deepEqual(write.ran.map(t => t.fingerprint), [basedOn]);
     assert.equal(write.asked.length, 0);
     assert.deepEqual([writing, written], [[folders.top], [folders.top]]);
+  });
+
+  test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder", async () => {
+    const file = path.join(repository.root, "file");
+    await writeFile(file, "");
+    for (const [failing, name] of [[1, "first.txt"], [2, "second.txt"]] as const) {
+      let folderReads = 0;
+      const context = { getWorkFolderAsync: async () => ++folderReads === failing ? path.join(file, "work") : await supervisor.context.getWorkFolderAsync() };
+      const recorded = new Journal();
+      const staging = new WriteRunner(statuses, new RefSnapshotReader(runner, context), recorded, () => {}, () => {}, () => false, WriteWorks.unreported());
+      const stage = new RecordingWrite(null);
+      stage.undo = UndoMode.Index;
+      stage.onRun = async () => { await repository.runGitAsync(["add", name]); };
+      await repository.writeAsync(name, "staged\n");
+
+      await staging.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, stage, null);
+
+      assert.equal(folderReads, 2);
+      assert.equal((await repository.runGitAsync(["ls-files", "--", name])).trim(), name);
+      assert.deepEqual(recorded.read(folders.commonGitFolder).entries.map(t => [t.undo, t.indexBefore, t.indexAfter]), [[UndoMode.None, null, null]]);
+    }
   });
 
   test("runs a vouchable write on the status the monitor vouches for, without reading the status again, and reads when it vouches for none", async () => {

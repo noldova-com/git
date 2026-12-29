@@ -18,6 +18,7 @@ import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import { ConfiguredHooksReader } from "./configured-hooks.reader.ts";
 import { FilePresence } from "./file-presence.ts";
+import { GitVersionReader } from "./git-version.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class HooksReader {
@@ -33,6 +34,7 @@ export class HooksReader {
     this.configured = new ConfiguredHooksReader(runner);
   }
 
+  // Names the hooks this git runs: those of the hooks folder, and from the version that runs them, those of the configuration too.
   public async readAsync(top: string, names: readonly string[], signal?: AbortSignal): Promise<readonly string[] | null> {
     const [result, configured] = await Promise.all([
       this.runner.runAsync(ProgramRun.readGit(HooksReader.ARGUMENTS, top, HooksReader.LIMITS, signal)),
@@ -44,7 +46,9 @@ export class HooksReader {
     const found = await Promise.all(names.map(async t => ({ name: t, isRunnable: await this.isRunnableAsync(path.join(folder, t)) })));
     if (found.some(t => Object.isNull(t.isRunnable)))
       return null;
-    return found.filter(t => t.isRunnable === true || configured.runsAt(t.name)).map(t => t.name);
+    // The version is read anew each time, as an update of git while the app runs may start running these hooks.
+    const isConfigured = names.some(t => configured.runsAt(t)) && await new GitVersionReader(this.runner).atLeastAsync(top, Resources.configuredHooksVersion);
+    return found.filter(t => t.isRunnable === true || (isConfigured && configured.runsAt(t.name))).map(t => t.name);
   }
 
   public async readKnownAsync(top: string, names: readonly string[], signal?: AbortSignal): Promise<readonly string[]> {

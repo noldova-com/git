@@ -14,14 +14,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import {
-  DiffScope, DiffScopeKind, FileState, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
+  DiffScope, DiffScopeKind, FailureCode, FileState, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
   GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
   GitStatusParams, GitVisibleParams, type JsonValue, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep
 } from "@noldova/git.protocol";
 
 import { RuntimePart } from "../../src/api/index.ts";
 import { GitArguments } from "../../src/models/git-arguments.ts";
-import { GitVersion } from "../../src/models/git-version.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
 import { Resources } from "../../src/resources.ts";
@@ -46,7 +45,6 @@ class Trap {
 }
 
 describe("The module's own git commands", () => {
-  const configuredHooks = new GitVersion(2, 54);
   const clicks: readonly string[] = [
     GitNames.stageMethod, GitNames.unstageMethod, GitNames.discardMethod, GitNames.createBranchMethod, GitNames.switchBranchMethod, GitNames.commitMethod,
     GitNames.pushMethod, GitNames.pullMethod, GitNames.cherryPickMethod, GitNames.revertMethod, GitNames.createBranchAtMethod, GitNames.renameBranchMethod,
@@ -212,7 +210,7 @@ describe("The module's own git commands", () => {
       new Trap("merge-driver", ["merge-tree", "--write-tree", "main", "side"]), new Trap("signature-program", ["log", "-1"]), new Trap("monitor", ["status"]),
       new Trap("nested-monitor", ["-C", "nested", "status"]), new Trap("nested-filter", ["-C", "nested", "diff"]), new Trap("folder-hook", ["add", "a.txt"])
     ];
-    if (await repository.hasGitAsync(configuredHooks)) {
+    if (await repository.hasGitAsync(Resources.configuredHooksVersion)) {
       await configureAsync([["hook.trapped.event", "post-index-change"], ["hook.trapped.command", await trapAsync("configured-hook")]]);
       traps.push(new Trap("configured-hook", ["add", "text.txt"]));
     }
@@ -284,6 +282,9 @@ describe("The module's own git commands", () => {
       await supervisor.methods.get(name)?.handleAsync(new RequestContext("test", payload, new AbortController().signal, 1, 1)) ?? null;
 
     const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, new GitStatusParams(folder).toJson()));
+    const isMissing = (error: unknown): boolean => error instanceof MethodFailureException && error.failure.message === Resources.contentMissing
+      && error.failure.details?.["code"] === FailureCode.Unavailable;
+    await assert.rejects(callAsync(GitNames.fileTextsMethod, new GitFileTextsParams(folder, "old.txt", true).toJson()), isMissing);
     await repository.runGitAsync(["-C", folder, "reset", "--quiet", "--soft", to]);
     const prediction = GitPrediction.fromJson(await callAsync(GitNames.predictMethod, new GitPredictParams(folder, side, PredictionAction.Merge).toJson()));
     const steps = [new RebaseStep(to, RebaseAction.Pick, null)];
@@ -292,22 +293,33 @@ describe("The module's own git commands", () => {
     assert.deepEqual(status.entries.map(t => [t.path, t.index, t.indexCounts]),
       [["a.txt", FileState.Modified, null], ["new.txt", FileState.Added, null], ["old.txt", FileState.Deleted, null]]);
     assert.deepEqual([prediction.outcome, check.steps.map(t => t.outcome)], [PredictionOutcome.Unavailable, [RebaseCheckOutcome.Unavailable]]);
-    await assert.rejects(callAsync(GitNames.diffMethod, new GitDiffParams(folder, new DiffScope(DiffScopeKind.Range, from, to)).toJson()),
-      (error: unknown) => error instanceof MethodFailureException && error.failure.message === Resources.contentMissing);
+    await assert.rejects(callAsync(GitNames.diffMethod, new GitDiffParams(folder, new DiffScope(DiffScopeKind.Range, from, to)).toJson()), isMissing);
   });
 
-  test("cover every setting of this git that names a command, so a new one is looked at before the module meets it", async () => {
+  // The settings with one of the endings git gives most settings that name a command, but for those already looked at.
+  const unknownOf = (settings: readonly string[], known: ReadonlySet<string>): string[] =>
+    settings.filter(t => /(?:command|cmd|program|helper|driver|hook|pack|proxy)$/v.test(t) && !known.has(t));
+
+  test("cover the settings of this git that end as one that names a command usually does, and the known ones that end otherwise are still there by their name", async () => {
     const known = new Set([
       "alias.*.command", "browser.*.cmd", "core.alternaterefscommand", "core.gitproxy", "core.sshcommand", "credential.helper", "diff.*.command", "difftool.*.cmd",
       "gc.recentobjectshook", "gitcvs.dbdriver", "gpg.*.program", "gpg.program", "gpg.ssh.defaultkeycommand", "guitool.*.cmd", "hook.*.command", "http.proxy",
       "advice.ignoredhook", "man.*.cmd", "merge.*.driver", "mergetool.*.cmd", "remote.*.proxy", "remote.*.receivepack", "remote.*.uploadpack", "sendemail.cccmd",
       "sendemail.headercmd", "sendemail.tocmd", "trailer.*.cmd", "trailer.*.command", "uploadpack.packobjectshook"
     ]);
+    const otherwise = [
+      "core.askpass", "core.editor", "core.fsmonitor", "core.hookspath", "core.pager", "diff.*.textconv", "diff.external", "filter.*.clean", "filter.*.smudge",
+      "interactive.difffilter", "pager.*", "remote.*.vcs", "sequence.editor", "submodule.*.update", "web.browser"
+    ];
 
-    const named = (await repository.runGitAsync(["help", "--config"])).split(/\r?\n/v).map(t => t.trim().replace(/<[^>]*>/gv, "*").toLowerCase())
-      .filter(t => /(?:command|cmd|program|helper|driver|hook|pack|proxy)$/v.test(t));
+    const settings = (await repository.runGitAsync(["help", "--config"])).split(/\r?\n/v).map(t => t.trim().replace(/<[^>]*>/gv, "*").toLowerCase());
 
-    assert.ok(named.includes("core.sshcommand"));
-    assert.deepEqual(named.filter(t => !known.has(t)), []);
+    assert.ok(settings.includes("core.sshcommand"));
+    assert.deepEqual(unknownOf(settings, known), []);
+    assert.deepEqual(otherwise.filter(t => !settings.includes(t)), []);
+  });
+
+  test("are compared with git's settings by those endings alone, so a setting with another ending has to be found by a person", () => {
+    assert.deepEqual(unknownOf(["core.newcommand", "core.sshcommand", "core.newending"], new Set(["core.sshcommand"])), ["core.newcommand"]);
   });
 });

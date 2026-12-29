@@ -21,6 +21,7 @@ import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import { ConfiguredHooksReader } from "./configured-hooks.reader.ts";
+import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class RefSnapshotReader {
@@ -63,17 +64,29 @@ export class RefSnapshotReader {
   }
 
   // git writes the index as it writes the tree, which would run post-index-change, so every hook is off: those of the configuration one by one, those of a folder
-  // by naming the module's own empty one. An index whose hooks can't all be switched off is left unread.
+  // by naming the module's own empty one. An index whose hooks can't all be switched off is left unread, so the write still runs and only its undo is missing.
   private async readIndexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<string | null> {
     const off = (await this.hooks.readAsync(folders.top, signal))?.toOffOptions() ?? null;
-    if (Object.isNull(off))
+    const noHooks = Object.isNull(off) ? null : await this.makeNoHooksAsync();
+    if (Object.isNull(off) || Object.isNull(noHooks))
       return null;
-    const noHooks = path.join(await this.context.getWorkFolderAsync(), Resources.noHooksFolder);
-    await mkdir(noHooks, { recursive: true });
     const gitArguments = RefSnapshotReader.TREE.withSettings([...off, Resources.configOption, Resources.formatSetting(Resources.hooksPathSetting, noHooks)]);
     const tree = await this.runner.runAsync(
       ProgramRun.ownGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, RefSnapshotReader.LINE_LIMITS, signal).unlogged());
     return tree.exit.code === 0 ? RefSnapshotReader.lineOf(tree) : null;
+  }
+
+  // Makes the empty hooks folder, or answers null when the system can't.
+  private async makeNoHooksAsync(): Promise<string | null> {
+    try {
+      const folder = path.join(await this.context.getWorkFolderAsync(), Resources.noHooksFolder);
+      await mkdir(folder, { recursive: true });
+      return folder;
+    } catch (error) {
+      if (FilePresence.isUnreadable(error))
+        return null;
+      throw error;
+    }
   }
 
   private static require(result: ProgramResult, allowed: number, gitArguments: GitArguments): void {

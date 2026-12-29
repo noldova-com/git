@@ -108,6 +108,19 @@ describe("RefSnapshotReader", () => {
     assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true)).index, null);
   });
 
+  test("leaves the index's tree unread, and writes none, when the empty hooks folder can't be made, and passes on any other failure", async () => {
+    const file = path.join(repository.root, "file");
+    await writeFile(file, "");
+    const trees: string[] = [];
+    runner.starting = t => trees.push(...t.includes("write-tree") ? [t] : []);
+    const cancelled = new DOMException("cancelled", "AbortError");
+
+    const snapshot = await new RefSnapshotReader(runner, { getWorkFolderAsync: () => Promise.resolve(path.join(file, "work")) }).readAsync(folders, true);
+
+    assert.deepEqual([snapshot.index, snapshot.branch, trees], [null, "main", []]);
+    await assert.rejects(new RefSnapshotReader(runner, { getWorkFolderAsync: () => Promise.reject(cancelled) }).readAsync(folders, true), cancelled);
+  });
+
   test("leaves the index's tree unread when the hooks' settings can't be read", async () => {
     runner.failing = "^hook";
     runner.failingCode = 3;

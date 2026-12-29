@@ -926,6 +926,7 @@ export class Resources {
   public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
   public static readonly writeTreeArguments: readonly string[] = ["write-tree"];
   public static readonly hookSettingsArguments: readonly string[] = ["config", "-z", "--get-regexp", "^hook\\."];
+  public static readonly configuredHooksVersion: GitVersion = new GitVersion(2, 54);
   public static readonly hookPrefix: string = "hook.";
   public static readonly hookEventSetting: string = "event";
   public static readonly hookEnabledSetting: string = "enabled";

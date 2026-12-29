@@ -103,7 +103,7 @@ describe("HooksReader", () => {
     assert.deepEqual(await hooks.readAsync(repository.folder, names), ["pre-commit"]);
   });
 
-  test("names the hooks the configuration gives a command too, each event once, and not one that is disabled", async () => {
+  test("names the hooks the configuration gives a command too, each event once, and not one that is disabled, only for a git that runs them", async () => {
     await hookAsync(path.join(repository.gitFolder, "hooks"), "commit-msg", "#!/bin/sh\nexit 0\n", 0o755);
     for (const [name, event] of [["a", "pre-commit"], ["b", "commit-msg"], ["c", "post-commit"]] as const) {
       await repository.runGitAsync(["config", `hook.${name}.event`, event]);
@@ -111,7 +111,13 @@ describe("HooksReader", () => {
     }
     await repository.runGitAsync(["config", "hook.c.enabled", "false"]);
 
-    assert.deepEqual(await hooks.readAsync(repository.folder, names), ["pre-commit", "commit-msg"]);
+    const found: unknown[] = [];
+    for (const version of ["2.53.9", "2.54.0", "3.0.0"]) {
+      runner.answering = ["version", `git version ${version}\n`];
+      found.push(await new HooksReader(runner, AppDatabases.none).readAsync(repository.folder, names));
+    }
+
+    assert.deepEqual(found, [["commit-msg"], ["pre-commit", "commit-msg"], ["pre-commit", "commit-msg"]]);
   });
 
   test("answers the hooks as unknown when their settings can't be read or are cut short", async () => {
