@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.88
+
+- In a large repository whose files' times git's index doesn't know, as after a checkout or a copy, Git's status and line counts no longer stay slow. After a status of a second or more, git refreshes a private copy of the index in the module's own work folder, and the next reads use it. The repository's own index is only read (#1029).
+- Where a partial clone left out what a diff needs, the diff's place has Load it, which loads only that from the repository's remote and then shows the diff. Nothing is loaded without the click (#1046).
+- `@noldova/git.protocol` has the new `GitCode.ContentMissing` and `GitNames.loadDiffMethod` (#1046).
+- The three modules need Noldova Desktop 0.0.97 or later instead of 0.0.96, and the packages take the `@noldova/desktop` packages from 0.0.97 (#1048).
+- The window parts use `@noldova/ui.components.angular` 0.0.141, as they do since 0.0.87 (#1042).
+
 ## 0.0.87
 
 - Git's diffs, a new or deleted file's too, have no background of their own, so the view's color shows behind them, solid or see-through. Changed lines, the selection and found words keep their colors, and the merge view's editors stay solid, as they stand in cards (#1040).
