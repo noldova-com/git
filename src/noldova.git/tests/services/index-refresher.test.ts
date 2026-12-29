@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "
 import "@noldova/context.core";
 
 import { RunYieldedException } from "../../src/exceptions/run-yielded.exception.ts";
+import { IndexCopy } from "../../src/models/index-copy.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
@@ -239,8 +240,10 @@ describe("IndexRefresher", () => {
     assert.deepEqual([answers, await copiesAsync()], [[false, false, false], []]);
   });
 
-  test("fails with git's reason for an index git can't read, and keeps no copy", async () => {
-    await writeFile(inGit("index"), "not an index, though long enough for git to look at its first bytes");
+  test("fails with git's reason for a copy git can't read, and keeps none", async () => {
+    const broken = path.join(repository.root, "broken");
+    await writeFile(broken, "not an index, though long enough for git to look at its first bytes");
+    vi.spyOn(runner.indexCopies, "findAsync").mockResolvedValueOnce(new IndexCopy(broken, ""));
 
     await assert.rejects(refreshAsync(), { name: "GitFailedException" });
     assert.deepEqual(await copiesAsync(), []);
