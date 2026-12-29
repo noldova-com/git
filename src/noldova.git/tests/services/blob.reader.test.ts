@@ -49,16 +49,18 @@ describe("BlobReader", () => {
     const settings = path.join(repository.gitFolder, "config");
     const plain = await readFile(settings, "utf8");
     const failures: [string, boolean][] = [];
-    for (const setting of [
-      "[remote \"origin\"]\n\tpromisor = true", "[remote \"origin\"]\n\tpromisor", "[remote \"origin\"]\n\tpartialCloneFilter = blob:none",
-      "[extensions]\n\tpartialClone = origin", "[remote \"origin\"]\n\tpromisor = false", "[remote \"origin\"]\n\tpromisor = No"
-    ]) {
+    const missing: readonly string[] = [
+      ...["promisor = true", "promisor", "promisor = 01", "promisor = 1k", "partialCloneFilter = blob:none"].map(t => `[remote "origin"]\n\t${t}`),
+      "[extensions]\n\tpartialClone = origin"
+    ];
+    const lost: readonly string[] = ["false", "No", "", "0", "00", "+0", "0x0"].map(t => `[remote "origin"]\n\tpromisor = ${t}`);
+    for (const setting of [...missing, ...lost]) {
       await writeFile(settings, `${plain}${setting}\n`);
       await assert.rejects(reader.readTextAsync(repository.folder, id), (error: unknown) => {
         failures.push([setting, error instanceof ContentMissingException]);
         return error instanceof ContentMissingException || error instanceof GitFailedException;
       });
     }
-    assert.deepEqual(failures.map(t => t[1]), [true, true, true, true, false, false], JSON.stringify(failures));
+    assert.deepEqual(failures.filter(t => t[1]).map(t => t[0]), missing);
   });
 });

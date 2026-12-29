@@ -26,9 +26,8 @@ describe("ConfiguredHooks", () => {
     assert.deepEqual(at(parse("hook.a.event\npre-commit", "hook.b.event\npost-commit", "hook.a.event\n")), ["post-commit"]);
   });
 
-  test("don't run while the last word on them is that they are disabled, in any form git takes for false", () => {
-    for (const off of ["false", "No", "OFF", "0", ""])
-      assert.deepEqual(at(parse("hook.a.event\npre-commit", `hook.a.enabled\n${off}`)), [], off);
+  test("don't run while the last word on them is that they are disabled", () => {
+    assert.deepEqual(at(parse("hook.a.event\npre-commit", "hook.a.enabled\nfalse")), []);
     assert.deepEqual(at(parse("hook.a.event\npre-commit", "hook.a.enabled\nfalse", "hook.a.enabled\ntrue")), ["pre-commit"]);
   });
 

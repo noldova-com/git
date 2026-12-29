@@ -859,7 +859,7 @@ export class Resources {
   public static readonly contentMissing: string = "This content isn't on your computer yet, since the repository was cloned without all of it. Git loads it when you check out a commit that has it.";
   public static readonly contentMissingPattern: RegExp = /lazy fetching disabled|could not fetch [0-9a-f]+ from promisor remote|transport '[^']+' not allowed/v;
   public static readonly blobUnreadablePattern: RegExp = /: bad file$/mv;
-  public static readonly partialCloneArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$"];
+  public static readonly partialCloneArguments: readonly string[] = ["config", "-z", "--type=bool-or-str", "--get-regexp", "^(extensions\\.partialclone|remote\\..+\\.(promisor|partialclonefilter))$"];
   public static readonly promisorSuffix: string = ".promisor";
   public static readonly ghProgram: string = "gh";
   public static readonly gitPlatformOptions: Readonly<Record<NodeJS.Platform, readonly string[]>> = {
@@ -929,13 +929,13 @@ export class Resources {
   public static readonly removeSectionArguments: readonly string[] = ["config", "--local", "--remove-section"];
   public static readonly writeTreeArguments: readonly string[] = ["write-tree"];
   public static readonly hookSettingsArguments: readonly string[] = ["config", "-z", "--get-regexp", "^hook\\."];
+  public static readonly hookEnabledArguments: readonly string[] = ["config", "-z", "--type=bool-or-str", "--get-regexp", "^hook\\..*\\.enabled$"];
   public static readonly configuredHooksVersion: GitVersion = new GitVersion(2, 54);
   public static readonly hookPrefix: string = "hook.";
   public static readonly hookEventSetting: string = "event";
   public static readonly hookEnabledSetting: string = "enabled";
   public static readonly hooksPathSetting: string = "core.hooksPath";
   public static readonly noHooksFolder: string = "no-hooks";
-  public static readonly falseValues: ReadonlySet<string> = new Set(["false", "no", "off", "0", ""]);
   public static readonly readTreeArguments: readonly string[] = ["read-tree"];
   public static readonly resetArguments: readonly string[] = ["reset", "--quiet"];
   public static readonly resetCommand: string = "reset";

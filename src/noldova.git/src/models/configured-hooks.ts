@@ -19,7 +19,7 @@ export class ConfiguredHooks {
     this.disabled = disabled;
   }
 
-  // Reads the settings in git's order, where a later one counts: an empty event takes back the hook's earlier events, and a later enabled the earlier one.
+  // Reads the settings in git's order, where a later one counts: an empty event takes back the hook's earlier events, and a later enabled the earlier one, which counts as false only in the word git writes for it.
   public static parse(output: string): ConfiguredHooks {
     const events = new Map<string, Set<string>>();
     const disabled = new Set<string>();
@@ -40,7 +40,7 @@ export class ConfiguredHooks {
         else
           own.add(value);
       } else if (setting === Resources.hookEnabledSetting) {
-        if (Resources.falseValues.has(value.toLowerCase()))
+        if (value === Resources.configFalse)
           disabled.add(name);
         else
           disabled.delete(name);

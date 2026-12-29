@@ -120,10 +120,22 @@ describe("HooksReader", () => {
     assert.deepEqual(found, [["commit-msg"], ["pre-commit", "commit-msg"], ["pre-commit", "commit-msg"]]);
   });
 
-  test("answers the hooks as unknown when their settings can't be read or are cut short", async () => {
-    runner.truncating = "^hook";
+  test("takes a hook as disabled in each form git reads as false, and in no other, and keeps an empty event's meaning", async () => {
+    const on = ["enabled", "enabled = true", "enabled = 01", "enabled = 0\n\tenabled = 1"];
+    const off = ["enabled = false", "enabled = No", "enabled =", "enabled = 0", "enabled = 00", "enabled = +0", "enabled = 0x0", "enabled = 1\n\tenabled = 00", "event ="];
+    const settings = [...on, ...off];
+    await appendFile(path.join(repository.gitFolder, "config"), settings.map((t, i) => `[hook "h${i}"]\n\tevent = event-${i}\n\t${t}\n`).join(""));
+    runner.answering = ["version", "git version 2.54.0\n"];
+
+    const found = await hooks.readAsync(repository.folder, settings.map((_, i) => `event-${i}`));
+
+    assert.deepEqual(found?.map(t => settings[Number(t.slice("event-".length))]), on);
+  });
+
+  test.each(["-z --get-regexp ^hook", "bool-or-str --get-regexp ^hook"])("answers the hooks as unknown when their settings can't be read or are cut short (%s)", async setting => {
+    runner.truncating = setting;
     const cut = await hooks.readAsync(repository.folder, names);
-    runner.failing = "^hook";
+    runner.failing = setting;
     runner.failingCode = 3;
 
     assert.deepEqual([cut, await hooks.readAsync(repository.folder, names)], [null, null]);
