@@ -15,6 +15,7 @@ import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRequest } from "../../src/models/program-request.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
+import { Resources } from "../../src/resources.ts";
 
 describe("ProgramRequest", () => {
   const limits = new ProgramLimits(1, 1);
@@ -32,6 +33,8 @@ describe("ProgramRequest", () => {
       GIT_PAGER: "cat"
     });
     assert.deepEqual(read.environment, { ...request.environment, GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" });
+    const load = new ProgramRequest(ProgramRun.loadGit(new GitArguments(["diff"]), "/work", limits), signal);
+    assert.deepEqual([load.arguments, load.environment], [[...Resources.gitReadOptions, "diff"], { ...request.environment, GIT_LITERAL_PATHSPECS: "1" }]);
     assert.deepEqual(request.inherit, [
       "HOME",
       "HOMEDRIVE",

@@ -52,7 +52,7 @@ describe("The module's own git commands", () => {
     GitNames.stageChangeMethod, GitNames.unstageChangeMethod, GitNames.amendMethod, GitNames.undoMethod, GitNames.resetMethod, GitNames.undoCommitMethod,
     GitNames.forcePushMethod, GitNames.resolveConflictMethod, GitNames.saveFileMethod, GitNames.continueOperationMethod, GitNames.abortOperationMethod,
     GitNames.skipOperationMethod, GitNames.rebaseMethod, GitNames.stashMethod, GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod,
-    GitNames.mergeMethod, GitNames.fetchMethod, GitNames.cloneMethod, GitNames.initMethod
+    GitNames.mergeMethod, GitNames.fetchMethod, GitNames.loadDiffMethod, GitNames.cloneMethod, GitNames.initMethod
   ];
   const withoutGit: readonly string[] = [GitNames.avatarMethod, GitNames.cancelCloneMethod, GitNames.cancelUndoMethod, GitNames.cancelStageMethod];
   const lineLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);

@@ -15,7 +15,7 @@ import { GitFailureException } from "./git-failure.exception.ts";
 export class GitFailedException extends GitFailureException {
   public override readonly code: FailureCode = FailureCode.Unavailable;
   public override readonly gitCode: GitCode | null = null;
-  public override readonly output: IUntrustedText | null;
+  public override readonly output: IUntrustedText;
   public readonly command: string;
 
   public constructor(command: string, output: IUntrustedText) {

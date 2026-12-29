@@ -376,6 +376,14 @@ export class RuntimePart implements IRuntimePart {
         throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
       return window;
     };
+    context.registerMethod(GitNames.loadDiffMethod, {
+      handleAsync: request => RuntimePart.answerAsync(async () => {
+        windowOf(request.client, request.window);
+        const params = GitDiffParams.fromJson(request.payload);
+        await diffs.loadAsync((await repositories.readAsync(params.folder)).top, params.scope, pathsOf(params), request.signal);
+        return null;
+      })
+    });
     const registerWrite = <T extends IWriteParams>(
       name: string,
       parse: (payload: unknown) => T,

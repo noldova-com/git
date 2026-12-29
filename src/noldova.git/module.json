@@ -13,6 +13,7 @@
       "git.statusEntries",
       "git.diff",
       "git.diffTotals",
+      "git.loadDiff",
       "git.branches",
       "git.mergedBranches",
       "git.remoteTracks",

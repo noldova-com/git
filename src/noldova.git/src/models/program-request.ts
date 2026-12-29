@@ -14,14 +14,19 @@ import { Resources } from "../resources.ts";
 import type { ProgramRun } from "./program-run.ts";
 
 export class ProgramRequest extends ProcessRequest {
+  private static readonly ENVIRONMENTS: Readonly<Record<Access, Readonly<Record<string, string>>>> = {
+    [Access.Read]: Resources.readEnvironment,
+    [Access.Load]: Resources.loadEnvironment,
+    [Access.Write]: Resources.programEnvironment
+  };
 
   public constructor(run: ProgramRun, signal: AbortSignal, settings: readonly string[] = []) {
     const isGit = run.program === Program.Git;
     super(
       isGit ? Resources.gitProgram : Resources.ghProgram,
-      isGit ? [...(run.access === Access.Read ? Resources.gitReadOptions : Resources.gitWriteOptions), ...settings, ...run.arguments] : run.arguments,
+      isGit ? [...(run.access === Access.Write ? Resources.gitWriteOptions : Resources.gitReadOptions), ...settings, ...run.arguments] : run.arguments,
       run.workingFolder,
-      run.access === Access.Read ? Resources.readEnvironment : Resources.programEnvironment,
+      ProgramRequest.ENVIRONMENTS[run.access],
       Resources.inheritedEnvironment,
       signal);
   }

@@ -261,6 +261,7 @@ describe("RuntimePart", () => {
       GitNames.visibleMethod,
       GitNames.journalMethod,
       GitNames.commandLogMethod,
+      GitNames.loadDiffMethod,
       GitNames.stageMethod,
       GitNames.cancelStageMethod,
       GitNames.unstageMethod,
@@ -994,11 +995,12 @@ describe("RuntimePart", () => {
       assert.deepEqual(names.filter(t => Object.isUndefined(Resources.writeWorks[t])), []);
     });
 
-    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo and git.cancelStage from any caller but the app's main process acting for a window, before reading their request", async () => {
+    it("refuses git.clone, git.init, git.cancelClone, git.cancelUndo, git.cancelStage and git.loadDiff from any caller but the app's main process acting for a window, before reading their request", async () => {
       const copy = path.join(repository.root, "copy");
       const cases: readonly NewWriteCase[] = [new NewWriteCase(GitNames.cloneMethod, { url: repository.folder, folder: copy }), new NewWriteCase(GitNames.initMethod, { folder: copy }),
         new NewWriteCase(GitNames.cancelCloneMethod, { progress: "c1" }), new NewWriteCase(GitNames.cancelUndoMethod, { progress: "u1" }),
-        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" })];
+        new NewWriteCase(GitNames.cancelStageMethod, { progress: "s1" }),
+        new NewWriteCase(GitNames.loadDiffMethod, { folder: repository.folder, scope: { kind: DiffScopeKind.Worktree } })];
 
       for (const { name, payload } of cases) {
         await assert.rejects(writeAsync(name, payload, "test"), unauthorized);

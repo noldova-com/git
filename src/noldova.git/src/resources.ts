@@ -852,7 +852,8 @@ export class Resources {
   public static readonly pathBatchBytes: number = 24_000;
   public static readonly pathQuotingCost: number = 3;
   public static readonly programEnvironment: Readonly<Record<string, string>> = { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GCM_INTERACTIVE: "never", GIT_PAGER: "cat" };
-  public static readonly readEnvironment: Readonly<Record<string, string>> = { ...Resources.programEnvironment, GIT_LITERAL_PATHSPECS: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" };
+  public static readonly loadEnvironment: Readonly<Record<string, string>> = { ...Resources.programEnvironment, GIT_LITERAL_PATHSPECS: "1" };
+  public static readonly readEnvironment: Readonly<Record<string, string>> = { ...Resources.loadEnvironment, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "none" };
   public static readonly literalPathMagic: string = ":(literal)";
   public static readonly inheritedEnvironment: readonly string[] = ["HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"];
   public static readonly gitProgram: string = "git";

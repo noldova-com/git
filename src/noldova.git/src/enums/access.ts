@@ -8,6 +8,8 @@
 
 export const Access = {
   Read: "Read",
+  // A read that may load what a partial clone left out.
+  Load: "Load",
   Write: "Write"
 } as const;
 
