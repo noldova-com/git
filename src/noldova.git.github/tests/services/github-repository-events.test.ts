@@ -160,7 +160,7 @@ describe("GitHubRepositoryEvents", () => {
   it("says nobody can write when GitHub doesn't tell what the signed-in account or the author may do", async () => {
     const issues = [item(8, "monalisa", "2026-12-28T10:10:00Z")];
 
-    for (const answers of [{}, { "": {} }, { "": canPush }])
+    for (const answers of [{}, { "": { permissions: null } }, { "": canPush }])
       assert.deepEqual((await new Rig({ "/issues": issues, ...answers }).readAsync(RepositoryEventKind.IssueOpened)).rows.map(t => t.canWrite), [false]);
   });
 
