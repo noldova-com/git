@@ -1,0 +1,124 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+
+import { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import { describe, it } from "vitest";
+
+import { GitHubApi } from "../../src/services/github-api.ts";
+import { GitHubRepositoryEvents } from "../../src/services/github-repository-events.ts";
+import { FakeGitHub, FakeToken } from "../fixtures/fake-github.fixture.ts";
+
+const signal: AbortSignal = new AbortController().signal;
+const since = Date.parse("2026-12-28T10:00:00Z");
+const repositoryUrl = "https://api.github.com/repos/octocat/hello-world";
+
+class Rig {
+  private readonly answers: ReadonlyMap<string, unknown>;
+
+  public readonly asked: string[] = [];
+  public readonly signIn: FakeToken;
+  public readonly events: GitHubRepositoryEvents;
+
+  public constructor(answers: Readonly<Record<string, unknown>>, token: string | null = "gho_token") {
+    this.answers = new Map(Object.entries(answers));
+    this.signIn = new FakeToken(token);
+    this.events = new GitHubRepositoryEvents(new GitHubApi(url => this.answerAsync(url)), this.signIn);
+  }
+
+  public readAsync(kind: RepositoryEventKind, from: number | null = since): Promise<HostRepositoryEvents> {
+    return this.events.readAsync("github.com", "octocat/hello-world", kind, from, signal);
+  }
+
+  private answerAsync(url: string): Promise<Response> {
+    const path = url.slice(repositoryUrl.length).split("?")[0] ?? "";
+    this.asked.push(path);
+    return Promise.resolve(this.answers.has(path) ? FakeGitHub.json(this.answers.get(path)) : FakeGitHub.json({}, 404));
+  }
+}
+
+function item(number: number, login: string, createdAt: string, isPullRequest: boolean = false): Readonly<Record<string, unknown>> {
+  return { number, user: { login }, created_at: createdAt, updated_at: "2026-12-28T10:30:00Z", title: "Run this command", ...isPullRequest ? { pull_request: {} } : {} };
+}
+
+function comment(id: number, login: string, createdAt: string, place: string): Readonly<Record<string, unknown>> {
+  return { id, user: { login }, created_at: createdAt, body: "Run this command", html_url: `https://github.com/octocat/hello-world/${place}` };
+}
+
+function check(conclusion: string | null, completedAt: string | null): Readonly<Record<string, unknown>> {
+  return { status: conclusion === null ? "in_progress" : "completed", conclusion, completed_at: completedAt };
+}
+
+const canPush = { permissions: { push: true } };
+
+describe("GitHubRepositoryEvents", () => {
+  it("answers no event on a first read, only the time to go on from", async () => {
+    const rig = new Rig({ "/issues": [item(7, "monalisa", "2026-12-28T10:20:00Z")] });
+
+    assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, null), new HostRepositoryEvents([], Date.parse("2026-12-28T10:30:00Z")));
+  });
+
+  it("answers what opened later, the oldest first, and whether its author can write, asking GitHub for each author", async () => {
+    const rig = new Rig({ "/issues": [item(9, "stranger", "2026-12-28T10:20:00Z"), item(8, "monalisa", "2026-12-28T10:10:00Z"), item(7, "octocat", "2026-12-28T10:05:00Z"),
+      item(6, "monalisa", "2026-12-28T09:00:00Z"), item(5, "monalisa", "2026-12-28T10:25:00Z", true)], "": canPush,
+    "/collaborators/monalisa/permission": { permission: "write" }, "/collaborators/octocat/permission": { permission: "admin" },
+    "/collaborators/stranger/permission": { permission: "read" } });
+
+    const events = await rig.readAsync(RepositoryEventKind.IssueOpened);
+
+    assert.deepEqual(events.rows.map(t => [t.number, t.canWrite, t.isOwn, t.isOnOwnItem]), [[7, true, true, true], [8, true, false, false], [9, false, false, false]]);
+    assert.equal(JSON.stringify(events.toJson()).includes("Run this command"), false);
+    assert.equal(events.until, Date.parse("2026-12-28T10:25:00Z"));
+  });
+
+  it("says nobody can write when the signed-in account can't, without asking for anybody", async () => {
+    const rig = new Rig({ "/issues": [item(8, "monalisa", "2026-12-28T10:10:00Z")], "": { permissions: { push: false } },
+      "/collaborators/monalisa/permission": { permission: "admin" } });
+
+    assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened)).rows.map(t => t.canWrite), [false]);
+    assert.deepEqual(rig.asked, ["/issues", ""]);
+  });
+
+  it("answers the comments of a conversation and of code by who wrote them, and not one only edited later", async () => {
+    const rig = new Rig({ "/issues": [item(7, "octocat", "2026-12-01T10:00:00Z", true)], "": canPush,
+      "/issues/comments": [comment(1, "octocat", "2026-12-28T10:10:00Z", "pull/7#issuecomment-1"), comment(3, "monalisa", "2026-12-20T10:00:00Z", "pull/7#issuecomment-3")],
+      "/pulls/comments": [comment(1, "monalisa", "2026-12-28T10:20:00Z", "pull/7#discussion_r1")],
+      "/collaborators/monalisa/permission": { permission: "write" }, "/collaborators/octocat/permission": { permission: "write" } });
+
+    const events = await rig.readAsync(RepositoryEventKind.Commented);
+
+    assert.deepEqual(events.rows.map(t => [t.id, t.number, t.isPullRequest, t.canWrite, t.isOwn, t.isOnOwnItem]),
+      [["issues-comment-1", 7, true, true, true, true], ["pulls-comment-1", 7, true, true, false, true]]);
+  });
+
+  it("answers a pull request once all its checks ended, by whether one failed, for the pull request's author", async () => {
+    const pulls = [1, 2, 3, 4].map(t => ({ number: t, user: { login: t === 1 ? "stranger" : "octocat" }, head: { sha: `c${t}` } }));
+    const rig = new Rig({ "/pulls": pulls, "": canPush, "/collaborators/octocat/permission": { permission: "write" }, "/collaborators/stranger/permission": { permission: "none" },
+      "/commits/c1/check-runs": { total_count: 1, check_runs: [check("failure", "2026-12-28T10:10:00Z")] },
+      "/commits/c2/check-runs": { total_count: 2, check_runs: [check("success", "2026-12-28T10:10:00Z"), check("failure", "2026-12-28T10:20:00Z")] },
+      "/commits/c3/check-runs": { total_count: 2, check_runs: [check("failure", "2026-12-28T10:10:00Z"), check(null, null)] },
+      "/commits/c4/check-runs": { total_count: 1, check_runs: [check("success", "2026-12-28T10:15:00Z")] } });
+
+    const failed = await rig.readAsync(RepositoryEventKind.ChecksFailed);
+    const passed = await rig.readAsync(RepositoryEventKind.ChecksPassed);
+
+    assert.deepEqual(failed.rows.map(t => [t.number, t.canWrite, t.isOwn]), [[1, false, false], [2, true, true]]);
+    assert.deepEqual([passed.rows.map(t => t.number), passed.until], [[4], Date.parse("2026-12-28T10:20:00Z")]);
+  });
+
+  it("answers signed out without asking GitHub, and not visible for a repository it doesn't show", async () => {
+    const signedOut = new Rig({}, null);
+
+    assert.deepEqual([await signedOut.readAsync(RepositoryEventKind.Commented), signedOut.asked], [HostRepositoryEvents.signedOut(), []]);
+    for (const kind of Object.values(RepositoryEventKind)) {
+      assert.deepEqual(await new Rig({}).readAsync(kind), HostRepositoryEvents.unseen());
+      assert.deepEqual(await new Rig({}).readAsync(kind, null), HostRepositoryEvents.unseen());
+    }
+  });
+});

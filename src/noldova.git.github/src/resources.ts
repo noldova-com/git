@@ -189,6 +189,11 @@ export class Resources {
   public static readonly stepsField: string = "steps";
   public static readonly runIdField: string = "run_id";
   public static readonly permissionsField: string = "permissions";
+  public static readonly permissionField: string = "permission";
+  public static readonly writingPermissions: readonly string[] = ["admin", "maintain", "write"];
+  public static readonly eventPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=30";
+  public static readonly itemUrlPattern: RegExp = /\/(?:issues|pull)\/(\d+)(?:[#?]|$)/u;
+  public static readonly pullUrlPattern: RegExp = /\/pull\/\d+(?:[#?]|$)/u;
   public static readonly pushField: string = "push";
   public static readonly archivedField: string = "archived";
   public static readonly displayTitleField: string = "display_title";
@@ -321,6 +326,7 @@ export class Resources {
   public static readonly repositoryPathSeparator: string = "/";
   public static readonly forkBranchPattern: RegExp = /^([^/:]+)\/[^/:]+:(.+)$/;
   public static readonly pullsPath: string = "pulls";
+  public static readonly issuesPath: string = "issues";
   public static readonly openPullsPath: string = "pulls?state=open&sort=updated&direction=desc&per_page=21";
   public static readonly repositoriesPath: string = "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
   public static readonly repositoriesPageSize: number = 100;
@@ -788,6 +794,31 @@ export class Resources {
 
   public static formatReviewsPath(number: number, page: number): string {
     return Resources.formatPagePath(`${Resources.pullsPath}/${number}/reviews?per_page=${Resources.reviewsPageSize}`, page);
+  }
+
+  public static formatChangedItemsPath(since: number | null): string {
+    const path: string = "issues?state=all&sort=updated&direction=desc&per_page=";
+    return Object.isNull(since) ? `${path}1` : `${path}100&since=${new Date(since).toISOString()}`;
+  }
+
+  public static formatCommentsSincePath(path: string, since: number): string {
+    return `${path}/comments?sort=created&direction=desc&per_page=100&since=${new Date(since).toISOString()}`;
+  }
+
+  public static formatPermissionPath(login: string): string {
+    return `collaborators/${encodeURIComponent(login)}/permission`;
+  }
+
+  public static formatItemEventId(number: number): string {
+    return `item-${number}`;
+  }
+
+  public static formatCommentEventId(path: string, id: number): string {
+    return `${path}-comment-${id}`;
+  }
+
+  public static formatChecksEventId(number: number, commit: string, finishedAt: number): string {
+    return `checks-${number}-${commit}-${finishedAt}`;
   }
 
   public static formatCheckRunsPath(commit: string, page: number): string {

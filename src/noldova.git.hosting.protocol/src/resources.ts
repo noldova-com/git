@@ -95,6 +95,15 @@ export class Resources {
   public static readonly rowsExpected: string = "at most 20 pull requests, and none while signed out";
   public static readonly hasMoreExpected: string = "more only after 20 pull requests";
   public static readonly maximumPullRequestHeads: number = 100;
+  public static readonly maximumRepositoryEvents: number = 100;
+  public static readonly repositoryEventsExpected: string = "at most 100 events, and none without the time they reach";
+  public static readonly untilExpected: string = "a time once the repository was read, and null while signed out or without the repository";
+  public static readonly untilField: string = "until";
+  public static readonly isPullRequestField: string = "isPullRequest";
+  public static readonly happenedAtField: string = "happenedAt";
+  public static readonly canWriteField: string = "canWrite";
+  public static readonly isOwnField: string = "isOwn";
+  public static readonly isOnOwnItemField: string = "isOnOwnItem";
   public static readonly pullRequestHeadsExpected: string = "at most 100 pull requests, and none while signed out or without the repository";
   public static readonly visibleWhileSignedOutExpected: string = "true while signed out";
   public static readonly pullRequestHeadsMoreExpected: string = "more only after 100 pull requests";
