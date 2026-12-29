@@ -70,14 +70,14 @@ export class StatusReader {
 
   // Adds the line counts to a status read without them.
   public async countAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<GitStatus> {
-    const entries = await this.counts.countAsync(folders.top, status.entries, await this.filters.readAsync(folders.top, signal), signal);
+    const entries = await this.counts.countAsync(folders, status.entries, await this.filters.readAsync(folders.top, signal), signal);
     return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote, status.uncheckedLfsFiles,
       status.fetchedAt, status.more);
   }
 
   private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal, yields: boolean = false): Promise<GitStatus> {
     const [filters, result] = await this.runner.statusLanes.runPreparedAsync(folders.top, yields, signal, stop => this.filters.readAsync(folders.top, stop),
-      async (settings, stop) => [settings, await this.runStatusAsync(folders.top, settings, stop)] as const);
+      async (settings, stop) => [settings, await this.runStatusAsync(folders, settings, stop)] as const);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);
@@ -87,7 +87,7 @@ export class StatusReader {
       this.readFingerprintAsync(folders, result.output, parsed, signal)
     ]);
     const [entries, operation, remote, upstreamId, fetchedAt] = await Promise.all([
-      counted ? this.counts.countAsync(folders.top, checked.entries, filters, signal) : checked.entries,
+      counted ? this.counts.countAsync(folders, checked.entries, filters, signal) : checked.entries,
       OperationReader.readAsync(folders.gitFolder),
       this.remotes.readAsync(folders.top, parsed.branch, signal),
       this.readUpstreamIdAsync(folders.top, parsed.upstream, signal),
@@ -97,13 +97,15 @@ export class StatusReader {
   }
 
   // Finding renames compares contents, so a partial clone that left some of them out has its status read without renames.
-  private async runStatusAsync(top: string, settings: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
+  private async runStatusAsync(folders: RepositoryFolders, settings: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
+    const runAsync = (gitArguments: GitArguments): Promise<ProgramResult> => this.runner.indexCopies.readAsync(folders.gitFolder,
+      indexFile => this.runner.runAsync(ProgramRun.readGit(gitArguments.withSettings(settings), folders.top, StatusReader.LIMITS, signal).withIndex(indexFile)));
     try {
-      return await this.runner.runAsync(ProgramRun.readGit(StatusReader.ARGUMENTS.withSettings(settings), top, StatusReader.LIMITS, signal));
+      return await runAsync(StatusReader.ARGUMENTS);
     } catch (error) {
       if (!(error instanceof ContentMissingException))
         throw error;
-      return await this.runner.runAsync(ProgramRun.readGit(StatusReader.WITHOUT_RENAMES.withSettings(settings), top, StatusReader.LIMITS, signal));
+      return await runAsync(StatusReader.WITHOUT_RENAMES);
     }
   }
 

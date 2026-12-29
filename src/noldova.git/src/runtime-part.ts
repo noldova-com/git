@@ -100,6 +100,7 @@ import { GravatarReader } from "./services/gravatar.reader.ts";
 import { HooksReader } from "./services/hooks.reader.ts";
 import { KeyQueue } from "./services/key-queue.ts";
 import { GraphReader } from "./services/graph.reader.ts";
+import { IndexRefresher } from "./services/index-refresher.ts";
 import { LogReader } from "./services/log.reader.ts";
 import { MethodFailures } from "./services/method-failures.ts";
 import { ProgramRunner } from "./services/program-runner.ts";
@@ -223,7 +224,9 @@ export class RuntimePart implements IRuntimePart {
     const statusStopped = context.declareEvent(GitNames.statusStoppedEvent);
     const watches = new WatchTable();
     const unfinishedSaves = new UnfinishedSaves(t => void context.postNotification(t), copier, UnfinishedSave.session, databases);
-    const monitor = new ChangeMonitor(runner, databases, context.log, top => {
+    const indexes = new IndexRefresher(runner, context);
+    await indexes.clearAsync();
+    const monitor = new ChangeMonitor(runner, databases, indexes, context.log, top => {
       for (const watch of watches.watchesOf(top))
         changed.publishTo(watch.connection, watch.window, new GitChanged(watch.folder).toJson());
     }, Resources.treeWatchOf(process.platform), home, FolderWatches.of(process.platform), new SystemClock(), top => {
