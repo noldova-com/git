@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type FSWatcher, type PathLike, type WatchListener, watch } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import timers from "node:timers";
 
@@ -33,6 +33,7 @@ import { FilePresence } from "../../src/services/file-presence.ts";
 import { FolderTreeWatch } from "../../src/services/folder-tree-watch.ts";
 import { IgnoredPaths } from "../../src/services/ignored-paths.ts";
 import { IndexGitlinks } from "../../src/services/index-gitlinks.ts";
+import { IndexRefresher } from "../../src/services/index-refresher.ts";
 import { MacFolderWatches } from "../../src/services/mac-folder-watches.ts";
 import { NodeFolderWatches } from "../../src/services/node-folder-watches.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -453,6 +454,14 @@ describe("ChangeMonitor", () => {
       return () => spied.mock.calls.length;
     };
     const debounces = (): number => waits.filter(t => t.milliseconds === DEBOUNCE).length;
+    const refreshesOf = (refresh: () => Promise<boolean>): (() => number) => {
+      const spied = vi.spyOn(IndexRefresher.prototype, "refreshAsync").mockImplementation(refresh);
+      return () => spied.mock.calls.length;
+    };
+
+    beforeEach(() => {
+      refreshesOf(() => Promise.resolve(false));
+    });
 
     test("pauses three times as long as the last check took, a minute at most, and checks at once when it shows again", async () => {
       pauses = new Set([30_000, 60_000]);
@@ -600,6 +609,107 @@ describe("ChangeMonitor", () => {
 
       assert.ok(told instanceof GitStatus);
       assert.deepEqual([unread, lasting === told, old, writing, monitor.recentOf(KEY), monitor.recentOf(OTHER)], [null, true, null, null, null, null]);
+    });
+
+    // Waits until the check that runs has ended, with what follows it: a poll's check waits for that, and then for the pause.
+    const pausedAsync = async (pause: number): Promise<IHeldWait> => {
+      await fireNextAsync(POLL);
+      return await nextWaitAsync(pause);
+    };
+    const slowChecks = (took: () => number): (() => number) => checksOf(async function (this: StatusReader, ...values) {
+      const status = await originalCheck.apply(this, values);
+      now += took();
+      return status;
+    });
+
+    test("lets git save its index after a check of a second or more, and once for each index", async () => {
+      let took = 999;
+      const checks = slowChecks(() => took);
+      const refreshes = refreshesOf(() => Promise.resolve(false));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([2_997, 3_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      const quick = await pausedAsync(2_997);
+      const counts = [refreshes()];
+      took = 1_000;
+      quick.fire();
+      const slow = await pausedAsync(3_000);
+      counts.push(refreshes());
+      slow.fire();
+      const again = await pausedAsync(3_000);
+      counts.push(refreshes());
+      await repository.writeAsync("b.txt", "b\n");
+      await repository.runGitAsync(["add", "b.txt"]);
+      again.fire();
+      await pausedAsync(3_000);
+      counts.push(refreshes());
+
+      assert.deepEqual([counts, checks()], [[0, 1, 1, 2], 4]);
+    });
+
+    test("tries again for the same index after the refresh gave way to a read, but not after it failed, which it logs", async () => {
+      slowChecks(() => 1_000);
+      const answers: readonly Error[] = [new RunYieldedException(), new Error("no room")];
+      let asked = 0;
+      const refreshes = refreshesOf(() => Promise.reject(answers[asked++] ?? new Error("asked once too often")));
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      pauses = new Set([3_000]);
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      (await pausedAsync(3_000)).fire();
+      (await pausedAsync(3_000)).fire();
+      await pausedAsync(3_000);
+
+      assert.deepEqual([refreshes(), lines], [2, [`Couldn't refresh the index of the worktree at ${repository.folder}, which stays as it was: Error: no room`]]);
+    });
+
+    test("leaves the index alone once the worktree is hidden, or while the module writes", async () => {
+      const refreshes = refreshesOf(() => Promise.resolve(false));
+      const during = [(): void => monitor.setVisible(KEY, false), (): void => monitor.notifyWriting(KEY)];
+      const ended = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      let count = 0;
+      checksOf(async function (this: StatusReader, ...values) {
+        const status = await originalCheck.apply(this, values);
+        now += 1_000;
+        during[count]?.();
+        ended[count++]?.resolve();
+        return status;
+      });
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      for (const { promise } of ended) {
+        monitor.setVisible(KEY, true);
+        await fireNextAsync(DEBOUNCE);
+        await promise;
+        await new Promise<void>(resolve => timers.setImmediate(resolve));
+      }
+      await monitor.disposeAsync();
+
+      assert.equal(refreshes(), 0);
+    });
+
+    test("checks again, and tells it, once git saved the index of a worktree whose check was stopped", async () => {
+      vi.mocked(IndexRefresher.prototype.refreshAsync).mockRestore();
+      let isStopping = true;
+      checksOf(async function (this: StatusReader, ...values) {
+        if (!isStopping)
+          return await originalCheck.apply(this, values);
+        isStopping = false;
+        now += 30_000;
+        throw new ProgramTimedOutException("git", 30_000);
+      });
+      await utimes(path.join(repository.folder, "a.txt"), 1_000_000_000, 1_000_000_000);
+      monitor.watch(KEY, repository.folder, folders());
+      await startedAsync();
+      monitor.setVisible(KEY, true);
+      await fireNextAsync(DEBOUNCE);
+      await fireNextAsync(DEBOUNCE);
+      await untilChangesAsync(1);
+
+      assert.deepEqual([stopped, (await repository.runGitAsync(["diff-files", "--name-only"])).trim()], [[KEY], ""]);
     });
   });
 
@@ -1290,6 +1400,7 @@ describe("ChangeMonitor", () => {
 
     test("waits ten times as long as the last check took between the checks of a watched worktree nothing changes in, a minute at least", async () => {
       pauses = new Set([60_000, 75_000, 250_000]);
+      vi.spyOn(IndexRefresher.prototype, "refreshAsync").mockResolvedValue(false);
       const original = StatusReader.prototype.checkAsync;
       vi.spyOn(StatusReader.prototype, "checkAsync").mockImplementation(async function (this: StatusReader, ...values: Parameters<StatusReader["checkAsync"]>) {
         const status = await original.apply(this, values);

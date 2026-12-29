@@ -326,6 +326,8 @@ export class Resources {
   // The time between the checks of a worktree whose files are watched, in times the last check's length, when that is longer than the backstop's.
   public static readonly backstopPollFactor: number = 10;
   public static readonly changeLongestPauseMilliseconds: number = 60_000;
+  // How long a check of a worktree takes at least for git to refresh its index after it.
+  public static readonly slowStatusMilliseconds: number = 1_000;
   // How long a status answers the reads that follow the event it caused, as each part of a window asks for it.
   public static readonly statusReuseMilliseconds: number = 1_000;
   // How long a vouch waits at the click for the events of changes made before it: about twice the slowest delivery measured on Windows and macOS, 256 ms.
@@ -798,13 +800,18 @@ export class Resources {
   // A private copy of a repository's index: the prefix, the computer's mark, the process that made it and an id.
   public static readonly indexCopyPrefix: string = "noldova-index-";
   public static readonly indexCopyPattern: RegExp = /^noldova-index-([0-9a-f]{8})-([1-9][0-9]*)-[0-9a-f-]+(?:\.lock)?$/;
-  public static readonly refreshIndexArguments: readonly string[] = ["update-index", "-q", "--refresh"];
+  public static readonly refreshIndexArguments: readonly string[] = ["-c", "core.hooksPath=/dev/null", "update-index", "-q", "--refresh"];
   // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
-  public static readonly refreshIndexExitCodes: readonly number[] = [0, 1];
+  public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
   public static readonly indexSignature: string = "DIRC";
   // The parts of an index the module leaves to git: a split index, a sparse one, the untracked cache and the file system monitor's.
   public static readonly unusualIndexParts: readonly string[] = ["link", "sdir", "UNTR", "FSMN"];
+  public static readonly indexRemoveTries: number = 5;
+  public static readonly indexRemoveMilliseconds: number = 50;
   public static readonly indexPartHeaderBytes: number = 8;
+  public static readonly indexPartLengthAt: number = 4;
+  // The checksum an index ends with, by the repository's hash: SHA-1 or SHA-256.
+  public static readonly indexChecksumBytes: readonly number[] = [20, 32];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
   public static readonly missingFingerprint: string = "\0missing";
   public static readonly statusHeader: string = "#";
@@ -1141,6 +1148,10 @@ export class Resources {
 
   public static formatStatusStopped(folder: string): string {
     return `Stopped checking the worktree at ${folder} for changes, as git took too long to read its status.`;
+  }
+
+  public static formatIndexNotSaved(folder: string, failure: string): string {
+    return `Couldn't refresh the index of the worktree at ${folder}, which stays as it was: ${failure}`;
   }
 
   public static formatRefreshFailed(folder: string, failure: string): string {

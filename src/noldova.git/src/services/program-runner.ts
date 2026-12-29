@@ -36,7 +36,7 @@ export class ProgramRunner {
   // One lane for each worktree's git status, whichever reader runs it, so two never read one worktree at once.
   public readonly statusLanes: RunLanes = new RunLanes();
   private readonly context: Pick<IRuntimePartContext, "startProcessAsync">;
-  private readonly writes: WriteQueue = new WriteQueue();
+  public readonly writes: WriteQueue = new WriteQueue();
   private readonly commands: CommandLog | null;
   private readonly settings: readonly string[];
   private readonly folderSettings: Map<string, Promise<readonly string[]>> = new Map();

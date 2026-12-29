@@ -31,6 +31,8 @@ export class WatchedWorktree {
   public restsUntil: number = 0;
   // How long the last check of it ran.
   public took: number = 0;
+  // The index git was last asked to refresh, or the one that came of it, so it is asked once for each.
+  public refreshedIndex: string | null = null;
   public pause: AbortController | null = null;
   public isStopped: boolean = false;
   public start: WatchStart | null = null;
