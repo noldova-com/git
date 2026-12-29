@@ -93,14 +93,14 @@ describe("ProgramRunner", () => {
     assert.equal(result.isTruncated, false);
     const [request] = supervisor.requests;
     assert.equal(request?.program, "git");
-    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
+    assert.deepEqual(request?.arguments, ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"]);
     assert.equal(request?.environment["GIT_TERMINAL_PROMPT"], "0");
     assert.equal(request?.inherit.includes("GH_CONFIG_DIR"), true);
   });
 
   test("adds the platform's settings to each git run, unless the working folder's configuration sets core.fscache to false, reading it once per folder", async () => {
     const fileCache: readonly string[] = ["-c", "core.fscache=true"];
-    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
     const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
     const argumentsOf = (): readonly (readonly string[])[] => supervisor.requests.map(t => [t.program, ...t.arguments]);
     const set = await RepositoryFixture.createAsync(template);
@@ -118,14 +118,14 @@ describe("ProgramRunner", () => {
     await settled.runAsync(ProgramRun.runGh(Access.Read, ["print"], repository.folder, limits));
     await new ProgramRunner(supervisor.context).runAsync(read(repository.folder));
 
-    const cached: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
-    const plain: readonly string[] = ["git", "-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    const cached: readonly string[] = ["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
     assert.deepEqual(argumentsOf(), [["git", ...check], cached, cached, ["git", ...check], cached, ["git", ...check], plain, ["gh", "print"], plain]);
   });
 
   test("keeps the platform's settings when it can't read the working folder's configuration, and reads it again on the next run", async () => {
     const fileCache: readonly string[] = ["-c", "core.fscache=true"];
-    const check: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
+    const check: readonly string[] = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", "config", "--type=bool", "--get", "core.fscache"];
     const read = (folder: string): ProgramRun => ProgramRun.readGit(new GitArguments(["rev-parse", "--is-inside-work-tree"]), folder, limits);
     let refused = 1;
     const context = {
@@ -144,8 +144,8 @@ describe("ProgramRunner", () => {
     await reading.runAsync(read(odd.folder));
     await reading.runAsync(read(odd.folder));
 
-    const kept: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
-    const plain: readonly string[] = ["-c", "core.fsmonitor=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
+    const kept: readonly string[] = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", ...fileCache, "rev-parse", "--is-inside-work-tree"];
+    const plain: readonly string[] = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-optional-locks", "rev-parse", "--is-inside-work-tree"];
     assert.equal(first.output.toString(), "true\n");
     assert.deepEqual(supervisor.requests.map(t => t.arguments), [kept, check, plain, plain, check, kept, check, kept]);
   });
@@ -241,7 +241,7 @@ describe("ProgramRunner", () => {
 
     assert.equal(result.isTruncated, true);
     assert.equal(result.output.length, 1024 * 1024);
-    assert.deepEqual(supervisor.events, ["start -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt", "exit -c core.fsmonitor=false --no-optional-locks cat-file blob --end-of-options :big.txt"]);
+    assert.deepEqual(supervisor.events, ["start -c core.fsmonitor=false -c log.showSignature=false --no-optional-locks cat-file blob --end-of-options :big.txt", "exit -c core.fsmonitor=false -c log.showSignature=false --no-optional-locks cat-file blob --end-of-options :big.txt"]);
   });
 
   test("output a listener watches is kept up to the limit and never stops the program, which writes it all to the listener", async () => {

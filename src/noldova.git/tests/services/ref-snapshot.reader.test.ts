@@ -60,22 +60,22 @@ describe("RefSnapshotReader", () => {
     const head = await idOf("HEAD");
     const tag = await idOf("refs/tags/v1");
 
-    const snapshot = await new RefSnapshotReader(runner).readAsync(folders, true);
+    const snapshot = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true);
 
     assert.deepEqual([snapshot.branch, snapshot.head, snapshot.index], ["main", head, (await repository.runGitAsync(["write-tree"])).trim()]);
     assert.deepEqual([...snapshot.refs], [["refs/heads/main", head], ["refs/heads/side", head], ["refs/tags/v1", tag]]);
     assert.equal(snapshot.valueOf("HEAD"), head);
     assert.equal(snapshot.valueOf("refs/heads/gone"), null);
-    assert.equal((await new RefSnapshotReader(runner).readAsync(folders, false)).index, null);
+    assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false)).index, null);
   });
 
   test("reads a detached HEAD as no branch, an unborn branch as no commit, and an index with a conflict as no tree", async () => {
     await repository.runGitAsync(["switch", "--quiet", "--detach"]);
-    const detached = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const detached = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
     assert.deepEqual([detached.branch, detached.head], [null, await idOf("HEAD")]);
 
     await repository.runGitAsync(["switch", "--quiet", "--orphan", "fresh"]);
-    const unborn = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const unborn = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
     assert.deepEqual([unborn.branch, unborn.head], ["fresh", null]);
 
     await repository.runGitAsync(["switch", "--quiet", "--force", "main"]);
@@ -85,7 +85,7 @@ describe("RefSnapshotReader", () => {
     await repository.writeAsync("a.txt", "side\n");
     await repository.runGitAsync(["commit", "--quiet", "-am", "Side"]);
     await repository.runGitAsync(["merge", "--quiet", "main"]).catch(() => undefined);
-    assert.equal((await new RefSnapshotReader(runner).readAsync(folders, true)).index, null);
+    assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true)).index, null);
   });
 
   test("reads the index's tree without running the repository's post-index-change hook, though the read writes the index", async () => {
@@ -95,20 +95,34 @@ describe("RefSnapshotReader", () => {
     await writeFile(hook, "#!/bin/sh\ntouch \"$(git rev-parse --git-dir)/hook-ran\"\n");
     await chmod(hook, 0o755);
 
-    const snapshot = await new RefSnapshotReader(runner).readAsync(folders, true);
+    const snapshot = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true);
 
     assert.ok(!(await readdir(repository.gitFolder)).includes("hook-ran"));
     assert.equal(snapshot.index, (await repository.runGitAsync(["write-tree"])).trim());
   });
 
+  test("leaves the index's tree unread when the configuration has a hook the read can't switch off", async () => {
+    await repository.runGitAsync(["config", "hook.a=b.event", "post-index-change"]);
+    await repository.runGitAsync(["config", "hook.a=b.command", "exit 0"]);
+
+    assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true)).index, null);
+  });
+
+  test("leaves the index's tree unread when the hooks' settings can't be read", async () => {
+    runner.failing = "^hook";
+    runner.failingCode = 3;
+
+    assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true)).index, null);
+  });
+
   test("reads which branches have branch settings in the repository's own config, a dotted name whole, and none when it has none", async () => {
-    const none = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const none = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
     await repository.runGitAsync(["config", "branch.side.remote", "origin"]);
     await repository.runGitAsync(["config", "branch.side.merge", "refs/heads/side"]);
     await repository.runGitAsync(["config", "branch.team.v1.2.description", "Release"]);
     await repository.runGitAsync(["config", "branchless.key", "value"]);
 
-    const snapshot = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const snapshot = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
 
     assert.deepEqual([none.settings, snapshot.settings], [new Set(), new Set(["side", "team.v1.2"])]);
   });
@@ -116,12 +130,12 @@ describe("RefSnapshotReader", () => {
   test("reads the branch settings as unknown when their list is cut short, whether git had finished or was stopped", async () => {
     await repository.runGitAsync(["config", "branch.side.remote", "origin"]);
     runner.truncating = "config --local --name-only";
-    const finished = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const finished = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
     runner.failing = "config --local --name-only";
     runner.failingCode = 128;
     runner.failingTruncated = true;
 
-    const stopped = await new RefSnapshotReader(runner).readAsync(folders, false);
+    const stopped = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false);
 
     assert.deepEqual([finished.settings, stopped.settings], [null, null]);
   });
@@ -130,7 +144,7 @@ describe("RefSnapshotReader", () => {
     for (const failing of ["for-each-ref", "symbolic-ref", "rev-parse --verify --quiet HEAD", "config --local --name-only"]) {
       runner.failing = failing;
       runner.failingCode = 128;
-      await assert.rejects(new RefSnapshotReader(runner).readAsync(folders, false), (error: unknown) => error instanceof GitFailedException && error.code === FailureCode.Unavailable);
+      await assert.rejects(new RefSnapshotReader(runner, supervisor.context).readAsync(folders, false), (error: unknown) => error instanceof GitFailedException && error.code === FailureCode.Unavailable);
     }
   });
 });

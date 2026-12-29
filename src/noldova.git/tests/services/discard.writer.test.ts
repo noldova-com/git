@@ -410,7 +410,7 @@ describe("DiscardWriter", () => {
 
     beforeEach(() => {
       steps = new StepLines();
-      writes = new WriteRunner(statuses, new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
+      writes = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
     });
 
     test("writes one line naming each step and its time, with the number of paths and never a path", async () => {
@@ -473,7 +473,7 @@ describe("DiscardWriter", () => {
     test("writes no line for a discard refused before its first step", async () => {
       await repository.writeAsync("a.txt", "edited\n");
       const { folders, status } = await git.readAsync();
-      const restoring = new WriteRunner(statuses, new RefSnapshotReader(runner), new Journal(), () => undefined, () => undefined, () => true, WriteWorks.unreported());
+      const restoring = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), new Journal(), () => undefined, () => undefined, () => true, WriteWorks.unreported());
 
       await assert.rejects(restoring.runAsync(folders, status.fingerprint, new DiscardWriter(runner, ["a.txt"], none, steps.logOf()), null), RestoreRunningException);
 

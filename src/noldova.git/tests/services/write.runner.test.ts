@@ -210,7 +210,7 @@ describe("WriteRunner", () => {
     writing = [];
     written = [];
     journal = new Journal();
-    writes = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), () => false, WriteWorks.unreported());
+    writes = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), journal, t => writing.push(t), t => written.push(t), () => false, WriteWorks.unreported());
     shown = [];
     calls = new RunnerCalls(statuses, folders, shown);
   });
@@ -235,7 +235,7 @@ describe("WriteRunner", () => {
     const vouched = await statuses.readUncountedAsync(folders);
     const vouches: string[] = [];
     let answer: GitStatus | null = vouched;
-    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
+    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
       (top, based) => {
         vouches.push(`${top} ${based}`);
         return Promise.resolve(answer);
@@ -256,7 +256,7 @@ describe("WriteRunner", () => {
   test("never asks the monitor for a write that isn't vouchable, nor for an agent's ask before the write's turn", async () => {
     const basedOn = await calls.basedOnAsync();
     const vouches: string[] = [];
-    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
+    const vouching = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported(),
       (_top, based) => {
         vouches.push(based);
         return Promise.resolve(null);
@@ -468,7 +468,7 @@ describe("WriteRunner", () => {
 
   test("refuses a write, running nothing and telling no folder is being written, while an undo's restore it stopped waiting for still runs in the repository", async () => {
     const restoring: string[] = [];
-    const held = new WriteRunner(statuses, new RefSnapshotReader(runner), journal, t => writing.push(t), t => written.push(t), t => {
+    const held = new WriteRunner(statuses, new RefSnapshotReader(runner, supervisor.context), journal, t => writing.push(t), t => written.push(t), t => {
       restoring.push(t);
       return true;
     }, WriteWorks.unreported());
@@ -480,12 +480,12 @@ describe("WriteRunner", () => {
   });
 
   test("leaves a write out of the journal when its refs can't be read after it, and passes on any other failure of that read", async () => {
-    const unreadable = new FailingAfterReader(runner);
+    const unreadable = new FailingAfterReader(runner, supervisor.context);
     unreadable.failure = new GitFailedException("for-each-ref", { text: "failed\n", source: UntrustedSource.Repository });
     await new WriteRunner(statuses, unreadable, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await calls.basedOnAsync(), new RecordingWrite(), null);
     assert.deepEqual(journal.read(folders.commonGitFolder).entries, []);
 
-    const broken = new FailingAfterReader(runner);
+    const broken = new FailingAfterReader(runner, supervisor.context);
     await assert.rejects(new WriteRunner(statuses, broken, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported()).runAsync(folders, await calls.basedOnAsync(), new RecordingWrite(), null),
       { message: "unread" });
   });
@@ -501,7 +501,7 @@ describe("WriteRunner", () => {
   });
 
   test("journals nothing for a made repository whose refs git can't read, and passes on any other failure of that read", async () => {
-    const refusing = new RefusingReader(runner);
+    const refusing = new RefusingReader(runner, supervisor.context);
     const made = new WriteRunner(statuses, refusing, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     const repositories = new RepositoryReader(runner, new GitVersionReader(runner));
     refusing.failure = new NothingStagedException();

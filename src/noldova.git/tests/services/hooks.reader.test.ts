@@ -103,6 +103,26 @@ describe("HooksReader", () => {
     assert.deepEqual(await hooks.readAsync(repository.folder, names), ["pre-commit"]);
   });
 
+  test("names the hooks the configuration gives a command too, each event once, and not one that is disabled", async () => {
+    await hookAsync(path.join(repository.gitFolder, "hooks"), "commit-msg", "#!/bin/sh\nexit 0\n", 0o755);
+    for (const [name, event] of [["a", "pre-commit"], ["b", "commit-msg"], ["c", "post-commit"]] as const) {
+      await repository.runGitAsync(["config", `hook.${name}.event`, event]);
+      await repository.runGitAsync(["config", `hook.${name}.command`, "exit 0"]);
+    }
+    await repository.runGitAsync(["config", "hook.c.enabled", "false"]);
+
+    assert.deepEqual(await hooks.readAsync(repository.folder, names), ["pre-commit", "commit-msg"]);
+  });
+
+  test("answers the hooks as unknown when their settings can't be read or are cut short", async () => {
+    runner.truncating = "^hook";
+    const cut = await hooks.readAsync(repository.folder, names);
+    runner.failing = "^hook";
+    runner.failingCode = 3;
+
+    assert.deepEqual([cut, await hooks.readAsync(repository.folder, names)], [null, null]);
+  });
+
   test("reads the folder core.hooksPath names, relative to the worktree", async () => {
     await repository.runGitAsync(["config", "core.hooksPath", "tools/hooks"]);
     await hookAsync(path.join(repository.folder, "tools", "hooks"), "pre-commit", "#!/bin/sh\nexit 0\n", 0o755);

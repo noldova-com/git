@@ -14,6 +14,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
+import { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class MarkerCheckReader {
@@ -21,13 +22,16 @@ export class MarkerCheckReader {
   private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.markerCheckArguments, [Resources.headLabel], Resources.markerCheckPaths);
   private static readonly ESCAPED_BYTES: ReadonlyMap<string, number> = new Map([...Resources.cEscapes].map(([byte, letter]) => [letter, byte]));
   private readonly runner: ProgramRunner;
+  private readonly filters: FilterOptionsReader;
 
   public constructor(runner: ProgramRunner) {
     this.runner = runner;
+    this.filters = new FilterOptionsReader(runner);
   }
 
   public async readLinesAsync(top: string, signal?: AbortSignal): Promise<readonly string[]> {
-    const result = await this.runner.runAsync(ProgramRun.readGit(MarkerCheckReader.ARGUMENTS, top, MarkerCheckReader.LIMITS, signal));
+    const gitArguments = MarkerCheckReader.ARGUMENTS.withSettings(await this.filters.readAsync(top, signal));
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, MarkerCheckReader.LIMITS, signal));
     if (Object.isNull(result.exit.code) || result.exit.code >= Resources.gitFatalExitCode || result.isTruncated)
       throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     return result.output.toString(Resources.utf8Encoding).match(Resources.leftoverMarkerPattern) ?? [];
