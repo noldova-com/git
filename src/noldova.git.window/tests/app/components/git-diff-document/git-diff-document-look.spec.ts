@@ -14,7 +14,7 @@ import { DiffEditorComponent } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitFileTexts } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCode, GitFileTexts } from "@noldova/git.protocol";
 import type {} from "@vitest/browser-playwright";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -279,4 +279,32 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
 
     return Math.max(...rights) - Math.min(...rights);
   }
+
+  it.each(AppearanceFixture.modes)("starts the offer to load a file's missing text where its path starts, right under the toolbar, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)]).toJson(),
+      "git.fileTexts": GitFixtures.failure(FailureCode.Unavailable, GitCode.ContentMissing)
+    });
+    GitFixtures.setUp(context);
+    const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
+    fixture.componentRef.setInput("instance", new GitDiffTarget(GitFixtures.folder, "src/a.ts", false).toInstance());
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.display = "flex";
+    element.style.width = "56rem";
+    element.style.height = "20rem";
+    document.body.append(element);
+    fixture.autoDetectChanges();
+    await Wait.until(() => !Object.isNull(element.querySelector("nol-git-content-missing")));
+    await fixture.whenStable();
+    const head: DOMRect = Geometry.box(element.querySelector(".head"));
+    const offer: DOMRect = Geometry.box(element.querySelector("nol-git-content-missing"));
+    const text: DOMRect = Geometry.box(element.querySelector("nol-git-content-missing .text"));
+    const button: DOMRect = Geometry.box(element.querySelector("nol-git-content-missing button"));
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-content-missing-${mode}.png` });
+
+    expect([Geometry.rem(offer.top - head.bottom), Geometry.rem(text.left - head.left), Geometry.rem(head.right - button.right), Geometry.rem(button.top - offer.top)])
+      .toEqual([0, 0.75, 0.75, 0.5]);
+  });
 });
