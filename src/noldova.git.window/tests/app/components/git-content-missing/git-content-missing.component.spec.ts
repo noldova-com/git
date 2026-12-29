@@ -59,7 +59,7 @@ describe("GitContentMissingComponent", () => {
 
     // Whether each load asked for so far was cancelled.
     public get cancelled(): readonly unknown[] {
-      return this.context.callsOf("requestAsync").map(t => t[2]?.aborted);
+      return this.context.callsOf("requestAsync").map(t => t[2] instanceof AbortSignal && t[2].aborted);
     }
 
     public show(path: string): void {

@@ -120,7 +120,7 @@ describe("GitDiffFilesComponent outside the Git view", () => {
     await Wait.until(() => !Object.isNull(element.querySelector(".file-row")));
 
     expect([during, after, button()]).toEqual([true, true, null]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.loadDiff").map(t => t[2]?.aborted)).toEqual([true]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.loadDiff").map(t => t[2] instanceof AbortSignal && t[2].aborted)).toEqual([true]);
   });
 
   it("draws its folder and file rows with the kit's row height, gap and corners, no click lost between them, and as high as a host sets that height", async () => {
