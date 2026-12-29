@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.89
+
+- The Git module now takes `@noldova/checkpoints.protocol` 0.0.31, so an app with Checkpoints 0.0.31 holds one copy of it (#1052).
+- The window parts use `@noldova/ui.components.angular` 0.0.142 (#1055).
+
 ## 0.0.88
 
 - In a large repository whose files' times git's index doesn't know, as after a checkout or a copy, Git's status and line counts no longer stay slow. After a status of a second or more, git refreshes a private copy of the index in the module's own work folder, and the next reads use it. The repository's own index is only read (#1029).
