@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@nol
 import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -1103,6 +1103,24 @@ describe("RuntimePart", () => {
 
       assert.equal(await writeAsync(GitNames.fetchMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
       assert.equal(await writeAsync(GitNames.pullMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
+    });
+
+    it("loads what a partial clone left out of one path's diff for a person's click and answers null, and the diff reads then", async () => {
+      const partial = path.join(repository.root, "partial");
+      for (const text of ["one\n", "two\n", "three\n"]) {
+        await repository.writeAsync("a.txt", text);
+        await repository.runGitAsync(["commit", "--quiet", "--all", "-m", "Change a"]);
+      }
+      await repository.runGitAsync(["config", "uploadpack.allowFilter", "true"]);
+      await repository.runGitAsync(["config", "uploadpack.allowAnySHA1InWant", "true"]);
+      await repository.runGitAsync(["clone", "--quiet", "--no-local", "--filter=blob:none", repository.folder, partial]);
+      const [from, to] = (await repository.runGitAsync(["rev-parse", "HEAD~2", "HEAD~1"])).trim().split("\n");
+      const query = { folder: partial, scope: { kind: DiffScopeKind.Range, from: from ?? "", to: to ?? "" }, path: "a.txt" };
+
+      await assert.rejects(callAsync(GitNames.diffMethod, query), (error: unknown) => failure(DesktopCode.Unavailable, FailureCode.Unavailable)(error)
+        && error instanceof MethodFailureException && error.failure.details?.["gitCode"] === GitCode.ContentMissing);
+      assert.equal(await writeAsync(GitNames.loadDiffMethod, query), null);
+      assert.deepEqual(GitDiff.fromJson(await callAsync(GitNames.diffMethod, query)).files.map(t => t.path), ["a.txt"]);
     });
 
     it("predicts a merge of a branch as a fast-forward, merges it for a person's click and answers null, then predicts it up to date", async () => {
