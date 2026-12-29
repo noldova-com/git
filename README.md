@@ -114,7 +114,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/stash-entry.writer.test.ts` | 33.6 s | 31 tests apply, pop and drop real stashes after a checkpoint, and undo each. |
 | `src/noldova.git/tests/tools/git-tools.test.ts` | 32.8 s | 10 tests run each agent tool through Noldova Desktop's tool registry and real git, the writes against a real remote. |
 | `src/noldova.git/tests/runtime-part.test.ts` | 31.3 s | 120 tests activate the runtime part and run each of its methods through real git, and its watch through real file-system events. |
-| `src/noldova.git/tests/services/change-monitor.test.ts` | 36.0 s | 92 tests watch real repositories through file-system events and read each change with real git. |
+| `src/noldova.git/tests/services/change-monitor.test.ts` | 36.0 s | 95 tests watch real repositories through file-system events and read each change with real git. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-host-row/azure-devops-host-row-look.spec.ts` | 6.0 s | 25 look tests draw the Azure DevOps pull request row in light, dark and forced colours and measure it in rem. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-sign-in/azure-devops-sign-in-look.spec.ts` | 5.6 s | 52 look tests draw each Azure DevOps sign-in state in Settings in light, dark and forced colours and measure its edges in rem. |
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-work-item/azure-devops-work-item-look.spec.ts` | 4.4 s | 36 look tests draw an Azure DevOps work item in light, dark and forced colours and measure it. |

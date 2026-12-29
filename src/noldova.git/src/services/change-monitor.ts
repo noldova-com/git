@@ -589,7 +589,8 @@ export class ChangeMonitor {
   private async debounceAsync(watched: WatchedWorktree): Promise<void> {
     let restsUntil: number;
     do {
-      restsUntil = watched.restsUntil;
+      // An answer that is there already waits for no rest, but a change that comes before it is told does.
+      restsUntil = Object.isNull(ChangeMonitor.answerOf(watched)) ? watched.restsUntil : 0;
       const pause = new AbortController();
       watched.pause = pause;
       await ChangeMonitor.waitAsync(Math.max(Resources.changeDebounceMilliseconds, restsUntil - this.clock.now()), AbortSignal.any([watched.stop.signal, pause.signal]));
@@ -655,9 +656,8 @@ export class ChangeMonitor {
         this.log.write(Resources.formatRefreshFailed(watched.worktree, String(error)));
     } finally {
       watched.isRefreshing = false;
-      if (hasYielded || signal.aborted)
-        watched.restsUntil = 0;
-      else
+      // A check that didn't end sets no pause, and leaves the one a view's read has set since.
+      if (!hasYielded && !signal.aborted)
         this.rest(watched, mark);
     }
     if (hasYielded)

@@ -685,9 +685,13 @@ describe("RuntimePart", () => {
         await held.promise;
         return await original.apply(this, values);
       });
+      cleanUps.add(() => {
+        held.resolve();
+        read.mockRestore();
+      });
       const before = runs();
       const first = readAsync(false, 2);
-      await started.promise;
+      await Promise.race([started.promise, first.then(() => assert.fail("The first list was answered without a read."))]);
       const second = readAsync(false, 3);
       held.resolve();
       const lists = await Promise.all([first, second]);
