@@ -437,8 +437,8 @@ export class Resources {
     return `${name} is gone from its remote`;
   }
 
-  public static formatCommitsTo(repository: string): string {
-    return `Commits to ${repository}`;
+  public static formatCommitTo(repository: string): string {
+    return `Commit to ${repository}`;
   }
 
   public static formatCommit(files: number): string {

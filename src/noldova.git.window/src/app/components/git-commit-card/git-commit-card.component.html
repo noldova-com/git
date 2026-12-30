@@ -7,9 +7,11 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <div class="heading">
-  <span class="heading-text">{{ resources.messageLabel }}</span>
   @if (repository(); as name) {
-    <span class="repository" [id]="repositoryId" [nolTooltip]="state.folder() ?? ''">{{ resources.formatCommitsTo(name) }}</span>
+    <span class="heading-text repository" [id]="repositoryId" [nolTooltip]="state.folder() ?? ''">{{ resources.formatCommitTo(name) }}</span>
+  }
+  @else {
+    <span class="heading-text">{{ resources.messageLabel }}</span>
   }
   @if (showsAiFeatures()) {
     <button type="button" class="tb suggest" disabled [title]="resources.notBuiltYet">

@@ -1077,7 +1077,7 @@ describe("GitViewStateService", () => {
       .toEqual([false, true, 1, [[GitFixtures.warnedNotice("Push: project", "Git is still running Commit. Try again once it ends.")]]]);
   });
 
-  it("drops a write's refusal for a folder the view has left, clears the typed message on a folder change, and keeps the new folder's message after an old commit", async () => {
+  it("names the repository of a write refused after the view left it, clears the typed message on a folder change, and keeps the new folder's message after an old commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.push", "git.commit"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
     const { state, chosen } = start(context);
@@ -1099,7 +1099,7 @@ describe("GitViewStateService", () => {
     await held.answerAsync("git.commit", null);
     await commit;
 
-    expect([failureAfterSwitch, messageAfterSwitch, state.message()]).toEqual([[null, []], "", "Typed for this folder"]);
+    expect([failureAfterSwitch, messageAfterSwitch, state.message()]).toEqual([[null, [[GitFixtures.failedNotice("Push: project", "The remote refused the push.")]]], "", "Typed for this folder"]);
   });
 
   it("reads the folder's leftover conflict markers and refuses the read without a folder", async () => {
@@ -1425,7 +1425,7 @@ describe("GitViewStateService", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.fetch")).toEqual([["git.fetch", { folder, basedOn: "f9" }]]);
   });
 
-  it("posts nothing for a push refusal that arrives after the view left the folder, and leases the force push for the folder the push ran in", async () => {
+  it("leases the force push for the folder the push ran in, also when its refusal arrives after the view left that folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const upstream: StatusUpstream = new StatusUpstream("origin/main", 1, 2, false, "89abcdef0123456789abcdef0123456789abcdef");
     const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], { ...GitFixtures.watching, "git.status": GitFixtures.status([], upstream).toJson() });
@@ -1438,15 +1438,15 @@ describe("GitViewStateService", () => {
     TestBed.tick();
     await held.answerAsync("git.push", behind);
     await left;
-    const afterLeaving: number = context.callsOf("postNotificationAsync").length;
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
     const push: Promise<boolean> = state.pushAsync();
     await held.answerAsync("git.push", behind);
     await push;
-    const offer: GitForcePushOffer = new GitForcePushOffer("/work/other", "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef01234567", "f1");
+    const noticeOf = (title: string, ranIn: string): unknown => GitFixtures.failedNotice(title, "The branch is behind its upstream.",
+      [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"),
+        new GitForcePushOffer(ranIn, "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef01234567", "f1").toJson()))]);
 
-    expect([afterLeaving, context.callsOf("postNotificationAsync")]).toEqual([0, [[GitFixtures.failedNotice("Push: other", "The branch is behind its upstream.",
-      [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])]]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[noticeOf("Push: project", folder)], [noticeOf("Push: other", "/work/other")]]);
   });
 
   it("lists every write the journal keeps newest first, keeps the list when the journal can't be read, drops it for another folder, and undoes one by its id", async () => {

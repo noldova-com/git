@@ -67,16 +67,16 @@ describe("GitCommitCardComponent", () => {
     document.body.append(view.element);
     const alone: readonly unknown[] = named();
     view.folder.set("/work/site");
-    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commits to site"));
+    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commit to site"));
     const other: readonly unknown[] = named();
     view.folder.set("/home/site");
-    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commits to home/site"));
+    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commit to home/site"));
 
-    expect([alone, other, named()]).toEqual([[[], [null, null]], [["Commits to site"], ["Commits to site", "Commits to site"]],
-      [["Commits to home/site"], ["Commits to home/site", "Commits to home/site"]]]);
+    expect([alone, other, named()]).toEqual([[[], [null, null]], [["Commit to site"], ["Commit to site", "Commit to site"]],
+      [["Commit to home/site"], ["Commit to home/site", "Commit to home/site"]]]);
   });
 
-  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("shows the repository's name at the end of the message heading's line, a long one cut short, and moves nothing as it comes and goes, in %s mode at the %s width", async (mode, size, width) => {
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("shows the repository's name as the message's heading, a long one cut short, and moves nothing as it comes and goes, in %s mode at the %s width", async (mode, size, width) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({
@@ -99,14 +99,14 @@ describe("GitCommitCardComponent", () => {
     const drawn: unknown[] = [];
     for (const name of ["site", long]) {
       view.folder.set(`/work/${name}`);
-      await view.untilAsync(() => view.texts(`${card} .repository`).includes(`Commits to ${name}`));
+      await view.untilAsync(() => view.texts(`${card} .repository`).includes(`Commit to ${name}`));
       const line: DOMRect = boxOf(".repository");
-      drawn.push([places(), view.rem(line.right - boxOf(".field").right), line.left - boxOf(".heading-text").right >= 0, boxOf(".heading-text").height,
+      drawn.push([places(), view.rem(line.left - boxOf(".field").left), view.rem(line.right - boxOf(".field").right), line.height,
         view.find(`${card} .repository`).scrollWidth > view.find(`${card} .repository`).clientWidth]);
       await shootAsync(name === long ? "long" : "short");
     }
 
-    expect(drawn).toEqual([[alone, 0, true, label, false], [alone, 0, true, label, true]]);
+    expect(drawn).toEqual([[alone, 0, 0, label, false], [alone, 0, 0, label, true]]);
   });
 
   it("amends the last commit with its whole message in the field, needing nothing staged, then turns amending off", async () => {

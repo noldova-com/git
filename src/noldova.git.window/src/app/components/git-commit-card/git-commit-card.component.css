@@ -29,14 +29,9 @@
 }
 
 .heading-text {
-  flex-shrink: 0;
+  overflow: hidden;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
-}
-
-.repository {
-  min-width: 0;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
