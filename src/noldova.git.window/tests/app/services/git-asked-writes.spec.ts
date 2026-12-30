@@ -127,7 +127,7 @@ describe("Git actions that ask before they write", () => {
   const inDocument: Ask = async repositories => {
     const fixture: ComponentFixture<GitDiffDocumentComponent> = repositories.mount(GitDiffDocumentComponent, new GitDiffTarget(first, "src/a.ts", false).toInstance());
     const state: GitViewStateService = fixture.debugElement.injector.get(GitViewStateService);
-    await Wait.until(() => !Object.isNull(state.status()) && !Object.isNull(document.querySelector("nol-code-diff-editor, nol-diff-editor")));
+    await Wait.until(() => !Object.isNull(state.status()) && !Object.isNull(document.querySelector("noldova-diff-editor")));
     await pressAsync(".more");
     await pressAsync("button[nol-menu-item][data-action=discard]");
   };
@@ -190,7 +190,7 @@ describe("Git actions that ask before they write", () => {
 
     await repositories.leaveAsync();
     await answerAsync();
-    await Wait.until(() => Object.isNull(document.querySelector(dialog)) && repositories.writes().length >= writes.length && repositories.notices().length >= notices.length);
+    await Wait.until(() => Object.isNull(document.querySelector(dialog)) && repositories.writes().length + repositories.notices().length >= writes.length + notices.length);
     await Wait.drainedAsync();
 
     expect([repositories.writes(), repositories.notices()]).toEqual([writes, notices]);
@@ -202,7 +202,7 @@ describe("Git actions that ask before they write", () => {
 
     await repositories.leaveAsync();
     repositories.release();
-    await Wait.until(() => repositories.notices().length > 0);
+    await Wait.until(() => repositories.notices().length > 0 || !Object.isNull(document.querySelector("nol-git-discard-dialog")));
 
     expect([document.querySelector("nol-git-discard-dialog"), repositories.writes(), repositories.notices()]).toEqual([null, [], left]);
   });

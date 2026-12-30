@@ -325,6 +325,8 @@ describe("GitFolder", () => {
     unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
     GitFolder.folder();
     active.set(false);
+    GitFolder.folder();
+    await scans.answerAsync("/work/beta", new GitRepositoryScan(ScanEnd.Repository, ["/work/beta"]));
     const chosen: string | null = GitFolder.folder();
     GitFolder.expectDocument();
     roots.set([]);
