@@ -382,7 +382,7 @@ export class GitViewStateService {
         isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale && folder === this.folder();
         throw error;
       }
-    }, null, () => [], target);
+    }, null, undefined, target);
     return isWritten ? GitDiscardOutcome.Discarded : isMoved ? GitDiscardOutcome.Moved : GitDiscardOutcome.NotDiscarded;
   }
 
@@ -547,7 +547,7 @@ export class GitViewStateService {
   // Creates the branch in the repository the dialog named, also when the view shows another one by the time the person answers.
   public async newBranchAsync(): Promise<void> {
     await this.target()?.askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) =>
-      this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn), null, () => [], asked.renewed(this.target())));
+      this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn), null, undefined, asked.renewed(this.target())));
   }
 
   public async forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
@@ -869,7 +869,7 @@ export class GitViewStateService {
       finally {
         this.isMoving = false;
       }
-    }, null, () => [], target);
+    }, null, undefined, target);
     this.isMoving = false;
     return isWritten;
   }

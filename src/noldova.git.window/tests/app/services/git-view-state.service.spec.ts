@@ -955,6 +955,19 @@ describe("GitViewStateService", () => {
       .toEqual([[GitFixtures.failedNotice("Undo", statusMoved)], [GitFixtures.failedNotice("Undo", undoMoved)]]);
   });
 
+  it("gives no target and writes nothing between the change of repository and the read of the new one's status", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.push": null });
+    const { state, chosen } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+
+    chosen.set("/work/other");
+    const target: unknown = state.target();
+    const isPushed: boolean = await state.pushAsync();
+
+    expect([target, isPushed, methods(context).filter(t => t === "git.push")]).toEqual([null, false, []]);
+  });
+
   it("writes nothing without a status or while another write runs", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let finish: () => void = () => undefined;
