@@ -72,6 +72,8 @@ describe("Resources", () => {
     expect([Resources.formatAhead(2), Resources.formatBehind(3)]).toEqual(["↑2", "↓3"]);
     expect([Resources.formatHistoryTitle("D:\\work\\project\\"), Resources.formatHistoryTitle("/work/app"), Resources.formatHistoryTitle("/")])
       .toEqual(["project", "app", Resources.historyTitleFallback]);
+    expect([Resources.formatHistoryTabTitle("D:\\work\\project\\"), Resources.formatHistoryTabTitle("/work/app"), Resources.formatHistoryTabTitle("/")])
+      .toEqual(["Git: project", "Git: app", "Git: History"]);
     expect([Resources.formatChangedFiles(1), Resources.formatChangedFiles(2), Resources.formatFilesChanged(1), Resources.formatFilesChanged(4)])
       .toEqual(["1 changed file", "2 changed files", "1 file changed", "4 files changed"]);
     expect(Resources.formatMovedFrom("old.ts")).toBe(" from old.ts");

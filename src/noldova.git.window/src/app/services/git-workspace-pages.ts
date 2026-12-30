@@ -36,9 +36,21 @@ export class GitWorkspacePages {
     return opened;
   }
 
+  // The window answers the open tabs only once every part is active, so an activation must not wait for this.
+  public static labelRestored(context: IWindowPartContext): void {
+    void GitWorkspacePages.labelRestoredAsync(context)
+      .catch((error: unknown) => context.log(Resources.formatHistoryTabsUnlabeled(String(error))));
+  }
+
+  // The window restores a tab with the title it was saved with and without its icon.
+  private static async labelRestoredAsync(context: IWindowPartContext): Promise<void> {
+    for (const folder of await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [])
+      context.updateDocument(Resources.historyDocumentName, folder, { title: Resources.formatHistoryTabTitle(folder), imageGlyph: Resources.viewIcon });
+  }
+
   private static async openNowAsync(context: IWindowPartContext, folder: string): Promise<void> {
     const open: readonly string[] | null = await context.listOpenDocumentsAsync(Resources.historyDocumentName);
     const instance: string = open?.find(t => GitFolderKeys.ofWindow.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
-    context.openDocument(Resources.historyDocumentName, instance, Resources.formatHistoryTitle(instance));
+    context.openDocument(Resources.historyDocumentName, instance, Resources.formatHistoryTabTitle(instance), { imageGlyph: Resources.viewIcon });
   }
 }

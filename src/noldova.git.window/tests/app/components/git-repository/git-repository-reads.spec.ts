@@ -115,7 +115,7 @@ describe("GitRepositoryComponent reads and writes", () => {
     find(element, "[title='origin/main']").click();
     await domAsync(element, () => find(element, "[title='origin/main']").classList.contains("sel"));
     [...element.querySelectorAll<HTMLElement>("button.row")].find(t => t.textContent?.includes("History"))?.click();
-    const history: readonly unknown[] = ["git.history", GitFixtures.folder, "project"];
+    const history: readonly unknown[] = ["git.history", GitFixtures.folder, "Git: project", { imageGlyph: "account_tree" }];
     await Wait.until(() => context.callsOf("openDocument").length === 3);
 
     expect([local, GitViewing.branch(), find(element, "button[title=feature]").classList.contains("sel")])
@@ -137,7 +137,7 @@ describe("GitRepositoryComponent reads and writes", () => {
     await Wait.until(() => context.callsOf("openDocument").length === 1);
 
     expect([context.callsOf("openDocument"), GitViewing.branchOf(restored)])
-      .toEqual([[["git.history", restored, "project"]], new GitBranchView(GitFixtures.folder, "feature", false)]);
+      .toEqual([[["git.history", restored, "Git: project", { imageGlyph: "account_tree" }]], new GitBranchView(GitFixtures.folder, "feature", false)]);
   });
 
   describe("with the history open", () => {
@@ -181,7 +181,7 @@ describe("GitRepositoryComponent reads and writes", () => {
       expect([before, GitViewing.commitOf(GitFixtures.folder)?.folder, GitViewing.commitOf(GitFixtures.folder)?.commit.commit.id, historyRow(element).getAttribute("aria-current"), selectedIn(history)?.includes("Second")])
         .toEqual([false, GitFixtures.folder, head, "true", true]);
       expect([GitViewing.branch()?.branch, find(element, "button[title=main]").classList.contains("sel"), context.callsOf("openDocument"), opened,
-      context.callsOf("showView").filter(t => t[0] === "git.commitView"), context.callsOf("openView")]).toEqual(["", false, [["git.history", GitFixtures.folder, "project"]], 0, [["git.commitView"]], []]);
+      context.callsOf("showView").filter(t => t[0] === "git.commitView"), context.callsOf("openView")]).toEqual(["", false, [["git.history", GitFixtures.folder, "Git: project", { imageGlyph: "account_tree" }]], 0, [["git.commitView"]], []]);
     });
 
     it("selects the viewed branch's newest commit at a click on History after Changes showed the changes, rather than the current branch's, and brings the open Commit view forward again", async () => {

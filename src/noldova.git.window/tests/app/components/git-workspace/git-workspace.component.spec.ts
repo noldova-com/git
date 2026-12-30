@@ -574,7 +574,7 @@ describe("GitWorkspaceComponent", () => {
     await screen.untilAsync(() => dialogs().length === 0 && screen.rows().length === 2 && screen.context.callsOf("openDocument").length > 0);
 
     expect([cancelled, GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([["/work/a"], ["/work/a", "/work/site"],
-      [["git.history", "/work/site", "site"]]]);
+      [["git.history", "/work/site", "Git: site", { imageGlyph: "account_tree" }]]]);
   });
 
   it("gives the Clone dialog its part's context, so the dialog opens and its Choose asks that context for a folder where only the workspace's part provides it, as in an app", async () => {
@@ -643,7 +643,7 @@ describe("GitWorkspaceComponent", () => {
     await screen.untilAsync(() => screen.rows().length === 1 && screen.context.callsOf("openDocument").length > 0);
 
     expect([failure, screen.folders("git.init"), GitWorkspaces.find(workspace.id)?.folders, screen.context.callsOf("openDocument")]).toEqual([refused,
-      ["/work/inside", "/work/fresh"], ["/work/fresh"], [["git.history", "/work/fresh", "fresh"]]]);
+      ["/work/inside", "/work/fresh"], ["/work/fresh"], [["git.history", "/work/fresh", "Git: fresh", { imageGlyph: "account_tree" }]]]);
   });
 
   it("leaves what a command asked to the Dashboard while another page shows", () => {
@@ -938,7 +938,7 @@ describe("GitWorkspaceComponent", () => {
     screen.click(".name-cell");
     await screen.untilAsync(() => screen.context.callsOf("openDocument").length > 0);
 
-    expect([screen.context.callsOf("openDocument"), GitRecentRepositories.recent()]).toEqual([[["git.history", "/work/site", "site"]], []]);
+    expect([screen.context.callsOf("openDocument"), GitRecentRepositories.recent()]).toEqual([[["git.history", "/work/site", "Git: site", { imageGlyph: "account_tree" }]], []]);
   });
 
   it("opens another workspace's page, the open repositories' page, and a new workspace's page from the Workspaces view", () => {
@@ -1128,7 +1128,7 @@ describe("GitWorkspaceComponent", () => {
 
     expect(runs).toEqual(["smart_toy a · Blame gutter own worktree"]);
     expect([...new Set(reported.map(t => t instanceof Error ? t.message : ""))]).toEqual(["The agents module failed."]);
-    expect(screen.context.callsOf("openDocument").at(-1)).toEqual(["git.history", "/work/b", "b"]);
+    expect(screen.context.callsOf("openDocument").at(-1)).toEqual(["git.history", "/work/b", "Git: b", { imageGlyph: "account_tree" }]);
     expect([screen.folders("git.pull"), screen.folders("git.status").slice(before), screen.texts(".across .result")]).toEqual([["/work/a"], ["/work/a", "/work/a"], ["Pulled a."]]);
   });
 
