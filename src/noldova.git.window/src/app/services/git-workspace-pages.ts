@@ -13,10 +13,11 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { Resources } from "../../resources.ts";
 import type { GitWorkspace } from "../models/git-workspace.ts";
 import { GitFolderKeys } from "./git-folder-keys.ts";
+import { GitHistoryTabTitles } from "./git-history-tab-titles.ts";
 import { GitWorkspaces } from "./git-workspaces.ts";
 
 export class GitWorkspacePages {
-  private static opening: Promise<void> = Promise.resolve();
+  private static turn: Promise<void> = Promise.resolve();
 
   public static open(context: IWindowPartContext, id: string | null): void {
     const workspace: GitWorkspace | null = Object.isNull(id) ? null : GitWorkspaces.find(id);
@@ -31,9 +32,15 @@ export class GitWorkspacePages {
   }
 
   public static openRepositoryAsync(context: IWindowPartContext, folder: string): Promise<void> {
-    const opened: Promise<void> = GitWorkspacePages.opening.then(async () => await GitWorkspacePages.openNowAsync(context, folder));
-    GitWorkspacePages.opening = opened.then(() => undefined, () => undefined);
-    return opened;
+    return GitWorkspacePages.inTurnAsync(async () => await GitWorkspacePages.openNowAsync(context, folder));
+  }
+
+  public static followClosed(context: IWindowPartContext): () => void {
+    return context.onDocumentClosed(Resources.historyDocumentName, folder => {
+      void GitWorkspacePages.inTurnAsync(async () => {
+        GitWorkspacePages.renameNamesakes(context, folder, await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? []);
+      }).catch((error: unknown) => context.log(Resources.formatHistoryTabsNotRenamed(String(error))));
+    });
   }
 
   // The window answers the open tabs only once every part is active, so an activation must not wait for this.
@@ -44,13 +51,27 @@ export class GitWorkspacePages {
 
   // The window restores a tab with the title it was saved with and without its icon.
   private static async labelRestoredAsync(context: IWindowPartContext): Promise<void> {
-    for (const folder of await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [])
-      context.updateDocument(Resources.historyDocumentName, folder, { title: Resources.formatHistoryTabTitle(folder), imageGlyph: Resources.viewIcon });
+    const open: readonly string[] = await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [];
+    for (const folder of open)
+      context.updateDocument(Resources.historyDocumentName, folder, { title: GitHistoryTabTitles.titleOf(folder, open), imageGlyph: Resources.viewIcon });
   }
 
   private static async openNowAsync(context: IWindowPartContext, folder: string): Promise<void> {
-    const open: readonly string[] | null = await context.listOpenDocumentsAsync(Resources.historyDocumentName);
-    const instance: string = open?.find(t => GitFolderKeys.ofWindow.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
-    context.openDocument(Resources.historyDocumentName, instance, Resources.formatHistoryTabTitle(instance), { imageGlyph: Resources.viewIcon });
+    const open: readonly string[] = await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [];
+    const instance: string = open.find(t => GitFolderKeys.ofWindow.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
+    const openWithIt: readonly string[] = [...new Set([...open, instance])];
+    context.openDocument(Resources.historyDocumentName, instance, GitHistoryTabTitles.titleOf(instance, openWithIt), { imageGlyph: Resources.viewIcon });
+    GitWorkspacePages.renameNamesakes(context, instance, openWithIt);
+  }
+
+  private static renameNamesakes(context: IWindowPartContext, folder: string, open: readonly string[]): void {
+    for (const namesake of GitHistoryTabTitles.namesakesOf(folder, open))
+      context.updateDocument(Resources.historyDocumentName, namesake, { title: GitHistoryTabTitles.titleOf(namesake, open) });
+  }
+
+  private static inTurnAsync(work: () => Promise<void>): Promise<void> {
+    const done: Promise<void> = GitWorkspacePages.turn.then(work);
+    GitWorkspacePages.turn = done.then(() => undefined, () => undefined);
+    return done;
   }
 }

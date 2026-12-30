@@ -125,6 +125,55 @@ describe("GitWorkspacePages", () => {
     expect([errors.handled, context.callsOf("openDocument")]).toEqual([[failure], []]);
   });
 
+  it("adds the parent folder's name to two open tabs of one name, and takes it off the last one once the other closes", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let open: readonly string[] = ["/work/api"];
+    context.answer("listOpenDocumentsAsync", async () => open);
+    context.answer("openDocument", (_, instance) => {
+      open = [...new Set([...open, instance])];
+    });
+    GitWorkspacePages.followClosed(context);
+
+    await GitWorkspacePages.openRepositoryAsync(context, "/work/shop");
+    const alone: number = context.callsOf("updateDocument").length;
+    await GitWorkspacePages.openRepositoryAsync(context, "/home/shop");
+    const together: number = context.callsOf("updateDocument").length;
+    open = ["/work/api", "/home/shop"];
+    context.raiseDocumentClosed("git.history", "/work/shop");
+    await Wait.until(() => context.callsOf("updateDocument").length > together);
+
+    expect([alone, together, context.callsOf("openDocument"), context.callsOf("updateDocument")]).toEqual([0, 1, [
+      ["git.history", "/work/shop", "Git: shop", { imageGlyph: "account_tree" }],
+      ["git.history", "/home/shop", "Git: shop (home)", { imageGlyph: "account_tree" }]
+    ], [
+      ["git.history", "/work/shop", { title: "Git: shop (work)" }],
+      ["git.history", "/home/shop", { title: "Git: shop" }]
+    ]]);
+  });
+
+  it("logs why the open tabs couldn't be renamed after one closed, renames none when the window can't list them, and still opens the next folder", async () => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let listed: number = 0;
+    context.answer("listOpenDocumentsAsync", async () => {
+      listed++;
+      if (listed === 1)
+        throw new Error("The part deactivated.");
+      return null;
+    });
+    GitWorkspacePages.followClosed(context);
+
+    context.raiseDocumentClosed("git.history", "/work/shop");
+    context.raiseDocumentClosed("git.history", "/work/shop");
+    await GitWorkspacePages.openRepositoryAsync(context, "/home/shop");
+
+    expect([listed, context.callsOf("log"), context.callsOf("updateDocument"), context.callsOf("openDocument")]).toEqual([
+      3, [["The open history tabs couldn't be renamed after one of them closed: Error: The part deactivated."]], [],
+      [["git.history", "/home/shop", "Git: shop", { imageGlyph: "account_tree" }]]
+    ]);
+  });
+
   it("changes no restored tab when the window can't list them, and logs why when listing them fails", async () => {
     const withdrawn: FakeWindowPartContext = new FakeWindowPartContext();
     withdrawn.answer("listOpenDocumentsAsync", async () => null);

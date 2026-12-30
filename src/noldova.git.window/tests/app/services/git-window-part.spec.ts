@@ -65,6 +65,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -89,11 +90,11 @@ describe("GitWindowPart", () => {
     expect(answers).toEqual([false, true, true, false, false]);
     expect(offers).toEqual([true, false]);
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
-    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "listOpenDocumentsAsync", "registerDocument", "registerDocument", "registerDocument", "registerView",
+    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "listOpenDocumentsAsync", "onDocumentClosed", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
       "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "requestAsync", "provideUndo", "onEvent"]);
-    expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length]).toEqual([0, 0, 0]);
+    expect([context.activeCallsOf("onEvent").length, context.activeCallsOf("provideUndo").length, context.activeCallsOf("onSettingChanged").length, context.activeCallsOf("onDocumentClosed").length]).toEqual([0, 0, 0, 0]);
   });
 
   it("registers only the views, documents and commands its module declares, every one of them but the Commit document, which the Commit view stands for, and Across repositories as a document and no longer as a view, so the app keeps a saved layout's old dock tab of it hidden", async () => {
@@ -115,6 +116,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -150,6 +152,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -191,6 +194,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -228,6 +232,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -274,6 +279,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -304,6 +310,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -333,6 +340,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -362,6 +370,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -391,6 +400,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -421,6 +431,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -451,6 +462,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -487,6 +499,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("registerCommand", t => {
@@ -525,6 +538,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -560,6 +574,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -599,6 +614,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -661,6 +677,27 @@ describe("GitWindowPart", () => {
     ], []]);
   });
 
+  it("tells two restored history tabs of one name apart, and gives the last one its short name back once the other closes", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+    let open: readonly string[] = ["/work/shop", "/home/shop"];
+    context.answer("listOpenDocumentsAsync", async name => name === "git.history" ? open : []);
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+    await Wait.until(() => context.callsOf("updateDocument").length === 2);
+
+    open = ["/home/shop"];
+    context.raiseDocumentClosed("git.history", "/work/shop");
+    await Wait.until(() => context.callsOf("updateDocument").length === 3);
+
+    expect(context.callsOf("updateDocument")).toEqual([
+      ["git.history", "/work/shop", { title: "Git: shop (work)", imageGlyph: "account_tree" }],
+      ["git.history", "/home/shop", { title: "Git: shop (home)", imageGlyph: "account_tree" }],
+      ["git.history", "/home/shop", { title: "Git: shop" }]
+    ]);
+  });
+
   it("reads the workspaces, the repositories opened lately and the rebase targets, and registers the workspace page and a command that opens a workspace's page or the open repositories'", async () => {
     localStorage.setItem("git.workspaces", JSON.stringify([{ id: "w1", name: "Sites", folders: ["/work/site"] }]));
     localStorage.setItem("git.recentRepositories", JSON.stringify(["/work/app"]));
@@ -687,6 +724,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -769,6 +807,7 @@ describe("GitWindowPart", () => {
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
@@ -796,6 +835,7 @@ describe("GitWindowPart", () => {
     });
     context.allow("setSettingsRows");
     context.allow("onViewClosed");
+    context.allow("onDocumentClosed");
     context.allow("onEvent");
     context.allow("onSettingChanged");
     context.answer("requestAsync", async () => null);
