@@ -237,9 +237,9 @@ describe("GitFolder", () => {
     expect(seen).toEqual(["/work/beta", "/work/alpha", "/work/beta"]);
   });
 
-  it.each([["the repository itself", "/work/alpha", "/work/alpha"], ["a folder in it", "/work/alpha/src", "/work/alpha"], ["a folder around it", "/work", "/work/alpha"],
+  it.each([["the repository itself", "/work/alpha", "/work/alpha"], ["a folder in it", "/work/alpha/src", null], ["a folder around it", "/work", null],
     ["a folder whose name starts the same", "/work/alpha-2", null], ["another folder", "/work/beta", null]] as const)(
-    "keeps a history's repository while the root of the app's page is looked through only when that root may hold it: %s", async (_name, root, meanwhile) => {
+    "keeps a history's repository while the root of the app's page is looked through only when it is that root: %s", async (_name, root, meanwhile) => {
       const scans: GitRootScans = new GitRootScans();
       const roots: WritableSignal<readonly string[]> = signal([]);
       unregisters.push(GitFolder.provideRoots(scans.context, roots, signal(null)));
@@ -249,10 +249,30 @@ describe("GitFolder", () => {
       active.set(false);
       roots.set([root]);
       const waiting: string | null = GitFolder.folder();
+      const isLooking: boolean = GitFolder.isLooking();
       await scans.answerAsync(root, new GitRepositoryScan(ScanEnd.Repository, ["/work/found"]));
 
-      expect([waiting, GitFolder.folder()]).toEqual([meanwhile, "/work/found"]);
+      expect([waiting, isLooking, GitFolder.folder(), GitFolder.isLooking()]).toEqual([meanwhile, Object.isNull(meanwhile), "/work/found", false]);
     });
+
+  it("shows no repository while a root may still give the chosen one, even in place of a history's that is a root itself, and the first root's once none is chosen", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const roots: WritableSignal<readonly string[]> = signal([]);
+    const chosen: WritableSignal<string | null> = signal("/work/group/web");
+    unregisters.push(GitFolder.provideRoots(scans.context, roots, chosen));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+    GitFolder.folder();
+    active.set(false);
+    roots.set(["/work/alpha", "/work/group"]);
+    const seen: (string | null)[] = [GitFolder.folder()];
+    await scans.answerAsync("/work/alpha", new GitRepositoryScan(ScanEnd.Repository, ["/work/alpha"]));
+    seen.push(GitFolder.folder());
+    chosen.set(null);
+    seen.push(GitFolder.folder());
+
+    expect(seen).toEqual([null, null, "/work/alpha"]);
+  });
 
   it("keeps the folder a diff was opened from ahead of an older history's while that diff has yet to show", async () => {
     const scans: GitRootScans = new GitRootScans();

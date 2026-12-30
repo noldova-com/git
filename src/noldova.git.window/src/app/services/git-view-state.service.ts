@@ -168,6 +168,7 @@ export class GitViewStateService {
     effect(onCleanup => {
       const folder: string | null = this.folder();
       this.folderFailure();
+      GitFolder.isLooking();
       untracked(() => void this.openAsync(folder));
       if (!Object.isNull(folder))
         onCleanup(() => void this.unwatchAsync(folder));
@@ -944,7 +945,7 @@ export class GitViewStateService {
 
   private showNoFolder(): void {
     const failure: string | null = this.folderFailure();
-    this.show(Object.isNull(failure) ? GitViewPhase.NoFolder : GitViewPhase.FolderFailed, null);
+    this.show(!Object.isNull(failure) ? GitViewPhase.FolderFailed : GitFolder.isLooking() ? GitViewPhase.Loading : GitViewPhase.NoFolder, null);
     this.readFailure.set(failure ?? "");
   }
 

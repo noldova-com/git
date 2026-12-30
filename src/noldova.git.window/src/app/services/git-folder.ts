@@ -28,6 +28,9 @@ export class GitFolder {
     return provider instanceof GitFolderRoots ? provider : null;
   });
 
+  // Whether no repository shows only because the app's roots are still looked through.
+  public static readonly isLooking: Signal<boolean> = computed(() => Object.isNull(GitFolder.folder()) && GitFolder.roots()?.isLooking() === true);
+
   public static readonly isOverridden: Signal<boolean> = computed(() => !Object.isUndefined(GitFolder.active()) || !Object.isNull(GitFolder.shown()));
 
   public static readonly isOpening: Signal<boolean> = computed(() => GitFolder.opening() && Object.isUndefined(GitFolder.active()));
@@ -164,12 +167,13 @@ export class GitFolder {
     return new GitFolderRead(folder, null);
   }
 
-  // While the app's roots are still looked through, a kept repository on the way of one of them stays, so going back to a page doesn't empty the view.
+  // While the app's roots are still looked through, a kept repository stays only when it is what they will give, so going back to its page doesn't empty the view
+  // and nothing is written to a repository they may not hold.
   private static heldIn(provider: IGitFolderProvider | null, kept: string | null): string | null {
     if (!(provider instanceof GitFolderRoots) || !provider.hasRoots() || Object.isNull(kept))
       return kept;
 
-    return provider.folder() ?? (provider.mayHold(kept) ? kept : null);
+    return provider.folder() ?? (provider.willGive(kept) ? kept : null);
   }
 
   private static answerOf(provider: IGitFolderProvider | null): GitAppFolder {

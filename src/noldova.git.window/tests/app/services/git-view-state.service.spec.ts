@@ -16,7 +16,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
   ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
-  GitRemote, GitStatus, LineKind, OperationKind, RemoteTransport, SigningFormat, StatusEntry, StatusUpstream, UndoMode
+  GitRemote, GitRepositoryScan, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -749,6 +749,43 @@ describe("GitViewStateService", () => {
     expect(asked).toEqual(["project", "project"]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")).toEqual([["git.createBranch", expect.objectContaining({ folder, name: "topic", basedOn: "f1" })]]);
   });
+
+  it.each([["in the history's repository", "/work/parent/child"], ["around it", "/work"]])(
+    "writes nothing, and shows that it reads, while the root of the page in front is looked through, which is a folder %s", async (_name, root) => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const held: GitHeldRequests = new GitHeldRequests(context, ["git.scanRepositories"], {
+        ...GitFixtures.watching, "git.stage": null, "git.commit": null,
+        "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Modified)]).toJson()
+      });
+      const roots: WritableSignal<readonly string[]> = signal([]);
+      const isHistoryInFront: WritableSignal<boolean> = signal(true);
+      onTestFinished(GitFolder.provideRoots(context, roots, signal(null)));
+      onTestFinished(GitFolder.follow(signal("/work/parent"), isHistoryInFront));
+      TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }] });
+      const state: GitViewStateService = TestBed.inject(GitViewStateService);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+      const before: string | null = state.folder();
+
+      isHistoryInFront.set(false);
+      roots.set([root]);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() !== GitViewPhase.Ready);
+      const meanwhile: readonly unknown[] = [state.folder(), state.phase(), state.canStageAll(), await state.stageAllAsync(), await state.commitAsync("Fix one")];
+      await held.answerAsync("git.scanRepositories", new GitRepositoryScan(ScanEnd.Complete, ["/work/parent/child"]).toJson());
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+      const found: string | null = state.folder();
+      roots.set(["/work/next"]);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Loading);
+      roots.set([]);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NoFolder);
+
+      expect([before, meanwhile, found]).toEqual(["/work/parent", [null, GitViewPhase.Loading, false, false, false], "/work/parent/child"]);
+      expect(methods(context).filter(t => ["git.stage", "git.commit"].includes(String(t)))).toEqual([]);
+    });
 
   it("names the repository of a write that still runs when another write is tried in the one shown", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();

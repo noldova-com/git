@@ -25,7 +25,6 @@ export class GitFolderRoots implements IGitFolderProvider {
   private readonly chosen: WritableSignal<string | null>;
   private readonly client: GitRuntimeClient;
   private readonly found: Map<string, readonly string[]> = new Map();
-  private readonly dropped: Set<string> = new Set();
   private readonly waiting: string[] = [];
   private readonly scanning: Set<string> = new Set();
   private readonly answered: WritableSignal<number> = signal(0);
@@ -58,11 +57,27 @@ export class GitFolderRoots implements IGitFolderProvider {
     return this.roots().length > 0;
   }
 
-  // Whether a root may give the repository once it is looked through: one of the two is in the other.
-  public mayHold(repository: string): boolean {
+  public isLooking(): boolean {
+    return !this.settled();
+  }
+
+  // While no repository shows yet, whether the root that is waited for is that repository itself, so what the roots will give is already certain.
+  public willGive(repository: string): boolean {
+    const next: string | undefined = this.pending()[0];
+    return !Object.isUndefined(next) && GitFolderKeys.exact.isSame(next, repository) && !this.awaits(this.chosen());
+  }
+
+  private pending(): readonly string[] {
+    this.answered();
+    return this.roots().filter(t => !this.found.has(t));
+  }
+
+  // Whether a root still to be looked through may list the repository: one of the two is in the other.
+  private awaits(repository: string | null): boolean {
+    if (Object.isNull(repository))
+      return false;
     const key: string = GitFolderKeys.ofWindow.keyOf(repository);
-    return this.roots().map(t => GitFolderKeys.ofWindow.keyOf(t))
-      .some(t => t === key || t.startsWith(`${key}${Resources.slash}`) || key.startsWith(`${t}${Resources.slash}`));
+    return this.pending().map(t => GitFolderKeys.ofWindow.keyOf(t)).some(t => t.startsWith(`${key}${Resources.slash}`) || key.startsWith(`${t}${Resources.slash}`));
   }
 
   public choose(folder: string): void {
@@ -78,8 +93,11 @@ export class GitFolderRoots implements IGitFolderProvider {
   }
 
   private folderOf(repositories: readonly string[], chosen: string | null): string | null {
-    if (!Object.isNull(chosen) && (repositories.includes(chosen) || (!this.settled() && !this.dropped.has(chosen))))
+    if (!Object.isNull(chosen) && (repositories.includes(chosen) || this.pending().some(t => GitFolderKeys.exact.isSame(t, chosen))))
       return chosen;
+    // Another repository isn't shown meanwhile, so what the person does never goes to one that isn't theirs once every root is looked through.
+    if (this.awaits(chosen))
+      return null;
     for (const root of this.roots()) {
       const found: readonly string[] | undefined = this.found.get(root);
       if (Object.isUndefined(found))
@@ -95,13 +113,8 @@ export class GitFolderRoots implements IGitFolderProvider {
     if (this.isStopped)
       return;
     this.wanted = new Set(roots);
-    for (const [root, repositories] of [...this.found]) {
-      if (this.wanted.has(root))
-        continue;
+    for (const root of [...this.found.keys()].filter(t => !this.wanted.has(t)))
       this.found.delete(root);
-      for (const repository of repositories)
-        this.dropped.add(repository);
-    }
     for (const root of this.wanted) {
       if (!this.found.has(root) && !this.scanning.has(root) && !this.waiting.includes(root))
         this.waiting.push(root);
@@ -121,8 +134,6 @@ export class GitFolderRoots implements IGitFolderProvider {
         return;
       if (this.wanted.has(root)) {
         this.found.set(root, found);
-        for (const repository of found)
-          this.dropped.delete(repository);
         this.answered.update(t => t + 1);
       }
     }
