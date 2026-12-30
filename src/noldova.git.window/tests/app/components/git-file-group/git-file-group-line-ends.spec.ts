@@ -32,6 +32,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
 
   it("marks a row whose only change is its line endings, byte order mark or executable bit in the place of its counts", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...five.slice(0, 1), ...others.slice(0, 2), mark, run]).toJson() });
+    await view.clickAsync(".more");
 
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".path, .counts")].map(u => u.textContent).join(" "))).toEqual([
       "staged.ts line endings", "a.ts line endings", "besides.ts +1\u22121", "mark.ts byte order mark", "run.sh executable bit"
