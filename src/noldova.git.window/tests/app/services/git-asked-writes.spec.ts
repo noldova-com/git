@@ -13,8 +13,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
-  FileState, GitCommit, GitFileTexts, GitFolderParams, GitGraph, GitGraphCommit, GitJournal, GitPrediction, GitRef, GitRepositoryItems, type GitStatus, GitStatusParams, GitWorktrees,
-  PredictionOutcome, RefKind, StatusUpstream
+  FailureCode, FileState, GitCommit, GitFileTexts, GitFolderParams, GitGraph, GitGraphCommit, GitJournal, GitPrediction, GitRef, GitRepositoryItems, type GitStatus, GitStatusParams,
+  GitWorktrees, PredictionOutcome, RefKind, StatusUpstream
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished } from "vitest";
 
@@ -37,6 +37,8 @@ class TwoRepositories {
   public release: () => void = () => undefined;
   private readonly active: WritableSignal<boolean> = signal(true);
   private readonly holdsJournal: boolean;
+  private holdsStatus: boolean = false;
+  public isStatusHeld: boolean = false;
 
   public constructor(holdsJournal: boolean) {
     this.holdsJournal = holdsJournal;
@@ -51,8 +53,19 @@ class TwoRepositories {
     };
     GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }]);
     this.context.answer("requestAsync", async (method: string, params: unknown): Promise<JsonValue> => {
-      if (method === "git.status")
-        return this.statusOf(GitStatusParams.fromJson(params).folder).toJson();
+      if (method === "git.discard" && this.refuses) {
+        this.refuses = false;
+        this.holdsStatus = true;
+        throw GitFixtures.failure(FailureCode.Stale);
+      }
+      if (method === "git.status") {
+        const { folder }: GitStatusParams = GitStatusParams.fromJson(params);
+        if (this.holdsStatus && folder === TwoRepositories.first) {
+          this.isStatusHeld = true;
+          await new Promise<void>(resolve => this.release = resolve);
+        }
+        return this.statusOf(folder).toJson();
+      }
       if (method === "git.journal" && this.holdsJournal && GitFolderParams.fromJson(params).folder === TwoRepositories.first)
         await new Promise<void>(resolve => this.release = resolve);
       return GitFixtures.answerFor(answers, method);
@@ -60,6 +73,8 @@ class TwoRepositories {
   }
 
   public clean: boolean = false;
+  // Refuses the next discard as stale, and holds the read of the first repository's status after it.
+  public refuses: boolean = false;
 
   public statusOf(folder: string): GitStatus {
     const entries = ["src/a.ts", "src/b.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
@@ -194,6 +209,22 @@ describe("Git actions that ask before they write", () => {
     await Wait.drainedAsync();
 
     expect([repositories.writes(), repositories.notices()]).toEqual([writes, notices]);
+  });
+
+  it.each(discards)("ask nothing again once the view left the repository during the read after a refusal as stale: %s", async (_name, ask) => {
+    const repositories: TwoRepositories = new TwoRepositories(false);
+    await ask(repositories);
+    await Wait.until(() => !Object.isNull(document.querySelector("nol-git-discard-dialog")));
+    repositories.refuses = true;
+    await pressAsync("nol-git-discard-dialog .discard");
+    await Wait.until(() => repositories.isStatusHeld);
+
+    await repositories.leaveAsync();
+    repositories.release();
+    await Wait.until(() => repositories.notices().length > 0 || !Object.isNull(document.querySelector("nol-git-discard-dialog")));
+
+    expect([document.querySelector("nol-git-discard-dialog"), repositories.writes(), repositories.notices()])
+      .toEqual([null, [["git.discard", expect.objectContaining({ folder: first, basedOn })]], left]);
   });
 
   it.each(discards)("ask nothing once the view left the repository during the read before the question: %s", async (_name, ask) => {

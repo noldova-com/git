@@ -323,6 +323,7 @@ Commit and push ends in the repository it began in, also when the view goes to a
 It reads where the push will go before it commits, and the push carries that, so a push address changed while the commit ran gets nothing and a notification says so; a destination that can't be read holds back the push, never the commit.
 The view stays busy until the push ends, also when it goes to another repository and back.
 An action that asks or reads before it writes takes its repository and that one's status together as the person asks for it, as a `GitWriteTarget`, whose `askAsync` hands both to the ask and to the write: Discard of a file, a folder or everything, also from a file's diff, New branch in the Git view, in a history and on the repository page, Switch and merge, and Force push.
+A discard refused as stale asks again only in the repository it was asked for in: the check for that repository, the rows and the new target are read at one moment, after the status read that follows the refusal, and a warning ends it once the view shows another one.
 Once the view shows another repository, New branch still ends in the one its dialog named, while Discard and Force push write nothing and say so.
 New branch takes a newer status of that repository while its branch and last commit are the same, since files that changed meanwhile don't matter to it.
 A write the runtime refuses as `Stale` says so once the view shows another repository; in the same one the lists read again show what moved.

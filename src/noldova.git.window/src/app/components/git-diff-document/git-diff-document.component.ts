@@ -433,10 +433,8 @@ export class GitDiffDocumentComponent {
   }
 
   private async discardFileAsync(target: GitDiffTarget): Promise<void> {
-    if (await this.state.hasLeftAsync(target.folder, Resources.discardLabel))
-      return;
     await GitDiscards.askAsync(this.state, this.dialogs, () => this.entryIs(() => true)
-      ? { paths: [target.path], path: target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0 } : null);
+      ? { paths: [target.path], path: target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0 } : null, target.folder);
   }
 
   // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
