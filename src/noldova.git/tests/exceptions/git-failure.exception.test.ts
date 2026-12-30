@@ -52,6 +52,7 @@ import { PullDetachedException } from "../../src/exceptions/pull-detached.except
 import { PullDivergedException } from "../../src/exceptions/pull-diverged.exception.ts";
 import { PullNoUpstreamException } from "../../src/exceptions/pull-no-upstream.exception.ts";
 import { PushBehindException } from "../../src/exceptions/push-behind.exception.ts";
+import { PushDestinationMovedException } from "../../src/exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../../src/exceptions/push-detached.exception.ts";
 import { PushNoRemoteException } from "../../src/exceptions/push-no-remote.exception.ts";
 import { PushRejectedException } from "../../src/exceptions/push-rejected.exception.ts";
@@ -116,6 +117,7 @@ describe("GitFailureException", () => {
       new PushBehindException(),
       new PushRejectedException(output),
       new NothingToPushException(),
+      new PushDestinationMovedException(),
       new PushDetachedException(),
       new PushNoRemoteException(),
       new UpstreamNotSetException(output),

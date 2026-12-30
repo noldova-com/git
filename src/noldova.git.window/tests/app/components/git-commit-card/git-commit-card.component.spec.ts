@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitOperation, type GitStatus, OperationKind, SigningFormat,
+  ConflictKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitOperation, GitRemote, type GitStatus, OperationKind, RemoteTransport, SigningFormat,
   StatusUpstream
 } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -54,6 +54,56 @@ describe("GitCommitCardComponent", () => {
     expect([before, blank, view.find<HTMLTextAreaElement>(".field").value]).toEqual([["Message", "Commit 2 files", true], true, ""]);
     expect(view.requested("git.commit")).toEqual([{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }]);
     expect(view.all(".hint")).toHaveLength(0);
+  });
+
+  it("names the repository a commit goes to, for the eye and on both buttons, once the view knows another one, with the folder above it for two of one name", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
+    });
+    const named = (): readonly unknown[] => [view.texts("nol-git-commit-card .repository"), [".commit", ".commit-push"].map(t => {
+      const id: string | null = view.find(t).getAttribute("aria-describedby");
+      return Object.isNull(id) ? null : document.getElementById(id)?.textContent?.trim() ?? "missing";
+    })];
+    document.body.append(view.element);
+    const alone: readonly unknown[] = named();
+    view.folder.set("/work/site");
+    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commit to site"));
+    const other: readonly unknown[] = named();
+    view.folder.set("/home/site");
+    await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes("Commit to home/site"));
+
+    expect([alone, other, named()]).toEqual([[[], [null, null]], [["Commit to site"], ["Commit to site", "Commit to site"]],
+      [["Commit to home/site"], ["Commit to home/site", "Commit to home/site"]]]);
+  });
+
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("shows the repository's name as the message's heading, a long one cut short, and moves nothing as it comes and goes, in %s mode at the %s width", async (mode, size, width) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    onTestFinished(() => AppearanceFixture.reset());
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
+    });
+    document.body.append(view.element);
+    view.element.style.width = width;
+    const card = "nol-git-commit-card";
+    const boxOf = (selector: string): DOMRect => view.find(`${card} ${selector}`).getBoundingClientRect();
+    const places = (): readonly unknown[] => [".heading", ".field", ".amend-row", ".actions", ".commit", ".commit-push"].map(t => {
+      const box: DOMRect = boxOf(t);
+      return [t, box.left, box.top, box.width, box.height];
+    });
+    const alone: readonly unknown[] = places();
+    const label: number = boxOf(".heading-text").height;
+    const long = "a-repository-whose-name-runs-on-well-past-the-width-of-the-whole-view";
+    const drawn: unknown[] = [];
+    for (const name of ["site", long]) {
+      view.folder.set(`/work/${name}`);
+      await view.untilAsync(() => view.texts(`${card} .repository`).includes(`Commit to ${name}`));
+      const line: DOMRect = boxOf(".repository");
+      drawn.push([places(), view.rem(line.left - boxOf(".field").left), view.rem(line.right - boxOf(".field").right), line.height,
+        view.find(`${card} .repository`).scrollWidth > view.find(`${card} .repository`).clientWidth]);
+    }
+    await page.screenshot({ element: view.find(card), path: `../../../../../../_build/window/screenshots/git-commit-card-repository-${size}-${mode}.png` });
+
+    expect(drawn).toEqual([[alone, 0, 0, label, false], [alone, 0, 0, label, true]]);
   });
 
   it("amends the last commit with its whole message in the field, needing nothing staged, then turns amending off", async () => {
@@ -187,11 +237,12 @@ describe("GitCommitCardComponent", () => {
   it("commits and then pushes on Commit and push", async () => {
     const staged = [GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)];
     const head = "89abcdef0123456789abcdef0123456789abcdef";
-    let status = GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false));
+    const remote: GitRemote = new GitRemote("origin", "example.com", "team/project", RemoteTransport.Https);
+    let status = GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false), { remote });
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.push": null, "git.status": () => status.toJson(),
       "git.commit": () => {
-        status = GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false), { head, fingerprint: "f2" });
+        status = GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false), { head, fingerprint: "f2", remote });
         return head;
       }
     });
@@ -203,7 +254,7 @@ describe("GitCommitCardComponent", () => {
     await view.fixture.whenStable();
 
     expect([view.requested("git.commit"), view.requested("git.push")]).toEqual([
-      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f2" }]
+      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f2", destination: "to" }]
     ]);
   });
 

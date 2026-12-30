@@ -16,9 +16,9 @@ import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderAc
   SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
-import { GitDiscardOutcome } from "../../enums/git-discard-outcome.ts";
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitFileTone } from "../../enums/git-file-tone.ts";
+import type { IGitDiscardAsk } from "../../interfaces/i-git-discard-ask.ts";
 import { GitCodeSpan } from "../../models/git-code-span.ts";
 import { GitDiffRow } from "../../models/git-diff-row.ts";
 import type { GitFileItem } from "../../models/git-file-item.ts";
@@ -28,9 +28,9 @@ import type { GitFileRow } from "../../models/git-file-row.ts";
 import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
-import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
 import { FocusKeeper } from "../../services/focus-keeper.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
+import { GitDiscards } from "../../services/git-discards.ts";
 import { GitFileTree } from "../../services/git-file-tree.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
@@ -38,15 +38,6 @@ import { GitRowSize } from "../../services/git-row-size.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
-
-// What the discard dialog names: the path, or every change with how many of its files are new.
-interface IDiscardAsk {
-  readonly path: string;
-  readonly untracked: boolean;
-  readonly files: number | null;
-  readonly everything: boolean;
-  readonly newFiles: number;
-}
 
 @Component({
   selector: "nol-git-file-group",
@@ -227,14 +218,9 @@ export class GitFileGroupComponent {
 
   // Asks before discarding every change, also those a long list doesn't show, naming how many files it changes and how many new ones it deletes.
   // Submodules are left out, as the runtime leaves them, and the discard is based on the status the dialog counted from, so one that moved is asked again.
-  protected async discardAllAsync(): Promise<void> {
-    const rows: readonly GitFileRow[] = this.currentRows().filter(t => !t.isSubmodule);
-    const basedOn: string | null = this.state.shownFingerprint();
-    await this.askAsync({ path: "", untracked: false, files: rows.length, everything: true, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length },
-      async () => {
-        if (await this.state.discardAllAsync(basedOn) === GitDiscardOutcome.Moved && this.currentRows().some(t => !t.isSubmodule))
-          await this.discardAllAsync();
-      });
+  protected discardAllAsync(): Promise<void> {
+    return this.askDiscardAsync(() => this.currentRows().filter(t => !t.isSubmodule),
+      rows => ({ paths: null, path: "", untracked: false, files: rows.length, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length }));
   }
 
   protected move(row: GitFileRow): void {
@@ -246,39 +232,24 @@ export class GitFileGroupComponent {
     void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAsync(paths) : this.state.stageAsync(paths));
   }
 
-  protected async discardAsync(row: GitFileRow): Promise<void> {
-    await this.askDiscardAsync(row.path, [row], null);
+  protected discardAsync(row: GitFileRow): Promise<void> {
+    return this.askDiscardAsync(() => this.currentRows().filter(t => t.path === row.path), rows => GitFileGroupComponent.askOf(row.path, rows, null));
   }
 
   // A folder's discard counts and resolves like Discard all: without submodules, and based on the status the dialog counted from.
-  protected async discardFolderAsync(folder: string): Promise<void> {
-    const rows: readonly GitFileRow[] = this.discardableUnder(folder);
-    const basedOn: string | null = this.state.shownFingerprint();
-    await this.askDiscardAsync(folder, rows, rows.length, async () => {
-      if (await this.state.discardAsync(rows.map(t => t.path), basedOn) === GitDiscardOutcome.Moved && this.discardableUnder(folder).length > 0)
-        await this.discardFolderAsync(folder);
+  protected discardFolderAsync(folder: string): Promise<void> {
+    return this.askDiscardAsync(() => this.discardableUnder(folder), rows => GitFileGroupComponent.askOf(folder, rows, rows.length));
+  }
+
+  private askDiscardAsync(find: () => readonly GitFileRow[], ask: (rows: readonly GitFileRow[]) => IGitDiscardAsk): Promise<void> {
+    return GitDiscards.askAsync(this.state, this.dialogs, () => {
+      const rows: readonly GitFileRow[] = find();
+      return rows.length === 0 ? null : ask(rows);
     });
   }
 
-  private async askDiscardAsync(path: string, rows: readonly GitFileRow[], files: number | null,
-    discard: () => Promise<unknown> = () => this.state.discardAsync(rows.map(t => t.path))): Promise<void> {
-    await this.askAsync({ path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, everything: false, newFiles: 0 }, discard);
-  }
-
-  private async askAsync(ask: IDiscardAsk, discard: () => Promise<unknown>): Promise<void> {
-    const undoable: boolean = await this.state.canUndoDiscardAsync();
-    const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("path", ask.path);
-    dialog.componentRef?.setInput("untracked", ask.untracked);
-    dialog.componentRef?.setInput("undoable", undoable);
-    dialog.componentRef?.setInput("files", ask.files);
-    dialog.componentRef?.setInput("everything", ask.everything);
-    dialog.componentRef?.setInput("newFiles", ask.newFiles);
-    dialog.componentInstance?.answered.subscribe(isDiscarded => {
-      dialog.close();
-      if (isDiscarded)
-        void discard();
-    });
+  private static askOf(path: string, rows: readonly GitFileRow[], files: number | null): IGitDiscardAsk {
+    return { paths: rows.map(t => t.path), path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, newFiles: 0 };
   }
 
   // The group's rows as the status reads now: a dialog asks again right after a read, before the group's input catches up.

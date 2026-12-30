@@ -36,6 +36,7 @@ import { GitViewing } from "../../services/git-viewing.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { Resources } from "../../../resources.ts";
 import { GitTrackCounts } from "../../models/git-track-counts.ts";
+import { GitWriteTarget } from "../../models/git-write-target.ts";
 
 @Component({
   selector: "nol-git-repository",
@@ -242,9 +243,10 @@ export class GitRepositoryComponent {
   }
 
   protected async newBranchAsync(folder: string, status: GitStatus): Promise<void> {
-    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(folder));
-    if (!Object.isNull(name))
-      await this.writeAsync(folder, Resources.createBranchTitle, () => this.client.createBranchAsync(folder, name, status.fingerprint));
+    await new GitWriteTarget(folder, status).askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) => {
+      const { folder: at, basedOn }: GitWriteTarget = asked.renewed(GitWriteTarget.of(this.folder(), this.status()));
+      return this.writeAsync(at, Resources.createBranchTitle, () => this.client.createBranchAsync(at, name, basedOn));
+    });
   }
 
   protected fetchAll(folder: string, status: GitStatus): void {

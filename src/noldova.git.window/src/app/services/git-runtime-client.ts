@@ -68,6 +68,8 @@ import {
   GitRebasePlan,
   GitRebasePlanParams,
   type RebaseStep,
+  GitPushDestination,
+  GitPushDestinationParams,
   GitPushParams,
   GitResolveParams,
   GitSaveFileParams,
@@ -217,6 +219,11 @@ export class GitRuntimeClient {
     return GitHooks.fromJson(await this.context.requestAsync(GitNames.pullHooksMethod, new GitFolderParams(folder).toJson()));
   }
 
+  // Reads a mark of where a push to the remote goes now, which a later push then refuses to differ from.
+  public async pushDestinationAsync(folder: string, remote: string): Promise<GitPushDestination> {
+    return GitPushDestination.fromJson(await this.context.requestAsync(GitNames.pushDestinationMethod, new GitPushDestinationParams(folder, remote).toJson()));
+  }
+
   // Reads the diff of every changed file, or of the one file at the path.
   public async diffAsync(folder: string, scope: DiffScope, path: string | null = null, originalPath: string | null = null): Promise<GitDiff> {
     return GitDiff.fromJson(await this.context.requestAsync(GitNames.diffMethod, new GitDiffParams(folder, scope, path, undefined, originalPath).toJson()));
@@ -320,8 +327,8 @@ export class GitRuntimeClient {
     return Object.isString(result) ? result : null;
   }
 
-  public async pushAsync(folder: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn).toJson());
+  public async pushAsync(folder: string, basedOn: string, destination: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn, undefined, destination).toJson());
   }
 
   public async undoCommitAsync(folder: string, basedOn: string): Promise<void> {

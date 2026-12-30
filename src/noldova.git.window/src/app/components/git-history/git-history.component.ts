@@ -48,6 +48,7 @@ import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
 import type { GitGraphLine } from "../../models/git-graph-line.ts";
+import { GitWriteTarget } from "../../models/git-write-target.ts";
 import type { GitHistoryRow } from "../../models/git-history-row.ts";
 import type { GitRefChip } from "../../models/git-ref-chip.ts";
 import { GitActionNotices } from "../../services/git-action-notices.ts";
@@ -398,16 +399,21 @@ export class GitHistoryComponent {
       void this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target)).catch((error: unknown) => this.report(error));
       return;
     }
+    void this.target()?.askAsync(() => this.confirmSwitchMergeAsync(drop), target => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
+      await this.client.switchBranchAsync(folder, drop.target, basedOn);
+      const switched: GitStatus = await this.client.statusAsync(folder);
+      await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
+    }, target));
+  }
+
+  private confirmSwitchMergeAsync(drop: GitBranchDrop): Promise<true | null> {
     const dialog = this.dialogs.open(GitSwitchMergeDialogComponent, ".cancel");
     dialog.componentRef?.setInput("drop", drop);
-    dialog.componentInstance?.answered.subscribe(isAccepted => {
-      dialog.close();
-      if (isAccepted)
-        void this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
-          await this.client.switchBranchAsync(folder, drop.target, basedOn);
-          const switched: GitStatus = await this.client.statusAsync(folder);
-          await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
-        });
+    return new Promise(resolve => {
+      dialog.componentInstance?.answered.subscribe(isAccepted => {
+        dialog.close();
+        resolve(isAccepted ? true : null);
+      });
     });
   }
 
@@ -598,19 +604,23 @@ export class GitHistoryComponent {
   }
 
   private async newBranchAsync(): Promise<void> {
-    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(this.instance()));
-    if (!Object.isNull(name))
-      await this.writeAsync(Resources.historyActionLabels[GitHistoryAction.Branch], (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn));
+    await this.target()?.askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) =>
+      this.writeAsync(Resources.historyActionLabels[GitHistoryAction.Branch], (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn),
+        asked.renewed(this.target())));
+  }
+
+  private target(): GitWriteTarget | null {
+    return GitWriteTarget.of(this.instance(), this.writable());
   }
 
   // Runs an action, and posts what refused or failed it as an error notification titled by the action.
-  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>): Promise<void> {
-    const status: GitStatus | null = this.writable();
-    if (Object.isNull(status))
+  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>,
+    target: GitWriteTarget | null = this.target()): Promise<void> {
+    if (Object.isNull(target) || this.busy())
       return;
     this.busy.set(true);
     try {
-      await write(this.instance(), status.fingerprint);
+      await write(target.folder, target.basedOn);
     }
     catch (error) {
       this.report(error);
