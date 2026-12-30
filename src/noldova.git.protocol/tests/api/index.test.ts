@@ -127,6 +127,7 @@ describe("The protocol package's API", () => {
       "GitWorktree",
       "GitWorktrees",
       "LineCounts",
+      "LineEndChange",
       "LineKind",
       "OperationKind",
       "PredictionAction",

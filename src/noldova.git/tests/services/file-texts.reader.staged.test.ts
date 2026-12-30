@@ -47,6 +47,58 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     await cleanUps.runAsync();
   });
 
+  test("says how the line ends and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
+    await repository.runGitAsync(["config", "core.autocrlf", "false"]);
+    const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
+    const returns = lines.replaceAll("\n", "\r\n");
+    const readAsync = async (staged: boolean, original: string | null = null, file: string = "c.txt"): Promise<unknown> => {
+      const { lineEnds, byteOrderMark } = await reading.describeAsync(file, staged, original);
+      return [lineEnds ?? null, byteOrderMark ?? null];
+    };
+    await repository.writeAsync("c.txt", lines);
+    await repository.runGitAsync(["add", "c.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Lines"]);
+    await repository.writeAsync("c.txt", returns);
+    const changed = await readAsync(false);
+    await repository.runGitAsync(["add", "c.txt"]);
+    const staged = await readAsync(true);
+    await repository.writeAsync("c.txt", `\ufeff${lines.replace("line 7", "line seven")}`);
+    const back = await readAsync(false);
+    await repository.writeAsync("c.txt", returns.replace("line 7", "line seven"));
+    const same = await readAsync(false);
+    await repository.runGitAsync(["mv", "c.txt", "d.txt"]);
+    const renamed = await readAsync(true, "c.txt", "d.txt");
+    await repository.writeAsync("n.txt", "\ufeffnew\r\n");
+    const added = await readAsync(false, null, "n.txt");
+
+    assert.deepEqual([changed, staged, back, same, renamed, added], [["ToCrLf", null], ["ToCrLf", null], ["ToLf", true], [null, null], ["ToCrLf", null], [null, null]]);
+  });
+
+  test("says a removed mark, and nothing for line ends that git itself converts", async () => {
+    await repository.runGitAsync(["config", "core.autocrlf", "false"]);
+    await repository.writeAsync("c.txt", "\ufeffone\n");
+    await repository.runGitAsync(["add", "c.txt"]);
+    await repository.writeAsync("c.txt", "one\n");
+    const removed = await reading.describeAsync("c.txt", false);
+    await repository.runGitAsync(["config", "core.autocrlf", "true"]);
+    await repository.writeAsync("a.txt", "a\r\nb\r\n");
+    const converted = await reading.describeAsync("a.txt", false);
+
+    assert.deepEqual([removed["byteOrderMark"], converted], [false, { path: "a.txt", original: "a\n", modified: "a\r\nb\r\n", binary: false, missing: false }]);
+  });
+
+  test("fails when git can't compare the line ends, and says nothing for a file its diff leaves out", async () => {
+    await repository.runGitAsync(["config", "core.autocrlf", "false"]);
+    await repository.writeAsync("a.txt", "a\r\n");
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    scripted.failing = "--unified=0";
+    await assert.rejects(reading.describeAsync("a.txt", false, null, new FileTextsReader(scripted, AppDatabases.none)), GitFailedException);
+    scripted.failing = null;
+    scripted.answering = ["--unified=0", ""];
+
+    assert.equal((await reading.describeAsync("a.txt", false, null, new FileTextsReader(scripted, AppDatabases.none)))["lineEnds"], undefined);
+  });
+
   test("leaves out a leading byte order mark on each side and keeps carriage returns", async () => {
     await repository.writeAsync("a.txt", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("one\r\ntwo\r\n")]));
     await repository.runGitAsync(["add", "a.txt"]);

@@ -43,6 +43,13 @@ describe("StatusEntry", () => {
     assert.deepEqual(roundTrip(entry), entry);
   });
 
+  it("keeps whether each side became executable or stopped being so, only when it did, and reads back the same", () => {
+    const entry = new StatusEntry("a.sh", undefined, null, undefined, FileState.Modified, FileState.Modified, null, null, null, null, undefined, true, false);
+
+    assert.deepEqual([entry.toJson()["indexExecutable"], entry.toJson()["worktreeExecutable"]], [true, false]);
+    assert.deepEqual(roundTrip(entry), entry);
+  });
+
   it("a rename keeps its original path, and each path keeps its bytes when it isn't valid UTF-8", () => {
     const entry = new StatusEntry("b�.txt", "Yv8udHh0", "a�.txt", "Yf8udHh0", FileState.Renamed, FileState.Unmodified, null, null, null, null);
 

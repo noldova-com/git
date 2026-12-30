@@ -57,6 +57,16 @@ describe("GitStatusMoves", () => {
     expect([staged.fingerprint, staged.branch]).toEqual(["f7", "work"]);
   });
 
+  it("moves how a file's executable bit changed with the change", () => {
+    const run = (index: FileState, worktree: FileState): GitStatus => GitFixtures.status([new StatusEntry("run.sh", undefined, null, undefined, index, worktree, null, null,
+      counts, counts, undefined, index === FileState.Modified ? true : null, worktree === FileState.Modified ? true : null)]);
+    const bitsOf = (status: GitStatus): readonly unknown[] => status.entries.map(t => [t.indexExecutable, t.worktreeExecutable]);
+
+    expect(bitsOf(GitStatusMoves.staged(run(FileState.Unmodified, FileState.Modified), ["run.sh"]))).toEqual([[true, null]]);
+    expect(bitsOf(GitStatusMoves.unstaged(run(FileState.Modified, FileState.Unmodified), ["run.sh"]))).toEqual([[null, true]]);
+    expect(bitsOf(GitStatusMoves.staged(run(FileState.Modified, FileState.Modified), ["run.sh"]))).toEqual([[null, null]]);
+  });
+
   it("unstages each picked change back to the worktree, and leaves the rest as they are", () => {
     const status: GitStatus = GitFixtures.status([
       entry("added.ts", FileState.Added, FileState.Unmodified),

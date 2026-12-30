@@ -76,6 +76,14 @@ describe("StatusParser", () => {
     });
   });
 
+  test("says which side made a file executable or stopped it being so, and nothing for a mode that stayed or a file that is new, gone or a link", () => {
+    const modes = [["100644 100755 100755", true, null], ["100755 100755 100644", null, false], ["100755 100644 100755", false, true], ["100644 100644 100644", null, null],
+      ["000000 100755 100755", null, null], ["100755 000000 000000", null, null], ["100755 120000 120000", null, null]] as const;
+    const { entries } = StatusParser.parse(output(...modes.map(([mode], index) => `1 MM N... ${mode} ${ID} ${ID} ${index}.sh`)), false);
+
+    assert.deepEqual(entries.map(t => [t.indexExecutable, t.worktreeExecutable]), modes.map(([, index, worktree]) => [index, worktree]));
+  });
+
   test("names every kind of conflict", () => {
     const kinds = [["DD", ConflictKind.BothDeleted], ["AU", ConflictKind.AddedByUs], ["UD", ConflictKind.DeletedByThem], ["UA", ConflictKind.AddedByThem],
       ["DU", ConflictKind.DeletedByUs], ["AA", ConflictKind.BothAdded], ["UU", ConflictKind.BothModified]] as const;

@@ -14,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, t
 
 import { FailureCode, FileState, GitCode, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
+import { ContentMissingException } from "../../src/exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
@@ -80,6 +81,113 @@ describe("LineCountsReader", () => {
     ], []);
 
     assert.deepEqual(counts(entries), [[null, { added: 2, removed: 1 }], [null, null], [{ added: 0, removed: 0 }, null]]);
+  });
+
+  describe("line ends and the byte order mark", () => {
+    const mark = "\ufeff";
+    const files: readonly (readonly [string, string, string, unknown])[] = [
+      ["to-crlf.txt", "a\nb\n", "a\r\nb\r\n", { added: 0, removed: 0, lineEnds: true }],
+      ["to-lf.txt", "a\r\nb\r\n", "a\nb\n", { added: 0, removed: 0, lineEnds: true }],
+      ["mixed.txt", "a\r\nb\nc\n", "a\nb\r\nc\n", { added: 0, removed: 0, lineEnds: true }],
+      ["besides.txt", "a\nb\nc\n", "a\r\nB\r\nc\r\nd\r\n", { added: 2, removed: 1, lineEnds: true }],
+      ["one-line.txt", "a\nb\nc\n", "a\r\nB\r\nc\r\n", { added: 1, removed: 1, lineEnds: true }],
+      ["mark.txt", "a\nb\n", `${mark}a\nb\n`, { added: 0, removed: 0, byteOrderMark: true }],
+      ["no-mark.txt", `${mark}a\nb\n`, "a\nb\n", { added: 0, removed: 0, byteOrderMark: true }],
+      ["both.txt", "a\nb\n", `${mark}a\r\nb\r\n`, { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["mark-besides.txt", "a\nb\n", `${mark}A\nb\n`, { added: 1, removed: 1 }],
+      ["real.txt", "a\nb\n", "a\nB\n", { added: 1, removed: 1 }],
+      ["more.txt", "a\n", "a\nb\n", { added: 1, removed: 0 }]
+    ];
+
+    test("counts no line that differs only in its line end, nor a byte order mark's when it's all that changed, and says so, in the worktree and in the index", async () => {
+      await repository.runGitAsync(["config", "core.autocrlf", "false"]);
+      for (const [file, before] of files)
+        await repository.writeAsync(file, before);
+      await repository.runGitAsync(["add", "."]);
+      await repository.runGitAsync(["commit", "--quiet", "-m", "Before"]);
+      for (const [file, , after] of files)
+        await repository.writeAsync(file, after);
+      const changed = await reader.countAsync(folders(), files.map(t => entry(t[0], FileState.Unmodified, FileState.Modified)), []);
+      await repository.runGitAsync(["add", "."]);
+      const staged = await reader.countAsync(folders(), files.map(t => entry(t[0], FileState.Modified, FileState.Unmodified)), []);
+
+      assert.deepEqual(changed.map(t => [t.path, t.worktreeCounts?.toJson()]), files.map(t => [t[0], t[3]]));
+      assert.deepEqual(staged.map(t => [t.path, t.indexCounts?.toJson()]), files.map(t => [t[0], t[3]]));
+    });
+
+    test("counts a renamed file's line ends and mark against its old name", async () => {
+      const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
+      await repository.writeAsync("old.txt", lines);
+      await repository.runGitAsync(["add", "old.txt"]);
+      await repository.runGitAsync(["commit", "--quiet", "-m", "Before"]);
+      await repository.runGitAsync(["mv", "old.txt", "new.txt"]);
+      await repository.writeAsync("new.txt", `${mark}${lines}`);
+      await repository.runGitAsync(["add", "new.txt"]);
+
+      const entries = await reader.countAsync(folders(), [new StatusEntry("new.txt", undefined, "old.txt", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null)], []);
+
+      assert.deepEqual(counts(entries), [[{ added: 0, removed: 0, byteOrderMark: true }, null]]);
+    });
+
+    test("counts once more only when a file has both added and removed lines, and reads lines only of one with a single changed line", async () => {
+      const commands: string[] = [];
+      runner.starting = command => commands.push(command);
+      const runsFor = async (after: string): Promise<number> => {
+        commands.length = 0;
+        await repository.writeAsync("a.txt", after);
+        await reader.countAsync(folders(), [entry("a.txt", FileState.Unmodified, FileState.Modified)], []);
+        return commands.length;
+      };
+
+      assert.deepEqual([await runsFor("a\nb\n"), await runsFor("b\nc\n"), await runsFor("b\n")], [1, 2, 3]);
+    });
+
+    test("asks about single changed lines in groups short enough for a command line, up to 1,000 files, leaving out a path that isn't UTF-8", async () => {
+      const names = Array.from({ length: 1002 }, (_, index) => `${"n".repeat(100)}${index}.txt`);
+      runner.answering = ["--numstat", names.map(t => `1\t1\t${t}\0`).join("")];
+      const asked: string[] = [];
+      runner.starting = command => {
+        if (command.includes("--unified=0"))
+          asked.push(command);
+      };
+      const odd = new StatusEntry(names[0] ?? "", "bg==", null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
+      await reader.countAsync(folders(), [odd, ...names.slice(1).map(t => entry(t, FileState.Unmodified, FileState.Modified))], []);
+
+      assert.deepEqual(names.filter(t => asked.some(u => u.includes(t))), names.slice(1, 1001));
+      assert.ok(asked.length > 1 && asked.every(t => t.length < 10_000));
+    });
+
+    test("keeps git's own counts when the second count is cut or its contents are left out of the clone, and when the changed line can't be read", async () => {
+      const lost = new ContentMissingException({ text: "missing", source: UntrustedSource.Repository });
+      const readAsync = async (after: string): Promise<unknown> => {
+        await repository.writeAsync("a.txt", after);
+        return (await reader.countAsync(folders(), [entry("a.txt", FileState.Unmodified, FileState.Modified)], []))[0]?.worktreeCounts?.toJson();
+      };
+      const whole = { added: 1, removed: 1 };
+      runner.truncating = "--numstat -z --no-color --no-ext-diff --no-textconv --no-relative --ignore-submodules=none --no-renames --ignore-cr-at-eol";
+      assert.deepEqual(await readAsync("a\r\n"), whole);
+      runner.truncating = null;
+      runner.throwing = ["--ignore-cr-at-eol", lost];
+      assert.deepEqual(await readAsync("a\r\n"), whole);
+      runner.throwing = ["--unified=0", lost];
+      assert.deepEqual(await readAsync(`${mark}a\n`), whole);
+      runner.throwing = null;
+      runner.answering = ["--unified=0", ":100644 100644 0123456 0123456 M\0a.txt\0"];
+      assert.deepEqual(await readAsync(`${mark}a\n`), whole);
+      runner.answering = null;
+      assert.deepEqual(await readAsync(`${mark}a\n`), { added: 0, removed: 0, byteOrderMark: true });
+    });
+
+    test("fails when git fails to print the changed line, and passes on any other failure of reading it", async () => {
+      await repository.writeAsync("a.txt", "b\n");
+      const changed = [entry("a.txt", FileState.Unmodified, FileState.Modified)];
+      runner.failing = "--unified=0";
+      await assert.rejects(reader.countAsync(folders(), changed, []), (error: unknown) => error instanceof GitFailedException && error.output?.text === "scripted failure\n");
+      runner.failing = null;
+      const failure = new Error("broken");
+      runner.throwing = ["--unified=0", failure];
+      await assert.rejects(reader.countAsync(folders(), changed, []), failure);
+    });
   });
 
   test("reads a last record that ends without its NUL", async () => {
