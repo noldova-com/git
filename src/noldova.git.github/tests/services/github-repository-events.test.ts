@@ -1030,6 +1030,9 @@ describe("GitHubRepositoryEvents", () => {
     const named = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
     (await named.useKeptAsync(t => t === "git-github.accounts" ? lost : null)).useUser("github.com", "octocat/hello-world", "octocat");
     assert.deepEqual((await named.checkAsync(["2"])).writerIds, ["2"]);
+    const picked = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    await picked.useKeptAsync(t => t === "git-github.account2" ? lost : null, [1]);
+    assert.deepEqual((await picked.checkAsync(["2"])).writerIds, ["2"]);
   });
 
   it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {
