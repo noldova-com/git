@@ -4,6 +4,18 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.91
+
+- Discard of a file could change the same file of another repository, and New branch in the Git view could create its branch there, when the view changed to that repository while the question was open. Discard now changes nothing then and says so, and New branch creates the branch in the repository its dialog named (#1078).
+- In an app with several folders, the Git view now shows the repository of the page in front, also with another repository's history tab open behind it, so Stage all and Commit no longer go to that history's repository. While the app's folders are still searched and the result can change which repository shows, the view shows none (#1078).
+- With more than one repository, the commit card's heading names the one the commit goes to, such as "Commit to beta" (#1078).
+- Commit and push finishes in the repository it began in, also once the view shows another one, and pushes only to the address the remote had when it began. If that address changed or can't be read, the commit stays and a warning says that it isn't pushed (#1078).
+- A write that fails after the view left its repository now says so, in a notification that names the repository (#1078).
+- Two open history tabs whose folders have the same name add the name of a folder above it, such as "Git: shop (work)" and "Git: shop (home)" (#1070).
+- `@noldova/git.protocol` has the new method `git.pushDestination`, with `GitPushDestinationParams` and `GitPushDestination`, and `GitPushParams` takes an optional `destination`; a push whose address no longer matches it is refused as `Stale` (#1078).
+- The three modules need Noldova Desktop 0.0.99 or later instead of 0.0.97, and the packages take the `@noldova/desktop` packages from 0.0.99 (#1065, #1069).
+- The window parts use `@noldova/ui.components.angular` 0.0.144 and `@angular/cdk` 22.3.6 (#1067, #1076).
+
 ## 0.0.90
 
 - A repository's history tab is now named "Git: " and its folder's name, such as "Git: shop", and has Git's icon; a tab that the window restores after a restart gets both too (#1060).
