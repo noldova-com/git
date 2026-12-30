@@ -771,10 +771,16 @@ describe("GitHubRepositoryEvents", () => {
     rig.isMoved = true;
     rig.remaining = 50;
     rig.resetAt = Date.now() / 1000 + 30;
-    const [first, next, other] = await Promise.allSettled([rig.readAsync(RepositoryEventKind.IssueOpened, null), rig.readAsync(RepositoryEventKind.IssueOpened, start),
-      accounts.accountForAsync("github.com", "octocat/hello-world", signal)]);
+    const late = new LateAnswer("", 50, rig.resetAt);
+    rig.late = late;
+    rig.asked.length = 0;
+    const reads = [rig.readAsync(RepositoryEventKind.IssueOpened, null), rig.readAsync(RepositoryEventKind.IssueOpened, start)];
+    await vi.waitUntil(() => rig.asked.length > 0);
+    const joined = accounts.accountForAsync("github.com", "octocat/hello-world", signal);
+    late.release();
+    const [first, next, other] = await Promise.allSettled([...reads, joined]);
 
-    assert.ok(first.status === "rejected" && first.reason instanceof GitHubRateLimitedException && first.reason.until === rig.resetAt * 1000);
+    assert.ok(first?.status === "rejected" && first.reason instanceof GitHubRateLimitedException && first.reason.until === rig.resetAt * 1000);
     assert.deepEqual([next, other], [{ status: "fulfilled", value: kept(start) }, { status: "fulfilled", value: 2 }]);
   });
 
