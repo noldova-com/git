@@ -12,7 +12,6 @@ import type { DialogService } from "@noldova/ui.components.angular";
 import { GitDiscardDialogComponent } from "../components/git-discard-dialog/git-discard-dialog.component.ts";
 import { GitDiscardOutcome } from "../enums/git-discard-outcome.ts";
 import type { IGitDiscardAsk } from "../interfaces/i-git-discard-ask.ts";
-import type { GitWriteTarget } from "../models/git-write-target.ts";
 import { Resources } from "../../resources.ts";
 import type { GitViewStateService } from "./git-view-state.service.ts";
 
