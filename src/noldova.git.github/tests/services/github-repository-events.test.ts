@@ -88,7 +88,7 @@ class Rig {
   }
 
   // The real accounts, restored from kept sign-ins of which `failureOf` makes some unreadable.
-  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null): Promise<GitHubAccounts> {
+  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null, patience: number = 20): Promise<GitHubAccounts> {
     const github = new FakeGitHub();
     const secrets = new FakeModuleSecrets();
     const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ["git-github.account2", "hubot"]]);
@@ -107,7 +107,7 @@ class Rig {
     const accounts = new GitHubAccounts(new GitHubDeviceFlow(github.fetch, new GitHubAvatars(github.fetch, new FakeModuleLog())), secrets, new FakeAppWindows(),
       new FakeModuleLog(), this.api, () => undefined, () => undefined);
     accounts.restore();
-    this.events = new GitHubRepositoryEvents(this.api, accounts, 20);
+    this.events = new GitHubRepositoryEvents(this.api, accounts, patience);
     if (gateOf === undefined)
       await accounts.restored;
     return accounts;
@@ -1042,6 +1042,14 @@ describe("GitHubRepositoryEvents", () => {
     await accounts.restored;
     assert.deepEqual((await rig.checkAsync(["2"])).writerIds, ["2"]);
 
+    const soon = Promise.withResolvers<void>();
+    const patient = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    await patient.useKeptAsync(() => null, [], () => soon.promise, 60_000);
+    const answers = Promise.all([patient.readAsync(RepositoryEventKind.IssueOpened, null), patient.checkAsync(["2"])]);
+    soon.resolve();
+    const [read, check] = await answers;
+    assert.deepEqual([read.accountId, check.writerIds], ["1", ["2"]]);
+
     const unlisted = new Rig();
     await unlisted.useKeptAsync(() => null, [], t => t === "git-github.accounts" ? new Promise(() => undefined) : null);
     await assert.rejects(unlisted.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
@@ -1086,7 +1094,7 @@ describe("GitHubRepositoryEvents", () => {
         assert.deepEqual((await rig.checkAsync(["2"])).writerIds, checked ? ["2"] : [], name);
     }
     for (const [name, answer] of [["another id", user("monalisa", 9)], ["no login", { id: 2, type: "User" }], ["no id", { login: "monalisa", type: "User" }]] as const) {
-      const rig = new Rig({ "/user/2": answer, "/collaborators/monalisa/permission": write });
+      const rig = new Rig({ "/user/2": answer, "/collaborators/monalisa/permission": { ...write, user: answer } });
       await assert.rejects(rig.checkAsync(["2"]), t => t instanceof MethodFailureException && t.failure.code === "Unavailable", name);
     }
     const gone = new Rig({ "/issues": [] });
