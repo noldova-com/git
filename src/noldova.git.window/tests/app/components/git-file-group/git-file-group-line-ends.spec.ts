@@ -80,6 +80,13 @@ describe("GitFileGroupComponent with changed line endings", () => {
     expect([view.requested("git.discard"), view.requested("git.stage")].map(t => t.map(u => Object(u).paths.toSorted()))).toEqual([[paths.toSorted()], [paths.toSorted()]]);
   });
 
+  it("says nothing above staged files, however many of them changed only their line endings", async () => {
+    const staged: readonly StatusEntry[] = five.map(t => GitFixtures.entry(t.path, FileState.Modified, FileState.Unmodified, only));
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...staged, ...others]).toJson() });
+
+    expect([view.texts(".counts.format").length > 0, view.all(".format-note")]).toEqual([true, []]);
+  });
+
   it("stages only those files", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.status": GitFixtures.status([...five, ...others]).toJson() });
     await new GitFileRows(view).clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
