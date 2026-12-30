@@ -105,7 +105,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     await repository.writeAsync("a.txt", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("one\r\nthree\r\n")]));
 
     assert.deepEqual([await reading.readAsync("a.txt", true), await reading.readAsync("a.txt", false)], [
-      { path: "a.txt", original: "a\n", modified: "one\r\ntwo\r\n", binary: false, missing: false },
+      { path: "a.txt", original: "a\n", modified: "one\r\ntwo\r\n", binary: false, missing: false, byteOrderMark: true },
       { path: "a.txt", original: "one\r\ntwo\r\n", modified: "one\r\nthree\r\n", binary: false, missing: false }
     ]);
   });

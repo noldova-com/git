@@ -156,7 +156,7 @@ describe("GitDiffDocumentComponent", () => {
       texts = textsOf(modified, lineEnds);
       executable = isExecutable;
       await screen.state.refreshAsync();
-      screen.context.raise("git.changed", { folder: GitFixtures.folder });
+      screen.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
       await Wait.until(() => screen.texts(".format").join() === note);
     };
 
