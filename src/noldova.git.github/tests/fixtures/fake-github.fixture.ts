@@ -13,6 +13,7 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import type { FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
 
 import type { IGitHubTokens } from "../../src/interfaces/i-github-tokens.ts";
+import { AccountChoice } from "../../src/models/account-choice.ts";
 import type { RemoteUser } from "../../src/models/remote-user.ts";
 import { SignedInAccount } from "../../src/models/signed-in-account.ts";
 
@@ -209,16 +210,6 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   public readonly users: string[] = [];
   public isRestoring: boolean = false;
   public restored: Promise<void> = Promise.resolve();
-  public unreadReason: string | null = null;
-  public unreadChoice: string | null = null;
-
-  public unreadReasonOf(_host: string): string | null {
-    return this.unreadReason;
-  }
-
-  public unreadChoiceOf(_host: string, _path: string): string | null {
-    return this.unreadChoice;
-  }
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;
@@ -254,6 +245,11 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
     this.users.push(Object.isNull(user) ? "none" : String(user.name));
     const token: string | null = host.toLowerCase() === "github.com" ? this.token : this.signedInOn(host)[0]?.token ?? null;
     return Promise.resolve(this.chosen.get(`${host} ${path}`)?.token ?? token);
+  }
+
+  public async chooseAsync(host: string, path: string, signal: AbortSignal): Promise<AccountChoice> {
+    const token: string | null = await this.tokenForAsync(host, path, signal);
+    return new AccountChoice(this.signedInOn(host).find(t => t.token === token)?.id ?? null, token, null, null);
   }
 
   public holds(token: string): boolean {

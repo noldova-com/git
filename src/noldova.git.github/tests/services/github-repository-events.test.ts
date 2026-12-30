@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { SecretFailureReason } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
-import { ActorsCheckState, HostAccount, HostActorsCheck, HostRepositoryEvents, RepositoryEventKind, RepositoryEventsRestart } from "@noldova/git.hosting.protocol";
+import { AccountPick, ActorsCheckState, HostAccount, HostActorsCheck, HostRepositoryEvents, RepositoryEventKind, RepositoryEventsRestart } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { GitHubRateLimitedException } from "../../src/exceptions/github-rate-limited.exception.ts";
@@ -998,14 +998,16 @@ describe("GitHubRepositoryEvents", () => {
   });
 
   it("rejects with the reason, in both calls, while the sign-in that may be the repository's can't be read, and reads on with another account it's sure of", async () => {
-    const unread = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
+    const unread = "The sign-in of the GitHub account hubot couldn't be read; sign in to it again in Settings, GitHub.";
+    const first = "The sign-in of GitHub account 1 in the list couldn't be read; sign in to it again in Settings, GitHub.";
+    const both = "The sign-ins of GitHub account 1 in the list and the GitHub account hubot couldn't be read; sign in to them again in Settings, GitHub.";
     const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
     const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
     const unlisted = "The GitHub accounts kept on this computer couldn't be read, so it isn't known which one this repository uses.";
     const isUnread = (error: unknown, reason: string = unread): boolean =>
       error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message === reason;
-    const cases: readonly (readonly [string, readonly string[], readonly number[], string?])[] = [["every sign-in", ["git-github.signIn", "git-github.account2"], []],
-      ["the picked one beside another", ["git-github.account2"], [2]], ["the first, whose place it is, beside another", ["git-github.signIn"], []],
+    const cases: readonly (readonly [string, readonly string[], readonly number[], string?])[] = [["every sign-in", ["git-github.signIn", "git-github.account2"], [], both],
+      ["the picked one beside another", ["git-github.account2"], [2]], ["the first, whose place it is, beside another", ["git-github.signIn"], [], first],
       ["the list of accounts and the first", ["git-github.signIn", "git-github.accounts"], [], unlisted],
       ["the list alone, with it the picks", ["git-github.accounts"], [], unlisted]];
     for (const [name, secrets, picks, reason] of cases) {
@@ -1033,6 +1035,76 @@ describe("GitHubRepositoryEvents", () => {
     const picked = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
     await picked.useKeptAsync(t => t === "git-github.account2" ? lost : null, [1]);
     assert.deepEqual((await picked.checkAsync(["2"])).writerIds, ["2"]);
+  });
+
+  it("answers only when the account would be the same with every kept sign-in read, for every mix of remote name, pick and unread sign-ins, at the start and at the end", async () => {
+    const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const secretOf: ReadonlyMap<number | null, string> = new Map([[1, "git-github.signIn"], [2, "git-github.account2"], [null, "git-github.accounts"]]);
+    const kept: ReadonlyMap<number, string> = new Map([[1, "octocat"], [2, "hubot"]]);
+    // Who is chosen with every sign-in read, in each world the unread ones allow: such an account may have got another login since, and an unread list may hold any pick.
+    const winnersOf = (name: string | null, pick: number | null, unread: readonly (number | null)[]): ReadonlySet<number> => {
+      const loginsOf = (id: number): readonly string[] => [kept.get(id) ?? "", ...unread.includes(id) ? ["stranger"] : []];
+      const winners = new Set<number>();
+      for (const first of loginsOf(1))
+        for (const second of [...loginsOf(2), ...unread.includes(null) ? ["stranger"] : []])
+          for (const picked of unread.includes(null) ? [null, 1, 2] : [pick])
+            winners.add(name === first ? 1 : name === second ? 2 : picked ?? 1);
+      return winners;
+    };
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const placeOf = (id: string): string => JSON.stringify({ ...JSON.parse(place), accountId: Number(id) });
+    const calls: readonly (readonly [string, (rig: Rig, id: string) => Promise<unknown>])[] = [["a check", (rig, id) => rig.checkAsync(["2"], "42", id)],
+      ["a read", (rig, id) => rig.readAsync(RepositoryEventKind.IssueOpened, placeOf(id))], ["a first read", rig => rig.readAsync(RepositoryEventKind.IssueOpened, null)]];
+    const seen = { unread: 0, changed: 0, answered: 0 };
+    for (const unread of [[], [1], [2], [1, 2], [null], [null, 1]] as const) {
+      const isRead = (id: number): boolean => !unread.some(t => t === id || (t === null && id === 2));
+      for (const name of [null, "octocat", "hubot", "stranger"])
+        for (const pick of [null, 1, 2])
+          for (const isLate of [false, true])
+            for (const [call, askAsync] of calls) {
+              const before = [1, 2].find(isRead);
+              // A first read asks nobody's right to write, and a pick needs its account in the list.
+              if (isLate && (before === undefined || call === "a first read" || (pick === 2 && unread.some(t => t === null))))
+                continue;
+              const rig = new Rig({ "/user/2": user("monalisa"), "/issues": [item(1, "monalisa", at(1))] });
+              const accounts = await rig.useKeptAsync(t => unread.some(u => secretOf.get(u) === t) ? lost : null, pick === null || isLate ? [] : [pick]);
+              const change = (): void => {
+                accounts.useUser("github.com", "octocat/hello-world", name);
+                if (pick !== null && isLate)
+                  void accounts.pickAsync(new AccountPick("github.com", "octocat/hello-world", pick), signal);
+              };
+              if (isLate)
+                accounts.useUser("github.com", "octocat/hello-world", kept.get(before ?? 1) ?? null);
+              else
+                change();
+              rig.answers.set("/collaborators/monalisa/permission", () => {
+                if (isLate)
+                  change();
+                return { permission: "write" };
+              });
+              const winners = winnersOf(name, pick, unread);
+              const [winner = 0] = winners;
+              const isKnown = winners.size === 1 && isRead(winner);
+              const about = JSON.stringify([call, { unread, name, pick, isLate }]);
+              const id = String(user(kept.get(isLate ? before ?? 1 : winner) ?? "octocat").id);
+              const answer = await askAsync(rig, id).catch((error: unknown) => error);
+              const failure = answer instanceof MethodFailureException ? answer.failure.message : null;
+              assert.equal(failure?.includes("couldn't be read") ?? false, !isKnown, about);
+              if (!isKnown) {
+                seen.unread++;
+                continue;
+              }
+              if (isLate && winner !== before) {
+                seen.changed++;
+                assert.ok(call === "a read" ? answer instanceof HostRepositoryEvents && answer.rows.length === 0 && answer.until === placeOf(id) : failure !== null, about);
+                continue;
+              }
+              seen.answered++;
+              assert.ok(answer instanceof HostActorsCheck ? answer.writerIds.length === 1 : answer instanceof HostRepositoryEvents && answer.rows.length === (call === "a read" ? 1 : 0)
+                && answer.accountId === id && answer.restart === null, about);
+            }
+    }
+    assert.ok(Math.min(...Object.values(seen)) > 10, JSON.stringify(seen));
   });
 
   it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {

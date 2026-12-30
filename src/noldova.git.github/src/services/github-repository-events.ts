@@ -17,6 +17,7 @@ import {
 import { EventsEnd } from "../enums/events-end.ts";
 import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.exception.ts";
 import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
+import type { AccountChoice } from "../models/account-choice.ts";
 import { CheckRunState } from "../models/check-run-state.ts";
 import { EventActor } from "../models/event-actor.ts";
 import { EventMark } from "../models/event-mark.ts";
@@ -44,7 +45,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   public readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents> {
     return this.askAsync(host, path, signal, HostRepositoryEvents.signedOut(), HostRepositoryEvents.unseen(), t => this.readSinceAsync(t, kind, since),
-      t => GitHubRepositoryEvents.later(t, since), t => !t.isVisible || t.restart === RepositoryEventsRestart.OtherAccount);
+      t => GitHubRepositoryEvents.later(t, since), t => !t.isVisible);
   }
 
   public async checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[],
@@ -54,43 +55,38 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       throw GitHubApi.failure(FailureCode.InvalidParams, Resources.actorIdsMessage);
     return await this.askAsync(host, path, signal, new HostActorsCheck(ActorsCheckState.SignedOut), new HostActorsCheck(ActorsCheckState.NotVisible),
       t => this.checkAsync(t, repositoryId, accountId, ids), t => GitHubRepositoryEvents.refuseNow(t),
-      t => t.state === ActorsCheckState.OtherAccount || t.state === ActorsCheckState.NotVisible);
+      t => t.state === ActorsCheckState.NotVisible);
   }
 
   // Asks with the repository's account and one budget of requests; `later` answers for an ask that a low limit, an answer GitHub didn't give in full, or a
-  // change of the repository or its account meanwhile ended. While a kept sign-in can't be read, an answer that another account could give otherwise, which
-  // `mayDiffer` tells, rejects with the reason, as does an ask whose own account is the unread one, at its start or its end.
+  // change of the repository or its account meanwhile ended. It answers only when the account would be the same with every kept sign-in read, and rejects with
+  // the reason otherwise: when the choice has a doubt, at its start or its end, and, while one isn't read, when its account signed out or, as `isUnseen` tells, doesn't see the repository.
   private async askAsync<T>(host: string, path: string, signal: AbortSignal, signedOut: T, unseen: T, ask: (requests: EventRequests) => Promise<T | null>,
-    later: (budget: EventBudget) => T, mayDiffer: (answer: T) => boolean): Promise<T> {
+    later: (budget: EventBudget) => T, isUnseen: (answer: T) => boolean): Promise<T> {
     await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
-    GitHubRepositoryEvents.refuseUnread(this.tokens.unreadChoiceOf(host, path));
     const budget: EventBudget = new EventBudget(this.api);
-    const chooseAsync = (): Promise<string | null> =>
-      this.turns.takeAsync(false, signal, () => this.tokens.tokenForAsync(host, path, signal, null, t => budget.mayAsk(t)));
-    const token: string | null = await chooseAsync();
+    const chooseAsync = (): Promise<AccountChoice> => this.turns.takeAsync(false, signal, () => this.tokens.chooseAsync(host, path, signal, t => budget.mayAsk(t)));
+    const { token, doubt }: AccountChoice = await chooseAsync();
     signal.throwIfAborted();
-    if (Object.isNull(token)) {
-      if (budget.isCut)
-        return later(budget);
-      GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
-      return signedOut;
-    }
+    GitHubRepositoryEvents.refuseUnread(doubt);
+    if (Object.isNull(token))
+      return budget.isCut ? later(budget) : signedOut;
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
     if (!this.tokens.serves(host) || Object.isNull(repository))
       return unseen;
     try {
       const answer: T | null = await ask(new EventRequests(this.api, this.turns, budget, repository, token, signal));
-      const chosen: string | null = await chooseAsync();
+      const last: AccountChoice = await chooseAsync();
       signal.throwIfAborted();
-      GitHubRepositoryEvents.refuseUnread(this.tokens.unreadChoiceOf(host, path));
+      GitHubRepositoryEvents.refuseUnread(last.doubt);
       if (!this.tokens.holds(token)) {
-        GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
+        GitHubRepositoryEvents.refuseUnread(last.unread);
         return signedOut;
       }
-      if (chosen !== token || Object.isNull(answer))
+      if (last.token !== token || Object.isNull(answer))
         return later(budget);
-      if (mayDiffer(answer))
-        GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
+      if (isUnseen(answer))
+        GitHubRepositoryEvents.refuseUnread(last.unread);
       return answer;
     }
     catch (error) {

@@ -14,6 +14,7 @@ import { AccountPick, HostAccountEntry, HostAccountList, HostingProtocolExceptio
 
 import { GitHubException } from "../exceptions/github.exception.ts";
 import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
+import { AccountChoice } from "../models/account-choice.ts";
 import type { AccountRead } from "../models/account-read.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { KeptAccount } from "../models/kept-account.ts";
@@ -22,6 +23,7 @@ import { NotKept } from "../models/not-kept.ts";
 import type { RemoteUser } from "../models/remote-user.ts";
 import { SignedInAccount } from "../models/signed-in-account.ts";
 import type { TokenConnect } from "../models/token-connect.ts";
+import { UnreadSignIn } from "../models/unread-sign-in.ts";
 import { Resources } from "../resources.ts";
 import type { MayAsk } from "../types/may-ask.ts";
 import { GitHubApi } from "./github-api.ts";
@@ -30,6 +32,8 @@ import { GitHubSignIn } from "./github-sign-in.ts";
 
 export class GitHubAccounts implements IGitHubEventTokens {
   private static readonly firstId: number = 1;
+  // What stands for an account when none is known to see the repository, which the first signed in then reads.
+  private static readonly unseen: number = 0;
 
   private readonly flow: GitHubDeviceFlow;
   private readonly secrets: IModuleSecrets;
@@ -41,6 +45,8 @@ export class GitHubAccounts implements IGitHubEventTokens {
   private readonly entries: Map<number, GitHubSignIn> = new Map();
   private readonly found: Map<string, Promise<number | null>> = new Map();
   private readonly users: Map<string, string> = new Map();
+  // The logins kept with the list of accounts, which name one whose sign-in can't be read.
+  private readonly logins: Map<number, string> = new Map();
   private readonly dropping: Map<number, Promise<void>> = new Map();
   private picks: readonly AccountPick[] = [];
   private kept: string | null = null;
@@ -108,29 +114,6 @@ export class GitHubAccounts implements IGitHubEventTokens {
 
   public get restored(): Promise<void> {
     return this.restoring;
-  }
-
-  // Why an account kept for the host may be missing from the signed-in ones, or null when every kept one was read.
-  public unreadReasonOf(host: string): string | null {
-    const server: string = host.toLowerCase();
-    const signIns: readonly GitHubSignIn[] = [...this.entries.values()].filter(t => t.host === server);
-    if (signIns.some(t => t.current.state === SignInState.Restoring) || this.isIndexPending)
-      return Resources.accessRestoringReason;
-    if (!this.isIndexRead)
-      return Resources.accountsUnreadReason;
-    return signIns.some(t => t.keptUnreadable) ? Resources.accessUnreadableReason : null;
-  }
-
-  // The same while the account chosen for the repository, by its remote's user name or by the person's pick, is the missing one or may be it. The picks are
-  // kept with the list of accounts, so without the list any account may be the picked one.
-  public unreadChoiceOf(host: string, path: string): string | null {
-    const reason: string | null = this.unreadReasonOf(host);
-    if (Object.isNull(reason) || !Object.isNull(this.namedFor(host, path)))
-      return null;
-    const pick: AccountPick | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path));
-    if (Object.isUndefined(pick))
-      return !this.isIndexRead || this.users.has(GitHubAccounts.keyOf(host, path)) ? reason : null;
-    return this.signedInOn(host).some(t => t.id === pick.account) ? null : reason;
   }
 
   public restore(): void {
@@ -219,33 +202,75 @@ export class GitHubAccounts implements IGitHubEventTokens {
   }
 
   public async accountForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null, mayAsk?: MayAsk): Promise<number | null> {
-    const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
-    const first: SignedInAccount | undefined = signedIn[0];
-    if (Object.isUndefined(first))
-      return null;
-    const named: number | null = Object.isNull(user) ? this.namedFor(host, path) : this.loginOf(host, user.name);
-    if (!Object.isNull(named))
-      return named;
-    const pick: number | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path))?.account;
-    if (!Object.isUndefined(pick) && signedIn.some(t => t.id === pick))
-      return pick;
-    if (signedIn.length === 1)
-      return first.id;
-    const key: string = GitHubAccounts.keyOf(host, path);
-    const running: Promise<number | null> | undefined = this.found.get(key);
-    const found: Promise<number | null> = running ?? this.probeAsync(key, host, path, signedIn, first.id, mayAsk);
-    this.found.set(key, found);
-    const id: number | null = await found;
-    signal.throwIfAborted();
-    if (Object.isNull(id))
-      return Object.isUndefined(running) ? null : await this.accountForAsync(host, path, signal, user, mayAsk);
-    const now: readonly SignedInAccount[] = this.signedInOn(host);
-    return now.some(t => t.id === id) ? id : now[0]?.id ?? null;
+    return (await this.chooseForAsync(host, path, signal, user, mayAsk)).account;
   }
 
   public async tokenForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null = null, mayAsk?: MayAsk): Promise<string | null> {
-    const id: number | null = await this.accountForAsync(host, path, signal, user, mayAsk);
-    return Object.isNull(id) ? null : this.signInOf(id).token;
+    return (await this.chooseForAsync(host, path, signal, user, mayAsk)).token;
+  }
+
+  // The choice with its doubt, for an answer that must not come from another account than the one it would have with every kept sign-in read.
+  public chooseAsync(host: string, path: string, signal: AbortSignal, mayAsk?: MayAsk): Promise<AccountChoice> {
+    return this.chooseForAsync(host, path, signal, null, mayAsk);
+  }
+
+  private async chooseForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null, mayAsk?: MayAsk): Promise<AccountChoice> {
+    const key: string = GitHubAccounts.keyOf(host, path);
+    let choice: AccountChoice | null = this.choiceOf(host, path, user);
+    while (Object.isNull(choice)) {
+      const running: Promise<number | null> | undefined = this.found.get(key);
+      const found: Promise<number | null> = running ?? this.probeAsync(key, host, path, this.signedInOn(host), mayAsk);
+      this.found.set(key, found);
+      const seen: number | null = await found;
+      signal.throwIfAborted();
+      if (Object.isNull(seen) && Object.isUndefined(running))
+        return AccountChoice.none;
+      choice = this.choiceOf(host, path, user, seen);
+    }
+    return choice;
+  }
+
+  // Walks the steps that choose the account: the one the remote's user name names, or else the person's pick, or else the first in the list that sees the
+  // repository, null until `seen` says what GitHub answered. An unread sign-in leaves a doubt when it could have decided at that step or an earlier one: it may
+  // be the named account whatever login was kept for it, since a login can change.
+  private choiceOf(host: string, path: string, user: RemoteUser | null, seen: number | null = null): AccountChoice | null {
+    const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
+    const unread: readonly UnreadSignIn[] = this.unreadOn(host);
+    const list: string | null = this.isIndexPending ? Resources.accessRestoringReason : this.isIndexRead ? null : Resources.accountsUnreadReason;
+    const any: string | null = list ?? GitHubAccounts.reasonOf(host, unread);
+    const first: SignedInAccount | undefined = signedIn[0];
+    if (Object.isUndefined(first))
+      return new AccountChoice(null, null, any, any);
+    const name: string | null = Object.isNull(user) ? this.users.get(GitHubAccounts.keyOf(host, path)) ?? null : user.name;
+    const named: SignedInAccount | undefined = signedIn.find(t => t.login.toLowerCase() === name?.toLowerCase());
+    if (!Object.isUndefined(named))
+      return new AccountChoice(named.id, named.token, null, any);
+    const pick: number | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path))?.account;
+    const doubt: string | null = (Object.isNull(name) ? null : any) ?? list ?? GitHubAccounts.reasonOf(host, unread.filter(t => t.account === pick));
+    const picked: SignedInAccount | undefined = signedIn.find(t => t.id === pick);
+    if (!Object.isUndefined(picked))
+      return new AccountChoice(picked.id, picked.token, doubt, any);
+    if (signedIn.length > 1 && Object.isNull(seen))
+      return null;
+    const chosen: SignedInAccount = signedIn.find(t => t.id === seen) ?? first;
+    const ids: readonly number[] = [...this.entries.keys()];
+    return new AccountChoice(chosen.id, chosen.token,
+      doubt ?? GitHubAccounts.reasonOf(host, unread.filter(t => ids.indexOf(t.account) < ids.indexOf(chosen.id))), any);
+  }
+
+  private unreadOn(host: string): readonly UnreadSignIn[] {
+    const server: string = host.toLowerCase();
+    return [...this.entries].flatMap(([id, signIn], index) => {
+      const isPending: boolean = signIn.current.state === SignInState.Restoring;
+      return signIn.host === server && (isPending || signIn.keptUnreadable) ? [new UnreadSignIn(id, index + 1, this.logins.get(id) ?? null, isPending)] : [];
+    });
+  }
+
+  private static reasonOf(host: string, unread: readonly UnreadSignIn[]): string | null {
+    if (unread.length === 0)
+      return null;
+    return unread.some(t => t.isPending) ? Resources.accessRestoringReason
+      : Resources.formatSignInsUnreadable(unread.map(t => Resources.formatUnreadAccount(t.login, t.place, host)));
   }
 
   private namedFor(host: string, path: string): number | null {
@@ -333,14 +358,14 @@ export class GitHubAccounts implements IGitHubEventTokens {
     this.signInOf(id).dispose();
     this.entries.delete(id);
     this.dropping.delete(id);
+    this.logins.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
   }
 
-  private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], first: number,
-    mayAsk?: MayAsk): Promise<number | null> {
+  private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], mayAsk?: MayAsk): Promise<number | null> {
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
     if (Object.isNull(repository))
-      return first;
+      return GitHubAccounts.unseen;
     let isSure: boolean = true;
     let isWithheld: boolean = false;
     const asking: MayAsk = t => {
@@ -359,7 +384,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
       catch (error) {
         if (!GitHubApi.isAnswered(error)) {
           this.found.delete(key);
-          return first;
+          return GitHubAccounts.unseen;
         }
         isSure = false;
         if (GitHubApi.isUnauthorized(error))
@@ -368,7 +393,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
     }
     if (!isSure)
       this.found.delete(key);
-    return first;
+    return GitHubAccounts.unseen;
   }
 
   private async restoreAddedAsync(): Promise<void> {
@@ -392,6 +417,8 @@ export class GitHubAccounts implements IGitHubEventTokens {
     for (const account of kept.accounts) {
       if (!this.entries.has(account.id))
         this.entries.set(account.id, this.make(account.id, account.host));
+      if (!Object.isNull(account.login))
+        this.logins.set(account.id, account.login);
     }
     this.picks = kept.picks;
     const restored: Promise<void[]> = Promise.all(kept.accounts.map(t => this.signInOf(t.id).restoreAsync()));
@@ -444,7 +471,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
     for (const [id, signIn] of this.entries) {
       const login: string | null = signIn.current.account?.login ?? null;
       if (id !== GitHubAccounts.firstId && (!Object.isNull(login) || signIn.keptUnreadable))
-        accounts.push(new KeptAccount(id, signIn.host, login));
+        accounts.push(new KeptAccount(id, signIn.host, login ?? this.logins.get(id) ?? null));
     }
     const value: string = JSON.stringify(new KeptAccounts(accounts, this.picks).toJson());
     if (this.stopped || !this.isIndexRead || this.isRestoring)
