@@ -142,6 +142,19 @@ describe("LineCountsReader", () => {
       assert.deepEqual([await runsFor("a\nb\n"), await runsFor("b\nc\n"), await runsFor("b\n")], [1, 2, 3]);
     });
 
+    test("starts both counts at once from 1,000 files on, before the first tells whether a second is needed", async () => {
+      const commands: string[] = [];
+      runner.starting = command => commands.push(command);
+      runner.answering = ["--numstat", "1\t0\ta.txt\0"];
+      const runsFor = async (files: number): Promise<readonly boolean[]> => {
+        commands.length = 0;
+        await reader.countAsync(folders(), Array.from({ length: files }, (_, index) => entry(`${index}.txt`, FileState.Unmodified, FileState.Modified)), []);
+        return commands.map(t => t.includes("--ignore-cr-at-eol"));
+      };
+
+      assert.deepEqual([await runsFor(999), await runsFor(1000)], [[false], [false, true]]);
+    });
+
     test("asks about single changed lines in groups short enough for a command line, up to 1,000 files, leaving out a path that isn't UTF-8", async () => {
       const names = Array.from({ length: 1002 }, (_, index) => `${"n".repeat(100)}${index}.txt`);
       runner.answering = ["--numstat", names.map(t => `1\t1\t${t}\0`).join("")];

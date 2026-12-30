@@ -679,6 +679,8 @@ export class Resources {
   public static readonly changedLinesDiffArguments: readonly string[] = [...Resources.trackedDiffArguments, "--unified=0"];
   // A removed and an added line of which only one ends without a line end.
   public static readonly linesWithOneUnended: number = 3;
+  // Changed files from which on both counts of their lines run at once.
+  public static readonly bothCountsFiles: number = 1_000;
   // Files whose only changed line is read for a byte order mark, and how many one git diff names, which keeps its command line under Windows's limit.
   public static readonly markCheckFiles: number = 1_000;
   public static readonly markCheckBatchCharacters: number = 8_000;

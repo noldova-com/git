@@ -180,14 +180,16 @@ export class LineCountsReader {
   }
 
   // One side's counts, first as git counts them, then without the lines that differ only in their line end, which takes a second count only when a file has both
-  // added and removed lines.
+  // added and removed lines. Among many files one nearly always has, and a count can take seconds, so then both run at once.
   private async readSideAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], staged: boolean, filters: readonly string[], signal?: AbortSignal)
     : Promise<Map<string, LineCounts | null>> {
     const gitArguments = (staged ? LineCountsReader.INDEX : LineCountsReader.WORKTREE).withSettings(filters);
-    const counts = await this.readAsync(folders, gitArguments, signal);
+    const countKeptAsync = (): Promise<Map<string, LineCounts | null> | null> => this.readAsync(folders, gitArguments.withOption(Resources.ignoredReturnsOption), signal);
+    const isMany = entries.length >= Resources.bothCountsFiles;
+    const [counts, early] = await Promise.all([this.readAsync(folders, gitArguments, signal), isMany ? countKeptAsync() : null]);
     if (Object.isNull(counts) || ![...counts.values()].some(t => LineCountsReader.isReplacing(t)))
       return counts ?? new Map<string, LineCounts | null>();
-    const kept = await this.readAsync(folders, gitArguments.withOption(Resources.ignoredReturnsOption), signal);
+    const kept = isMany ? early : await countKeptAsync();
     if (Object.isNull(kept))
       return counts;
     for (const [file, count] of counts) {
