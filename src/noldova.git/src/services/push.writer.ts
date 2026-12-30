@@ -17,6 +17,7 @@ import { HostKeyUnknownException } from "../exceptions/host-key-unknown.exceptio
 import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { NothingToPushException } from "../exceptions/nothing-to-push.exception.ts";
 import { PushBehindException } from "../exceptions/push-behind.exception.ts";
+import { PushDestinationMovedException } from "../exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../exceptions/push-detached.exception.ts";
 import { PushNoRemoteException } from "../exceptions/push-no-remote.exception.ts";
 import { PushRemoteAheadException } from "../exceptions/push-remote-ahead.exception.ts";
@@ -40,6 +41,7 @@ import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import { MethodFailures } from "./method-failures.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { PushDestinationReader } from "./push-destination.reader.ts";
 import type { SessionBranches } from "./session-branches.ts";
 
 export class PushWriter implements IGitWrite {
@@ -52,12 +54,14 @@ export class PushWriter implements IGitWrite {
   private readonly hooks: HooksReader;
   private readonly branches: SessionBranches;
   private readonly expected: string | null;
+  private readonly destination: string | null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, branches: SessionBranches, expected: string | null = null) {
+  public constructor(runner: ProgramRunner, hooks: HooksReader, branches: SessionBranches, expected: string | null = null, destination: string | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.branches = branches;
     this.expected = expected;
+    this.destination = destination;
   }
 
   public get method(): string {
@@ -119,6 +123,9 @@ export class PushWriter implements IGitWrite {
     const { branch, head, remote } = PushWriter.targetOf(status);
     const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);
+    // Read last, since the status's fingerprint doesn't hold the addresses a push goes to.
+    if (!Object.isNull(this.destination) && (await new PushDestinationReader(this.runner).readAsync(folders.top, remote.name, signal)).id !== this.destination)
+      throw new PushDestinationMovedException();
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal));
     if (result.exit.code !== 0)
       throw PushWriter.failureOf(result);

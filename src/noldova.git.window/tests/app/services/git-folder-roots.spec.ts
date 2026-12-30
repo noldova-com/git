@@ -61,7 +61,7 @@ describe("GitFolderRoots", () => {
     expect([roots.repositories(), roots.folder(), scans.asked]).toEqual([[], null, []]);
   });
 
-  it("keeps the chosen repository while roots are scanned, falls back to the first repository once its root is removed, and shows it again once its root returns and lists it", async () => {
+  it("shows the chosen repository once a scan lists it, falls back to the first repository once its root is removed, and shows it again once its root is back and scanned", async () => {
     const scans: GitRootScans = new GitRootScans();
     const shown: WritableSignal<readonly string[]> = signal(["/work/group", "/work/site"]);
     const chosen: WritableSignal<string | null> = signal("/work/site");
@@ -80,11 +80,25 @@ describe("GitFolderRoots", () => {
     await scans.answerAsync("/work/site", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
     seen.push(roots.folder());
 
-    expect(seen).toEqual(["/work/site", "/work/site", "/work/group/api", "/work/group/api", "/work/site"]);
+    expect(seen).toEqual([null, "/work/site", "/work/group/api", null, "/work/site"]);
     expect([scans.asked, chosen()]).toEqual([["/work/group", "/work/site", "/work/site"], "/work/site"]);
   });
 
-  it("falls back to the first repository at once when the chosen one's root is removed while another root is still scanned", async () => {
+  it.each([["in a root", "/work/group/web"], ["around a root", "/work"], ["another folder than every root", "/home/web"], ["the root still scanned itself", "/work/group"]] as const)(
+    "shows neither a chosen repository from before nor another one while a root is still scanned: %s", async (_name, chosen) => {
+      const scans: GitRootScans = new GitRootScans();
+      const roots: GitFolderRoots = new GitFolderRoots(scans.context, signal(["/work/site", "/work/group"]), signal(chosen));
+
+      const seen: (string | null)[] = [roots.folder()];
+      await scans.answerAsync("/work/site", new GitRepositoryScan(ScanEnd.Repository, ["/work/site"]));
+      seen.push(roots.folder());
+      await scans.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
+      seen.push(roots.folder());
+
+      expect(seen).toEqual([null, null, chosen === "/work/group/web" ? chosen : "/work/site"]);
+    });
+
+  it("falls back to the first repository when the chosen one's root is removed, once the root that came in its place is scanned", async () => {
     const scans: GitRootScans = new GitRootScans();
     const shown: WritableSignal<readonly string[]> = signal(["/work/group", "/work/site"]);
     const roots: GitFolderRoots = new GitFolderRoots(scans.context, shown, signal("/work/site"));
@@ -96,7 +110,7 @@ describe("GitFolderRoots", () => {
     const whileScanning: string | null = roots.folder();
     await scans.answerAsync("/work/notes", new GitRepositoryScan(ScanEnd.Complete, []));
 
-    expect([whileScanning, roots.folder()]).toEqual(["/work/group/api", "/work/group/api"]);
+    expect([whileScanning, roots.folder()]).toEqual([null, "/work/group/api"]);
   });
 
   it("chooses only a listed repository", async () => {

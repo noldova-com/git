@@ -863,6 +863,34 @@ describe("GitDiffDocumentComponent", () => {
     expect([asked.includes("src/a.ts"), afterCancel, screen.requested("git.discard")]).toEqual([true, 0, [expect.objectContaining({ paths: ["src/a.ts"] })]]);
   });
 
+  it.each([["Discard", "discard", false], ["Unstage", "unstage", true]] as const)("refuses %s with a warning once the Git view shows another repository", async (name, action, staged) => {
+    const active: WritableSignal<boolean> = signal(true);
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.discard": null, "git.unstage": null }, staged, [], active);
+    await screen.untilEditorAsync();
+    onTestFinished(GitFolder.show("/other"));
+    active.set(false);
+    await Wait.until(() => screen.state.folder() === "/other");
+    screen.find(".more").click();
+    await Wait.until(() => !Object.isNull(document.querySelector(`button[nol-menu-item][data-action=${action}]`)));
+    document.querySelector<HTMLElement>(`button[nol-menu-item][data-action=${action}]`)?.click();
+    await Wait.until(() => screen.context.callsOf("postNotificationAsync").length > 0);
+
+    expect([screen.requested(`git.${action}`), document.querySelector("nol-git-discard-dialog"), screen.context.callsOf("postNotificationAsync").map(t => t[0])])
+      .toEqual([[], null, [GitFixtures.warnedNotice(`${name}: project`, Resources.formatAskLeft(GitFixtures.folder))]]);
+  });
+
+  it("asks nothing for Discard once the status names no change of the file", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.status": GitFixtures.status([]).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.find(".more").click();
+    await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=discard]")));
+    document.querySelector<HTMLElement>("button[nol-menu-item][data-action=discard]")?.click();
+    await Wait.drainedAsync();
+
+    expect([document.querySelector("nol-git-discard-dialog"), screen.requested("git.journal"), screen.requested("git.discard")]).toEqual([null, [], []]);
+  });
+
   it("offers Open file and Unstage all changes in this file, and no discard, in More actions for a staged file", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, true);
     await screen.untilEditorAsync();

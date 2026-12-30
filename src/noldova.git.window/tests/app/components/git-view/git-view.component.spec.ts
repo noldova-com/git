@@ -953,6 +953,32 @@ describe("GitViewComponent", () => {
       .toEqual([false, [[expect.stringMatching(/^The Git view ignored a stage's progress event it could not read: /)], ["The Git view couldn't cancel the stage: The runtime is restarting."]]]);
   });
 
+  it("names the repository a running stage began in once the view shows another one", async () => {
+    const answers: Readonly<Record<string, JsonValue>> = {
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    };
+    const view: GitViewFixture = await GitViewFixture.renderAsync(answers);
+    const held: GitHeldRequests = new GitHeldRequests(view.context, ["git.stage"], answers);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const staged: Promise<boolean> = view.state.stageAllAsync();
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    vi.advanceTimersByTime(1_000);
+    vi.useRealTimers();
+    await view.waitForAsync(".staging");
+    const own: readonly string[] = view.texts(".staging .banner-text");
+    view.folder.set("/work/other");
+    await view.untilAsync(() => view.texts(".staging .banner-text").includes("project: Staging files."));
+    settle(null);
+    await staged;
+    await view.untilAsync(() => view.all(".staging").length === 0);
+
+    expect([own, view.all(".staging")]).toEqual([["Staging files."], []]);
+  });
+
   it("passes an undo of a discard that fails outside Git to the window's error handler", async () => {
     const discard: GitJournalEntry = new GitJournalEntry("7", "git.discard", "2026-11-22T20:15:00Z", "main", "main", [], UndoMode.Checkpoint, null, null, "c-1", ["b.ts"]);
     const view: GitViewFixture = await GitViewFixture.renderAsync({
