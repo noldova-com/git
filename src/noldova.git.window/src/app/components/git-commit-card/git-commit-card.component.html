@@ -8,6 +8,9 @@ LICENSE file in the root directory of this source tree.
 
 <div class="heading">
   <span class="heading-text">{{ resources.messageLabel }}</span>
+  @if (repository(); as name) {
+    <span class="repository" [id]="repositoryId" [nolTooltip]="state.folder() ?? ''">{{ resources.formatCommitsTo(name) }}</span>
+  }
   @if (showsAiFeatures()) {
     <button type="button" class="tb suggest" disabled [title]="resources.notBuiltYet">
       <span class="material-symbols-rounded" aria-hidden="true">{{ resources.suggestIcon }}</span>{{ resources.suggestLabel }}
@@ -25,9 +28,6 @@ LICENSE file in the root directory of this source tree.
     <span class="signing">{{ note }}</span>
   }
 </div>
-@if (repository(); as name) {
-  <p class="repository" [id]="repositoryId" [nolTooltip]="state.folder() ?? ''">{{ resources.formatCommitsTo(name) }}</p>
-}
 <div class="actions">
   @if (canPush()) {
     <button nol-button type="button" class="commit-push" [attr.aria-describedby]="repository() ? repositoryId : null" [variant]="secondary" [disabled]="!canCommit()" (click)="commitAndPush()">{{ resources.commitAndPushLabel }}</button>

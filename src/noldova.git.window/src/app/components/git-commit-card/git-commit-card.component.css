@@ -29,8 +29,16 @@
 }
 
 .heading-text {
+  flex-shrink: 0;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
+}
+
+.repository {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tb {
@@ -79,12 +87,6 @@
 
 .actions {
   justify-content: flex-end;
-}
-
-.repository {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .signing,

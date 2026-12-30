@@ -586,6 +586,101 @@ describe("GitViewStateService", () => {
     expect([kept, state.message(), methods(context).filter(t => t === "git.push")]).toEqual([["", "For the other one"], "", []]);
   });
 
+  it("keeps the message being typed with its repository when another one is shown, and commits each one's own text in it", async () => {
+    onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.commit": null, "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)]).toJson() });
+    const { state, chosen } = start(context);
+    const showAsync = async (shown: string): Promise<string> => {
+      chosen.set(shown);
+      TestBed.tick();
+      await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+      return state.message();
+    };
+    await showAsync(folder);
+    state.typeMessage("Fix one, half wri");
+
+    const inOther: string = await showAsync("/work/other");
+    state.typeMessage("For the other one");
+    const back: string = await showAsync(folder);
+    const inOtherAgain: string = await showAsync("/work/other");
+    await state.commitAsync(state.commitMessage());
+    const afterCommit: string = await showAsync(folder);
+
+    expect([inOther, back, inOtherAgain, afterCommit]).toEqual(["", "Fix one, half wri", "For the other one", "Fix one, half wri"]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit").map(t => t[1])).toEqual([expect.objectContaining({ folder: "/work/other", message: "For the other one" })]);
+  });
+
+  const refused: Error = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.");
+  const stale: Error = GitFixtures.failure(FailureCode.Stale);
+  const movedNote: string = "The changes moved since the view showed them, so nothing was committed. Check them and commit again.";
+  const leftNote: string = "The Git view went to another repository before the push. The commit is made, and nothing was pushed.";
+  const runs: readonly (readonly [string, (state: GitViewStateService) => Promise<unknown>, string, JsonValue | Error, string, readonly unknown[]])[] = [
+    ["a Stage all that ends", t => t.stageAllAsync(), "git.stage", null, "Fix one", []],
+    ["a Stage all that fails", t => t.stageAllAsync(), "git.stage", refused, "Fix one", [GitFixtures.failedNotice("Stage: project", "The hook refused.")]],
+    ["a Commit that ends", t => t.commitAsync("Fix one"), "git.commit", null, "", []],
+    ["a Commit that fails", t => t.commitAsync("Fix one"), "git.commit", refused, "Fix one", [GitFixtures.failedNotice("Commit: project", "The hook refused.")]],
+    ["a Commit whose changes moved", t => t.commitAsync("Fix one"), "git.commit", stale, "Fix one", [GitFixtures.warnedNotice("Commit: project", movedNote)]],
+    ["a Commit and push whose commit ends", t => t.commitAndPushAsync("Fix one"), "git.commit", null, "", [GitFixtures.warnedNotice("Push: project", leftNote)]],
+    ["a Push that fails", t => t.pushAsync(), "git.push", refused, "Fix one", [GitFixtures.failedNotice("Push: project", "The hook refused.")]]
+  ];
+
+  it.each(runs)("keeps %s in the repository it began in when another one is shown meanwhile, whose lists and message stay its own", async (_name, run, method, answer, draft, notices) => {
+    onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let isOther: boolean = false;
+    let otherFile: string = "b.ts";
+    const statusOf = (path: string, fingerprint: string): JsonValue =>
+      GitFixtures.status([GitFixtures.entry(path, FileState.Unmodified, FileState.Modified)], new StatusUpstream("origin/main", 1, 0, false), { fingerprint }).toJson();
+    const held: GitHeldRequests = new GitHeldRequests(context, [method], {
+      ...GitFixtures.watching, "git.status": () => isOther ? statusOf(otherFile, "other") : statusOf("a.ts", "first")
+    });
+    const { state, chosen } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    state.typeMessage("Fix one");
+
+    const running: Promise<unknown> = run(state);
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync(method);
+    isOther = true;
+    chosen.set("/work/other");
+    TestBed.tick();
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    state.typeMessage("For the other one");
+    otherFile = "c.ts";
+    context.raiseEvent("git.changed", { folder: "/work/other" });
+    await GitFixtures.untilAsync(() => state.status()?.entries[0]?.path === "c.ts");
+    const elsewhere: string | null = state.writesElsewhere();
+    const shown: GitStatus | null = state.status();
+    settle(answer);
+    await running;
+
+    expect(state.status()).toBe(shown);
+    expect([elsewhere, state.writesElsewhere(), state.busy(), state.message(), GitCommitDrafts.messageOf(folder), GitCommitDrafts.messageOf("/work/other")])
+      .toEqual([folder, null, false, "For the other one", draft, "For the other one"]);
+    expect(context.callsOf("requestAsync").filter(t => ["git.stage", "git.commit", "git.push"].includes(String(t[0]))))
+      .toEqual([[method, expect.objectContaining({ folder, basedOn: "first" })]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual(notices.map(t => [t]));
+  });
+
+  it("names the repository of a write that still runs when another write is tried in the one shown", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.stash"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson() });
+    const { state, chosen } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const running: Promise<boolean> = state.stashAsync();
+    const settle: (answer: JsonValue | Error) => void = await held.nextAsync("git.stash");
+    chosen.set("/work/other");
+    TestBed.tick();
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+    await state.commitAsync("Fix one");
+    settle(null);
+    await running;
+
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.warnedNotice("Commit", expect.stringMatching(/^Git is still running .+: project\. Try again once it ends\.$/))]]);
+    expect(methods(context)).not.toContain("git.commit");
+  });
+
   it("clears the message after a commit, keeps it and warns when the status moved, and posts other refusals as errors titled Commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let commit: JsonValue | Error = null;

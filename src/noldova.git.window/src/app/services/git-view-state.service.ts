@@ -69,6 +69,7 @@ export class GitViewStateService {
   private isCounting: boolean = false;
   // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
   private isMoving: boolean = false;
+  private readonly writing: WritableSignal<string | null> = signal(null);
   private countWanted: ICountWanted | null = null;
   private opened: number = 0;
   private branchLoads: number = 0;
@@ -120,6 +121,8 @@ export class GitViewStateService {
     const branch: string | null = this.status()?.branch ?? null;
     return Object.isNull(folder) || Object.isNull(branch) ? null : GitCommitPrefixes.prefixFor(folder, branch);
   });
+  // The repository the running write began in, while the view shows another one.
+  public readonly writesElsewhere: Signal<string | null> = computed(() => this.writing() === this.folder() ? null : this.writing());
   public readonly canWrite: Signal<boolean> = computed(() => !this.busy() && !Object.isNull(this.status()));
   public readonly canPull: Signal<boolean> = computed(() => {
     const status: GitStatus | null = this.status();
@@ -197,7 +200,7 @@ export class GitViewStateService {
 
   // Says, titled by the action the person tried, that it waits for the write already running, naming that write.
   public async sayRunningAsync(action: string): Promise<void> {
-    await this.notices.warnAsync(action, Resources.formatWriteRunning(this.running));
+    await this.notices.warnAsync(action, Resources.formatWriteRunning(this.titleOf(this.running, this.writing())));
   }
 
   public refreshAsync(): Promise<void> {
@@ -625,15 +628,18 @@ export class GitViewStateService {
       }
     });
     const isSameOpen: boolean = opened === this.opened;
-    if (isSameOpen && isMoved)
-      await this.notices.warnAsync(action, Resources.commitMovedMessage);
+    if (isMoved)
+      await this.notices.warnAsync(this.titleOf(action, from), Resources.commitMovedMessage);
     if (!committed)
       return false;
     if (isSameOpen)
       this.endAmending();
     this.dropCommitted(from, message, isSameOpen);
-    if (!isSameOpen || this.folder() !== from)
+    if (!isSameOpen || this.folder() !== from) {
+      if (pushes)
+        await this.notices.warnAsync(this.titleOf(Resources.pushLabel, from), Resources.pushLeftMessage);
       return false;
+    }
     if (pushes) {
       const after = this.status();
       if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
@@ -681,6 +687,8 @@ export class GitViewStateService {
 
   private async openAsync(folder: string | null): Promise<void> {
     this.opened++;
+    // A stage still running in the repository shown before holds back no change of this one.
+    this.isMoving = false;
     this.shownRead = ++this.reads;
     this.branchLoads++;
     this.branches.set(null);
@@ -809,7 +817,7 @@ export class GitViewStateService {
     return isWritten;
   }
 
-  // Whether the write went through; a refusal or failure posts an error notification titled by the action.
+  // Whether the write went through; a refusal or failure posts an error notification titled by the action, also once the view shows another repository.
   // The view stays busy until the status read after the write answers: until then it shows the status the write started from, or the one a stage
   // or unstage moved to, whose fingerprint the runtime would refuse as stale for the next write, such as a Commit clicked as a stage ends.
   private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false,
@@ -824,6 +832,7 @@ export class GitViewStateService {
     }
     const opened: number = this.opened;
     this.running = action;
+    this.writing.set(folder);
     this.busy.set(true);
     this.discarded.set(null);
     try {
@@ -836,13 +845,21 @@ export class GitViewStateService {
       return isWritten;
     }
     finally {
+      this.writing.set(null);
       this.busy.set(false);
     }
   }
 
+  // The action, named with the repository it ran in once the view shows another one; a push's title names it always.
+  private titleOf(action: string, folder: string | null): string {
+    if (Object.isNull(folder) || folder === this.folder())
+      return action;
+    const push: string = Resources.formatRepositoryAction(Resources.pushLabel, folder);
+    return action === push ? push : Resources.formatRepositoryAction(action, folder);
+  }
+
   private async tryWriteAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, folder: string, basedOn: string, showsStale: boolean,
     actionsOf: (error: unknown) => readonly NotificationAction[]): Promise<boolean> {
-    const opened: number = this.opened;
     try {
       await write(folder, basedOn);
       return true;
@@ -850,8 +867,8 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (opened === this.opened && !GitRuntimeClient.isCancelled(error) && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
-        await this.notices.failAsync(action, GitViewStateService.messageOf(error), actionsOf(error));
+      if (!GitRuntimeClient.isCancelled(error) && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
+        await this.notices.failAsync(this.titleOf(action, folder), GitViewStateService.messageOf(error), actionsOf(error));
       return false;
     }
   }

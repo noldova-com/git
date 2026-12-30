@@ -76,28 +76,37 @@ describe("GitCommitCardComponent", () => {
       [["Commits to home/site"], ["Commits to home/site", "Commits to home/site"]]]);
   });
 
-  it.each(AppearanceFixture.modes)("draws the repository's name on lines of its own above the buttons, from the field's start and within its width, however long it is, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("shows the repository's name at the end of the message heading's line, a long one cut short, and moves nothing as it comes and goes, in %s mode at the %s width", async (mode, size, width) => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     onTestFinished(() => AppearanceFixture.reset());
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false)).toJson()
     });
     document.body.append(view.element);
-    view.element.style.width = "20rem";
-    const places: unknown[] = [];
-    for (const name of ["site", "a-repository-whose-name-runs-on-well-past-the-width-of-the-whole-view"]) {
+    view.element.style.width = width;
+    const card = "nol-git-commit-card";
+    const boxOf = (selector: string): DOMRect => view.find(`${card} ${selector}`).getBoundingClientRect();
+    const places = (): readonly unknown[] => [".heading", ".field", ".amend-row", ".actions", ".commit", ".commit-push"].map(t => {
+      const box: DOMRect = boxOf(t);
+      return [t, box.left, box.top, box.width, box.height];
+    });
+    const shootAsync = async (name: string): Promise<string> =>
+      page.screenshot({ element: view.find(card), path: `../../../../../../_build/window/screenshots/git-commit-card-repository-${name}-${size}-${mode}.png` });
+    const alone: readonly unknown[] = places();
+    const label: number = boxOf(".heading-text").height;
+    await shootAsync("none");
+    const long = "a-repository-whose-name-runs-on-well-past-the-width-of-the-whole-view";
+    const drawn: unknown[] = [];
+    for (const name of ["site", long]) {
       view.folder.set(`/work/${name}`);
-      await view.untilAsync(() => view.texts("nol-git-commit-card .repository").includes(`Commits to ${name}`));
-      const line: DOMRect = view.find("nol-git-commit-card .repository").getBoundingClientRect();
-      const field: DOMRect = view.find(".field").getBoundingClientRect();
-      const buttons: DOMRect = view.find("nol-git-commit-card .actions").getBoundingClientRect();
-      places.push([view.rem(line.left - field.left), view.rem(line.right - field.right), view.rem(buttons.top - line.bottom),
-        view.find("nol-git-commit-card .repository").scrollWidth <= Math.ceil(line.width)]);
-      if (name === "site")
-        await page.screenshot({ element: view.find("nol-git-commit-card"), path: `../../../../../../_build/window/screenshots/git-commit-card-repository-${mode}.png` });
+      await view.untilAsync(() => view.texts(`${card} .repository`).includes(`Commits to ${name}`));
+      const line: DOMRect = boxOf(".repository");
+      drawn.push([places(), view.rem(line.right - boxOf(".field").right), line.left - boxOf(".heading-text").right >= 0, boxOf(".heading-text").height,
+        view.find(`${card} .repository`).scrollWidth > view.find(`${card} .repository`).clientWidth]);
+      await shootAsync(name === long ? "long" : "short");
     }
 
-    expect(places).toEqual([[0, 0, 0.5, true], [0, 0, 0.5, true]]);
+    expect(drawn).toEqual([[alone, 0, true, label, false], [alone, 0, true, label, true]]);
   });
 
   it("amends the last commit with its whole message in the field, needing nothing staged, then turns amending off", async () => {

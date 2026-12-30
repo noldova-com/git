@@ -814,6 +814,7 @@ export class Resources {
   public static readonly forcePushBranchField: string = "branch";
   public static readonly forcePushUpstreamField: string = "upstream";
   public static readonly pushMovedMessage: string = "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.";
+  public static readonly pushLeftMessage: string = "The Git view went to another repository before the push. The commit is made, and nothing was pushed.";
   public static readonly forcePushHeadField: string = "head";
   public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
@@ -1340,6 +1341,11 @@ export class Resources {
 
   public static formatShowRepositoryFirst(verb: string, folder: string): string {
     return `Show ${Resources.formatHistoryTitle(folder)} in the Git view to ${verb} it.`;
+  }
+
+  // What runs, named by its repository's name when the view shows another one.
+  public static formatRunningIn(folder: string | null, text: string): string {
+    return Object.isNull(folder) ? text : `${Resources.formatHistoryTitle(folder)}: ${text}`;
   }
 
   public static formatWriteRunning(running: string): string {
